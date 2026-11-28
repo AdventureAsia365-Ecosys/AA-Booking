@@ -65,7 +65,8 @@ def _edit(data: bytes, sheet: str, cell: str, value: Any, *, text: bool = False)
     ("row", "example"),
     [
         (("EXAMPLE-1", "Lodge"), True),
-        ((None, "  SYNTHETIC supplier", 3), True),
+        ((None, "  EXAMPLE supplier", 3), True),
+        (("SYNTHETIC Trail 1",), False),  # the Dev E2E maker's real rows carry this mark: never skipped
         (("Example Lodge",), False),  # a real name in title case is never a marker
         (("EXAMPLES",), False),
         (("HTL-000001", "EXAMPLE"), False),  # only the first filled cell counts
@@ -95,7 +96,7 @@ def test_every_importer_skips_example_rows() -> None:
     wb["Contract"].append(["Title", "Ember 2027"])
     acts = wb.create_sheet("Activities")
     acts.append(list(activity_import.COLUMNS))
-    acts.append(["SYNTHETIC EXAMPLE walk", "Hoi An"])
+    acts.append(["EXAMPLE walk", "Hoi An"])
     buf = io.BytesIO()
     wb.save(buf)
     assert activity_import.parse(buf.getvalue()).rows == []

@@ -48,7 +48,7 @@ README_LINES = (
     "days before : fee %, e.g. 60:0, 30:25, 0:100.",
     "Never put bank details (IBAN, SWIFT, account number) in this file: the import refuses them. They are entered on "
     "the supplier's Bank tab.",
-    "Rows whose first cell starts with EXAMPLE or SYNTHETIC are skipped. A text cannot start with =.",
+    "Rows whose first cell starts with EXAMPLE are skipped. A text cannot start with =.",
 )
 SUPPLIER_HELP = {
     "Supplier code": "only to add to an existing supplier (SUP-...)",

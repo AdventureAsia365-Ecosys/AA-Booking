@@ -1763,8 +1763,9 @@ download the blank pack, Check, Import, a results table), `supply.write`.
   control and invisible characters, a text starting with `=` is refused; any label or header about bank details
   (IBAN, SWIFT, account number, ...) is refused (bank details only on the supplier's Bank tab, AA-1158).
 - **Example rows, every importer** (`rate_sheet_cells.skip_row`): an empty row, or a row whose first filled cell starts
-  with the upper-case word `EXAMPLE` or `SYNTHETIC`, is skipped by the rate sheet (and its Seasons / Hotel children /
+  with the upper-case word `EXAMPLE`, is skipped by the rate sheet (and its Seasons / Hotel children /
   Inventory sheets), the activity catalogue, the price setup workbook and the supplier pack (which lists them).
+  `SYNTHETIC` is not a marker: the Dev E2E maker's real rows start with it.
 - E2E sessions: the pack route is not on the E2E write allow-list (403 `e2e_read_only`); the live import is a
   person's step.
 
