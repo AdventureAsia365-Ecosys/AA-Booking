@@ -38,6 +38,13 @@ CREATED_BY_SQL = (
     " OR EXISTS (SELECT 1 FROM booking.services v"
     " WHERE v.supplier_id = {s} AND v.status = 'inactive' AND v.created_by = {p}))"
 )
+# The suppliers list filter (``service.NOT_A_MAKER``, {p} = the caller, s = the supplier row): the caller is none of the
+# supplier's makers, its creator and the writers of its not-live data (bk-064), nor a creator of a pending supplier's
+# waiting records (:func:`makers`).
+NOT_A_MAKER = (
+    "NOT ({p} = ANY (array_remove(array_append(s.writers, s.created_by), NULL)))"
+    " AND NOT (s.status = 'pending' AND " + CREATED_BY_SQL.format(s="s.id", p="{p}") + ")"
+)
 CREATORS_SQL = """
 SELECT created_by FROM booking.hotels WHERE supplier_id = $1::uuid AND status = 'inactive' AND created_by IS NOT NULL
 UNION
@@ -61,11 +68,12 @@ async def makers(conn: asyncpg.Connection, supplier: dict[str, Any], supplier_ma
     return list(dict.fromkeys([*supplier_makers, *creators]))
 
 
-async def waiting(conn: asyncpg.Connection, supplier: dict[str, Any], makers: list[str]) -> dict[str, int]:
-    """The hotels and services the activation of a pending ``supplier`` would activate too (0 / 0 otherwise)."""
-    if supplier.get("status") != "pending" or not makers:
+async def waiting(conn: asyncpg.Connection, supplier: dict[str, Any], supplier_makers: list[str]) -> dict[str, int]:
+    """The hotels and services the activation of a pending ``supplier`` would activate too (0 / 0 otherwise): those
+    :func:`makers` made, as :func:`activate_with` picks them."""
+    if supplier.get("status") != "pending":
         return {"hotels": 0, "services": 0}
-    row = await conn.fetchrow(WAITING_SQL, supplier["id"], makers)
+    row = await conn.fetchrow(WAITING_SQL, supplier["id"], await makers(conn, supplier, supplier_makers))
     return {"hotels": row["hotels"], "services": row["services"]}
 
 

@@ -274,12 +274,8 @@ async def list_suppliers(
     return {"items": items, "total": total, "limit": limit, "offset": offset}
 
 
-# The caller ({p}) is none of the supplier's makers: its creator and the writers of its not-live data (bk-064), and
-# (AA-1187) the creators of the hotels and services its activation takes live (a supplier pack's importer).
-NOT_A_MAKER = (
-    "NOT ({p} = ANY (array_remove(array_append(s.writers, s.created_by), NULL)))"
-    " AND NOT (s.status = 'pending' AND " + pack_activation.CREATED_BY_SQL.format(s="s.id", p="{p}") + ")"
-)
+# The caller ({p}) is none of the supplier's makers (bk-064 creator and writers; AA-1187 its pack records' creators).
+NOT_A_MAKER = pack_activation.NOT_A_MAKER
 
 
 def supplier_makers(supplier: dict[str, Any]) -> list[str]:
@@ -367,10 +363,8 @@ async def activation(conn: asyncpg.Connection, staff: Staff | None, supplier: di
 async def get_supplier(conn: asyncpg.Connection, ref: str, staff: Staff | None = None) -> dict[str, Any]:
     supplier = (await place_names(conn, [await resolve_supplier(conn, ref)]))[0]
     supplier["actions"] = {"activate": await activation(conn, staff, supplier)}
-    # AA-1187: the supplier pack's hotels and services its activation activates too (shown in the drawer when any).
-    makers = await pack_activation.makers(conn, supplier, supplier_makers(supplier))
-    if any((waiting := await pack_activation.waiting(conn, supplier, makers)).values()):
-        supplier["actions"]["activate"]["with_records"] = waiting
+    if any((waiting := await pack_activation.waiting(conn, supplier, supplier_makers(supplier))).values()):
+        supplier["actions"]["activate"]["with_records"] = waiting  # AA-1187: the pack's records that go live with it
     counts = await conn.fetchrow(
         f"""
         SELECT count(*) AS total,
@@ -525,8 +519,7 @@ async def set_status(
             "UPDATE booking.suppliers SET status = 'active', activated_by = $2, activated_at = now(),"
             " owner_self_approved = $3, updated_by = $2 WHERE id = $1::uuid"
         )
-        # The column says what bk-064 checks (the activator is the creator or a writer); a business owner who only
-        # imported the pack's records self-approves those (the audit row's flag), not the supplier's own data.
+        # The column is what bk-064 checks (creator or writer); a records-only self-approval is the audit row's flag.
         args: tuple[Any, ...] = (current["id"], staff.cis_user_id, flagged and staff.cis_user_id in makers)
         action = "supplier.activated"
     else:
@@ -540,8 +533,7 @@ async def set_status(
         await conn.execute(sql, *args)
     except asyncpg.CheckViolationError as exc:  # the DB backstop of the maker-checker rule (bk-064)
         raise Forbidden("maker_checker", "a supplier is activated by a second person") from exc
-    # AA-1187: activating a pending supplier activates its supplier pack's hotels and services with it.
-    with_records = await pack_activation.activate_with(conn, staff, current, target, makers_all)
+    with_records = await pack_activation.activate_with(conn, staff, current, target, makers_all)  # AA-1187 pack records
     note = (reason or "").strip() or None
     after: dict[str, Any] = {"status": target, **({"reason": note} if note else {})}
     if flagged:
@@ -671,8 +663,7 @@ def _contract_label(supplier: dict[str, Any], title: str) -> str:
 async def create_contract(
     conn: asyncpg.Connection, staff: Staff, ref: str, data: dict[str, Any], *, allow_pending: bool = False
 ) -> dict[str, Any]:
-    """``allow_pending`` (AA-1187, the supplier pack only): a draft for a supplier still pending activation; publishing
-    it still needs the supplier active (:func:`_move`)."""
+    """``allow_pending`` (AA-1187, supplier pack only): a draft for a pending supplier; publishing needs it active."""
     supplier = await resolve_supplier(conn, ref, lock=True)
     if supplier["status"] != "active" and not (allow_pending and supplier["status"] == "pending"):
         raise Conflict("supplier_inactive", "activate the supplier before adding a contract (a second person)")
