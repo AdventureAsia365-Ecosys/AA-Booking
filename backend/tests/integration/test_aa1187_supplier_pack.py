@@ -98,6 +98,11 @@ SELECT (SELECT count(*) FROM booking.suppliers)::int AS suppliers, (SELECT count
 """
 
 
+IMPORT_ROW = (
+    "SELECT file_sha256, rate_rows, imported_at FROM booking.rate_sheet_imports WHERE supplier_contract_id = $1::uuid"
+)
+
+
 def _upload(data: bytes) -> dict[str, Any]:
     return {"data_base64": base64.b64encode(data).decode(), "filename": "ember-ridge-pack.xlsx"}
 
@@ -182,6 +187,16 @@ async def test_check_then_import_reimport_and_two_person_activation(
     assert {key: after[key] for key in after if key != "audit"} == {
         key: imported[key] for key in imported if key != "audit"
     }
+
+    # A changed file replaces the draft's rates and its import record too (bk-077): the review reads this file.
+    first = await admin.fetchrow(IMPORT_ROW, k)
+    changed = _upload(_pack(rates=[RATES[0], RATES[2]]))
+    assert (await _ok(await c.post("/supplier-packs", json=changed, headers=maker)))["rates"] == 2
+    second = await admin.fetchrow(IMPORT_ROW, k)
+    assert second["file_sha256"] != first["file_sha256"] and second["rate_rows"] == 2
+    assert second["imported_at"] >= first["imported_at"]
+    review = await _ok(await c.get(f"/contracts/{k}/review", headers=checker))
+    assert review["import"]["rate_rows"] == 2 and review["import"]["file_sha256"] == second["file_sha256"]
 
     # Maker-checker: the maker never activates; the checker sees what goes live with the supplier and activates it.
     mine = await c.post(f"/suppliers/{sup['id']}/activate", headers=maker)
@@ -300,3 +315,98 @@ async def test_active_supplier_links_an_existing_hotel_and_keeps_its_data(
     res = await c.post("/supplier-packs?dry_run=true", json=_upload(data), headers=maker)
     assert res.status_code == 422
     assert [(e["sheet"], e["code"]) for e in res.json()["errors"]] == [("Terms", "contract_not_draft")]
+
+
+async def test_reimport_into_an_active_supplier_accepts_inactive_records(
+    client: Client,
+    admin: asyncpg.Connection,  # noqa: F811
+) -> None:
+    """The same file twice gives the same state for an active supplier too: a record that is still inactive (a maker
+    without supplier.activate creates it so; here the hotel and service are set inactive after the first import) takes
+    its draft rates again, and a note counts the records waiting for their activation."""
+    c, cis, _, _ = client
+    maker = _staff(cis, MAKER)
+    sup = await _insert(
+        admin, "suppliers", company_name="Ember Ridge Travel", categories=["hotel", "transport"], country_code="VN",
+        created_by=ADMIN,
+    )  # fmt: skip
+    code = await admin.fetchval("SELECT code FROM booking.suppliers WHERE id = $1::uuid", sup)
+    data = _upload(_pack(supplier={**SUPPLIER, "Supplier code": code}))
+    first = await _ok(await c.post("/supplier-packs", json=data, headers=maker))
+    assert first["supplier"]["status"] == "active" and first["rates"] == 3
+    await admin.execute("UPDATE booking.hotels SET status = 'inactive' WHERE supplier_id = $1::uuid", sup)
+    await admin.execute("UPDATE booking.services SET status = 'inactive' WHERE supplier_id = $1::uuid", sup)
+    again = await _ok(await c.post("/supplier-packs", json=data, headers=maker))
+    assert again["contract"]["action"] == "replaced" and again["rates"] == 3
+    assert any(n.startswith("3 room type(s) or service(s)") for n in again["notes"]), again["notes"]
+
+
+async def test_a_pending_supplier_never_takes_the_preferred_flag_of_a_shared_hotel(
+    client: Client,
+    admin: asyncpg.Connection,  # noqa: F811
+) -> None:
+    c, cis, _, _ = client
+    maker, boss = _staff(cis, MAKER), _staff(cis, ADMIN)
+    incumbent = await _insert(
+        admin, "suppliers", company_name="Quiet Bay DMC", categories=["hotel"], country_code="VN", created_by=ADMIN
+    )
+    hotel = await _ok(
+        await c.post(
+            "/hotels", json={"supplier_id": incumbent, "name": "Saltmarsh Inn", "country_code": "VN"}, headers=boss
+        ),
+        201,
+    )
+    await _ok(await c.post(f"/hotels/{hotel['id']}/room-types", json={"name": "Garden Double"}, headers=boss), 201)
+    await admin.execute(
+        "UPDATE booking.hotel_supplier_links SET is_preferred = true WHERE hotel_id = $1::uuid", hotel["id"]
+    )
+    row = ("ERT-SALT", hotel["code"], *([None] * 10), "yes", None, "Garden Double", None, None, None)
+    rates = [("ERT-SALT", "Garden Double", None, None, None, None, "BB", None, None, "40")]
+    for dry in ("?dry_run=true", ""):
+        done = await _ok(
+            await c.post(f"/supplier-packs{dry}", json=_upload(_pack(hotels=[row], rates=rates)), headers=maker)
+        )
+        assert any("ERT-SALT: Preferred is not set" in n for n in done["notes"]), done["notes"]
+    links = await admin.fetch(
+        "SELECT supplier_id::text AS supplier_id, is_preferred FROM booking.hotel_supplier_links"
+        " WHERE hotel_id = $1::uuid ORDER BY is_preferred DESC",
+        hotel["id"],
+    )
+    assert [(r["supplier_id"] == incumbent, r["is_preferred"]) for r in links] == [(True, True), (False, False)]
+
+
+async def test_a_pack_into_someone_elses_pending_supplier_makes_its_importer_a_maker(
+    client: Client,
+    admin: asyncpg.Connection,  # noqa: F811
+) -> None:
+    """A pack that changes none of a pending supplier's fields leaves bk-064 writers as they are; its importer still
+    made the hotels and services that go live with the supplier: never its activator, and those records go live."""
+    c, cis, _, _ = client
+    maker, checker = _staff(cis, MAKER), _staff(cis, CHECKER)
+    sup = await _insert(
+        admin, "suppliers", company_name="Ember Ridge Travel", categories=["hotel", "transport"], country_code="VN",
+        contact_email="desk@ember-ridge.example", status="pending", created_by=ADMIN,
+    )  # fmt: skip
+    code = await admin.fetchval("SELECT code FROM booking.suppliers WHERE id = $1::uuid", sup)
+    supplier = {k: v for k, v in SUPPLIER.items() if k != "Payment basis"} | {"Supplier code": code}
+    done = await _ok(await c.post("/supplier-packs", json=_upload(_pack(supplier=supplier)), headers=maker))
+    assert done["supplier"]["action"] == "unchanged" and done["supplier"]["status"] == "pending"
+    assert await admin.fetchval("SELECT writers FROM booking.suppliers WHERE id = $1::uuid", sup) == [ADMIN]
+
+    mine = await _ok(await c.get(f"/suppliers/{sup}", headers=maker))
+    assert "maker_checker" in mine["actions"]["activate"]["blockers"]
+    listed = await _ok(await c.get("/suppliers?status=pending&approvable=me", headers=maker))
+    assert sup not in {s["id"] for s in listed["items"]}
+    refused = await c.post(f"/suppliers/{sup}/activate", headers=maker)
+    assert refused.status_code == 403 and refused.json()["detail"] == "maker_checker"
+
+    seen = await _ok(await c.get(f"/suppliers/{sup}", headers=checker))
+    assert seen["actions"]["activate"]["with_records"] == {"hotels": 1, "services": 1}
+    await _ok(await c.post(f"/suppliers/{sup}/activate", headers=checker))
+    live = await admin.fetchrow(
+        "SELECT (SELECT status FROM booking.hotels WHERE supplier_id = $1::uuid) AS hotel,"
+        " (SELECT status FROM booking.services WHERE supplier_id = $1::uuid) AS service,"
+        " (SELECT owner_self_approved FROM booking.suppliers WHERE id = $1::uuid) AS flagged",
+        sup,
+    )
+    assert dict(live) == {"hotel": "active", "service": "active", "flagged": False}

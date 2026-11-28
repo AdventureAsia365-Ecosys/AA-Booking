@@ -1726,7 +1726,7 @@ DMCs, each under its own AA supplier contract. Part 2 (bk-072): allotment / free
 ## Supplier pack (AA-1187 step 2; tech lead S295: two packs for the price setup maker)
 
 One workbook per supplier instead of one template per table (`app/suppliers/pack_import.py`, `pack_sheet.py`,
-`pack_template.py`, `pack_activation.py`; no migration). Staff UI: Suppliers › **Import supplier pack** (drawer:
+`pack_template.py`, `pack_activation.py`; bk-077 lets a re-import replace the draft's import record). Staff UI: Suppliers › **Import supplier pack** (drawer:
 download the blank pack, Check, Import, a results table), `supply.write`.
 
 - **Routes**: `GET /booking/supplier-packs/template` (`supply.read`: Read me, Supplier, Hotels & room types, Services,
@@ -1743,23 +1743,33 @@ download the blank pack, Check, Import, a results table), `supply.write`.
   every problem by sheet, row and column). A Check that passes is the Import that runs; a Check may take numbers from
   the `SUP-` / `HTL-` / `SVC-` sequences (codes can skip), its answer shows no code for a new record. The rate review
   of rate sheets runs on the rates and an import writes `booking.rate_sheet_imports` (so the publisher's review and
-  `acknowledge_checks` work the same).
+  `acknowledge_checks` work the same); a re-import that replaces the draft replaces that record too (bk-077: file,
+  rows, checks, diff, previous contract of the rates the draft now holds).
 - **Pending supplier**: the pack may create a draft contract, hotels, services, room types and DMC links for a supplier
   still pending activation (`allow_pending` / `allow_inactive` options of those services, the pack only; the forms
   still need an active supplier). A pack record of a pending supplier is always `inactive`. **Activating the supplier**
   (pending -> active, the second person, unchanged rule) also activates the inactive hotels and services it first
-  listed that one of its makers created (only the pack can create them while it is pending), each audited "with the
-  supplier"; the activation drawer shows the counts (`actions.activate.with_records`). Publishing the contract stays
-  the second person's step. So the second person approves two things: the supplier and the contract.
+  listed (only the pack can create them while it is pending), each audited "with the supplier"; the activation
+  drawer shows the counts (`actions.activate.with_records`). Their creators count as makers of the activation
+  (`pack_activation.makers`: a pack imported into someone else's pending supplier with no change to its fields leaves
+  the bk-064 `writers` as they were), so the importer never activates it (403 `maker_checker`, left out of
+  `approvable=me`), except the business owner, flagged. Publishing the contract stays the second person's step. So
+  the second person approves two things: the supplier and the contract.
 - **Re-import (idempotent)**: supplier by `Supplier code`, else name + country; pending = the file's values replace its
   data, active = never changed (notes list the differences), inactive = refused. Hotel by `AA hotel code`, else the
   supplier's Hotel code on its DMC link, else created (hotel-master duplicate check; `Not a duplicate because` for a
-  near one); an existing hotel's facts are never changed, its link takes the file's code and preferred flag. Room type
+  near one); an existing hotel's facts are never changed, its link takes the file's code and preferred flag (a
+  pending supplier never becomes the preferred DMC of a hotel the run did not create: that would clear a live DMC's
+  flag before any approval; a note says so). A rate may price an inactive room type or service, like the rate form
+  (a draft prices nothing; for an active supplier a note counts them), so the same file twice gives the same answer.
+  Room type
   by name or alias, else added; `Supplier room name` becomes the supplier's alias once. Service by `SVC-` code, else
   type + title + place, else created (a different unit is refused). Contract by title + valid from: a draft is
   replaced (rates deleted and re-created, terms and fields from the file), a published or expired one is refused.
 - **Upload safety**: the rate sheet's size limits (2 MB, 40 MB unpacked, `rate_sheet_max_rows` over all sheets: 422
-  `supplier_pack_too_many_rows`), read-only values-only openpyxl (no formula runs, no macro); every text cell drops
+  `supplier_pack_too_many_rows`), read-only values-only openpyxl (no formula runs, no macro); each sheet is read inside
+  fixed bounds whatever dimension the file claims (twice its known columns; twice `rate_sheet_max_rows` rows, blank
+  rows included, else the same 422), so one far-away cell cannot make the reader pad billions of cells; every text cell drops
   control and invisible characters, a text starting with `=` is refused; any label or header about bank details
   (IBAN, SWIFT, account number, ...) is refused (bank details only on the supplier's Bank tab, AA-1158).
 - **Example rows, every importer** (`rate_sheet_cells.skip_row`): an empty row, or a row whose first filled cell starts

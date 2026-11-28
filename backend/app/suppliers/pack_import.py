@@ -23,12 +23,16 @@ sequences (``SUP-`` / ``HTL-`` / ``SVC-``), so codes may skip; the Check answer 
 - hotel: by ``AA hotel code``, else the supplier's own Hotel code on its DMC link, else created (the duplicate check
   of the hotel master runs: a near hotel needs ``Not a duplicate because``, a duplicate is refused naming the hotel
   to link). The facts of an existing hotel are never changed (other DMCs share them); its link takes the file's code
-  and preferred flag. Room types: by name or alias, else added; ``Supplier room name`` is added as the supplier's
-  alias once.
+  and preferred flag, except that a supplier pending activation never becomes the preferred DMC of a hotel the run did
+  not create (that would clear another DMC's live flag before any approval; a note says so). Room types: by name or
+  alias, else added; ``Supplier room name`` is added as the supplier's alias once.
 - service: by ``SVC-`` code (of this supplier), else type + title + place (the bk-010 unique key), else created.
 - contract: by title + valid from. None: a draft is created. A draft: its rates are replaced by the file's and its
-  terms by the Terms sheet's (the contract fields too). Published or expired: refused (new terms are a new contract:
-  change the Title or Valid from).
+  terms by the Terms sheet's (the contract fields too), and its import record by this file's (bk-077: the second
+  person reviews the file, rows, checks and previous contract the draft now holds). Published or expired: refused
+  (new terms are a new contract: change the Title or Valid from).
+- rates: a rate may price an inactive room type or service (like the rate form): the draft prices nothing until a
+  second person publishes it; for an active supplier a note counts the records still waiting for their activation.
 """
 
 from __future__ import annotations
@@ -128,7 +132,12 @@ IMPORT_SQL = (
     "INSERT INTO booking.rate_sheet_imports (supplier_id, supplier_contract_id, previous_contract_id, file_sha256,"
     " file_name, rate_rows, checks, diff, imported_by)"
     " VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6, $7::jsonb, $8::jsonb, $9)"
-    " ON CONFLICT (supplier_contract_id) DO NOTHING"
+    # A re-import that replaces a draft replaces the draft's import record too (bk-077 grants the UPDATE): the
+    # publisher's review shows the file, rows, checks and previous contract of the rates the draft now holds.
+    " ON CONFLICT (supplier_contract_id) DO UPDATE SET supplier_id = EXCLUDED.supplier_id,"
+    " previous_contract_id = EXCLUDED.previous_contract_id, file_sha256 = EXCLUDED.file_sha256,"
+    " file_name = EXCLUDED.file_name, rate_rows = EXCLUDED.rate_rows, checks = EXCLUDED.checks, diff = EXCLUDED.diff,"
+    " imported_by = EXCLUDED.imported_by, imported_at = now()"
 )
 SVC_CODE = re.compile(r"^SVC-\d+$")
 
@@ -142,7 +151,7 @@ class Run:
     supplier: dict[str, Any] = field(default_factory=dict)
     hotels: dict[str, str] = field(default_factory=dict)  # the pack's Hotel code -> hotel id
     services: dict[str, dict[str, Any]] = field(default_factory=dict)  # the pack's Service code -> {id, unit, status}
-    fresh: set[str] = field(default_factory=set)  # ids created or linked by this run (may be inactive)
+    waiting: set[str] = field(default_factory=set)  # rate targets still inactive (an active supplier's records)
     results: list[dict[str, Any]] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
 
@@ -318,6 +327,20 @@ async def _supplier_write(run: Run, found: Any, data: dict[str, Any], label: Any
 # ── Hotels and room types ─────────────────────────────────────────────────────
 
 
+def _preferred_held(run: Run, h: Hotel, preferred_now: bool) -> bool:
+    """True (and a note) when the file makes a supplier still pending activation the preferred DMC of a hotel the pack
+    did not create in this run: making it preferred clears the flag of the hotel's other DMC links, a live tiebreak
+    of trip costs (``rates.RATES_MANY_SQL``), before anyone approved the supplier. Set it after the activation."""
+    if not h.preferred or preferred_now or run.supplier["status"] != "pending":
+        return False
+    who = run.supplier.get("code") or run.supplier["company_name"]
+    run.notes.append(
+        f"{h.code}: Preferred is not set while supplier {who} is pending activation (it would replace the preferred "
+        "DMC of a hotel other suppliers sell); set it on the hotel's page, or import the pack again, after activation."
+    )
+    return True
+
+
 async def _link(run: Run, hotel_id: str, h: Hotel) -> None:
     """The supplier's link to an existing hotel takes the file's code and (when given) preferred flag."""
     sid = run.supplier["id"]
@@ -325,7 +348,7 @@ async def _link(run: Run, hotel_id: str, h: Hotel) -> None:
     changes: dict[str, Any] = {}
     if (link["supplier_hotel_code"] or "").strip().upper() != h.code:
         changes["supplier_hotel_code"] = h.code
-    if h.preferred is not None and link["is_preferred"] != h.preferred:
+    if h.preferred is not None and link["is_preferred"] != h.preferred and not _preferred_held(run, h, False):
         changes["is_preferred"] = h.preferred
     if changes:
         await hotel_master.update_link(run.conn, run.staff, hotel_id, sid, changes)
@@ -336,7 +359,8 @@ async def _hotel_record(run: Run, h: Hotel) -> tuple[dict[str, Any], str]:
     if h.aa_code:
         record = await records.resolve(conn, records.HOTEL, h.aa_code)
         if await conn.fetchrow(LINK_SQL, record["id"], sid) is None:
-            link = {"supplier_id": sid, "supplier_hotel_code": h.code, "is_preferred": bool(h.preferred)}
+            preferred = bool(h.preferred) and not _preferred_held(run, h, False)
+            link = {"supplier_id": sid, "supplier_hotel_code": h.code, "is_preferred": preferred}
             await hotel_master.add_link(conn, staff, record["id"], link, allow_pending=True)
             return record, "linked"
         await _link(run, record["id"], h)
@@ -373,8 +397,6 @@ async def _hotels(run: Run) -> None:
             continue
         record, action = found
         run.hotels[h.code] = record["id"]
-        if action in ("created", "linked"):
-            run.fresh.add(record["id"])
         run.result(HOTELS, h.row, "hotel", f"{h.code} {record['name']}", action, record)
         hotel_id = record["id"]
         for room in h.rooms:
@@ -413,8 +435,6 @@ async def _services(run: Run) -> None:
             continue
         record, action = found
         run.services[sv.ref] = {"id": record["id"], "unit": record["unit"], "status": record["status"]}
-        if action == "created":
-            run.fresh.add(record["id"])
         run.result(SERVICES, sv.row, "service", f"{sv.ref} {record['title']}", action, record)
 
 
@@ -446,21 +466,23 @@ async def _contract(run: Run) -> tuple[str, str] | None:
 
 
 def _rate_target(run: Run, rooms: Any, existing: dict[str, Any], rate: Any) -> tuple[dict[str, Any], Any]:
-    pending = run.supplier["status"] == "pending"
+    """The room type or service a rate prices, or why not. An inactive one is accepted, as the rate form does
+    (``rates.create_rate``): the rate goes to a draft that prices nothing until a second person publishes it, and the
+    same file imported twice gives the same answer (a maker without ``supplier.activate`` creates inactive records).
+    For an active supplier the import notes how many rates wait for such a record's activation."""
     if rate.hotel_code:
         hotel, found = rooms.find(rate.hotel_code, rate.room_type)
         if hotel is None or found is None:
             return rooms.target(rate.hotel_code, rate.room_type)  # its "unknown item" answer names the closest rooms
-        live = found["status"] == "active" and found["hotel_status"] == "active"
-        if not (live or pending or hotel in run.fresh):
-            return {}, ("Room type", "inactive_item", "the room type or hotel is inactive")
+        if found["status"] != "active" or found["hotel_status"] != "active":
+            run.waiting.add(found["id"])
         return {"hotel_room_type_id": found["id"], "unit": "room_night"}, None
     svc = run.services.get(rate.service_code or "") or existing.get(rate.service_code or "")
     if svc is None:
         why = f"no service {rate.service_code} on the Services sheet or of this supplier"
         return {}, ("Service code", "unknown_item", why)
-    if svc["status"] != "active" and not (pending or svc["id"] in run.fresh):
-        return {}, ("Service code", "inactive_item", "the service is inactive")
+    if svc["status"] != "active":
+        run.waiting.add(svc["id"])
     return {"service_id": svc["id"], "unit": svc["unit"]}, None
 
 
@@ -478,6 +500,11 @@ async def _matched_rates(run: Run) -> list[dict[str, Any]]:
             run.problem(RATES, rate.row, *why)
             continue
         out.append({"sheet": RATES, "row": rate.row, **target, **rate.values})
+    if run.waiting and run.supplier["status"] != "pending":  # a pending supplier's records go live with it
+        run.notes.append(
+            f"{len(run.waiting)} room type(s) or service(s) the rates price are inactive (or on an inactive hotel): "
+            "their rates price nothing until a second person activates each record on its page."
+        )
     return out
 
 
