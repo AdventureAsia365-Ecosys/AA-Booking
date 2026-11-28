@@ -5,7 +5,9 @@ for every write. AA-1150: activating a supplier also needs ``supplier.activate``
 ``contract.publish`` (admin, contracting; checked in ``app.suppliers.service``, 403 ``forbidden``). AA-1029: ``GET
 /booking/rate-sheets/template`` and ``POST /booking/suppliers/{ref}/rate-sheets`` (the Excel import into a draft
 contract, ``app/supply/rate_sheet.py``). Publishing a contract also needs a second person (maker-checker, ADR 0005 d8):
-403 ``maker_checker``.
+403 ``maker_checker``. AA-1187: ``GET /booking/supplier-packs/template`` and ``POST /booking/supplier-packs`` (one
+workbook per supplier: the supplier pending, its hotels, room types, services, a draft contract with its rates and
+terms; ``app/suppliers/pack_import.py``), Check (``dry_run``) then Import.
 """
 
 from __future__ import annotations
@@ -23,7 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from app.auth.staff import Staff, get_pool, require
 from app.errors import Invalid
 from app.routers.trip_cases import Email
-from app.suppliers import service
+from app.suppliers import pack_import, pack_template, service
 from app.supply import rate_review, rate_sheet, rate_sheet_export
 
 router = APIRouter(prefix="/booking", tags=["suppliers"])
@@ -308,3 +310,36 @@ def decode_sheet(text: str) -> bytes:
     if len(data) > rate_sheet.MAX_BYTES:
         raise Invalid("rate_sheet_too_large", "a rate sheet is at most 2 MB")
     return data
+
+
+# ── Supplier pack (AA-1187): one workbook per supplier, Check then Import ────
+
+
+@router.get("/supplier-packs/template")
+async def supplier_pack_template(_: CanRead, pool: Pool) -> Response:
+    """The blank supplier pack (Read me, Supplier, Hotels & room types, Services, Rates, Terms, and the live codes on a
+    Lists sheet); no example data."""
+    async with pool.acquire() as conn:
+        lists = await pack_import.lists(conn)
+    return Response(
+        content=pack_template.build_workbook(lists),
+        media_type=XLSX,
+        headers={"Content-Disposition": 'attachment; filename="aa-supplier-pack-template.xlsx"'},
+    )
+
+
+@router.post("/supplier-packs")
+async def import_supplier_pack(
+    body: RateSheetUpload,
+    staff: CanWrite,
+    pool: Pool,
+    dry_run: Annotated[
+        bool, Query(description="check only: every problem by sheet and row, nothing is written")
+    ] = False,
+) -> dict[str, Any]:
+    """Upload a filled supplier pack. Creates (or, on a re-import, matches) the supplier pending activation, its hotels
+    and room types, its services and a draft contract with its rates and terms, in one transaction; or 422
+    ``supplier_pack_invalid`` with every problem. A second person activates the supplier and publishes the contract."""
+    data = decode_sheet(body.data_base64)
+    async with pool.acquire() as conn, conn.transaction():
+        return await pack_import.import_pack(conn, staff, data, dry_run=dry_run, filename=body.filename)

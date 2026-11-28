@@ -40,6 +40,7 @@ from app.errors import Invalid, ServiceError
 from app.suppliers import service as suppliers
 from app.supply import addons, rate_sheet, rates, records
 from app.supply.rate_sheet import Problem
+from app.supply.rate_sheet_cells import skip_row
 
 SHEET = "Activities"
 MAX_ROWS = 500  # technical-constant: rows one upload may hold (an activity list, not a tariff; the file is <= 2 MB)
@@ -196,10 +197,6 @@ def _row(reader: _Reader, n: int, values: tuple[Any, ...], problems: list[Proble
     return r
 
 
-def _blank(values: tuple[Any, ...] | None) -> bool:
-    return values is None or all(v is None or str(v).strip() == "" for v in values)
-
-
 def _rows(ws: Any, problems: list[Problem]) -> list[Row]:
     rows = ws.iter_rows(values_only=True)
     header = next(rows, None)
@@ -214,7 +211,7 @@ def _rows(ws: Any, problems: list[Problem]) -> list[Row]:
         return []
     out: list[Row] = []
     for n, values in enumerate(rows, start=2):
-        if _blank(values):
+        if skip_row(values):  # AA-1187: empty and example rows, one rule for every importer
             continue
         if len(out) >= MAX_ROWS:
             raise Invalid("activity_sheet_too_many_rows", f"an activity sheet has at most {MAX_ROWS} rows")

@@ -35,7 +35,7 @@ from app import audit, catalog, paging
 from app.auth import self_approval
 from app.auth.staff import Staff
 from app.errors import Conflict, Forbidden, Invalid, NotFound
-from app.suppliers import bank_accounts, profile, profile_options
+from app.suppliers import bank_accounts, pack_activation, profile, profile_options
 
 CATEGORIES = ("hotel", "transport", "guide", "entrance", "activity", "meal", "dmc")  # dmc: bk-073, AA-1148
 STATUSES = ("pending", "active", "inactive")
@@ -363,6 +363,10 @@ async def activation(conn: asyncpg.Connection, staff: Staff | None, supplier: di
 async def get_supplier(conn: asyncpg.Connection, ref: str, staff: Staff | None = None) -> dict[str, Any]:
     supplier = (await place_names(conn, [await resolve_supplier(conn, ref)]))[0]
     supplier["actions"] = {"activate": await activation(conn, staff, supplier)}
+    # AA-1187: the supplier pack's hotels and services its activation activates too (shown in the drawer).
+    supplier["actions"]["activate"]["with_records"] = await pack_activation.waiting(
+        conn, supplier, supplier_makers(supplier)
+    )
     counts = await conn.fetchrow(
         f"""
         SELECT count(*) AS total,
@@ -527,10 +531,14 @@ async def set_status(
         await conn.execute(sql, *args)
     except asyncpg.CheckViolationError as exc:  # the DB backstop of the maker-checker rule (bk-064)
         raise Forbidden("maker_checker", "a supplier is activated by a second person") from exc
+    # AA-1187: activating a pending supplier activates its supplier pack's hotels and services with it.
+    with_records = await pack_activation.activate_with(conn, staff, current, target, supplier_makers(current))
     note = (reason or "").strip() or None
     after: dict[str, Any] = {"status": target, **({"reason": note} if note else {})}
     if flagged:
         after["owner_self_approved"] = True
+    if any(with_records.values()):
+        after["activated_with"] = with_records
     await audit.record(
         conn,
         actor_type="staff",
@@ -651,9 +659,13 @@ def _contract_label(supplier: dict[str, Any], title: str) -> str:
     return f"{supplier['code']} · {title}"
 
 
-async def create_contract(conn: asyncpg.Connection, staff: Staff, ref: str, data: dict[str, Any]) -> dict[str, Any]:
+async def create_contract(
+    conn: asyncpg.Connection, staff: Staff, ref: str, data: dict[str, Any], *, allow_pending: bool = False
+) -> dict[str, Any]:
+    """``allow_pending`` (AA-1187, the supplier pack only): a draft for a supplier still pending activation; publishing
+    it still needs the supplier active (:func:`_move`)."""
     supplier = await resolve_supplier(conn, ref, lock=True)
-    if supplier["status"] != "active":
+    if supplier["status"] != "active" and not (allow_pending and supplier["status"] == "pending"):
         raise Conflict("supplier_inactive", "activate the supplier before adding a contract (a second person)")
     values = _normalize_contract({k: v for k, v in data.items() if k in CONTRACT_EDITABLE})
     missing = [k for k in CONTRACT_REQUIRED if values.get(k) is None]
