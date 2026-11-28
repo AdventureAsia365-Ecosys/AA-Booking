@@ -274,8 +274,12 @@ async def list_suppliers(
     return {"items": items, "total": total, "limit": limit, "offset": offset}
 
 
-# The caller ({p}) is none of the supplier's makers: its creator and the writers of its not-live data (bk-064).
-NOT_A_MAKER = "NOT ({p} = ANY (array_remove(array_append(s.writers, s.created_by), NULL)))"
+# The caller ({p}) is none of the supplier's makers: its creator and the writers of its not-live data (bk-064), and
+# (AA-1187) the creators of the hotels and services its activation takes live (a supplier pack's importer).
+NOT_A_MAKER = (
+    "NOT ({p} = ANY (array_remove(array_append(s.writers, s.created_by), NULL)))"
+    " AND NOT (s.status = 'pending' AND " + pack_activation.CREATED_BY_SQL.format(s="s.id", p="{p}") + ")"
+)
 
 
 def supplier_makers(supplier: dict[str, Any]) -> list[str]:
@@ -353,7 +357,7 @@ async def activation(conn: asyncpg.Connection, staff: Staff | None, supplier: di
         blockers.append("already_active")
     if staff is None or not staff.can("supplier.activate"):
         blockers.append("needs_supplier_activate")
-    elif staff.cis_user_id in supplier_makers(supplier):
+    elif staff.cis_user_id in await pack_activation.makers(conn, supplier, supplier_makers(supplier)):
         self_approval_needed = True
         if not await self_approval.may_self_approve(conn, staff):
             blockers.append("maker_checker")
@@ -364,7 +368,8 @@ async def get_supplier(conn: asyncpg.Connection, ref: str, staff: Staff | None =
     supplier = (await place_names(conn, [await resolve_supplier(conn, ref)]))[0]
     supplier["actions"] = {"activate": await activation(conn, staff, supplier)}
     # AA-1187: the supplier pack's hotels and services its activation activates too (shown in the drawer when any).
-    if any((waiting := await pack_activation.waiting(conn, supplier, supplier_makers(supplier))).values()):
+    makers = await pack_activation.makers(conn, supplier, supplier_makers(supplier))
+    if any((waiting := await pack_activation.waiting(conn, supplier, makers)).values()):
         supplier["actions"]["activate"]["with_records"] = waiting
     counts = await conn.fetchrow(
         f"""
@@ -506,18 +511,23 @@ async def set_status(
     if current["status"] == target:
         return {**current, "changed": []}
     flagged = False
+    makers = makers_all = supplier_makers(current)
     if target == "active":
+        # AA-1187: whoever created the hotels and services that go live with the supplier is a maker too.
+        makers_all = await pack_activation.makers(conn, current, makers)
         flagged = await self_approval.check(
             conn,
             staff,
-            supplier_makers(current),
+            makers_all,
             message="a supplier is activated by someone other than the people who created or edited it",
         )
         sql = (
             "UPDATE booking.suppliers SET status = 'active', activated_by = $2, activated_at = now(),"
             " owner_self_approved = $3, updated_by = $2 WHERE id = $1::uuid"
         )
-        args: tuple[Any, ...] = (current["id"], staff.cis_user_id, flagged)
+        # The column says what bk-064 checks (the activator is the creator or a writer); a business owner who only
+        # imported the pack's records self-approves those (the audit row's flag), not the supplier's own data.
+        args: tuple[Any, ...] = (current["id"], staff.cis_user_id, flagged and staff.cis_user_id in makers)
         action = "supplier.activated"
     else:
         await _no_live_contract(conn, current["id"])
@@ -531,7 +541,7 @@ async def set_status(
     except asyncpg.CheckViolationError as exc:  # the DB backstop of the maker-checker rule (bk-064)
         raise Forbidden("maker_checker", "a supplier is activated by a second person") from exc
     # AA-1187: activating a pending supplier activates its supplier pack's hotels and services with it.
-    with_records = await pack_activation.activate_with(conn, staff, current, target, supplier_makers(current))
+    with_records = await pack_activation.activate_with(conn, staff, current, target, makers_all)
     note = (reason or "").strip() or None
     after: dict[str, Any] = {"status": target, **({"reason": note} if note else {})}
     if flagged:

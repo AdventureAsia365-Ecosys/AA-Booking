@@ -7,12 +7,16 @@ hotels and services. Those records are created ``inactive`` (a record of a pendi
 the supplier, and publishing its contract.
 
 When a supplier goes from ``pending`` to ``active`` (``app.suppliers.service.set_status``, same transaction, same
-approver), the hotels and services it **first listed** that are still ``inactive`` and were created by one of the
-supplier's makers (its creator or a writer of its data while it was not live, bk-064) become ``active``, each with its
-own audit row (``hotel.activated`` / ``service.activated``, "with the supplier"). A record someone else created stays
-as it is (it needs its own activation). The activation drawer shows the counts first (:func:`waiting`).
+approver), the hotels and services it **first listed** that are still ``inactive`` become ``active``, each with its own
+audit row (``hotel.activated`` / ``service.activated``, "with the supplier"). The activation drawer shows the counts
+first (:func:`waiting`).
 
-The maker-checker rule is the supplier's: its activator is none of its makers (403 ``maker_checker`` + bk-064 CHECK),
+Who made them: the supplier's makers (its creator and the writers of its data while not live, bk-064) **and** whoever
+created those records (:func:`makers`). A pack imported into a pending supplier someone else created, with no change
+to the supplier's own fields, leaves the bk-064 ``writers`` as they were (the trigger adds a writer on a data change
+only), so the importer is found through the records' ``created_by``; every record of a pending supplier comes from a
+pack (the forms need an active supplier, and a supplier never goes back to pending). The maker-checker rule covers all
+of them: the activator is none of these makers (403 ``maker_checker``; bk-064 CHECK for the supplier's own makers),
 except the business owner, flagged. Room types follow their hotel; DMC links are active from the start (they price
 nothing until a contract of an active supplier is published).
 """
@@ -27,12 +31,34 @@ from app import audit
 from app.auth.staff import Staff
 
 KINDS = (("hotel", "booking.hotels", "name"), ("service", "booking.services", "title"))
+# A creator ({p}) of a waiting record of the supplier ({s}); also a fragment of the suppliers list filter NOT_A_MAKER.
+CREATED_BY_SQL = (
+    "(EXISTS (SELECT 1 FROM booking.hotels h"
+    " WHERE h.supplier_id = {s} AND h.status = 'inactive' AND h.created_by = {p})"
+    " OR EXISTS (SELECT 1 FROM booking.services v"
+    " WHERE v.supplier_id = {s} AND v.status = 'inactive' AND v.created_by = {p}))"
+)
+CREATORS_SQL = """
+SELECT created_by FROM booking.hotels WHERE supplier_id = $1::uuid AND status = 'inactive' AND created_by IS NOT NULL
+UNION
+SELECT created_by FROM booking.services WHERE supplier_id = $1::uuid AND status = 'inactive' AND created_by IS NOT NULL
+ORDER BY 1
+"""
 WAITING_SQL = """
 SELECT (SELECT count(*) FROM booking.hotels h
          WHERE h.supplier_id = $1::uuid AND h.status = 'inactive' AND h.created_by = ANY($2::text[]))::int AS hotels,
        (SELECT count(*) FROM booking.services v
          WHERE v.supplier_id = $1::uuid AND v.status = 'inactive' AND v.created_by = ANY($2::text[]))::int AS services
 """
+
+
+async def makers(conn: asyncpg.Connection, supplier: dict[str, Any], supplier_makers: list[str]) -> list[str]:
+    """The makers of a pending ``supplier``'s activation: its own (``supplier_makers``) and the creators of the records
+    its activation takes live; any other supplier: its own only."""
+    if supplier.get("status") != "pending":
+        return supplier_makers
+    creators = [r["created_by"] for r in await conn.fetch(CREATORS_SQL, supplier["id"])]
+    return list(dict.fromkeys([*supplier_makers, *creators]))
 
 
 async def waiting(conn: asyncpg.Connection, supplier: dict[str, Any], makers: list[str]) -> dict[str, int]:
