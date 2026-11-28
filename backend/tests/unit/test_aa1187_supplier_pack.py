@@ -243,6 +243,20 @@ def test_too_many_rows_is_one_422() -> None:
     assert err.value.code == "supplier_pack_too_many_rows"
 
 
+def test_a_far_away_cell_never_makes_the_reader_pad_the_sheet() -> None:
+    # One cell at the last column of a near row: read inside twice the known columns, the pack still parses.
+    wide = _edit(_pack(), ps.RATES, "XFD2", "stray")
+    pack = ps.parse(wide, max_rows=50)
+    assert not pack.problems and len(pack.rates) == 2
+    # One cell at the last row and column (a 5 KB file): refused at twice the policy rows, before any padding.
+    for cell in ("XFD1048576", "A1048576"):
+        with pytest.raises(Invalid) as err:
+            ps.parse(_edit(_pack(), ps.RATES, cell, "stray"), max_rows=50)
+        assert err.value.code == "supplier_pack_too_many_rows" and "101 rows" in err.value.message
+    # The label / value sheets read two columns, so a far cell there is ignored too.
+    assert not ps.parse(_edit(_pack(), ps.SUPPLIER, "XFD3", "stray"), max_rows=50).problems
+
+
 def test_not_a_workbook_is_refused() -> None:
     with pytest.raises(Invalid) as err:
         ps.parse(b"PK not really")

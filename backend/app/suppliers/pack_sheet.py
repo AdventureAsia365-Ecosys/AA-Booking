@@ -28,7 +28,10 @@ no formula ever runs, no macro); every text cell is cleaned (:func:`app.supply.r
 and invisible characters dropped, a leading ``=`` refused); example rows are skipped and listed
 (:func:`app.supply.rate_sheet_cells.skip_row`); any label or header about bank details (IBAN, SWIFT, account number,
 ...) is refused: bank details are entered on the supplier's Bank tab only (AA-1158, maker-checker). Rows count
-against the pricing policy ``rate_sheet_max_rows`` (all sheets together; 422 ``supplier_pack_too_many_rows``).
+against the pricing policy ``rate_sheet_max_rows`` (all sheets together; 422 ``supplier_pack_too_many_rows``). A sheet
+is read inside fixed bounds whatever dimension the file claims (:func:`_bounds`: twice its known columns, twice the
+policy's rows with blank rows included), so a tiny file with one far-away cell cannot make the reader pad billions of
+empty cells.
 """
 
 from __future__ import annotations
@@ -153,6 +156,7 @@ RATE_COLUMNS = (
     "Currency",
     "Notes",
 )
+TABLE_COLUMNS = {HOTELS: HOTEL_COLUMNS, SERVICES: SERVICE_COLUMNS, RATES: RATE_COLUMNS}  # the header sheets
 HOTEL_ONLY = ("Meal plan",)
 SERVICE_ONLY = ("Pax type", "Age min", "Age max")
 TYPE_ALIASES = {"transport": "transfer"}  # the rate sheet's sheet name for transfers
@@ -230,10 +234,31 @@ class View:
 # ── Cells ─────────────────────────────────────────────────────────────────────
 
 
-def _read(ws: Any, sheet: str, pack: Pack, *, table: bool) -> View:
-    """Every row of a worksheet, cleaned; a text starting with ``=`` is a problem (the cell then reads empty)."""
+def _bounds(sheet: str, max_rows: int | None) -> tuple[int, int | None]:
+    """How much of a sheet is read: ``(columns, rows)``. A sheet's stored dimension is the file's word (one cell at
+    XFD1048576 makes openpyxl pad every row, blank ones included, to 16384 cells), so it is ignored and the read stops
+    at twice the known columns (as many extra, ignored columns as known ones; 2 on a label / value sheet) and at twice
+    the pricing policy ``rate_sheet_max_rows`` plus the header (as many blank rows as counted rows; None = no row cap,
+    a parse outside an import). Derived from the sheet's own columns and the policy value, no separate limit."""
+    columns = 2 * len(TABLE_COLUMNS[sheet]) if sheet in TABLE_COLUMNS else 2
+    return columns, None if max_rows is None else 2 * max_rows + 1
+
+
+def _read(ws: Any, sheet: str, pack: Pack, *, table: bool, max_rows: int | None = None) -> View:
+    """Every row of a worksheet inside :func:`_bounds`, cleaned; a text starting with ``=`` is a problem (the cell then
+    reads empty). More rows than the bound (blank ones included): 422 ``supplier_pack_too_many_rows``."""
+    columns, cap = _bounds(sheet, max_rows)
     rows: list[tuple[Any, ...]] = []
-    for n, raw in enumerate(ws.iter_rows(values_only=True), start=1):
+    # The file's dimension is ignored (it would pad trailing blank rows up to its claim); no max_row either (openpyxl
+    # drops a row past it silently): the loop counts the rows, the blank ones between data rows included, and refuses.
+    ws.reset_dimensions()
+    for n, raw in enumerate(ws.iter_rows(max_col=columns, values_only=True), start=1):
+        if cap is not None and n > cap:
+            raise Invalid(
+                "supplier_pack_too_many_rows",
+                f"the {sheet} sheet has more than {cap} rows, blank ones included (Pricing > Policy: rate sheet max "
+                "rows); delete the empty rows under the data",
+            )
         cells: list[Any] = []
         for i, value in enumerate(raw or ()):
             try:
@@ -695,7 +720,7 @@ def parse(data: bytes, max_rows: int | None = None) -> Pack:
         names = {_key(n): n for n in wb.sheetnames}
         for want in (SUPPLIER, HOTELS, SERVICES, RATES, TERMS):
             if (name := names.pop(_key(want), None)) is not None:
-                views[want] = _read(wb[name], want, pack, table=want not in (SUPPLIER, TERMS))
+                views[want] = _read(wb[name], want, pack, table=want not in (SUPPLIER, TERMS), max_rows=max_rows)
         pack.ignored_sheets = [n for k, n in names.items() if k not in {_key(q) for q in QUIET}]
     finally:
         wb.close()
