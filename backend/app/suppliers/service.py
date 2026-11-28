@@ -363,10 +363,9 @@ async def activation(conn: asyncpg.Connection, staff: Staff | None, supplier: di
 async def get_supplier(conn: asyncpg.Connection, ref: str, staff: Staff | None = None) -> dict[str, Any]:
     supplier = (await place_names(conn, [await resolve_supplier(conn, ref)]))[0]
     supplier["actions"] = {"activate": await activation(conn, staff, supplier)}
-    # AA-1187: the supplier pack's hotels and services its activation activates too (shown in the drawer).
-    supplier["actions"]["activate"]["with_records"] = await pack_activation.waiting(
-        conn, supplier, supplier_makers(supplier)
-    )
+    # AA-1187: the supplier pack's hotels and services its activation activates too (shown in the drawer when any).
+    if any((waiting := await pack_activation.waiting(conn, supplier, supplier_makers(supplier))).values()):
+        supplier["actions"]["activate"]["with_records"] = waiting
     counts = await conn.fetchrow(
         f"""
         SELECT count(*) AS total,
