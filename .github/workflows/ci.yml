@@ -264,6 +264,21 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # S298 (AA-1061): three bk-076 tests compare this repo with files of the public root repo (the DRY RUN
+      # script, the pilot PII guard hook, the schema reference). Read only, three paths, no credentials kept;
+      # without them those tests would skip and the no-skip rule below would fail the job.
+      - name: Check out the root repo files the bk-076 tests read
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: AdventureAsia365-Ecosys/AA-Ecosys
+          path: _aa_ecosys_root
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            .claude/hooks/
+            docs/audits/2026-11-05-S270-aa1037-b2c-drop-dryrun/scripts/
+            docs/architecture/db-schema-reference.md
+
       - name: Set up Python 3.12
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -287,6 +302,7 @@ jobs:
         env:
           ENVIRONMENT: test
           BOOKING_TEST_ADMIN_DSN: postgresql://aa_cis_admin:ci-only@localhost:5432/booking_ci
+          AA_ECOSYS_ROOT: ${{ github.workspace }}/_aa_ecosys_root
         run: |
           set -o pipefail
           python -m tests.integration.bootstrap_roles "postgresql://postgres:ci-only@localhost:5432/booking_ci"
