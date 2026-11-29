@@ -6,6 +6,9 @@
 3. Import writes them through the single forms' services (age bands, no-hotel nights, supplier / channel / style,
    the components set, the departure's meeting) with their audit rows.
 4. Round trip: the prefilled export carries every value back, and importing it again changes nothing.
+5. A stale prefilled file: form edits made after the export are kept (not reverted, no agency told), an edited cell
+   the form also changed is ``changed_since_export``, and a board change on a tour with an inactive item is a Check
+   problem on the Room boards row (not an Import 422).
 """
 
 from __future__ import annotations
@@ -17,7 +20,7 @@ import asyncpg
 import pytest
 from openpyxl import load_workbook
 
-from app.b2b import departures, plan_components
+from app.b2b import departure_ops, departures, plan_components
 from app.catalog import price_import, price_workbench
 from app.errors import Invalid
 from tests.integration.test_aa1029_price_chain import (  # noqa: F401 — fixtures used by name
@@ -164,3 +167,82 @@ async def test_tour_pack_check_import_and_round_trip(
     assert (totals["facts_changed"], totals["boards_changed"], totals["meetings_changed"]) == (0, 0, 0)
     assert totals["components_changed"] == 0
     assert await _counts(admin) == after
+
+
+def _with_cell(data: bytes, sheet: str, cell: str, value: object) -> bytes:
+    wb = load_workbook(io.BytesIO(data))
+    wb[sheet][cell] = value
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def _errors(err: pytest.ExceptionInfo[Invalid]) -> set[tuple[object, ...]]:
+    return {(e["sheet"], e["row"], e["column"], e["code"]) for e in err.value.extra["errors"]}
+
+
+async def test_a_stale_prefilled_file_keeps_form_edits_and_finds_what_import_would_refuse(
+    admin: asyncpg.Connection,  # noqa: F811
+    pool: asyncpg.Pool,  # noqa: F811
+    world: None,  # noqa: F811
+) -> None:
+    s = await _setup(admin, pool)
+    start = TODAY + timedelta(days=45)
+    async with pool.acquire() as conn, conn.transaction():
+        await plan_components.replace_components(
+            conn,
+            _staff(MAKER),
+            TOUR,
+            [
+                {"day_no": 1, "hotel_room_type_id": s["room"], "meal_plan": "BB"},
+                {"day_no": 1, "service_id": s["lunch"]},
+            ],
+        )
+        dep = await departures.create_departure(conn, _staff(MAKER), TOUR, {"start_date": start, "capacity": 10})
+        await departure_ops.update_ops(
+            conn, _staff(MAKER), dep["id"], {"meeting_point": POINT, "meeting_time": time(7, 45)}
+        )
+    await admin.execute("UPDATE booking.trip_plans SET trip_style = 'Small group' WHERE source_id = $1", TOUR)
+    async with pool.acquire() as conn:
+        items = [r for r in (await price_workbench.build(conn, on=TODAY))["items"] if r["tour_key"] == TOUR]
+        old = await price_import.prefilled(conn, items, today=TODAY)
+
+    # Edits on the forms after the export: the trip style and the departure's meeting.
+    await admin.execute("UPDATE booking.trip_plans SET trip_style = 'Private' WHERE source_id = $1", TOUR)
+    async with pool.acquire() as conn, conn.transaction():
+        await departure_ops.update_ops(conn, _staff(MAKER), dep["id"], {"meeting_point": "Invented harbour gate"})
+    plan_now = dict(await admin.fetchrow(PLAN_SQL, TOUR))
+    counts = await _counts(admin)
+
+    # 5a. The old file, sent back as exported: nothing changes, the newer values are named as kept.
+    async with pool.acquire() as conn, conn.transaction():
+        dry = await price_import.import_workbook(conn, _staff(MAKER), old, dry_run=True)
+    (tour,) = dry["tours"]
+    assert (tour["facts_changed"], tour["meetings_changed"], tour["meetings"]) == ([], 0, [])
+    assert {"trip_style", "meeting_point"} <= set(tour["kept_since_export"])
+    async with pool.acquire() as conn, conn.transaction():
+        await price_import.import_workbook(conn, _staff(MAKER), old, dry_run=False)
+    assert dict(await admin.fetchrow(PLAN_SQL, TOUR)) == plan_now  # trip style still Private
+    assert tuple(await admin.fetchrow(MEETING_SQL, TOUR, start)) == ("Invented harbour gate", time(7, 45))
+    assert (await _counts(admin))["departure.ops_updated"] == counts["departure.ops_updated"]  # nobody told
+
+    # 5b. The maker edited the trip style cell that the form also changed: a problem on that cell.
+    tours = load_workbook(io.BytesIO(old))["Tours"]
+    style_col = [c.value for c in tours[1]].index("Trip style") + 1
+    edited = _with_cell(old, "Tours", f"{tours.cell(1, style_col).column_letter}2", "Family")
+    async with pool.acquire() as conn, conn.transaction():
+        with pytest.raises(Invalid) as err:
+            await price_import.import_workbook(conn, _staff(MAKER), edited, dry_run=True)
+    assert _errors(err) == {("Tours", 2, "Trip style", "changed_since_export")}
+
+    # 5c. The lunch service went inactive; a board change writes the whole set again: refused at Check, on the row.
+    await admin.execute("UPDATE booking.services SET status = 'inactive' WHERE id = $1::uuid", s["lunch"])
+    board = price_import.build_workbook()
+    wb = load_workbook(io.BytesIO(board))
+    wb["Room boards"].append([TOUR, 1, s["hotel_code"], "garden twin", "HB"])
+    buf = io.BytesIO()
+    wb.save(buf)
+    async with pool.acquire() as conn, conn.transaction():
+        with pytest.raises(Invalid) as err:
+            await price_import.import_workbook(conn, _staff(MAKER), buf.getvalue(), dry_run=True)
+    assert _errors(err) == {("Room boards", 2, "Tour key", "inactive_component")}

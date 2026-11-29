@@ -279,6 +279,7 @@ def _now(**over: Any) -> dict[str, Any]:
     return {
         "id": "p-1",
         "supplier_id": "s-1",
+        "supplier_code": "SUP-000101",
         "default_channel": "b2b",
         "trip_style": "Small  group",
         "child_age_max": 11,
@@ -297,7 +298,7 @@ SUPPLIERS = [
 
 def _conn(now: dict[str, Any] | None = None) -> ScriptedConn:
     conn = ScriptedConn()
-    conn.on("FROM booking.trip_plans p WHERE p.id = ANY", [now or _now()])
+    conn.on("LEFT JOIN booking.suppliers s ON s.id = p.supplier_id WHERE p.id = ANY", [now or _now()])
     conn.on("FROM booking.suppliers WHERE upper(code)", SUPPLIERS)
     return conn
 
@@ -320,7 +321,14 @@ async def test_match_tours_keeps_only_what_differs() -> None:
     await pack.match(_conn(), sheets, plans, STAFF, report)  # type: ignore[arg-type]
     assert report.seen == []
     assert plans[KEY].pack is not None and plans[KEY].pack.changed() == []  # the unchanged file is a no-op
-    assert pack.preview(plans[KEY]) == {"facts_changed": [], "boards_changed": 0, "meetings_changed": 0}
+    assert pack.preview(plans[KEY]) == {
+        "facts_changed": [],
+        "facts": {},
+        "boards_changed": 0,
+        "meetings_changed": 0,
+        "meetings": [],
+        "kept_since_export": [],
+    }
 
 
 @pytest.mark.asyncio
@@ -444,6 +452,62 @@ async def test_room_boards_apply_to_the_components_of_the_same_file() -> None:
     assert plan.components == [{"day_no": 4, "hotel_room_type_id": "rt-1", "service_id": None, "meal_plan": "HB"}]
 
 
+@pytest.mark.asyncio
+async def test_a_board_row_on_an_inactive_room_type_is_a_problem() -> None:
+    conn = ScriptedConn().on(
+        "FROM booking.hotel_room_types t JOIN booking.hotels h",
+        [
+            {
+                "hotel_code": "HTL-1",
+                "room_type": "garden twin",
+                "id": "rt-1",
+                "status": "active",
+                "hotel_status": "closed",
+            }
+        ],
+    )
+    now = [{"plan_id": "p-1", "day_no": 1, "hotel_room_type_id": "rt-1", "service_id": None, "meal_plan": "BB"}]
+    plan = _plan(components_now=now)
+    report = Problems()
+    await pack.match(conn, pi.Sheets(room_boards=[_board(2, 1, "HB")]), {KEY: plan}, STAFF, report)  # type: ignore[arg-type]
+    assert report.seen == [("Room boards", 2, "Room type", "inactive_item")]
+    assert plan.components is None
+
+
+@pytest.mark.asyncio
+async def test_a_board_change_on_a_tour_with_an_inactive_item_is_found_at_check() -> None:
+    """The board writes the tour's whole set again, and the write refuses an inactive service: Check says so on the
+    Room boards row instead of Import failing with a 422 that names no row."""
+    now = [
+        {"plan_id": "p-1", "day_no": 1, "hotel_room_type_id": "rt-1", "service_id": None, "meal_plan": "BB"},
+        {"plan_id": "p-1", "day_no": 1, "hotel_room_type_id": None, "service_id": "sv-9", "meal_plan": None},
+    ]
+    conn = _rooms(ScriptedConn()).on(
+        "FROM booking.hotel_room_types rt JOIN booking.hotels ho",
+        [{"id": "sv-9", "label": "service SVC-OLD-BOAT"}],
+    )
+    plan = _plan(components_now=now)
+    report = Problems()
+    sheets = pi.Sheets(room_boards=[_board(2, 1, "HB"), _board(3, 1, "HB")])
+    await pack.match(conn, sheets, {KEY: plan}, STAFF, report)  # type: ignore[arg-type]
+    assert report.seen == [("Room boards", 2, "Tour key", "inactive_component")]  # once per tour, on its first row
+    (rooms, services) = conn.sql("FROM booking.hotel_room_types rt JOIN booking.hotels ho")[0]
+    assert (rooms, services) == (["rt-1"], ["sv-9"])
+
+
+@pytest.mark.asyncio
+async def test_no_inactive_check_without_a_board_change_or_for_a_set_the_file_lists() -> None:
+    now = [{"plan_id": "p-1", "day_no": 1, "hotel_room_type_id": "rt-1", "service_id": None, "meal_plan": "HB"}]
+    conn = _rooms(ScriptedConn())
+    await pack.match(
+        conn, pi.Sheets(room_boards=[_board(2, 1, "HB")]), {KEY: _plan(components_now=now)}, STAFF, Problems()
+    )  # type: ignore[arg-type]
+    listed = _plan(components=[{"day_no": 1, "hotel_room_type_id": "rt-1", "service_id": None, "meal_plan": None}])
+    await pack.match(conn, pi.Sheets(room_boards=[_board(2, 1, "FB")]), {KEY: listed}, STAFF, Problems())  # type: ignore[arg-type]
+    assert conn.sql("JOIN booking.hotels ho") == []  # the Components path already refused inactive items
+    assert listed.pack is not None and listed.pack.boards == 1
+
+
 def _deps(conn: ScriptedConn, rows: list[dict[str, Any]]) -> ScriptedConn:
     return conn.on("SELECT id::text AS id, trip_plan_id::text AS plan_id, start_date, status, meeting_point", rows)
 
@@ -481,7 +545,12 @@ async def test_meetings_change_only_what_differs() -> None:
     assert report.seen == [("Departure meeting", 4, "Start date", "unknown_departure")]
     assert plan.pack is not None
     assert plan.pack.meetings == [
-        {"departure_id": None, "start_date": START + timedelta(days=7), "changes": {"meeting_point": "Invented pier"}}
+        {
+            "departure_id": None,
+            "start_date": START + timedelta(days=7),
+            "changes": {"meeting_point": "Invented pier"},
+            "before": None,
+        }
     ]
 
 
@@ -514,13 +583,155 @@ async def test_a_meeting_of_an_unknown_tour() -> None:
     assert report.seen == [("Departure meeting", 2, "Tour key", "unknown_tour")]
 
 
+# ── Stale prefilled file (export base) ─────────────────────────────────────────
+
+
+def _base_tour(**over: Any) -> dict[str, Any]:
+    """The export base row of a file exported when the plan had ``_now()``'s values."""
+    return (
+        {"sheet": "Tours", "tour_key": KEY, "start_date": None, "meeting_point": None, "meeting_time": None}
+        | {
+            "supplier_code": "SUP-000101",
+            "default_channel": "b2b",
+            "trip_style": "Small group",
+            "child_age_max": 11,
+            "infant_age_max": 1,
+            "no_hotel_nights": [3],
+            "no_hotel_reason": None,
+        }
+        | over
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_stale_file_never_reverts_a_form_edit_made_after_the_export() -> None:
+    """Exported with trip style "Small group" and infant age 1; then the form set "Private" and infant age 2. The
+    old file sent back (cells as exported) keeps the form's values instead of reverting them."""
+    sheets = pi.Sheets(
+        tours=[{"_row": 2, "tour_key": KEY, **_facts(trip_style="Small group", no_hotel_nights=[3])}],
+        base=[_base_tour()],
+    )
+    plans = {KEY: _plan()}
+    report = Problems()
+    now = _now(trip_style="Private", infant_age_max=2)
+    await pack.match(_conn(now), sheets, plans, STAFF, report)  # type: ignore[arg-type]
+    assert report.seen == []
+    out = pack.preview(plans[KEY])
+    assert (out["facts_changed"], out["kept_since_export"]) == ([], ["infant_age_max", "trip_style"])
+    without_base = pi.Sheets(tours=sheets.tours)
+    await pack.match(_conn(now), without_base, plans, STAFF, report)  # type: ignore[arg-type]
+    assert plans[KEY].pack.changed() == ["trip_style", "age_bands"]  # type: ignore[union-attr]  # no base: a change
+
+
+@pytest.mark.asyncio
+async def test_an_edited_cell_that_the_form_also_changed_is_changed_since_export() -> None:
+    sheets = pi.Sheets(
+        tours=[{"_row": 2, "tour_key": KEY, "trip_style": "Family", "default_channel": "fixed_departure"}],
+        base=[_base_tour()],
+    )
+    plans = {KEY: _plan()}
+    report = Problems()
+    await pack.match(_conn(_now(trip_style="Private")), sheets, plans, STAFF, report)  # type: ignore[arg-type]
+    assert report.seen == [("Tours", 2, "Trip style", "changed_since_export")]
+    assert plans[KEY].pack.commercial == {"default_channel": "fixed_departure"}  # type: ignore[union-attr]
+
+
+@pytest.mark.asyncio
+async def test_a_stale_meeting_is_kept_and_a_conflicting_one_refused() -> None:
+    base = [
+        {"sheet": "Departure meeting", "tour_key": KEY, "start_date": START, "meeting_point": POINT}
+        | {"meeting_time": time(7, 45)}
+    ]
+    dep = _dep(meeting_point="Invented harbour gate", meeting_time=time(8, 15))  # edited on the ops form since
+    stale = pi.Sheets(meetings=[_meet(2, meeting_point=POINT, meeting_time=time(7, 45))], base=base)
+    plan = _plan()
+    report = Problems()
+    await pack.match(_deps(ScriptedConn(), [dep]), stale, {KEY: plan}, NO_OPS, report)  # type: ignore[arg-type]
+    assert report.seen == [] and plan.pack is not None and plan.pack.meetings == []  # nobody is told anything
+    assert plan.pack.kept == ["meeting_point", "meeting_time"]
+    edited = pi.Sheets(meetings=[_meet(2, meeting_point="Invented pier", meeting_time=time(7, 45))], base=base)
+    await pack.match(_deps(ScriptedConn(), [dep]), edited, {KEY: _plan()}, STAFF, report)  # type: ignore[arg-type]
+    assert report.seen == [("Departure meeting", 2, "Meeting point", "changed_since_export")]
+
+
+@pytest.mark.asyncio
+async def test_the_preview_shows_each_change_before_and_after() -> None:
+    sheets = pi.Sheets(
+        tours=[
+            {"_row": 2, "tour_key": KEY, "supplier_code": "SUP-000102", "trip_style": "Private"}
+            | {"infant_age_max": 3, "no_hotel_nights": [2, 3], "no_hotel_reason": REASON}
+        ],
+        meetings=[_meet(3, meeting_time=time(9, 0))],
+    )
+    plan = _plan()
+    conn = _deps(_conn(), [_dep()])
+    report = Problems()
+    await pack.match(conn, sheets, {KEY: plan}, STAFF, report)  # type: ignore[arg-type]
+    assert report.seen == []
+    out = pack.preview(plan)
+    assert out["facts"] == {
+        "supplier": {"before": "SUP-000101", "after": "SUP-000102"},
+        "trip_style": {"before": "Small  group", "after": "Private"},
+        "age_bands": {
+            "before": {"child_age_max": 11, "infant_age_max": 1},
+            "after": {"child_age_max": 11, "infant_age_max": 3},
+        },
+        "no_hotel_nights": {"before": [3], "after": [2, 3]},
+    }
+    assert out["meetings"] == [
+        {
+            "start_date": START,
+            "before": {"meeting_point": "Invented  Lantern Square, north gate", "meeting_time": "07:45"},
+            "after": {"meeting_point": "Invented  Lantern Square, north gate", "meeting_time": "09:00"},
+        }
+    ]
+
+
+def test_the_prefilled_export_carries_a_hidden_base_that_reads_back() -> None:
+    start = TODAY + timedelta(days=30)
+    meeting = {"source_id": KEY, "start_date": start, "meeting_point": POINT, "meeting_time": time(7, 45)}
+    data = pi.build_workbook([{"tour_key": KEY, **_facts()}], meetings=[meeting], export_base=True)
+    wb = load_workbook(io.BytesIO(data))
+    assert wb.sheetnames[-1] == "Export base" and wb["Export base"].sheet_state == "hidden"
+    sheets = pi.parse(data)
+    assert sheets.problems == [] and sheets.ignored_sheets == []
+    tours = [r for r in sheets.base if r["sheet"] == "Tours"]
+    assert [{k: r[k] for k in pack.TOUR_FIELDS} for r in tours] == [_facts()]
+    (m,) = [r for r in sheets.base if r["sheet"] == "Departure meeting"]
+    assert (m["tour_key"], m["start_date"], m["meeting_point"], m["meeting_time"]) == (KEY, start, POINT, time(7, 45))
+    assert "Export base" not in load_workbook(io.BytesIO(pi.template())).sheetnames
+
+
+def test_read_base_leaves_out_a_row_that_does_not_read_back() -> None:
+    data = _book(
+        {
+            "Tours": [["Tour key"], [KEY]],
+            "Export base": [
+                list(pack.BASE_COLUMNS),
+                ["Tours", KEY, None, "SUP-000101", "b2b", "Small group", 11, 1, "3; 4", REASON, None, None],
+                ["Tours", OTHER, None, None, None, None, "eleven", None, None, None, None, None],
+            ],
+        }
+    )
+    sheets = pi.parse(data)
+    assert [r["tour_key"] for r in sheets.base] == [KEY]
+    assert pack.read_base(load_workbook(io.BytesIO(data))["Export base"], 0) == []
+
+
 def test_totals_count_tours_boards_and_meetings() -> None:
     tours = [
         {"facts_changed": ["trip_style"], "boards_changed": 2, "meetings_changed": 1},
         {"facts_changed": [], "boards_changed": 1, "meetings_changed": 0},
     ]
     assert pack.totals(tours) == {"facts_changed": 1, "boards_changed": 3, "meetings_changed": 1}
-    assert pack.preview(_plan()) == {"facts_changed": [], "boards_changed": 0, "meetings_changed": 0}
+    assert pack.preview(_plan()) == {
+        "facts_changed": [],
+        "facts": {},
+        "boards_changed": 0,
+        "meetings_changed": 0,
+        "meetings": [],
+        "kept_since_export": [],
+    }
 
 
 # ── Writes ───────────────────────────────────────────────────────────────────

@@ -157,6 +157,7 @@ class Sheets:
     departures: list[dict[str, Any]] = field(default_factory=list)
     room_boards: list[dict[str, Any]] = field(default_factory=list)  # AA-1187 tour pack
     meetings: list[dict[str, Any]] = field(default_factory=list)  # AA-1187 tour pack
+    base: list[dict[str, Any]] = field(default_factory=list)  # AA-1187: the export base of a prefilled file
     problems: list[Problem] = field(default_factory=list)
     ignored_sheets: list[str] = field(default_factory=list)
 
@@ -281,6 +282,8 @@ def parse(data: bytes) -> Sheets:
             if key in SHEET_TARGETS:
                 sheet, attr = SHEET_TARGETS[key]
                 getattr(sheets, attr).extend(_rows(wb[name], sheet, sheets.problems, budget))
+            elif key == rs._key(pack.BASE):
+                sheets.base = pack.read_base(wb[name], MAX_ROWS)
             elif key != rs._key(README):
                 sheets.ignored_sheets.append(name)
     finally:
@@ -840,9 +843,11 @@ def build_workbook(
     *,
     notes: Sequence[str] = (),
     meetings: Sequence[Mapping[str, Any]] = (),
+    export_base: bool = False,
 ) -> bytes:
     """The workbook: empty, or prefilled with the given rows (dicts keyed like the database rows); ``notes`` = more
-    README lines (AA-1175: the group sizes of the computed prices in force)."""
+    README lines (AA-1175: the group sizes of the computed prices in force); ``export_base`` = the hidden sheet of the
+    tour pack values at export (AA-1187: a cell the maker leaves as exported never reverts a newer form edit)."""
     wb = Workbook()
     ws = wb.active
     ws.title = README
@@ -898,7 +903,7 @@ def build_workbook(
                 d.get("status"),
             ]
         )
-    pack.write_sheets(sheets, meetings)
+    pack.write_sheets(sheets, meetings, tours, export_base=export_base)
     for sheet in sheets.values():
         for col in sheet.iter_cols(min_row=2):
             for cell in col:
@@ -934,6 +939,7 @@ async def prefilled(
         [dict(r) for r in await conn.fetch(TEMPLATE_DEPARTURES_SQL, keys, today)],
         notes=(*notes, note) if note else notes,
         meetings=await pack.export_meetings(conn, keys, today),
+        export_base=True,
     )
 
 

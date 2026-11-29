@@ -1224,7 +1224,12 @@ forms' services.
   the supplier / channel / style of the commercial row (the form's `check_commercial`, one `trip_plan.updated` audit
   row "via price_setup_workbook"), `plan_components.replace_components`, `departure_ops.update_ops`. The export
   prefills the commercial columns and the future meetings (Room boards stays empty: Components carries every board);
-  the dry run adds `facts_changed` / `boards_changed` / `meetings_changed` per tour and in the totals. An E2E session
+  the dry run adds `facts_changed` / `boards_changed` / `meetings_changed` per tour and in the totals, and per tour
+  each change before and after (`facts`, `meetings`). The prefilled export carries a hidden `Export base` sheet (the
+  tour pack values at export): a cell left as exported keeps a newer form value (`kept_since_export`, never reverted,
+  no agency told), an edited cell the form also changed since is `changed_since_export`; a file without the sheet
+  compares with the database alone. A Room boards change on a tour whose set holds an inactive room type or service is
+  `inactive_component` at Check (the set is written again whole). An E2E session
   may not send a Departure meeting row (as Departures, 403 `e2e_read_only`). The season calendar stays on the tour's
   Versions tab (a request a second person approves). Every problem by sheet, row and column, nothing written
   while one is left; the dry run lists per tour what changes and its readiness status after. The import writes through

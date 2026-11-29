@@ -27,6 +27,12 @@ departure the tour has (not cancelled: ``departure_cancelled``) or gets on the D
 every agency on the departure (``departure.updated``); a change needs ``ops.write`` (``forbidden``), an unchanged row
 (a prefilled file sent back) does not.
 
+**Export base** (hidden sheet of a prefilled file): the tour pack values as they were at export. A cell the maker did
+not edit (still the exported value) keeps the value the database has now, so a stale file never reverts an edit made on
+the forms after the export; an edited cell whose value was also changed on the forms since the export is
+``changed_since_export`` (the dry run names it). A file without the sheet (the blank template, a hand-made file) works
+as before: a value that differs from the database is a change. The dry run lists each change before and after.
+
 The season calendar of a tour stays on its Versions tab (a request a second person approves), not in the file.
 """
 
@@ -48,7 +54,7 @@ from app.errors import Forbidden
 from app.pricing import engine
 from app.supply import rate_sheet as rs
 
-ROOM_BOARDS, MEETINGS = "Room boards", "Departure meeting"
+ROOM_BOARDS, MEETINGS, BASE = "Room boards", "Departure meeting", "Export base"
 SHEETS = (ROOM_BOARDS, MEETINGS)
 TARGETS = {ROOM_BOARDS: "room_boards", MEETINGS: "meetings"}
 CHANNELS = tuple(c.value for c in engine.Channel)
@@ -109,10 +115,18 @@ README_LINES = (
     "time (HH:MM, local) of a departure the tour has (or gets on Departures). Empty = unchanged. The agencies on the "
     "departure are told.",
 )
+BASE_COLUMNS = ("Sheet", "Tour key", "Start date", *TOUR_COLUMNS, "Meeting point", "Meeting time")
+BASE_CONVERTERS: dict[str, tuple[str, Any]] = {
+    "Tour key": ("tour_key", rs._text),
+    "Start date": ("start_date", rs._date),
+    **TOUR_CONVERTERS,
+    "Meeting point": ("meeting_point", cells._free_text),
+    "Meeting time": ("meeting_time", cells._time),
+}
 FACTS_SQL = """
-SELECT p.id::text AS id, p.supplier_id::text AS supplier_id, p.default_channel, p.trip_style, p.child_age_max,
-       p.infant_age_max, p.no_hotel_nights, p.sellable
-FROM booking.trip_plans p WHERE p.id = ANY($1::uuid[])
+SELECT p.id::text AS id, p.supplier_id::text AS supplier_id, upper(s.code) AS supplier_code, p.default_channel,
+       p.trip_style, p.child_age_max, p.infant_age_max, p.no_hotel_nights, p.sellable
+FROM booking.trip_plans p LEFT JOIN booking.suppliers s ON s.id = p.supplier_id WHERE p.id = ANY($1::uuid[])
 """
 SUPPLIERS_SQL = (
     "SELECT upper(code) AS code, id::text AS id, status FROM booking.suppliers WHERE upper(code) = ANY($1::text[])"
@@ -122,6 +136,13 @@ SELECT upper(h.code) AS hotel_code, lower(regexp_replace(btrim(t.name), '\\s+', 
        t.id::text AS id, t.status, h.status AS hotel_status
 FROM booking.hotel_room_types t JOIN booking.hotels h ON h.id = t.hotel_id
 WHERE upper(h.code) = ANY($1::text[])
+"""
+INACTIVE_ITEMS_SQL = """
+SELECT rt.id::text AS id, 'room type ' || ho.code || ' ' || rt.name AS label
+FROM booking.hotel_room_types rt JOIN booking.hotels ho ON ho.id = rt.hotel_id
+WHERE rt.id = ANY($1::uuid[]) AND (rt.status <> 'active' OR ho.status <> 'active')
+UNION ALL
+SELECT id::text, 'service ' || code FROM booking.services WHERE id = ANY($2::uuid[]) AND status <> 'active'
 """
 DEPARTURES_SQL = """
 SELECT id::text AS id, trip_plan_id::text AS plan_id, start_date, status, meeting_point, meeting_time
@@ -155,7 +176,9 @@ class TourFacts:
     ages: tuple[int | None, int | None] | None = None  # (child, infant) after the merge, when they change
     nights: tuple[list[int], str] | None = None  # (nights, reason), when they change
     boards: int = 0  # hotel nights whose board changes
-    meetings: list[dict[str, Any]] = field(default_factory=list)  # {departure_id | start_date, changes}
+    meetings: list[dict[str, Any]] = field(default_factory=list)  # {departure_id | start_date, changes, before}
+    diff: dict[str, dict[str, Any]] = field(default_factory=dict)  # fact -> {before, after}, for the dry run
+    kept: list[str] = field(default_factory=list)  # cells a prefilled file carried over: the newer value stays
 
     def changed(self) -> list[str]:
         out = [("supplier" if k == "supplier_id" else k) for k in COMMERCIAL if k in self.commercial]
@@ -163,6 +186,12 @@ class TourFacts:
 
 
 Report = Callable[[str, Mapping[str, Any], str | None, str, str], None]
+
+
+def _same_text(value: Any) -> Any:
+    """A stored text as the file reads it back (single spaces), so a meeting point typed on the form with two spaces
+    is not a change when the prefilled file comes back unchanged."""
+    return " ".join(value.split()) if isinstance(value, str) else value
 
 
 def _filled(row: Mapping[str, Any]) -> bool:
@@ -223,12 +252,88 @@ async def match(conn: asyncpg.Connection, sheets: Any, plans: Mapping[str, Any],
     gets ``plan.pack`` (:class:`TourFacts`); problems go through ``report``. No query runs for an empty column."""
     for plan in plans.values():
         plan.pack = TourFacts()
-    await _match_tours(conn, sheets, plans, report)
+    base = Base.of(getattr(sheets, "base", ()))
+    await _match_tours(conn, sheets, plans, base, report)
     await _match_boards(conn, sheets, plans, report)
-    await _match_meetings(conn, sheets, plans, staff, report)
+    await _match_meetings(conn, sheets, plans, staff, base, report)
 
 
-async def _match_tours(conn: asyncpg.Connection, sheets: Any, plans: Mapping[str, Any], report: Report) -> None:
+@dataclass
+class Base:
+    """The export base of a prefilled file (hidden sheet :data:`BASE`): the tour pack values at export time."""
+
+    tours: dict[str, dict[str, Any]] = field(default_factory=dict)  # tour key -> Tours values
+    meetings: dict[tuple[str, date], dict[str, Any]] = field(default_factory=dict)  # (tour key, start) -> values
+
+    @classmethod
+    def of(cls, rows: Sequence[Mapping[str, Any]]) -> Base:
+        out = cls()
+        for r in rows:
+            if not r.get("tour_key"):
+                continue
+            if r.get("sheet") == "Tours":
+                out.tours[r["tour_key"]] = dict(r)
+            elif r.get("start_date") is not None:
+                out.meetings[(r["tour_key"], r["start_date"])] = dict(r)
+        return out
+
+
+@dataclass
+class Cell:
+    """One cell of the file compared three ways: the file's value, the export base row (None = no base) and now."""
+
+    sheet: str
+    row: Mapping[str, Any]
+    column: str
+    name: str
+    base: Mapping[str, Any] | None
+    now: Any
+
+
+def _same(value: Any) -> Any:
+    return _same_text(value.upper() if isinstance(value, str) else value)
+
+
+def _nights_of(value: Any) -> list[int]:
+    return sorted(value or [])
+
+
+def _wanted(cell: Cell, facts: TourFacts, report: Report, norm: Callable[[Any], Any] = _same_text) -> Any:
+    """The file's value of one cell when it is a change to write, else None. Without an export base a value that
+    differs from now is a change. With one, a cell still equal to the exported value was not edited: the value of now
+    stays (``facts.kept``), and an edited cell whose value also changed since the export is ``changed_since_export``."""
+    wanted = cell.row.get(cell.name)
+    if wanted is None or norm(wanted) == norm(cell.now):
+        return None
+    if cell.base is not None:
+        exported = cell.base.get(cell.name)
+        if norm(wanted) == norm(exported):
+            facts.kept.append(cell.name)
+            return None
+        if norm(exported) != norm(cell.now):
+            report(
+                cell.sheet,
+                cell.row,
+                cell.column,
+                "changed_since_export",
+                f"changed on the form after this file was exported (now {_show(cell.now)}): export a new file, "
+                "or set it on the form",
+            )
+            return None
+    return wanted
+
+
+def _show(value: Any) -> str:
+    if isinstance(value, time):
+        return value.strftime("%H:%M")
+    if isinstance(value, list):
+        return "; ".join(str(n) for n in value) or "none"
+    return "empty" if value is None else str(value)
+
+
+async def _match_tours(
+    conn: asyncpg.Connection, sheets: Any, plans: Mapping[str, Any], base: Base, report: Report
+) -> None:
     rows = [t for t in sheets.tours if t.get("tour_key") in plans and _filled(t)]
     if not rows:
         return
@@ -240,15 +345,31 @@ async def _match_tours(conn: asyncpg.Connection, sheets: Any, plans: Mapping[str
         current = now.get(plan.id)
         if current is None:
             continue
-        _commercial(t, current, suppliers, plan.pack, report)
-        _ages(t, current, plan.pack, report)
-        _no_hotel(t, current, plan, report)
+        cell = _tour_cells(t, current, base.tours.get(t["tour_key"]))
+        _commercial(t, current, suppliers, plan.pack, cell, report)
+        _ages(t, current, plan.pack, cell, report)
+        _no_hotel(t, current, plan, cell, report)
+
+
+def _tour_cells(
+    t: Mapping[str, Any], current: Mapping[str, Any], exported: Mapping[str, Any] | None
+) -> Callable[[str], Cell]:
+    def cell(column: str) -> Cell:
+        name = TOUR_CONVERTERS[column][0]
+        return Cell("Tours", t, column, name, exported, current.get(name))
+
+    return cell
 
 
 def _commercial(
-    t: Mapping[str, Any], current: Mapping[str, Any], suppliers: Mapping[str, Any], facts: TourFacts, report: Report
+    t: Mapping[str, Any],
+    current: Mapping[str, Any],
+    suppliers: Mapping[str, Any],
+    facts: TourFacts,
+    cell: Callable[[str], Cell],
+    report: Report,
 ) -> None:
-    code = t.get("supplier_code")
+    code = _wanted(cell("Supplier code"), facts, report, _same)
     if code:
         found = suppliers.get(code)
         if found is None:
@@ -257,22 +378,34 @@ def _commercial(
             report("Tours", t, "Supplier code", "supplier_inactive", f"{code} is {found['status']}: pick an active one")
         elif found["id"] != current["supplier_id"]:
             facts.commercial["supplier_id"] = found["id"]
-    for name in ("default_channel", "trip_style"):
-        if t.get(name) is not None and t[name] != _same_text(current[name]):
-            facts.commercial[name] = t[name]
+            facts.diff["supplier"] = {"before": current["supplier_code"], "after": code}
+    for column in ("Default channel", "Trip style"):
+        name = TOUR_CONVERTERS[column][0]
+        value = _wanted(cell(column), facts, report)
+        if value is not None:
+            facts.commercial[name] = value
+            facts.diff[name] = {"before": current[name], "after": value}
 
 
-def _ages(t: Mapping[str, Any], current: Mapping[str, Any], facts: TourFacts, report: Report) -> None:
+def _ages(
+    t: Mapping[str, Any], current: Mapping[str, Any], facts: TourFacts, cell: Callable[[str], Cell], report: Report
+) -> None:
     if t.get("child_age_max") is None and t.get("infant_age_max") is None:
         return
-    child = t["child_age_max"] if t.get("child_age_max") is not None else current["child_age_max"]
-    infant = t["infant_age_max"] if t.get("infant_age_max") is not None else current["infant_age_max"]
+    child_new = _wanted(cell("Child age max"), facts, report)
+    infant_new = _wanted(cell("Infant age max"), facts, report)
+    child = current["child_age_max"] if child_new is None else child_new
+    infant = current["infant_age_max"] if infant_new is None else infant_new
     if (child, infant) == (current["child_age_max"], current["infant_age_max"]):
         return
     if child is not None and infant is not None and infant >= child:
         report("Tours", t, "Infant age max", "invalid_age_bands", "the infant age must be below the child age")
         return
     facts.ages = (child, infant)
+    facts.diff["age_bands"] = {
+        "before": {"child_age_max": current["child_age_max"], "infant_age_max": current["infant_age_max"]},
+        "after": {"child_age_max": child, "infant_age_max": infant},
+    }
 
 
 def _days(plan: Any) -> int:
@@ -282,9 +415,11 @@ def _days(plan: Any) -> int:
     return min(max(int(plan.duration_days or 1), top, 1), plan_span.MAX_DAYS)
 
 
-def _no_hotel(t: Mapping[str, Any], current: Mapping[str, Any], plan: Any, report: Report) -> None:
-    wanted = t.get("no_hotel_nights")
-    if wanted is None or wanted == sorted(current["no_hotel_nights"] or []):
+def _no_hotel(
+    t: Mapping[str, Any], current: Mapping[str, Any], plan: Any, cell: Callable[[str], Cell], report: Report
+) -> None:
+    wanted = _wanted(cell("No-hotel nights"), plan.pack, report, _nights_of)
+    if wanted is None:
         return
     days = _days(plan)
     bad = [n for n in wanted if not 1 <= n < days]
@@ -301,6 +436,7 @@ def _no_hotel(t: Mapping[str, Any], current: Mapping[str, Any], plan: Any, repor
         )
     else:
         plan.pack.nights = (wanted, reason)
+        plan.pack.diff["no_hotel_nights"] = {"before": _nights_of(current["no_hotel_nights"]), "after": wanted}
 
 
 def _items(plan: Any) -> list[dict[str, Any]]:
@@ -316,16 +452,22 @@ async def _match_boards(conn: asyncpg.Connection, sheets: Any, plans: Mapping[st
     if not rows:
         return
     codes = sorted({b["hotel_code"] for b in rows})
-    rooms = {(r["hotel_code"], r["room_type"]): r["id"] for r in await conn.fetch(ROOMS_SQL, codes)}
+    rooms = {(r["hotel_code"], r["room_type"]): r for r in await conn.fetch(ROOMS_SQL, codes)}
+    copied = {key for key, plan in plans.items() if plan.components is None}  # sets the file does not list
     sets: dict[str, list[dict[str, Any]]] = {}
+    first: dict[str, Mapping[str, Any]] = {}  # the first Room boards row that changes a copied set
     for b in rows:
         plan = plans.get(b.get("tour_key") or "")
         if plan is None:
             report(ROOM_BOARDS, b, "Tour key", "unknown_tour", f"no trip plan with the key {b['tour_key']}")
             continue
         room = rooms.get((b["hotel_code"], rs._key(b["room_type"])))
+        if room is not None and (room["status"] != "active" or room["hotel_status"] != "active"):
+            report(ROOM_BOARDS, b, "Room type", "inactive_item", "the room type or hotel is inactive")
+            continue
         items = sets.setdefault(plan.key, _items(plan))
-        night = next((c for c in items if c["day_no"] == b["day_no"] and c["hotel_room_type_id"] == room), None)
+        room_id = room["id"] if room is not None else None
+        night = next((c for c in items if c["day_no"] == b["day_no"] and c["hotel_room_type_id"] == room_id), None)
         if room is None or night is None:
             report(
                 ROOM_BOARDS,
@@ -339,10 +481,37 @@ async def _match_boards(conn: asyncpg.Connection, sheets: Any, plans: Mapping[st
             night["meal_plan"] = b["meal_plan"]
             plan.pack.boards += 1
             plan.components = items
+            if plan.key in copied:
+                first.setdefault(plan.key, b)
+    await _check_copied_sets(conn, plans, first, report)
+
+
+async def _check_copied_sets(
+    conn: asyncpg.Connection, plans: Mapping[str, Any], first: Mapping[str, Mapping[str, Any]], report: Report
+) -> None:
+    """A board change writes the tour's whole set again (``plan_components.replace_components``), which refuses an
+    inactive room type or service: say so here, on the Room boards row, so Check finds what Import would refuse."""
+    if not first:
+        return
+    parts = [c for key in first for c in plans[key].components]
+    rooms = sorted({c["hotel_room_type_id"] for c in parts if c.get("hotel_room_type_id")})
+    services = sorted({c["service_id"] for c in parts if c.get("service_id")})
+    inactive = {r["id"]: r["label"] for r in await conn.fetch(INACTIVE_ITEMS_SQL, rooms, services)}
+    for key, row in first.items():
+        ids = [c.get("hotel_room_type_id") or c.get("service_id") for c in plans[key].components]
+        bad = sorted({inactive[i] for i in ids if i in inactive})
+        if bad:
+            report(
+                ROOM_BOARDS,
+                row,
+                "Tour key",
+                "inactive_component",
+                f"the tour has an inactive item ({', '.join(bad)}): replace it on Components (the whole tour) first",
+            )
 
 
 async def _match_meetings(
-    conn: asyncpg.Connection, sheets: Any, plans: Mapping[str, Any], staff: Staff, report: Report
+    conn: asyncpg.Connection, sheets: Any, plans: Mapping[str, Any], staff: Staff, base: Base, report: Report
 ) -> None:
     rows = [m for m in sheets.meetings if m.get("start_date")]
     if not rows:
@@ -360,34 +529,58 @@ async def _match_meetings(
         if dep is None and not new:
             report(MEETINGS, m, "Start date", "unknown_departure", "the tour has no departure on this date")
             continue
-        changes = {
-            k: m[k]
-            for k in ("meeting_point", "meeting_time")
-            if m.get(k) is not None and (dep is None or _same_text(dep[k]) != m[k])
-        }
+        exported = base.meetings.get((plan.key, m["start_date"])) if dep is not None else None
+        changes: dict[str, Any] = {}
+        for column, name in (("Meeting point", "meeting_point"), ("Meeting time", "meeting_time")):
+            value = _wanted(Cell(MEETINGS, m, column, name, exported, dep[name] if dep else None), plan.pack, report)
+            if value is not None:
+                changes[name] = value
         if changes and not allowed:
             # An unchanged row (a prefilled file sent back) needs no permission: only a change does.
             report(MEETINGS, m, None, "forbidden", "changing the meeting of a departure needs the ops.write permission")
         elif changes and dep is not None and dep["status"] == "cancelled":
             report(MEETINGS, m, "Start date", "departure_cancelled", "a cancelled departure has no meeting point")
         elif changes:
+            before = {k: dep[k] for k in ("meeting_point", "meeting_time")} if dep else None
             plan.pack.meetings.append(
-                {"departure_id": dep["id"] if dep else None, "start_date": m["start_date"], "changes": changes}
+                {
+                    "departure_id": dep["id"] if dep else None,
+                    "start_date": m["start_date"],
+                    "changes": changes,
+                    "before": before,
+                }
             )
-
-
-def _same_text(value: Any) -> Any:
-    """A stored text as the file reads it back (single spaces), so a meeting point typed on the form with two spaces
-    is not a change when the prefilled file comes back unchanged."""
-    return " ".join(value.split()) if isinstance(value, str) else value
 
 
 # ── Dry run and import ───────────────────────────────────────────────────────
 
 
+def _out(value: Any) -> Any:
+    return value.strftime("%H:%M") if isinstance(value, time) else value
+
+
+def _meeting_out(m: Mapping[str, Any]) -> dict[str, Any]:
+    before = m.get("before") or {}
+    after = {k: m["changes"].get(k, before.get(k)) for k in ("meeting_point", "meeting_time")}
+    return {
+        "start_date": m["start_date"],
+        "before": {k: _out(before.get(k)) for k in after},
+        "after": {k: _out(v) for k, v in after.items()},
+    }
+
+
 def preview(plan: Any) -> dict[str, Any]:
+    """What the tour pack changes on one tour, before and after (so a maker sees a value the file would replace),
+    and the cells a prefilled file carried over while the form has a newer value (kept, not reverted)."""
     facts: TourFacts = plan.pack or TourFacts()
-    return {"facts_changed": facts.changed(), "boards_changed": facts.boards, "meetings_changed": len(facts.meetings)}
+    return {
+        "facts_changed": facts.changed(),
+        "facts": facts.diff,
+        "boards_changed": facts.boards,
+        "meetings_changed": len(facts.meetings),
+        "meetings": [_meeting_out(m) for m in facts.meetings],
+        "kept_since_export": sorted(set(facts.kept)),
+    }
 
 
 def totals(tours: Sequence[Mapping[str, Any]]) -> dict[str, int]:
@@ -472,15 +665,61 @@ def tour_cells(t: Mapping[str, Any]) -> list[Any]:
     ]
 
 
-def write_sheets(sheets: Mapping[str, Any], meetings: Sequence[Mapping[str, Any]]) -> None:
-    """Fill the Departure meeting sheet (Room boards stays empty: the Components sheet already carries each board)."""
+def write_sheets(
+    sheets: dict[str, Any],
+    meetings: Sequence[Mapping[str, Any]],
+    tours: Sequence[Mapping[str, Any]] = (),
+    *,
+    export_base: bool = False,
+) -> None:
+    """Fill the Departure meeting sheet (Room boards stays empty: the Components sheet already carries each board)
+    and, for a prefilled export, the hidden :data:`BASE` sheet with the same values (added to ``sheets`` so the
+    caller's date format and formula guard cover it)."""
     ws = sheets[MEETINGS]
     for m in meetings:
         ws.append([m["source_id"], m["start_date"], m.get("meeting_point"), m.get("meeting_time")])
-    for row in ws.iter_rows(min_row=2, min_col=4, max_col=4):
-        for cell in row:
-            if isinstance(cell.value, time):
-                cell.number_format = "hh:mm"
+    if export_base:
+        base = ws.parent.create_sheet(BASE)
+        base.append(list(BASE_COLUMNS))
+        for t in tours:
+            if any(name in t for name in TOUR_FIELDS):
+                base.append(["Tours", t["tour_key"], None, *tour_cells(t), None, None])
+        for m in meetings:
+            blank = [None] * len(TOUR_COLUMNS)
+            base.append(
+                [MEETINGS, m["source_id"], m["start_date"], *blank, m.get("meeting_point"), m.get("meeting_time")]
+            )
+        base.sheet_state = "hidden"
+        sheets[BASE] = base
+    for sheet in filter(None, (ws, sheets.get(BASE))):
+        for row in sheet.iter_rows(min_row=2):
+            for cell in row:
+                if isinstance(cell.value, time):
+                    cell.number_format = "hh:mm"
+
+
+def read_base(ws: Any, max_rows: int) -> list[dict[str, Any]]:
+    """The rows of the :data:`BASE` sheet (at most ``max_rows``). A row with a cell that does not read back is left
+    out: that tour or departure then compares with the database alone, like a file without the sheet."""
+    rows = ws.iter_rows(values_only=True, max_col=len(BASE_COLUMNS) * 2)
+    header = next(rows, None) or ()
+    columns = {rs._key(h): i for i, h in enumerate(header) if h is not None}
+    out: list[dict[str, Any]] = []
+    for row in rows:
+        if len(out) >= max_rows:
+            break
+        try:
+            values = {name: conv(_at(row, columns, label)) for label, (name, conv) in BASE_CONVERTERS.items()}
+        except ValueError:
+            continue
+        values["sheet"] = _at(row, columns, "Sheet")
+        out.append(values)
+    return out
+
+
+def _at(row: Sequence[Any], columns: Mapping[str, int], label: str) -> Any:
+    i = columns.get(rs._key(label))
+    return row[i] if i is not None and i < len(row) else None
 
 
 async def export_facts(conn: asyncpg.Connection, keys: Sequence[str]) -> dict[str, dict[str, Any]]:
