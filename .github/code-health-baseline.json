@@ -186,7 +186,6 @@
   "backend/app/b2b/holds.py": 941,
   "backend/app/catalog/price_import.py": 976,
   "backend/app/catalog/price_versions.py": 909,
-  "backend/app/catalog/trip_plans.py": 801,
   "backend/app/ops/supplier_bills.py": 1069,
   "backend/app/ops/supplier_bookings.py": 1003,
   "backend/app/pricing/policy_params.py": 826,
