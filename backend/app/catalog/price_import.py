@@ -18,7 +18,10 @@ importing an unchanged file changes nothing:
   submits it from the tour's Versions tab and a second person approves it (the dry run's counts say what the approved
   version would replace). The Peak column is read but no longer decides anything: the season calendar does (bk-055);
 - ``Departures``: Tour key, Start date, Capacity, Min to operate, Sales cutoff days, Decision days before, Auto confirm
-  (yes / no), Status (scheduled / guaranteed). A date the tour already has is skipped (``existing``), never changed.
+  (yes / no), Status (scheduled / guaranteed). A date the tour already has is skipped (``existing``), never changed;
+- the **tour pack** (AA-1187 step 3, :mod:`app.catalog.price_import_pack`): commercial columns on ``Tours`` (Supplier
+  code, Default channel, Trip style, Child / Infant age max, No-hotel nights + reason) and the ``Room boards`` and
+  ``Departure meeting`` sheets, checked, previewed and written in the same run.
 
 **Checks** (every problem by sheet, row and column; **nothing is written while one is left**, as the rate sheet):
 the tour key has a trip plan; codes name an **active** hotel room type (hotel code + room type name, case and spaces
@@ -63,13 +66,23 @@ from app.auth.staff import Staff
 from app.b2b import departures, plan_components
 from app.b2b.tariff import FORMULA_START
 from app.catalog import cost_sheet, price_readiness, price_versions, sellable_gate, trip_plan_prices
+from app.catalog import price_import_pack as pack
 from app.catalog.destinations import CATALOG_ERRORS
+from app.catalog.price_import_cells import (  # noqa: F401 — re-exported for callers and tests
+    MEAL_PLAN_NAMES,
+    NO,
+    YES,
+    _count,
+    _lower,
+    _meal_plan,
+    _upper,
+    _yes_no,
+)
 from app.catalog.price_import_rows import Merged, cost_priced, draft_row, hand_row, merge_prices  # noqa: F401
 from app.errors import Forbidden, Invalid
 from app.pricing import engine
 from app.supply import rate_sheet as rs
 from app.supply.rate_sheet import Problem
-from app.supply.rates import MEAL_PLANS
 
 MAX_BYTES = rs.MAX_BYTES
 MAX_ROWS = 5000
@@ -80,7 +93,7 @@ CHANNELS = (engine.Channel.B2B.value, engine.Channel.FIXED_DEPARTURE.value)
 README = "Read me"
 TOURS, COMPONENTS, PRICES, DEPARTURES = "Tours", "Components", "Prices", "Departures"
 COLUMNS: dict[str, tuple[str, ...]] = {
-    TOURS: ("Tour key", "Title", "Country", "Sellable"),
+    TOURS: ("Tour key", "Title", "Country", "Sellable", *pack.TOUR_COLUMNS),
     COMPONENTS: ("Tour key", "Day", "Hotel code", "Room type", "Service code", "Meal plan"),
     PRICES: (
         "Tour key",
@@ -107,15 +120,15 @@ COLUMNS: dict[str, tuple[str, ...]] = {
         "Auto confirm",
         "Status",
     ),
+    **pack.COLUMNS,
 }
 REQUIRED: dict[str, tuple[str, ...]] = {
     TOURS: ("Tour key",),
     COMPONENTS: ("Tour key", "Day"),
     PRICES: ("Tour key", "Valid from", "Valid to", "Price per person"),
     DEPARTURES: ("Tour key", "Start date", "Capacity"),
+    **pack.REQUIRED,
 }
-YES = frozenset({"yes", "y", "true", "1", "x"})
-NO = frozenset({"no", "n", "false", "0"})
 README_LINES = (
     "AA price setup workbook: many tours at once.",
     "Tour key = the tour's catalog key (Price setup page, or this file prefilled). Title and Country are for reading.",
@@ -129,6 +142,7 @@ README_LINES = (
     "approves it. Prices worked out from a cost (from supplier rates) are not in this file and stay, unless a hand "
     "price covers the same dates and pax. The season and the peak uplift come from the season calendar.",
     "Departures: new fixed departures; a date the tour already has is skipped.",
+    *pack.README_LINES,
     "Upload it on Price setup -> Import: Check (nothing is written) first, then Import.",
 )
 
@@ -141,12 +155,14 @@ class Sheets:
     components: list[dict[str, Any]] = field(default_factory=list)
     prices: list[dict[str, Any]] = field(default_factory=list)
     departures: list[dict[str, Any]] = field(default_factory=list)
+    room_boards: list[dict[str, Any]] = field(default_factory=list)  # AA-1187 tour pack
+    meetings: list[dict[str, Any]] = field(default_factory=list)  # AA-1187 tour pack
     problems: list[Problem] = field(default_factory=list)
     ignored_sheets: list[str] = field(default_factory=list)
 
     def keys(self) -> list[str]:
         out: dict[str, None] = {}
-        for rows in (self.tours, self.components, self.prices, self.departures):
+        for rows in (self.tours, self.components, self.prices, self.departures, self.room_boards, self.meetings):
             for r in rows:
                 if r.get("tour_key"):
                     out.setdefault(r["tour_key"], None)
@@ -156,29 +172,6 @@ class Sheets:
 # ── Cells ────────────────────────────────────────────────────────────────────
 
 
-def _yes_no(value: Any) -> bool | None:
-    text = (rs._text(value) or "").lower()
-    if not text:
-        return None
-    if text in YES:
-        return True
-    if text in NO:
-        return False
-    raise ValueError("yes or no is expected")
-
-
-def _count(value: Any, low: int, high: int) -> int | None:
-    if value is None or value == "":
-        return None
-    try:
-        number = Decimal(str(value).strip())
-    except ArithmeticError:
-        raise ValueError("a whole number is expected") from None
-    if number != number.to_integral_value() or not low <= number <= high:
-        raise ValueError(f"a whole number from {low} to {high} is expected")
-    return int(number)
-
-
 def _price(value: Any) -> Decimal | None:
     amount = rs._amount(value)
     if amount is not None and amount >= trip_plan_prices.MAX_AMOUNT:
@@ -186,42 +179,8 @@ def _price(value: Any) -> Decimal | None:
     return amount
 
 
-def _upper(value: Any) -> str | None:
-    text = rs._text(value)
-    return text.upper() if text else None
-
-
-def _lower(value: Any) -> str | None:
-    text = rs._text(value)
-    return text.lower() if text else None
-
-
-# AA-1187: a board by its code or its name, as the rate drawer labels them (case, spaces, "&" / "and" ignored).
-MEAL_PLAN_NAMES = {
-    "roomonly": "RO",
-    "bedandbreakfast": "BB",
-    "bedbreakfast": "BB",
-    "halfboard": "HB",
-    "fullboard": "FB",
-    "allinclusive": "AI",
-}
-
-
-def _meal_plan(value: Any) -> str | None:
-    text = rs._text(value)
-    if not text:
-        return None
-    code = text.strip().upper()
-    if code in MEAL_PLANS:
-        return code
-    name = "".join(ch for ch in text.lower().replace("&", "and") if ch.isalpha())
-    if name in MEAL_PLAN_NAMES:
-        return MEAL_PLAN_NAMES[name]
-    raise ValueError(f"a meal plan is one of {', '.join(MEAL_PLANS)} (or its name, e.g. Half board)")
-
-
 CONVERTERS: dict[str, dict[str, tuple[str, Any]]] = {
-    TOURS: {"Tour key": ("tour_key", rs._text), "Sellable": ("sellable", _yes_no)},
+    TOURS: {"Tour key": ("tour_key", rs._text), "Sellable": ("sellable", _yes_no), **pack.TOUR_CONVERTERS},
     COMPONENTS: {
         "Tour key": ("tour_key", rs._text),
         "Day": ("day_no", lambda v: _count(v, 1, 366)),
@@ -255,6 +214,7 @@ CONVERTERS: dict[str, dict[str, tuple[str, Any]]] = {
         "Auto confirm": ("auto_confirm", _yes_no),
         "Status": ("status", _lower),
     },
+    **pack.CONVERTERS,
 }
 
 
@@ -298,27 +258,38 @@ def _rows(ws: Any, sheet: str, problems: list[Problem], budget: list[int]) -> li
     return out
 
 
+SHEET_TARGETS = {
+    rs._key(name): (name, attr)
+    for name, attr in (
+        (TOURS, "tours"),
+        (COMPONENTS, "components"),
+        (PRICES, "prices"),
+        (DEPARTURES, "departures"),
+        *pack.TARGETS.items(),
+    )
+}
+
+
 def parse(data: bytes) -> Sheets:
     """Read the workbook; shape and cell problems are collected (never raised), except a file that is not a workbook."""
     wb = rs._open(data)
     sheets = Sheets()
     budget = [0]
-    target = {rs._key(TOURS): "tours", rs._key(COMPONENTS): "components", rs._key(PRICES): "prices"}
-    target[rs._key(DEPARTURES)] = "departures"
-    names = {rs._key(TOURS): TOURS, rs._key(COMPONENTS): COMPONENTS, rs._key(PRICES): PRICES}
-    names[rs._key(DEPARTURES)] = DEPARTURES
     try:
         for name in wb.sheetnames:
             key = rs._key(name)
-            if key in target:
-                getattr(sheets, target[key]).extend(_rows(wb[name], names[key], sheets.problems, budget))
+            if key in SHEET_TARGETS:
+                sheet, attr = SHEET_TARGETS[key]
+                getattr(sheets, attr).extend(_rows(wb[name], sheet, sheets.problems, budget))
             elif key != rs._key(README):
                 sheets.ignored_sheets.append(name)
     finally:
         wb.close()
     if not budget[0] and not any(p.code == "missing_column" for p in sheets.problems):
         sheets.problems.append(
-            Problem(TOURS, None, None, "no_rows", "the workbook holds no tour, component, price or departure row")
+            Problem(
+                TOURS, None, None, "no_rows", "the workbook holds no tour, component, price, departure or board row"
+            )
         )
     if len(sheets.keys()) > MAX_TOURS:
         raise Invalid("price_import_too_many_tours", f"a price setup workbook covers at most {MAX_TOURS} tours")
@@ -365,6 +336,7 @@ def check_shapes(sheets: Sheets, today: date) -> None:
     """The checks that need no database: a component names one item, prices and departures follow the form rules,
     no duplicate item on a day and no overlapping prices within the file."""
     _check_components(sheets)
+    pack.check_shapes(sheets, lambda *a: _problem(sheets, *a))
     for p in sheets.prices:
         p["channel"] = p.get("channel") or engine.Channel.B2B.value
         p["currency"] = p.get("currency") or engine.BASE_CURRENCY
@@ -446,12 +418,7 @@ CATALOG_SQL = """
 SELECT DISTINCT ON (source_id) source_id, title, country, duration_days FROM catalog.v_tour
 WHERE source_system = 'cis' AND source_id = ANY($1::text[]) ORDER BY source_id
 """
-ROOMS_SQL = """
-SELECT upper(h.code) AS hotel_code, lower(regexp_replace(btrim(t.name), '\\s+', ' ', 'g')) AS room_type,
-       t.id::text AS id, t.status, h.status AS hotel_status
-FROM booking.hotel_room_types t JOIN booking.hotels h ON h.id = t.hotel_id
-WHERE upper(h.code) = ANY($1::text[])
-"""
+ROOMS_SQL = pack.ROOMS_SQL
 SERVICES_SQL = (
     "SELECT upper(code) AS code, id::text AS id, status FROM booking.services WHERE upper(code) = ANY($1::text[])"
 )
@@ -480,6 +447,7 @@ class Plan:
     existing_departures: list[date] = field(default_factory=list)
     sellable_after: bool | None = None
     components_now: list[dict[str, Any]] = field(default_factory=list)  # the set the plan has today
+    pack: pack.TourFacts | None = None  # AA-1187: what the tour pack changes (price_import_pack.match)
 
 
 async def _catalog(conn: asyncpg.Connection, keys: list[str]) -> dict[str, Any] | None:
@@ -701,6 +669,7 @@ async def import_workbook(conn: asyncpg.Connection, staff: Staff, data: bytes, *
     sheets = parse(data)
     check_shapes(sheets, today)
     plans = await match(conn, sheets)
+    await pack.match(conn, sheets, plans, staff, lambda *a: _problem(sheets, *a))
     if sheets.problems:
         _raise(sheets)
     pricing = await cost_sheet.load_pricing(conn, today)
@@ -737,6 +706,7 @@ async def import_workbook(conn: asyncpg.Connection, staff: Staff, data: bytes, *
                 "departures_existing": plan.existing_departures,
                 "status_before": (before.get(plan.key) or {}).get("status"),
                 "status_after": after.get(plan.key),
+                **pack.preview(plan),
             }
         )
     out: dict[str, Any] = {
@@ -752,6 +722,7 @@ async def import_workbook(conn: asyncpg.Connection, staff: Staff, data: bytes, *
             "would_be_priced": sum(
                 1 for t in tours if t["status_after"] in (price_readiness.PRICED, price_readiness.HAND_PRICED)
             ),
+            **pack.totals(tours),
         },
         "ignored_sheets": sheets.ignored_sheets,
     }
@@ -814,6 +785,7 @@ async def _apply(
                     "decision_days_before": d.get("decision_days_before"),
                 },
             )
+        await pack.apply(conn, staff, plan)
     return drafts
 
 
@@ -867,6 +839,7 @@ def build_workbook(
     departure_rows: Sequence[Mapping[str, Any]] = (),
     *,
     notes: Sequence[str] = (),
+    meetings: Sequence[Mapping[str, Any]] = (),
 ) -> bytes:
     """The workbook: empty, or prefilled with the given rows (dicts keyed like the database rows); ``notes`` = more
     README lines (AA-1175: the group sizes of the computed prices in force)."""
@@ -875,12 +848,14 @@ def build_workbook(
     ws.title = README
     for line in (*README_LINES, *notes):
         ws.append([line])
-    sheets = {name: wb.create_sheet(name) for name in (TOURS, COMPONENTS, PRICES, DEPARTURES)}
+    sheets = {name: wb.create_sheet(name) for name in (TOURS, COMPONENTS, PRICES, DEPARTURES, *pack.SHEETS)}
     for name, sheet in sheets.items():
         sheet.append(list(COLUMNS[name]))
         sheet.freeze_panes = "A2"
     for t in tours:
-        sheets[TOURS].append([t["tour_key"], t.get("title"), t.get("country"), _yn(t.get("sellable"))])
+        sheets[TOURS].append(
+            [t["tour_key"], t.get("title"), t.get("country"), _yn(t.get("sellable")), *pack.tour_cells(t)]
+        )
     for c in components:
         sheets[COMPONENTS].append(
             [
@@ -923,6 +898,7 @@ def build_workbook(
                 d.get("status"),
             ]
         )
+    pack.write_sheets(sheets, meetings)
     for sheet in sheets.values():
         for col in sheet.iter_cols(min_row=2):
             for cell in col:
@@ -950,12 +926,14 @@ async def prefilled(
         if len(items) > MAX_TOURS
         else None
     )
+    facts = await pack.export_facts(conn, keys)  # AA-1187: the tour pack columns, so an unchanged file is a no-op
     return build_workbook(
-        chosen,
+        [{**r, **facts.get(r["tour_key"], {})} for r in chosen],
         [dict(r) for r in await conn.fetch(TEMPLATE_COMPONENTS_SQL, keys)],
         [dict(r) for r in await conn.fetch(TEMPLATE_PRICES_SQL, keys)],
         [dict(r) for r in await conn.fetch(TEMPLATE_DEPARTURES_SQL, keys, today)],
         notes=(*notes, note) if note else notes,
+        meetings=await pack.export_meetings(conn, keys, today),
     )
 
 
