@@ -15,6 +15,8 @@ import asyncpg
 import pytest
 import pytest_asyncio
 
+from tests.integration.conftest import superseded_by_bk076
+
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
 MIGRATION = Path(__file__).resolve().parents[3] / "migrations" / "020_departures_holds.sql"
@@ -32,8 +34,13 @@ async def admin(migrated_admin_dsn: str) -> AsyncIterator[asyncpg.Connection]:
 
 async def test_registered_and_rerun_is_a_no_op(admin: asyncpg.Connection) -> None:
     assert await admin.fetchval("SELECT 1 FROM booking.v_schema_versions WHERE version = 'bk-020'") == 1
-    if await admin.fetchval("SELECT 1 FROM shared.schema_versions WHERE version = 'bk-076'"):
-        pytest.skip("bk-020 alters trip_cases.customer_id, which bk-076 dropped (AA-1046): superseded, never re-run")
+    if await superseded_by_bk076(admin, 20):
+        # bk-020 alters trip_cases.customer_id, which bk-076 dropped (AA-1046): superseded, never re-run
+        assert not await admin.fetchval(
+            "SELECT 1 FROM information_schema.columns"
+            " WHERE table_schema = 'booking' AND table_name = 'trip_cases' AND column_name = 'customer_id'"
+        )
+        return
     before = await admin.fetchval("SELECT count(*) FROM pg_catalog.pg_constraint")
     await admin.execute(MIGRATION.read_text(encoding="utf-8"))
     assert await admin.fetchval("SELECT count(*) FROM pg_catalog.pg_constraint") == before

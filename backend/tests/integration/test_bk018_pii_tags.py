@@ -18,7 +18,7 @@ import asyncpg
 import pytest
 import pytest_asyncio
 
-from tests.integration.conftest import MIGRATIONS, apply_migrations, as_booking_owner
+from tests.integration.conftest import MIGRATIONS, apply_migrations, as_booking_owner, superseded_by_bk076
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
@@ -243,8 +243,8 @@ async def _comments(conn: asyncpg.Connection) -> dict[str, str | None]:
 
 
 async def test_bk018_only_prefixes_tags_and_keeps_old_text(admin: asyncpg.Connection) -> None:
-    if await admin.fetchval("SELECT 1 FROM shared.schema_versions WHERE version = 'bk-076'"):
-        pytest.skip("bk-001..bk-018 name objects bk-076 dropped (AA-1046): they are never re-run after it")
+    if await superseded_by_bk076(admin, 18, "booking.customers"):
+        return  # bk-001..bk-018 name objects bk-076 dropped (AA-1046): they are never re-run after it
     try:
         async with as_booking_owner(admin):
             await admin.execute(CLEAR_SQL)

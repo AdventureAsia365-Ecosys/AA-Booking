@@ -50,6 +50,7 @@ DRY_RUN = HERE / "b2c_dry_run.py"
 # The root repo (AA-Ecosys, this repo at apps/AA-Booking; AA_ECOSYS_ROOT overrides it): its copy of the DRY RUN script,
 # its pilot PII guard and its schema reference. The tests that need it skip without it (CI checks out this repo only).
 ROOT = Path(os.environ.get("AA_ECOSYS_ROOT") or HERE.parents[4])
+BK076_KEY = 76
 ROOT_DRY_RUN = ROOT / "docs/audits/2026-11-05-S270-aa1037-b2c-drop-dryrun/scripts/aa1037_b2c_dry_run.py"
 VERSION = "bk-076"
 # STAFF_C records the payout: since the three-person approval rules (bk-064) the approver of a bill does not.
@@ -388,8 +389,15 @@ async def test_pins_read_no_personal_column() -> None:
     if not ref.exists():
         pytest.skip("the root repo is not checked out next to this one")
     reference = ref.read_text()
+    latest = re.search(r"Booking \*\*bk-(\d{3})\*\*", reference)
+    assert latest, "the schema reference names no latest Booking migration"
+    dumped_after_drop = int(latest.group(1)) >= BK076_KEY
     for table, cols in _dry_run().PIN_COLUMNS.items():
         block = re.search(rf"^### `booking\.{table}`.*?\n```\n(.*?)\n```", reference, re.S | re.M)
+        if dumped_after_drop:
+            # after the apply the nightly dump no longer lists the dropped tables: nothing left to pin
+            assert not block, f"booking.{table} is still in a reference dumped after bk-076"
+            continue
         assert block, table
         personal = {line.split(" ", 1)[0] for line in block.group(1).splitlines() if "pii:" in line}
         pinned = {c.strip().removeprefix("t.") for c in cols.split(",")}

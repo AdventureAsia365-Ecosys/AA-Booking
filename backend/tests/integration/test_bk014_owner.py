@@ -12,7 +12,7 @@ import re
 import asyncpg
 import pytest
 
-from tests.integration.conftest import MIGRATIONS, as_booking_owner
+from tests.integration.conftest import MIGRATIONS, as_booking_owner, superseded_by_bk076
 from tests.migration_guard import MASTER_ROLE, OWNER_ROLE
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
@@ -76,10 +76,10 @@ async def test_bk014_lists_the_objects_its_header_names() -> None:
     ids=lambda v: v,
 )
 async def test_every_object_bk014_lists_is_owned_by_bk_owner(migrated_admin_dsn: str, kind: str, name: str) -> None:
-    if name in DROPPED_BY_BK076:
-        pytest.skip(f"{name} was dropped by bk-076 (AA-1046)")
     conn = await _admin(migrated_admin_dsn)
     try:
+        if name in DROPPED_BY_BK076 and await superseded_by_bk076(conn, 14, name):
+            return  # bk-076 dropped it (AA-1046): checked gone instead of owned
         assert await conn.fetchval(LISTED_OWNER_SQL[kind], name) == OWNER_ROLE
     finally:
         await conn.close()
@@ -192,9 +192,9 @@ async def test_master_created_objects_are_no_longer_covered(migrated_admin_dsn: 
 async def test_guard_refuses_an_object_the_list_misses(migrated_admin_dsn: str) -> None:
     """A booking.* object that appeared after the list was written makes bk-014 raise (regenerate the list)."""
     admin = await _admin(migrated_admin_dsn)
-    if await admin.fetchval("SELECT 1 FROM shared.schema_versions WHERE version = 'bk-076'"):
+    if await superseded_by_bk076(admin, 14, *sorted(DROPPED_BY_BK076)):
         await admin.close()
-        pytest.skip("bk-014 names objects bk-076 dropped (AA-1046): it cannot run again; the guard was proven before")
+        return  # bk-014 names objects bk-076 dropped (AA-1046): it cannot run again; the guard was proven before
     try:
         await admin.execute("CREATE TABLE booking.zz_unlisted (id int)")  # owned by the master, not in bk-014
         with pytest.raises(asyncpg.RaiseError, match="not owned by bk_owner.*zz_unlisted"):

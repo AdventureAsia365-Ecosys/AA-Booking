@@ -17,6 +17,8 @@ import asyncpg
 import pytest
 import pytest_asyncio
 
+from tests.integration.conftest import superseded_by_bk076
+
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
 TOTALS = "booking.v_ops_data_totals"
@@ -164,8 +166,8 @@ async def test_guard_refuses_a_runner_other_than_bk_owner(admin: asyncpg.Connect
 
 
 async def test_reapply_as_bk_owner_is_a_noop(admin: asyncpg.Connection) -> None:
-    if await admin.fetchval("SELECT 1 FROM shared.schema_versions WHERE version = 'bk-076'"):
-        pytest.skip("bk-025 counts booking.customers, which bk-076 dropped (AA-1046): superseded, never re-run")
+    if await superseded_by_bk076(admin, 25, "booking.customers"):
+        return  # bk-025 counts booking.customers, which bk-076 dropped (AA-1046): superseded, never re-run
     first = await admin.fetchval("SELECT applied_at FROM shared.schema_versions WHERE version = 'bk-025'")
     await admin.execute("SET ROLE bk_owner")
     try:

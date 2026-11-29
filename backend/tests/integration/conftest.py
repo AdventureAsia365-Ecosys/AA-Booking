@@ -184,6 +184,19 @@ async def run_068_dropping_later_view(conn: asyncpg.Connection, sql: str) -> Non
 # the next of those revokes, so a re-run that skips some of them leaves grants the first pass never left). The first
 # pass always runs every file.
 SUPERSEDED_BY_BK076 = frozenset(range(1, 37))
+
+
+async def superseded_by_bk076(conn: asyncpg.Connection, file_no: int, *gone: str) -> bool:
+    """True once bk-076 is registered: then ``file_no`` must be one of the files it supersedes and every relation in
+    ``gone`` must be absent. Replaces a pytest.skip so CI (which refuses skips) still checks the superseded state."""
+    if not await conn.fetchval("SELECT 1 FROM shared.schema_versions WHERE version = 'bk-076'"):
+        return False
+    assert file_no in SUPERSEDED_BY_BK076, f"bk-{file_no:03d} is not listed as superseded by bk-076"
+    for name in gone:
+        assert await conn.fetchval("SELECT to_regclass($1)", name) is None, f"{name} survived bk-076"
+    return True
+
+
 BK076 = 76
 
 
