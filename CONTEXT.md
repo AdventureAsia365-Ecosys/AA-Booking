@@ -2855,6 +2855,13 @@ while a B2C row is younger than 30 days, while an intake job is queued or runnin
 dropped one, and, on a database that holds a B2C row, until the DRY RUN pins are pasted into it (nulls = refuse). No
 code PR follows: this build reads none of the dropped objects and runs on either side of it (no readiness raise).
 
+### `bk-077` (AA-1187 supplier pack: the import record follows a re-import — needs `bk-069`)
+
+A **contract** file (a privilege on an existing table; MIG-4, the code PR raises readiness to bk-077). Role `booking`
+may UPDATE `booking.rate_sheet_imports` (still no DELETE: a row leaves only with its contract): a supplier pack imported
+again into the same draft replaces the draft's rates and now its import record too (file, rows, checks, diff, previous
+contract), so the publisher reviews what the draft holds. `bk-076` is reserved by another change.
+
 ## Out of scope today
 
 A payment provider (money is marked by hand, AA-682 D6), tax lines / the legal VAT e-invoice on the B2C invoices

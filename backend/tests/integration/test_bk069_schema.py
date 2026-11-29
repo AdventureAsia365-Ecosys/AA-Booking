@@ -21,6 +21,9 @@ from tests.integration.supply import purge_supply
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
 MIGRATION = Path(__file__).resolve().parents[3] / "migrations" / "069_hotel_contracts_dmc.sql"
+# Later files that restate a privilege bk-069 sets (its re-run below revokes and grants again): re-run after it, in
+# order, so the next tests see the migrated state. bk-077: UPDATE on rate_sheet_imports.
+LATER_GRANTS = sorted(MIGRATION.parent.glob("077_*.sql"))
 MAKER, CHECKER = "it-1153-maker", "it-1153-checker"
 PARAMS = (
     ("hotel_match_block_pct", 85),
@@ -125,6 +128,8 @@ async def test_registered_once_and_rerun_is_a_no_op(admin: asyncpg.Connection) -
     await admin.execute("SET ROLE bk_owner")
     try:
         await admin.execute(MIGRATION.read_text(encoding="utf-8"))
+        for later in LATER_GRANTS:
+            await admin.execute(later.read_text(encoding="utf-8"))
     finally:
         await admin.execute("RESET ROLE")
     assert await admin.fetchval("SELECT count(*) FROM shared.schema_versions WHERE version = 'bk-069'") == 1
@@ -257,7 +262,8 @@ async def test_seasons_and_child_prices_follow_the_draft(app_conn: asyncpg.Conne
         )
 
 
-async def test_import_log_is_append_only(app_conn: asyncpg.Connection) -> None:
+async def test_import_log_is_replaced_never_deleted(app_conn: asyncpg.Connection) -> None:
+    # bk-077 (AA-1187): a supplier pack imported again into the same draft replaces its record; a row never goes.
     g = await _graph(app_conn)
     row = await app_conn.fetchval(
         "INSERT INTO booking.rate_sheet_imports (supplier_id, supplier_contract_id, file_sha256, rate_rows, checks,"
@@ -266,12 +272,10 @@ async def test_import_log_is_append_only(app_conn: asyncpg.Connection) -> None:
         g["kb"],
         MAKER,
     )
-    for sql in (
-        "UPDATE booking.rate_sheet_imports SET rate_rows = 4 WHERE id = $1::uuid",
-        "DELETE FROM booking.rate_sheet_imports WHERE id = $1::uuid",
-    ):
-        with pytest.raises(asyncpg.InsufficientPrivilegeError):
-            await app_conn.execute(sql, row)
+    await app_conn.execute("UPDATE booking.rate_sheet_imports SET rate_rows = 4 WHERE id = $1::uuid", row)
+    assert await app_conn.fetchval("SELECT rate_rows FROM booking.rate_sheet_imports WHERE id = $1::uuid", row) == 4
+    with pytest.raises(asyncpg.InsufficientPrivilegeError):
+        await app_conn.execute("DELETE FROM booking.rate_sheet_imports WHERE id = $1::uuid", row)
     with pytest.raises(asyncpg.CheckViolationError):
         await app_conn.execute(
             "INSERT INTO booking.rate_sheet_imports (supplier_id, supplier_contract_id, file_sha256, rate_rows,"
