@@ -208,7 +208,11 @@ def parse(comment: str | None) -> tuple[str | None, list[str]]:
     return tag, also
 
 
-BK018_COMMENT_RE = re.compile(r"^COMMENT ON COLUMN booking\.(\w+)\.(\w+) IS\s+((?:'(?:[^']|'')*'\s*)+);", re.M)
+# One string literal, then more literals only after whitespace: an escaped '' can never also be read as two adjacent
+# literals, so the match cannot backtrack exponentially (CodeQL py/redos).
+BK018_COMMENT_RE = re.compile(
+    r"^COMMENT ON COLUMN booking\.(\w+)\.(\w+) IS\s+('(?:[^']|'')*'(?:\s+'(?:[^']|'')*')*)\s*;", re.M
+)
 
 
 async def _bk018_comments_again(conn: asyncpg.Connection) -> None:
