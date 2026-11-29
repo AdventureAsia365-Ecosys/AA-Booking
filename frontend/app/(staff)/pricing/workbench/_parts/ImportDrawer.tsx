@@ -16,6 +16,7 @@ import {
   type ImportProblem,
   type ImportResult,
   type ImportTour,
+  type TourPackFact,
   type WorkbenchFilters,
 } from "@/lib/api/priceWorkbench";
 import { problemLine, problemsBySheet } from "@/ui/booking/priceWorkbench";
@@ -47,6 +48,28 @@ function save(blob: Blob, filename: string) {
   a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+/** AA-1187 tour pack: what a tour's commercial details, boards and meetings change, one short part each. */
+function packParts(
+  r: ImportTour,
+  label: (key: "packFacts" | "packBoards" | "packMeetings") => string,
+  fact: (f: TourPackFact) => string,
+): string[] {
+  const out: string[] = [];
+  if (r.facts_changed?.length) out.push(`${label("packFacts")}: ${r.facts_changed.map(fact).join(", ")}`);
+  if (r.boards_changed) out.push(`${label("packBoards")}: ${r.boards_changed}`);
+  if (r.meetings_changed) out.push(`${label("packMeetings")}: ${r.meetings_changed}`);
+  return out;
+}
+
+function PackTotals({ totals, line }: { totals: ImportResult["totals"]; line: string }) {
+  if (!totals.facts_changed && !totals.boards_changed && !totals.meetings_changed) return null;
+  return (
+    <p className="text-xs text-muted" data-testid="price-import-pack-totals">
+      {line}
+    </p>
+  );
 }
 
 export function ImportDrawer({ filters, onClose }: { filters: WorkbenchFilters; onClose: () => void }) {
@@ -104,11 +127,11 @@ export function ImportDrawer({ filters, onClose }: { filters: WorkbenchFilters; 
             : null,
           r.departures_new.length ? `${t("check_departures")}: +${r.departures_new.length}` : null,
           r.sellable_after !== r.sellable_before ? `${t("check_sellable")}: ${r.sellable_after ? "✓" : "✗"}` : null,
-          r.facts_changed?.length
-            ? `${t("packFacts")}: ${r.facts_changed.map((f) => t(`fact_${f}` as MessageKey)).join(", ")}`
-            : null,
-          r.boards_changed ? `${t("packBoards")}: ${r.boards_changed}` : null,
-          r.meetings_changed ? `${t("packMeetings")}: ${r.meetings_changed}` : null,
+          ...packParts(
+            r,
+            (key) => t(key),
+            (f) => t(`fact_${f}` as MessageKey),
+          ),
         ].filter(Boolean);
         return <span className="text-xs text-body">{parts.length ? parts.join(" · ") : t("importNoChange")}</span>;
       },
@@ -205,16 +228,15 @@ export function ImportDrawer({ filters, onClose }: { filters: WorkbenchFilters; 
                 preview.totals.sellable_changes,
               )}
             </p>
-            {!!(preview.totals.facts_changed || preview.totals.boards_changed || preview.totals.meetings_changed) && (
-              <p className="text-xs text-muted" data-testid="price-import-pack-totals">
-                {t(
-                  "importPackTotals",
-                  preview.totals.facts_changed,
-                  preview.totals.boards_changed,
-                  preview.totals.meetings_changed,
-                )}
-              </p>
-            )}
+            <PackTotals
+              totals={preview.totals}
+              line={t(
+                "importPackTotals",
+                preview.totals.facts_changed,
+                preview.totals.boards_changed,
+                preview.totals.meetings_changed,
+              )}
+            />
             {!!preview.totals.departures_existing && (
               <p className="text-xs text-muted">{t("importExisting", preview.totals.departures_existing)}</p>
             )}
