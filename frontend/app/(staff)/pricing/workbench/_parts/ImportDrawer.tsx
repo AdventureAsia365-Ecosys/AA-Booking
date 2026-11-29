@@ -4,6 +4,8 @@
 // departures, so an unchanged file changes nothing), fill it, pick it: "Check" runs the import as a DRY RUN (nothing
 // written) and lists every problem by sheet, row and column, or per tour what would change and its price status
 // after; "Import" writes it through the same services as the single forms (POST /booking/catalog/price-import).
+// AA-1187 tour pack: the same file carries commercial columns on Tours and the Room boards / Departure meeting sheets;
+// the preview names what each tour's details, boards and meetings change.
 
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -102,6 +104,11 @@ export function ImportDrawer({ filters, onClose }: { filters: WorkbenchFilters; 
             : null,
           r.departures_new.length ? `${t("check_departures")}: +${r.departures_new.length}` : null,
           r.sellable_after !== r.sellable_before ? `${t("check_sellable")}: ${r.sellable_after ? "✓" : "✗"}` : null,
+          r.facts_changed?.length
+            ? `${t("packFacts")}: ${r.facts_changed.map((f) => t(`fact_${f}` as MessageKey)).join(", ")}`
+            : null,
+          r.boards_changed ? `${t("packBoards")}: ${r.boards_changed}` : null,
+          r.meetings_changed ? `${t("packMeetings")}: ${r.meetings_changed}` : null,
         ].filter(Boolean);
         return <span className="text-xs text-body">{parts.length ? parts.join(" · ") : t("importNoChange")}</span>;
       },
@@ -198,6 +205,16 @@ export function ImportDrawer({ filters, onClose }: { filters: WorkbenchFilters; 
                 preview.totals.sellable_changes,
               )}
             </p>
+            {!!(preview.totals.facts_changed || preview.totals.boards_changed || preview.totals.meetings_changed) && (
+              <p className="text-xs text-muted" data-testid="price-import-pack-totals">
+                {t(
+                  "importPackTotals",
+                  preview.totals.facts_changed,
+                  preview.totals.boards_changed,
+                  preview.totals.meetings_changed,
+                )}
+              </p>
+            )}
             {!!preview.totals.departures_existing && (
               <p className="text-xs text-muted">{t("importExisting", preview.totals.departures_existing)}</p>
             )}

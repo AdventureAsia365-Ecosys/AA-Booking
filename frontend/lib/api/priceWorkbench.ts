@@ -120,7 +120,14 @@ export interface ImportTour {
   departures_existing: IsoDate[];
   status_before: ReadinessStatus | null;
   status_after: ReadinessStatus | null;
+  /** AA-1187 tour pack: the commercial facts the file changes (supplier, default_channel, trip_style, age_bands,
+   * no_hotel_nights), the hotel nights whose board changes and the departures whose meeting changes. */
+  facts_changed: TourPackFact[];
+  boards_changed: number;
+  meetings_changed: number;
 }
+
+export type TourPackFact = "supplier" | "default_channel" | "trip_style" | "age_bands" | "no_hotel_nights";
 
 export interface ImportResult {
   dry_run: boolean;
@@ -133,6 +140,9 @@ export interface ImportResult {
     departures_existing: number;
     sellable_changes: number;
     would_be_priced: number;
+    facts_changed: number;
+    boards_changed: number;
+    meetings_changed: number;
   };
   ignored_sheets: string[];
   recomputed?: number;

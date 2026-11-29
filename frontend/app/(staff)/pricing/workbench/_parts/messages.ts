@@ -128,6 +128,16 @@ export const M = defineMessages(
     importTotals: (components: number, prices: number, departures: number, sellable: number) =>
       `${components} with new hotels and services, ${prices} with hand prices, ${departures} new departures, ${sellable} sellable changes`,
     importExisting: (n: number) => `${n} departure date(s) already there are skipped.`,
+    importPackTotals: (facts: number, boards: number, meetings: number) =>
+      `Tour pack: ${facts} tour(s) with new commercial details, ${boards} hotel night board(s), ${meetings} departure meeting(s) (the agencies on those departures are told).`,
+    packFacts: "Details",
+    packBoards: "Boards",
+    packMeetings: "Meetings",
+    fact_supplier: "ground handler",
+    fact_default_channel: "channel",
+    fact_trip_style: "trip style",
+    fact_age_bands: "age bands",
+    fact_no_hotel_nights: "no-hotel nights",
     importStatus: "Price status",
     importBefore: "now",
     importAfter: "after",
@@ -292,6 +302,16 @@ export const M = defineMessages(
     importTotals: (components: number, prices: number, departures: number, sellable: number) =>
       `${components} tour đổi khách sạn và dịch vụ, ${prices} tour có giá nhập tay, ${departures} ngày khởi hành mới, ${sellable} thay đổi mở bán`,
     importExisting: (n: number) => `${n} ngày khởi hành đã có sẽ được bỏ qua.`,
+    importPackTotals: (facts: number, boards: number, meetings: number) =>
+      `Gói tour: ${facts} tour đổi thông tin thương mại, ${boards} đêm khách sạn đổi gói ăn, ${meetings} điểm hẹn khởi hành (đại lý trên các ngày đó được báo).`,
+    packFacts: "Thông tin",
+    packBoards: "Gói ăn",
+    packMeetings: "Điểm hẹn",
+    fact_supplier: "đơn vị tổ chức",
+    fact_default_channel: "kênh bán",
+    fact_trip_style: "kiểu tour",
+    fact_age_bands: "độ tuổi",
+    fact_no_hotel_nights: "đêm không cần khách sạn",
     importStatus: "Trạng thái giá",
     importBefore: "hiện tại",
     importAfter: "sau khi nhập",
