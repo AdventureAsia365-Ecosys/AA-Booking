@@ -420,8 +420,21 @@ async def test_pilot_pii_guard_accepts_the_dry_run() -> None:
         return done.returncode
 
     assert run(DRY_RUN) == 0
+    # The probe reads a whole row of a booking table that survives bk-076 and still has a pii: column in the schema
+    # reference, so the check keeps meaning something after the nightly dump drops the B2C tables (S298 review).
+    reference = (ROOT / "docs" / "architecture" / "db-schema-reference.md").read_text()
+    dropped = set(_dry_run().PIN_TABLES)
+    personal_table = next(
+        (
+            m.group(1)
+            for m in re.finditer(r"^### `booking\.(\w+)`.*?\n```\n(.*?)\n```", reference, re.S | re.M)
+            if m.group(1) not in dropped and "pii:" in m.group(2)
+        ),
+        None,
+    )
+    assert personal_table, "the schema reference lists no surviving booking table with a pii: column"
     probe = DRY_RUN.with_name("_pii_probe_whole_row.py")
-    probe.write_text('SQL = "SELECT md5(t::text) AS h FROM booking.customers t"\n')
+    probe.write_text(f'SQL = "SELECT md5(t::text) AS h FROM booking.{personal_table} t"\n')
     try:
         assert run(probe) == 2
     finally:
@@ -464,6 +477,9 @@ async def test_draft_refuses_without_pins_on_a_moved_count_and_on_changed_rows(w
     pins = await _pins(conn)
     with pytest.raises(asyncpg.RaiseError, match="has no DRY RUN pin"):
         await _apply(conn, _draft(dict.fromkeys(_dry_run().PIN_TABLES)))
+    # the file as shipped carries the Dev pins: on this test world (other rows) they must bind and refuse
+    with pytest.raises(asyncpg.RaiseError, match="the DRY RUN counted|changed since the DRY RUN"):
+        await _apply(conn, _draft())
     with pytest.raises(asyncpg.RaiseError, match="the DRY RUN counted"):
         await _apply(conn, _draft({**pins, "payments": {**pins["payments"], "n": 2}}))
     # same count, a pinned code changed, write time untouched (triggers off): only the pin hash sees it

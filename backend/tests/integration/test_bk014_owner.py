@@ -192,7 +192,12 @@ async def test_master_created_objects_are_no_longer_covered(migrated_admin_dsn: 
 async def test_guard_refuses_an_object_the_list_misses(migrated_admin_dsn: str) -> None:
     """A booking.* object that appeared after the list was written makes bk-014 raise (regenerate the list)."""
     admin = await _admin(migrated_admin_dsn)
-    if await superseded_by_bk076(admin, 14, *sorted(DROPPED_BY_BK076)):
+    try:
+        superseded = await superseded_by_bk076(admin, 14, *sorted(DROPPED_BY_BK076))
+    except BaseException:
+        await admin.close()
+        raise
+    if superseded:
         await admin.close()
         return  # bk-014 names objects bk-076 dropped (AA-1046): it cannot run again; the guard was proven before
     try:
