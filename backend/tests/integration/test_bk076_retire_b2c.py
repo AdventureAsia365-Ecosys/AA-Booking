@@ -348,7 +348,18 @@ async def test_dry_run_matches_the_draft() -> None:
     assert re.findall(r"'([a-z_]+)'", tables.group(1)) == list(dry.PIN_TABLES)
     placeholder = PINS_RE.search(draft)
     assert placeholder
-    assert json.loads(placeholder.group(1)) == dict.fromkeys(dry.PIN_TABLES)
+    # before the DRY RUN every pin is null; after the tech lead approved one, each is {"n", "md5"} for exactly the
+    # DRY RUN's tables (a pasted pin set must still name every table and nothing else)
+    pasted = json.loads(placeholder.group(1))
+    assert list(pasted) == list(dry.PIN_TABLES)
+    for table, pin in pasted.items():
+        assert pin is None or (
+            set(pin) == {"n", "md5"}
+            and isinstance(pin["n"], int)
+            and pin["n"] >= 0
+            and re.fullmatch(r"[0-9a-f]{32}", pin["md5"])
+        ), table
+    assert all(v is None for v in pasted.values()) or all(v is not None for v in pasted.values())
     for statement in dry.HASH_SETTINGS:
         assert f"{statement};" in draft, statement
     # the pinned columns are the DRY RUN's, and each written-out pin statement is the template over them
@@ -444,7 +455,7 @@ async def test_draft_refuses_without_pins_on_a_moved_count_and_on_changed_rows(w
     await _backdate(conn)
     pins = await _pins(conn)
     with pytest.raises(asyncpg.RaiseError, match="has no DRY RUN pin"):
-        await _apply(conn, _draft())
+        await _apply(conn, _draft(dict.fromkeys(_dry_run().PIN_TABLES)))
     with pytest.raises(asyncpg.RaiseError, match="the DRY RUN counted"):
         await _apply(conn, _draft({**pins, "payments": {**pins["payments"], "n": 2}}))
     # same count, a pinned code changed, write time untouched (triggers off): only the pin hash sees it

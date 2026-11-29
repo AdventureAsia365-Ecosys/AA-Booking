@@ -122,9 +122,16 @@ DO $$
 DECLARE
     -- The DRY RUN's DRYRUN_PINS ({"n": rows, "md5": hash of the pinned columns} per dropped table); null = not
     -- filled in.
-    pins jsonb := '{"customers": null, "customer_identities": null, "customer_otps": null, "customer_sessions": null,
-                    "media_files": null, "invoices": null, "invoice_items": null, "payment_schedule": null,
-                    "payments": null}';
+    -- DRY RUN 2026-11-29 02:20Z (S298), approved by the tech lead.
+    pins jsonb := '{"customers": {"n": 13, "md5": "e4a3c7cea0d982bb90a22ee828e8ceb9"},
+                    "customer_identities": {"n": 0, "md5": "d41d8cd98f00b204e9800998ecf8427e"},
+                    "customer_otps": {"n": 0, "md5": "d41d8cd98f00b204e9800998ecf8427e"},
+                    "customer_sessions": {"n": 0, "md5": "d41d8cd98f00b204e9800998ecf8427e"},
+                    "media_files": {"n": 0, "md5": "d41d8cd98f00b204e9800998ecf8427e"},
+                    "invoices": {"n": 2, "md5": "2b8df7c5d75e893dd6671244721b8142"},
+                    "invoice_items": {"n": 2, "md5": "98aac49c51f21f784ff4aa865a7f4e93"},
+                    "payment_schedule": {"n": 3, "md5": "bdd00e3cba1b23fca6ba25e498428f0d"},
+                    "payments": {"n": 3, "md5": "e767edc64a3a38f13da8b3eb085d345d"}}';
     -- pin-tables:begin
     pin_tables text[] := ARRAY['customers', 'customer_identities', 'customer_otps', 'customer_sessions', 'media_files',
                                'invoices', 'invoice_items', 'payment_schedule', 'payments'];
