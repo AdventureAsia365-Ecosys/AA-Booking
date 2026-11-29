@@ -7,6 +7,7 @@
 // column stays pinned to the right when a narrower window makes the table scroll inside its frame.
 // AA-1177 (Jira PR-31): "Contracts ending soon" lists every kind of published contract ending within the Pricing >
 // Policy window (contract_expiry_alert_days); the My work tile of the same name opens it with ?contracts=ending.
+// AA-1187: "Import supplier pack" (supply.write) opens the supplier pack drawer: Check, then Import.
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -14,7 +15,7 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { addonsApi } from "@/lib/api/addons";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Ban, Eye, ListChecks, Pencil, Plus, Power } from "lucide-react";
+import { Ban, Eye, FileSpreadsheet, ListChecks, Pencil, Plus, Power } from "lucide-react";
 import { SUPPLIER_CATEGORIES, suppliersApi, type Supplier } from "@/lib/api/suppliers";
 import { PAGE_SIZES, useOffsetPage } from "@/lib/useOffsetPage";
 import { Button, Code, DataTable, DateText, FilterBar, KpiTile, PageFrame, PersonCell, Section, useCan, useUrlFilters, RowMenu, type RowMenuItem } from "@/ui";
@@ -23,6 +24,7 @@ import { CATEGORY_LABEL, CategoryChips, SupplierStatusBadge, locationText, suppl
 import { useSupplierActions } from "./useSupplierActions";
 import { SupplierProfileChoices } from "./SupplierProfileChoices";
 import { ExpiringContracts } from "./ExpiringContracts";
+import { SupplierPackDrawer } from "./SupplierPackDrawer";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
 import { MSG } from "./SuppliersListView.messages";
@@ -252,11 +254,17 @@ function ListActions({ canWrite }: { canWrite: boolean }) {
   const t = useT(MSG);
   const canEditChoices = useCan("staff.admin");
   const [choicesOpen, setChoicesOpen] = useState(false);
+  const [packOpen, setPackOpen] = useState(false);
   return (
     <>
       {canEditChoices && (
         <Button variant="secondary" onClick={() => setChoicesOpen(true)}>
           <ListChecks size={15} /> {t("Profile choices")}
+        </Button>
+      )}
+      {canWrite && (
+        <Button variant="secondary" onClick={() => setPackOpen(true)}>
+          <FileSpreadsheet size={15} /> {t("Import supplier pack")}
         </Button>
       )}
       {canWrite && (
@@ -268,6 +276,7 @@ function ListActions({ canWrite }: { canWrite: boolean }) {
         </Link>
       )}
       {canEditChoices && <SupplierProfileChoices open={choicesOpen} onClose={() => setChoicesOpen(false)} />}
+      {packOpen && <SupplierPackDrawer onClose={() => setPackOpen(false)} />}
     </>
   );
 }

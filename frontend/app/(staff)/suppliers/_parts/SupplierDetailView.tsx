@@ -269,7 +269,7 @@ function StatusButton({ s, actions }: { s: SupplierDetail; actions: ReturnType<t
       variant="secondary"
       disabled={blocked}
       title={blocked ? t("A second person activates a supplier you created.") : undefined}
-      onClick={() => actions.activate({ ...s, selfApproval: can?.self_approval })}
+      onClick={() => actions.activate({ ...s, selfApproval: can?.self_approval, withRecords: can?.with_records })}
     >
       <Power size={14} /> {blocked ? t("Activate (needs a second person)") : t("Activate")}
     </Button>

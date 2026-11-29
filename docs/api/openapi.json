@@ -32897,6 +32897,94 @@
         ]
       }
     },
+    "/booking/supplier-packs": {
+      "post": {
+        "description": "Upload a filled supplier pack. Creates (or, on a re-import, matches) the supplier pending activation, its hotels\nand room types, its services and a draft contract with its rates and terms, in one transaction; or 422\n``supplier_pack_invalid`` with every problem. A second person activates the supplier and publishes the contract.",
+        "operationId": "import_supplier_pack_booking_supplier_packs_post",
+        "parameters": [
+          {
+            "description": "check only: every problem by sheet and row, nothing is written",
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "check only: every problem by sheet and row, nothing is written",
+              "title": "Dry Run",
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RateSheetUpload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Import Supplier Pack Booking Supplier Packs Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Import Supplier Pack",
+        "tags": [
+          "suppliers"
+        ]
+      }
+    },
+    "/booking/supplier-packs/template": {
+      "get": {
+        "description": "The blank supplier pack (Read me, Supplier, Hotels & room types, Services, Rates, Terms, and the live codes on a\nLists sheet); no example data.",
+        "operationId": "supplier_pack_template_booking_supplier_packs_template_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Supplier Pack Template",
+        "tags": [
+          "suppliers"
+        ]
+      }
+    },
     "/booking/supplier-payouts/{payout}/void": {
       "post": {
         "operationId": "void_payout_booking_supplier_payouts__payout__void_post",

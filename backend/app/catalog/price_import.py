@@ -275,7 +275,7 @@ def _rows(ws: Any, sheet: str, problems: list[Problem], budget: list[int]) -> li
         return []
     out: list[dict[str, Any]] = []
     for n, row in enumerate(rows, start=2):
-        if row is None or all(v is None or str(v).strip() == "" for v in row):
+        if rs.skip_row(row):  # AA-1187: empty and example rows, one rule for every importer
             continue
         budget[0] += 1
         if budget[0] > MAX_ROWS:

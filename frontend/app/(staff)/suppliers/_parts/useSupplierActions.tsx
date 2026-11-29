@@ -16,7 +16,8 @@ import { MSG } from "./useSupplierActions.messages";
 
 // AA-1158: every new supplier starts pending; its creator never activates it, except the business owner, whose
 // activation is flagged (`selfApproval`: the dialog says so). Deactivating a pending supplier rejects it.
-type Target = Pick<Supplier, "code" | "company_name"> & { selfApproval?: boolean };
+// AA-1187: `withRecords` = the supplier pack's hotels and services the activation takes live with the supplier.
+type Target = Pick<Supplier, "code" | "company_name"> & { selfApproval?: boolean; withRecords?: { hotels: number; services: number } };
 type Pending = { kind: "deactivate" | "activate"; supplier: Target } | null;
 
 export function useSupplierActions() {
@@ -64,6 +65,7 @@ export function useSupplierActions() {
         ) : (
           <>
             {t("Activate")} <strong className="text-ink">{name}</strong>{t("? Contracting can add and publish contracts for it again.")}
+            <PackRecordsNote target={pending} />
             <SelfApprovalNote target={pending} />
           </>
         )
@@ -89,4 +91,12 @@ function SelfApprovalNote({ target }: { target: Pending }) {
       {t("You created this supplier. Activating it yourself is recorded as a business-owner self-approval.")}
     </span>
   );
+}
+
+/** AA-1187: the supplier pack's hotels and services this activation activates too. */
+function PackRecordsNote({ target }: { target: Pending }) {
+  const t = useT(MSG);
+  const n = target?.supplier.withRecords;
+  if (!n || (!n.hotels && !n.services)) return null;
+  return <span className="mt-2 block">{t("It also activates the {0} hotel(s) and {1} service(s) imported with it.", n.hotels, n.services)}</span>;
 }

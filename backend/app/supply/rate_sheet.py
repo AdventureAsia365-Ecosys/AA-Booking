@@ -90,6 +90,7 @@ from app.supply.rate_sheet_cells import (  # noqa: F401 — re-exported: activit
     _pct,
     _table,
     _text,
+    skip_row,
 )
 
 MAX_BYTES = 2 * 1024 * 1024
@@ -249,7 +250,7 @@ def _rows(ws: Any, sheet: str, problems: list[Problem], budget: Budget) -> list[
 
     out: list[RateRow] = []
     for n, row in enumerate(rows, start=2):
-        if row is None or all(v is None or str(v).strip() == "" for v in row):
+        if skip_row(row):  # AA-1187: empty and example rows, one rule for every importer
             continue
         budget.take()
         rate = RateRow(sheet=sheet, row=n)

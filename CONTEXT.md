@@ -355,6 +355,10 @@ backend/
                            a net; summary per status and country; staff CSV) + the rate-sheet dry-run impact
   app/supply/rate_sheet.py AA-1029: supplier rate-sheet Excel import (openpyxl, read-only) into a draft contract
                            (the dry run adds `impact`: the plans that use the sheet's items, priced once it is published)
+  app/suppliers/pack_import.py  AA-1187: the supplier pack (one workbook per supplier -> the supplier pending, its
+                           hotels, room types, services, a draft contract with rates and terms; Check then Import);
+                           pack_sheet.py reads the workbook, pack_template.py builds the blank one, pack_activation.py
+                           activates the pack's hotels and services with the supplier
   app/catalog/liveness.py  AA-986 L5: served state of a catalog key (served | retired | paused | not_in_catalog) from
                            v_tour + v_tour_retired, feature detection of the CIS 274 views, strict / soft reads
   app/catalog/lifecycle.py AA-986 L5: bk_tour_lifecycle_pull (outbox → inbox → staff notifications) + PullSchedule
@@ -1107,7 +1111,8 @@ Loading supplier rates makes prices flow with no hand step after the plan's comp
    with the .xlsx as base64, `?dry_run=true` to check) becomes a draft contract with its rates (`create_contract` /
    `create_rate`, so the same checks and audit); a second person publishes it (maker-checker). Items are matched to
    the supplier's existing hotels (code + room type name) and services (code); every problem is reported by sheet, row
-   and column and nothing is written while one is left.
+   and column and nothing is written while one is left. A new supplier with its hotels and services comes in one
+   **supplier pack** (see "Supplier pack" below), which ends in the same draft contract.
 3. **Cost sheet** (`app/catalog/cost_sheet.py`): net per person per start-date window x pax band (AA-1175, bk-066: the
    bands of the pricing policy parameter `price_pax_bands` in force on the recompute day, seeded 1, 2, 3, 4, 5–7, 8–10,
    11+; until bk-066 the code constant 1, 2, 3–4, 5–6, 7–10, 11+; each band priced for its smallest party; computed
@@ -1717,6 +1722,62 @@ DMCs, each under its own AA supplier contract. Part 2 (bk-072): allotment / free
   `MAX_ROWS`); a bigger contract is refused at export (422 `rate_sheet_too_many_rows`) so an export always imports
   back. Staff UI: supplier › Rates › Excel. `GET /booking/supply/options?supplier_id=` also lists the room types of
   hotels the supplier is linked to as a DMC.
+
+## Supplier pack (AA-1187 step 2; tech lead S295: two packs for the price setup maker)
+
+One workbook per supplier instead of one template per table (`app/suppliers/pack_import.py`, `pack_sheet.py`,
+`pack_template.py`, `pack_activation.py`; bk-077 lets a re-import replace the draft's import record). Staff UI: Suppliers › **Import supplier pack** (drawer:
+download the blank pack, Check, Import, a results table), `supply.write`.
+
+- **Routes**: `GET /booking/supplier-packs/template` (`supply.read`: Read me, Supplier, Hotels & room types, Services,
+  Rates, Terms, and a Lists sheet of the live codes: active countries, payment basis / method choices of bk-067, the
+  fixed vocabularies; no example data) and `POST /booking/supplier-packs[?dry_run=true]` (`supply.write`, the .xlsx as
+  base64 JSON like a rate sheet; the staff BFF allows the 2 MB upload). Sheets: see the `pack_sheet` docstring.
+  `Rates` is read by the rate sheet's own row reader (a row names Hotel code + Room type, or Service code) and
+  `Terms` by its contract reader plus `contract_terms.parse` (Cancellation tiers `60:0, 30:25, 0:100`, deposit,
+  balance or credit days, child %).
+- **Check then Import**: both run the whole import inside a savepoint, each row in its own nested savepoint, through the
+  services of the forms (`create_supplier` / `update_supplier`, `records.create_record` / `create_room_type`,
+  `hotel_master.add_link` / `update_link` / `add_alias`, `create_contract` / `update_contract`, `put_terms`,
+  `create_rate`) with their audit rows; a Check and any import with a problem roll back (422 `supplier_pack_invalid`,
+  every problem by sheet, row and column). A Check that passes is the Import that runs; a Check may take numbers from
+  the `SUP-` / `HTL-` / `SVC-` sequences (codes can skip), its answer shows no code for a new record. The rate review
+  of rate sheets runs on the rates and an import writes `booking.rate_sheet_imports` (so the publisher's review and
+  `acknowledge_checks` work the same); a re-import that replaces the draft replaces that record too (bk-077: file,
+  rows, checks, diff, previous contract of the rates the draft now holds).
+- **Pending supplier**: the pack may create a draft contract, hotels, services, room types and DMC links for a supplier
+  still pending activation (`allow_pending` / `allow_inactive` options of those services, the pack only; the forms
+  still need an active supplier). A pack record of a pending supplier is always `inactive`. **Activating the supplier**
+  (pending -> active, the second person, unchanged rule) also activates the inactive hotels and services it first
+  listed (only the pack can create them while it is pending), each audited "with the supplier"; the activation
+  drawer shows the counts (`actions.activate.with_records`). Their creators count as makers of the activation
+  (`pack_activation.makers`: a pack imported into someone else's pending supplier with no change to its fields leaves
+  the bk-064 `writers` as they were), so the importer never activates it (403 `maker_checker`, left out of
+  `approvable=me`), except the business owner, flagged. Publishing the contract stays the second person's step. So
+  the second person approves two things: the supplier and the contract.
+- **Re-import (idempotent)**: supplier by `Supplier code`, else name + country; pending = the file's values replace its
+  data, active = never changed (notes list the differences), inactive = refused. Hotel by `AA hotel code`, else the
+  supplier's Hotel code on its DMC link, else created (hotel-master duplicate check; `Not a duplicate because` for a
+  near one); an existing hotel's facts are never changed, its link takes the file's code and preferred flag (a
+  pending supplier never becomes the preferred DMC of a hotel the run did not create: that would clear a live DMC's
+  flag before any approval; a note says so). A rate may price an inactive room type or service, like the rate form
+  (a draft prices nothing; for an active supplier a note counts them), so the same file twice gives the same answer.
+  Room type
+  by name or alias, else added; `Supplier room name` becomes the supplier's alias once. Service by `SVC-` code, else
+  type + title + place, else created (a different unit is refused). Contract by title + valid from: a draft is
+  replaced (rates deleted and re-created, terms and fields from the file), a published or expired one is refused.
+- **Upload safety**: the rate sheet's size limits (2 MB, 40 MB unpacked, `rate_sheet_max_rows` over all sheets: 422
+  `supplier_pack_too_many_rows`), read-only values-only openpyxl (no formula runs, no macro); each sheet is read inside
+  fixed bounds whatever dimension the file claims (twice its known columns; twice `rate_sheet_max_rows` rows, blank
+  rows included, else the same 422), so one far-away cell cannot make the reader pad billions of cells; every text cell drops
+  control and invisible characters, a text starting with `=` is refused; any label or header about bank details
+  (IBAN, SWIFT, account number, ...) is refused (bank details only on the supplier's Bank tab, AA-1158).
+- **Example rows, every importer** (`rate_sheet_cells.skip_row`): an empty row, or a row whose first filled cell starts
+  with the upper-case word `EXAMPLE`, is skipped by the rate sheet (and its Seasons / Hotel children /
+  Inventory sheets), the activity catalogue, the price setup workbook and the supplier pack (which lists them).
+  `SYNTHETIC` is not a marker: the Dev E2E maker's real rows start with it.
+- E2E sessions: the pack route is not on the E2E write allow-list (403 `e2e_read_only`); the live import is a
+  person's step.
 
 ## Supplier bills and payouts (AA-682 S4, bk-030; S252 design §3.4, §4, §5, critic B4, B6)
 

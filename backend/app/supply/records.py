@@ -296,9 +296,11 @@ def label(kind: Kind, record: dict[str, Any]) -> str:
     return f"{record['code']} {record[kind.name_field]}"
 
 
-async def _supplier_for(conn: asyncpg.Connection, kind: Kind, ref: str, service_type: str | None) -> dict[str, Any]:
+async def _supplier_for(
+    conn: asyncpg.Connection, kind: Kind, ref: str, service_type: str | None, allow_pending: bool = False
+) -> dict[str, Any]:
     supplier = await suppliers.resolve_supplier(conn, ref)
-    if supplier["status"] != "active":
+    if supplier["status"] != "active" and not (allow_pending and supplier["status"] == "pending"):
         raise Conflict("supplier_inactive", f"supplier {supplier['code']} is inactive")
     needed = "hotel" if kind is HOTEL else SERVICE_CATEGORY.get(service_type or "", "")
     if needed not in supplier["categories"]:
@@ -443,22 +445,27 @@ async def get_record(conn: asyncpg.Connection, kind: Kind, ref: str) -> dict[str
     return record
 
 
-async def create_record(conn: asyncpg.Connection, kind: Kind, staff: Staff, data: dict[str, Any]) -> dict[str, Any]:
+async def create_record(
+    conn: asyncpg.Connection, kind: Kind, staff: Staff, data: dict[str, Any], *, allow_pending: bool = False
+) -> dict[str, Any]:
     """A new hotel or service starts ``active`` only for a holder of ``supplier.activate`` (AA-1155 T4.1, as AA-1150 did
     for suppliers): a maker with ``supply.write`` alone creates it ``inactive``, so activation stays an approval (the
-    column default is ``active``, hence the explicit value)."""
+    column default is ``active``, hence the explicit value). ``allow_pending`` (AA-1187, the supplier pack only): a
+    record of a supplier pending activation, always ``inactive``; the supplier's activation activates it
+    (:mod:`app.suppliers.pack_activation`)."""
     values = normalize(kind, {k: v for k, v in data.items() if k in kind.editable})
     if not values.get(kind.name_field):
         raise Invalid(f"{kind.name_field}_required", f"a {kind.entity} needs a {kind.name_field}")
     if kind is SERVICE and not values.get("service_type"):
         raise Invalid("service_type_required", "a service needs a type")
-    supplier = await _supplier_for(conn, kind, str(data.get("supplier_id") or ""), values.get("service_type"))
+    ref, service_type = str(data.get("supplier_id") or ""), values.get("service_type")
+    supplier = await _supplier_for(conn, kind, ref, service_type, allow_pending)
     _check_geo(values)
     values.update(await suppliers.check_place(conn, values, set(values)))
     duplicate = None
     if kind is HOTEL:  # AA-1153 (T8): one row per real hotel
         duplicate = await hotel_master.check_duplicates(conn, values, reason=data.get("not_duplicate_reason"))
-    status = "active" if staff.can("supplier.activate") else "inactive"
+    status = "active" if staff.can("supplier.activate") and supplier["status"] == "active" else "inactive"
     db = _db_values(values)
     columns = list(db)
     marks = ", ".join(f"${i + 4}{_cast(c)}" for i, c in enumerate(columns))
@@ -642,10 +649,11 @@ def _normalize_room(data: dict[str, Any]) -> dict[str, Any]:
 
 
 async def create_room_type(
-    conn: asyncpg.Connection, staff: Staff, hotel_ref: str, data: dict[str, Any]
+    conn: asyncpg.Connection, staff: Staff, hotel_ref: str, data: dict[str, Any], *, allow_inactive: bool = False
 ) -> dict[str, Any]:
+    """``allow_inactive`` (AA-1187, the supplier pack only): a room type of a hotel still waiting for its activation."""
     hotel = await resolve(conn, HOTEL, hotel_ref, lock=True)
-    if hotel["status"] != "active":
+    if hotel["status"] != "active" and not allow_inactive:
         raise Conflict("hotel_inactive", f"activate hotel {hotel['code']} before adding room types")
     values = _normalize_room({k: v for k, v in data.items() if k in ROOM_TYPE_EDITABLE and k != "status"})
     if not values.get("name"):

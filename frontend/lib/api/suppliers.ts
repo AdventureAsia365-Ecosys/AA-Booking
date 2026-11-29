@@ -35,6 +35,8 @@ export interface ApprovalAction {
   allowed: boolean;
   self_approval: boolean;
   blockers: string[];
+  /** AA-1187 (supplier activation): the supplier pack's hotels and services its activation activates too. */
+  with_records?: { hotels: number; services: number };
 }
 
 export interface SupplierPlace {

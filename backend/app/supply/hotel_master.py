@@ -283,13 +283,17 @@ async def _clear_preferred(conn: asyncpg.Connection, hotel_id: str, keep: str) -
     )
 
 
-async def add_link(conn: asyncpg.Connection, staff: Staff, ref: str, data: dict[str, Any]) -> list[dict[str, Any]]:
-    """Link one more DMC to the hotel (409 ``link_exists`` when it is already linked: edit it instead)."""
+async def add_link(
+    conn: asyncpg.Connection, staff: Staff, ref: str, data: dict[str, Any], *, allow_pending: bool = False
+) -> list[dict[str, Any]]:
+    """Link one more DMC to the hotel (409 ``link_exists`` when it is already linked: edit it instead).
+    ``allow_pending`` (AA-1187, the supplier pack only): a supplier still pending activation (its rates price nothing
+    until it is active and a second person publishes its contract)."""
     from app.suppliers import service as suppliers  # noqa: PLC0415
 
     hotel = await _hotel(conn, ref)
     supplier = await suppliers.resolve_supplier(conn, str(data.get("supplier_id") or ""))
-    if supplier["status"] != "active":
+    if supplier["status"] != "active" and not (allow_pending and supplier["status"] == "pending"):
         raise Conflict("supplier_inactive", f"supplier {supplier['code']} is inactive")
     if "hotel" not in supplier["categories"]:
         raise Invalid("supplier_category_missing", f"supplier {supplier['code']} does not have the hotel category")

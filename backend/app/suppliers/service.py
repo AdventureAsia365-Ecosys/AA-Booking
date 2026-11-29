@@ -35,7 +35,7 @@ from app import audit, catalog, paging
 from app.auth import self_approval
 from app.auth.staff import Staff
 from app.errors import Conflict, Forbidden, Invalid, NotFound
-from app.suppliers import bank_accounts, profile, profile_options
+from app.suppliers import bank_accounts, pack_activation, profile, profile_options
 
 CATEGORIES = ("hotel", "transport", "guide", "entrance", "activity", "meal", "dmc")  # dmc: bk-073, AA-1148
 STATUSES = ("pending", "active", "inactive")
@@ -274,8 +274,8 @@ async def list_suppliers(
     return {"items": items, "total": total, "limit": limit, "offset": offset}
 
 
-# The caller ({p}) is none of the supplier's makers: its creator and the writers of its not-live data (bk-064).
-NOT_A_MAKER = "NOT ({p} = ANY (array_remove(array_append(s.writers, s.created_by), NULL)))"
+# The caller ({p}) is none of the supplier's makers (bk-064 creator and writers; AA-1187 its pack records' creators).
+NOT_A_MAKER = pack_activation.NOT_A_MAKER
 
 
 def supplier_makers(supplier: dict[str, Any]) -> list[str]:
@@ -353,7 +353,7 @@ async def activation(conn: asyncpg.Connection, staff: Staff | None, supplier: di
         blockers.append("already_active")
     if staff is None or not staff.can("supplier.activate"):
         blockers.append("needs_supplier_activate")
-    elif staff.cis_user_id in supplier_makers(supplier):
+    elif staff.cis_user_id in await pack_activation.makers(conn, supplier, supplier_makers(supplier)):
         self_approval_needed = True
         if not await self_approval.may_self_approve(conn, staff):
             blockers.append("maker_checker")
@@ -363,6 +363,8 @@ async def activation(conn: asyncpg.Connection, staff: Staff | None, supplier: di
 async def get_supplier(conn: asyncpg.Connection, ref: str, staff: Staff | None = None) -> dict[str, Any]:
     supplier = (await place_names(conn, [await resolve_supplier(conn, ref)]))[0]
     supplier["actions"] = {"activate": await activation(conn, staff, supplier)}
+    if any((waiting := await pack_activation.waiting(conn, supplier, supplier_makers(supplier))).values()):
+        supplier["actions"]["activate"]["with_records"] = waiting  # AA-1187: the pack's records that go live with it
     counts = await conn.fetchrow(
         f"""
         SELECT count(*) AS total,
@@ -503,18 +505,22 @@ async def set_status(
     if current["status"] == target:
         return {**current, "changed": []}
     flagged = False
+    makers = makers_all = supplier_makers(current)
     if target == "active":
+        # AA-1187: whoever created the hotels and services that go live with the supplier is a maker too.
+        makers_all = await pack_activation.makers(conn, current, makers)
         flagged = await self_approval.check(
             conn,
             staff,
-            supplier_makers(current),
+            makers_all,
             message="a supplier is activated by someone other than the people who created or edited it",
         )
         sql = (
             "UPDATE booking.suppliers SET status = 'active', activated_by = $2, activated_at = now(),"
             " owner_self_approved = $3, updated_by = $2 WHERE id = $1::uuid"
         )
-        args: tuple[Any, ...] = (current["id"], staff.cis_user_id, flagged)
+        # The column is what bk-064 checks (creator or writer); a records-only self-approval is the audit row's flag.
+        args: tuple[Any, ...] = (current["id"], staff.cis_user_id, flagged and staff.cis_user_id in makers)
         action = "supplier.activated"
     else:
         await _no_live_contract(conn, current["id"])
@@ -527,10 +533,13 @@ async def set_status(
         await conn.execute(sql, *args)
     except asyncpg.CheckViolationError as exc:  # the DB backstop of the maker-checker rule (bk-064)
         raise Forbidden("maker_checker", "a supplier is activated by a second person") from exc
+    with_records = await pack_activation.activate_with(conn, staff, current, target, makers_all)  # AA-1187 pack records
     note = (reason or "").strip() or None
     after: dict[str, Any] = {"status": target, **({"reason": note} if note else {})}
     if flagged:
         after["owner_self_approved"] = True
+    if any(with_records.values()):
+        after["activated_with"] = with_records
     await audit.record(
         conn,
         actor_type="staff",
@@ -651,9 +660,12 @@ def _contract_label(supplier: dict[str, Any], title: str) -> str:
     return f"{supplier['code']} · {title}"
 
 
-async def create_contract(conn: asyncpg.Connection, staff: Staff, ref: str, data: dict[str, Any]) -> dict[str, Any]:
+async def create_contract(
+    conn: asyncpg.Connection, staff: Staff, ref: str, data: dict[str, Any], *, allow_pending: bool = False
+) -> dict[str, Any]:
+    """``allow_pending`` (AA-1187, supplier pack only): a draft for a pending supplier; publishing needs it active."""
     supplier = await resolve_supplier(conn, ref, lock=True)
-    if supplier["status"] != "active":
+    if supplier["status"] != "active" and not (allow_pending and supplier["status"] == "pending"):
         raise Conflict("supplier_inactive", "activate the supplier before adding a contract (a second person)")
     values = _normalize_contract({k: v for k, v in data.items() if k in CONTRACT_EDITABLE})
     missing = [k for k in CONTRACT_REQUIRED if values.get(k) is None]

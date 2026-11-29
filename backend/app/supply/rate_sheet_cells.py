@@ -1,10 +1,18 @@
 """Cell values and small-sheet reading shared by the rate-sheet importer (:mod:`app.supply.rate_sheet`), its Inventory
 sheet (:mod:`app.supply.rate_sheet_inventory`) and the activity catalogue import (:mod:`app.supply.activity_import`):
 every problem is a :class:`Problem` (sheet, row, column, code, message), never an exception, so one upload lists them
-all (split out of :mod:`app.supply.rate_sheet`: file size limit; AA-1153 part 2)."""
+all (split out of :mod:`app.supply.rate_sheet`: file size limit; AA-1153 part 2).
+
+AA-1187: :func:`skip_row` is the one rule every Booking importer uses to pass over a row (the rate sheet and its small
+sheets, the activity catalogue, the price setup workbook, the supplier pack): an empty row, or an **example row** whose
+first filled cell starts with the upper-case word ``EXAMPLE`` (the S295 hand-made templates carried one on row 2; the
+templates the API generates carry none). ``SYNTHETIC`` is NOT an example marker: the Dev E2E pricing maker's real rows
+start with it (``app.auth.e2e_staff_bodies.SYNTHETIC_SUPPLY_MARK``) and must be read. :func:`clean_cell` is the
+supplier pack's cell sanitiser."""
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
@@ -14,6 +22,10 @@ from app.errors import Invalid
 
 PAX_TYPES = ("adult", "child", "infant")
 AGE_MAX = 17  # technical-constant: the bk-060 CHECK bound (a child or infant is under 18)
+EXAMPLE_MARK = re.compile(r"^EXAMPLE\b")  # upper case only: "Example Lodge" is a real name, not a marker
+# Characters a cell may carry that no name or note needs: C0 / C1 controls, zero-width space, bidi overrides, BOM.
+INVISIBLE = re.compile("[\x00-\x1f\x7f-\x9f\u200b\u202a-\u202e\u2066-\u2069\ufeff]")
+FORMULA_LEAD = "="  # a text that starts like this reads as a formula once written back to a workbook
 
 
 @dataclass
@@ -42,6 +54,32 @@ class Budget:
         self.used += n
         if self.cap is not None and self.used > self.cap:
             raise Invalid("rate_sheet_too_many_rows", f"a rate sheet has at most {self.cap} rows")
+
+
+def is_example_row(row: tuple[Any, ...] | None) -> bool:
+    """True when the first filled cell of ``row`` starts with the word EXAMPLE (upper case)."""
+    for value in row or ():
+        text = "" if value is None else str(value).strip()
+        if text:
+            return EXAMPLE_MARK.match(text) is not None
+    return False
+
+
+def skip_row(row: tuple[Any, ...] | None) -> bool:
+    """The row an importer passes over (AA-1187, every Booking importer): empty, or an example row."""
+    return row is None or all(v is None or str(v).strip() == "" for v in row) or is_example_row(row)
+
+
+def clean_cell(value: Any) -> Any:
+    """A cell as the supplier pack keeps it: text without control or invisible characters and with single spaces
+    (empty -> None); 422-class ``ValueError`` for a text that starts with ``=`` (a formula once exported). Numbers,
+    dates and booleans pass unchanged (the workbook is read values only: no formula ever runs)."""
+    if not isinstance(value, str):
+        return value
+    text = " ".join(INVISIBLE.sub(" ", value).split())
+    if text.startswith(FORMULA_LEAD):
+        raise ValueError("a text cannot start with = (it reads as a formula); remove the = or put the text in words")
+    return text or None
 
 
 def _key(text: Any) -> str:
@@ -145,7 +183,7 @@ def _table(
         return []
     out = []
     for n, row in enumerate(rows, start=2):
-        if row is None or all(v is None or str(v).strip() == "" for v in row):
+        if skip_row(row):
             continue
         budget.take()
         out.append((n, {c: row[index[_key(c)]] if index[_key(c)] < len(row) else None for c in columns}))
