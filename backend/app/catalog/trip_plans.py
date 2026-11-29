@@ -55,7 +55,7 @@ import asyncpg
 
 from app import audit, paging
 from app.auth.staff import Staff
-from app.catalog import liveness
+from app.catalog import age_bands, liveness
 from app.catalog import trip_plan_prices as prices
 from app.catalog.destinations import CATALOG_ERRORS
 from app.errors import Conflict, Invalid, NotFound, Unavailable
@@ -712,41 +712,9 @@ async def save_age_bands(
     conn: asyncpg.Connection, staff: Staff, source_id: str, *, child_age_max: int | None, infant_age_max: int | None
 ) -> dict[str, Any]:
     """AA-1075 (bk-15, bk-047): the oldest ages at the child and infant prices of a plan (None = the defaults in
-    settings ``b2b_child_age_max`` / ``b2b_infant_age_max``). Needs the plan's commercial row; audited."""
-    if child_age_max is not None and infant_age_max is not None and infant_age_max >= child_age_max:
-        raise Invalid("invalid_age_bands", "the infant age must be below the child age")
-    row = await conn.fetchrow(
-        "SELECT id::text AS id, child_age_max, infant_age_max FROM booking.trip_plans"
-        " WHERE source_system = $1 AND source_id = $2 FOR UPDATE",
-        SOURCE_SYSTEM,
-        source_id,
-    )
-    if row is None:
-        raise NotFound("trip_plan_not_found", "save the commercial details of this tour first")
-    if (row["child_age_max"], row["infant_age_max"]) != (child_age_max, infant_age_max):
-        try:
-            await conn.execute(
-                "UPDATE booking.trip_plans SET child_age_max = $2, infant_age_max = $3, updated_by = $4"
-                " WHERE id = $1::uuid",
-                row["id"],
-                child_age_max,
-                infant_age_max,
-                staff.cis_user_id,
-            )
-        except asyncpg.CheckViolationError as exc:
-            raise Invalid("invalid_age_bands", exc.constraint_name or "check violation") from exc
-        await audit.record(
-            conn,
-            actor_type="staff",
-            actor_ref=staff.cis_user_id,
-            action="trip_plan.age_bands_set",
-            entity_type="trip_plan",
-            entity_id=row["id"],
-            before={"child_age_max": row["child_age_max"], "infant_age_max": row["infant_age_max"]},
-            after={"child_age_max": child_age_max, "infant_age_max": infant_age_max},
-            entity_label=source_id[:80],
-            summary=f"Age bands: child up to {child_age_max or 'default'}, infant up to {infant_age_max or 'default'}",
-        )
+    settings ``b2b_child_age_max`` / ``b2b_infant_age_max``). Needs the plan's commercial row; audited
+    (:func:`app.catalog.age_bands.write_age_bands`, shared with the price setup workbook, AA-1187)."""
+    await age_bands.write_age_bands(conn, staff, source_id, child_age_max=child_age_max, infant_age_max=infant_age_max)
     return await get_plan(conn, staff, source_id)
 
 

@@ -172,6 +172,7 @@ class _Sheets:
 
     tour_keys: list[str]
     departures: list[dict[str, Any]] = field(default_factory=list)
+    meetings: list[dict[str, Any]] = field(default_factory=list)  # AA-1187 tour pack: Departure meeting rows
 
     def keys(self) -> list[str]:
         return list(self.tour_keys)
@@ -182,6 +183,16 @@ async def test_check_import_refuses_a_departures_row_before_any_query() -> None:
     conn = ScriptedConn().on(PLANS_MANY, True)
     with pytest.raises(HTTPException) as err:
         await e2e_staff.check_import(conn, "pricing_maker", _Sheets([TOUR], [{"tour_key": TOUR}]))
+    assert (err.value.status_code, err.value.detail) == (403, "e2e_read_only")
+    assert conn.calls == []
+
+
+@pytest.mark.asyncio
+async def test_check_import_refuses_a_departure_meeting_row_before_any_query() -> None:
+    # AA-1187: the tour pack's Departure meeting sheet is ops data, not a pricing step, like the Departures sheet.
+    conn = ScriptedConn().on(PLANS_MANY, True)
+    with pytest.raises(HTTPException) as err:
+        await e2e_staff.check_import(conn, "pricing_maker", _Sheets([TOUR], meetings=[{"tour_key": TOUR}]))
     assert (err.value.status_code, err.value.detail) == (403, "e2e_read_only")
     assert conn.calls == []
 

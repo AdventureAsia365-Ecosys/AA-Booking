@@ -758,9 +758,10 @@ async def check_synthetic(
 async def check_import(conn: asyncpg.Connection, writer_name: str, sheets: Any) -> None:
     """A10e-2, called by the workbook import route for an E2E session before anything is previewed or written (DRY RUN
     included). ``sheets`` = ``app.catalog.price_import.parse`` of the upload. 403 ``e2e_read_only`` when the workbook
-    has a Departures row (not a pricing step); 403 ``e2e_synthetic_only`` unless every tour key of every sheet is a
-    synthetic trip plan (:func:`plans_synthetic`: an unknown or malformed key refuses too)."""
-    if getattr(sheets, "departures", None):
+    has a Departures or (AA-1187 tour pack) Departure meeting row (not a pricing step); 403 ``e2e_synthetic_only``
+    unless every tour key of every sheet is a synthetic trip plan (:func:`plans_synthetic`: an unknown or malformed key
+    refuses too)."""
+    if getattr(sheets, "departures", None) or getattr(sheets, "meetings", None):
         log.info("booking_e2e_writer_refused identity=%s reason=departures route=%s", writer_name, PRICE_IMPORT[1])
         raise HTTPException(status_code=403, detail=E2E_READ_ONLY)
     keys = sheets.keys()

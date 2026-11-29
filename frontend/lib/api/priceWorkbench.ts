@@ -120,6 +120,34 @@ export interface ImportTour {
   departures_existing: IsoDate[];
   status_before: ReadinessStatus | null;
   status_after: ReadinessStatus | null;
+  /** AA-1187 tour pack: the commercial facts the file changes (supplier, default_channel, trip_style, age_bands,
+   * no_hotel_nights), the hotel nights whose board changes and the departures whose meeting changes. */
+  facts_changed: TourPackFact[];
+  /** Each changed fact, before and after (age_bands: {child_age_max, infant_age_max}; no_hotel_nights: nights). */
+  facts: Partial<Record<TourPackFact, { before: unknown; after: unknown }>>;
+  boards_changed: number;
+  meetings_changed: number;
+  meetings: PackMeeting[];
+  /** Cells of a prefilled file left as exported while the form has a newer value: the newer value stays. */
+  kept_since_export: TourPackCell[];
+}
+
+export type TourPackFact = "supplier" | "default_channel" | "trip_style" | "age_bands" | "no_hotel_nights";
+
+export type TourPackCell =
+  | "supplier_code"
+  | "default_channel"
+  | "trip_style"
+  | "child_age_max"
+  | "infant_age_max"
+  | "no_hotel_nights"
+  | "meeting_point"
+  | "meeting_time";
+
+export interface PackMeeting {
+  start_date: IsoDate;
+  before: { meeting_point: string | null; meeting_time: string | null };
+  after: { meeting_point: string | null; meeting_time: string | null };
 }
 
 export interface ImportResult {
@@ -133,6 +161,9 @@ export interface ImportResult {
     departures_existing: number;
     sellable_changes: number;
     would_be_priced: number;
+    facts_changed: number;
+    boards_changed: number;
+    meetings_changed: number;
   };
   ignored_sheets: string[];
   recomputed?: number;
