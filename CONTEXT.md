@@ -535,12 +535,13 @@ e-mail (`bk_notify_email`), the customer payment reminders, customer payment evi
 (an old value in the task definition is ignored). B2B cases come only from the B2B confirm path
 (`POST /booking/b2b/v1/holds/{id}/confirm`).
 
-- **The tables go next**: the B2C drop file `bk-076` (`migrations/076_aa1037_retire_b2c.sql`; planned as bk-045, which
+- **The tables are gone**: the B2C drop file `bk-076` (`migrations/076_aa1037_retire_b2c.sql`; planned as bk-045, which
   went to the finance file first, AA-1061) (`-- migrate: destructive`, DRY RUN + tech-lead approval, root
-  `docs/audits/2026-11-05-S270-aa1037-b2c-drop-dryrun/`) drops the customer and customer money tables, archives the
-  money rows whole into the owner-only `booking.retired_b2c_record` (10 years, DM-7.1 accounting exception), drops
-  `trip_cases.customer_id`, and lets a new trip case in only as b2b. This build reads none of the dropped objects, so
-  it runs on either side of the drop.
+  `docs/audits/2026-11-05-S270-aa1037-b2c-drop-dryrun/`) was applied on Dev on 2026-11-29 (DB Migrate run
+  46219265876). It dropped the customer and customer money tables, archived the money rows whole into the owner-only
+  `booking.retired_b2c_record` (10 years, DM-7.1 accounting exception), dropped `trip_cases.customer_id`, and lets a
+  new trip case in only as b2b. The customer master, its identities, OTPs, sessions and `media_files` were dropped
+  without an archive (DM-7.1 rows "retired").
 - **b2c trip cases are kept history, read-only**: every staff write on a `channel = 'b2c'` case answers 410
   `{"detail": "b2b_only", ...}` before any write (`app.b2c.refuse_b2c_case_write` and its siblings read only the
   case's channel; each route lists the 410 in `docs/api/openapi.json`): `PATCH /trip-cases/{ref}`, `POST .../status`,
@@ -2844,7 +2845,7 @@ A **contract** file (config rows in existing tables; MIG-4, the code PR raises r
 parameter `contract_expiry_mail_roles` version 1 = `["admin", "contracting"]` (codes, the built-in staff roles), made by
 `seed:bk-074`, submitted and approved by another actor (Jira PR-31: remind the admins before a supplier contract ends).
 
-### `bk-076` (AA-1061 the B2C drop — needs `bk-020`, `bk-025`, `bk-027`, `bk-028`, `bk-030`, `bk-036`; applied after the DRY RUN)
+### `bk-076` (AA-1061 the B2C drop — needs `bk-020`, `bk-025`, `bk-027`, `bk-028`, `bk-030`, `bk-036`; applied on Dev 2026-11-29 after the DRY RUN)
 
 A **destructive** file (`-- migrate: destructive`: DB Migrate takes the RDS snapshot first; Migration Apply never
 applies it). It retires the B2C tables as "The B2C part is retired" describes: archives the customer money rows whole
