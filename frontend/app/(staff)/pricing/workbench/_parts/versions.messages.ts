@@ -79,6 +79,7 @@ export const V = defineMessages(
       `${up} up, ${down} down, ${added} new, ${removed} removed`,
     highlighted: (pct: string) => `Highlighted: a change of more than ${pct} % either way.`,
     belowFloorFlag: "Below the floor margin",
+    migratedDiff: "Migrated version: no line-by-line diff (the prices were entered before price versions).",
     colComponentMargin: "Margin vs supplier cost",
     componentBasisNote:
       "This tour has components: agencies are quoted from the supplier rates. The margin compares each agency (b2b) row with what the components cost on its first day; a row under the floor margin is flagged.",
@@ -182,6 +183,7 @@ export const V = defineMessages(
       `${up} tăng, ${down} giảm, ${added} mới, ${removed} bỏ`,
     highlighted: (pct: string) => `Được đánh dấu: thay đổi hơn ${pct} % theo cả hai chiều.`,
     belowFloorFlag: "Dưới biên lợi nhuận sàn",
+    migratedDiff: "Phiên bản được chuyển đổi: không có so sánh từng dòng (giá được nhập trước khi có phiên bản giá).",
     colComponentMargin: "Biên so với giá nhà cung cấp",
     componentBasisNote:
       "Tour này có thành phần: đại lý được báo giá theo giá nhà cung cấp. Cột biên so sánh mỗi dòng giá đại lý (b2b) với chi phí các thành phần vào ngày đầu của dòng; dòng dưới biên sàn được đánh dấu.",

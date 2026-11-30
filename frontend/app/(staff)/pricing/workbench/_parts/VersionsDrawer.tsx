@@ -48,6 +48,7 @@ import { PriceMatrixEditor } from "../../../catalog/trip-plans/_parts/PriceMatri
 import { V, type VersionMessage } from "./versions.messages";
 import { useBookingFormat } from "@/ui/local/useBookingFormat";
 import { useSelfApproval } from "@/lib/useSelfApproval";
+import { safeDiff, safeImpact } from "@/lib/versionDiff";
 
 type Tab = "components" | "versions";
 
@@ -109,17 +110,28 @@ function VersionCard({ v, onOpen }: { v: PriceVersion; onOpen: () => void }) {
 function DiffView({ detail }: { detail: VersionDetail }) {
   const t = useT(V);
   const { formatDay } = useBookingFormat();
-  const diff = detail.diff;
-  if (!diff || !diff.rows) return null;
+  // S299: a version bk-054 migrated from the price history froze {"rows": [], "migrated": true}; older diffs lack later
+  // fields. safeDiff gives every field a value, so a missing one never crashes the drawer.
+  const diff = safeDiff(detail.diff);
+  if (!diff) return null;
+  if (diff.migrated) {
+    return (
+      <section className="flex flex-col gap-2" data-testid="version-diff">
+        <h3 className="text-[13px] font-semibold text-ink">{t("diffTitle")}</h3>
+        <p className="text-xs text-muted" data-testid="version-diff-migrated">{t("migratedDiff")}</p>
+      </section>
+    );
+  }
   const s = diff.summary;
+  const impact = safeImpact(detail.impact);
   return (
     <section className="flex flex-col gap-2" data-testid="version-diff">
       <h3 className="text-[13px] font-semibold text-ink">{t("diffTitle")}</h3>
       {s && <p className="text-xs text-muted">{t("diffSummary", s.up, s.down, s.added, s.removed)}</p>}
-      <p className="text-xs text-muted">{t("highlighted", diff.highlight_pct)}</p>
-      {diff.component_basis !== undefined && (
+      {diff.highlightPct !== null && <p className="text-xs text-muted">{t("highlighted", diff.highlightPct)}</p>}
+      {diff.componentBasis !== undefined && (
         <p className="text-xs text-body" data-testid="version-basis-note">
-          {t(diff.component_basis ? "componentBasisNote" : "handPriceNote")}
+          {t(diff.componentBasis ? "componentBasisNote" : "handPriceNote")}
         </p>
       )}
       <div className="rounded-md border border-line">
@@ -152,7 +164,7 @@ function DiffView({ detail }: { detail: VersionDetail }) {
               numeric: true,
               cell: (r) => <span className={r.highlight ? "font-semibold text-warning" : "text-muted"}>{changeText(r)}</span>,
             },
-            ...(diff.component_basis
+            ...(diff.componentBasis
               ? [
                   {
                     id: "margin",
@@ -177,9 +189,9 @@ function DiffView({ detail }: { detail: VersionDetail }) {
             .join("; ")}
         </p>
       )}
-      {detail.impact && (
+      {impact && (
         <p className="text-xs text-body" data-testid="version-impact">
-          {t("impactTitle")}: {t("impact", detail.impact.open_quotes, detail.impact.departures, detail.impact.b2b_rows_changed)}
+          {t("impactTitle")}: {t("impact", impact.quotes, impact.departures, impact.b2b)}
         </p>
       )}
     </section>
