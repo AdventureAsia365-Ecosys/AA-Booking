@@ -75,7 +75,8 @@ async def test_registered_rerunnable_and_owned(admin: asyncpg.Connection) -> Non
         await admin.execute(MIGRATION.read_text(encoding="utf-8"))  # a second run is a no-op
     finally:
         await admin.execute("RESET ROLE")
-    await apply_migrations(admin, only=[78])  # bk-078 replaces the bk-043 maker-checker body: put it back
+    # bk-078 and bk-079 replace the bk-043 maker-checker body and entity CHECK: put them back
+    await apply_migrations(admin, only=[78, 79])
     assert await admin.fetchval("SELECT count(*) FROM shared.schema_versions WHERE version = 'bk-043'") == 1
     for rel in (
         "booking.partner_tiers",
