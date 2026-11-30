@@ -406,7 +406,7 @@ function Workbench() {
       {components && tab === "components" && (
         <ComponentsDrawer
           sourceId={components.tour_key}
-          title={components.title}
+          title={tourTitle(components, items)}
           onClose={() => setComponents(null)}
           onVersions={() => setTab("versions")}
         />
@@ -414,7 +414,7 @@ function Workbench() {
       {components && tab === "versions" && (
         <VersionsDrawer
           sourceId={components.tour_key}
-          title={components.title}
+          title={tourTitle(components, items)}
           onClose={() => {
             setComponents(null);
             if (versionsKey) set("versions", null);
@@ -425,6 +425,12 @@ function Workbench() {
 
     </PageFrame>
   );
+}
+
+/** S299: the tour drawer's title. A drawer opened by URL (`?versions=<tour key>`) or from the pending list has only the
+ * key: take the tour's name from the workbench rows the page already holds (the key when the row is not listed). */
+function tourTitle(open: { tour_key: string; title: string | null }, items: readonly { tour_key: string; title: string | null }[]): string | null {
+  return open.title ?? items.find((i) => i.tour_key === open.tour_key)?.title ?? null;
 }
 
 /** AA-1190: `?pending_versions=me` (the My work tile "Price versions to approve"): the pending versions the viewer may

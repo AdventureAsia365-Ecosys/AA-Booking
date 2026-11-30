@@ -83,21 +83,24 @@ export interface DiffRow {
 }
 
 export interface VersionDiff {
+  /** S299: bk-054 migrated versions froze {"rows": [], "migrated": true}; read it through lib/versionDiff.ts. */
   rows: DiffRow[];
-  removed: { channel: string; currency: string; pax_min: number; pax_max: number | null; valid_from: IsoDate; valid_to: IsoDate; old_amount: DecimalString }[];
-  summary: { added: number; changed: number; unchanged: number; removed: number; up: number; down: number; highlighted: number };
-  highlight_pct: DecimalString;
+  removed?: { channel: string; currency: string; pax_min: number; pax_max: number | null; valid_from: IsoDate; valid_to: IsoDate; old_amount: DecimalString }[];
+  summary?: { added: number; changed: number; unchanged: number; removed: number; up: number; down: number; highlighted: number };
+  highlight_pct?: DecimalString;
+  migrated?: boolean;
   /** AA-1189 D3: the tour has components (agencies are quoted from them; the margin column compares). False: the
    * version's b2b rows are the agency price. Absent on a diff frozen before. */
   component_basis?: boolean;
 }
 
 export interface VersionImpact {
-  open_quotes: number;
-  departures: number;
+  open_quotes?: number;
+  departures?: number;
   departure_dates: IsoDate[];
-  b2b_rows_changed: number;
-  rows_removed: number;
+  b2b_rows_changed?: number;
+  rows_removed?: number;
+  migrated?: boolean;
 }
 
 export interface VersionDetail extends PriceVersion {
