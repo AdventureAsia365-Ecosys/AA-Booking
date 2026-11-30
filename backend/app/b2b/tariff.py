@@ -99,7 +99,7 @@ from typing import Any
 
 import asyncpg
 
-from app.b2b import hand_price, quotes
+from app.b2b import assortment, hand_price, quotes
 from app.b2b.components import (
     MAX_RATE_LOOKUPS,
     PLAN_COMPONENTS_SQL,
@@ -436,6 +436,8 @@ async def build(
         raise B2BError("unavailable", "the catalog is not readable right now", retry_after_s=60) from None
     truncated = len(rows) > limit
     rows = [r for r in rows[:limit] if (state := served.get(r["source_id"])) is not None and state.served]
+    offer = await assortment.for_partner(conn, partner_id)  # AA-1189 D2 (1.13): only the tours the agency is offered
+    rows = await assortment.keep_offered(conn, offer, rows)
     cuts = await rate_cuts(conn, [r["plan_id"] for r in rows if r["components"]])
     # AA-1091 (bk-055): a row is also cut where its plan's season calendar changes season; each piece is priced with
     # the season of its first day, the same season function as POST /quotes.
@@ -507,7 +509,7 @@ async def build(
         "group_on_request_min_pax": group_min,
         "early_booking_days": early,
         "tours_priced": len({i["tour"]["source_id"] for i in joined}),
-        "catalog_tours": await catalog_tours(conn) if source_id is None else None,
+        "catalog_tours": await assortment.count_or(conn, offer, catalog_tours) if source_id is None else None,
     }
 
 

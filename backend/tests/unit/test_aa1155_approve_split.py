@@ -104,6 +104,7 @@ GATED: tuple[tuple[str, Any], ...] = (
     (f"/booking/pricing/cancellation-policies/{ROW}/reject", REASON),
     (f"/booking/pricing/partner-tier-discounts/{ROW}/approve", None),
     (f"/booking/pricing/partner-rate-cards/{ROW}/approve", None),
+    (f"/booking/pricing/partner-assortment/{ROW}/approve", None),  # AA-1189 D2
     (f"/booking/b2b-desk/price-adjustments/{ROW}/approve", None),
     (f"/booking/catalog/allotments/{ROW}/approve", None),
     (f"/booking/hotels/{HOTEL}/activate", None),

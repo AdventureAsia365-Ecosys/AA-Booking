@@ -13,6 +13,11 @@ AA-1030 G3: ``GET /booking/pricing/partner-tariffs/{partner_id}`` is one partner
 season and pax band, priced by the quote engine, ``app.b2b.tariff``) as JSON, or as the CSV the agency downloads from
 ``GET /booking/b2b/v1/tariff`` (``?format=csv``); ``pricing.read``. The JSON also lists the matrix rows that cannot be
 quoted (``unpriced``, with the reason) and the rate card behind each row.
+
+AA-1189 D2 (bk-079): ``/booking/pricing/partner-assortment`` (GET list ``?partner_id=``, POST a new pending rule, POST
+``/{id}/approve``) manages the per-agency assortment rules with the same maker-checker (``app.b2b.assortment``), and
+``GET /booking/pricing/partner-assortment/{partner_id}/preview`` says what the agency sees under the rules in force
+(offered N of M catalog tours, the tours left out and why): the "Commercial" panel of the agency in Booking admin.
 """
 
 from __future__ import annotations
@@ -27,7 +32,7 @@ from fastapi import APIRouter, Depends, Path, Query, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth.staff import Staff, get_pool, require
-from app.b2b import agency_pricing, tariff
+from app.b2b import agency_pricing, assortment, tariff
 from app.b2b.errors import B2BError
 from app.errors import Invalid, NotFound, Unavailable
 
@@ -80,6 +85,18 @@ class RateCardCreate(BaseModel):
     valid_from: date
     valid_to: date | None = None
     contract_ref: str | None = Field(default=None, max_length=120)
+    note: str | None = Field(default=None, max_length=500)
+
+
+class AssortmentRuleCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    partner_id: uuid.UUID
+    scope: Literal["mode", "country", "trip_plan"]
+    # mode: all | allow_list; country / trip_plan: allow | deny | inherit (inherit removes the rule of that scope)
+    effect: Literal["all", "allow_list", "allow", "deny", "inherit"]
+    country_code: str | None = Field(default=None, pattern=r"^[A-Za-z]{2}$")
+    source_id: str | None = Field(default=None, min_length=1, max_length=128)
     note: str | None = Field(default=None, max_length=500)
 
 
@@ -170,6 +187,43 @@ async def create_rate_card(body: RateCardCreate, staff: CanWritePricing, pool: P
 async def approve_rate_card(row_id: uuid.UUID, staff: CanApprovePricing, pool: Pool) -> dict[str, Any]:
     async with pool.acquire() as conn, conn.transaction():
         return await agency_pricing.approve_rate_card(conn, staff, str(row_id), today=_today())
+
+
+# ── Assortment (AA-1189 D2) ──────────────────────────────────────────────────
+
+
+@router.get("/partner-assortment")
+async def list_assortment_rules(
+    staff: CanPrice,
+    pool: Pool,
+    partner_id: uuid.UUID | None = None,
+    limit: Annotated[int, Query(ge=1, le=assortment.MAX_ROWS)] = assortment.MAX_ROWS,
+) -> dict[str, Any]:
+    async with pool.acquire() as conn:
+        items = await assortment.list_rules(
+            conn, staff, partner_id=str(partner_id) if partner_id else None, limit=limit
+        )
+    return {"items": items}
+
+
+@router.post("/partner-assortment", status_code=201)
+async def create_assortment_rule(body: AssortmentRuleCreate, staff: CanWritePricing, pool: Pool) -> dict[str, Any]:
+    data = body.model_dump()
+    data["partner_id"] = str(body.partner_id)
+    async with pool.acquire() as conn, conn.transaction():
+        return await assortment.create_rule(conn, staff, data)
+
+
+@router.post("/partner-assortment/{row_id}/approve")
+async def approve_assortment_rule(row_id: uuid.UUID, staff: CanApprovePricing, pool: Pool) -> dict[str, Any]:
+    async with pool.acquire() as conn, conn.transaction():
+        return await assortment.approve_rule(conn, staff, str(row_id))
+
+
+@router.get("/partner-assortment/{partner_id}/preview")
+async def preview_assortment(partner_id: uuid.UUID, _: CanPrice, pool: Pool) -> dict[str, Any]:
+    async with pool.acquire() as conn:
+        return await assortment.preview(conn, str(partner_id))
 
 
 # ── Partners and their tier ──────────────────────────────────────────────────

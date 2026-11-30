@@ -22,6 +22,10 @@ partial cancellation ``POST /bookings/{booking_id}/lines/{line_ref}/reduce`` (``
 ``GET /terms?source_id=`` and the events ``booking.created_by_aa``, ``booking.line_reduced``, ``booking.fee_changed``.
 AA-1073 rest (contract 1.8): ``Departure.meeting_point`` / ``meeting_time``, the events ``departure.updated`` (the
 meeting point or time changed) and ``departure.fee_charged`` (``Event.fee``: id, amount, currency).
+AA-1189 D2 (contract 1.13, bk-079): the agency's assortment (``app.b2b.assortment``): ``GET /assortment`` answers its
+rules; ``GET /products``, ``GET /tariff``, ``GET /price-parity`` and ``GET /departures`` leave out (or 404) a tour it is
+not offered, and ``POST /quotes``, ``POST /holds`` and ``POST /holds/{hold_id}/confirm`` refuse such a ``tp:`` line with
+409 ``not_offered``.
 
 The response models mirror the contract with ``extra="forbid"``; the agency-facing price is ``b2b_price`` and nothing
 named ``supplier_net`` (or any net, cost or margin) is ever in a response (``tests/unit/test_b2b_api.py``).
@@ -39,6 +43,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from app.auth.m2m import SCOPE_BOOK, SCOPE_HOLD, SCOPE_QUOTE, SCOPE_READ
 from app.b2b import (
     amendments,
+    assortment,
     cancellation,
     confirmation,
     departures,
@@ -174,6 +179,28 @@ class Product(Strict):
     withdrawn_reason: str | None = Field(default=None, max_length=64)
     # 1.7 (AA-1075): how AA splits travellers by age for this plan (null on a withdrawn row).
     age_bands: AgeBands | None = None
+
+
+class AssortmentCountry(Strict):
+    country_code: str = Field(pattern=r"^[A-Z]{2}$")
+    effect: Literal["allow", "deny"]
+
+
+class AssortmentTour(Strict):
+    source_system: Literal["cis"]
+    source_id: str = Field(min_length=1, max_length=128)
+    effect: Literal["allow", "deny"]
+
+
+class Assortment(Strict):
+    """1.13 (AA-1189 D2). The calling agency's assortment: which AA tours it sees and sells. A tour rule beats a
+    country rule, a country rule beats the mode (``all``: every tour not denied; ``allow_list``: only allowed countries
+    and tours)."""
+
+    mode: Literal["all", "allow_list"]
+    restricted: bool
+    countries: list[AssortmentCountry]
+    tours: list[AssortmentTour]
 
 
 class ProductPage(Strict):
@@ -634,11 +661,22 @@ async def list_products(
     updated_since: datetime | None = None,
     cursor: Annotated[str | None, Query(max_length=200)] = None,
 ) -> dict:
-    return await reads.list_products(ctx.pool, cursor=cursor, updated_since=updated_since)
+    return await reads.list_products(ctx.pool, cursor=cursor, updated_since=updated_since, partner_id=ctx.partner_id)
+
+
+@router.get("/assortment", response_model=Assortment)
+async def get_assortment(ctx: CanRead) -> dict:
+    """1.13 (AA-1189 D2): the calling agency's assortment rules in force (no rule: mode ``all``, not restricted)."""
+    async with ctx.pool.acquire() as conn:
+        return (await assortment.for_partner(conn, ctx.partner_id)).rules()
 
 
 @router.post("/quotes", response_model=Quote, status_code=201)
 async def create_quote(body: QuoteRequest, ctx: CanQuote) -> dict:
+    # AA-1189 D2: a tp: line outside the agency's assortment is 409 not_offered before anything is priced (the staff
+    # desk prices through quotes.quote_in itself: AA's own sale on the agency's behalf is not refused).
+    async with ctx.pool.acquire() as conn:
+        await assortment.require_offered(conn, ctx.partner_id, [(x.line_ref, x.component_id) for x in body.lines])
     lines = [
         quotes.AskLine(
             ask=ask_from_request(line),
@@ -670,7 +708,9 @@ async def get_price_parity(
     source_id: Annotated[str, Query(min_length=1, max_length=128)],
     currency: Annotated[str, Query(pattern=r"^[A-Z]{3}$")],
 ) -> dict:
-    return await reads.price_parity(ctx.pool, source_id=source_id, currency=currency, on=datetime.now(UTC).date())
+    return await reads.price_parity(
+        ctx.pool, source_id=source_id, currency=currency, on=datetime.now(UTC).date(), partner_id=ctx.partner_id
+    )
 
 
 def _caller(ctx: B2BContext) -> holds.Caller:

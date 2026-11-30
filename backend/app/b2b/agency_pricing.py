@@ -597,8 +597,9 @@ async def approve_rate_card(conn: asyncpg.Connection, staff: Staff, row_id: str,
 # ── Staff admin: partners and their tier ────────────────────────────────────
 
 PARTNER_TERMS_SQL = f"""
-SELECT p.id::text AS id, p.agency_name, p.status, p.billing_currency::text AS billing_currency, p.tier_code,
-       t.label AS tier_label, p.projected_at IS NOT NULL AS projected,
+SELECT p.id::text AS id, p.tenant_id::text AS tenant_id, p.agency_name, p.status,
+       p.billing_currency::text AS billing_currency, p.tier_code, t.label AS tier_label,
+       p.projected_at IS NOT NULL AS projected,
        (SELECT d.discount_pct
           FROM booking.partner_tier_discounts d
           JOIN booking.partner_price_approvals a ON a.partner_tier_discount_id = d.id
@@ -630,6 +631,7 @@ def _terms_row(r: Any) -> dict[str, Any]:
     card = r["card_discount"]
     return {
         "id": r["id"],
+        "tenant_id": r.get("tenant_id"),  # AA-1189 D2: the CIS Tenant 360 link opens the Commercial panel by tenant
         "agency_name": r["agency_name"],
         "status": r["status"],
         "billing_currency": r["billing_currency"],

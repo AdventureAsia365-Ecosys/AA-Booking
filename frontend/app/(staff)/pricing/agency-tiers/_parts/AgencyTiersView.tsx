@@ -288,6 +288,21 @@ export function AgencyTiersView() {
         </Link>
       ),
     },
+    {
+      // AA-1189 D2: the agency's Commercial panel (tier, rate cards, assortment with maker-checker, preview).
+      id: "commercial",
+      header: tr("Commercial"),
+      enableSorting: false,
+      cell: ({ row }) => (
+        <Link
+          href={`/pricing/agency-tiers/commercial?partner=${encodeURIComponent(row.original.id)}`}
+          onClick={(e) => e.stopPropagation()}
+          className="whitespace-nowrap text-[13px] font-semibold text-accent-deep hover:underline"
+        >
+          {tr("Assortment")}
+        </Link>
+      ),
+    },
   ];
 
   const cardColumns: ColumnDef<RateCardRow, unknown>[] = [

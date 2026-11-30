@@ -26,6 +26,7 @@ import {
   type RoomMix,
 } from "@/lib/api/agencyOps";
 import type { SupplyOption } from "@/lib/api/supply";
+import { agencyPricingApi } from "@/lib/api/agencyPricing";
 import { departuresApi } from "@/lib/api/departures";
 import type { TripPlanListItem } from "@/lib/api/tripPlans";
 import { PAGE_SIZES, useOffsetPage } from "@/lib/useOffsetPage";
@@ -229,11 +230,33 @@ export function AgencyBookingsTab() {
                 ? t("Booked as {0}; the agency's CRM imports it", e.trip_case?.code)
                 : t("The price is below the floor: a second person approves it; the seats are held"),
             );
+            // AA-1189 D2: AA's own sale may be outside the agency's assortment; it is booked and recorded.
+            if (e.off_assortment?.length) toast.info(t("Off the agency's AA assortment: recorded in the audit log"), 8000);
             refresh();
           }}
         />
       )}
     </>
+  );
+}
+
+/** AA-1189 D2: the chosen tour is outside the agency's AA assortment (Booking's own rules, its Commercial panel). The desk
+ *  may still book it (AA's own sale); the booking is flagged off-assortment in the audit log. */
+function OffAssortmentNote({ partner, plan }: { partner: string; plan: TripPlanListItem | null }) {
+  const t = useT(MSG);
+  const sourceId = plan?.source_id;
+  const canPrice = useCan("pricing.read");
+  const preview = useQuery({
+    queryKey: ["agency-pricing", "assortment-preview", partner],
+    queryFn: () => agencyPricingApi.assortmentPreview(partner),
+    enabled: Boolean(partner && sourceId && canPrice),
+  });
+  const hidden = preview.data?.hidden.find((h) => h.source_id === sourceId);
+  if (!hidden) return null;
+  return (
+    <div role="status" className="rounded-lg border border-warning bg-warning-soft px-3 py-2 text-[13px] text-body" data-testid="desk-off-assortment">
+      {t("This tour is outside the agency's AA assortment. You may still book it for the agency; the booking is flagged in the audit log.")}
+    </div>
   );
 }
 
@@ -308,6 +331,7 @@ function NewBookingDrawer({ onClose, onDone }: { onClose: () => void; onDone: (e
         {t("For an agency that sent its booking by e-mail or chat. The agency's rules apply (seats, allotment, credit stop, cancellation policy) and its CRM imports the booking. Enter counts only, never traveller names.")}
       </p>
       <div className="flex flex-col gap-4">
+        <OffAssortmentNote partner={partner} plan={plan} />
         <Field label={t("Agency")} required>
           <Select
             value={partner}

@@ -33,6 +33,7 @@ import asyncpg
 
 from app import audit
 from app.auth.staff import Staff
+from app.b2b import assortment
 from app.b2b.components import PREFIX_PLAN, parse_component
 from app.b2b.errors import B2BError
 from app.catalog.destinations import CATALOG_ERRORS
@@ -380,6 +381,10 @@ async def list_for_tour(
             rows = await conn.fetch(B2B_LIST_SQL, source_system, source_id, start, end)
         except CATALOG_ERRORS:
             raise B2BError("unavailable", "the catalog is not readable right now", retry_after_s=60) from None
+        if rows and partner_id is not None:  # AA-1189 D2: a tour outside the agency's assortment has no departures
+            offer = await assortment.for_partner(conn, partner_id)
+            if source_id not in await assortment.offered_keys(conn, offer, [source_id]):
+                rows = []
         ids = [r["id"] for r in rows]
         used = await usage(conn, ids)
         allots = await live_allotments(conn, ids)

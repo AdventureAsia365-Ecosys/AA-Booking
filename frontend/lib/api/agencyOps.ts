@@ -52,6 +52,8 @@ export const ENTRY_STATUS_LABEL: Record<EntryStatus, string> = {
 
 export interface DeskEntry {
   id: string;
+  /** AA-1189 D2: on the answer of a new entry, the tour lines outside the agency's AA assortment (booked anyway). */
+  off_assortment?: { line_ref: string; tour: { source_system: "cis"; source_id: string }; reason: string }[];
   status: EntryStatus;
   agency: { partner_id: string; name: string; tenant_id: string };
   agency_ref: string;

@@ -47,7 +47,7 @@ import type {
   SupplyMedia,
 } from "../../lib/api/supply";
 import type { CancellationPolicyRow, FxRateRow, PolicyList, PricingRuleRow } from "../../lib/api/pricingPolicy";
-import type { Listed, PartnerTariff, PartnerTerms, RateCardRow, TierDiscountRow, TierList } from "../../lib/api/agencyPricing";
+import type { AssortmentPreview, AssortmentRule, Listed, PartnerTariff, PartnerTerms, RateCardRow, TierDiscountRow, TierList } from "../../lib/api/agencyPricing";
 import type { PriceReadiness, ReadinessItem, ReadinessStatus } from "../../lib/api/priceReadiness";
 import type { ParamVersion, PolicyListing, PolicyParam } from "../../lib/api/policyParams";
 import type { ComponentSuggestions, NextStep, PlanComponents, SuggestionCandidate, Workbench, WorkbenchItem } from "../../lib/api/priceWorkbench";
@@ -746,6 +746,7 @@ function partnerTerms(i: number): PartnerTerms {
   const card = i === 2 ? "0.0450" : null;
   return {
     id: `pt-${i}`,
+    tenant_id: `t-${i}`,
     agency_name: `${AGENCY_NAMES[i % AGENCY_NAMES.length]} ${i + 1}`,
     status: i === 5 ? "suspended" : "active",
     billing_currency: "USD",
@@ -759,6 +760,42 @@ function partnerTerms(i: number): PartnerTerms {
   };
 }
 // AA-1030 G3: an agency tariff, six pax bands x two windows of four invented tours (long titles), one row unpriced.
+// AA-1189 D2: one agency's assortment (a country denied, one tour allowed back, one rule waiting for a second person).
+const ASSORTMENT_RULES: AssortmentRule[] = [
+  ["as-1", "country", "VN", null, "deny", "in_force"],
+  ["as-2", "trip_plan", null, "tour-2", "allow", "in_force"],
+  ["as-3", "country", "LA", null, "deny", "pending"],
+].map(([id, scope, country, tour, effect, status]) => ({
+  id: id as string,
+  status: status as AssortmentRule["status"],
+  created_by: { id: "staff-2", name: "Linh Tran" },
+  created_at: "2026-10-22T09:00:00Z",
+  approved_by: status === "pending" ? null : { id: "staff-1", name: "Minh Pham" },
+  approved_at: status === "pending" ? null : "2026-10-22T10:00:00Z",
+  can_approve: status === "pending",
+  self_approval: false,
+  owner_self_approved: false,
+  partner_id: "pt-1",
+  agency_name: "Heron Coast Journeys 2",
+  scope: scope as AssortmentRule["scope"],
+  country_code: country as string | null,
+  trip_plan_id: tour ? "plan-2" : null,
+  source_id: tour as string | null,
+  effect: effect as AssortmentRule["effect"],
+  note: null,
+}));
+const ASSORTMENT_PREVIEW: AssortmentPreview = {
+  partner: { id: "pt-1", agency_name: "Heron Coast Journeys 2", status: "active" },
+  mode: "all",
+  restricted: true,
+  countries: [{ country_code: "VN", effect: "deny" }],
+  tours: [{ source_system: "cis", source_id: "tour-2", effect: "allow" }],
+  catalog_tours: 40,
+  offered_tours: 31,
+  hidden: range(9).map((i) => ({ source_id: `tour-vn-${i + 1}`, country_code: "VN", reason: "country_denied" as const })),
+  hidden_truncated: false,
+};
+
 const TARIFF_BANDS: [number, number | null][] = [[1, 1], [2, 2], [3, 4], [5, 6], [7, 10], [11, null]];
 const TARIFF: PartnerTariff = {
   partner: { id: "pt-1", agency_name: "Heron Coast Journeys 2", status: "active", billing_currency: "USD", tier_code: "silver", tier_label: "Silver" },
@@ -2285,6 +2322,8 @@ export function answer(method: string, path: string, query: URLSearchParams): Fi
   if (p === "pricing/partner-terms") return ok({ today: "2026-10-23", items: range(ROWS).map(partnerTerms) });
   if (p === "pricing/partner-rate-cards") return ok(RATE_CARDS);
   if (p.startsWith("pricing/partner-tariffs/")) return ok(TARIFF);
+  if (p === "pricing/partner-assortment") return ok({ items: ASSORTMENT_RULES });
+  if (p.startsWith("pricing/partner-assortment/") && p.endsWith("/preview")) return ok(ASSORTMENT_PREVIEW);
   if (p === "catalog/price-readiness") return ok(READINESS);
   if (p === "catalog/price-workbench") return ok(WORKBENCH);
   if (p === "pricing/policy") return ok(POLICY);

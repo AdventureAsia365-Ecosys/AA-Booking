@@ -3,7 +3,8 @@
 An agency booking that arrives by e-mail or chat is keyed in on the B2B desk (``POST /booking/b2b-desk/bookings``,
 permission ``b2b_desk.book``: admin, sales). One transaction runs the agency API's own services, so every rule of the
 API applies (served tours, departure seats and the agency's allotment, the credit stop, the re-hold limit, the
-cancellation policy locked at confirm):
+cancellation policy locked at confirm) except the agency's assortment (AA-1189 D2): a tour outside it is booked and
+flagged ``off_assortment`` on the answer and the audit row, with each line's reason:
 
 1. **Quote** (``app.b2b.quotes.quote_in``) for the chosen agency (``b2b_partners``) at its tier / rate card, in the
    chosen currency. The agency reference is the proposal ref; the version is the next free one for that ref.
@@ -36,7 +37,7 @@ import asyncpg
 
 from app import audit
 from app.auth.staff import Staff
-from app.b2b import holds, quotes
+from app.b2b import assortment, holds, quotes
 from app.b2b.errors import B2BError
 from app.errors import Conflict, Forbidden, Gone, Invalid, NotFound, ServiceError, Unavailable
 from app.notifications import service as notifications
@@ -234,6 +235,8 @@ async def _enter(
         staff_ref=staff.cis_user_id,
     )
     version = int(await conn.fetchval(NEXT_VERSION_SQL, partner["id"], agency_ref))
+    # AA-1189 D2: the desk is AA's own sale and may book a tour outside the agency's assortment; it is recorded.
+    off = await assortment.refusals(conn, partner["id"], [(x.ask.line_ref, x.ask.component_id) for x in lines])
     stored = await quotes.quote_in(
         conn,
         partner_id=partner["id"],
@@ -291,13 +294,15 @@ async def _enter(
         "b2b_desk_booking.entered",
         row_id,
         f"Booking for {partner['agency_name']} ({agency_ref}) "
-        + ("waits for a second approver (price below the floor)" if waiting else "entered and confirmed"),
+        + ("waits for a second approver (price below the floor)" if waiting else "entered and confirmed")
+        + (f"; off the agency's assortment ({', '.join(sorted({o['reason'] for o in off}))})" if off else ""),
         partner_id=partner["id"],
         agency_ref=agency_ref,
         quote_id=stored.quote_id,
         hold_id=hold["hold_id"],
         trip_case_id=case_id,
         override_total=override_total,
+        **({"off_assortment": True, "off_assortment_lines": off} if off else {}),
     )
     if waiting:
         await notifications.notify_staff(
@@ -310,7 +315,7 @@ async def _enter(
             data={"agency_ref": agency_ref, "hold_id": hold["hold_id"]},
         )
     log.info("b2b_desk_booking_entered row=%s partner=%s waiting=%s", row_id, partner["id"], waiting)
-    return row_out(await _row(conn, row_id), staff)
+    return {**row_out(await _row(conn, row_id), staff), "off_assortment": off}
 
 
 # ── Decide ───────────────────────────────────────────────────────────────────

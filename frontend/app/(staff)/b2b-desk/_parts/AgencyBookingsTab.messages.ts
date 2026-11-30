@@ -9,6 +9,8 @@ export const MSG = phrasebook(
   {
     "Booked as {0}; the agency is told": (...a: unknown[]) => `Booked as ${a[0]}; the agency is told`,
     "Rejected; the seats are released": "Rejected; the seats are released",
+    "Off the agency's AA assortment: recorded in the audit log": "Off the agency's AA assortment: recorded in the audit log",
+    "This tour is outside the agency's AA assortment. You may still book it for the agency; the booking is flagged in the audit log.": "This tour is outside the agency's AA assortment. You may still book it for the agency; the booking is flagged in the audit log.",
     "Agency": "Agency",
     "Ref": "Ref",
     "Booking": "Booking",
@@ -70,6 +72,8 @@ export const MSG = phrasebook(
   {
     "Booked as {0}; the agency is told": (...a: unknown[]) => `Đã đặt với mã ${a[0]}; đại lý đã được báo`,
     "Rejected; the seats are released": "Đã từ chối; chỗ đã được trả lại",
+    "Off the agency's AA assortment: recorded in the audit log": "Ngoài danh mục tour AA của đại lý: đã ghi vào nhật ký kiểm toán",
+    "This tour is outside the agency's AA assortment. You may still book it for the agency; the booking is flagged in the audit log.": "Tour này nằm ngoài danh mục tour AA của đại lý. Bạn vẫn có thể đặt cho đại lý; lượt đặt được gắn cờ trong nhật ký kiểm toán.",
     "Agency": "Đại lý",
     "Ref": "Mã",
     "Booking": "Booking",
