@@ -25,6 +25,7 @@ const FINANCE_READ_PAGES = [
   "/services/SVC-000001",
   "/pricing/agency-tiers",
   "/pricing/agency-tiers/tariff",
+  "/pricing/agency-tiers/commercial",
   "/pricing/readiness",
   "/pricing/workbench",
   "/pricing/seasons",
