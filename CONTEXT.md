@@ -240,6 +240,7 @@ backend/
                            /holds, /holds/{id} (GET, DELETE), /holds/{id}/confirm (AA-973); /holds/{id}/extend,
                            /bookings/{id}/cancel (AA-974); /bookings/{id}/confirmation, /terms (AA-1037, minor 1.3)
                            /tariff (AA-1030, 1.4; twin share + availability 1.12, AA-1188); /invoices, /invoices/{number}, /billing-status (AA-1037, 1.5)
+                           /assortment (AA-1189 D2, 1.13: the agency's assortment rules; see "Agency assortment")
   app/routers/b2b_partners.py  /booking/b2b-partners (GET, POST, PATCH /{id}; b2b.admin = admin)
   app/routers/ops.py       GET /booking/ops/deploy-gate (machine route: Deploy Dev workflow OIDC token only, AA-751)
   app/ops/                 AA-682 operations after the sale (bk-026): supplier_bookings.py (generate / add / edit /
@@ -380,7 +381,8 @@ backend/
   app/routers/agency_pricing.py  AA-1030: /booking/pricing/partner-tiers (GET, POST, PATCH /{code}),
                            /partner-tier-discounts and /partner-rate-cards (GET, POST, POST /{id}/approve),
                            /partner-terms (GET, PATCH /{partner_id}: the partner's tier); pricing.read / pricing.write, the approvals
-                           pricing.approve (AA-1155)
+                           pricing.approve (AA-1155); AA-1189 D2: /partner-assortment (GET, POST, POST /{id}/approve) and
+                           /partner-assortment/{partner_id}/preview (app/b2b/assortment.py)
   app/pricing/service.py   rule + FX in force + engine, shared by quote-preview and POST …/versions/{n}/price
   app/routers/suppliers.py /booking/suppliers* (list, summary, detail, create, edit, deactivate/activate, contracts)
                            and /booking/contracts/{id} (edit a draft, publish, expire) — supply.read / supply.write
@@ -1409,6 +1411,34 @@ the tariff, 503 on a quote). Staff `GET /booking/pricing/partner-tariffs/{partne
 are the same file (`tariff.CSV_COLUMNS`, formula-injection safe). Staff page: Pricing → Agency tiers → Agencies →
 "View tariff" (`/pricing/agency-tiers/tariff?partner=<id>`: currency, Download CSV, Print; the print stylesheet in
 `app/globals.css` hides the shell).
+
+## Agency assortment (AA-1189 D2, bk-079; S295 pricing decision D2, root ADR 0019 b15 amended S299)
+
+Which AA tours one agency sees and sells, owned here with the agency's other commercial terms (`app.b2b.assortment`).
+**Default every tour.** Rules (`booking.partner_assortment_rules`, append-only): scope `mode` (`all`, the default; or
+`allow_list`: only allowed countries and tours), `country` (ISO-2 of the tour's catalog country, `catalog.v_tour.country`
+resolved through `catalog.v_country`) or `trip_plan` (one tour), effect `allow` / `deny` / `inherit` (`inherit` removes
+the rule of that scope). **Order: a tour rule beats a country rule, a country rule beats the mode.** A rule is in force
+once approved through the partner price maker-checker (`partner_price_approvals` entity `partner_assortment_rule`; a
+second person, or the business owner on her own row while the D4 switches are on, flagged); per partner and scope key
+the approved row created last wins; approving a pending row older than an approved row of its scope is 409
+`superseded`. Every create and approval is audited (`partner_assortment_rule.created` / `.approved`).
+
+**Enforced on every agency surface** (booking.b2b.v1 1.13): `GET /products` leaves a tour out (on a delta it is listed
+`withdrawn: true`, `withdrawn_reason: not_offered`), `GET /tariff` (agency and staff) leaves its rows out and `catalog_tours`
+counts the offered catalog tours, `GET /price-parity` is 404 and `GET /departures` empty for it, and `POST /quotes`,
+`POST /holds` and `POST /holds/{id}/confirm` refuse its `tp:` line with **409 `not_offered`** (`tour`, `reason`:
+`tour_denied` | `country_denied` | `not_in_allow_list` | `country_unknown`), before anything is priced. `GET /assortment`
+answers the rules (the CRM filters its platform catalogue cache with them). Hotel rooms and services (`rt:`, `sv:`) stay
+quotable. The staff desk (`desk_bookings`, AA's own sale on the agency's behalf) is not refused: the entry answer and
+its audit row carry `off_assortment` (each line and reason) and the desk form warns before booking. **Country**:
+`catalog.v_tour` exposes the country as a `catalog.v_country` name only, so it is matched by name; a tour whose country
+does not resolve is logged (`assortment_country_unresolved`), counted in the preview (`unresolved_country_tours`) and,
+while any country is denied, not offered (`country_unknown`) unless its own tour rule allows it. **CIS** reads the same rows through the
+contract view `booking.v_tenant_assortment_v1` (contract booking.assortment.v1, SELECT to `cis_app`) and filters the
+Content studio with the same order. Staff page: Pricing → Agency tiers → Agencies → "Assortment"
+(`/pricing/agency-tiers/commercial?partner=<id>`, the **Commercial** panel: tier, rate cards, rules with Approve, and the
+preview of what the agency sees: offered N of M catalog tours, the tours left out and why, its tariff rows).
 
 ## Trip checks and the case lifecycle (AA-682 S2, bk-027; S252 design §3.2, §4, §9)
 
@@ -2981,6 +3011,14 @@ trip_plan line, provisional only with a version and never `available`); `partner
 `partner_price_approvals_owner_self_approval` = `owner_self_approval_guard`, final); the pricing policy switch
 `owner_self_approval_partner_prices_allowed` version 1 = true (security, approver group admin). Additive: the running
 code inserts the defaults, which every new rule accepts.
+
+### `bk-079` (AA-1189 D2: per-agency assortment — needs `bk-009`, `bk-019`, `bk-043`, `bk-078`)
+
+A **contract** file (MIG-4; the code PR raises readiness to bk-079). `partner_assortment_rules` (append-only; role
+`booking` SELECT, INSERT), `partner_price_approvals.partner_assortment_rule_id` (FK, unique) with the entity CHECK
+replaced (third branch) and the maker-checker function reading the rule's maker; the contract view
+`v_tenant_assortment_v1` (security_barrier, SELECT to `booking` and `cis_app`, mirrored in AA-CIS-Infra `db/owners.yaml`
+consumer grants, expected_from bk-079). The running code never names the new objects. DM-7.1 row in the root.
 
 ## Out of scope today
 

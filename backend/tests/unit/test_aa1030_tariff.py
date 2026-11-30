@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from app.b2b import agency_pricing, hand_price, quotes, tariff
+from app.b2b import agency_pricing, assortment, hand_price, quotes, tariff
 from app.b2b.components import MAX_RATE_LOOKUPS, PLAN_COMPONENTS_SQL, LineAsk, LineCost, PartCost, RoomAsk
 from app.b2b.errors import B2BError
 from app.catalog import cost_sheet, liveness
@@ -96,6 +96,8 @@ class Conn:
             return [{"plan_id": p, "sellable": p not in self.unsellable} for p in plans if p in args[0]]
         if sql == hand_price.ROWS_SQL:
             return [r for r in self.hand if r["plan_id"] in args[0]]
+        if sql == assortment.IN_FORCE_SQL:  # AA-1189 D2: no rule (every tour); see test_aa1189_assortment
+            return []
         assert sql == tariff.ROWS_SQL
         self.asked.append(args)
         return self.rows[: args[2]]

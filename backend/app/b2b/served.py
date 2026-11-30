@@ -14,9 +14,11 @@ it is covered by that line.
 from __future__ import annotations
 
 from collections.abc import Iterable
+from typing import Protocol
 
 import asyncpg
 
+from app.b2b import assortment
 from app.b2b.components import PREFIX_PLAN, parse_component
 from app.b2b.errors import B2BError
 from app.catalog import liveness
@@ -44,10 +46,28 @@ def refusal(line_ref: str, state: liveness.KeyState) -> B2BError:
     )
 
 
-async def require_served(conn: asyncpg.Connection, lines: Iterable[tuple[str, str]]) -> None:
+class Sale(Protocol):
+    """Who sells (``app.b2b.holds.Caller``): the partner, and the staff member when AA's desk acts for it."""
+
+    partner_id: str
+    staff_ref: str | None
+
+
+async def require_served(
+    conn: asyncpg.Connection, lines: Iterable[tuple[str, str]], *, sale: Sale | None = None
+) -> None:
     """``lines`` = ``(line_ref, component_id)``. Raises 409 ``tour_not_served`` for the first ``tp:`` line (request
     order) whose plan's tour is not served; 503 ``unavailable`` when the catalog cannot be read (fail closed). An
-    unknown plan id is left to the pricing check (422 ``invalid``)."""
+    unknown plan id is left to the pricing check (422 ``invalid``). ``sale`` (AA-1189 D2): an agency's own sale must
+    also respect its assortment (409 ``not_offered``, :func:`app.b2b.assortment.require_offered`); the staff desk
+    (``staff_ref`` set, AA's own sale on the agency's behalf) is not refused."""
+    lines = list(lines)
+    await _require_live(conn, lines)
+    if sale is not None and not sale.staff_ref:
+        await assortment.require_offered(conn, sale.partner_id, lines)
+
+
+async def _require_live(conn: asyncpg.Connection, lines: list[tuple[str, str]]) -> None:
     plan_lines: list[tuple[str, str]] = []
     for line_ref, component_id in lines:
         try:

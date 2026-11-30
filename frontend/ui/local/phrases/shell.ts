@@ -18,6 +18,7 @@ import "@/app/(staff)/pricing/_shared/closeRow.messages";
 import "@/app/(staff)/pricing/agency-tiers/_parts/AgencyDrawers.messages";
 import "@/app/(staff)/pricing/agency-tiers/_parts/AgencyTiersView.messages";
 import "@/app/(staff)/pricing/agency-tiers/_parts/TariffView.messages";
+import "@/app/(staff)/pricing/agency-tiers/_parts/CommercialView.messages";
 import "@/app/(staff)/pricing/calculator/page.messages";
 import "@/app/(staff)/pricing/readiness/_parts/ReadinessView.messages";
 import "@/app/(staff)/pricing/readiness/_parts/OperableCell.messages";

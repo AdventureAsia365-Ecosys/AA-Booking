@@ -283,6 +283,7 @@ def test_every_route_gate_is_a_known_permission_and_the_list_is_not_empty() -> N
         "/booking/pricing/cancellation-policies/{policy_id}/approve",
         "/booking/pricing/partner-tier-discounts/{row_id}/approve",
         "/booking/pricing/partner-rate-cards/{row_id}/approve",
+        "/booking/pricing/partner-assortment/{row_id}/approve",  # AA-1189 D2
         "/booking/b2b-desk/price-adjustments/{adjustment_id}/approve",
         "/booking/catalog/allotments/{allotment_id}/approve",
         "/booking/supply/stop-sales/{restriction_id}/end",

@@ -14,6 +14,11 @@
   infant price (the plan's ``child_age_max`` / ``infant_age_max``, else the settings ``b2b_child_age_max`` /
   ``b2b_infant_age_max``), so the CRM splits its travellers into adults, children and infants the way AA prices
   them; a withdrawn row has none.
+  Since 1.13 (AA-1189 D2, bk-079) the list is the calling agency's **assortment** (:mod:`app.b2b.assortment`): a live
+  tour the agency is not offered is left out (a page may then hold fewer than ``limit`` items; ``next_cursor`` still
+  follows the unfiltered keyset), and with ``updated_since`` it is listed as ``withdrawn: true`` with
+  ``withdrawn_reason: not_offered`` so a delta sync drops it (the assortment changes no plan ``updated_at``: a CRM that
+  caches products resyncs in full after the ``GET /assortment`` answer changes).
 - **FX rates**: the approved ``booking.fx_rates`` row in force on the asked date for every currency (plain rate, no
   buffer): the R17 "Booking's approved rates" source.
 - **Price parity** (ADR 0005a decision 1, warn never block): the plan's public "from" price per person. Since AA-1029
@@ -36,6 +41,7 @@ from typing import Any
 
 import asyncpg
 
+from app.b2b import assortment
 from app.b2b.components import components_by_plan
 from app.b2b.errors import B2BError
 from app.b2b.quotes import ceil_cents, money
@@ -146,6 +152,14 @@ def age_bands(child_age_max: int | None, infant_age_max: int | None, defaults: t
     return {"child_age_max": child, "infant_age_max": max(0, min(infant, child - 1))}
 
 
+async def offered(conn: asyncpg.Connection, partner_id: str | None, source_id: str) -> bool:
+    """AA-1189 D2: the partner's assortment offers this tour (a one-tour read of a tour it is not offered is 404)."""
+    if partner_id is None:
+        return True
+    offer = await assortment.for_partner(conn, partner_id)
+    return source_id in await assortment.offered_keys(conn, offer, [source_id])
+
+
 def _encode_cursor(source_id: str) -> str:
     return base64.urlsafe_b64encode(source_id.encode("utf-8")).decode("ascii").rstrip("=")
 
@@ -159,8 +173,16 @@ def _decode_cursor(cursor: str | None) -> str | None:
         raise B2BError("invalid", "invalid cursor") from None
 
 
+NOT_OFFERED = "not_offered"  # 1.13 (AA-1189 D2): withdrawn_reason of a product outside the agency's assortment
+
+
 async def list_products(
-    pool: asyncpg.Pool, *, cursor: str | None, updated_since: datetime | None, limit: int = PAGE
+    pool: asyncpg.Pool,
+    *,
+    cursor: str | None,
+    updated_since: datetime | None,
+    limit: int = PAGE,
+    partner_id: str | None = None,
 ) -> dict[str, Any]:
     after = _decode_cursor(cursor)
     if updated_since is not None and updated_since.tzinfo is None:
@@ -171,6 +193,8 @@ async def list_products(
             rows = await conn.fetch(products_sql(withdrawn), after, updated_since, limit)
         except CATALOG_ERRORS:
             raise B2BError("unavailable", "the catalog is not readable right now", retry_after_s=60) from None
+        next_cursor = _encode_cursor(rows[-1]["source_id"]) if len(rows) == limit else None
+        rows = await _assorted(conn, rows, partner_id, delta=updated_since is not None)
         parts = await components_by_plan(conn, [r["trip_plan_id"] for r in rows if r["sellable"]])
         defaults = await default_age_bands(conn)
     items = [
@@ -189,8 +213,30 @@ async def list_products(
         }
         for r in rows
     ]
-    next_cursor = _encode_cursor(rows[-1]["source_id"]) if len(rows) == limit else None
     return {"items": items, "next_cursor": next_cursor}
+
+
+async def _assorted(
+    conn: asyncpg.Connection, rows: list[Any], partner_id: str | None, *, delta: bool
+) -> list[dict[str, Any]]:
+    """AA-1189 D2: the page under the partner's assortment. A live row the partner is not offered is dropped, or on a
+    delta (``updated_since``) turned into a withdrawn row (``not_offered``) so the CRM's cache lets it go."""
+    out = [dict(r) for r in rows]
+    if partner_id is None:
+        return out
+    offer = await assortment.for_partner(conn, partner_id)
+    if not offer.restricted:
+        return out
+    live = [r["source_id"] for r in out if not r.get("withdrawn")]
+    offered = await assortment.offered_keys(conn, offer, live)
+    kept: list[dict[str, Any]] = []
+    for r in out:
+        if r.get("withdrawn") or r["source_id"] in offered:
+            kept.append(r)
+        elif delta:
+            withdrawn = {"sellable": False, "has_fixed_departures": False, "withdrawn": True}
+            kept.append({**r, **withdrawn, "withdrawn_reason": NOT_OFFERED})
+    return kept
 
 
 async def fx_rates(pool: asyncpg.Pool, on: date) -> dict[str, Any]:
@@ -211,13 +257,15 @@ async def fx_rates(pool: asyncpg.Pool, on: date) -> dict[str, Any]:
     }
 
 
-async def price_parity(pool: asyncpg.Pool, *, source_id: str, currency: str, on: date) -> dict[str, Any]:
+async def price_parity(
+    pool: asyncpg.Pool, *, source_id: str, currency: str, on: date, partner_id: str | None = None
+) -> dict[str, Any]:
     async with pool.acquire() as conn:
         try:
             plan = await conn.fetchrow(PLAN_HINT_SQL, SOURCE_SYSTEM, source_id)
         except CATALOG_ERRORS:
             raise B2BError("unavailable", "the catalog is not readable right now", retry_after_s=60) from None
-        if plan is None:
+        if plan is None or not await offered(conn, partner_id, source_id):
             raise B2BError("not_found", "no sellable trip plan with this key")
         from_price = None
         source: tuple[Decimal, str] | None = None

@@ -1254,6 +1254,175 @@
         "title": "AssignBody",
         "type": "object"
       },
+      "Assortment": {
+        "additionalProperties": false,
+        "description": "1.13 (AA-1189 D2). The calling agency's assortment: which AA tours it sees and sells. A tour rule beats a\ncountry rule, a country rule beats the mode (``all``: every tour not denied; ``allow_list``: only allowed countries\nand tours).",
+        "properties": {
+          "countries": {
+            "items": {
+              "$ref": "#/components/schemas/AssortmentCountry"
+            },
+            "title": "Countries",
+            "type": "array"
+          },
+          "mode": {
+            "enum": [
+              "all",
+              "allow_list"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "restricted": {
+            "title": "Restricted",
+            "type": "boolean"
+          },
+          "tours": {
+            "items": {
+              "$ref": "#/components/schemas/AssortmentTour"
+            },
+            "title": "Tours",
+            "type": "array"
+          }
+        },
+        "required": [
+          "mode",
+          "restricted",
+          "countries",
+          "tours"
+        ],
+        "title": "Assortment",
+        "type": "object"
+      },
+      "AssortmentCountry": {
+        "additionalProperties": false,
+        "properties": {
+          "country_code": {
+            "pattern": "^[A-Z]{2}$",
+            "title": "Country Code",
+            "type": "string"
+          },
+          "effect": {
+            "enum": [
+              "allow",
+              "deny"
+            ],
+            "title": "Effect",
+            "type": "string"
+          }
+        },
+        "required": [
+          "country_code",
+          "effect"
+        ],
+        "title": "AssortmentCountry",
+        "type": "object"
+      },
+      "AssortmentRuleCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "country_code": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z]{2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country Code"
+          },
+          "effect": {
+            "enum": [
+              "all",
+              "allow_list",
+              "allow",
+              "deny",
+              "inherit"
+            ],
+            "title": "Effect",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "partner_id": {
+            "format": "uuid",
+            "title": "Partner Id",
+            "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "mode",
+              "country",
+              "trip_plan"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "source_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Id"
+          }
+        },
+        "required": [
+          "partner_id",
+          "scope",
+          "effect"
+        ],
+        "title": "AssortmentRuleCreate",
+        "type": "object"
+      },
+      "AssortmentTour": {
+        "additionalProperties": false,
+        "properties": {
+          "effect": {
+            "enum": [
+              "allow",
+              "deny"
+            ],
+            "title": "Effect",
+            "type": "string"
+          },
+          "source_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Source Id",
+            "type": "string"
+          },
+          "source_system": {
+            "const": "cis",
+            "title": "Source System",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_system",
+          "source_id",
+          "effect"
+        ],
+        "title": "AssortmentTour",
+        "type": "object"
+      },
       "BillChanges": {
         "additionalProperties": false,
         "properties": {
@@ -18022,6 +18191,63 @@
         ]
       }
     },
+    "/booking/b2b/v1/assortment": {
+      "get": {
+        "description": "1.13 (AA-1189 D2): the calling agency's assortment rules in force (no rule: mode ``all``, not restricted).",
+        "operationId": "get_assortment_booking_b2b_v1_assortment_get",
+        "parameters": [
+          {
+            "description": "The calling agency's CIS tenant id (uuid)",
+            "in": "header",
+            "name": "X-AA-Tenant-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The calling agency's CIS tenant id (uuid)",
+              "title": "X-Aa-Tenant-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Assortment"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "m2m": []
+          }
+        ],
+        "summary": "Get Assortment",
+        "tags": [
+          "b2b"
+        ]
+      }
+    },
     "/booking/b2b/v1/billing-status": {
       "get": {
         "description": "1.5 (AA-1037): the agency's billing status (``booking.v_tenant_billing_status``).",
@@ -27622,6 +27848,221 @@
         "summary": "Decide Event",
         "tags": [
           "price-versions"
+        ]
+      }
+    },
+    "/booking/pricing/partner-assortment": {
+      "get": {
+        "operationId": "list_assortment_rules_booking_pricing_partner_assortment_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "partner_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Partner Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 500,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response List Assortment Rules Booking Pricing Partner Assortment Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Assortment Rules",
+        "tags": [
+          "pricing"
+        ]
+      },
+      "post": {
+        "operationId": "create_assortment_rule_booking_pricing_partner_assortment_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssortmentRuleCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Create Assortment Rule Booking Pricing Partner Assortment Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Assortment Rule",
+        "tags": [
+          "pricing"
+        ]
+      }
+    },
+    "/booking/pricing/partner-assortment/{partner_id}/preview": {
+      "get": {
+        "operationId": "preview_assortment_booking_pricing_partner_assortment__partner_id__preview_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "partner_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Partner Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Preview Assortment Booking Pricing Partner Assortment  Partner Id  Preview Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Preview Assortment",
+        "tags": [
+          "pricing"
+        ]
+      }
+    },
+    "/booking/pricing/partner-assortment/{row_id}/approve": {
+      "post": {
+        "operationId": "approve_assortment_rule_booking_pricing_partner_assortment__row_id__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "row_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Row Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Approve Assortment Rule Booking Pricing Partner Assortment  Row Id  Approve Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Approve Assortment Rule",
+        "tags": [
+          "pricing"
         ]
       }
     },

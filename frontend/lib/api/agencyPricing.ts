@@ -16,6 +16,10 @@
 //   GET   /booking/pricing/partner-terms                       partners with tier and discount today    (pricing.read)
 //   PATCH /booking/pricing/partner-terms/{partner_id}          move a partner to another tier           (pricing.write)
 //   GET   /booking/pricing/partner-tariffs/{partner_id}        the agency's tariff (G3), JSON or CSV     (pricing.read)
+//   GET   /booking/pricing/partner-assortment?partner_id=      assortment rules with status (AA-1189 D2) (pricing.read)
+//   POST  /booking/pricing/partner-assortment                  new pending rule                         (pricing.write)
+//   POST  /booking/pricing/partner-assortment/{id}/approve     approve (403 own_row, 409 superseded)    (pricing.approve)
+//   GET   /booking/pricing/partner-assortment/{partner_id}/preview  what the agency sees (offered N of M) (pricing.read)
 
 import { ApiError, BFF_BASE, bkGet, bkSend, buildQuery } from "./client";
 import type { PolicyPerson } from "./pricingPolicy";
@@ -92,6 +96,8 @@ export interface RateCardRow extends ApprovedRowBase {
 
 export interface PartnerTerms {
   id: string;
+  /** AA-1189 D2: the agency's CIS tenant (the Tenant 360 link opens the Commercial panel by it). */
+  tenant_id?: string;
   agency_name: string;
   status: "active" | "suspended";
   billing_currency: string;
@@ -189,6 +195,47 @@ export interface PartnerTariff {
   truncated: boolean;
 }
 
+/** AA-1189 D2 (bk-079): an assortment rule row. A tour rule beats a country rule, a country rule beats the mode. */
+export type AssortmentScope = "mode" | "country" | "trip_plan";
+export type AssortmentEffect = "all" | "allow_list" | "allow" | "deny" | "inherit";
+export type AssortmentStatus = "pending" | "in_force" | "superseded";
+export type AssortmentReason = "tour_denied" | "country_denied" | "not_in_allow_list" | "country_unknown";
+
+export interface AssortmentRule extends Omit<ApprovedRowBase, "status"> {
+  status: AssortmentStatus;
+  partner_id: string;
+  agency_name: string;
+  scope: AssortmentScope;
+  country_code: string | null;
+  trip_plan_id: string | null;
+  source_id: string | null;
+  effect: AssortmentEffect;
+  note: string | null;
+}
+
+export interface NewAssortmentRuleBody {
+  partner_id: string;
+  scope: AssortmentScope;
+  effect: AssortmentEffect;
+  country_code?: string | null;
+  source_id?: string | null;
+  note?: string | null;
+}
+
+export interface AssortmentPreview {
+  partner: { id: string; agency_name: string; status: string };
+  mode: "all" | "allow_list";
+  restricted: boolean;
+  countries: { country_code: string; effect: "allow" | "deny" }[];
+  tours: { source_system: "cis"; source_id: string; effect: "allow" | "deny" }[];
+  catalog_tours: number;
+  offered_tours: number;
+  /** Catalog tours whose country does not resolve (hidden while a country is denied). */
+  unresolved_country_tours?: number;
+  hidden: { source_id: string; country_code: string | null; reason: AssortmentReason }[];
+  hidden_truncated: boolean;
+}
+
 /** The quote currencies of booking.b2b.v1 (app/b2b/quotes.py QUOTE_CURRENCIES). */
 export const TARIFF_CURRENCIES = ["USD", "EUR", "GBP", "AUD", "SGD", "VND"] as const;
 
@@ -216,4 +263,10 @@ export const agencyPricingApi = {
   tariff: (partnerId: string, currency: string) =>
     bkGet<PartnerTariff>(`pricing/partner-tariffs/${enc(partnerId)}`, { currency }),
   tariffCsv,
+  assortmentRules: (partnerId: string) =>
+    bkGet<{ items: AssortmentRule[] }>("pricing/partner-assortment", { partner_id: partnerId }),
+  createAssortmentRule: (body: NewAssortmentRuleBody) => bkSend<AssortmentRule>("pricing/partner-assortment", { body }),
+  approveAssortmentRule: (id: string) => bkSend<AssortmentRule>(`pricing/partner-assortment/${enc(id)}/approve`),
+  assortmentPreview: (partnerId: string) =>
+    bkGet<AssortmentPreview>(`pricing/partner-assortment/${enc(partnerId)}/preview`),
 };

@@ -477,8 +477,8 @@ async def _create(
     # answer).
     await check_credit(conn, caller)
     lines = await conn.fetch(QUOTE_LINES_SQL, quote["id"])
-    # AA-986 L5: no new hold on a tour that left the catalog (a replay above still answers with its hold).
-    await served.require_served(conn, [(r["line_ref"], r["component_id"]) for r in lines])
+    # AA-986 L5: no new hold on a tour that left the catalog (a replay still answers); AA-1189 D2: nor off-assortment
+    await served.require_served(conn, [(r["line_ref"], r["component_id"]) for r in lines], sale=caller)
     await _check_rehold_limit(conn, caller, proposal_ref, now)
     asks = [
         departures.SeatAsk(
@@ -709,8 +709,8 @@ async def confirm_in(
     if hold["status"] != "active":
         raise B2BError("hold_expired", f"the hold is {hold['status']}; place a new hold")
     lines = await conn.fetch(QUOTE_LINES_SQL, quote["id"])
-    # AA-986 L5: never sell a tour that left the catalog; a confirmed hold above still returns its booking.
-    await served.require_served(conn, [(r["line_ref"], r["component_id"]) for r in lines])
+    # AA-986 L5: never sell a tour that left the catalog (AA-1189 D2: nor outside the agency's assortment).
+    await served.require_served(conn, [(r["line_ref"], r["component_id"]) for r in lines], sale=caller)
     held = await conn.fetch(LINES_SQL, hold["id"])
     await _recheck_under_lock(conn, hold, held)
     case_id, code = await _open_case(conn, caller, hold, quote, lines)
