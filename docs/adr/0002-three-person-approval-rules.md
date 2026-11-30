@@ -48,6 +48,12 @@ this repo only (CIS keeps the marker either way), so the ADR lives here.
     Dev-only E2E session). The enterer never approves (decision 1 still lets the business owner approve her own,
     flagged). A rejection stays open to any administrator but the enterer. The audit row records `approved_as`.
 
+11. **Agency tier discounts and contract rate cards** (AA-1189 D4, S295 pricing decision D4, bk-078): the business
+    owner may approve her own, flagged like decision 1, in the Dev phase. A third switch,
+    `owner_self_approval_partner_prices_allowed` (on), is needed with `owner_self_approval_allowed`, so this one can be
+    turned off at prod or at the first paying tenant without touching the others. The B2B cancellation-fee override
+    stays strict two-person.
+
 ## Consequences
 
 - Residual risk: a CIS owner can move the marker, including to themselves. Booking cannot prevent it; decision 9

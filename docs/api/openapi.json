@@ -9497,6 +9497,23 @@
             "title": "Line Ref",
             "type": "string"
           },
+          "price_version_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Version Id"
+          },
+          "provisional": {
+            "default": false,
+            "title": "Provisional",
+            "type": "boolean"
+          },
           "unit": {
             "enum": [
               "per_person",
@@ -12064,6 +12081,18 @@
           "price_per_person": {
             "$ref": "#/components/schemas/Money"
           },
+          "price_version_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Version Id"
+          },
           "priced_for_date": {
             "format": "date",
             "title": "Priced For Date",
@@ -12073,6 +12102,11 @@
             "minimum": 1.0,
             "title": "Priced For Pax",
             "type": "integer"
+          },
+          "provisional": {
+            "default": false,
+            "title": "Provisional",
+            "type": "boolean"
           },
           "rrp_per_person": {
             "anyOf": [

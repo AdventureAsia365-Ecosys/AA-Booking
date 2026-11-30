@@ -38,7 +38,7 @@ import hashlib
 import json
 from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 from typing import Any
 
 import asyncpg
@@ -46,7 +46,8 @@ import asyncpg
 from app import audit
 from app.auth import people, self_approval
 from app.auth.staff import Staff
-from app.catalog import cost_sheet, price_version_queue, trip_plan_prices, version_matrix
+from app.catalog import cost_sheet, price_version_queue, trip_plan_prices, version_diff, version_matrix
+from app.catalog.version_diff import diff_rows  # noqa: F401 — re-exported (tests read it from this module)
 from app.errors import Conflict, Forbidden, Invalid, NotFound, Unavailable
 from app.pricing import engine, policy_values, repository, seasons
 
@@ -136,84 +137,6 @@ def sha256(value: Any) -> str:
 
 def _dec(value: Any) -> Decimal | None:
     return None if value is None else Decimal(str(value))
-
-
-def _band(row: dict[str, Any]) -> tuple[str, str, int, int | None]:
-    return (row["channel"], str(row["currency"]).strip(), int(row["pax_min"]), row["pax_max"])
-
-
-def diff_rows(
-    old: Sequence[dict[str, Any]],
-    new: Sequence[dict[str, Any]],
-    window: tuple[date, date],
-    highlight_pct: Decimal,
-    floors: dict[str, Decimal],
-) -> dict[str, Any]:
-    """The frozen diff of a version (d9). ``old`` = the plan's matrix in force (inclusive ``valid_to``); ``new`` = the
-    version's rows (inclusive ``valid_to``); ``window`` = the version's half-open travel window. Per new row: the old
-    price of the same channel, currency and pax band in force on its first day (None = added), the change in percent
-    (rounded to 0.1), ``highlight`` above ``highlight_pct`` either way, ``below_floor`` when a row priced from a net
-    cost sells under its channel's floor margin. ``removed``: rows in force in the window that no new row of the same
-    band covers."""
-    out_rows: list[dict[str, Any]] = []
-    summary = {"added": 0, "changed": 0, "unchanged": 0, "removed": 0, "up": 0, "down": 0, "highlighted": 0}
-    for row in new:
-        same = [o for o in old if _band(o) == _band(row) and o["valid_from"] <= row["valid_from"] <= o["valid_to"]]
-        before = _dec(same[0]["amount"]) if same else None
-        after = _dec(row["amount"])
-        assert after is not None  # noqa: S101 — amount is NOT NULL
-        pct = None
-        if before:
-            pct = ((after - before) / before * 100).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
-        kind = "added" if before is None else ("unchanged" if before == after else "changed")
-        margin = _dec(row.get("effective_margin"))
-        floor = floors.get(row["channel"])
-        below = margin is not None and floor is not None and margin < floor
-        highlight = pct is not None and abs(pct) > highlight_pct
-        summary[kind] += 1
-        summary["up"] += int(pct is not None and pct > 0)
-        summary["down"] += int(pct is not None and pct < 0)
-        summary["highlighted"] += int(highlight)
-        out_rows.append(
-            {
-                "position": row["position"],
-                "channel": row["channel"],
-                "currency": str(row["currency"]).strip(),
-                "pax_min": row["pax_min"],
-                "pax_max": row["pax_max"],
-                "season": row.get("season"),
-                "valid_from": row["valid_from"],
-                "valid_to": row["valid_to"],
-                "old_amount": None if before is None else str(before),
-                "new_amount": str(after),
-                "change_pct": None if pct is None else str(pct),
-                "kind": kind,
-                "highlight": highlight,
-                "below_floor": below,
-            }
-        )
-    removed: list[dict[str, Any]] = []
-    last = window[1] - ONE_DAY
-    for o in old:
-        if o["valid_to"] < window[0] or o["valid_from"] > last:
-            continue
-        covered = any(
-            _band(n) == _band(o) and n["valid_from"] <= o["valid_to"] and o["valid_from"] <= n["valid_to"] for n in new
-        )
-        if not covered:
-            removed.append(
-                {
-                    "channel": o["channel"],
-                    "currency": str(o["currency"]).strip(),
-                    "pax_min": o["pax_min"],
-                    "pax_max": o["pax_max"],
-                    "valid_from": max(o["valid_from"], window[0]),
-                    "valid_to": min(o["valid_to"], last),
-                    "old_amount": str(_dec(o["amount"])),
-                }
-            )
-    summary["removed"] = len(removed)
-    return {"rows": out_rows, "removed": removed, "summary": summary, "highlight_pct": str(highlight_pct)}
 
 
 def _iso(value: Any) -> Any:
@@ -648,7 +571,8 @@ async def submit(conn: asyncpg.Connection, staff: Staff, version_id: str, reason
     old = [dict(r) for r in await conn.fetch(trip_plan_prices.ROWS_SQL, row["trip_plan_id"])]
     new = [row_out(r) for r in await conn.fetch(ROWS_SQL, version_id)]
     window = (row["travel_from"], row["travel_to"])
-    diff = json.loads(canonical(diff_rows(old, new, window, policy.diff_highlight_pct, await _floors(conn, day))))
+    diff = diff_rows(old, new, window, policy.diff_highlight_pct, await _floors(conn, day))
+    diff = json.loads(canonical(await version_diff.with_component_margin(conn, row["trip_plan_id"], diff, new, day)))
     effect = json.loads(canonical(await impact(conn, row["trip_plan_id"], window, diff)))
     digest = sha256(diff)
     await conn.execute(

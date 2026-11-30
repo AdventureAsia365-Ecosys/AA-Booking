@@ -28,6 +28,11 @@
   shown in the row's currency: as it is on an even band and on a row staff priced by hand (a hand or ``overridden``
   row is taken as the twin share it is entered as), and on the twin share basis on an odd band of a computed row
   (see **Twin share**).
+- **Hand-priced tours** (AA-1189 D3, contract 1.9; :mod:`app.b2b.hand_price`): a tour without components that has a
+  published price list version is listed from its version rows (the matrix rows with ``version_id``, the asked
+  currency first, then USD), priced like ``POST /quotes`` prices its line from the same row (agency discount, rounded
+  up; no rate cut, no peak uplift); each row names ``price_version_id`` and ``provisional`` (a provisional row is
+  ``on_request``). The RRP is the row's as entered (a hand row is a twin share).
 - **Rows that cannot be quoted** (a plan without bookable components, a component without a rate in force, a cost
   currency without an approved FX rate) are left out of the agency's tariff; the staff read lists them with the
   reason (``unpriced``).
@@ -94,7 +99,7 @@ from typing import Any
 
 import asyncpg
 
-from app.b2b import quotes
+from app.b2b import hand_price, quotes
 from app.b2b.components import (
     MAX_RATE_LOOKUPS,
     PLAN_COMPONENTS_SQL,
@@ -437,12 +442,16 @@ async def build(
     calendars = await seasons.for_plans(conn, [r["plan_id"] for r in rows])
     adjusted = await adjusted_departures(conn, [r["plan_id"] for r in rows], on)
 
+    hand = await hand_price.hand_plans(conn, [r["plan_id"] for r in rows if not r["components"]])
+    hand_plans = {plan for plan, sellable in hand.items() if sellable}  # ROWS_SQL lists sellable plans only too
+    versions = await hand_price.rows_for(conn, hand_plans, on)
     cells: list[Cell] = []
+    hand_cells: list[Cell] = []
     unpriced: list[dict[str, Any]] = []
     for row_no, row in enumerate(rows, start=1):
         start = max(row["valid_from"], on)
-        if not row["components"]:
-            unpriced.append(_unpriced(row, start, row["valid_to"], "the trip plan has no bookable components"))
+        if not row["components"]:  # AA-1189 D3: a hand-priced plan is priced from its version rows, else unpriced
+            _no_components(row, row_no, start, hand_plans, hand_cells, unpriced)
             continue
         cal = calendars.get(row["plan_id"], seasons.EMPTY)
         row_cuts = {*cuts.get(row["plan_id"], ()), *cal.cuts(start, row["valid_to"] + timedelta(days=1))}
@@ -459,7 +468,7 @@ async def build(
         conn,
         partner_id=partner_id,
         currency=currency,
-        cost_currencies={cur for lc in costs.values() if isinstance(lc, LineCost) for _, cur in lc.costs},
+        cost_currencies=_cost_currencies(costs, versions),
         on=on,
         require_all=False,
     )
@@ -475,6 +484,7 @@ async def build(
         found["availability"] = row_availability(cell.row["pax_max"], group_min)
         found["departure_adjusted"] = any(cell.on <= d <= cell.end for d in adjusted.get(cell.row["plan_id"], ()))
         items.append((cell.row_no, found))
+    _add_hand(basis, hand_cells, versions, calendars, (group_min, adjusted), items, refused)
     unpriced.extend(_joined(refused, ("reason",)))
     joined = _joined(items, SAME_PRICE)
     early = basis.rule.early_days if basis.rule.early_days and basis.rule.early_discount_pts else None
@@ -535,6 +545,93 @@ def _price_cell(
     if calendar.configured:  # 1.12: the calendar's season of the row's first day, else the matrix label
         item["season"] = season.code
     return {**item, **extras}
+
+
+def _no_components(
+    row: Any,
+    row_no: int,
+    start: date,
+    hand_plans: set[str],
+    hand_cells: list[Cell],
+    unpriced: list[dict[str, Any]],
+) -> None:
+    """AA-1189 D3: a row of a plan without components is priced from its published version rows when it has some,
+    else listed unpriced."""
+    if row["plan_id"] in hand_plans:
+        hand_cells.append(Cell(len(hand_cells) + 1, row, int(row["pax_min"]), start, row["valid_to"], row_no))
+    else:
+        unpriced.append(_unpriced(row, start, row["valid_to"], "the trip plan has no bookable components"))
+
+
+def _cost_currencies(costs: dict[int, LineCost | str], versions: Sequence[hand_price.HandRow]) -> set[str]:
+    """The currencies the rows need a rate for: the components' costs and the hand-priced version rows."""
+    found = {cur for lc in costs.values() if isinstance(lc, LineCost) for _, cur in lc.costs}
+    return found | {v.currency for v in versions}
+
+
+def _add_hand(
+    basis: quotes.PriceBasis,
+    cells: Sequence[Cell],
+    versions: Sequence[hand_price.HandRow],
+    calendars: dict[str, seasons.Calendar],
+    rules: tuple[int, dict[str, list[date]]],
+    items: list[tuple[int, dict[str, Any]]],
+    refused: list[tuple[int, dict[str, Any]]],
+) -> None:
+    """AA-1189 D3: the hand-priced rows into ``items`` (or ``refused``), then every item back in matrix order.
+    ``rules`` = the policy's group size quoted on request and the adjusted departures of each plan."""
+    group_min, adjusted = rules
+    for cell in cells:
+        found = _hand_item(basis, cell, versions, calendars.get(cell.row["plan_id"], seasons.EMPTY))
+        if isinstance(found, str):
+            refused.append((cell.row_no, _unpriced(cell.row, cell.on, cell.end, found)))
+            continue
+        if found["availability"] != ON_REQUEST:
+            found["availability"] = row_availability(cell.row["pax_max"], group_min)
+        found["departure_adjusted"] = any(cell.on <= d <= cell.end for d in adjusted.get(cell.row["plan_id"], ()))
+        items.append((cell.row_no, found))
+    items.sort(key=lambda entry: entry[0])
+    refused.sort(key=lambda entry: entry[0])
+
+
+def _hand_item(
+    basis: quotes.PriceBasis, cell: Cell, versions: Sequence[hand_price.HandRow], calendar: seasons.Calendar
+) -> dict[str, Any] | str:
+    """AA-1189 D3: one row of a hand-priced tour, from the version row of the same dates and band (the asked currency
+    first), priced by :func:`app.b2b.quotes.price_line` like the tour's quote line; or the reason it is not."""
+    row, party, currency = cell.row, cell.party, basis.currency
+    same = [
+        v
+        for v in versions
+        if v.plan_id == row["plan_id"] and (v.valid_from, v.valid_to) == (row["valid_from"], row["valid_to"])
+    ]
+    version = hand_price.pick(same, cell.on, party, currency)
+    if version is None:
+        return "no published price version for these dates"
+    lc, plan = LineCost(kind="trip_plan"), row["plan_id"]
+    try:
+        price = quotes.price_line(basis, lc, plan, pax=(party, 0, 0), hand=version)
+        children = quotes.price_line(basis, lc, plan, pax=(0, party, 0), hand=version).b2b_price
+        with_infant = quotes.price_line(basis, lc, plan, pax=(party, 0, 1), hand=version).b2b_price
+        alone = quotes.price_line(basis, lc, plan, pax=(party, 0, 0), hand=version, singles=party).b2b_price
+    except engine.PricingError as exc:
+        return str(exc)
+    adult_pp = per_person(price.b2b_price, party, currency)
+    supplement = None
+    if version.single_supplement_amount is not None:
+        supplement = max(per_person(alone, party, currency) - adult_pp, engine.ZERO)
+    item = _item(cell, price, currency, row["rrp_amount"])
+    if calendar.configured:
+        item["season"] = calendar.season_on(cell.on).code
+    return {
+        **item,
+        "child_price_per_person": quotes.money(per_person(children, party, currency), currency),
+        "infant_price": quotes.money(max(with_infant - price.b2b_price, engine.ZERO), currency),
+        "single_supplement_per_person": _money(supplement, currency),
+        "availability": ON_REQUEST if version.provisional else AVAILABLE,
+        "price_version_id": version.version_id,
+        "provisional": version.provisional,
+    }
 
 
 def _by_age_and_room(
@@ -629,6 +726,8 @@ def _item(cell: Cell, price: quotes.LinePrice, currency: str, rrp: Decimal | Non
         "agency_discount_pct": _decimal(price.discount),
         "rate_card_id": price.rate_card_id,
         "rrp_per_person": _money(rrp, rrp_currency),
+        "price_version_id": None,  # 1.9 (AA-1189 D3): set on a row of a hand-priced tour (_hand_item)
+        "provisional": False,
     }
 
 

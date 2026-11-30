@@ -27,6 +27,17 @@ function PricedFor({ pax }: { pax: number }) {
   return <>{t("{0} traveller{1}:", pax, pax > 1 ? "s" : "")}</>;
 }
 
+/** AA-1189 D3: a row of a tour without components is the published price list's (provisional rows are on request). */
+function VersionTag({ row }: { row: TariffItem }) {
+  const t = useT(MSG);
+  if (!row.price_version_id) return null;
+  return (
+    <span className="text-xs text-muted" data-testid="tariff-hand-price">
+      {t(row.provisional ? "Provisional price: AA confirms by hand" : "From the price list (no components)")}
+    </span>
+  );
+}
+
 function band(min: number, max: number | null): string {
   if (max === null) return `${min}+`;
   return min === max ? `${min}` : `${min}–${max}`;
@@ -64,6 +75,7 @@ const columns: ColumnDef<TariffItem, unknown>[] = [
           <DateText value={row.original.valid_from} /> – <DateText value={row.original.valid_to} />
         </span>
         {row.original.season && <span className="text-xs text-muted">{row.original.season}</span>}
+        <VersionTag row={row.original} />
       </span>
     ),
   },

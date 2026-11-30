@@ -5,7 +5,9 @@
 // with its tier, moved with one select; audited) and Rate cards (a partner's contract discount, for every tour or
 // one tour, with maker-checker; an approved card is ended by an end card, from its "End" button). AA-1030 G3: each agency
 // row links to its tariff (../tariff, printable, CSV). Reads need pricing.read; writes pricing.write and approvals pricing.approve (AA-1155), and the API refuses an
-// approval by the row's creator (403 own_row): the Approve button follows each row's `can_approve`.
+// approval by the row's creator (403 own_row): the Approve button follows each row's `can_approve`. AA-1189 D4: the
+// business owner may approve her own row while the policy switches allow it (`self_approval` on the row: the button
+// says so and the approval is flagged); an approved row she approved herself shows "Self-approved".
 
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -121,15 +123,29 @@ export function AgencyTiersView() {
     onError: (err) => toast.error(err instanceof Error ? err.message : tr("Could not change the tier.")),
   });
 
-  function statusCell(status: AgencyRowStatus, canApprove: boolean, onApprove: () => void) {
-    if (status !== "pending") return <StatusPill status={status} />;
+  function statusCell(row: TierDiscountRow | RateCardRow, onApprove: () => void) {
+    const { status, can_approve: canApprove } = row;
+    if (status !== "pending") {
+      if (!row.owner_self_approved) return <StatusPill status={status} />;
+      return (
+        <span className="flex flex-col items-end gap-1 md:items-start">
+          <StatusPill status={status} />
+          <Pill tone="warning">{tr("Self-approved")}</Pill>
+        </span>
+      );
+    }
     return (
       <span className="flex flex-col items-end gap-1.5 md:items-start">
         <StatusPill status={status} />
         {canApprove ? (
           <span onClick={(e) => e.stopPropagation()}>
-            <Button size="sm" variant="secondary" onClick={onApprove} title={tr("Approve this row (maker-checker)")}>
-              {tr("Approve")}
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={onApprove}
+              title={row.self_approval ? tr("Your own row: the approval is flagged as a business-owner self-approval") : tr("Approve this row (maker-checker)")}
+            >
+              {row.self_approval ? tr("Approve (self)") : tr("Approve")}
             </Button>
           </span>
         ) : (
@@ -188,7 +204,7 @@ export function AgencyTiersView() {
       header: tr("Status"),
       accessorKey: "status",
       cell: ({ row }) =>
-        statusCell(row.original.status, row.original.can_approve, () => {
+        statusCell(row.original, () => {
           approve.reset();
           setApproving({ kind: "discount", row: row.original });
         }),
@@ -312,7 +328,7 @@ export function AgencyTiersView() {
       header: tr("Status"),
       accessorKey: "status",
       cell: ({ row }) =>
-        statusCell(row.original.status, row.original.can_approve, () => {
+        statusCell(row.original, () => {
           approve.reset();
           setApproving({ kind: "card", row: row.original });
         }),
@@ -462,7 +478,8 @@ export function AgencyTiersView() {
         title={approving?.kind === "card" ? tr("Approve rate card") : tr("Approve tier discount")}
         confirmLabel={tr("Approve")}
         message={
-          approving?.kind === "discount" ? (
+          <>
+          {approving?.kind === "discount" ? (
             <>
               {tr("Approve")} <strong className="text-ink">{tx(approving.row.tier_label)}</strong> {tr("at")}
               <strong className="text-ink">{pct(approving.row.discount_pct)}</strong> {tr("off the agency price from")}
@@ -477,7 +494,9 @@ export function AgencyTiersView() {
               {tr("Approve")} <strong className="text-ink">{pct(approving.row.discount_pct)}</strong> {tr("for")}
               <strong className="text-ink">{approving.row.agency_name}</strong> {tr("on {0} from", approving.row.source_id ? tr("one tour") : tr("every tour"))} <DateText value={approving.row.valid_from} />{tr("? It replaces the agency's tier discount while it is valid.")}
             </>
-          ) : null
+          ) : null}
+          <SelfApprovalNote approving={approving} />
+          </>
         }
       />
       {drawer === "tier" && <NewTierDrawer onClose={() => setDrawer(null)} />}
@@ -493,6 +512,17 @@ export function AgencyTiersView() {
         />
       )}
     </PageFrame>
+  );
+}
+
+/** AA-1189 D4: the confirm dialog's note when the business owner approves her own row (flagged). */
+function SelfApprovalNote({ approving }: { approving: { row: TierDiscountRow | RateCardRow } | null }) {
+  const tr = useT(MSG);
+  if (!approving?.row.self_approval) return null;
+  return (
+    <span className="mt-2 block text-[13px] text-warning" data-testid="self-approval-note">
+      {tr("You entered this row. As the business owner you may approve it yourself: it is flagged and listed under Business-owner self-approvals in the audit log for the monthly review.")}
+    </span>
   );
 }
 

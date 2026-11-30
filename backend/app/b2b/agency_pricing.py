@@ -27,6 +27,13 @@ Staff admin (``/booking/pricing/partner-*``, ``app.routers.agency_pricing``): re
 ``pricing.write``, approvals ``pricing.approve`` (AA-1155 T4.1; 403 ``forbidden`` before any read); the creator of a
 discount or card row cannot approve it (403 ``own_row``, and the bk-043 trigger). Assigning a partner's tier is audited
 (``b2b_partner.tier_changed``); it changes no rate, so it needs no second person.
+
+**Business-owner self-approval** (AA-1189 D4, S295 pricing decision D4, bk-078; the AA-1158 rule): the business owner
+may approve a discount or card she created while both policy switches are on (``owner_self_approval_allowed`` and
+``owner_self_approval_partner_prices_allowed``, :mod:`app.auth.self_approval` kind ``partner_price``). The approval
+row is flagged ``owner_self_approved`` (the database checks the CIS marker again), the audit row says so, and the
+audit log's Business-owner self-approvals tab and the My work tile list it for the monthly review. Each pending row
+answers ``self_approval`` (the caller's Approve would be a self-approval) and each approved row ``owner_self_approved``.
 """
 
 from __future__ import annotations
@@ -39,6 +46,7 @@ from typing import Any
 import asyncpg
 
 from app import audit
+from app.auth import self_approval
 from app.auth.staff import Staff
 from app.errors import Conflict, Forbidden, Invalid, NotFound
 from app.pricing import engine, repository
@@ -48,6 +56,7 @@ MAX_ROWS = 500
 MAX_DISCOUNT = Decimal("0.5")  # the bk-043 CHECK: below half the price
 ZERO = Decimal("0")
 DEFAULT_TIER = "standard"
+SELF_NOTE = ", self-approved by the business owner"  # AA-1189 D4: the audit summary of a flagged approval
 
 
 # ── Pricing reads (quotes) ───────────────────────────────────────────────────
@@ -274,7 +283,7 @@ WITH in_force AS (
 )
 SELECT p.id::text AS id, p.tier_code, t.label AS tier_label, p.discount_pct, p.valid_from, p.note, p.created_at,
        p.created_by, cs.name AS created_by_name, a.approved_by, aps.name AS approved_by_name, a.approved_at,
-       {_STATUS.format(expired="")} AS status
+       coalesce(a.owner_self_approved, false) AS owner_self_approved, {_STATUS.format(expired="")} AS status
 FROM booking.partner_tier_discounts p
 JOIN booking.partner_tiers t ON t.code = p.tier_code
 LEFT JOIN booking.partner_price_approvals a ON a.partner_tier_discount_id = p.id
@@ -295,6 +304,7 @@ WITH in_force AS (
 SELECT p.id::text AS id, p.partner_id::text AS partner_id, bp.agency_name, p.trip_plan_id::text AS trip_plan_id,
        tp.source_id, p.discount_pct, p.valid_from, p.valid_to, p.contract_ref, p.note, p.created_at, p.created_by,
        cs.name AS created_by_name, a.approved_by, aps.name AS approved_by_name, a.approved_at,
+       coalesce(a.owner_self_approved, false) AS owner_self_approved,
        {_STATUS.format(expired="WHEN p.valid_to < $1 THEN 'expired'")} AS status
 FROM booking.partner_rate_cards p
 JOIN booking.b2b_partners bp ON bp.id = p.partner_id
@@ -314,16 +324,37 @@ APPROVAL_SQL = {
 }
 APPROVE_SQL = {
     "partner_tier_discount": "INSERT INTO booking.partner_price_approvals"
-    " (entity_type, partner_tier_discount_id, approved_by) VALUES ('partner_tier_discount', $1::uuid, $2)",
+    " (entity_type, partner_tier_discount_id, approved_by, owner_self_approved)"
+    " VALUES ('partner_tier_discount', $1::uuid, $2, $3)",
     "partner_rate_card": "INSERT INTO booking.partner_price_approvals"
-    " (entity_type, partner_rate_card_id, approved_by) VALUES ('partner_rate_card', $1::uuid, $2)",
+    " (entity_type, partner_rate_card_id, approved_by, owner_self_approved)"
+    " VALUES ('partner_rate_card', $1::uuid, $2, $3)",
 }
 NOT_FOUND = {"partner_tier_discount": "tier_discount_not_found", "partner_rate_card": "rate_card_not_found"}
 
 
-def _discount_row(row: Any, staff: Staff) -> dict[str, Any]:
+def _approval_fields(row: Any, staff: Staff, may_self: bool) -> dict[str, Any]:
+    """The maker-checker fields of a row (:func:`app.pricing.policy._common`) with the AA-1189 D4 self-approval: the
+    business owner's own pending row is approvable while the switches are on (``may_self``), flagged."""
+    out = pricing_policy._common(row, staff)
+    own = row["status"] == "pending" and row["created_by"] == staff.cis_user_id
+    mine = own and may_self and staff.can(pricing_policy.APPROVE)
+    out["can_approve"] = bool(out["can_approve"] or mine)
+    out["self_approval"] = bool(mine)
+    out["owner_self_approved"] = bool(row.get("owner_self_approved"))
+    return out
+
+
+async def _may_self(conn: asyncpg.Connection, staff: Staff, rows: Any) -> bool:
+    """Whether the caller may self-approve partner prices now; read only when one of ``rows`` is their pending row."""
+    if not any(r["status"] == "pending" and r["created_by"] == staff.cis_user_id for r in rows):
+        return False
+    return await self_approval.may_self_approve(conn, staff, self_approval.PARTNER_PRICE)
+
+
+def _discount_row(row: Any, staff: Staff, may_self: bool = False) -> dict[str, Any]:
     return {
-        **pricing_policy._common(row, staff),
+        **_approval_fields(row, staff, may_self),
         "tier_code": row["tier_code"],
         "tier_label": row["tier_label"],
         "discount_pct": row["discount_pct"],
@@ -332,9 +363,9 @@ def _discount_row(row: Any, staff: Staff) -> dict[str, Any]:
     }
 
 
-def _card_row(row: Any, staff: Staff) -> dict[str, Any]:
+def _card_row(row: Any, staff: Staff, may_self: bool = False) -> dict[str, Any]:
     return {
-        **pricing_policy._common(row, staff),
+        **_approval_fields(row, staff, may_self),
         "partner_id": row["partner_id"],
         "agency_name": row["agency_name"],
         "trip_plan_id": row["trip_plan_id"],
@@ -352,28 +383,30 @@ async def list_tier_discounts(
     conn: asyncpg.Connection, staff: Staff, *, today: date, tier_code: str | None = None, limit: int = MAX_ROWS
 ) -> list[dict[str, Any]]:
     rows = await conn.fetch(DISCOUNTS_SQL, today, tier_code, None, min(limit, MAX_ROWS))
-    return [_discount_row(r, staff) for r in rows]
+    may_self = await _may_self(conn, staff, rows)
+    return [_discount_row(r, staff, may_self) for r in rows]
 
 
 async def list_rate_cards(
     conn: asyncpg.Connection, staff: Staff, *, today: date, partner_id: str | None = None, limit: int = MAX_ROWS
 ) -> list[dict[str, Any]]:
     rows = await conn.fetch(CARDS_SQL, today, partner_id, None, min(limit, MAX_ROWS))
-    return [_card_row(r, staff) for r in rows]
+    may_self = await _may_self(conn, staff, rows)
+    return [_card_row(r, staff, may_self) for r in rows]
 
 
 async def _discount_by_id(conn: asyncpg.Connection, staff: Staff, row_id: str, today: date) -> dict[str, Any]:
     row = await conn.fetchrow(DISCOUNTS_SQL, today, None, row_id, 1)
     if row is None:
         raise NotFound("tier_discount_not_found", "no tier discount with this id")
-    return _discount_row(row, staff)
+    return _discount_row(row, staff, await _may_self(conn, staff, [row]))
 
 
 async def _card_by_id(conn: asyncpg.Connection, staff: Staff, row_id: str, today: date) -> dict[str, Any]:
     row = await conn.fetchrow(CARDS_SQL, today, None, row_id, 1)
     if row is None:
         raise NotFound("rate_card_not_found", "no rate card with this id")
-    return _card_row(row, staff)
+    return _card_row(row, staff, await _may_self(conn, staff, [row]))
 
 
 def _pct(value: Decimal) -> str:
@@ -503,25 +536,28 @@ def _card_label(row: dict[str, Any]) -> str:
     return f"{str(row['agency_name'])[:40]} · {scope[:40]} from {row['valid_from']}"
 
 
-async def _approve(conn: asyncpg.Connection, staff: Staff, entity_type: str, row_id: str) -> None:
+async def _approve(conn: asyncpg.Connection, staff: Staff, entity_type: str, row_id: str) -> bool:
+    """Approve one pending row; True when it is a business-owner self-approval (AA-1189 D4, flagged)."""
     pricing_policy.require_approve(staff)  # AA-1155 T4.1: an approval (pricing.approve), checked before any read
     row = await conn.fetchrow(APPROVAL_SQL[entity_type], row_id)
     if row is None:
         raise NotFound(NOT_FOUND[entity_type], f"no {entity_type.replace('_', ' ')} with this id")
     if row["approval_id"] is not None:
         raise Conflict("already_approved", "this row is already approved")
-    if row["created_by"] == staff.cis_user_id:
+    own = row["created_by"] == staff.cis_user_id
+    if own and not await self_approval.may_self_approve(conn, staff, self_approval.PARTNER_PRICE):
         raise Forbidden("own_row", "maker-checker: a second person must approve a row you created")
     try:
-        await conn.execute(APPROVE_SQL[entity_type], row_id, staff.cis_user_id)
+        await conn.execute(APPROVE_SQL[entity_type], row_id, staff.cis_user_id, own)
     except asyncpg.UniqueViolationError:  # approved concurrently by someone else
         raise Conflict("already_approved", "this row is already approved") from None
-    except asyncpg.CheckViolationError:  # the bk-043 trigger: same rule as above, enforced by the DB
+    except asyncpg.CheckViolationError:  # the bk-043 / bk-078 triggers: same rules as above, enforced by the DB
         raise Forbidden("own_row", "maker-checker: a second person must approve a row you created") from None
+    return own
 
 
 async def approve_tier_discount(conn: asyncpg.Connection, staff: Staff, row_id: str, *, today: date) -> dict[str, Any]:
-    await _approve(conn, staff, "partner_tier_discount", row_id)
+    own = await _approve(conn, staff, "partner_tier_discount", row_id)
     row = await _discount_by_id(conn, staff, row_id, today)
     label = f"{row['tier_code']} from {row['valid_from']}"
     await audit.record(
@@ -532,15 +568,15 @@ async def approve_tier_discount(conn: asyncpg.Connection, staff: Staff, row_id: 
         entity_type="partner_tier_discount",
         entity_id=row_id,
         before={"status": "pending"},
-        after={"status": row["status"], "created_by": (row["created_by"] or {}).get("id")},
+        after={"status": row["status"], "created_by": (row["created_by"] or {}).get("id"), **self_approval.flag(own)},
         entity_label=label,
-        summary=f"Approved tier discount {label} ({row['status'].replace('_', ' ')})",
+        summary=f"Approved tier discount {label} ({row['status'].replace('_', ' ')}){SELF_NOTE if own else ''}",
     )
     return row
 
 
 async def approve_rate_card(conn: asyncpg.Connection, staff: Staff, row_id: str, *, today: date) -> dict[str, Any]:
-    await _approve(conn, staff, "partner_rate_card", row_id)
+    own = await _approve(conn, staff, "partner_rate_card", row_id)
     row = await _card_by_id(conn, staff, row_id, today)
     label = _card_label(row)
     await audit.record(
@@ -551,9 +587,9 @@ async def approve_rate_card(conn: asyncpg.Connection, staff: Staff, row_id: str,
         entity_type="partner_rate_card",
         entity_id=row_id,
         before={"status": "pending"},
-        after={"status": row["status"], "created_by": (row["created_by"] or {}).get("id")},
+        after={"status": row["status"], "created_by": (row["created_by"] or {}).get("id"), **self_approval.flag(own)},
         entity_label=label,
-        summary=f"Approved rate card {label} ({row['status'].replace('_', ' ')})",
+        summary=f"Approved rate card {label} ({row['status'].replace('_', ' ')}){SELF_NOTE if own else ''}",
     )
     return row
 

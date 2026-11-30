@@ -195,6 +195,10 @@ class QuoteLine(Strict):
     unit: Literal["per_person", "per_group", "per_room_night", "per_line"]
     availability: Literal["available", "on_request", "sold_out"]
     departure_id: str | None = Field(default=None, max_length=64)
+    # 1.9 (AA-1189 D3): the published price list version a tour without components was priced from (null when the
+    # components and supplier rates priced it); provisional = priced from a provisional version, always on request.
+    price_version_id: str | None = Field(default=None, max_length=64)
+    provisional: bool = False
 
 
 Pct = Annotated[str, Field(pattern=r"^\d+(\.\d{1,2})?$")]

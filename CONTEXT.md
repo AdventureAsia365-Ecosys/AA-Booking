@@ -343,6 +343,11 @@ backend/
                            approve / reject / withdraw + preview, maker-checker; workbook import drafts)
   app/catalog/version_matrix.py  AA-1091: the overlap rule (winning dates, superseded, uncovered) and the hand rows of the
                            effective matrix cut by version and season
+  app/catalog/version_diff.py  AA-1091: the frozen diff of a version; AA-1189 D3: its b2b rows' margin against the
+                           tour's component cost (cost_sheet.compute), flagged under the b2b rule's floor
+  app/b2b/hand_price.py    AA-1189 D3: a tour without components is quoted from its published b2b version rows
+                           (price_version_id, provisional; 409 price_not_published); quote_hash.py / quote_store.py:
+                           the quote's price hash and stored lines (split out of quotes.py)
   app/pricing/seasons.py   AA-1091 (bk-055): the one season function (calendar ranges, festive from holiday events,
                            stop-sale overlay); seasons_admin.py: calendars, ranges, holiday events (maker-checker), the
                            default calendar of a plan; season_approvals.py (AA-1190): the waiting changes a viewer may
@@ -822,12 +827,15 @@ marker; `docs/adr/0002-three-person-approval-rules.md`; implementation notes `do
 - **Business-owner self-approval (Q5)**: the identity whose CIS record carries `is_business_owner`
   (`shared.v_staff_booking_grant`, read uncached by `custom_roles.is_business_owner`, fail closed) may approve her own
   supplier activation, contract publish, price version, season range (kind `season`) and holiday event, calendar
-  default and plan calendar, supplier bill, agency payment, departure price adjustment and billing entity change. The
+  default and plan calendar, supplier bill, agency payment, departure price adjustment and billing entity change, and
+  (AA-1189 D4, bk-078) an agency tier discount or contract rate card. The
   row's `owner_self_approved` is decided server-side (`app/auth/self_approval.py`), never from a request field, and
   `booking.owner_self_approval_guard()` checks the marker again in the DB for any flagged row. Never self-approved:
   Pricing > Policy changes, stop-sales and their lifting, every removal (`end`), rejections and withdrawals. Preview,
   Dev-only E2E and the E2E test user never self-approve. Switches (Pricing > Policy, section security, approved by
-  the administrator group): `owner_self_approval_allowed`, `owner_payout_after_approval_allowed` (both on). The page
+  the administrator group): `owner_self_approval_allowed`, `owner_payout_after_approval_allowed` (both on) and the
+  Dev-phase `owner_self_approval_partner_prices_allowed` (on; partner prices need it AND the first; turn it off at prod
+  or at the first paying tenant, S295 pricing decision D4). The page
   flag: `GET /staff/me/self-approval` (display only).
 - **Billing entity**: a new `payment_instructions` or making an entity the default is a `booking.billing_entity_change`
   (`pending`; `POST /billing-entities/{id}/changes`, or a create / PATCH that sends those fields), decided by a second
@@ -880,8 +888,8 @@ marker; `docs/adr/0002-three-person-approval-rules.md`; implementation notes `do
 - **DB backstops (part 2)**: `billing_entity_guard` (bk-067) refuses a direct change of `payment_instructions` /
   `is_default` outside the approving transaction. Still API-only: refusing a supplier INSERT other than `pending` with a
   creator (about 30 integration fixtures insert as role `booking` on the `active` default; a fixture pass is a
-  follow-up), and owner self-approval of the B2B cancellation-fee override and partner tier discounts / rate cards
-  (they stay strict two-person, fail closed).
+  follow-up), and owner self-approval of the B2B cancellation-fee override (strict two-person, fail closed). Partner
+  tier discounts / rate cards: see "Agency price tiers" (AA-1189 D4, bk-078).
 
 ## B2B API (AA-972; root ADR 0005a, ADR 0006b decision 7; contract `booking.b2b.v1`)
 
@@ -1282,6 +1290,19 @@ forms' services.
   a B2B quote line before and after the migration and the first rebuild).
 - Makers and checkers come back from the API as people (`{id, name}` from the staff directory, `app/auth/people.py`;
   a `migration:` / `system:` / `seed:` marker has no name and the admin shows a label for it).
+- **Hand price versions as the agency price** (AA-1189 D3, S295 pricing decision D3 option A, contract 1.9;
+  `app/b2b/hand_price.py`): a tour **without components** and with a published version is quoted from the b2b rows of
+  the effective matrix that its versions wrote (dates inclusive, the party's band, the quote currency first, then USD):
+  adults x amount + children x child amount (else the rule's child %) + travellers in single rooms x the single
+  supplement (the rooms asked; else one when the party is odd) + infants x infant amount (else the rule's infant price),
+  then the agency discount, a departure adjustment and the line rounding (no peak uplift, no early booking). The line
+  stores and answers `price_version_id` and `provisional` (both hashed only when set; a provisional line is never
+  `available`), keeps `net_cost_usd` = the row's net or 0, and is not checked by the operability gate (no component;
+  AA confirms it by hand). No row for a line's date or party: 409 `price_not_published` with `line_refs`. `GET /tariff`
+  lists such a tour from the same rows (`price_version_id`, `provisional`). A tour **with** components keeps its live
+  price from the components; its version's diff gives each b2b row `component_margin` (the cost sheet's net per person
+  on the row's first day, `app/catalog/version_diff.py`) and sets `below_floor` under the b2b rule's floor margin
+  (warn only); `component_basis` says which case the tour is. Not built: tariff versions, ETag (step 7).
 - The workbook import writes its Prices sheet as a **draft** version per tour (idempotent: rows equal to the prices
   in force, or a file already imported, write nothing; rows priced from a net cost stay in the draft unless a file row
   covers them); the maker submits it from the tour's Versions tab.
@@ -1342,6 +1363,15 @@ adds it to the `price_hash`; a 0 % line hashes as before. The **RRP and the publ
 `/price-parity`) stay the same for every agency: the RRP is the public price, the discount is the agency's margin.
 **Floor (warn, never block)**: a discount can take AA's margin under the b2b rule's floor; nothing is capped, the
 Agency tiers page shows the margin left per tier under the rule in force and flags it.
+
+**Business-owner self-approval** (AA-1189 D4, S295 pricing decision D4, bk-078): the business owner may approve a
+discount row or rate card she entered, while `owner_self_approval_allowed` and `owner_self_approval_partner_prices_allowed`
+are both on (Pricing > Policy, security; `app.auth.self_approval` kind `partner_price`). The approval row is flagged
+`partner_price_approvals.owner_self_approved` (the bk-043 trigger lets the creator approve only a flagged row; the
+bk-064 `owner_self_approval_guard` checks the CIS marker), the audit row carries `owner_self_approved: true` and the
+summary says "self-approved by the business owner", so the audit log tab Business-owner self-approvals and the My work
+tile list it for the monthly review. Rows answer `self_approval` (the caller's Approve would be one: "Approve (self)"
+and a note in the dialog) and `owner_self_approved` ("Self-approved" pill). Anyone else's own row: 403 `own_row`.
 
 **Agency tariff (AA-1030 G3)** (`app.b2b.tariff`): one partner's own price per tour, season and pax band, the grid
 of the price matrix (every `b2b` row of a sellable, served plan still valid today; one row per window x band, the USD
@@ -2941,6 +2971,16 @@ A **contract** file (a privilege on an existing table; MIG-4, the code PR raises
 may UPDATE `booking.rate_sheet_imports` (still no DELETE: a row leaves only with its contract): a supplier pack imported
 again into the same draft replaces the draft's rates and now its import record too (file, rows, checks, diff, previous
 contract), so the publisher reviews what the draft holds. `bk-076` is reserved by another change.
+
+### `bk-078` (AA-1189 D3 + D4: quote lines name their price version, business-owner self-approval of partner prices — needs `bk-019`, `bk-043`, `bk-050`, `bk-054`, `bk-064`)
+
+A **contract** file (MIG-4; the code PR raises readiness to bk-078). `b2b_quote_lines.price_version_id` (FK
+`price_list_versions`) and `provisional` (default false) with `b2b_quote_lines_version_chk` (a version only on a
+trip_plan line, provisional only with a version and never `available`); `partner_price_approvals.owner_self_approved`
+(the bk-043 trigger lets the creator approve only a flagged row, and a flagged row only by its creator; trigger
+`partner_price_approvals_owner_self_approval` = `owner_self_approval_guard`, final); the pricing policy switch
+`owner_self_approval_partner_prices_allowed` version 1 = true (security, approver group admin). Additive: the running
+code inserts the defaults, which every new rule accepts.
 
 ## Out of scope today
 

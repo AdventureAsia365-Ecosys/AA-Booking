@@ -8,7 +8,8 @@
 //   POST  /booking/pricing/partner-tiers                       new tier                                 (pricing.write)
 //   GET   /booking/pricing/partner-tier-discounts?tier_code=   dated discount rows with status          (pricing.read)
 //   POST  /booking/pricing/partner-tier-discounts              new pending row                          (pricing.write)
-//   POST  /booking/pricing/partner-tier-discounts/{id}/approve approve (403 own_row for the creator)    (pricing.write)
+//   POST  /booking/pricing/partner-tier-discounts/{id}/approve approve (403 own_row for the creator, unless the business
+//                                                              owner while the switches allow it: flagged, AA-1189 D4)
 //   GET   /booking/pricing/partner-rate-cards?partner_id=      contract rate cards with status          (pricing.read)
 //   POST  /booking/pricing/partner-rate-cards                  new pending card                         (pricing.write)
 //   POST  /booking/pricing/partner-rate-cards/{id}/approve     approve (403 own_row for the creator)    (pricing.write)
@@ -33,6 +34,10 @@ interface ApprovedRowBase {
   approved_by: PolicyPerson | null;
   approved_at: IsoDateTime | null;
   can_approve: boolean;
+  /** AA-1189 D4: the caller's Approve on this pending row would be a business-owner self-approval (flagged). */
+  self_approval?: boolean;
+  /** AA-1189 D4: approved by the business owner who entered it (listed under Business-owner self-approvals). */
+  owner_self_approved?: boolean;
 }
 
 export interface PartnerTier {
@@ -156,6 +161,9 @@ export interface TariffItem {
   /** The contract rate card behind the discount; null = the tier's discount. */
   rate_card_id: string | null;
   rrp_per_person: ApiMoney | null;
+  /** AA-1189 D3 (contract 1.9): the published price list version of a tour without components; null otherwise. */
+  price_version_id?: string | null;
+  provisional?: boolean;
 }
 
 export interface UnpricedTariffRow {

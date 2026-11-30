@@ -61,6 +61,18 @@ SPECS: tuple[dict[str, Any], ...] = (
         "section": "security",
     },
     {
+        "key": "owner_self_approval_partner_prices_allowed",
+        "type": "boolean",
+        "unit": None,
+        "question": "S295 D4",
+        "group": "admin",
+        "label": "The business owner may approve her own agency discounts and rate cards",
+        "help": "On (with the switch above): the business owner approves an agency tier discount or contract rate card "
+        "she entered herself; each one is flagged and listed in the audit log. Turn it off at the first paying agency.",
+        "used_by": "app.auth.self_approval",
+        "section": "security",
+    },
+    {
         "key": BANK_LOCK_HOURS,
         "type": "integer",
         "unit": "hours",

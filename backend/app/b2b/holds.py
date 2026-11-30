@@ -124,7 +124,8 @@ SERVICE_TITLES_SQL = "SELECT id::text AS id, title FROM booking.services WHERE i
 KIND_LABELS = {"trip_plan": "Trip plan", "hotel_room": "Hotel room"}
 QUOTE_LINES_SQL = """
 SELECT line_no, line_ref, component_id, component_kind, service_date, nights, pax_adult, pax_child,
-       departure_id::text AS departure_id, net_cost_usd, supplier_rate_ids::text[] AS supplier_rate_ids, availability
+       departure_id::text AS departure_id, net_cost_usd, supplier_rate_ids::text[] AS supplier_rate_ids, availability,
+       price_version_id
 FROM booking.b2b_quote_lines WHERE quote_id = $1::uuid ORDER BY line_no
 """
 
@@ -898,12 +899,14 @@ async def _open_case(
             ident if prefix == PREFIX_SERVICE else None,
         )
         rate_ids = list(line["supplier_rate_ids"] or [])
+        basis = f"{len(rate_ids)} supplier rates, USD at the plain rate"
+        basis = "hand price version" if line.get("price_version_id") else basis  # AA-1189 D3: no supplier cost
         await conn.execute(
             "INSERT INTO booking.version_item_costs (version_item_id, net_amount, net_currency, supplier_note,"
             " supplier_rate_id) VALUES ($1::uuid, $2, 'USD', $3, $4::uuid)",
             item_id,
             _cents(line["net_cost_usd"]),
-            f"B2B quote {quote['id']} line {line['line_no']} ({len(rate_ids)} supplier rates, USD at the plain rate)",
+            f"B2B quote {quote['id']} line {line['line_no']} ({basis})",
             rate_ids[0] if len(set(rate_ids)) == 1 else None,
         )
     # Approved last: the bk-003 / bk-004 locks refuse item and cost writes on an approved version.

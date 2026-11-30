@@ -99,6 +99,10 @@ export const MSG = phrasebook(
     "Could not approve the row.": "Could not approve the row.",
     "Ends contract rate": "Ends contract rate",
     "Migration seed": "Migration seed",
+    "Self-approved": "Self-approved",
+    "Approve (self)": "Approve (self)",
+    "Your own row: the approval is flagged as a business-owner self-approval": "Your own row: the approval is flagged as a business-owner self-approval",
+    "You entered this row. As the business owner you may approve it yourself: it is flagged and listed under Business-owner self-approvals in the audit log for the monthly review.": "You entered this row. As the business owner you may approve it yourself: it is flagged and listed under Business-owner self-approvals in the audit log for the monthly review.",
   },
   {
     ", suggested retail price = agency price + {0}": (...a: unknown[]) => `, giá bán lẻ đề xuất = giá đại lý + ${a[0]}`,
@@ -193,6 +197,10 @@ export const MSG = phrasebook(
     "Could not approve the row.": "Không duyệt được dòng này.",
     "Ends contract rate": "Kết thúc giá hợp đồng",
     "Migration seed": "Dữ liệu khởi tạo",
+    "Self-approved": "Tự duyệt",
+    "Approve (self)": "Tự duyệt",
+    "Your own row: the approval is flagged as a business-owner self-approval": "Dòng của chính bạn: lần duyệt được đánh dấu là chủ doanh nghiệp tự duyệt",
+    "You entered this row. As the business owner you may approve it yourself: it is flagged and listed under Business-owner self-approvals in the audit log for the monthly review.": "Bạn đã nhập dòng này. Là chủ doanh nghiệp, bạn được tự duyệt: lần duyệt được đánh dấu và liệt kê trong mục Chủ doanh nghiệp tự duyệt của nhật ký để rà soát hằng tháng.",
   },
   ),
 );
