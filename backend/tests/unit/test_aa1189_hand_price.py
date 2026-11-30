@@ -87,6 +87,14 @@ async def test_a_line_without_a_published_row_is_price_not_published() -> None:
     assert await hand_price.resolve(ScriptedConn(), [], "USD", ON) == {}  # no hand line: no read
 
 
+def test_a_hand_priced_plan_not_for_sale_gets_the_component_plans_refusal() -> None:
+    hand_price.require_sellable([(ask(), PLAN_B)], {PLAN_B: True})
+    with pytest.raises(B2BError) as err:
+        hand_price.require_sellable([(ask(), PLAN_B)], {PLAN_B: False})
+    assert (err.value.error, err.value.status_code) == ("invalid", 422)
+    assert err.value.message == "line L1: unknown or unsellable trip plan"  # components.price_lines' text
+
+
 # ── The price ───────────────────────────────────────────────────────────────
 
 
@@ -164,6 +172,14 @@ async def test_the_tariff_lists_a_hand_priced_tour_from_its_version(wired: dict[
     provisional = Conn(rows, hand=[_version_row(provisional=True)])
     [item] = (await tariff.build(provisional, partner_id="p", currency="USD", on=ON))["items"]
     assert (item["provisional"], item["availability"]) == (True, "on_request")
+
+
+@pytest.mark.asyncio
+async def test_a_hand_priced_tour_not_for_sale_is_not_in_the_tariff(wired: dict[str, Any]) -> None:  # noqa: F811
+    rows = [_row(PLAN_B, "tour-b", 2, 2, components=0, computed=False)]
+    conn = Conn(rows, hand=[_version_row()], unsellable={PLAN_B})
+    out = await tariff.build(conn, partner_id="p", currency="USD", on=ON)
+    assert out["items"] == [] and out["unpriced"][0]["reason"] == "the trip plan has no bookable components"
 
 
 @pytest.mark.asyncio

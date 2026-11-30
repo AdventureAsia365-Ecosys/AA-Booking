@@ -512,6 +512,7 @@ async def _hand_rows(
     plans = {line.ask.line_ref: p for line in lines if (p := _line_plan(line.ask.component_id))}
     hand_plans = await hand_price.hand_plans(conn, plans.values())
     asks = [(x.ask, plans[x.ask.line_ref]) for x in lines if plans.get(x.ask.line_ref) in hand_plans]
+    hand_price.require_sellable(asks, hand_plans)  # not for sale: the component plan's 422, never another path
     return await hand_price.resolve(conn, asks, currency, on)
 
 

@@ -66,9 +66,11 @@ class Conn:
         spans: list[dict[str, Any]] = (),
         fx: dict[str, D] | None = None,
         hand: list[dict[str, Any]] = (),
+        unsellable: set[str] = frozenset(),
     ) -> None:
         self.rows = rows
         self.hand = list(hand)  # AA-1189 D3: the version rows of hand-priced plans (app.b2b.hand_price.ROWS_SQL)
+        self.unsellable = set(unsellable)
         self.parts = parts or []
         self.spans = list(spans)
         self.fx = fx or {}  # approved FX rates in force: {currency: rate per USD}
@@ -90,7 +92,8 @@ class Conn:
         if sql == seasons.PLAN_CALENDARS_SQL:  # AA-1091 (bk-055): no plan has a season calendar here (low season)
             return [{"plan_id": p, "calendar_id": None} for p in args[0]]
         if sql == hand_price.PLANS_SQL:
-            return [{"plan_id": p} for p in sorted({r["plan_id"] for r in self.hand}) if p in args[0]]
+            plans = sorted({r["plan_id"] for r in self.hand})
+            return [{"plan_id": p, "sellable": p not in self.unsellable} for p in plans if p in args[0]]
         if sql == hand_price.ROWS_SQL:
             return [r for r in self.hand if r["plan_id"] in args[0]]
         assert sql == tariff.ROWS_SQL

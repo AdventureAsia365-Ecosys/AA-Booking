@@ -442,7 +442,8 @@ async def build(
     calendars = await seasons.for_plans(conn, [r["plan_id"] for r in rows])
     adjusted = await adjusted_departures(conn, [r["plan_id"] for r in rows], on)
 
-    hand_plans = await hand_price.hand_plans(conn, [r["plan_id"] for r in rows if not r["components"]])
+    hand = await hand_price.hand_plans(conn, [r["plan_id"] for r in rows if not r["components"]])
+    hand_plans = {plan for plan, sellable in hand.items() if sellable}  # ROWS_SQL lists sellable plans only too
     versions = await hand_price.rows_for(conn, hand_plans, on)
     cells: list[Cell] = []
     hand_cells: list[Cell] = []

@@ -46,7 +46,7 @@ if TYPE_CHECKING:
     from app.b2b.quotes import PriceBasis
 
 PLANS_SQL = """
-SELECT p.id::text AS plan_id
+SELECT p.id::text AS plan_id, p.sellable
 FROM booking.trip_plans p
 WHERE p.id = ANY($1::uuid[])
   AND NOT EXISTS (SELECT 1 FROM booking.trip_plan_components c WHERE c.trip_plan_id = p.id)
@@ -114,12 +114,22 @@ def pick(rows: Iterable[HandRow], day: date, party: int, currency: str) -> HandR
     return found[0] if found else None
 
 
-async def hand_plans(conn: asyncpg.Connection, plan_ids: Iterable[str]) -> set[str]:
-    """The plans among ``plan_ids`` priced from their published versions (no component, a published version)."""
+async def hand_plans(conn: asyncpg.Connection, plan_ids: Iterable[str]) -> dict[str, bool]:
+    """``{plan id: sellable}`` of the plans among ``plan_ids`` priced from their published versions (no component, a
+    published version). A plan staff marked not for sale is listed with False: the quote refuses its line exactly
+    like a component plan's (:func:`require_sellable`), the tariff leaves it out."""
     ids = sorted(set(plan_ids))
     if not ids:
-        return set()
-    return {r["plan_id"] for r in await conn.fetch(PLANS_SQL, ids)}
+        return {}
+    return {r["plan_id"]: bool(r["sellable"]) for r in await conn.fetch(PLANS_SQL, ids)}
+
+
+def require_sellable(asks: Sequence[tuple[LineAsk, str]], plans: dict[str, bool]) -> None:
+    """422 ``invalid`` "unknown or unsellable trip plan" for the first line of a hand-priced plan that is not for sale:
+    the same refusal :func:`app.b2b.components.price_lines` gives a component plan."""
+    for ask, plan in asks:
+        if not plans.get(plan, False):
+            raise B2BError("invalid", f"line {ask.line_ref}: unknown or unsellable trip plan")
 
 
 async def rows_for(conn: asyncpg.Connection, plan_ids: Iterable[str], since: date) -> list[HandRow]:

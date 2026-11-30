@@ -165,6 +165,14 @@ async def test_a_hand_priced_tour_is_quoted_from_its_published_version(
     assert two["price"]["amount"] == "940.00" and two["price_version_id"] == version_id
     assert two["provisional"] is False
 
+    # Marked not for sale: the same 422 as a plan priced from its components, and out of the tariff.
+    await make_sellable(admin, HAND_SOURCE, False)
+    unsellable = await _quote(c, m2m, [line])
+    assert unsellable.status_code == 422, unsellable.text
+    assert unsellable.json() == {"error": "invalid", "message": "line tour: unknown or unsellable trip plan"}
+    hidden = await _ok(await c.get(f"/b2b/v1/tariff?source_id={HAND_SOURCE}", headers=_m2m(m2m)))
+    assert hidden["items"] == []
+
 
 async def test_a_tour_with_components_keeps_its_live_price_and_shows_the_margin(
     client: tuple[httpx.AsyncClient, LocalCis, LocalM2M],  # noqa: F811
@@ -197,3 +205,7 @@ async def test_a_tour_with_components_keeps_its_live_price_and_shows_the_margin(
     quote = await _ok(await _quote(c, m2m, [line]), 201)
     assert quote["lines"][0]["b2b_price"]["amount"] == "73.18"  # live from the components, as before
     assert quote["lines"][0]["price_version_id"] is None and quote["lines"][0]["provisional"] is False
+    await make_sellable(admin, SOURCE_ID, False)  # the refusal a hand-priced plan not for sale gets too
+    refused = await _quote(c, m2m, [line])
+    assert refused.status_code == 422
+    assert refused.json() == {"error": "invalid", "message": "line plan: unknown or unsellable trip plan"}
