@@ -194,6 +194,9 @@ async def test_cis_app_reads_the_contract_views_and_nothing_else(admin: asyncpg.
         # bk-073 (AA-1148): supply.supplier.v1, supplier identity for the CIS content workspace
         # (test_bk073_supplier_dmc_cis_view.py).
         ("v_supply_suppliers", "SELECT"),
+        # bk-079 (AA-1189 D2): booking.assortment.v1, the per-agency assortment for the CIS Content studio; the
+        # rule table booking.partner_assortment_rules stays closed (test_bk079_schema.py).
+        ("v_tenant_assortment_v1", "SELECT"),
     }
     assert await admin.fetchval("SELECT has_schema_privilege('cis_app', 'booking', 'USAGE')")
     assert not await admin.fetchval("SELECT has_schema_privilege('cis_app', 'booking', 'CREATE')")
