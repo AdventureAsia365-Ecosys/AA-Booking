@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.19.0](https://github.com/AdventureAsia365-Ecosys/AA-Booking/compare/v0.18.0...v0.19.0) (2026-11-30)
+
+
+### Features
+
+* bk-078 quote lines name their price list version, business-owner self-approval of partner prices ([#352](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/352)) ([55483b9](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/55483b9e3d7d54e1d8128594451c9d7257d0d457))
+* bk-079 partner assortment rules, maker-checker, and the tenant assortment view ([#356](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/356)) ([81af5f4](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/81af5f47e6bcc968e321dba9a1cc8dad5b99b0a8))
+* hand price versions as the agency price for tours without components, business-owner self-approval of partner prices ([#353](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/353)) ([223b1b5](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/223b1b53456afc761abceb0fda9e355e9e6a7367))
+* per-agency AA assortment - rules, maker-checker, enforcement and the Commercial panel ([#357](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/357)) ([47b3e54](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/47b3e542868634f70c5e43161deb95307e85b65e))
+
+
+### Bug Fixes
+
+* the Versions drawer opens migrated price versions and shows the tour name ([#355](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/355)) ([19ca8b4](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/19ca8b4d1cc97900ef7b1d9315d817ea2529163a))
+
 ## [0.18.0](https://github.com/AdventureAsia365-Ecosys/AA-Booking/compare/v0.17.0...v0.18.0) (2026-11-29)
 
 
