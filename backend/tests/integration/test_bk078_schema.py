@@ -19,6 +19,8 @@ import asyncpg
 import pytest
 import pytest_asyncio
 
+from tests.integration.conftest import apply_migrations
+
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
 MIGRATION = Path(__file__).resolve().parents[3] / "migrations" / "078_hand_price_agency_owner_self.sql"
@@ -120,6 +122,7 @@ async def test_registered_once_and_rerun_is_a_no_op(admin: asyncpg.Connection) -
         await admin.execute(MIGRATION.read_text(encoding="utf-8"))
     finally:
         await admin.execute("RESET ROLE")
+    await apply_migrations(admin, only=[79])  # bk-079 replaces the bk-078 maker-checker body: put it back
     assert await admin.fetchval("SELECT count(*) FROM pg_catalog.pg_constraint") == before
     assert await admin.fetchval("SELECT count(*) FROM shared.schema_versions WHERE version = 'bk-078'") == 1
 
