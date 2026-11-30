@@ -17,6 +17,11 @@ approval still needs its own capability.
 The switches are pricing policy parameters (Pricing > Policy, section security, approved by the administrator group):
 ``owner_self_approval_allowed`` for approvals and ``owner_payout_after_approval_allowed`` for a payout of a bill the
 business owner approved. A switch with no approved value in force reads as off.
+
+AA-1189 D4 (S295 pricing decision D4, bk-078): the business owner may also approve her own agency tier discount or
+contract rate card (``partner_price_approvals``, kind :data:`PARTNER_PRICE`) in the Dev phase. It needs
+``owner_self_approval_allowed`` AND its own switch ``owner_self_approval_partner_prices_allowed`` (turn that one off
+at prod or at the first paying tenant without touching the other self-approvals).
 """
 
 from __future__ import annotations
@@ -35,7 +40,12 @@ log = logging.getLogger(__name__)
 
 APPROVE = "approve"
 PAYOUT = "payout"
-SWITCHES = {APPROVE: "owner_self_approval_allowed", PAYOUT: "owner_payout_after_approval_allowed"}
+PARTNER_PRICE = "partner_price"  # AA-1189 D4: agency tier discounts and rate cards
+SWITCHES: dict[str, tuple[str, ...]] = {
+    APPROVE: ("owner_self_approval_allowed",),
+    PAYOUT: ("owner_payout_after_approval_allowed",),
+    PARTNER_PRICE: ("owner_self_approval_allowed", "owner_self_approval_partner_prices_allowed"),
+}
 MAKER_CHECKER = "maker_checker"
 
 
@@ -57,11 +67,11 @@ async def is_business_owner(conn: asyncpg.Connection, staff: Staff) -> bool:
 
 
 async def switch_on(conn: asyncpg.Connection, kind: str) -> bool:
-    """The policy switch of ``kind`` in force today; no approved value, or a failed read, reads as off."""
+    """The policy switches of ``kind`` in force today, all on; no approved value, or a failed read, reads as off."""
     try:
         async with custom_roles.isolated(conn):  # a read error never aborts the caller's transaction
             policy = await policy_values.load_today(conn)
-        return policy.flag(SWITCHES[kind])
+        return all(policy.flag(key) for key in SWITCHES[kind])
     except (policy_values.PolicyUnavailable, asyncpg.PostgresError, OSError):
         log.warning("owner_self_approval_switch_unavailable kind=%s (read as off)", kind)
         return False

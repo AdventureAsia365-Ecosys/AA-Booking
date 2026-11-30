@@ -51,6 +51,27 @@ SECURITY_GUIDES: dict[str, dict[str, dict[str, str]]] = {
             "Giá trị ban đầu là bật (quyết định Q4 của trưởng nhóm kỹ thuật).",
         ),
     ),
+    "owner_self_approval_partner_prices_allowed": _g(
+        (
+            "Whether the business owner may approve an agency tier discount or contract rate card she entered "
+            "herself. Needs the business-owner self-approval switch on too.",
+            "On: the business owner sets agency prices without waiting for a second person; each self-approval is "
+            "flagged and listed under Business-owner self-approvals in the audit log, reviewed every month.",
+            "Off: every agency discount and rate card needs a second person, the business owner included.",
+            "Turn it off at prod or when the first agency pays, or when a second person can check agency prices.",
+            "Starting value on (Dev phase, pricing decision D4).",
+        ),
+        (
+            "Chủ doanh nghiệp có được tự duyệt chiết khấu hạng đại lý hoặc bảng giá hợp đồng mà chính mình nhập hay "
+            "không. Cần bật cả công tắc tự duyệt của chủ doanh nghiệp.",
+            "Bật: chủ doanh nghiệp đặt giá cho đại lý mà không phải chờ người thứ hai; mỗi lần tự duyệt được đánh dấu "
+            "và liệt kê trong mục Chủ doanh nghiệp tự duyệt của nhật ký, rà soát hằng tháng.",
+            "Tắt: mọi chiết khấu và bảng giá đại lý cần người thứ hai, kể cả chủ doanh nghiệp.",
+            "Tắt khi lên môi trường thật hoặc khi có đại lý đầu tiên trả tiền, hoặc khi có người thứ hai kiểm được "
+            "giá đại lý.",
+            "Giá trị ban đầu là bật (giai đoạn Dev, quyết định giá D4).",
+        ),
+    ),
     "supplier_bank_payout_lock_hours": _g(
         (
             "How long supplier payouts stay locked after a change of the supplier's bank account is approved. While "

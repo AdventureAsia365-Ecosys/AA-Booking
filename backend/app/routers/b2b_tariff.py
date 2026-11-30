@@ -51,6 +51,10 @@ class TariffItem(Strict):
     # price adjustment in force makes a quote on it differ from the row. rrp_per_person is on the same twin share
     # basis (an odd band of a computed row is scaled from the matrix's default mix: tariff.twin_rrp).
     availability: Literal["available", "on_request"] = "available"
+    # 1.9 (AA-1189 D3): the published price list version of a tour without components (null when priced from its
+    # components); provisional = a provisional version (the row is on_request).
+    price_version_id: str | None = Field(default=None, max_length=64)
+    provisional: bool = False
     departure_adjusted: bool = False
 
 

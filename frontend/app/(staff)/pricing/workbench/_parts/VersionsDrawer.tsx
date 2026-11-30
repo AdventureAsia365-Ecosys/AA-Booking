@@ -117,6 +117,11 @@ function DiffView({ detail }: { detail: VersionDetail }) {
       <h3 className="text-[13px] font-semibold text-ink">{t("diffTitle")}</h3>
       {s && <p className="text-xs text-muted">{t("diffSummary", s.up, s.down, s.added, s.removed)}</p>}
       <p className="text-xs text-muted">{t("highlighted", diff.highlight_pct)}</p>
+      {diff.component_basis !== undefined && (
+        <p className="text-xs text-body" data-testid="version-basis-note">
+          {t(diff.component_basis ? "componentBasisNote" : "handPriceNote")}
+        </p>
+      )}
       <div className="rounded-md border border-line">
         <LightTable<DiffRow>
           label={t("diffTitle")}
@@ -147,6 +152,20 @@ function DiffView({ detail }: { detail: VersionDetail }) {
               numeric: true,
               cell: (r) => <span className={r.highlight ? "font-semibold text-warning" : "text-muted"}>{changeText(r)}</span>,
             },
+            ...(diff.component_basis
+              ? [
+                  {
+                    id: "margin",
+                    header: t("colComponentMargin"),
+                    numeric: true,
+                    cell: (r: DiffRow) => (
+                      <span title={r.component_reason} className={r.below_floor ? "font-semibold text-danger" : "text-muted"}>
+                        {r.component_margin ? `${(Number(r.component_margin) * 100).toFixed(1)} %` : "—"}
+                      </span>
+                    ),
+                  },
+                ]
+              : []),
           ]}
         />
       </div>

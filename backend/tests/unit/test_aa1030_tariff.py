@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from app.b2b import agency_pricing, quotes, tariff
+from app.b2b import agency_pricing, hand_price, quotes, tariff
 from app.b2b.components import MAX_RATE_LOOKUPS, PLAN_COMPONENTS_SQL, LineAsk, LineCost, PartCost, RoomAsk
 from app.b2b.errors import B2BError
 from app.catalog import cost_sheet, liveness
@@ -65,8 +65,10 @@ class Conn:
         parts: list[dict[str, Any]] | None = None,
         spans: list[dict[str, Any]] = (),
         fx: dict[str, D] | None = None,
+        hand: list[dict[str, Any]] = (),
     ) -> None:
         self.rows = rows
+        self.hand = list(hand)  # AA-1189 D3: the version rows of hand-priced plans (app.b2b.hand_price.ROWS_SQL)
         self.parts = parts or []
         self.spans = list(spans)
         self.fx = fx or {}  # approved FX rates in force: {currency: rate per USD}
@@ -87,6 +89,10 @@ class Conn:
             return self.spans
         if sql == seasons.PLAN_CALENDARS_SQL:  # AA-1091 (bk-055): no plan has a season calendar here (low season)
             return [{"plan_id": p, "calendar_id": None} for p in args[0]]
+        if sql == hand_price.PLANS_SQL:
+            return [{"plan_id": p} for p in sorted({r["plan_id"] for r in self.hand}) if p in args[0]]
+        if sql == hand_price.ROWS_SQL:
+            return [r for r in self.hand if r["plan_id"] in args[0]]
         assert sql == tariff.ROWS_SQL
         self.asked.append(args)
         return self.rows[: args[2]]

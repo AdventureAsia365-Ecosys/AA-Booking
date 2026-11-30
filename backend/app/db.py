@@ -92,6 +92,7 @@ REQUIRED_SCHEMA_VERSIONS: tuple[str, ...] = (
     "bk-074",  # AA-1177: contract_expiry_mail_roles, the staff roles mailed before a contract ends; MIG-4
     "bk-075",  # AA-1128 S291: season_sync_checks per plan + season_sync_recheck_days (catalog sync reads); MIG-4
     "bk-077",  # AA-1187: a supplier pack re-import replaces the draft's rate_sheet_imports row (UPDATE); MIG-4
+    "bk-078",  # AA-1189: quote lines name their price version; owner self-approval of partner prices; MIG-4
 )
 REQUIRED_SCHEMA_VERSION = max(REQUIRED_SCHEMA_VERSIONS)
 

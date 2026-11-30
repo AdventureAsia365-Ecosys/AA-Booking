@@ -284,7 +284,7 @@ def test_create_and_approve_tier_discount() -> None:
     resp = _staff_client(approving, OTHER_ADMIN).post(f"/booking/pricing/partner-tier-discounts/{PLAN}/approve")
     assert resp.status_code == 200 and resp.json()["status"] == "scheduled"
     [approval] = approving.sql("INSERT INTO booking.partner_price_approvals")
-    assert approval == (PLAN, OTHER_ADMIN.cis_user_id)
+    assert approval == (PLAN, OTHER_ADMIN.cis_user_id, False)
     listed = ScriptedConn().on("FROM booking.partner_tier_discounts p JOIN", [_discount_row()])
     body = _staff_client(listed, OTHER_ADMIN).get("/booking/pricing/partner-tier-discounts").json()
     assert body["items"][0]["can_approve"] is True

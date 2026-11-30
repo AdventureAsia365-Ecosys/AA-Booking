@@ -30,6 +30,7 @@ STATUS: dict[str, int] = {
     "extend_limit": 409,
     "credit_hold_overdue": 409,  # AA-1037 G4: the agency's AA invoices are overdue past its credit terms
     "tour_not_served": 409,  # AA-986 L5 (ADR 0015 decision 5): the tour left the catalog (retired / paused)
+    "price_not_published": 409,  # 1.9 (AA-1189 D3): a hand-priced tour has no published price for the line
     "hold_expired": 410,
     "invalid": 422,
     "sold_out": 422,

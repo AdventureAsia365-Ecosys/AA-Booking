@@ -9,6 +9,8 @@ export const MSG = phrasebook(
   {
     "today": "today",
     "{0} traveller{1}:": (...a: unknown[]) => `${a[0]} traveller${a[1]}:`,
+    "From the price list (no components)": "From the price list (no components)",
+    "Provisional price: AA confirms by hand": "Provisional price: AA confirms by hand",
     "The tariff could not be downloaded.": "The tariff could not be downloaded.",
     "Agency tariff": "Agency tariff",
     "Pick an agency": "Pick an agency",
@@ -41,6 +43,8 @@ export const MSG = phrasebook(
   {
     "today": "hôm nay",
     "{0} traveller{1}:": (...a: unknown[]) => `${a[0]} khách:`,
+    "From the price list (no components)": "Theo bảng giá (chưa có thành phần)",
+    "Provisional price: AA confirms by hand": "Giá tạm: AA xác nhận thủ công",
     "The tariff could not be downloaded.": "Không tải xuống được bảng giá.",
     "Agency tariff": "Bảng giá đại lý",
     "Pick an agency": "Chọn đại lý",

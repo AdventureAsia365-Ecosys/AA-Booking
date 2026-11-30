@@ -63,14 +63,14 @@
   (``meal_plan``: RO, BB, HB, FB, AI; default BB, or the tour night's) and give the children's ages (``child_ages``);
   both are hashed only when sent, so a request without them hashes as before. ``price_note.board`` keeps the board and
   its ``double_dinner`` warnings, ``price_note.child_room`` how the children beyond the room mix were priced.
+- **Hand price versions** (AA-1189 D3, contract 1.9, :mod:`app.b2b.hand_price`): a tour without components is priced
+  from its published b2b version row (``price_version_id``, ``provisional``, hashed; no operability check).
 - **Stored append-only** (``b2b_quotes`` + ``b2b_quote_lines``): the net behind each line is kept as ``net_cost_usd``
   (``conf:commercial``) and never serialised. Nothing named ``supplier_net`` exists (ADR 0005a decision 2, Fix B19).
 """
 
 from __future__ import annotations
 
-import hashlib
-import json
 import logging
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -79,9 +79,27 @@ from typing import Any
 
 import asyncpg
 
-from app.b2b import agency_pricing, cancellation, components, departures, price_adjustments, quote_parts, served
+from app.b2b import (
+    agency_pricing,
+    cancellation,
+    components,
+    departures,
+    hand_price,
+    price_adjustments,
+    quote_parts,
+    quote_store,
+    served,
+)
 from app.b2b.components import PREFIX_PLAN, PREFIX_SERVICE, LineAsk, LineCost, parse_component, price_lines
 from app.b2b.errors import B2BError
+from app.b2b.quote_hash import (  # noqa: F401 — re-exported: callers and tests read them from this module
+    HASH_VERSION,
+    ROUNDING,
+    _discount_hash,
+    _note_hash,
+    decimal_text,
+    price_hash,
+)
 from app.catalog import operability
 from app.pricing import engine, policy_values, repository, seasons
 from app.supply import addon_rules
@@ -97,8 +115,6 @@ WHERE partner_id = $1::uuid AND proposal_ref = $2 AND proposal_version = $3 AND 
 ORDER BY created_at DESC
 LIMIT 1
 """
-HASH_VERSION = "booking.b2b.v1/quote/2"  # /2 (AA-973): lines carry departure_id
-ROUNDING = "line_ceil_0.01"
 # AA-974 (ADR 0005a decision 3): VND is a B2B quote currency (not yet a B2C selling currency, so the engine's
 # SELLING_CURRENCIES stays as it is). A VND line is rounded up to 1,000 VND (proposed default, to confirm with
 # Ms. Thu); every other currency to the cent. The rule is hashed, so a USD quote's hash is unchanged.
@@ -157,78 +173,6 @@ def money(amount: Decimal, currency: str) -> dict[str, str]:
     if currency in ZERO_DECIMAL_CURRENCIES:
         return {"amount": format(amount.quantize(engine.ONE, rounding=ROUND_CEILING), "f"), "currency": currency}
     return {"amount": format(amount.quantize(engine.CENT), "f"), "currency": currency}
-
-
-def decimal_text(value: Decimal) -> str:
-    return format(value.normalize(), "f") if value != 0 else "0"
-
-
-def price_hash(
-    *,
-    currency: str,
-    fx: FxLock,
-    rule: repository.DatedRule,
-    margin: Decimal,
-    lines: list[dict[str, Any]],
-    total: Decimal,
-    rounding: str = ROUNDING,
-) -> str:
-    """Canonical JSON (sorted keys, no spaces, decimals as normalised strings) → SHA-256 hex."""
-    payload = {
-        "v": HASH_VERSION,
-        "currency": currency,
-        "fx": {
-            "currency": fx.currency,
-            "rate_per_usd": decimal_text(fx.rate_per_usd),
-            "buffer_pct": decimal_text(fx.buffer_pct),
-            "as_of": fx.as_of.isoformat(),
-            "source": fx.source,
-        },
-        "rule": {
-            "channel": rule.rule.channel.value,
-            "margin": decimal_text(margin),
-            "card_fee_pct": decimal_text(rule.rule.card_fee_pct),
-            "valid_from": rule.valid_from.isoformat(),
-        },
-        "rounding": rounding,
-        "lines": [
-            {
-                "line_ref": line["line_ref"],
-                "component_id": line["component_id"],
-                "service_date": line["service_date"].isoformat(),
-                "nights": line["nights"],
-                "pax": [line["pax_adult"], line["pax_child"], line["pax_infant"]],
-                "rooms": line["rooms"],
-                "unit": line["unit"],
-                "availability": line["availability"],
-                "departure_id": line["departure_id"],
-                "b2b_price": format(line["b2b_price"], "f"),
-                **_discount_hash(line),
-                **_note_hash(line),
-                **components.board_hash(line),
-            }
-            for line in lines
-        ],
-        "total": format(total, "f"),
-    }
-    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
-    return hashlib.sha256(canonical.encode("ascii")).hexdigest()
-
-
-def _discount_hash(line: dict[str, Any]) -> dict[str, Any]:
-    """AA-1030: the agency discount of a line, hashed only when there is one (a 0 % line hashes as before)."""
-    discount = line.get("agency_discount_pct") or engine.ZERO
-    if discount == engine.ZERO:
-        return {}
-    return {"agency_discount": decimal_text(discount), "rate_card_id": line.get("rate_card_id")}
-
-
-def _note_hash(line: dict[str, Any]) -> dict[str, Any]:
-    """AA-1073 (bk-17): the departure adjustment and the early-booking discount of a line, hashed only when one applied
-    (any other line hashes as before)."""
-    note = line.get("price_note") or {}
-    priced = {k: note[k] for k in ("adjustment", "early_booking") if k in note}
-    return {"price_note": priced} if priced else {}
 
 
 def _line_plan(component_id: str) -> str | None:
@@ -428,6 +372,8 @@ def price_line(
     start: date | None = None,
     adjustment: price_adjustments.Adjustment | None = None,
     season: seasons.SeasonDay | None = None,
+    hand: hand_price.HandRow | None = None,
+    singles: int = 0,
 ) -> LinePrice:
     """The ``b2b_price`` of one line: its nets to USD, the rule's price (``net / (1 - margin - card fee)``) in the quote
     currency, less the partner's discount for the line's plan, rounded up (:func:`round_line`). A trip plan line with
@@ -436,8 +382,41 @@ def price_line(
     the quote is early enough, then the departure's ``adjustment`` after the agency discount; ``note`` says what
     applied. AA-1091 (bk-055): a trip plan line whose service date is a peak or festive date of its plan's calendar
     (``season``) takes the rule's peak uplift (``note.season``). Raises ``engine.PricingError`` (a missing FX rate,
-    a bad rule)."""
+    a bad rule). AA-1189 D3: a tour line priced from a published version (``hand``, :mod:`app.b2b.hand_price`) takes
+    the version row's price for its travellers and ``singles`` (no peak uplift, no early booking), then the same
+    discount, adjustment and rounding."""
     note: dict[str, Any] = {}
+    if hand is not None:
+        sell = hand_price.sell(basis, hand, pax or (1, 0, 0), singles)
+        net_usd = hand_price.net_usd(basis, hand, pax or (1, 0, 0))
+    else:
+        sell, net_usd = _rule_sell(basis, cost, plan_id, note, pax=pax, start=start, season=season)
+    discount, card_id = basis.terms.discount_for(plan_id)
+    price = agency_pricing.apply_discount(sell, discount)
+    if plan_id and adjustment is not None:
+        travellers = (pax[0] + pax[1]) if pax else 1
+        price = max(price + adjustment_in(adjustment, basis, price, travellers), engine.ZERO)
+        note["adjustment"] = adjustment.note()
+    return LinePrice(
+        net_usd=net_usd,
+        discount=discount,
+        rate_card_id=card_id,
+        b2b_price=round_line(price, basis.currency),
+        note=note or None,
+    )
+
+
+def _rule_sell(
+    basis: PriceBasis,
+    cost: LineCost,
+    plan_id: str | None,
+    note: dict[str, Any],
+    *,
+    pax: tuple[int, int, int] | None,
+    start: date | None,
+    season: seasons.SeasonDay | None,
+) -> tuple[Decimal, Decimal]:
+    """:func:`price_line` from the components: ``(sell in the quote currency, net USD)``; fills ``note``."""
     margin = basis.margin
     if plan_id and season is not None and season.peak:
         margin = basis.rule.rule.margin(peak=True)
@@ -449,25 +428,23 @@ def price_line(
     net_usd = sum((engine.to_usd(amount, cur, basis.rates) for amount, cur in cost.costs), start=engine.ZERO)
     sell_usd = engine.sell_price_usd(net_usd, margin, basis.rule.rule.card_fee_pct)
     sell_usd, extra_net = pax_sell_usd(sell_usd, basis.rule, margin, pax if plan_id else None)
-    sell = engine.from_usd(sell_usd, basis.rates.get(basis.currency))
-    discount, card_id = basis.terms.discount_for(plan_id)
-    price = agency_pricing.apply_discount(sell, discount)
-    if plan_id and adjustment is not None:
-        travellers = (pax[0] + pax[1]) if pax else 1
-        price = max(price + adjustment_in(adjustment, basis, price, travellers), engine.ZERO)
-        note["adjustment"] = adjustment.note()
-    return LinePrice(
-        net_usd=net_usd + extra_net,
-        discount=discount,
-        rate_card_id=card_id,
-        b2b_price=round_line(price, basis.currency),
-        note=note or None,
-    )
+    return engine.from_usd(sell_usd, basis.rates.get(basis.currency)), net_usd + extra_net
 
 
-def floor_price(basis: PriceBasis, cost: LineCost, plan_id: str | None, *, pax: tuple[int, int, int] | None) -> Decimal:
+def floor_price(
+    basis: PriceBasis,
+    cost: LineCost,
+    plan_id: str | None,
+    *,
+    pax: tuple[int, int, int] | None,
+    hand: hand_price.HandRow | None = None,
+    singles: int = 0,
+) -> Decimal:
     """AA-1075 (bk-11): the line at the rule's floor margin (no agency discount, rounded up like a line): the lowest
-    price staff may enter for an agency without a second approver."""
+    price staff may enter for an agency without a second approver. AA-1189 D3: a line priced from a version has no
+    margin to floor: its floor is the version's price itself (no agency discount)."""
+    if hand is not None:
+        return round_line(hand_price.sell(basis, hand, pax or (1, 0, 0), singles), basis.currency)
     net_usd = sum((engine.to_usd(amount, cur, basis.rates) for amount, cur in cost.costs), start=engine.ZERO)
     floor = basis.rule.rule.floor_margin
     sell_usd = engine.sell_price_usd(net_usd, floor, basis.rule.rule.card_fee_pct)
@@ -528,6 +505,123 @@ class StoredQuote:
     total: Decimal
 
 
+async def _hand_rows(
+    conn: asyncpg.Connection, lines: list[AskLine], currency: str, on: date
+) -> dict[str, hand_price.HandRow]:
+    """AA-1189 D3: ``{line_ref: version row}`` of the tour lines of plans priced from their published versions."""
+    plans = {line.ask.line_ref: p for line in lines if (p := _line_plan(line.ask.component_id))}
+    hand_plans = await hand_price.hand_plans(conn, plans.values())
+    asks = [(x.ask, plans[x.ask.line_ref]) for x in lines if plans.get(x.ask.line_ref) in hand_plans]
+    return await hand_price.resolve(conn, asks, currency, on)
+
+
+async def _line_costs(
+    conn: asyncpg.Connection, lines: list[AskLine], hand: dict[str, hand_price.HandRow], policy: policy_values.Policy
+) -> list[LineCost]:
+    """The components' costs of every line (same order); a line priced from a version has none (no supply asks)."""
+    live = [line.ask for line in lines if line.ask.line_ref not in hand]
+    costs = iter(
+        await price_lines(
+            conn,
+            live,
+            child_pct_by_type=policy.child_price_pct_by_service_type,
+            child_age_max=_child_age_max(policy),
+            default_board=policy.hotel_default_board,
+        )
+        if live
+        else []
+    )
+    return [LineCost(kind=components.KIND_PLAN) if x.ask.line_ref in hand else next(costs) for x in lines]
+
+
+@dataclass(frozen=True)
+class _Ctx:
+    """What every line of one quote is priced with (:func:`_price_one`)."""
+
+    basis: PriceBasis
+    calendars: dict[str, seasons.Calendar]
+    supply_by_line: list[list[Any]]
+    adjust_by_dep: dict[str, price_adjustments.Adjustment]
+    hand: dict[str, hand_price.HandRow]
+    group_min_pax: int
+    partner_id: str
+
+
+def _price_one(
+    ctx: _Ctx, no: int, line: AskLine, lc: LineCost, seat: tuple[str, str | None, Any]
+) -> tuple[dict[str, Any], Decimal, bool]:
+    """One stored line (without its sale exception), its floor price and whether its date is festive."""
+    ask, (availability, departure_id, _) = line.ask, seat
+    plan = _line_plan(ask.component_id)
+    season = ctx.calendars[plan].season_on(ask.service_date) if plan in ctx.calendars else None
+    days = [a.on for a in lc.supply]
+    availability, supply_note = supply.line_availability(
+        availability, ask.component_id, ctx.supply_by_line[no - 1], days
+    )
+    availability = group_availability(
+        season_availability(availability, ask.component_id, season),
+        ask.component_id,
+        ask.adult,
+        ask.child,
+        ctx.group_min_pax,
+    )
+    hand = ctx.hand.get(ask.line_ref)
+    if hand is not None and hand.provisional and availability == departures.AVAILABLE:
+        availability = departures.ON_REQUEST  # contract 1.9: a provisional price is confirmed by hand
+    pax = (ask.adult, ask.child, ask.infant)
+    on_departure = plan is not None and departure_id is not None
+    singles = hand_price.singles(ask) if hand is not None else 0
+    try:
+        price = price_line(
+            ctx.basis,
+            lc,
+            plan,
+            pax=pax,
+            start=ask.service_date if on_departure else None,
+            adjustment=ctx.adjust_by_dep.get(departure_id) if on_departure and departure_id else None,
+            season=season,
+            hand=hand,
+            singles=singles,
+        )
+        floor = floor_price(ctx.basis, lc, plan, pax=pax, hand=hand, singles=singles)
+    except engine.PricingError as exc:
+        raise B2BError("unavailable", f"line {ask.line_ref}: {exc}") from None
+    note = dict(price.note or {})
+    if note and price.b2b_price < floor:
+        # Still sold at the adjusted price; the note and the log tell pricing staff (AA-1073, bk-17).
+        note["below_floor"] = True
+        log.warning(
+            "b2b_quote_line_below_floor partner=%s line=%s departure=%s", ctx.partner_id, ask.line_ref, departure_id
+        )
+    note.update(lc.notes(supply_note))
+    row = {
+        "line_no": no,
+        "line_ref": ask.line_ref,
+        "component_id": ask.component_id,
+        "component_kind": lc.kind,
+        "service_date": ask.service_date,
+        "nights": ask.nights,
+        "pax_adult": ask.adult,
+        "pax_child": ask.child,
+        "pax_infant": ask.infant,
+        "rooms": line.rooms,
+        "unit": UNIT,
+        "availability": availability,
+        "departure_id": departure_id,
+        "b2b_price": price.b2b_price,
+        "net_cost_usd": price.net_usd.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP),
+        "supplier_rate_ids": lc.rate_ids,
+        "agency_discount_pct": price.discount,
+        "rate_card_id": price.rate_card_id,
+        "price_note": note or None,
+        "meal_plan": ask.meal_plan,
+        "child_ages": list(ask.child_ages),
+        "price_version_id": hand.version_id if hand is not None else None,
+        "provisional": bool(hand and hand.provisional),
+    }
+    return row, floor, season is not None and season.festive
+
+
 async def quote_in(
     conn: asyncpg.Connection,
     *,
@@ -555,21 +649,23 @@ async def quote_in(
 
     # AA-986 L5: a tp: line whose tour left the catalog is 409 tour_not_served, before any rate is read.
     await served.require_served(conn, [(line.ask.line_ref, line.ask.component_id) for line in lines])
-    # AA-1149 (B13): a tailor-made tp: line of a tour that cannot be operated is refused (422 invalid, the findings).
+    # AA-1189 D3: a tour without components but with a published version is priced from that version (409
+    # price_not_published when no published row holds a line's date and party: app.b2b.hand_price).
+    hand = await _hand_rows(conn, lines, currency, on)
+    # AA-1149 (B13): a tailor-made tp: line of a tour that cannot be operated is refused (422 invalid, the findings);
+    # a line priced from a version has no component to check (AA confirms it by hand: D3).
     covered_by = await operability.require_for_quote(
         conn,
-        [(x.ask.line_ref, _line_plan(x.ask.component_id), x.departure_id, x.ask.service_date) for x in lines],
+        [
+            (x.ask.line_ref, None if x.ask.line_ref in hand else _line_plan(x.ask.component_id), x.departure_id,
+             x.ask.service_date)
+            for x in lines
+        ],
         on=on,
         now=now,
-    )
+    )  # fmt: skip
     await check_addon_rules(conn, [line.ask for line in lines], now)
-    costs: list[LineCost] = await price_lines(
-        conn,
-        [line.ask for line in lines],
-        child_pct_by_type=pricing_policy.child_price_pct_by_service_type,
-        child_age_max=_child_age_max(pricing_policy),
-        default_board=pricing_policy.hotel_default_board,
-    )
+    costs = await _line_costs(conn, lines, hand, pricing_policy)
     own_hold = await conn.fetchval(OWN_HOLD_SQL, partner_id, proposal_ref, proposal_version)
     # AA-1145 (bk-060): the availability engine for every night and component of every line, in one round trip;
     # AA-1153 B8: per DMC; an allotment counts rooms held by others and by earlier lines (app.supply.availability).
@@ -601,80 +697,25 @@ async def quote_in(
         partner_id=partner_id,
         currency=currency,
         cost_currencies={cur for lc in costs for _, cur in lc.costs}
-        | {a.currency for a in adjust_by_dep.values() if a.currency},
+        | {a.currency for a in adjust_by_dep.values() if a.currency}
+        | {row.currency for row in hand.values()},
         on=on,
     )
     fx, rule, margin, terms = basis.fx, basis.rule, basis.margin, basis.terms
     # AA-1091 (bk-055): the season of each tp: line's service date in its plan's calendar (one season function).
     calendars = await seasons.for_plans(conn, {p for line in lines if (p := _line_plan(line.ask.component_id))})
 
+    ctx = _Ctx(
+        basis, calendars, supply_by_line, adjust_by_dep, hand, pricing_policy.group_on_request_min_pax, partner_id
+    )
     priced: list[dict[str, Any]] = []
     floor_total = engine.ZERO
     festive = False
-    for no, (line, lc, (availability, departure_id, _)) in enumerate(zip(lines, costs, seats, strict=True), start=1):
-        ask = line.ask
-        plan = _line_plan(ask.component_id)
-        season = calendars[plan].season_on(ask.service_date) if plan in calendars else None
-        verdicts_of_line, days = supply_by_line[no - 1], [a.on for a in lc.supply]
-        availability, supply_note = supply.line_availability(availability, ask.component_id, verdicts_of_line, days)
-        availability = group_availability(
-            season_availability(availability, ask.component_id, season),
-            ask.component_id,
-            ask.adult,
-            ask.child,
-            pricing_policy.group_on_request_min_pax,
-        )
-        festive = festive or (season is not None and season.festive)
-        pax = (ask.adult, ask.child, ask.infant)
-        on_departure = plan is not None and departure_id is not None
-        try:
-            price = price_line(
-                basis,
-                lc,
-                plan,
-                pax=pax,
-                start=ask.service_date if on_departure else None,
-                adjustment=adjust_by_dep.get(departure_id) if on_departure and departure_id else None,
-                season=season,
-            )
-            floor = floor_price(basis, lc, plan, pax=pax)
-            floor_total += floor
-        except engine.PricingError as exc:
-            raise B2BError("unavailable", f"line {ask.line_ref}: {exc}") from None
-        note = dict(price.note or {})
-        if note and price.b2b_price < floor:
-            # Still sold at the adjusted price; the note and the log tell pricing staff (AA-1073, bk-17).
-            note["below_floor"] = True
-            log.warning(
-                "b2b_quote_line_below_floor partner=%s line=%s departure=%s", partner_id, ask.line_ref, departure_id
-            )
-        note.update(lc.notes(supply_note))
-        priced.append(
-            {
-                "line_no": no,
-                "line_ref": ask.line_ref,
-                "component_id": ask.component_id,
-                "component_kind": lc.kind,
-                "service_date": ask.service_date,
-                "nights": ask.nights,
-                "pax_adult": ask.adult,
-                "pax_child": ask.child,
-                "pax_infant": ask.infant,
-                "rooms": line.rooms,
-                "unit": UNIT,
-                "availability": availability,
-                "departure_id": departure_id,
-                "b2b_price": price.b2b_price,
-                "net_cost_usd": price.net_usd.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP),
-                "supplier_rate_ids": lc.rate_ids,
-                "agency_discount_pct": price.discount,
-                "rate_card_id": price.rate_card_id,
-                "price_note": note or None,
-                "operable_override_id": covered_by[no - 1],
-                "meal_plan": ask.meal_plan,
-                "child_ages": list(ask.child_ages),
-            }
-        )
+    for no, (line, lc, seat) in enumerate(zip(lines, costs, seats, strict=True), start=1):
+        row, floor, on_festive = _price_one(ctx, no, line, lc, seat)
+        priced.append({**row, "operable_override_id": covered_by[no - 1]})
+        floor_total += floor
+        festive = festive or on_festive
     quoted_total = sum((p["b2b_price"] for p in priced), start=engine.ZERO)
     if override_total is not None:
         for p, scaled in zip(
@@ -723,42 +764,7 @@ async def quote_in(
             terms.tier_code,
             terms.tier_discount,
         )
-        await conn.executemany(
-            """
-            INSERT INTO booking.b2b_quote_lines
-                (quote_id, line_no, line_ref, component_id, component_kind, service_date, nights, pax_adult,
-                 pax_child, pax_infant, rooms, unit, availability, b2b_price, net_cost_usd, supplier_rate_ids,
-                 departure_id, agency_discount_pct, rate_card_id, price_note, operable_override_id)
-            VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12, $13, $14, $15, $16::uuid[],
-                    $17::uuid, $18, $19::uuid, $20::jsonb, $21::uuid)
-            """,
-            [
-                (
-                    quote_id,
-                    p["line_no"],
-                    p["line_ref"],
-                    p["component_id"],
-                    p["component_kind"],
-                    p["service_date"],
-                    p["nights"],
-                    p["pax_adult"],
-                    p["pax_child"],
-                    p["pax_infant"],
-                    json.dumps(p["rooms"]),
-                    p["unit"],
-                    p["availability"],
-                    p["b2b_price"],
-                    p["net_cost_usd"],
-                    p["supplier_rate_ids"],
-                    p["departure_id"],
-                    p["agency_discount_pct"],
-                    p["rate_card_id"],
-                    json.dumps(p["price_note"], sort_keys=True) if p["price_note"] else None,
-                    p["operable_override_id"],
-                )
-                for p in priced
-            ],
-        )
+        await quote_store.store_lines(conn, quote_id, priced)
         # AA-1149 (T15, bk-065): the components of each tp: line as priced, the sold snapshot of a confirmed hold.
         await quote_parts.store(conn, quote_id, [p["line_no"] for p in priced], costs)
     log.info("b2b_quote_created quote=%s partner=%s lines=%s", quote_id, partner_id, len(priced))
@@ -781,6 +787,8 @@ async def quote_in(
                 "unit": p["unit"],
                 "availability": p["availability"],
                 "departure_id": p["departure_id"],
+                "price_version_id": p["price_version_id"],  # 1.9 (AA-1189 D3): null when priced from components
+                "provisional": p["provisional"],
             }
             for p in priced
         ],

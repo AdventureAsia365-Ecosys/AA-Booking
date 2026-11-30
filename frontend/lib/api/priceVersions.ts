@@ -77,6 +77,9 @@ export interface DiffRow {
   kind: "added" | "changed" | "unchanged";
   highlight: boolean;
   below_floor: boolean;
+  /** AA-1189 D3: AA's margin of a b2b row over the tour's component cost on its first day (tours with components). */
+  component_margin?: DecimalString | null;
+  component_reason?: string;
 }
 
 export interface VersionDiff {
@@ -84,6 +87,9 @@ export interface VersionDiff {
   removed: { channel: string; currency: string; pax_min: number; pax_max: number | null; valid_from: IsoDate; valid_to: IsoDate; old_amount: DecimalString }[];
   summary: { added: number; changed: number; unchanged: number; removed: number; up: number; down: number; highlighted: number };
   highlight_pct: DecimalString;
+  /** AA-1189 D3: the tour has components (agencies are quoted from them; the margin column compares). False: the
+   * version's b2b rows are the agency price. Absent on a diff frozen before. */
+  component_basis?: boolean;
 }
 
 export interface VersionImpact {
