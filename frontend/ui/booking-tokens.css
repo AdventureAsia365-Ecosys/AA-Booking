@@ -8,11 +8,12 @@
   /* Orange tone for "Proposal sent" / "Sent" (UI spec §1.3): reads the kit's orange pair. */
   --bk-orange: var(--aa-amber-orange);
   --bk-orange-soft: var(--aa-amber-bg3);
-  /* Font families (loaded in app/layout.tsx). Satisfy: login splash only, >= 32 px (design system §2.2). */
-  --bk-font-sans: 'Poppins', system-ui, -apple-system, sans-serif;
-  --bk-font-display: 'Fahkwang', 'Poppins', Georgia, serif;
-  --bk-font-mono: 'JetBrains Mono', 'IBM Plex Mono', monospace;
-  --bk-font-script: 'Satisfy', 'Fahkwang', cursive;
+  /* Font families: the kit's (self-hosted by next/font, AA-1199). Satisfy: login splash only, >= 32 px (design system
+     §2.2), self-hosted by ui/local/fonts.ts. */
+  --bk-font-sans: var(--aa-font-sans);
+  --bk-font-display: var(--aa-font-display);
+  --bk-font-mono: var(--aa-font-mono);
+  --bk-font-script: var(--font-satisfy, "Satisfy"), var(--aa-font-display), cursive;
 }
 
 [data-theme="dark"] {

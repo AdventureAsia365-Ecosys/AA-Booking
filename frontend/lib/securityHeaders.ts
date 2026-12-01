@@ -29,8 +29,8 @@ export const STATIC_SECURITY_HEADERS: { key: string; value: string }[] = [
   { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
 ];
 
-const GOOGLE_FONTS_CSS = "https://fonts.googleapis.com";
-const GOOGLE_FONTS_FILES = "https://fonts.gstatic.com";
+// AA-1199 (S300 audit Q15): the fonts are self-hosted by next/font (ui/core/fonts.ts, ui/local/fonts.ts); no Google
+// Fonts host.
 
 /** The origin of a Sentry DSN (where the browser SDK posts events), or null when there is no valid DSN. */
 export function sentryOrigin(dsn: string | undefined | null): string | null {
@@ -69,8 +69,8 @@ export function contentSecurityPolicy(opts: CspOptions = {}): string {
   const directives: [string, string[]][] = [
     ["default-src", ["'self'"]],
     ["script-src", script],
-    ["style-src", ["'self'", "'unsafe-inline'", GOOGLE_FONTS_CSS]],
-    ["font-src", ["'self'", "data:", GOOGLE_FONTS_FILES]],
+    ["style-src", ["'self'", "'unsafe-inline'"]],
+    ["font-src", ["'self'", "data:"]],
     ["img-src", ["'self'", "data:", "blob:", "https:"]],
     ["connect-src", connect],
     ["worker-src", ["'self'", "blob:"]],

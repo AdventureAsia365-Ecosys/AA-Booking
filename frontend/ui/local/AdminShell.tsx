@@ -52,6 +52,7 @@ function ShellBody({ children }: { children: React.ReactNode }) {
     <ShellFrame
       drawerBelow={768}
       main="page"
+      appName="Booking"
       sidebarId="admin-sidebar-drawer"
       sidebar={(c) => <Sidebar drawerOpen={c.drawerOpen} onNavigate={c.closeDrawer} />}
       topbar={(c) => <Topbar onOpenSearch={c.openPalette} onOpenMenu={c.openDrawer} />}
