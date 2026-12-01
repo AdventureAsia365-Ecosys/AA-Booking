@@ -728,6 +728,16 @@ def component_out(row: Any) -> dict[str, Any]:
     return {"component_id": cid, "kind": kind, "day_no": row["day_no"], "destination_id": row["destination_id"]}
 
 
+def plan_component(plan_id: str) -> dict[str, Any]:
+    """The whole plan as one bookable component (``tp:<plan id>``), listed first."""
+    return {
+        "component_id": component_id(PREFIX_PLAN, plan_id),
+        "kind": KIND_PLAN,
+        "day_no": None,
+        "destination_id": None,
+    }
+
+
 async def components_by_plan(conn: asyncpg.Connection, plan_ids: list[str]) -> dict[str, list[dict[str, Any]]]:
     out: dict[str, list[dict[str, Any]]] = {pid: [] for pid in plan_ids}
     if not plan_ids:
@@ -736,6 +746,5 @@ async def components_by_plan(conn: asyncpg.Connection, plan_ids: list[str]) -> d
         out[row["trip_plan_id"]].append(component_out(row))
     for pid, parts in out.items():
         if parts:
-            whole = {"component_id": component_id(PREFIX_PLAN, pid), "kind": KIND_PLAN}
-            parts.insert(0, {**whole, "day_no": None, "destination_id": None})
+            parts.insert(0, plan_component(pid))
     return out
