@@ -3,11 +3,10 @@
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
 import { MSG } from "./PersonCell.messages";
+import { initialsOf } from "./initials";
 
-export function initialsOf(name: string | null | undefined): string {
-  const parts = (name || "").trim().split(/\s+/).filter(Boolean).slice(0, 2);
-  return parts.map((p) => p[0]!.toUpperCase()).join("") || "?";
-}
+// AA-1200: kept as an export of this module for existing imports; the rule lives in initials.ts (unit-tested).
+export { initialsOf };
 
 export function PersonCell({
   name,

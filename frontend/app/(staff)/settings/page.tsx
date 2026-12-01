@@ -366,7 +366,7 @@ function PolicyRows({ items }: { items: PolicyParam[] }) {
         label={tr("Deposit on confirmation")}
         help={
           <>
-            {tr("Each agency's payment terms, else the default terms (a tour may have its own).")}
+            {tr("Each agency's payment terms, else the default terms (a tour may have its own).")}{" "}
             {canBilling && (
               <Link href="/agency-billing?tab=settings" className="font-semibold text-accent-deep hover:underline">
                 {tr("Agency billing › Settings")}

@@ -189,7 +189,7 @@ export function AgencyTiersView() {
     { id: "partners", header: tr("Agencies"), accessorKey: "partners" },
     {
       id: "pending",
-      header: tr("Pending rows"),
+      header: tr("Waiting for approval"),
       accessorKey: "pending",
       cell: ({ row }) => (row.original.pending ? <Pill tone="warning">{row.original.pending}</Pill> : <span className="text-muted">—</span>),
     },
@@ -400,7 +400,7 @@ export function AgencyTiersView() {
       }
     >
       <div className="rounded-lg border border-accent-border bg-accent-tint px-4 py-3 text-[13px] text-body">
-        <strong className="text-ink">{tr("Maker-checker.")}</strong> {tr("A new discount or rate card starts as")} <em>{tr("Pending")}</em> {tr("and is not used until another staff member approves it. Rows are never edited: enter a new row with a later date.")}
+        <strong className="text-ink">{tr("Maker-checker.")}</strong> {tr("A new discount or rate card starts as")} <em>{tr("Pending")}</em> {tr("and is not used until another staff member approves it. Rows are never edited: enter a new row with a later date.")}{" "}
         {rule && (
           <>
             {tr("B2B rule in force: target margin {0}, floor {1}, card fee {2}{3}.", pct(rule.target_margin), pct(rule.floor_margin), pct(rule.card_fee_pct), rule.rrp_markup_pct ? tr(", suggested retail price = agency price + {0}", pct(rule.rrp_markup_pct)) : "")}
