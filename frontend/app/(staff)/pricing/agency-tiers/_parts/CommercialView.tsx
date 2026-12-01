@@ -209,13 +209,31 @@ function HiddenTours({ hidden }: { hidden: AssortmentPreview["hidden"] }) {
         data={hidden}
         getRowId={(r) => r.source_id}
         columns={[
-          { id: "tour", header: tr("Tour left out"), accessorKey: "source_id", cell: ({ row }) => <span className="font-mono text-xs">{row.original.source_id}</span> },
+          {
+            id: "tour",
+            header: tr("Tour left out"),
+            // S300: the catalog title (the key alone means nothing to staff), the key below it, linked to the tour.
+            accessorFn: (r) => r.title ?? r.source_id,
+            cell: ({ row }) => <HiddenTourCell title={row.original.title ?? null} sourceId={row.original.source_id} />,
+          },
           { id: "country", header: tr("Country"), accessorFn: (r) => r.country_code ?? "", cell: ({ row }) => row.original.country_code ?? "—" },
           { id: "reason", header: tr("Why"), accessorKey: "reason", cell: ({ row }) => tx(REASON_LABEL[row.original.reason] ?? row.original.reason) },
         ]}
         pageSizeOptions={[10, 25, 50]}
       />
     </div>
+  );
+}
+
+function HiddenTourCell({ title, sourceId }: { title: string | null; sourceId: string }) {
+  const tr = useT(MSG);
+  return (
+    <span className="flex min-w-0 flex-col">
+      <Link href={`/catalog/trip-plans/${encodeURIComponent(sourceId)}`} className={`text-[13px] ${LINK}`} data-testid="hidden-tour-title">
+        {title || tr("Title not in the catalog")}
+      </Link>
+      <span className="font-mono text-[11px] text-muted break-all">{sourceId}</span>
+    </span>
   );
 }
 

@@ -175,7 +175,9 @@ async def test_denying_a_country_takes_its_tours_out_of_catalog_tariff_and_quote
     assert await _view(admin, TENANT_SILVER) == [("all", "country", "VN", None, "deny")]
     assert await _view(admin, TENANT_GOLD) == []
     preview = await _ok(await c.get(f"{RULES}/{partner}/preview", headers=boss))
-    assert {"source_id": SOURCE_ID, "country_code": "VN", "reason": "country_denied"} in preview["hidden"]
+    [left_out] = [h for h in preview["hidden"] if h["source_id"] == SOURCE_ID]
+    assert (left_out["country_code"], left_out["reason"]) == ("VN", "country_denied")
+    assert left_out["title"]  # S300: the catalog title, not only the key
     assert preview["offered_tours"] == preview["catalog_tours"] - len(preview["hidden"])
 
     # A tour rule beats the country rule; inherit takes it away again.

@@ -233,9 +233,25 @@ def test_preview_counts_offered_tours() -> None:
         .on(IN_FORCE, _rows(("country", "VN", None, "deny")))
         .on(COUNTRIES, [{"source_id": "hanoi", "iso2": "VN"}, {"source_id": "bangkok", "iso2": "TH"}])
     )
+    conn.on("SELECT t.source_id, t.title FROM catalog.v_tour", [{"source_id": "hanoi", "title": "Invented Hanoi Days"}])
     body = _staff_client(conn, SALES).get(f"/booking/pricing/partner-assortment/{PARTNER}/preview").json()
     assert (body["catalog_tours"], body["offered_tours"], body["restricted"]) == (2, 1, True)
-    assert body["hidden"] == [{"source_id": "hanoi", "country_code": "VN", "reason": "country_denied"}]
+    assert body["hidden"] == [
+        {"source_id": "hanoi", "country_code": "VN", "reason": "country_denied", "title": "Invented Hanoi Days"}
+    ]
+    [args] = conn.sql("SELECT t.source_id, t.title FROM catalog.v_tour")
+    assert args[0] == ["hanoi"]  # titles of the hidden tours only
+
+
+def test_preview_keeps_a_hidden_tour_without_a_catalog_title() -> None:
+    conn = (
+        ScriptedConn()
+        .on("FROM booking.b2b_partners WHERE id", {"id": PARTNER, "agency_name": "Invented Egret", "status": "active"})
+        .on(IN_FORCE, _rows(("country", "VN", None, "deny")))
+        .on(COUNTRIES, [{"source_id": "hanoi", "iso2": "VN"}])
+    )
+    body = _staff_client(conn, SALES).get(f"/booking/pricing/partner-assortment/{PARTNER}/preview").json()
+    assert body["hidden"] == [{"source_id": "hanoi", "country_code": "VN", "reason": "country_denied", "title": None}]
 
 
 @pytest.mark.asyncio

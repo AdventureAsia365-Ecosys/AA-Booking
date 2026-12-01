@@ -85,6 +85,12 @@ FROM catalog.v_tour t
 LEFT JOIN catalog.v_country c ON lower(c.name) = lower(t.country)
 WHERE t.source_system = 'cis' AND ($1::text[] IS NULL OR t.source_id = ANY($1::text[]))
 """
+# S300 (AA-1189 D2 follow-up): the titles of the tours the staff preview lists as left out (the key alone means
+# nothing to staff). A tour without a catalog title keeps title None; the page shows a fallback.
+TOUR_TITLES_SQL = """
+SELECT t.source_id, t.title FROM catalog.v_tour t
+WHERE t.source_system = 'cis' AND t.source_id = ANY($1::text[])
+"""
 PLAN_KEYS_SQL = (
     "SELECT id::text AS id, source_id FROM booking.trip_plans WHERE id = ANY($1::uuid[]) AND source_system = 'cis'"
 )
@@ -470,9 +476,21 @@ async def approve_rule(conn: asyncpg.Connection, staff: Staff, row_id: str) -> d
     return out
 
 
+async def _titles(conn: asyncpg.Connection, keys: list[str]) -> dict[str, str | None]:
+    """``{source_id: title}`` of catalog tours; empty when the catalog cannot be read (the preview still answers)."""
+    if not keys:
+        return {}
+    try:
+        return {r["source_id"]: r["title"] for r in await conn.fetch(TOUR_TITLES_SQL, keys)}
+    except CATALOG_ERRORS:
+        log.warning("assortment_preview_titles_unavailable tours=%s", len(keys))
+        return {}
+
+
 async def preview(conn: asyncpg.Connection, partner_id: str) -> dict[str, Any]:
     """What the agency sees under the rules in force today: the mode, the rules, how many catalog tours it is offered
-    out of all, and the tours left out by country / tour rule (at most :data:`MAX_ROWS`, with their reason)."""
+    out of all, and the tours left out by country / tour rule (at most :data:`MAX_ROWS`, with their reason and catalog
+    title)."""
     partner = await conn.fetchrow(
         "SELECT id::text AS id, agency_name, status FROM booking.b2b_partners WHERE id = $1::uuid", partner_id
     )
@@ -488,12 +506,16 @@ async def preview(conn: asyncpg.Connection, partner_id: str) -> dict[str, Any]:
         why = offer.refusal(key, iso2)
         if why is not None:
             hidden.append({"source_id": key, "country_code": iso2, "reason": why})
+    shown = hidden[:MAX_ROWS]
+    titles = await _titles(conn, [h["source_id"] for h in shown])
+    for h in shown:
+        h["title"] = titles.get(h["source_id"])
     return {
         "partner": dict(partner),
         **offer.rules(),
         "catalog_tours": len(country),
         "offered_tours": len(country) - len(hidden),
         "unresolved_country_tours": sum(1 for iso2 in country.values() if not iso2),
-        "hidden": hidden[:MAX_ROWS],
+        "hidden": shown,
         "hidden_truncated": len(hidden) > MAX_ROWS,
     }

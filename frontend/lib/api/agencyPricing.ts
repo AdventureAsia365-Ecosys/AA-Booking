@@ -232,7 +232,8 @@ export interface AssortmentPreview {
   offered_tours: number;
   /** Catalog tours whose country does not resolve (hidden while a country is denied). */
   unresolved_country_tours?: number;
-  hidden: { source_id: string; country_code: string | null; reason: AssortmentReason }[];
+  /** `title` = the catalog title of the tour (S300); null when the catalog has none. */
+  hidden: { source_id: string; title?: string | null; country_code: string | null; reason: AssortmentReason }[];
   hidden_truncated: boolean;
 }
 
