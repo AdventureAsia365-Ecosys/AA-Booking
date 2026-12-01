@@ -101,6 +101,8 @@ export const PAGES: VisualPage[] = [
   { slug: "staff-member", route: "/staff/[cisUserId]", path: "/staff/u-001", auth: "staff" },
   { slug: "suppliers", route: "/suppliers", path: "/suppliers", auth: "staff" },
   { slug: "supplier", route: "/suppliers/[id]", path: "/suppliers/SUP-000001", auth: "staff" },
+  // S300 Sentry: the wave-2 placeholder reads no rate sheet, so the mocked run opens it (it answered 500 for every id).
+  { slug: "rate-sheet", route: "/suppliers/rate-sheets/[id]", path: "/suppliers/rate-sheets/RS-000001", auth: "staff" },
   { slug: "stop-sales", route: "/stop-sales", path: "/stop-sales", auth: "staff" },
   { slug: "add-ons", route: "/add-ons", path: "/add-ons", auth: "staff" },
   { slug: "trip-checks", route: "/trip-checks", path: "/trip-checks", auth: "staff" },
@@ -135,5 +137,4 @@ export const EXCLUDED: Record<string, string> = {
   "/pricing/calculator": "the quote calculator posts every change to the API (writes), which the layout mock does not answer",
   "/suppliers/new": "a write form (new supplier): the layout-mock API answers reads only",
   "/suppliers/[id]/edit": "a write form (supplier edit): the layout-mock API answers reads only",
-  "/suppliers/rate-sheets/[id]": "a rate sheet import: no layout-mock fixture for rate sheets yet",
 };

@@ -1,5 +1,5 @@
-// app/(staff)/suppliers/rate-sheets/[id]/page.messages.ts
-// AA-1128 (B5): the English and Vietnamese text of page.tsx (kit core/i18n.ts). The keys are the English
+// app/(staff)/suppliers/_parts/RateSheetReviewView.messages.ts
+// AA-1128 (B5): the English and Vietnamese text of RateSheetReviewView.tsx (kit core/i18n.ts). The keys are the English
 // text; the phrasebook registers the Vietnamese side for text kept in module-level tables (ui/local/phrasebook.ts).
 import { defineMessages } from "@/ui/core/i18n";
 import { phrasebook } from "@/ui/local/phrasebook";
