@@ -67,7 +67,8 @@ function bnBtn(active: boolean): React.CSSProperties {
     border: "none",
     background: "transparent",
     cursor: "pointer",
-    color: active ? K.accent : K.muted,
+    // AA-1199 (Dev axe): the active label is text, so accentDeep (5.83:1); the gold accent was 2.49:1 on white.
+    color: active ? K.accentDeep : K.muted,
     padding: "6px 2px",
   };
 }
