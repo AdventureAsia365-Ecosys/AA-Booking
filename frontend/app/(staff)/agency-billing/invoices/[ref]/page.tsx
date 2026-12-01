@@ -74,6 +74,9 @@ function InvoiceView({ inv }: { inv: AgencyInvoiceDetail }) {
   const [voidOpen, setVoidOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [payOpen, setPayOpen] = useState(false);
+  // AA-1216: Issue takes the next gap-free legal number and Remove drops a line; both stop at a confirm that names them.
+  const [issueOpen, setIssueOpen] = useState(false);
+  const [removing, setRemoving] = useState<AgencyInvoiceLine | null>(null);
   const [eInvoice, setEInvoice] = useState("");
   const [line, setLine] = useState({ description: "", quantity: "1", unit_price: "" });
   const [due, setDue] = useState("");
@@ -83,7 +86,7 @@ function InvoiceView({ inv }: { inv: AgencyInvoiceDetail }) {
     refresh();
   };
   const fail = (e: unknown) => toast.error(errorText(e));
-  const issue = useMutation({ mutationFn: () => agencyBillingApi.issue(ref, due || undefined), onSuccess: (r) => {
+  const issue = useMutation({ mutationFn: () => agencyBillingApi.issue(ref, due || undefined), onSettled: () => setIssueOpen(false), onSuccess: (r) => {
     toast.success(t("Issued as {0}", r.number));
     refresh();
     if (r.number) router.replace(`/agency-billing/invoices/${r.number}`);
@@ -106,7 +109,7 @@ function InvoiceView({ inv }: { inv: AgencyInvoiceDetail }) {
     },
     onError: fail,
   });
-  const removeLine = useMutation({ mutationFn: (n: number) => agencyBillingApi.removeLine(ref, n), onSuccess: done(t("Line removed")), onError: fail });
+  const removeLine = useMutation({ mutationFn: (n: number) => agencyBillingApi.removeLine(ref, n), onSettled: () => setRemoving(null), onSuccess: done(t("Line removed")), onError: fail });
   const draft = inv.status === "draft";
   const lineColumns: ColumnDef<AgencyInvoiceLine, unknown>[] = [
     { id: "no", header: "#", cell: ({ row }) => row.original.line_no },
@@ -120,7 +123,7 @@ function InvoiceView({ inv }: { inv: AgencyInvoiceDetail }) {
       header: "",
       cell: ({ row }) =>
         draft && canWrite ? (
-          <Button size="sm" variant="ghost" onClick={() => removeLine.mutate(row.original.line_no)}>{t("Remove")}</Button>
+          <Button size="sm" variant="ghost" onClick={() => setRemoving(row.original)} ariaLabel={t("Remove line {0}", row.original.line_no)}>{t("Remove")}</Button>
         ) : null,
     },
   ];
@@ -134,7 +137,7 @@ function InvoiceView({ inv }: { inv: AgencyInvoiceDetail }) {
         canWrite ? (
           <span className="flex flex-wrap gap-2">
             {draft && <Button variant="ghost" onClick={() => setDeleteOpen(true)}>{t("Delete draft")}</Button>}
-            {draft && <Button variant="primary" disabled={issue.isPending} onClick={() => issue.mutate()}>{t("Issue invoice")}</Button>}
+            {draft && <Button variant="primary" disabled={issue.isPending} onClick={() => setIssueOpen(true)}>{t("Issue invoice")}</Button>}
             {inv.status === "issued" && <Button variant="primary" onClick={() => setPayOpen(true)}>{t("Record payment")}</Button>}
             {inv.status === "issued" && <Button variant="ghost" onClick={() => setVoidOpen(true)}>{t("Void")}</Button>}
           </span>
@@ -225,8 +228,81 @@ function InvoiceView({ inv }: { inv: AgencyInvoiceDetail }) {
         destructive
         busy={remove.isPending}
       />
+      <IssueConfirm inv={inv} due={due} open={issueOpen} busy={issue.isPending} onClose={() => setIssueOpen(false)} onConfirm={() => issue.mutate()} />
+      <RemoveLineConfirm inv={inv} line={removing} busy={removeLine.isPending} onClose={() => setRemoving(null)} onConfirm={(n) => removeLine.mutate(n)} />
       <RecordPaymentDrawer inv={inv} open={payOpen} onClose={() => setPayOpen(false)} onDone={refresh} />
     </PageFrame>
+  );
+}
+
+/** AA-1216: Issue takes the next gap-free number and freezes the document; the confirm names the agency, total, due. */
+function IssueConfirm({ inv, due, open, busy, onClose, onConfirm }: {
+  inv: AgencyInvoiceDetail;
+  due: string;
+  open: boolean;
+  busy: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  const t = useT(MSG);
+  const tx = useTx();
+  return (
+    <ConfirmDialog
+      open={open}
+      onClose={onClose}
+      onConfirm={onConfirm}
+      title={t("Issue {0} to {1}", tx(KIND_LABEL[inv.invoice_kind]).toLowerCase(), inv.agency_name)}
+      message={
+        <>
+          <span className="block">
+            {t("Total")} <Money amount={inv.total} currency={inv.currency} strong />
+            {" · "}
+            {due ? <>{t("Due")} <DateText value={due} /></> : t("Due date from the agency's payment terms")}
+          </span>
+          <span className="mt-2 block">
+            {t("Issuing takes the next gap-free invoice number and freezes the issuer, bill-to and tax rule. It cannot be undone: a mistake can only be voided, and the number stays used.")}
+          </span>
+        </>
+      }
+      confirmLabel={t("Issue invoice")}
+      busy={busy}
+      testId="confirm-issue-invoice"
+    />
+  );
+}
+
+/** AA-1216: Remove drops a line from the draft; the confirm names the line and its amount. */
+function RemoveLineConfirm({ inv, line, busy, onClose, onConfirm }: {
+  inv: AgencyInvoiceDetail;
+  line: AgencyInvoiceLine | null;
+  busy: boolean;
+  onClose: () => void;
+  onConfirm: (lineNo: number) => void;
+}) {
+  const t = useT(MSG);
+  return (
+    <ConfirmDialog
+      open={line !== null}
+      onClose={onClose}
+      onConfirm={() => line && onConfirm(line.line_no)}
+      title={t("Remove line {0}", line?.line_no ?? "")}
+      message={
+        line ? (
+          <>
+            <span className="block">
+              “{line.description}” · <Money amount={line.amount} currency={inv.currency} />
+            </span>
+            <span className="mt-2 block">
+              {t("The line leaves this draft. A billed item comes back on the next draft run; an adjustment is gone and must be added again.")}
+            </span>
+          </>
+        ) : null
+      }
+      confirmLabel={t("Remove line")}
+      destructive
+      busy={busy}
+      testId="confirm-remove-line"
+    />
   );
 }
 

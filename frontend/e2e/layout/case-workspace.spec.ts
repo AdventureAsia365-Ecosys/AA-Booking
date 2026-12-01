@@ -336,6 +336,11 @@ test.describe("AA-1037: a b2c case offers no write while the B2C part is closed"
       await expect(page.locator("main").getByRole("button", { name }), String(name)).toHaveCount(0);
     }
     await expect(page.getByRole("group", { name: /^Actions for / })).toHaveCount(0);
+    // AA-1216 (S300 audit P0-04): under the read-only banner no input is enabled (the price settings and the net cost
+    // lines of this frozen draft were left enabled).
+    const enabled = page.locator("main").locator("input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled])");
+    await expect(page.locator("main").locator("select").first(), "the price settings are on the page").toBeAttached();
+    expect(await enabled.count(), "no enabled input under the read-only banner").toBe(0);
     await shot(page, "aa1037-builder-b2c-closed", 1440);
 
     await open(page, `/cases/${CUSTOM_CASE}/proposals/3/preview`, "article", c);
