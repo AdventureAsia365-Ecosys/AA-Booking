@@ -792,7 +792,13 @@ const ASSORTMENT_PREVIEW: AssortmentPreview = {
   tours: [{ source_system: "cis", source_id: "tour-2", effect: "allow" }],
   catalog_tours: 40,
   offered_tours: 31,
-  hidden: range(9).map((i) => ({ source_id: `tour-vn-${i + 1}`, country_code: "VN", reason: "country_denied" as const })),
+  // S300: the catalog title; the last one has none (the page shows the fallback text).
+  hidden: range(9).map((i) => ({
+    source_id: `tour-vn-${i + 1}`,
+    title: i === 8 ? null : `Invented Vietnam tour ${i + 1} — ${i + 3} Days`,
+    country_code: "VN",
+    reason: "country_denied" as const,
+  })),
   hidden_truncated: false,
 };
 
