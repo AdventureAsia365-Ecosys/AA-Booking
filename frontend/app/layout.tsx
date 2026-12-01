@@ -1,6 +1,7 @@
 // app/layout.tsx
 // AA-683 — root layout: brand fonts (Fahkwang titles, Poppins UI, JetBrains Mono codes, Satisfy for the
-// login splash line only; design system §2.2), the theme + sidebar restore scripts (before paint, no
+// login splash line only; design system §2.2; AA-1199: self-hosted by next/font, ui/core/fonts.ts + ui/local/fonts.ts,
+// no Google Fonts request at run time), the theme + sidebar restore scripts (before paint, no
 // flash) and the app-wide providers (react-query with the Booking 401 / retry rules in
 // ui/booking/QueryProvider.tsx, toasts).
 // AA-994 S4b: the theme script is the kit core store's (ui/local/theme.ts, key `bk_theme`); the sidebar state is the
@@ -14,6 +15,8 @@ import { BookingQueryProvider } from "@/ui/booking/QueryProvider";
 // Server component: the modules directly, not the "@/ui" barrel.
 import { ToastProvider } from "@/ui/core/Toast";
 import { BRAND } from "@/ui/core/brand";
+import { KIT_FONT_CLASS } from "@/ui/core/fonts";
+import { BOOKING_FONT_CLASS } from "@/ui/local/fonts";
 import { themeStore } from "@/ui/local/theme";
 import { NONCE_HEADER } from "@/lib/securityHeaders";
 import { langFromCookie } from "@/ui/core/i18n";
@@ -42,17 +45,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // sets it again when the user switches.
   const lang = langFromCookie((await cookies()).get(langStore.cookieName)?.value);
   return (
-    <html lang={lang} data-theme="light" suppressHydrationWarning>
+    <html lang={lang} data-theme="light" className={`${KIT_FONT_CLASS} ${BOOKING_FONT_CLASS}`} suppressHydrationWarning>
       <head>
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: themeStore.restoreScript }} />
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: SIDEBAR_RESTORE }} />
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        {/* eslint-disable-next-line @next/next/no-page-custom-font -- same Google Fonts link as the CIS kit (AA-605) */}
-        <link
-          href="https://fonts.googleapis.com/css2?family=Fahkwang:wght@500;600;700&family=Poppins:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Satisfy&display=swap"
-          rel="stylesheet"
-        />
       </head>
       <body>
         <BookingQueryProvider>

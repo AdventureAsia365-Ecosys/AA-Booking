@@ -198,10 +198,8 @@ body {
   }
 }
 
-:focus-visible {
-  outline: 2px solid var(--aa-accent-border);
-  outline-offset: 2px;
-}
+/* AA-1199 (S300 audit Q5): keyboard focus is the kit's two-tone ring (ui/core/tokens.css); the light-gold ring here
+   was under 3:1 on a card. */
 
 /* Login splash: the Figma "Group 1410084962" background (a cream wash with a warm gold corner),
    rebuilt from tokens instead of shipping the 8784 px PNG. Light only, like the site. */
