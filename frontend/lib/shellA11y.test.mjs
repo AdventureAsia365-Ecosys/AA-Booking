@@ -29,3 +29,9 @@ test("the PageHeader layout comes from the kit, not from a shell.css copy", () =
   assert.match(read("ui/core/PageHeaderStyles.tsx"), /PAGE_HEADER_CSS/);
   assert.match(read("ui/core/primitives.tsx"), /<PageHeaderStyles \/>/);
 });
+
+test("the phone bottom bar's active label is accentDeep, never the gold accent (AA-1199, 2.49:1 on white)", () => {
+  const src = read("ui/local/BottomNav.tsx");
+  assert.match(src, /color: active \? K\.accentDeep : K\.muted/);
+  assert.doesNotMatch(src, /color: active \? K\.accent :/);
+});
