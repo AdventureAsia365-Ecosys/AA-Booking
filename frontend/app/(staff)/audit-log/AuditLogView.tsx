@@ -220,7 +220,7 @@ function AuditRow({
       <p className="mt-1 break-words text-[13px] text-ink">{row.summary ?? row.action}</p>
       <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
         <span>
-          {t("By")}
+          {t("By")}{" "}
           {row.actor.type === "staff" && row.actor.id ? (
             <Link href={`/staff/${encodeURIComponent(row.actor.id)}`} className="font-medium text-body hover:underline">
               {tx(actorText(row))}
