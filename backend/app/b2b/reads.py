@@ -41,8 +41,8 @@ from typing import Any
 
 import asyncpg
 
-from app.b2b import assortment
-from app.b2b.components import components_by_plan
+from app.b2b import assortment, hand_price
+from app.b2b.components import components_by_plan, plan_component
 from app.b2b.errors import B2BError
 from app.b2b.quotes import ceil_cents, money
 from app.catalog import liveness, trip_plan_prices
@@ -60,7 +60,9 @@ PARITY_BASIS = "per_person_2pax_low_season"
 # updated_at = the latest change that can alter what a product offers: the plan row (sellable, price hint; touched by
 # every component replace and departure edit), any component row, the hotel / room type / service behind a component
 # (status) and, since AA-986 L5, the catalog row of the tour (catalog.v_tour.updated_at follows the Master row, CIS
-# 273), so a tour that comes back into the catalog (restored) is listed again by a delta sync. With updated_since,
+# 273), so a tour that comes back into the catalog (restored) is listed again by a delta sync, and (AA-1189 D3) the
+# plan's price versions being published, withdrawn or superseded (a plan without components is offered whole while
+# a published version prices it). With updated_since,
 # plans that stopped being sellable are listed too (sellable = false, no components), so a delta sync sees them go.
 LIVE_PRODUCTS_SQL = """
 SELECT p.id::text AS trip_plan_id, p.source_system, p.source_id, p.sellable,
@@ -72,7 +74,9 @@ SELECT p.id::text AS trip_plan_id, p.source_system, p.source_id, p.sellable,
            LEFT JOIN booking.hotel_room_types rt ON rt.id = c.hotel_room_type_id
            LEFT JOIN booking.hotels h ON h.id = rt.hotel_id
            LEFT JOIN booking.services s ON s.id = c.service_id
-           WHERE c.trip_plan_id = p.id)) AS updated_at,
+           WHERE c.trip_plan_id = p.id), (
+           SELECT greatest(max(v.approved_at), max(v.withdrawn_at), max(v.superseded_at))
+           FROM booking.price_list_versions v WHERE v.trip_plan_id = p.id)) AS updated_at,
        false AS withdrawn, NULL::text AS withdrawn_reason, p.child_age_max, p.infant_age_max
 FROM booking.trip_plans p
 JOIN LATERAL (SELECT t.updated_at FROM catalog.v_tour t
@@ -196,6 +200,7 @@ async def list_products(
         next_cursor = _encode_cursor(rows[-1]["source_id"]) if len(rows) == limit else None
         rows = await _assorted(conn, rows, partner_id, delta=updated_since is not None)
         parts = await components_by_plan(conn, [r["trip_plan_id"] for r in rows if r["sellable"]])
+        await _add_hand_priced(conn, parts)
         defaults = await default_age_bands(conn)
     items = [
         {
@@ -214,6 +219,16 @@ async def list_products(
         for r in rows
     ]
     return {"items": items, "next_cursor": next_cursor}
+
+
+async def _add_hand_priced(conn: asyncpg.Connection, parts: dict[str, list[dict[str, Any]]]) -> None:
+    """AA-1189 D3 (S300 live proof): a sellable plan without components that is priced from a published price version
+    (:func:`app.b2b.hand_price.hand_plans`) is quoted as a whole (``tp:<plan>``), so it lists that one component.
+    Without it the product had no component and no agency client could ask for its quote."""
+    empty = [pid for pid, found in parts.items() if not found]
+    for pid, sellable in (await hand_price.hand_plans(conn, empty)).items():
+        if sellable:
+            parts[pid] = [plan_component(pid)]
 
 
 async def _assorted(

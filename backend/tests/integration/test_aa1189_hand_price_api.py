@@ -128,6 +128,11 @@ async def test_a_hand_priced_tour_is_quoted_from_its_published_version(
         plan_id,
     )
 
+    # S300 live proof: the products list offers the hand-priced plan whole (tp:), the component the quote names.
+    page = await _ok(await c.get("/b2b/v1/products", headers=_m2m(m2m)))
+    [product] = [i for i in page["items"] if i["tour"]["source_id"] == HAND_SOURCE]
+    assert [x["component_id"] for x in product["components"]] == [f"tp:{plan_id}"]
+
     quote = await _ok(await _quote(c, m2m, [line]), 201)
     [priced] = quote["lines"]
     assert priced["b2b_price"] == {"amount": "1000.00", "currency": "USD"}

@@ -423,6 +423,33 @@ def test_products_page() -> None:
     assert item["age_bands"] == {"child_age_max": 11, "infant_age_max": 1}
 
 
+def test_products_offer_a_hand_priced_plan_whole() -> None:
+    """AA-1189 D3 (S300 live proof): a sellable plan without components, priced from a published version, lists the
+    whole-plan component (tp:), so an agency client can ask for its quote; a plan with neither lists none."""
+    m2m = LocalM2M()
+    hand, bare = "8e000000-0000-4000-8000-0000000011a9", "8e000000-0000-4000-8000-0000000011b0"
+    now = datetime.now(UTC)
+    conn = _conn()
+    product = {"source_system": "cis", "sellable": True, "has_fixed_departures": False, "updated_at": now}
+    conn.on(
+        "WHERE (p.sellable OR $2::timestamptz IS NOT NULL)",
+        [
+            {**product, "trip_plan_id": hand, "source_id": "src-hand"},
+            {**product, "trip_plan_id": bare, "source_id": "src-bare"},
+        ],
+    )
+    conn.on("v.status IN ('published', 'superseded')", [{"plan_id": hand, "sellable": True}])
+    resp = _client(conn, m2m).get("/booking/b2b/v1/products", headers=_headers(m2m.token("booking.b2b/read")))
+    assert resp.status_code == 200, resp.text
+    got = {i["tour"]["source_id"]: i["components"] for i in resp.json()["items"]}
+    assert got["src-hand"] == [
+        {"component_id": f"tp:{hand}", "kind": "trip_plan", "day_no": None, "destination_id": None}
+    ]
+    assert got["src-bare"] == []
+    [args] = conn.sql("v.status IN ('published', 'superseded')")
+    assert sorted(args[0]) == sorted([hand, bare])  # only the plans without components are asked
+
+
 @pytest.mark.parametrize(
     ("child", "infant", "defaults", "expected"),
     [
