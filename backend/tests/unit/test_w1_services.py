@@ -115,11 +115,11 @@ async def test_audit_record_and_list_logs() -> None:
     assert out["items"][0]["actor"] == {"type": "staff", "id": "u-1", "name": "Sales One"}
     assert out["items"][0]["before"] == {"notes": None} and out["items"][0]["after"] is None
     assert out["next_before"] == paging.encode(AT, ROW_ID)
-    sql, args = conn.calls[-1]
+    sql, args = next(c for c in conn.calls if "FROM booking.audit_logs l" in c[0])
     assert "(l.created_at, l.id) < ($6, $7::uuid)" in sql
     assert args[3] == datetime(2026, 10, 1, tzinfo=UTC) and args[4] == datetime(2026, 10, 15, tzinfo=UTC)
     empty = await audit.list_logs(ScriptedConn())
-    assert empty == {"items": [], "next_before": None}
+    assert empty == {"items": [], "next_before": None, "names": {}}
 
 
 async def test_reference_reads() -> None:
