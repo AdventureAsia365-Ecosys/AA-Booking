@@ -21,7 +21,7 @@ import {
   type DepartureCost,
   type FinanceDeparture,
 } from "@/lib/api/finance";
-import { supplyApi } from "@/lib/api/supply";
+import { SUPPLY_OPTIONS_MAX, supplyApi } from "@/lib/api/supply";
 import { suppliersApi } from "@/lib/api/suppliers";
 import { tourLabel } from "@/ui/booking/financeLabels";
 import {
@@ -432,6 +432,35 @@ function DepartureDrawer({ departureId, onClose }: { departureId: string | null;
   );
 }
 
+/** AA-1214: a failed picker load as the field's error (never an empty list without a word). */
+function loadError(q: { isError: boolean; error: unknown }, fallback: string, tx: (text: string) => string): string | undefined {
+  return q.isError ? tx(errorText(q.error, fallback)) : undefined;
+}
+
+/** AA-1214: every active supplier, paged at the API cap (limit=200 answered 422 and left the picker empty). */
+function CostSupplierField({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+  const tr = useT(MSG);
+  const tx = useTx();
+  const suppliers = useQuery({
+    queryKey: ["suppliers", "pick", "all-active"],
+    queryFn: () => suppliersApi.listAll({ status: "active", sort: "company_name" }),
+  });
+  return (
+    <Field
+      label={tr("Supplier")}
+      error={loadError(suppliers, tr("Could not load the suppliers"), tx)}
+      hint={suppliers.data?.truncated ? tr("Showing the first {0} suppliers.", suppliers.data.items.length) : undefined}
+    >
+      <Select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={tr("Choose a supplier…")}
+        options={(suppliers.data?.items ?? []).map((s) => ({ value: s.id, label: s.company_name }))}
+      />
+    </Field>
+  );
+}
+
 function AddCostModal({
   departureId,
   startDate,
@@ -456,8 +485,11 @@ function AddCostModal({
   const [description, setDescription] = useState("");
   const [day, setDay] = useState(startDate);
   const [error, setError] = useState<string | null>(null);
-  const services = useQuery({ queryKey: ["supply", "options", "service"], queryFn: () => supplyApi.options({ kind: "service", limit: 200 }) });
-  const suppliers = useQuery({ queryKey: ["suppliers", "pick"], queryFn: () => suppliersApi.list({ status: "active", limit: 200 }), enabled: pricing === "manual" });
+  // AA-1214: within the API caps (a limit above them answered 422 and left both pickers empty).
+  const services = useQuery({
+    queryKey: ["supply", "options", "service"],
+    queryFn: () => supplyApi.options({ kind: "service", limit: SUPPLY_OPTIONS_MAX }),
+  });
   const save = useMutation({
     mutationFn: () =>
       financeApi.addCost(departureId, {
@@ -504,7 +536,10 @@ function AddCostModal({
             ]}
           />
         </Field>
-        <Field label={pricing === "rate" ? tr("Service") : tr("Service (optional)")}>
+        <Field
+          label={pricing === "rate" ? tr("Service") : tr("Service (optional)")}
+          error={loadError(services, tr("Could not load the services"), tx)}
+        >
           <Select
             value={serviceId}
             onChange={(e) => setServiceId(e.target.value)}
@@ -514,14 +549,7 @@ function AddCostModal({
         </Field>
         {pricing === "manual" && (
           <>
-            <Field label={tr("Supplier")}>
-              <Select
-                value={supplierId}
-                onChange={(e) => setSupplierId(e.target.value)}
-                placeholder={tr("Choose a supplier…")}
-                options={(suppliers.data?.items ?? []).map((s) => ({ value: s.id, label: s.company_name }))}
-              />
-            </Field>
+            <CostSupplierField value={supplierId} onChange={setSupplierId} />
             <div className="grid gap-3 sm:grid-cols-3">
               <Field label={tr("Basis")}>
                 <Select value={basis} onChange={(e) => setBasis(e.target.value as CostBasis)} options={Object.entries(BASIS_LABEL).map(([value, label]) => ({ value, label: tx(label) }))} />
