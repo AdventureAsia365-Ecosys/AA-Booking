@@ -7,6 +7,8 @@
 
 @import "tailwindcss";
 @import "../ui/core/tokens.css";
+/* AA-1199 (S300 audit Q5): the kit's two-tone keyboard focus, in Tailwind's base layer so any focus utility wins. */
+@import "../ui/core/focus.css" layer(base);
 @import "../ui/booking-tokens.css";
 @import "../ui/local/shell.css";
 
@@ -198,8 +200,8 @@ body {
   }
 }
 
-/* AA-1199 (S300 audit Q5): keyboard focus is the kit's two-tone ring (ui/core/tokens.css); the light-gold ring here
-   was under 3:1 on a card. */
+/* AA-1199 (S300 audit Q5): keyboard focus is the kit's two-tone ring (ui/core/focus.css, imported above in the base
+   layer); the light-gold ring here was under 3:1 on a card. */
 
 /* Login splash: the Figma "Group 1410084962" background (a cream wash with a warm gold corner),
    rebuilt from tokens instead of shipping the 8784 px PNG. Light only, like the site. */
