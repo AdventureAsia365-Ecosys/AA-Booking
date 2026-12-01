@@ -17,6 +17,7 @@
 //   POST  /booking/supplier-profile-options                    add a choice                        (staff.admin)
 //   PATCH /booking/supplier-profile-options/{kind}/{code}      labels, order, active               (staff.admin)
 
+import { fetchAllPages } from "../pageAll";
 import { BFF_BASE, bkGet, bkSend } from "./client";
 import type { ReadinessStatus, UnratedComponent } from "./priceReadiness";
 import type { IsoDate, IsoDateTime } from "./types";
@@ -414,9 +415,32 @@ async function contractRateSheet(id: string): Promise<{ blob: Blob; filename: st
   return { blob: await res.blob(), filename: named?.[1] ?? "aa-rate-sheet.xlsx" };
 }
 
+/** AA-1214: the API cap of GET /booking/suppliers `limit` (routers/suppliers.py `le=100`); above it the API answers 422.
+ * lib/pageAll.test.mjs checks this value against the backend source. */
+export const SUPPLIER_LIST_MAX = 100;
+
+export type SupplierListQuery = {
+  q?: string;
+  status?: string;
+  category?: string;
+  country?: string;
+  sort?: string;
+  limit?: number;
+  offset?: number;
+  approvable?: "me";
+  bank?: "pending";
+};
+
 export const suppliersApi = {
-  list: (q: { q?: string; status?: string; category?: string; country?: string; sort?: string; limit?: number; offset?: number; approvable?: "me"; bank?: "pending" } = {}) =>
-    bkGet<SupplierList>("suppliers", q),
+  list: (q: SupplierListQuery = {}) => bkGet<SupplierList>("suppliers", q),
+  /** AA-1214: every supplier matching the filters, for a picker: pages at the API cap (never asks for more than
+   * SUPPLIER_LIST_MAX per request), at most 20 pages. */
+  listAll: async (q: Omit<SupplierListQuery, "limit" | "offset"> = {}): Promise<SupplierList & { truncated: boolean }> => {
+    const all = await fetchAllPages((limit, offset) => bkGet<SupplierList>("suppliers", { ...q, limit, offset }), {
+      pageSize: SUPPLIER_LIST_MAX,
+    });
+    return { items: all.items, total: all.total, limit: all.items.length, offset: 0, truncated: all.truncated };
+  },
   summary: () => bkGet<SupplierSummary>("suppliers/summary"),
   get: (ref: string) => bkGet<SupplierDetail>(`suppliers/${enc(ref)}`),
   create: (body: SupplierBody) => bkSend<SupplierDetail>("suppliers", { body }),

@@ -11,6 +11,7 @@ import { ApiError } from "@/lib/api/client";
 import { addonsApi, type ActivitySheetProblem, type ActivitySheetResult } from "@/lib/api/addons";
 import { suppliersApi } from "@/lib/api/suppliers";
 import { Button, Field, FormDrawer, LinkButton, Select, useToast } from "@/ui";
+import type { Translator } from "@/ui/core/i18n";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
 import { MSG } from "./AddonsView.messages";
@@ -71,6 +72,38 @@ function drawerError(local: string | null, err: unknown, problemsText: string | 
   return local ?? problemsText ?? (err instanceof Error ? err.message : null);
 }
 
+/** The hint under the supplier picker: loading, nothing to pick, or a truncated list. */
+function supplierHint(t: Translator<typeof MSG.en>, q: { isPending: boolean; data?: { items: unknown[]; truncated: boolean } }) {
+  if (q.isPending) return t("Loading the suppliers…");
+  if (q.data && !q.data.items.length) return t("No active activity supplier yet. Activate one under Suppliers first.");
+  return q.data?.truncated ? t("Showing the first {0} suppliers.", q.data.items.length) : undefined;
+}
+
+/** AA-1214: every active activity supplier, paged at the API cap (a limit above it answered 422: an empty list);
+ * a failed load shows on the field, not as an empty list. */
+function ActivitySupplierField({ value, onChange }: { value: string; onChange: (code: string) => void }) {
+  const t = useT(MSG);
+  const tx = useTx();
+  const suppliers = useQuery({
+    queryKey: ["suppliers", "activity", "all-active"],
+    queryFn: () => suppliersApi.listAll({ category: "activity", status: "active", sort: "company_name" }),
+  });
+  const reason = suppliers.error instanceof Error ? suppliers.error.message : "";
+  const error = reason ? t("The suppliers could not be loaded: {0}", tx(reason)) : t("The suppliers could not be loaded.");
+  return (
+    <Field label={t("Supplier")} error={suppliers.isError ? error : undefined} hint={supplierHint(t, suppliers)}>
+      <Select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        options={[
+          { value: "", label: t("Pick an AA supplier") },
+          ...(suppliers.data?.items ?? []).map((s) => ({ value: s.code, label: `${s.company_name} (${s.code})` })),
+        ]}
+      />
+    </Field>
+  );
+}
+
 export function ActivityImportDrawer({ onClose }: { onClose: () => void }) {
   const t = useT(MSG);
   const qc = useQueryClient();
@@ -79,10 +112,6 @@ export function ActivityImportDrawer({ onClose }: { onClose: () => void }) {
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<ActivitySheetResult | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
-  const suppliers = useQuery({
-    queryKey: ["suppliers", "activity"],
-    queryFn: () => suppliersApi.list({ category: "activity", status: "active", limit: 200 }),
-  });
 
   const send = useMutation({
     mutationFn: async (dryRun: boolean) => {
@@ -139,20 +168,14 @@ export function ActivityImportDrawer({ onClose }: { onClose: () => void }) {
       <p className="text-[13px] text-muted">
         {t("A Contract sheet and one Activities row per activity: places, sale rules and net prices. Each row becomes an activity, a draft add-on and its rates in one draft contract.")}
       </p>
-      <Field label={t("Supplier")}>
-        <Select
-          value={supplier}
-          onChange={(e) => {
-            setSupplier(e.target.value);
-            setPreview(null);
-            send.reset();
-          }}
-          options={[
-            { value: "", label: t("Pick an AA supplier") },
-            ...(suppliers.data?.items ?? []).map((s) => ({ value: s.code, label: `${s.company_name} (${s.code})` })),
-          ]}
-        />
-      </Field>
+      <ActivitySupplierField
+        value={supplier}
+        onChange={(code) => {
+          setSupplier(code);
+          setPreview(null);
+          send.reset();
+        }}
+      />
       <LinkButton className="self-start" onClick={downloadTemplate}>
         <Download size={14} /> {t("Download the template")}
       </LinkButton>

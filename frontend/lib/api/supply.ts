@@ -324,6 +324,10 @@ export type ListQuery = {
   offset?: number;
 };
 
+/** AA-1214: the API cap of GET /booking/supply/options `limit` (supply/records.py MAX_OPTIONS); the endpoint has no
+ * offset, so a picker searches (`q`) instead of paging. lib/pageAll.test.mjs checks it against the backend source. */
+export const SUPPLY_OPTIONS_MAX = 50;
+
 export const supplyApi = {
   hotels: (q: ListQuery & { star_rating?: string } = {}) => bkGet<Page<Hotel>>("hotels", q),
   hotel: (ref: string) => bkGet<HotelDetail>(`hotels/${enc(ref)}`),
@@ -369,6 +373,7 @@ export const supplyApi = {
   updateMedia: (id: string, body: { usage_rights?: boolean; status?: "removed" }) =>
     bkSend<Changed<SupplyMedia>>(`media/${enc(id)}`, { method: "PATCH", body }),
 
+  /** `limit` at most SUPPLY_OPTIONS_MAX (the API answers 422 above it, AA-1214). */
   options: (q: { q?: string; kind?: string; supplier_id?: string; limit?: number }) =>
     bkGet<{ items: SupplyOption[] }>("supply/options", q),
 
