@@ -1,7 +1,10 @@
+"use client";
 // ui/booking/WaveFrame.tsx
 // AA-683 — a route of a later wave (Nghiệp S236 decision 3: every spec §3 route exists now). It renders
 // the Figma layout frame of the page (header, KPI labels, filter labels, column headers, tabs or form
 // sections) around an EmptyState "Coming in wave N". Nothing in it looks like data: no rows, no numbers.
+// A client component (S300 Sentry): it calls useT / useTx, which read the client language provider; a server page
+// that renders it passes translated strings (lib/serverClientHooks.test.mjs).
 
 import { Hourglass } from "lucide-react";
 import { EmptyState } from "../core/primitives";
