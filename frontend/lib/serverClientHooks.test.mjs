@@ -100,7 +100,8 @@ const ENTRIES = serverEntries(APP);
 
 test("the walk finds the server entries", () => {
   assert.ok(ENTRIES.length > 30, `${ENTRIES.length} server entries`);
-  assert.ok(ENTRIES.some((f) => f.endsWith(join("rate-sheets", "[id]", "page.tsx"))));
+  // The page that failed (rate-sheets/[id]) is retired (S301, AA-1225); a dynamic server page stands in for it.
+  assert.ok(ENTRIES.some((f) => f.endsWith(join("suppliers", "[id]", "page.tsx"))));
 });
 
 test("no Server Component imports a client-only hook", () => {

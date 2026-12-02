@@ -1,10 +1,10 @@
 "use client";
 // app/(staff)/cases/_parts/TripPlanPicker.tsx
-// AA-996 (Figma audit slice 2) — "Start from a trip plan" for /cases/new and the Convert inquiry dialog (Figma ADD
-// NEW TRIP / USER DETAILS-6 "Template" select; W2 plans are live). A debounced search over the SELLABLE trip plans
-// (GET /booking/catalog/trip-plans?sellable=true, title / SKU / CIS source id); with no search it lists the first
-// sellable plans. The picked plan seeds V1 of the case from its CIS days through
-// POST /booking/catalog/trip-plans/{source_id}/trip-cases (the page or dialog makes that call).
+// AA-996 (Figma audit slice 2) — "Start from a trip plan" for the Convert inquiry dialog and the B2B desk (Figma
+// USER DETAILS-6 "Template" select; W2 plans are live). /cases/new is retired (AA-1225, ADR 0019 d8). A debounced
+// search over the SELLABLE trip plans (GET /booking/catalog/trip-plans?sellable=true, title / SKU / CIS source
+// id); with no search it lists the first sellable plans. The picked plan seeds V1 of the case from its CIS days
+// through POST /booking/catalog/trip-plans/{source_id}/trip-cases (the page or dialog makes that call).
 
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
