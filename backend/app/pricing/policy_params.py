@@ -117,6 +117,18 @@ class Param:
     cross_check: Callable[[Any, Mapping[str, Any]], str | None] | None = field(default=None, compare=False)
 
 
+# AA-1356 (S302, Jira PR-33 rule R1: AA tours are FIT, no group price and no condition on the party size): parameters
+# the code no longer lists or reads. Their rows stay in booking.pricing_policy as history; app.pricing.policy_values
+# ignores a key that is not in PARAMS, and Pricing > Policy does not show it. A key here must never come back into
+# PARAMS under the same name (a unit test checks both sets are apart).
+RETIRED: dict[str, str] = {
+    "group_on_request_min_pax": "A tour line of 9 or more travellers was forced on request; availability now comes "
+    "from data only (departure seats, stop-sales, supply).",
+    "foc_one_per_pax": "A free place (FOC) per N travellers is a group price; never priced.",
+    "group_deposit_pct": "A group deposit; agency deposits follow the agency payment terms.",
+    "group_deposit_days": "The group deposit due day; agency deposits follow the agency payment terms.",
+}
+
 SURCHARGES_PENDING = "Surcharges after confirmation are not built yet."
 TERMS_PENDING = "Agency invoices follow the deposit and balance terms on the Agency billing page today."
 
@@ -289,33 +301,6 @@ PARAMS: dict[str, Param] = {
             pending="The CIS reference price is display only; quoting it is not built.",
         ),
         Param(
-            "group_on_request_min_pax",
-            INTEGER,
-            "travellers",
-            "Q9",
-            PRICING,
-            "Group quoted on request from",
-            "A tour line with this many travellers or more is quoted on request.",
-            "app.b2b.quotes",
-            minimum=_d("2"),
-            maximum=_d("60"),
-            section="quotes",
-        ),
-        Param(
-            "foc_one_per_pax",
-            INTEGER,
-            "travellers",
-            "Q9",
-            PRICING,
-            "Free place per",
-            "Default free places (FOC) when a supplier contract states none: one per this many travellers.",
-            "stored",
-            minimum=_d("5"),
-            maximum=_d("60"),
-            section="prices",
-            pending="Free places (FOC) are not priced yet.",
-        ),
-        Param(
             "fit_full_payment_days",
             INTEGER,
             "days",
@@ -326,34 +311,6 @@ PARAMS: dict[str, Param] = {
             "stored",
             minimum=_d("0"),
             maximum=_d("180"),
-            section="payments",
-            pending=TERMS_PENDING,
-        ),
-        Param(
-            "group_deposit_pct",
-            DECIMAL,
-            "%",
-            "Q8",
-            FINANCE,
-            "Group deposit",
-            "Deposit a group pays, as a percentage of the booking price.",
-            "stored",
-            minimum=_d("0"),
-            maximum=_d("100"),
-            section="payments",
-            pending=TERMS_PENDING,
-        ),
-        Param(
-            "group_deposit_days",
-            INTEGER,
-            "days",
-            "Q8",
-            FINANCE,
-            "Group deposit due",
-            "Days before departure the group deposit is due.",
-            "stored",
-            minimum=_d("0"),
-            maximum=_d("365"),
             section="payments",
             pending=TERMS_PENDING,
         ),
@@ -501,6 +458,17 @@ PARAMS: dict[str, Param] = {
             minimum=_d("0"),
             maximum=_d("4"),
             cross_check=cross.infant_below_child,
+        ),
+        Param(
+            "b2b_fixed_departures_offered",
+            BOOLEAN,
+            None,
+            "S302",
+            PRICING,
+            "Offer fixed departures to agencies",
+            "Whether agencies see AA's fixed departures and may quote or hold on one; off: every tour is private.",
+            "app.b2b.departures",
+            section="departures",
         ),
         Param(
             "departure_decision_days_default",

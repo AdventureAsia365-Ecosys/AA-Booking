@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from app.b2b import departures, quotes
+from app.b2b import departures
 from app.pricing import policy_admin, policy_params, policy_values
 from tests.unit.fakes import POLICY_SEED, policy_rows
 from tests.unit.test_b2b_hold_flow import place, place_conn, quote_lines
@@ -106,7 +106,7 @@ def test_describe_shows_no_value() -> None:
 
 def test_reader_types_and_no_fallback() -> None:
     policy = policy_values.from_rows(ON, policy_rows(quote_validity_days="7"))
-    assert policy.quote_validity_days == 7 and policy.group_on_request_min_pax == 9
+    assert policy.quote_validity_days == 7 and policy.b2b_fixed_departures_offered is True
     assert policy.fraction("provisional_uplift_pct") == policy.decimal("provisional_uplift_pct") / 100
     assert policy.flag("provisional_cis_ref_quotable") is False
     missing = policy_values.from_rows(ON, [r for r in policy_rows() if r["param_key"] != "quote_validity_days"])
@@ -150,20 +150,7 @@ def test_statuses_split_published_by_day_and_approval() -> None:
     }
 
 
-# ── Quote engine: groups on request; holds keep it ───────────────────────────
-
-
-@pytest.mark.parametrize(
-    ("availability", "component", "adult", "child", "expected"),
-    [
-        (departures.AVAILABLE, "tp:00000000-0000-4000-8000-000000000001", 8, 1, departures.ON_REQUEST),
-        (departures.AVAILABLE, "tp:00000000-0000-4000-8000-000000000001", 7, 1, departures.AVAILABLE),
-        (departures.SOLD_OUT, "tp:00000000-0000-4000-8000-000000000001", 12, 0, departures.SOLD_OUT),
-        (departures.AVAILABLE, "sv:00000000-0000-4000-8000-000000000002", 12, 0, departures.AVAILABLE),
-    ],
-)
-def test_group_availability(availability: str, component: str, adult: int, child: int, expected: str) -> None:
-    assert quotes.group_availability(availability, component, adult, child, 9) == expected
+# ── Holds keep an on-request line on request (AA-1356: no party size makes a line on request, test_aa1356_fit_only) ─
 
 
 @pytest.mark.asyncio

@@ -33,11 +33,7 @@ POLICY_SEED: dict[str, str] = {
     "diff_highlight_pct": '"10"',
     "provisional_uplift_pct": '"5"',
     "provisional_cis_ref_quotable": "false",
-    "group_on_request_min_pax": "9",
-    "foc_one_per_pax": "15",
     "fit_full_payment_days": "30",
-    "group_deposit_pct": '"25"',
-    "group_deposit_days": "56",
     "festive_non_refundable_days": "30",
     "gala_dinner_days": '["12-24", "12-31"]',
     "agency_currency_by_country": '{"*": "USD", "VN": "VND"}',
@@ -97,6 +93,17 @@ POLICY_SEED: dict[str, str] = {
     "hotel_default_board": '"BB"',
     "allotment_release_days_default": "7",
     "rate_sheet_max_rows": "2000",
+    # AA-1356 (bk-080) seeds the switch off; the scripted default is on, so the unit tests of the (dormant) departure
+    # code keep running. A test of the off state scripts it (tests/unit/test_aa1356_fit_only.py).
+    "b2b_fixed_departures_offered": "true",
+}
+# AA-1356: the parameters retired by PR-33 R1. Their rows stay in booking.pricing_policy; tests script them to show the
+# code ignores them.
+RETIRED_POLICY_ROWS: dict[str, str] = {
+    "group_on_request_min_pax": "9",
+    "foc_one_per_pax": "15",
+    "group_deposit_pct": '"25"',
+    "group_deposit_days": "56",
 }
 POLICY_FRAGMENT = "FROM booking.pricing_policy p JOIN booking.pricing_policy_events a"
 # AA-1054: the pilot fence switch (app.auth.pilot_fence.FENCE_SQL); every scripted connection answers "off" by default

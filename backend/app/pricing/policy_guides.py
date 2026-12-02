@@ -247,42 +247,6 @@ GUIDES: dict[str, dict[str, dict[str, str]]] = {
             "Giá trị ban đầu là tắt (off): giá tham khảo của CIS chỉ để xem.",
         ),
     ),
-    "group_on_request_min_pax": _g(
-        (
-            "A tour line with this many travellers or more is quoted on request: the desk checks space and prices by "
-            "hand instead of quoting at once.",
-            "Bigger groups still get an instant quote; more risk that a large group does not fit the space.",
-            "More groups go to the desk; safer for space and price, slower for the agency.",
-            "Change it when the desk is flooded with groups it always accepts (raise it), or instant quotes for groups "
-            "fail on space (lower it).",
-            "Starting value 9 travellers.",
-        ),
-        (
-            "Một dòng tour có từ chừng này khách trở lên sẽ được báo giá theo yêu cầu: bộ phận điều hành kiểm chỗ và "
-            "giá bằng tay thay vì báo giá ngay.",
-            "Nhóm lớn hơn vẫn được báo giá ngay; rủi ro nhóm lớn không đủ chỗ cao hơn.",
-            "Nhiều nhóm chuyển sang điều hành hơn; an toàn hơn về chỗ và giá, nhưng chậm hơn cho đại lý.",
-            "Đổi khi bộ phận điều hành ngập các nhóm luôn được chấp nhận (tăng), hoặc báo giá ngay cho nhóm hay hỏng "
-            "vì thiếu chỗ (giảm).",
-            "Giá trị ban đầu 9 khách.",
-        ),
-    ),
-    "foc_one_per_pax": _g(
-        (
-            "When a supplier contract names no free places (FOC), one free place is given per this many travellers.",
-            "Fewer free places: better margin, a less generous offer to groups.",
-            "More free places: groups get more free spots, the margin is lower.",
-            "Change it when the usual supplier terms or the market practice for groups change.",
-            "Starting value one free place per 15 travellers.",
-        ),
-        (
-            "Khi hợp đồng nhà cung cấp không nêu suất miễn phí (FOC), cứ chừng này khách thì có một suất miễn phí.",
-            "Ít suất miễn phí hơn: biên lợi nhuận tốt hơn, ưu đãi cho nhóm kém hơn.",
-            "Nhiều suất miễn phí hơn: nhóm được thêm suất miễn phí, biên lợi nhuận thấp hơn.",
-            "Đổi khi điều khoản thường gặp của nhà cung cấp hoặc thông lệ thị trường cho nhóm thay đổi.",
-            "Giá trị ban đầu một suất miễn phí cho mỗi 15 khách.",
-        ),
-    ),
     "fit_full_payment_days": _g(
         (
             "How many days before departure an individual (FIT) booking must be paid in full.",
@@ -298,38 +262,6 @@ GUIDES: dict[str, dict[str, dict[str, str]]] = {
             "Hạn thanh toán sát ngày khởi hành hơn: dễ cho đại lý, rủi ro cho công ty cao hơn.",
             "Đổi khi chuyến chưa thanh toán gần ngày khởi hành thành vấn đề (tăng), hoặc nới điều khoản đại lý (giảm).",
             "Giá trị ban đầu 30 ngày trước khởi hành.",
-        ),
-    ),
-    "group_deposit_pct": _g(
-        (
-            "The deposit a group booking pays, as a percentage of its price.",
-            "A bigger deposit covers more of the supplier commitments; agencies pay more up front.",
-            "A smaller deposit is easier for agencies; the company carries more if the group cancels.",
-            "Change it when supplier deposits for groups change, or group cancellations cost too much.",
-            "Starting value 25 % of the booking price.",
-        ),
-        (
-            "Khoản cọc một booking đoàn phải trả, tính theo phần trăm giá.",
-            "Cọc lớn hơn bù được nhiều cam kết với nhà cung cấp hơn; đại lý phải trả trước nhiều hơn.",
-            "Cọc nhỏ hơn dễ cho đại lý; công ty chịu nhiều hơn nếu đoàn huỷ.",
-            "Đổi khi tiền cọc của nhà cung cấp cho đoàn thay đổi, hoặc đoàn huỷ gây tốn kém quá nhiều.",
-            "Giá trị ban đầu 25 % giá booking.",
-        ),
-    ),
-    "group_deposit_days": _g(
-        (
-            "How many days before departure the group deposit is due.",
-            "The deposit is due earlier, which secures the group sooner.",
-            "The deposit is due later; the company holds space longer without money.",
-            "Change it when suppliers ask for group deposits on another schedule.",
-            "Starting value 56 days before departure.",
-        ),
-        (
-            "Tiền cọc của đoàn đến hạn trước khởi hành bao nhiêu ngày.",
-            "Hạn cọc sớm hơn, đoàn được chốt sớm hơn.",
-            "Hạn cọc muộn hơn; công ty giữ chỗ lâu hơn mà chưa có tiền.",
-            "Đổi khi nhà cung cấp yêu cầu cọc cho đoàn theo lịch khác.",
-            "Giá trị ban đầu 56 ngày trước khởi hành.",
         ),
     ),
     "festive_non_refundable_days": _g(
@@ -517,6 +449,30 @@ GUIDES: dict[str, dict[str, dict[str, str]]] = {
             "Bé phải trả giá trẻ em từ tuổi nhỏ hơn.",
             "Đổi khi nhà cung cấp đổi khung tuổi em bé.",
             "Giá trị ban đầu 1 tuổi.",
+        ),
+    ),
+    "b2b_fixed_departures_offered": _g(
+        (
+            "Whether agencies are offered AA's fixed departures (a set start date shared by several bookings, with "
+            "seats and a go / cancel day). Off: the agency catalog lists no departure and every AA tour is sold as a "
+            "private tour for the agency's own travellers (FIT).",
+            "On: agencies see the departures of each tour, may quote and hold seats on one, and a departure that "
+            "confirms by itself answers available at once.",
+            "Off: agencies see no departure and a quote that names one is refused; every tour line is quoted on "
+            "request until AA confirms it, as for any private tour.",
+            "Switch it on only when the business decides to sell shared-group departures to agencies again.",
+            "Starting value off: AA tours are private (FIT) tours.",
+        ),
+        (
+            "Có cho đại lý thấy các ngày khởi hành cố định của AA (một ngày đi chung cho nhiều booking, có số chỗ và "
+            "ngày quyết định chạy / huỷ) hay không. Tắt: danh mục cho đại lý không có ngày khởi hành nào, mọi tour AA "
+            "được bán như tour riêng cho khách của đại lý (FIT).",
+            "Bật: đại lý thấy các ngày khởi hành của mỗi tour, được báo giá và giữ chỗ trên đó, và ngày khởi hành tự "
+            "xác nhận thì trả lời còn chỗ ngay.",
+            "Tắt: đại lý không thấy ngày khởi hành nào, báo giá có ghi ngày khởi hành bị từ chối; mọi dòng tour được "
+            "báo giá theo yêu cầu cho tới khi AA xác nhận, như mọi tour riêng.",
+            "Chỉ bật khi công ty quyết định bán lại tour ghép đoàn cho đại lý.",
+            "Giá trị ban đầu là tắt: tour AA là tour riêng (FIT).",
         ),
     ),
     "departure_decision_days_default": _g(

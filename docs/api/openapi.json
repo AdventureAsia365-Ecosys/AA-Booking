@@ -10009,15 +10009,22 @@
       },
       "QuoteRules": {
         "additionalProperties": false,
-        "description": "1.12 (AA-1188): the pricing policy values in force that shape every quote (staff edit them on Pricing >\nPolicy): how long a quote holds its price, the group size quoted on request and AA's default age bands (a tour may\nhave its own: ``Product.age_bands``).",
+        "description": "1.12 (AA-1188): the pricing policy values in force that shape every quote (staff edit them on Pricing >\nPolicy): how long a quote holds its price and AA's default age bands (a tour may have its own:\n``Product.age_bands``). 1.14 (AA-1356, PR-33 R1: AA tours are private, FIT): ``group_on_request_min_pax`` is\nalways null (no party size is quoted on request); kept, nullable, for 1.12 readers.",
         "properties": {
           "age_bands": {
             "$ref": "#/components/schemas/AgeBands"
           },
           "group_on_request_min_pax": {
-            "minimum": 1.0,
-            "title": "Group On Request Min Pax",
-            "type": "integer"
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group On Request Min Pax"
           },
           "quote_validity_days": {
             "minimum": 1.0,

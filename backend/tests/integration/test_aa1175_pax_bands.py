@@ -131,9 +131,8 @@ async def test_the_seeded_bands_price_the_matrix_and_a_change_needs_a_second_per
     # 2b. An agency quote does not read the bands: each tp: line is priced from the plan's components for the real
     # party (1 night in a 2-person room at 40 USD + a 10 USD per-person transfer): 4 -> 2 rooms + 4 = 120 USD,
     # 6 -> 3 rooms + 6 = 180 USD, 9 -> 5 rooms + 9 = 290 USD. The 5-7 band is priced for 5 (3 rooms + 5 = 170 USD,
-    # 34 USD a person), so the band would charge 6 travellers 204 USD of net; the quote's 180 is lower. 9 travellers
-    # are on request (group_on_request_min_pax = 9; without a departure every tp: line is on request, and the
-    # group rule on a departure is unit-tested in test_aa1091_pricing_policy).
+    # 34 USD a person), so the band would charge 6 travellers 204 USD of net; the quote's 180 is lower. Every line is
+    # on request because none names a departure (AA-1356: the party size is no condition, test_aa1356_fit_only).
     partner = {"tenant_id": TENANT, "agency_name": "Agency One", "m2m_client_id": CRM_CLIENT}
     await _ok(await c.post("/b2b-partners", json=partner, headers=h[ADMIN]), 201)
     await make_sellable(admin, SOURCE_ID)
@@ -156,7 +155,7 @@ async def test_the_seeded_bands_price_the_matrix_and_a_change_needs_a_second_per
     band = await admin.fetchrow(BAND_NET, SOURCE_ID, 5)
     assert band["net_currency"] == "VND" and band["net_amount"] == Decimal("850000.00")  # 34 USD a person, for 5
     assert nets[1]["net_cost_usd"] < 6 * band["net_amount"] / VND_PER_USD
-    assert quote["lines"][2]["availability"] == "on_request"
+    assert [line["availability"] for line in quote["lines"]] == ["on_request"] * 3  # 4, 6 and 9 alike
 
     # 3. Invalid bands are refused with the reason; nothing is written.
     base = {"key": KEY, "effective_from": today.isoformat(), "reason": "Wider group bands"}

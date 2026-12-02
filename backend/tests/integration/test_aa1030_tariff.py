@@ -136,9 +136,9 @@ async def test_the_tariff_is_what_a_quote_charges(
         (1, 1), (2, 2), (3, 3), (4, 4), (5, 7), (8, 10), (11, None)
     ]  # fmt: skip
     assert standard["unpriced"] == [] and standard["truncated"] is False
-    # AA-1188 (1.12): the coverage line and D5 (the 8-10 and 11+ bands on request with the seeded group size).
+    # AA-1188 (1.12): the coverage line. AA-1356 (1.14, PR-33 R1): no band is on request because of its size.
     assert standard["tours_priced"] == 1 and standard["catalog_tours"] >= 1
-    assert [i["availability"] for i in standard["items"]][-2:] == ["on_request", "on_request"]
+    assert {i["availability"] for i in standard["items"]} == {"available"}
     assert standard["partner"]["tier_code"] == "standard" and standard["basis"] == "per_person_band_min_twin_share"
 
     # Every row of every tariff = the quote of that row's party on that day (price, discount, rate card).
@@ -157,9 +157,8 @@ async def test_the_tariff_is_what_a_quote_charges(
                 twin_plus_one = D(item["price"]["amount"]) + D(item["single_supplement_per_person"]["amount"])
                 assert abs(quoted - twin_plus_one) <= D("0.01") * (item["priced_for_pax"] + 1), (tenant, item)
                 assert D(item["single_supplement_per_person"]["amount"]) > 0
-            group = tariff["group_on_request_min_pax"]  # the seeded policy value (bk-050)
-            reaches = item["pax_max"] is None or item["pax_max"] >= group
-            assert item["availability"] == ("on_request" if reaches else "available"), (group, item)
+            # AA-1356 (1.14, PR-33 R1: AA tours are private, FIT): no band is on request because of its size.
+            assert tariff["group_on_request_min_pax"] is None and item["availability"] == "available", item
             stored = await admin.fetchrow(
                 "SELECT agency_discount_pct, rate_card_id::text AS card FROM booking.b2b_quote_lines"
                 " WHERE quote_id = $1::uuid",

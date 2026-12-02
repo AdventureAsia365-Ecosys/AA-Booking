@@ -64,18 +64,18 @@
   the twin share over the default mix per person (``price_per_person`` over ``price_per_person`` plus one
   supplement shared by the party), rounded up to the RRP's increment (pricing policy), never above the matrix RRP;
   ``null`` when the supplement is unknown (no single rate in force) or the RRP's currency has no increment.
-- **Availability per row** (1.12): ``on_request`` when the band reaches the group size AA quotes on request (pricing
-  policy ``group_on_request_min_pax``: ``pax_max`` at or above it, or an open band), else ``available``: the price
-  stands and AA confirms the date as on a quote (a departure with seats books at once; without one the quote line is
-  on request until AA confirms). The policy value is answered as ``group_on_request_min_pax``; no threshold is a
-  constant here (CI guard ``test_aa1091_policy_guard``).
+- **Availability per row** (1.12; AA-1356, contract 1.14): ``available`` (the price stands and AA confirms the date as
+  on a quote), or ``on_request`` for a provisional hand price. The size of the band never makes a row on request
+  (Jira PR-33 rule R1: AA tours are private, FIT; the retired policy ``group_on_request_min_pax`` did for 9+), and the
+  answer's ``group_on_request_min_pax`` is always null (kept for 1.12 readers).
 - **Season label** (1.12): the season code of the row's first day in the plan's season calendar (``low``, ``high``,
   ``peak``, ``festive``; :mod:`app.pricing.seasons`, the quote's own season function) once the calendar is configured,
   else the price matrix row's label. Rows are cut where the calendar changes season and never joined across a season.
 - **Departures can change the price** (1.12): ``departure_adjusted`` is true on a row when an upcoming departure of
   the tour inside the row's dates has an approved price adjustment in force (a quote on that departure differs from
-  the row), and ``early_booking_days`` (top level) names how many days before a departure a quote takes the b2b
-  rule's early-booking discount (null when the rule has none). The quote is always the final price.
+  the row; AA-1356: only while fixed departures are offered to agencies, :func:`app.b2b.departures.offered`), and
+  ``early_booking_days`` (top level) names how many days before a departure a quote takes the b2b rule's
+  early-booking discount (null when the rule has none). The quote is always the final price.
 - **Coverage** (1.12): ``tours_priced`` counts the tours with at least one priced row, ``catalog_tours`` the tours AA
   serves in its catalog (``catalog.v_tour``, null for a one-tour read), so a CRM can say "Priced tours N of M".
 - **Never** a net cost, a supplier rate or a margin (the agency's own discount and the public RRP only).
@@ -99,7 +99,7 @@ from typing import Any
 
 import asyncpg
 
-from app.b2b import assortment, hand_price, quotes
+from app.b2b import assortment, departures, hand_price, quotes
 from app.b2b.components import (
     MAX_RATE_LOOKUPS,
     PLAN_COMPONENTS_SQL,
@@ -114,7 +114,7 @@ from app.b2b.components import (
 from app.b2b.errors import B2BError
 from app.catalog import cost_sheet, liveness
 from app.catalog.destinations import CATALOG_ERRORS
-from app.pricing import engine, policy_values, repository, seasons
+from app.pricing import engine, repository, seasons
 from app.pricing import service as pricing_service
 
 log = logging.getLogger(__name__)
@@ -302,20 +302,14 @@ def twin_share(cost: LineCost, party: int) -> LineCost | str:
     return replace(cost, costs=[*cost.costs, *half]) if half else cost
 
 
-def row_availability(pax_max: int | None, group_min_pax: int) -> str:
-    """1.12 (AA-1188, D5): a band that reaches the group size AA quotes on request (an open band always does) is
-    ``on_request``; any other band is ``available``."""
-    return ON_REQUEST if pax_max is None or pax_max >= group_min_pax else AVAILABLE
-
-
-async def group_min_pax(conn: asyncpg.Connection, on: date) -> int:
-    """The pricing policy's ``group_on_request_min_pax`` in force on ``on`` (the quote's own value, AA-1091 bk-050).
-    No approved value is AA-side data missing: ``unavailable`` (a quote would answer the same)."""
+async def departures_offered(conn: asyncpg.Connection, on: date) -> bool:
+    """AA-1356 (bk-080): whether agencies are offered fixed departures (no approved value: ``unavailable``, as a quote
+    would answer)."""
     try:
-        return (await policy_values.load(conn, on)).group_on_request_min_pax
-    except policy_values.PolicyUnavailable as exc:
-        log.warning("b2b_tariff_policy_unavailable error=%s", exc)
-        raise B2BError("unavailable", "pricing policy is not available") from None
+        return await departures.offered(conn, on)
+    except B2BError:
+        log.warning("b2b_tariff_policy_unavailable key=%s", departures.OFFERED_PARAM)
+        raise
 
 
 async def rrp_rounding(conn: asyncpg.Connection, on: date) -> engine.Increments:
@@ -427,7 +421,7 @@ async def build(
     not a quote currency or has no approved FX rate in force on ``on`` (:func:`check_currency`, the caller's choice);
     ``unavailable`` without a b2b rule, without readable pricing data or without a readable catalog (AA's side)."""
     await check_currency(conn, currency, on)
-    group_min = await group_min_pax(conn, on)
+    offered = await departures_offered(conn, on)
     increments = await rrp_rounding(conn, on)
     try:
         rows = await conn.fetch(ROWS_SQL, on, source_id, limit + 1)
@@ -442,7 +436,7 @@ async def build(
     # AA-1091 (bk-055): a row is also cut where its plan's season calendar changes season; each piece is priced with
     # the season of its first day, the same season function as POST /quotes.
     calendars = await seasons.for_plans(conn, [r["plan_id"] for r in rows])
-    adjusted = await adjusted_departures(conn, [r["plan_id"] for r in rows], on)
+    adjusted = await adjusted_departures(conn, [r["plan_id"] for r in rows], on) if offered else {}
 
     hand = await hand_price.hand_plans(conn, [r["plan_id"] for r in rows if not r["components"]])
     hand_plans = {plan for plan, sellable in hand.items() if sellable}  # ROWS_SQL lists sellable plans only too
@@ -483,10 +477,10 @@ async def build(
         if isinstance(found, str):
             refused.append((cell.row_no, _unpriced(cell.row, cell.on, cell.end, found)))
             continue
-        found["availability"] = row_availability(cell.row["pax_max"], group_min)
+        found["availability"] = AVAILABLE  # AA-1356: never on request because of the band's size
         found["departure_adjusted"] = any(cell.on <= d <= cell.end for d in adjusted.get(cell.row["plan_id"], ()))
         items.append((cell.row_no, found))
-    _add_hand(basis, hand_cells, versions, calendars, (group_min, adjusted), items, refused)
+    _add_hand(basis, hand_cells, versions, calendars, adjusted, items, refused)
     unpriced.extend(_joined(refused, ("reason",)))
     joined = _joined(items, SAME_PRICE)
     early = basis.rule.early_days if basis.rule.early_days and basis.rule.early_discount_pts else None
@@ -505,8 +499,8 @@ async def build(
         "items": joined,
         "unpriced": unpriced,
         "truncated": truncated,
-        # 1.12 (AA-1188): what the CRM says around the rows.
-        "group_on_request_min_pax": group_min,
+        # 1.12 (AA-1188): what the CRM says around the rows. AA-1356 (1.14): no party size is quoted on request.
+        "group_on_request_min_pax": None,
         "early_booking_days": early,
         "tours_priced": len({i["tour"]["source_id"] for i in joined}),
         "catalog_tours": await assortment.count_or(conn, offer, catalog_tours) if source_id is None else None,
@@ -576,20 +570,17 @@ def _add_hand(
     cells: Sequence[Cell],
     versions: Sequence[hand_price.HandRow],
     calendars: dict[str, seasons.Calendar],
-    rules: tuple[int, dict[str, list[date]]],
+    adjusted: dict[str, list[date]],
     items: list[tuple[int, dict[str, Any]]],
     refused: list[tuple[int, dict[str, Any]]],
 ) -> None:
     """AA-1189 D3: the hand-priced rows into ``items`` (or ``refused``), then every item back in matrix order.
-    ``rules`` = the policy's group size quoted on request and the adjusted departures of each plan."""
-    group_min, adjusted = rules
+    ``adjusted`` = the adjusted departures of each plan (empty while fixed departures are not offered)."""
     for cell in cells:
         found = _hand_item(basis, cell, versions, calendars.get(cell.row["plan_id"], seasons.EMPTY))
         if isinstance(found, str):
             refused.append((cell.row_no, _unpriced(cell.row, cell.on, cell.end, found)))
             continue
-        if found["availability"] != ON_REQUEST:
-            found["availability"] = row_availability(cell.row["pax_max"], group_min)
         found["departure_adjusted"] = any(cell.on <= d <= cell.end for d in adjusted.get(cell.row["plan_id"], ()))
         items.append((cell.row_no, found))
     items.sort(key=lambda entry: entry[0])

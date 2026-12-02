@@ -45,9 +45,11 @@
 - **Policy** (AA-1091, bk-050, root ADR 0005b d14 / d15, :mod:`app.pricing.policy_values`): ``valid_until`` = now +
   ``quote_validity_days`` of the pricing policy in force on the quote day (staff change it on Pricing > Policy), or
   ``quote_validity_festive_days`` when a ``tp:`` line's service date is festive in its plan's season calendar (d14:
-  one festive line shortens the whole quote); a ``tp:`` line of ``group_on_request_min_pax`` travellers or more
-  is ``on_request``, and so is one on a stop-sale date of its plan's calendar (bk-055: stop-sale changes
-  availability, never the price). No policy value is a constant here (CI guard ``test_aa1091_policy_guard``).
+  one festive line shortens the whole quote); a ``tp:`` line on a stop-sale date of its plan's calendar is
+  ``on_request`` (bk-055: stop-sale changes availability, never the price). No policy value is a constant here (CI
+  guard ``test_aa1091_policy_guard``). **No party-size rule** (AA-1356, Jira PR-33 rule R1: AA tours are private,
+  FIT): the number of travellers never makes a line ``on_request``; availability comes from data only (departure
+  seats, stop-sales, supply, a provisional price). The retired ``group_on_request_min_pax`` forced 9+ on request.
 - **Supply restrictions** (AA-1145, bk-060, :mod:`app.supply.restrictions`): the one availability engine is asked for
   every night and component of every line (a ``tp:`` line for each component of its plan on its date). A stop-sale in
   effect on any of them (pending or approved, not ended: T13) puts an available line ``on_request`` and its
@@ -185,11 +187,11 @@ def _line_plan(component_id: str) -> str | None:
 
 
 async def _policy(conn: asyncpg.Connection, on: date) -> policy_values.Policy:
-    """The pricing policy in force on the quote day (AA-1091, bk-050): quote validity and the group size quoted on
-    request. A parameter with no approved value is AA-side data missing: 503 ``unavailable``."""
+    """The pricing policy in force on the quote day (AA-1091, bk-050): quote validity (AA-1356: no party size is
+    quoted on request any more). A parameter with no approved value is AA-side data missing: 503 ``unavailable``."""
     try:
         policy = await policy_values.load(conn, on)
-        policy.quote_validity_days, policy.quote_validity_festive_days, policy.group_on_request_min_pax  # noqa: B018
+        policy.quote_validity_days, policy.quote_validity_festive_days  # noqa: B018
         policy.child_price_pct_by_service_type  # noqa: B018 — AA-1145 (bk-060): the B4 child % of an sv: line
         policy.hotel_default_board  # noqa: B018 — AA-1153 (bk-069 T9): the board of a hotel night that names none
     except policy_values.PolicyUnavailable as exc:
@@ -233,14 +235,6 @@ async def check_addon_rules(conn: asyncpg.Connection, asks: list[LineAsk], now: 
         problem = addon_rules.line_problem(rule, ask.service_date, ask.party, now) if rule else None
         if problem:
             raise B2BError("invalid", f"line {ask.line_ref}: {problem[1]} ({problem[0]})")
-
-
-def group_availability(availability: str, component_id: str, adult: int, child: int, min_pax: int) -> str:
-    """AA-1091 (root ADR 0005b d15 Q9): a tour line of ``min_pax`` travellers or more (adults + children) is quoted
-    on request, never auto-confirmed; a sold-out line stays sold out."""
-    if availability == departures.AVAILABLE and _line_plan(component_id) is not None and adult + child >= min_pax:
-        return departures.ON_REQUEST
-    return availability
 
 
 async def _pricing_data(
@@ -544,7 +538,6 @@ class _Ctx:
     supply_by_line: list[list[Any]]
     adjust_by_dep: dict[str, price_adjustments.Adjustment]
     hand: dict[str, hand_price.HandRow]
-    group_min_pax: int
     partner_id: str
 
 
@@ -559,13 +552,7 @@ def _price_one(
     availability, supply_note = supply.line_availability(
         availability, ask.component_id, ctx.supply_by_line[no - 1], days
     )
-    availability = group_availability(
-        season_availability(availability, ask.component_id, season),
-        ask.component_id,
-        ask.adult,
-        ask.child,
-        ctx.group_min_pax,
-    )
+    availability = season_availability(availability, ask.component_id, season)
     hand = ctx.hand.get(ask.line_ref)
     if hand is not None and hand.provisional and availability == departures.AVAILABLE:
         availability = departures.ON_REQUEST  # contract 1.9: a provisional price is confirmed by hand
@@ -706,9 +693,7 @@ async def quote_in(
     # AA-1091 (bk-055): the season of each tp: line's service date in its plan's calendar (one season function).
     calendars = await seasons.for_plans(conn, {p for line in lines if (p := _line_plan(line.ask.component_id))})
 
-    ctx = _Ctx(
-        basis, calendars, supply_by_line, adjust_by_dep, hand, pricing_policy.group_on_request_min_pax, partner_id
-    )
+    ctx = _Ctx(basis, calendars, supply_by_line, adjust_by_dep, hand, partner_id)
     priced: list[dict[str, Any]] = []
     floor_total = engine.ZERO
     festive = False

@@ -989,9 +989,10 @@ const POLICY: PolicyListing = {
       scheduled: [policyVersion("surcharge_fx_threshold_pct", 2, "4", { status: "scheduled", effective_from: "2026-12-01", unit: "%" })],
     }),
     policyParam("provisional_cis_ref_quotable", "boolean", null, false, { in_use: false, section: "prices", question: "Q12", not_enforced_reason: "The feature that reads this value is not built yet." }),
-    policyParam("group_on_request_min_pax", "integer", "travellers", 9, {
-      open: policyVersion("group_on_request_min_pax", 2, 8, {
-        status: "draft", unit: "travellers", effective_from: "2026-11-01", submitted_at: null, approved_by: null, approved_at: null,
+    policyParam("b2b_hold_extend_hours", "integer", "hours", 72, {
+      section: "holds", maximum: "720",
+      open: policyVersion("b2b_hold_extend_hours", 2, 48, {
+        status: "draft", unit: "hours", effective_from: "2026-11-01", submitted_at: null, approved_by: null, approved_at: null,
         created_by: { id: STAFF_ME.cis_user_id, name: STAFF_ME.name }, can_submit: true, can_withdraw: true,
       }),
     }),

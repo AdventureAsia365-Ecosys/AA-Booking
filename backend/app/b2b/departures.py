@@ -19,12 +19,21 @@
   UPDATE`` on the departures of a hold in id order before counting, so concurrent holds on a departure run one after
   the other and the second counts the first's committed seats (READ COMMITTED: a new snapshot per statement).
 
+- **Offered to agencies or not** (AA-1356, bk-080, Jira PR-33 rule R1: AA tours are private, FIT): the pricing policy
+  switch ``b2b_fixed_departures_offered`` (Pricing > Policy, seeded off) decides whether the B2B catalog shows fixed
+  departures. Off: ``GET /departures`` lists none, ``GET /products`` answers ``has_fixed_departures`` false
+  (``app.b2b.reads``), the tariff marks no row ``departure_adjusted`` and an agency quote whose line names a
+  ``departure_id`` is refused (422 ``invalid``, :func:`require_offered`), so every tour line is ``on_request`` until AA
+  confirms it. The staff departure pages, the staff desk (AA's own sale), existing holds and the departure jobs are
+  unchanged (the code is dormant, not removed).
+
 A departure only belongs to a ``tp:<plan>`` line of its own plan, on its ``start_date``. Ids only, no content (O7).
 """
 
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
@@ -61,6 +70,7 @@ MAX_DECISION_DAYS = 365
 # S279 L3 (bk-056): the decision day of a new departure, when staff set none, is the pricing policy parameter
 # departure_decision_days_default (Pricing > Policy).
 DECISION_DEFAULT_KEY = "departure_decision_days_default"
+OFFERED_PARAM = "b2b_fixed_departures_offered"  # AA-1356 (bk-080): fixed departures offered to agencies
 
 # Seats per departure: held (live holds) and sold (confirmed holds, line not declined / cancelled). ``$2`` is the
 # instant "live" is judged at (NULL = the transaction's now(), which only ever counts a hold MORE than the wall clock
@@ -252,6 +262,24 @@ def evaluate(
     return out
 
 
+async def offered(conn: asyncpg.Connection | asyncpg.Pool, on: date) -> bool:
+    """AA-1356 (bk-080): whether agencies are offered fixed departures on ``on`` (pricing policy
+    ``b2b_fixed_departures_offered``). No approved value is AA-side data missing: B2BError ``unavailable``."""
+    try:
+        return (await policy_values.require(conn, on, OFFERED_PARAM)).b2b_fixed_departures_offered
+    except policy_values.PolicyUnavailable:
+        raise B2BError("unavailable", "pricing policy is not available") from None
+
+
+async def require_offered(conn: asyncpg.Connection, lines: Iterable[tuple[str, str | None]], today: date) -> None:
+    """AA-1356: the agency API's quote (``(line_ref, departure_id)`` per line): a line that names a departure while
+    fixed departures are not offered is 422 ``invalid``. The switch is read only when a line names one. The staff desk
+    (AA's own sale for the agency, ``app.b2b.desk_bookings``) prices through ``quotes.quote_in`` and is not refused."""
+    named = [ref for ref, dep in lines if dep is not None]
+    if named and not await offered(conn, today):
+        raise _invalid(named[0], "fixed departures are not offered: quote the tour without a departure_id")
+
+
 def _departure_ids(asks: list[SeatAsk]) -> list[str]:
     ids: set[str] = set()
     for ask in asks:
@@ -381,6 +409,8 @@ async def list_for_tour(
             rows = await conn.fetch(B2B_LIST_SQL, source_system, source_id, start, end)
         except CATALOG_ERRORS:
             raise B2BError("unavailable", "the catalog is not readable right now", retry_after_s=60) from None
+        if rows and not await offered(conn, today):  # AA-1356: fixed departures are not offered to agencies
+            rows = []
         if rows and partner_id is not None:  # AA-1189 D2: a tour outside the agency's assortment has no departures
             offer = await assortment.for_partner(conn, partner_id)
             if source_id not in await assortment.offered_keys(conn, offer, [source_id]):

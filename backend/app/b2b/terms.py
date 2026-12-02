@@ -10,8 +10,9 @@ AA, all read from data rows (no terms text in code):
 - ``clauses``: the **approved** partner terms clauses (bk-044), e.g. the price-error clause with its free-cancel
   window. A draft clause is never shown to an agency;
 - ``quote_rules`` (1.12, AA-1188): the pricing policy values in force that every quote follows (quote validity days,
-  the group size quoted on request, AA's default child and infant age bands; :mod:`app.pricing.policy_values`), for
-  the CRM's "Booking conditions with AA"; null when one has no approved value (the rest still answers).
+  AA's default child and infant age bands; :mod:`app.pricing.policy_values`), for the CRM's "Booking conditions with
+  AA"; null when one has no approved value (the rest still answers). ``group_on_request_min_pax`` is always null since
+  1.14 (AA-1356, Jira PR-33 rule R1: AA tours are private, FIT; no party size is quoted on request).
 """
 
 from __future__ import annotations
@@ -51,7 +52,7 @@ async def quote_rules(conn: asyncpg.Connection, today: date) -> dict[str, Any] |
         child_max, infant_max = policy.age_bands
         return {
             "quote_validity_days": policy.quote_validity_days,
-            "group_on_request_min_pax": policy.group_on_request_min_pax,
+            "group_on_request_min_pax": None,  # AA-1356 (1.14, PR-33 R1): no party size is quoted on request
             "age_bands": {"child_age_max": child_max, "infant_age_max": infant_max},
         }
     except policy_values.PolicyUnavailable as exc:

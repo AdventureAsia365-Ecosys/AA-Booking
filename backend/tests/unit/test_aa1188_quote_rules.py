@@ -1,5 +1,6 @@
 """AA-1188 (booking.b2b.v1 1.12): ``GET /terms`` carries ``quote_rules``, the pricing policy values every quote follows
-(quote validity, the group size quoted on request, AA's default age bands), or null when one has no approved value."""
+(quote validity, AA's default age bands), or null when one has no approved value. AA-1356 (1.14, PR-33 R1: AA tours
+are private, FIT): ``group_on_request_min_pax`` is always null, even while the retired row is still in the table."""
 
 from __future__ import annotations
 
@@ -26,7 +27,6 @@ class Conn:
 
 FULL = {
     "quote_validity_days": 14,
-    "group_on_request_min_pax": 9,
     "b2b_child_age_max": 11,
     "b2b_infant_age_max": 1,
 }
@@ -34,9 +34,10 @@ FULL = {
 
 @pytest.mark.asyncio
 async def test_the_quote_rules_are_the_policy_values_in_force() -> None:
-    assert await terms.quote_rules(Conn(FULL), ON) == {
+    retired_row_kept = {**FULL, "group_on_request_min_pax": 9}  # AA-1356: the retired row is ignored
+    assert await terms.quote_rules(Conn(retired_row_kept), ON) == {
         "quote_validity_days": 14,
-        "group_on_request_min_pax": 9,
+        "group_on_request_min_pax": None,
         "age_bands": {"child_age_max": 11, "infant_age_max": 1},
     }
 

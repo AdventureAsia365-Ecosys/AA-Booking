@@ -255,7 +255,7 @@ async def test_credit_stop_reminders_and_release(
     assert terms["payment"]["deposit_pct"] == "30.00"
     # AA-1188 (1.12): the pricing policy values every quote follows, from the seeded policy rows (bk-050 / bk-056).
     rules = terms["quote_rules"]
-    assert rules["quote_validity_days"] >= 1 and rules["group_on_request_min_pax"] >= 2
+    assert rules["quote_validity_days"] >= 1 and rules["group_on_request_min_pax"] is None  # AA-1356 (1.14)
     assert rules["age_bands"]["child_age_max"] > rules["age_bands"]["infant_age_max"] >= 0
 
     dep = await _departure(c, cis, DAY1, 4)
