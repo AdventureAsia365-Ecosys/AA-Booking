@@ -45,6 +45,11 @@ export {
   type InputProps, type SelectProps, type SelectOption, type TextareaProps, type ChoiceProps, type ControlSize,
 } from "./core/FormControls";
 export { Money } from "./core/Money";
+// AA-1219: the enabled currencies (CIS setting, AA-1191) — one picker for every currency field, a mark for old values.
+export { CurrencySelect, CurrencyNotEnabled, type CurrencySelectProps } from "./core/CurrencySelect";
+export { useEnabledCurrencies } from "./core/useEnabledCurrencies";
+export { currencyNotEnabled, defaultCurrency, isCurrencyEnabled, offeredCurrencies } from "./core/currency";
+export { BookingCurrencies, useCurrencyLists } from "./booking/currencies";
 export { formatMoney, minorUnits } from "./core/format";
 export { DateText, relativeTime } from "./core/DateText";
 // UI spec §5 name of the kit confirm dialog (ConfirmModal absorbed the Booking ConfirmDialog in S4a).

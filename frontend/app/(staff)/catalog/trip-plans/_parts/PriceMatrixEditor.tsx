@@ -11,7 +11,9 @@
 // price typed on one makes it an override the next recompute keeps); b2b rows show their suggested retail price.
 
 import { Plus, Trash2 } from "lucide-react";
-import { CHANNELS, COST_CURRENCIES, SELLING_CURRENCIES, type Channel } from "@/lib/api/proposals";
+import { CHANNELS, type Channel } from "@/lib/api/proposals";
+import { useCurrencyLists } from "@/ui/booking/currencies";
+import { CurrencySelect } from "@/ui/core/CurrencySelect";
 import type { PriceRow } from "@/lib/api/tripPlans";
 import { Badge, Input, Select, DateField, IconButton, LinkButton, Money } from "@/ui";
 import { marginLabel, newDraft, paxBandLabel, type DraftError, type PriceDraft } from "@/ui/booking/tripPlans";
@@ -49,6 +51,7 @@ export function PriceMatrixEditor({
   today: string;
 }) {
   const t = useT(MSG);
+  const { selling } = useCurrencyLists();
   const { formatDay } = useBookingFormat();
   const tx = useTx();
   const set = (i: number, patch: Partial<PriceDraft>) => onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
@@ -124,11 +127,8 @@ export function PriceMatrixEditor({
                 <Input className={inputCls} inputMode="numeric" placeholder={t("and more")} value={r.pax_max} onChange={(e) => set(i, { pax_max: e.target.value })} />
               </Field>
               <Field label={t("Currency")}>
-                <Select className={inputCls} value={r.currency} onChange={(e) => set(i, { currency: e.target.value })}>
-                  {SELLING_CURRENCIES.map((c) => (
-                    <option key={c}>{c}</option>
-                  ))}
-                </Select>
+                {/* AA-1219: the enabled selling currencies only (USD today) */}
+                <CurrencySelect className={inputCls} value={r.currency} allowed={selling} onChange={(e) => set(i, { currency: e.target.value })} />
               </Field>
               <Field label={t("Price / person")} error={errorOf(i, "amount")}>
                 <Input
@@ -142,11 +142,7 @@ export function PriceMatrixEditor({
               <Field label={t("Net cost / person (optional)")} error={errorOf(i, "net_amount")} className="col-span-2 sm:col-span-4">
                 <span className="grid grid-cols-[minmax(0,1fr)_96px] gap-3">
                   <Input className={inputCls} inputMode="decimal" placeholder={t("net cost to price from")} value={r.net_amount} onChange={(e) => set(i, { net_amount: e.target.value })} />
-                  <Select aria-label={t("Row {0} net cost currency", i + 1)} className={inputCls} value={r.net_currency} onChange={(e) => set(i, { net_currency: e.target.value })}>
-                    {COST_CURRENCIES.map((c) => (
-                      <option key={c}>{c}</option>
-                    ))}
-                  </Select>
+                  <CurrencySelect aria-label={t("Row {0} net cost currency", i + 1)} className={inputCls} value={r.net_currency} onChange={(e) => set(i, { net_currency: e.target.value })} />
                 </span>
               </Field>
             </div>

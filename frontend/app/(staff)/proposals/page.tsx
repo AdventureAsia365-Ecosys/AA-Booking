@@ -45,6 +45,7 @@ import {
   useToast,
   useUrlFilters,
 } from "@/ui";
+import { CurrencyNotEnabled } from "@/ui/core/CurrencySelect";
 import { B2C_READ_ONLY_NOTE, isFrozenCase } from "@/ui/booking/b2cFrozen";
 import { casePartyLabel } from "@/ui/booking/caseFacts";
 import { useT } from "@/ui/core/useI18n";
@@ -457,7 +458,13 @@ const COLUMNS: ColumnDef<VersionListItem, unknown>[] = [
     header: "Total",
     accessorFn: (r) => csvMoney(r.total_price, r.currency),
     enableSorting: false,
-    cell: ({ row }) => <Money amount={row.original.total_price} currency={row.original.currency} />,
+    // AA-1219: a total in a currency the platform has not enabled (an older version) is marked, never converted
+    cell: ({ row }) => (
+      <span className="whitespace-nowrap">
+        <Money amount={row.original.total_price} currency={row.original.currency} />
+        <CurrencyNotEnabled code={row.original.currency} />
+      </span>
+    ),
   },
   {
     id: "edited",

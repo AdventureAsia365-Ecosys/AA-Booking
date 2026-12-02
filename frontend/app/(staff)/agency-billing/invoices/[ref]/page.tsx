@@ -46,6 +46,9 @@ import { useLang, useT } from "@/ui/core/useI18n";
 import { Phrase } from "@/ui/local/Phrase";
 import { useTx } from "@/ui/local/useTx";
 import { MSG } from "./page.messages";
+import { CurrencyNotEnabled } from "@/ui/core/CurrencySelect";
+import { currencyNotEnabled } from "@/ui/core/currency";
+import { useEnabledCurrencies } from "@/ui/core/useEnabledCurrencies";
 
 export default function AgencyInvoicePage() {
   const t = useT(MSG);
@@ -134,7 +137,7 @@ function InvoiceView({ inv }: { inv: AgencyInvoiceDetail }) {
         canWrite ? (
           <span className="flex flex-wrap gap-2">
             {draft && <Button variant="ghost" onClick={() => setDeleteOpen(true)}>{t("Delete draft")}</Button>}
-            {draft && <Button variant="primary" disabled={issue.isPending} onClick={() => issue.mutate()}>{t("Issue invoice")}</Button>}
+            {draft && <IssueButton currency={inv.currency} busy={issue.isPending} onIssue={() => issue.mutate()} />}
             {inv.status === "issued" && <Button variant="primary" onClick={() => setPayOpen(true)}>{t("Record payment")}</Button>}
             {inv.status === "issued" && <Button variant="ghost" onClick={() => setVoidOpen(true)}>{t("Void")}</Button>}
           </span>
@@ -144,7 +147,7 @@ function InvoiceView({ inv }: { inv: AgencyInvoiceDetail }) {
       <Section title={t("Summary")}>
         <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-[13px] md:grid-cols-4">
           <Fact label={t("Status")}><InvoiceStatusPill status={inv.status} overdueDays={inv.overdue_days} /></Fact>
-          <Fact label={t("Total")}><Money amount={inv.total} currency={inv.currency} strong /></Fact>
+          <Fact label={t("Total")}><Money amount={inv.total} currency={inv.currency} strong /><CurrencyNotEnabled code={inv.currency} /></Fact>
           <Fact label={t("Tax")}><Money amount={inv.tax_amount} currency={inv.currency} /></Fact>
           <Fact label={t("Left to pay")}>{inv.status === "issued" ? <Money amount={inv.balance} currency={inv.currency} /> : "—"}</Fact>
           <Fact label={t("Issued")}>{inv.issued_on ? <DateText value={inv.issued_on} /> : "—"}</Fact>
@@ -227,6 +230,18 @@ function InvoiceView({ inv }: { inv: AgencyInvoiceDetail }) {
       />
       <RecordPaymentDrawer inv={inv} open={payOpen} onClose={() => setPayOpen(false)} onDone={refresh} />
     </PageFrame>
+  );
+}
+
+/** AA-1219: a draft in a currency the platform has not enabled is not issued (the API refuses it too). */
+function IssueButton({ currency, busy, onIssue }: { currency: string; busy: boolean; onIssue: () => void }) {
+  const t = useT(MSG);
+  const closed = currencyNotEnabled(currency, useEnabledCurrencies());
+  const why = closed ? t("{0} is not an enabled currency: this draft cannot be issued.", currency) : undefined;
+  return (
+    <Button variant="primary" disabled={busy || closed} title={why} onClick={onIssue}>
+      {t("Issue invoice")}
+    </Button>
   );
 }
 

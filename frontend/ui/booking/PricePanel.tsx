@@ -14,7 +14,7 @@ import Link from "next/link";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Calculator, ChevronDown, Plus, Trash2 } from "lucide-react";
 import { ApiError } from "@/lib/api/client";
-import { CHANNELS, COST_CURRENCIES, SELLING_CURRENCIES, proposalsApi, type Channel, type QuotePreview, type QuotePreviewInput } from "@/lib/api/proposals";
+import { CHANNELS, proposalsApi, type Channel, type QuotePreview, type QuotePreviewInput } from "@/lib/api/proposals";
 import { costLineError, pct, type CostLine } from "@/lib/proposalDraft";
 import { EmptyState, Spinner } from "../core/primitives";
 import { Checkbox, Input, Select, Textarea } from "../core/FormControls";
@@ -22,8 +22,10 @@ import { useBookingFormat } from "@/ui/local/useBookingFormat";
 import { Money } from "../core/Money";
 import { DateText } from "../core/DateText";
 import { useCan } from "../local/StaffContext";
-import { currencyOptions } from "./fxInForce";
+import { usableToday } from "./fxInForce";
 import { useCurrenciesInForce } from "./fxInForceQuery";
+import { CurrencySelect } from "../core/CurrencySelect";
+import { useCurrencyLists } from "./currencies";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
 import { MSG } from "./PricePanel.messages";
@@ -71,11 +73,6 @@ export function CostLinesEditor({
   const update = (i: number, patch: Partial<CostLine>) => onChange(lines.map((l, j) => (j === i ? { ...l, ...patch } : l)));
   return (
     <div className="flex flex-col gap-2">
-      <datalist id="bk-cost-currencies">
-        {COST_CURRENCIES.map((c) => (
-          <option key={c} value={c} />
-        ))}
-      </datalist>
       {lines.length === 0 && <p className="text-xs text-muted">{tr("No net cost yet.")}</p>}
       {lines.map((l, i) => {
         const err = l.net_amount || l.net_currency !== "USD" ? costLineError(l) : null;
@@ -94,14 +91,13 @@ export function CostLinesEditor({
                 className={`${inputCls} bk-tabular`}
               />
               <label className="sr-only" htmlFor={`${l.key}-cur`}>{tr("Currency")}</label>
-              <Input size="sm"
+              {/* AA-1219: the enabled currencies only (USD today); a stored supplier currency stays shown, marked */}
+              <CurrencySelect size="sm"
                 id={`${l.key}-cur`}
-                list="bk-cost-currencies"
-                maxLength={3}
                 value={l.net_currency}
                 disabled={disabled}
-                onChange={(e) => update(i, { net_currency: e.target.value.toUpperCase().replace(/[^A-Z]/g, "") })}
-                className={`${inputCls} font-mono uppercase`}
+                onChange={(e) => update(i, { net_currency: e.target.value })}
+                className={`${inputCls} font-mono`}
               />
               <button
                 type="button"
@@ -174,7 +170,8 @@ export function PriceSettings({
   const tx = useTx();
   const set = <K extends keyof PriceSettingsValue>(k: K, v: PriceSettingsValue[K]) => onChange({ ...value, [k]: v });
   // AA-1128: a selling currency without an approved FX rate today cannot price (the API answers 422).
-  const selling = currencyOptions(SELLING_CURRENCIES, useCurrenciesInForce(), value.currency);
+  // AA-1219: and only the enabled currencies (CIS setting, USD only today), through the kit CurrencySelect.
+  const selling = usableToday(useCurrencyLists().selling, useCurrenciesInForce());
   const overrideBad = value.override.trim() !== "" && !/^\d{1,14}(\.\d{1,2})?$/.test(value.override.trim());
   return (
     <div className="grid grid-cols-2 gap-3">
@@ -190,13 +187,7 @@ export function PriceSettings({
       </label>
       <label className="flex flex-col gap-1">
         <span className="text-[12px] font-medium text-ink">{tr("Selling currency")}</span>
-        <Select size="sm" value={value.currency} disabled={disabled} onChange={(e) => set("currency", e.target.value)} className={inputCls}>
-          {selling.map((c) => (
-            <option key={c.code} value={c.code} disabled={!c.usable && c.code !== value.currency}>
-              {c.usable ? c.code : tr("{0} (no FX rate today)", c.code)}
-            </option>
-          ))}
-        </Select>
+        <CurrencySelect size="sm" value={value.currency} allowed={selling} disabled={disabled} onChange={(e) => set("currency", e.target.value)} className={inputCls} />
       </label>
       <label className="col-span-2 flex cursor-pointer items-center gap-2 text-[13px] text-ink">
         <Checkbox checked={value.peak} disabled={disabled} onChange={(e) => set("peak", e.target.checked)} />

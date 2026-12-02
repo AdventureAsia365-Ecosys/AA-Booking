@@ -8,8 +8,10 @@
 import { useState } from "react";
 import { ApiError } from "@/lib/api/client";
 import type { TripCaseDetail } from "@/lib/api/types";
-import { Input, Select, Textarea, FormDrawer, DateField } from "@/ui";
-import { CURRENCIES, Field, LockedValue, inputCls, paxErrors, textareaCls, toInt } from "../_parts/fields";
+import { Input, Textarea, FormDrawer, DateField } from "@/ui";
+import { Field, LockedValue, inputCls, paxErrors, textareaCls, toInt } from "../_parts/fields";
+import { useCurrencyLists } from "@/ui/booking/currencies";
+import { CurrencySelect } from "@/ui/core/CurrencySelect";
 import { CountryPicker } from "../_parts/CountryPicker";
 import { friendlyError } from "../_parts/QueryError";
 import { useUpdateCase } from "./useCaseMutations";
@@ -66,7 +68,7 @@ function EditBody({ c, onClose }: { c: TripCaseDetail; onClose: () => void }) {
   const dirty = Object.keys(body).length > 0;
   const pax = paxErrors(f.pax_adults, f.pax_children);
   const invalid = !!pax.adults || !!pax.children;
-  const currencies = CURRENCIES.includes(f.currency as (typeof CURRENCIES)[number]) ? CURRENCIES : [f.currency, ...CURRENCIES];
+  const { selling } = useCurrencyLists();
 
   function submit() {
     setTried(true);
@@ -104,11 +106,8 @@ function EditBody({ c, onClose }: { c: TripCaseDetail; onClose: () => void }) {
         </Field>
       </div>
       <Field label={t("Currency")} hint={t("Proposals already sent keep the currency they were sent in.")}>
-        <Select className={inputCls} value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value })}>
-          {currencies.map((cur) => (
-            <option key={cur}>{cur}</option>
-          ))}
-        </Select>
+        {/* AA-1219: the enabled selling currencies only; a stored other currency stays shown, marked not enabled */}
+        <CurrencySelect className={inputCls} value={f.currency} allowed={selling} onChange={(e) => setF({ ...f, currency: e.target.value })} />
       </Field>
       <Field label={t("Countries")}>
         <CountryPicker value={f.countries} onChange={(countries) => setF({ ...f, countries })} />

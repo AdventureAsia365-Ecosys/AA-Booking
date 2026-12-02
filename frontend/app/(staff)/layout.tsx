@@ -22,6 +22,7 @@ import { SessionNotice } from "./SessionNotice";
 // Server component: the shell modules directly, not the "@/ui" barrel (which re-exports client and server modules).
 import { AdminShell } from "@/ui/local/AdminShell";
 import { StaffProvider } from "@/ui/local/StaffContext";
+import { BookingCurrencies } from "@/ui/booking/currencies";
 import { withoutB2cWrites } from "@/ui/booking/b2cFrozen";
 import { langFromCookie, translator, type Lang } from "@/ui/core/i18n";
 import { langStore } from "@/ui/local/lang";
@@ -86,7 +87,10 @@ export default async function StaffLayout({ children }: { children: React.ReactN
   const staff = { ...me.staff, permissions: withoutB2cWrites(me.staff.permissions, B2C_INTAKE_OPEN) };
   return (
     <StaffProvider staff={staff}>
-      <AdminShell initialLang={lang}>{children}</AdminShell>
+      {/* AA-1219: the enabled currencies (CIS setting) for every kit CurrencySelect of the staff pages */}
+      <BookingCurrencies>
+        <AdminShell initialLang={lang}>{children}</AdminShell>
+      </BookingCurrencies>
     </StaffProvider>
   );
 }

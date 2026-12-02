@@ -22,3 +22,11 @@ export function currencyOptions(
   const list = current && !candidates.includes(current) ? [...candidates, current] : [...candidates];
   return list.map((code) => ({ code, usable: inForce === null || code === "USD" || inForce.includes(code) }));
 }
+
+/** AA-1219: a field's own currencies (`codes`, from GET /booking/currencies; null = not read yet) kept to those that
+ *  can price today (USD, or an approved FX rate in force). The kit CurrencySelect then narrows them to the enabled
+ *  currencies. null stays null (the picker offers the enabled currencies; the API still checks). */
+export function usableToday(codes: readonly string[] | null, inForce: readonly string[] | null): string[] | null {
+  if (!codes) return null;
+  return codes.filter((code) => inForce === null || code === "USD" || inForce.includes(code));
+}

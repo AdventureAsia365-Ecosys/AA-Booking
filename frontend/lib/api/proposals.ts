@@ -45,12 +45,8 @@ export interface ItemInput {
 // The channel list lives in an import-free module (lib/api/channels.ts) so a node unit test can check its labels.
 export { CHANNELS, type Channel };
 
-/** Selling currencies (bk-004 engine.SELLING_CURRENCIES, ADR 0005 decision 5). */
-export const SELLING_CURRENCIES = ["USD", "EUR", "GBP", "AUD", "SGD"] as const;
-
-/** Supplier (net cost) currencies seen in Asia tours: the quote-preview cost lines and the trip plan price matrix
- *  share this list. A suggestion list for quote-preview (any ISO code is accepted there). */
-export const COST_CURRENCIES = ["USD", "VND", "THB", "KHR", "LAK", "MMK", "IDR", "MYR", "SGD", "PHP", "JPY", "KRW", "CNY", "NPR", "BTN", "INR", "LKR", "MNT", "EUR", "GBP", "AUD"] as const;
+// AA-1219: no currency list here. The selling currencies (engine.SELLING_CURRENCIES) and the B2B quote currencies come
+// from GET /booking/currencies (lib/api/currencies.ts), and the kit CurrencySelect offers only the enabled ones.
 
 export interface QuotePreviewInput {
   channel: Channel;
