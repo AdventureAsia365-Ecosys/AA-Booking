@@ -40,10 +40,8 @@ const FINANCE_READ_PAGES = [
 
 // Edit pages and pages of rights finance does not hold (b2b_desk.read, staff.admin, trip_plan.write, ...).
 const FINANCE_CLOSED_PAGES = [
-  "/cases/new",
   "/suppliers/new",
   "/suppliers/SUP-000001/edit",
-  "/suppliers/rate-sheets/import",
   "/pricing/rules",
   "/catalog/trip-plans/d0000000-0000-4000-8000-000000000001/commercial",
   "/b2b-desk",

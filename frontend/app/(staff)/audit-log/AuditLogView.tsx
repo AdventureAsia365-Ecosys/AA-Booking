@@ -8,17 +8,23 @@
 // AA-996 (Figma AUDIT LOGS): free-text search `q` (summary, action, record label or actor name; API since this slice)
 // and the action badge colours of UI spec §1.3 (ui/booking/audit.ts). Not built: the server CSV export (`?format=csv`,
 // spec §6.3). "Export CSV" downloads the rows loaded on screen.
+// AA-1226 (S300 UI/UX audit): no id, raw ISO string or raw key on screen. A record reads by the name the API resolved
+// (`names` of each page), else its stored label unless that looks like an id, else its type alone; summaries show
+// their dates and times in the viewer's zone and their status keys as labels (kit localizeText); the change grid is the
+// kit ChangeDiff with Booking field and status labels.
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ClipboardList, Download, Lock, X } from "lucide-react";
 import { ApiError, api } from "@/lib/api/client";
 import type { AuditLogItem } from "@/lib/api/types";
+import { auditValueLabel } from "@/ui/booking/auditLabels";
 import {
   AUDIT_ENTITY_LABEL,
+  AUDIT_FIELD_LABEL,
   Button,
-  Code,
+  ChangeDiff,
   DateText,
   EmptyState,
   ErrorState,
@@ -29,16 +35,21 @@ import {
   SkeletonBar,
   auditActionLabel,
   auditActionTone,
-  auditChanges,
   auditEntityHref,
-  auditRecordLabel,
+  auditRecordName,
   auditEntityLabel,
+  changeRows,
   downloadCsv,
   IconButton,
   LinkButton,
+  localizeText,
+  looksLikeId,
   toCsv,
   useCan,
+  useDiffFormat,
   useUrlFilters,
+  type DiffFormat,
+  type DiffLabels,
 } from "@/ui";
 import { SavedTabs } from "@/app/(staff)/_parts/SavedTabs";
 import { retryUnlessClientError } from "@/ui/booking/QueryProvider";
@@ -86,20 +97,26 @@ export function AuditLogView() {
   });
 
   const items = feed.data?.pages.flatMap((p) => p.items) ?? [];
+  // AA-1226: the names of every loaded page (each page resolves its own ids).
+  const names = useMemo(
+    () => Object.assign({}, ...(feed.data?.pages.map((p) => p.names ?? {}) ?? [])) as Record<string, string>,
+    [feed.data],
+  );
   const forbidden = !canRead || (feed.error instanceof ApiError && feed.error.status === 403);
   const staffOptions = (staff.data?.items ?? [])
     .map((s) => ({ value: s.cis_user_id, label: s.name ?? s.email ?? s.cis_user_id }))
     .sort((a, b) => a.label.localeCompare(b.label));
-  // The label of the filtered record, from any loaded row of it (the API filters by id only).
-  const entityRow = entityIdValid ? items.find((r) => r.entity_id === entityId) : undefined;
-  const entityLabel = entityRow ? auditRecordLabel(entityRow) : null;
+  const fmt = useDiffFormat();
+  const recordLabel = entityIdValid ? filteredRecordLabel(items, entityId, names, tx) : null;
+  // A resolved name can carry an ISO day (a departure): put it in words like the rows do.
+  const entityLabel = recordLabel ? localizeText(recordLabel, fmt, { names }) : null;
 
   return (
     <PageFrame
       title={t("Audit log")}
       description={t("Every staff write in Booking, newest first: who did what, when, and the values before and after.")}
       actions={
-        <Button variant="secondary" onClick={() => exportCsv(items)} disabled={items.length === 0}>
+        <Button variant="secondary" onClick={() => exportCsv(items, names)} disabled={items.length === 0}>
           <Download size={15} /> {t("Export CSV")}
         </Button>
       }
@@ -124,7 +141,7 @@ export function AuditLogView() {
             {entityId && (
               <span className="inline-flex h-9 max-w-full items-center gap-1.5 rounded-full border border-accent-border bg-accent-tint px-3 text-[13px] text-accent-deep">
                 <span className="truncate">
-                  {entityIdValid ? <>{t("Record:")} {entityLabel ?? `${entityId.slice(0, 8)}…`}</> : t("Record id not valid (ignored)")}
+                  {entityIdValid ? <>{t("Record:")} {entityLabel ?? t("the selected record")}</> : t("Record id not valid (ignored)")}
                 </span>
                 <IconButton variant="plain" size="xs" round onClick={() => set("entity_id", null)} label={t("Show every record")}>
                   <X size={13} />
@@ -156,7 +173,13 @@ export function AuditLogView() {
         ) : (
           <ul aria-label={t("Audit log entries")}>
             {items.map((row) => (
-              <AuditRow key={row.id} row={row} filteredByEntity={entityIdValid && row.entity_id === entityId} onOnly={(id) => set("entity_id", id)} />
+              <AuditRow
+                key={row.id}
+                row={row}
+                names={names}
+                filteredByEntity={entityIdValid && row.entity_id === entityId}
+                onOnly={(id) => set("entity_id", id)}
+              />
             ))}
           </ul>
         )}
@@ -177,27 +200,71 @@ export function AuditLogView() {
   );
 }
 
+/** The label of the filtered record, from any loaded row of it (the API filters by id only); never the id itself. */
+function filteredRecordLabel(
+  items: AuditLogItem[],
+  entityId: string,
+  names: Record<string, string>,
+  tx: (s: string) => string,
+): string | null {
+  const row = items.find((r) => r.entity_id === entityId);
+  if (!row) return names[entityId.toLowerCase()] ?? null;
+  return auditRecordName(row, names, looksLikeId) ?? tx(auditEntityLabel(row.entity_type));
+}
+
+/** Who did it: the staff name, "System" for a system actor (`system:bk_…`), else "Unknown" (never the id). */
 function actorText(row: AuditLogItem): string {
   if (row.actor.name) return row.actor.name;
-  if (row.actor.type === "system") return "System";
-  return row.actor.id ?? "Unknown";
+  if (row.actor.type === "system" || row.actor.id?.startsWith("system:")) return "System";
+  return "Unknown";
+}
+
+/** The kit ChangeDiff / localizeText labels of one row: Booking field labels and the status labels of its record type,
+ *  in the UI language, and the names of the ids on the page. */
+function useRowLabels(entityType: string, names: Record<string, string>): DiffLabels {
+  const tx = useTx();
+  const fieldLabels = useMemo(
+    () => Object.fromEntries(Object.entries(AUDIT_FIELD_LABEL).map(([k, v]) => [k, tx(v)])),
+    [tx],
+  );
+  return useMemo(
+    () => ({
+      fieldLabels,
+      names,
+      valueLabel: (field: string, value: string) => {
+        const label = auditValueLabel(entityType, field, value);
+        return label ? tx(label) : null;
+      },
+    }),
+    [entityType, fieldLabels, names, tx],
+  );
+}
+
+/** The row's sentence: its stored summary with dates, times, ids and status keys in words, else "<type> <verb>". */
+function rowSummary(row: AuditLogItem, fmt: DiffFormat, labels: DiffLabels, tx: (s: string) => string): string {
+  if (row.summary) return localizeText(row.summary, fmt, labels);
+  return `${tx(auditEntityLabel(row.entity_type))} · ${tx(auditActionLabel(row))}`;
 }
 
 function AuditRow({
   row,
+  names,
   filteredByEntity,
   onOnly,
 }: {
   row: AuditLogItem;
+  names: Record<string, string>;
   filteredByEntity: boolean;
   onOnly: (entityId: string) => void;
 }) {
   const t = useT(MSG);
   const tx = useTx();
+  const fmt = useDiffFormat();
+  const labels = useRowLabels(row.entity_type, names);
   const [open, setOpen] = useState(false);
-  const changes = auditChanges(row.before, row.after);
+  const changes = changeRows(row.before, row.after, fmt, labels).rows;
   const href = auditEntityHref(row);
-  const label = auditRecordLabel(row);
+  const label = auditRecordName(row, names, looksLikeId);
   return (
     <li className="border-b border-line2 px-4 py-3 last:border-b-0 sm:px-5" data-testid="audit-row">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
@@ -208,16 +275,18 @@ function AuditRow({
           <span className="text-[12px] text-muted">{tx(auditEntityLabel(row.entity_type))}</span>
           {label &&
             (href ? (
-              <Link href={href} className="min-w-0 hover:underline">
-                <Code wrap>{tx(label)}</Code>
+              <Link href={href} className="min-w-0 break-words text-[13px] font-medium text-ink hover:underline" data-testid="audit-record">
+                {localizeText(label, fmt, labels)}
               </Link>
             ) : (
-              <Code wrap>{tx(label)}</Code>
+              <span className="min-w-0 break-words text-[13px] font-medium text-ink" data-testid="audit-record">
+                {localizeText(label, fmt, labels)}
+              </span>
             ))}
         </div>
         <DateText value={row.at} withTime className="shrink-0 text-xs text-muted" />
       </div>
-      <p className="mt-1 break-words text-[13px] text-ink">{row.summary ?? row.action}</p>
+      <p className="mt-1 break-words text-[13px] text-ink" data-testid="audit-summary">{rowSummary(row, fmt, labels, tx)}</p>
       <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
         <span>
           {t("By")}{" "}
@@ -241,26 +310,16 @@ function AuditRow({
         )}
       </div>
       {open && (
-        // A small before / after grid (not the kit DataTable: no sorting or paging for a handful of fields).
-        <div role="table" aria-label={t("Changes")} className="mt-2 rounded-md bg-panel text-xs">
-          <div role="row" className="grid grid-cols-[minmax(0,28%)_minmax(0,1fr)_minmax(0,1fr)] text-[11px] uppercase tracking-[0.04em] text-muted">
-            <span role="columnheader" className="px-2 py-1.5 font-semibold">{t("Field")}</span>
-            <span role="columnheader" className="px-2 py-1.5 font-semibold">{t("Before")}</span>
-            <span role="columnheader" className="px-2 py-1.5 font-semibold">{t("After")}</span>
-          </div>
-          {changes.map((c) => (
-            <div
-              role="row"
-              key={c.field}
-              className="grid grid-cols-[minmax(0,28%)_minmax(0,1fr)_minmax(0,1fr)] border-t border-line2"
-            >
-              <span role="cell" className="break-words px-2 py-1.5 font-mono text-body">{c.field}</span>
-              <span role="cell" className="break-all px-2 py-1.5 text-muted">{c.before || "—"}</span>
-              <span role="cell" className={`break-all px-2 py-1.5 ${c.before !== c.after ? "font-medium text-ink" : "text-muted"}`}>
-                {c.after || "—"}
-              </span>
-            </div>
-          ))}
+        <div className="mt-2">
+          <ChangeDiff
+            before={row.before}
+            after={row.after}
+            names={labels.names}
+            fieldLabels={labels.fieldLabels}
+            valueLabel={labels.valueLabel}
+            ariaLabel={t("Changes")}
+            testId="audit-diff"
+          />
         </div>
       )}
     </li>
@@ -276,14 +335,14 @@ function cell(value: unknown): string {
   return /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
 }
 
-function exportCsv(rows: AuditLogItem[]) {
+function exportCsv(rows: AuditLogItem[], names: Record<string, string>) {
   const csv = toCsv(rows, [
     { header: "At", value: (r) => r.at },
     { header: "Actor", value: (r) => cell(actorText(r)) },
     { header: "Actor id", value: (r) => cell(r.actor.id) },
     { header: "Action", value: (r) => r.action },
     { header: "Record type", value: (r) => r.entity_type },
-    { header: "Record", value: (r) => cell(auditRecordLabel(r)) },
+    { header: "Record", value: (r) => cell(auditRecordName(r, names, looksLikeId)) },
     { header: "Record id", value: (r) => r.entity_id },
     { header: "Summary", value: (r) => cell(r.summary) },
     { header: "Before", value: (r) => (r.before == null ? "" : cell(JSON.stringify(r.before))) },

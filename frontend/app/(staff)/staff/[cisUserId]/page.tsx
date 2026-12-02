@@ -30,9 +30,14 @@ import {
   TripCaseStatusBadge,
   auditActionLabel,
   auditActionTone,
+  auditRecordName,
+  localizeText,
+  looksLikeId,
   useCan,
+  useDiffFormat,
   useStaff,
 } from "@/ui";
+import { auditValueLabel } from "@/ui/booking/auditLabels";
 import { DetailHeader, DetailSkeleton, Fact, FactGrid, MetaItem, useDetailTab } from "@/app/(staff)/_parts/DetailHeader";
 import { useStaffActions } from "../_parts/useStaffActions";
 import { casePartyLabel } from "@/ui/booking/caseFacts";
@@ -233,6 +238,17 @@ function Activity({ id }: { id: string }) {
     getNextPageParam: (last) => last.next_before,
   });
   const items: AuditLogItem[] = feed.data?.pages.flatMap((p) => p.items) ?? [];
+  // AA-1226: record names and words for stored values, as on the Audit log page (never an id or a raw ISO string).
+  const names: Record<string, string> = Object.assign({}, ...(feed.data?.pages.map((p) => p.names ?? {}) ?? []));
+  const fmt = useDiffFormat();
+  const words = (a: AuditLogItem, text: string) =>
+    localizeText(text, fmt, {
+      names,
+      valueLabel: (field, value) => {
+        const label = auditValueLabel(a.entity_type, field, value);
+        return label ? tx(label) : null;
+      },
+    });
   return (
     <Section title={t("Activity log")} description={t("Every audited change made by this person, newest first.")}>
       {feed.isLoading ? (
@@ -248,18 +264,21 @@ function Activity({ id }: { id: string }) {
       ) : (
         <>
           <ol className="flex flex-col">
-            {items.map((a) => (
-              <li key={a.id} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 border-b border-line2 py-3 first:pt-0 last:border-b-0">
-                <span className="flex min-w-0 flex-wrap items-center gap-2">
-                  <Pill tone={auditActionTone(a)} dot={false} upper>{tx(auditActionLabel(a))}</Pill>
-                  <span className="min-w-0 text-[13px] text-ink">
-                    {a.summary ?? a.action}
-                    {a.entity_label && <span className="text-muted"> · {tx(a.entity_label)}</span>}
+            {items.map((a) => {
+              const name = auditRecordName(a, names, looksLikeId);
+              return (
+                <li key={a.id} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 border-b border-line2 py-3 first:pt-0 last:border-b-0">
+                  <span className="flex min-w-0 flex-wrap items-center gap-2">
+                    <Pill tone={auditActionTone(a)} dot={false} upper>{tx(auditActionLabel(a))}</Pill>
+                    <span className="min-w-0 text-[13px] text-ink">
+                      {a.summary ? words(a, a.summary) : tx(auditActionLabel(a))}
+                      {name && <span className="text-muted"> · {words(a, name)}</span>}
+                    </span>
                   </span>
-                </span>
-                <DateText value={a.at} withTime className="shrink-0 text-xs text-muted" />
-              </li>
-            ))}
+                  <DateText value={a.at} withTime className="shrink-0 text-xs text-muted" />
+                </li>
+              );
+            })}
           </ol>
           {feed.hasNextPage && (
             <div className="mt-4 flex justify-center">

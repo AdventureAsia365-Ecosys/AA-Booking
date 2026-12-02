@@ -934,6 +934,6 @@ async def _open_case(
             "lines": len(lines),
         },
         entity_label=case["code"],
-        summary=f"Created {case['code']} (B2B, confirmed) from hold {hold['id'][:8]}",
+        summary=f"Created {case['code']} (B2B, confirmed) from a B2B hold",
     )
     return case["id"], case["code"]

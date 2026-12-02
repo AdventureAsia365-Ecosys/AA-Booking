@@ -52,6 +52,11 @@ export { currencyNotEnabled, defaultCurrency, isCurrencyEnabled, offeredCurrenci
 export { BookingCurrencies, useCurrencyLists } from "./booking/currencies";
 export { formatMoney, minorUnits } from "./core/format";
 export { DateText, relativeTime } from "./core/DateText";
+// AA-1226: the kit before / after table of an audit entry and its words (field and enum labels, names, local times).
+export {
+  ChangeDiff, useDiffFormat, changeRows, localizeText, looksLikeId,
+  type ChangeDiffProps, type DiffFormat, type DiffLabels,
+} from "./core/ChangeDiff";
 // UI spec §5 name of the kit confirm dialog (ConfirmModal absorbed the Booking ConfirmDialog in S4a).
 export { ConfirmModal as ConfirmDialog } from "./core/Modal";
 

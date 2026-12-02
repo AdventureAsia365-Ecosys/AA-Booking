@@ -59,6 +59,8 @@ export interface WorkbenchItem extends ReadinessItem {
   /** The price hint shown while no supplier price exists ("no supplier price yet"): RRP display only. */
   provisional: { amount: DecimalString; currency: string; from_reference: boolean } | null;
   supplier_price: boolean;
+  /** Quoted to agencies from its published hand price version (no components): its steps skip the components. */
+  hand_quotable?: boolean;
 }
 
 export interface Workbench {

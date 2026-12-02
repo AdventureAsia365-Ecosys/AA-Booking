@@ -24,6 +24,9 @@
 - **Provisional.** A row of a ``provisional`` version (``source = 'provisional'``) gives ``provisional = true`` and
   the line is never ``available`` (on request; AA confirms it by hand). The overlap rule already prefers a
   non-provisional version on a date.
+- **Quotable** (AA-1256, :data:`QUOTABLE_CONDITION`): such a plan is ready to sell once it is ``sellable``: the price
+  workbench shows ``make_sellable`` / ``done`` for it (not "add components"), and the bulk Make sellable and the
+  workbook's Sellable column accept it like a plan with components.
 - **Never shown to an agency:** a net, a margin, a maker or a checker. The stored line keeps ``price_version_id``; its
   ``net_cost_usd`` is the row's net when the row has one, else 0 (no supplier cost on file).
 """
@@ -53,6 +56,22 @@ WHERE p.id = ANY($1::uuid[])
   AND EXISTS (SELECT 1 FROM booking.price_list_versions v
                WHERE v.trip_plan_id = p.id AND v.status IN ('published', 'superseded'))
 """
+# AA-1256: the plans an agency quote prices from their published versions on a day: no component (else the
+# components price it) and a b2b row of a published (or superseded) version still valid on that day, the rows
+# :func:`resolve` reads. A SQL condition on ``p`` (``booking.trip_plans``) and the day placeholder ``{day}``, so the
+# price workbench (next step, bulk Make sellable) and the workbook's Sellable column ask exactly this, in the query
+# they already run.
+QUOTABLE_CONDITION = """(NOT EXISTS (SELECT 1 FROM booking.trip_plan_components c WHERE c.trip_plan_id = p.id)
+  AND EXISTS (SELECT 1 FROM booking.trip_plan_prices r JOIN booking.price_list_versions v ON v.id = r.version_id
+              WHERE r.trip_plan_id = p.id AND r.channel = 'b2b' AND r.valid_to >= {day}
+                AND v.status IN ('published', 'superseded')))"""
+
+
+def quotable_condition(day_placeholder: str) -> str:
+    """:data:`QUOTABLE_CONDITION` with the query's placeholder of the day (``$1``, ``$2``)."""
+    return QUOTABLE_CONDITION.format(day=day_placeholder)
+
+
 ROWS_SQL = """
 SELECT r.trip_plan_id::text AS plan_id, r.version_id::text AS version_id, v.source = 'provisional' AS provisional,
        r.valid_from, r.valid_to, r.pax_min, r.pax_max, r.currency::text AS currency, r.amount, r.child_amount,

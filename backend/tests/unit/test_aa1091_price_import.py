@@ -314,7 +314,7 @@ def test_template_round_trip() -> None:
 def _match_conn() -> ScriptedConn:
     conn = ScriptedConn()
     conn.on(
-        "SELECT p.id::text AS id, p.source_id, p.sellable FROM booking.trip_plans p",
+        "SELECT p.id::text AS id, p.source_id, p.sellable, (NOT EXISTS",
         [{"id": "p-1", "source_id": KEY, "sellable": False}, {"id": "p-2", "source_id": OTHER, "sellable": False}],
     )
     conn.on(
@@ -542,7 +542,7 @@ async def test_import_dry_run_and_apply(monkeypatch: pytest.MonkeyPatch) -> None
     unpriced = (
         _match_conn()
         .on("FROM booking.trip_plan_prices pr", [])
-        .on("SELECT p.id::text AS id, p.source_id, p.sellable FROM booking.trip_plans p", plans)
+        .on("SELECT p.id::text AS id, p.source_id, p.sellable, (NOT EXISTS", plans)
     )
     # AA-1158 Q9: a tour made sellable needs an approved price after the import (its draft version does not count).
     with pytest.raises(Invalid) as err:

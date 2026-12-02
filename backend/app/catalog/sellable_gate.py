@@ -1,5 +1,9 @@
 """The sellable gate of the workbook import (AA-1158 Q9; split out of :mod:`app.catalog.price_import`: file size).
 
+**Price basis** (:func:`check_basis`, AA-1256): a tour made sellable needs its components after the import (the file's
+set, else the plan's) or must be quoted from a published hand price version today (``Plan.hand_quotable``,
+:data:`app.b2b.hand_price.QUOTABLE_CONDITION`, the bulk action's rule), and be in the catalog.
+
 A tour made sellable by the workbook needs an approved price once the import is applied: a matrix row still valid
 today (:func:`app.catalog.trip_plan_prices.price_ready`: computed by the cost sheet, or from a published price
 version), or rates the cost sheet prices it from when the import's own recompute runs (readiness status ``priced``
@@ -11,7 +15,7 @@ problem on the Tours sheet) and again after the recompute, on the matrix it left
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from datetime import date
 from typing import Any
 
@@ -23,8 +27,33 @@ from app.errors import Invalid
 from app.supply.rate_sheet import Problem
 
 COLUMN = "Sellable"
+NO_BASIS = "a sellable tour needs its components (hotels and services) or a published price version"
 MESSAGE = "a sellable tour needs an approved price (an approved price version or supplier rates)"
 OVER_BUDGET = MESSAGE + "; one import computes the price of a limited number of tours: import it in a smaller workbook"
+
+
+def check_basis(
+    tours: Iterable[Mapping[str, Any]],
+    plans: Mapping[str, Any],
+    current: Mapping[str, list[dict[str, Any]]],
+    problem: Callable[..., None],
+) -> None:
+    """Read each Tours row's Sellable into ``sellable_after`` and report (``problem(row, column, code, message)``) a
+    tour made sellable with no price basis or out of the catalog (see the module doc)."""
+    for t in tours:
+        plan = plans.get(t.get("tour_key") or "")
+        if plan is None or t.get("sellable") is None:
+            continue
+        plan.sellable_after = t["sellable"]
+        if not t["sellable"] or plan.sellable:
+            continue
+        parts = plan.components if plan.components is not None else current.get(plan.id, [])
+        if not parts and not plan.hand_quotable:
+            problem(t, COLUMN, "no_components", NO_BASIS)
+        elif plan.in_catalog is False:
+            problem(t, COLUMN, "not_in_catalog", "the tour is no longer in the CIS catalog")
+        elif plan.in_catalog is None:
+            problem(t, COLUMN, "catalog_unreadable", "the catalog cannot be read right now; try again")
 
 
 def recompute_queue(plans: Mapping[str, Any], limit: int) -> list[Any]:

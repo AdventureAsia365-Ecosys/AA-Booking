@@ -72,5 +72,7 @@ test("no page links to a retired page", () => {
     assert.doesNotMatch(src, /[`"]\/customers[/`"?]/, file);
     assert.doesNotMatch(src, /\/billing\/(invoices|payments)\//, file);
     assert.doesNotMatch(src, /Send to customer/, file);
+    // S301 (AA-1225): the case Billing tab went with the customer invoices; the case page falls back to Overview.
+    assert.doesNotMatch(src, /[?&]tab=billing\b/, file);
   }
 });
