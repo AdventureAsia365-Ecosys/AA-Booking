@@ -1215,7 +1215,9 @@ forms' services.
   that day already meets is `covered`, one with no candidate `unmatched` (AA-1259: the drawer resolves it in place,
   "Choose existing" over `GET /booking/supply/options` kept to room types or services, or "Create hotel" / "Create
   service" in a sheet that calls `POST /booking/hotels` + `…/room-types` or `POST /booking/services` with the same
-  rules as the full forms; only a new supplier opens its own page, in a new tab). Nothing is applied: staff accept, change or reject each suggestion in the staff drawer, which saves the
+  rules as the full forms, offered only to a holder of `supply.write` + `supplier.activate` since a maker's record
+  starts inactive and could not join the tour; a record created inactive anyway is linked as waiting, never added;
+  only a new supplier opens its own page, in a new tab). Nothing is applied: staff accept, change or reject each suggestion in the staff drawer, which saves the
   whole set with `PUT …/components`.
 - **Bulk workbook** (`app/catalog/price_import.py`, `GET /booking/catalog/price-import/template` (`pricing.read`,
   empty with `blank=true`, else prefilled with the workbench's filtered plans, at most 300) and
