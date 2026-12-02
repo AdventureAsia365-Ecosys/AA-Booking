@@ -316,19 +316,24 @@ async def build(
     q: str | None = None,
     missing_check: str | None = None,
     step: str | None = None,
+    operable: str | None = None,
 ) -> dict[str, Any]:
-    """The workbench: the summary of every plan and the plans that match the filters."""
+    """The workbench: the summary of every plan and the plans that match the filters. AA-1260 (Price readiness folded
+    into Price setup): each row also carries the can-operate check (``operable``), filtered by ``operable`` and counted
+    in ``summary.by_operable``, as the readiness report does."""
     all_rows, facts = await rows(conn, on)
+    by_operable = await price_readiness.attach_operable(conn, facts, all_rows)
     return {
         "today": on,
         "horizon_to": price_readiness.horizon(on),
         "rules": sorted(c.value for c in facts.pricing.rules),
         "fx_currencies": sorted(facts.pricing.fx),
-        "summary": summary(all_rows),
+        "summary": {**summary(all_rows), "by_operable": by_operable},
         "items": [
             r
             for r in all_rows
             if matches(r, status=status, country=country, q=q, missing_check=missing_check, step=step)
+            and price_readiness.operable_matches(r, operable)
         ],
         "degraded": facts.degraded,
     }

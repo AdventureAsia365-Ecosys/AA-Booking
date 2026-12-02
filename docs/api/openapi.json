@@ -22108,7 +22108,7 @@
     },
     "/booking/catalog/price-workbench": {
       "get": {
-        "description": "AA-1091: every trip plan with its checks, its next step, its reference and provisional price.",
+        "description": "AA-1091: every trip plan with its checks, its next step, its reference and provisional price. AA-1260: and its\ncan-operate check (``operable``, filter ``operable``, ``summary.by_operable``), as Price readiness had.",
         "operationId": "price_workbench_report_booking_catalog_price_workbench_get",
         "parameters": [
           {
@@ -22224,6 +22224,28 @@
                 }
               ],
               "title": "Next Step"
+            }
+          },
+          {
+            "in": "query",
+            "name": "operable",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ready",
+                    "warnings",
+                    "blocked",
+                    "exception"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Operable"
             }
           }
         ],

@@ -465,9 +465,10 @@ async def resolve(conn: asyncpg.Connection, facts: Facts, rated: Mapping[str, se
     return out
 
 
-async def _attach_operable(conn: asyncpg.Connection, facts: Facts, rows: list[dict[str, Any]]) -> dict[str, int]:
+async def attach_operable(conn: asyncpg.Connection, facts: Facts, rows: list[dict[str, Any]]) -> dict[str, int]:
     """AA-1149 (B13): each row's can-operate check (``operable``: status, the first findings, the exception's end;
-    a separate field: the sellable gate reads price readiness only). Returns the counts per status."""
+    a separate field: the sellable gate reads price readiness only). Returns the counts per status. ``rows`` are in
+    the order of ``facts.plans`` (what :func:`resolve` returns); AA-1260: Price setup attaches it to its rows too."""
     found = await operability.verdicts(
         conn,
         [p.plan_id for p in facts.plans],
@@ -485,6 +486,11 @@ async def _attach_operable(conn: asyncpg.Connection, facts: Facts, rows: list[di
     return counts
 
 
+def operable_matches(row: Mapping[str, Any], operable: str | None) -> bool:
+    """The ``operable`` filter (AA-1149): no filter, or the row's can-operate status."""
+    return not operable or (row.get("operable") or {}).get("status") == operable
+
+
 async def build(
     conn: asyncpg.Connection,
     *,
@@ -498,10 +504,8 @@ async def build(
     can-operate status, AA-1149)."""
     facts = await load(conn, on)
     rows = await resolve(conn, facts, facts.rated)
-    by_operable = await _attach_operable(conn, facts, rows)
-    items = [r for r in rows if matches(r, status=status, country=country, q=q)]
-    if operable:
-        items = [r for r in items if (r.get("operable") or {}).get("status") == operable]
+    by_operable = await attach_operable(conn, facts, rows)
+    items = [r for r in rows if matches(r, status=status, country=country, q=q) and operable_matches(r, operable)]
     return {
         "today": on,
         "horizon_to": horizon(on),

@@ -214,6 +214,18 @@ async def test_workbench_suggestions_import_and_actions(
     async with pool.acquire() as conn:
         only = await price_workbench.build(conn, on=TODAY, missing_check="components", q="ridge trek")
     assert [r["tour_key"] for r in only["items"]] == [TOUR]
+    # AA-1260 (Price readiness folded into Price setup): every row carries the can-operate check, counted per status
+    # over every plan and filtered by ``operable`` like the readiness report.
+    mine = rows[TOUR]["operable"]["status"]
+    assert mine in ("ready", "warnings", "blocked", "exception")
+    assert bench["summary"]["by_operable"][mine] >= 1
+    assert sum(bench["summary"]["by_operable"].values()) == bench["summary"]["total"]
+    other = next(x for x in ("ready", "warnings", "blocked", "exception") if x != mine)
+    async with pool.acquire() as conn:
+        same = await price_workbench.build(conn, on=TODAY, operable=mine, q="ridge trek")
+        none = await price_workbench.build(conn, on=TODAY, operable=other, q="ridge trek")
+    assert [r["tour_key"] for r in same["items"]] == [TOUR]
+    assert none["items"] == []
 
     # 2. Suggestions from the itinerary.
     async with pool.acquire() as conn:
@@ -411,6 +423,11 @@ async def test_the_routes(
     listed = {r["tour_key"] for r in got.json()["items"]}
     assert STAFF_TOUR in listed and TOUR not in listed  # TOUR has a component now
     assert (await c.get(url, params={"missing": "nope"}, headers=auth(MAKER))).status_code == 422
+    # AA-1260: the can-operate filter of the folded-in readiness report.
+    blocked = await c.get(url, params={"operable": "blocked"}, headers=auth(MAKER))
+    assert blocked.status_code == 200, blocked.text
+    assert all(r["operable"]["status"] == "blocked" for r in blocked.json()["items"])
+    assert (await c.get(url, params={"operable": "nope"}, headers=auth(MAKER))).status_code == 422
 
     sug = await c.get(f"/catalog/trip-plans/{TOUR}/component-suggestions", headers=auth(MAKER))
     assert sug.status_code == 200 and sug.json()["counts"] == {"suggested": 4, "covered": 1, "unmatched": 2}
