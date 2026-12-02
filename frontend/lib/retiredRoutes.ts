@@ -20,6 +20,14 @@ export const RETIRED_ROUTES: readonly RetiredRoute[] = [
     destination: "/cases",
     why: "A staff-made trip case was always a B2C case; the API answers 410.",
   },
+  // AA-1260 (S300 UI audit): Price readiness listed the same tours as Price setup with other numbers; Price setup now
+  // shows the same statuses, the can-operate check and its filter, and the readiness CSV. The query keys (status,
+  // country, q, operable) are the same on both pages, and Next keeps the query on a redirect.
+  {
+    source: "/pricing/readiness",
+    destination: "/pricing/workbench",
+    why: "Folded into Price setup: one list of tours, one set of numbers.",
+  },
   // AA-1029, AA-1153 (S301 decision, AA-1225).
   {
     source: "/suppliers/rate-sheets/:id*",

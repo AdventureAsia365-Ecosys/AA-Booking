@@ -20,7 +20,6 @@ import {
   ClipboardList,
   Coins,
   CreditCard,
-  Gauge,
   Globe,
   Handshake,
   KeyRound,
@@ -126,9 +125,8 @@ export function navGroups(): NavGroup[] {
         { href: "/services", label: "Services", icon: <Activity size={ICON} />, wave: 2, shipped: true },
         { href: "/pricing/rules", label: "Pricing rules & FX", icon: <Percent size={ICON} />, wave: 2, shipped: true },
         { href: "/pricing/agency-tiers", label: "Agency tiers", icon: <Award size={ICON} />, wave: 2, shipped: true },
-        // AA-1029: which trip plans price and why the others do not.
-        { href: "/pricing/readiness", label: "Price readiness", icon: <Gauge size={ICON} />, wave: 2, shipped: true },
         // AA-1091: the price setup workbench (checks and next step per tour, suggested components, bulk workbook).
+        // AA-1260: it absorbed Price readiness (which tours price, what the others need, whether agencies can buy them).
         { href: "/pricing/workbench", label: "Price setup", icon: <Wrench size={ICON} />, wave: 2, shipped: true },
         // AA-1091 (bk-050): the pricing policy parameters (quote validity, surcharges, deposits ...), maker-checker.
         { href: "/pricing/policy", label: "Pricing policy", icon: <Scale size={ICON} />, wave: 2, shipped: true },

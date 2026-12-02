@@ -1,5 +1,6 @@
 // ui/booking/priceWorkbench.ts
 // AA-1091 — pure helpers of Pricing → Price setup and the trip plan Components tab: where each next step is done,
+// the tour drawer in the URL (AA-1258),
 // the component set saved after staff accept suggestions (PUT …/components replaces the whole set, so the accepted
 // items are added to what the plan has, never applied without a click), the import problem lines and the result
 // counts of a bulk action.
@@ -58,6 +59,37 @@ export function tourName(row: { title: string | null; tour_key: string }, fallba
   return `${fallback} ${row.tour_key.split("-")[0]}`;
 }
 
+/** AA-1258: the tab of a tour's drawer on Price setup. */
+export type DrawerTab = "components" | "versions";
+
+/** AA-1258: the tour drawer open on Price setup. */
+export interface TourDrawer {
+  tourKey: string;
+  tab: DrawerTab;
+}
+
+/** AA-1258 (S300 audit J-05): the tour drawer lives in the URL, `?tour=<tour key>&tab=components|versions`, so a reload,
+ *  the back button or a shared link opens the same tour on the same tab. The older `?versions=<tour key>` (the trip
+ *  plan's commercial drawer before AA-1258, bookmarks) still opens the Versions tab. An unknown tab is Hotels &
+ *  services. */
+export function drawerFromQuery(get: (key: string) => string): TourDrawer | null {
+  const tour = get("tour");
+  if (tour) return { tourKey: tour, tab: get("tab") === "versions" ? "versions" : "components" };
+  const legacy = get("versions");
+  return legacy ? { tourKey: legacy, tab: "versions" } : null;
+}
+
+/** AA-1258: the URL query changes that open `open` (or close the drawer when null); the old `versions` key is always
+ *  dropped, so the URL carries one form only. */
+export function drawerQuery(open: TourDrawer | null): Record<string, string | null> {
+  return { tour: open?.tourKey ?? null, tab: open?.tab ?? null, versions: null };
+}
+
+/** AA-1258: the Price setup link that opens a tour's drawer on a tab. */
+export function drawerHref(tourKey: string, tab: DrawerTab): string {
+  return `/pricing/workbench?tour=${encodeURIComponent(tourKey)}&tab=${tab}`;
+}
+
 export interface ItemRef {
   day_no: number;
   hotel_room_type_id?: string | null;
@@ -109,4 +141,48 @@ export function skippedReasons(results: { outcome: string; reason: string | null
     if (r.outcome === "skipped") counts.set(r.reason ?? "other", (counts.get(r.reason ?? "other") ?? 0) + 1);
   }
   return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+}
+
+// ── AA-1259: resolve an unmatched need inside the drawer ─────────────────────────────────────────────────────────
+
+/** What GET /booking/supply/options lists for a need: room types for a hotel night, services for everything else. */
+export function optionKindFor(needKind: string): "room_type" | "service" {
+  return needKind === "hotel" ? "room_type" : "service";
+}
+
+const SERVICE_TYPES_OF_NEEDS = ["activity", "transfer", "guide", "entrance", "meal"] as const;
+
+/** The service type a new service for a need starts with (the need's kind when it is one, else an activity). */
+export function serviceTypeFor(needKind: string): (typeof SERVICE_TYPES_OF_NEEDS)[number] {
+  return (SERVICE_TYPES_OF_NEEDS as readonly string[]).includes(needKind)
+    ? (needKind as (typeof SERVICE_TYPES_OF_NEEDS)[number])
+    : "activity";
+}
+
+/** The item a picked or created room type / service adds on the need's day. */
+export function itemForOption(option: { kind: "room_type" | "service"; id: string }, dayNo: number): ItemRef {
+  return option.kind === "room_type" ? { day_no: dayNo, hotel_room_type_id: option.id } : { day_no: dayNo, service_id: option.id };
+}
+
+/** The ISO code of the tour's country (the suggestions answer its name) among Booking's countries; "" when unknown. */
+export function countryCodeFor(name: string | null | undefined, countries: readonly { iso2: string; name: string }[]): string {
+  const want = (name ?? "").trim().toLowerCase();
+  if (!want) return "";
+  return countries.find((c) => c.name.trim().toLowerCase() === want || c.iso2.toLowerCase() === want)?.iso2 ?? "";
+}
+
+/** AA-1259 review: the rights that let staff create a hotel or service from the drawer. A record made without
+ *  ``supplier.activate`` starts inactive (backend records.create_record, maker-checker), an inactive hotel takes no room
+ *  type (409 hotel_inactive) and an inactive service cannot join a tour (422 unknown_component), so the drawer offers
+ *  Create only to a holder of both; everyone else keeps Choose existing. */
+export const CREATE_IN_DRAWER_RIGHTS = ["supply.write", "supplier.activate"] as const;
+
+export function canCreateInDrawer(permissions: readonly string[]): boolean {
+  return CREATE_IN_DRAWER_RIGHTS.every((p) => permissions.includes(p));
+}
+
+/** AA-1259 review: a created hotel or service that is not active yet waits for a second person; it must not join the
+ *  tour's set (nor, for a hotel, take a room type) until then. */
+export function waitsForActivation(status: string | null | undefined): boolean {
+  return status !== "active";
 }

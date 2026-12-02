@@ -26,7 +26,8 @@ import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
 import { MSG } from "./ServiceFormDrawer.messages";
 
-const DEFAULT_UNIT: Record<ServiceType, ServiceUnit> = {
+/** The unit a new service of each type is priced in (AA-1259: the price setup drawer creates services too). */
+export const DEFAULT_UNIT: Record<ServiceType, ServiceUnit> = {
   activity: "person",
   transfer: "vehicle",
   guide: "day",

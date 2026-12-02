@@ -86,7 +86,6 @@ export const PAGES: VisualPage[] = [
   { slug: "agency-tiers", route: "/pricing/agency-tiers", path: "/pricing/agency-tiers", auth: "staff" },
   { slug: "agency-tariff", route: "/pricing/agency-tiers/tariff", path: "/pricing/agency-tiers/tariff?partner=pt-1", auth: "staff" },
   { slug: "agency-commercial", route: "/pricing/agency-tiers/commercial", path: "/pricing/agency-tiers/commercial?partner=pt-1", auth: "staff" },
-  { slug: "price-readiness", route: "/pricing/readiness", path: "/pricing/readiness", auth: "staff" },
   { slug: "price-workbench", route: "/pricing/workbench", path: "/pricing/workbench", auth: "staff" },
   { slug: "pricing-policy", route: "/pricing/policy", path: "/pricing/policy", auth: "staff" },
   { slug: "pricing-policy-cancellation", route: "/pricing/policy", path: "/pricing/policy?tab=cancellation", auth: "staff" },

@@ -1146,8 +1146,9 @@ Staff: the commercial drawer shows the from price, the reference (Mark reviewed)
 (`POST …/prices/recompute`); cost sheet rows carry a badge; the b2b rule takes the RRP markup; suppliers have
 "Import rate sheet".
 
-**Price readiness** (`app/catalog/price_readiness.py`, `GET /booking/catalog/price-readiness`, `pricing.read`; staff
-page Pricing → Price readiness, `/pricing/readiness`): one status per trip plan so staff see which tours price and what
+**Price readiness** (`app/catalog/price_readiness.py`, `GET /booking/catalog/price-readiness`, `pricing.read`; since
+AA-1260 no page of its own: `/pricing/readiness` redirects to Price setup, which shows the same statuses, the
+can-operate check and this report's CSV): one status per trip plan so staff see which tours price and what
 the others still need. `priced` = computed rows still valid; else `hand_priced` = hand or overridden rows still valid
 (an expired hand row counts for nothing); else the cost sheet's own reason in its order (`cost_sheet.blocking_reason`:
 `no_components`, `inactive_component`, `no_rule`), then its `no_rates` split into `missing_rates` (a component without
@@ -1163,7 +1164,8 @@ whether every component would have a rate once the draft is published, its statu
 (the import drawer lists them under the Check result). Read only; the publish path is unchanged. AA-1149: each row
 also carries `operable` (the can-operate check: `ready` | `warnings` | `blocked` | `exception`, the first findings,
 the exception's end; filter `operable`, `summary.by_operable`, CSV column `operable`), a separate field from the price
-status: the sellable gate reads price readiness only. The page shows it as "Can operate", with the administrator's
+status: the sellable gate reads price readiness only. Price setup shows it as "Can operate" (AA-1260: the workbench
+rows carry `operable` too, `price_readiness.attach_operable`, with the filter `operable` and `summary.by_operable`), with the administrator's
 "Allow sale…" drawer (its toast follows the returned status: a tour with a missing rate or an inactive item stays
 blocked); the components drawer of Price setup shows the check and the "No hotel needed" box per night
 (`PUT …/no-hotel-nights`, `trip_plan.write`, with a reason of 20..500 characters stored on the plan as
@@ -1210,8 +1212,12 @@ forms' services.
   (named in the text, name words, the night's CIS destination, the place in its name or address, the country; for a
   service: made from this tour, title words, a day's destination, the country), the best as `suggestion`, up to 3
   `alternatives`, the double / twin room type by default with every room type to change to; a need a component of
-  that day already meets is `covered`, one with no candidate `unmatched` (the UI links to create the supplier, hotel
-  or service). Nothing is applied: staff accept, change or reject each suggestion in the staff drawer, which saves the
+  that day already meets is `covered`, one with no candidate `unmatched` (AA-1259: the drawer resolves it in place,
+  "Choose existing" over `GET /booking/supply/options` kept to room types or services, or "Create hotel" / "Create
+  service" in a sheet that calls `POST /booking/hotels` + `…/room-types` or `POST /booking/services` with the same
+  rules as the full forms, offered only to a holder of `supply.write` + `supplier.activate` since a maker's record
+  starts inactive and could not join the tour; a record created inactive anyway is linked as waiting, never added;
+  only a new supplier opens its own page, in a new tab). Nothing is applied: staff accept, change or reject each suggestion in the staff drawer, which saves the
   whole set with `PUT …/components`.
 - **Bulk workbook** (`app/catalog/price_import.py`, `GET /booking/catalog/price-import/template` (`pricing.read`,
   empty with `blank=true`, else prefilled with the workbench's filtered plans, at most 300) and
@@ -1252,9 +1258,14 @@ forms' services.
   Formula-safe export: a prefilled text cell (CIS title or country, room type name, season) that starts like a formula
   (`tariff.FORMULA_START`) is written as a text cell with Excel's quote prefix, the value unchanged (the round trip
   still matches room types and seasons).
-- **Staff UI**: `/pricing/workbench` (KPIs, the checks per tour, next step links, row selection for the bulk actions,
+- **Staff UI**: `/pricing/workbench` (KPIs, a step rail over the table that filters it by next step (AA-1260), the
+  checks per tour with its components without a rate, "Can operate" with the administrator's "Allow sale", next step
+  links, the readiness CSV, row selection for the bulk actions,
   the import drawer with Check then Import, the hotels & services drawer) and the trip plan's "Hotels & services" tab
-  (the same drawer). The page is the first Booking page with the kit language switch: English by default,
+  (the same drawer). AA-1258: the tour drawer is in the URL (`?tour=<tour key>&tab=components|versions`, kept across a
+  reload and the list page), both tabs share one width and title, and its can-operate check shows nights without a
+  hotel that follow each other as one line ("Nights 1 to 14 have no hotel", no rule codes) with the "No hotel needed"
+  boxes behind a toggle; Close with unsaved changes asks through the kit confirm. The page is the first Booking page with the kit language switch: English by default,
   Vietnamese on the page's own switch (cookie `bk_lang`, `ui/local/lang.ts`; its text in
   `app/(staff)/pricing/workbench/_parts/messages.ts`); other pages stay English until they get their messages, so no
   page mixes the two.
@@ -1308,8 +1319,8 @@ forms' services.
 - The workbook import writes its Prices sheet as a **draft** version per tour (idempotent: rows equal to the prices
   in force, or a file already imported, write nothing; rows priced from a net cost stay in the draft unless a file row
   covers them); the maker submits it from the tour's Versions tab.
-- Staff UI: Price setup → a tour → **Versions** tab (`VersionsDrawer.tsx`; `?versions=<tour key>` opens it from the
-  trip plan's commercial drawer, which shows the matrix read-only): prices in force, the tour's season calendar,
+- Staff UI: Price setup → a tour → **Versions** tab (`VersionsDrawer.tsx`; `?tour=<tour key>&tab=versions` opens it
+  from the trip plan's commercial drawer, which shows the matrix read-only; the older `?versions=<tour key>` still works): prices in force, the tour's season calendar,
   versions with their state, the draft editor (the price matrix editor; the season label is for people, the calendar
   decides peak), the diff and impact for the checker, approve / reject / withdraw dialogs.
 

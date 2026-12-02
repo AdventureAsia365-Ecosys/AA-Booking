@@ -45,6 +45,7 @@ import type {
   SupplierRate,
   SupplyContent,
   SupplyMedia,
+  SupplyOption,
 } from "../../lib/api/supply";
 import type { CancellationPolicyRow, FxRateRow, PolicyList, PricingRuleRow } from "../../lib/api/pricingPolicy";
 import type { AssortmentPreview, AssortmentRule, Listed, PartnerTariff, PartnerTerms, RateCardRow, TierDiscountRow, TierList } from "../../lib/api/agencyPricing";
@@ -58,6 +59,7 @@ import type { Allotment, AllotmentList, Departure, DepartureList } from "../../l
 import type { BoardDeparture, BoardDetail, BoardPage } from "../../lib/api/departureBoard";
 import type { CountryDetail, CountryItem, CountryList, DestinationDetail, DestinationItem, DestinationPage } from "../../lib/api/geo";
 import type { Page as BillingPage } from "../../lib/api/billing";
+import type { Operability } from "../../lib/api/operability";
 import type { LifecycleRun, TripCheck, TripCheckPage } from "../../lib/api/tripChecks";
 import type { SupplierBookingSummary } from "../../lib/api/supplierBookings";
 import type { MyWorkSummary, PriceSetupProgress } from "../../lib/api/myWork";
@@ -1183,6 +1185,39 @@ function suggestions(key: string): ComponentSuggestions {
     degraded: [],
   };
 }
+// AA-1258: the can-operate check of a 15-day tour with no hotel on 12 nights in a row, one marked night, a supplier
+// not active and a warning, so the drawer shows the nights as one range line (invented data).
+function operability(key: string): Operability {
+  const night = (n: number) => ({ rule: "N1" as const, level: "block" as const, key: `N1:night:${n}`, detail: `night ${n} has no hotel`, overridable: true, covered: false });
+  return {
+    source_id: key,
+    trip_plan_id: "tp-0001",
+    status: "blocked",
+    findings: [
+      ...range(12).map((i) => night(i + 1)),
+      { rule: "N3", level: "block", key: "N3:supplier:SUP-000045", detail: "supplier SUP-000045 is not active", overridable: true, covered: false },
+      { rule: "N4", level: "warn", key: "N4:day:13", detail: "day 13: the hotel moves with no transfer", overridable: false, covered: false },
+    ],
+    findings_total: 14,
+    exception_until: null,
+    days: 15,
+    no_hotel_nights: [14],
+    no_hotel_nights_reason: "Invented night train between two invented towns",
+    exception: null,
+    overridable: { N1: range(12).map((i) => `N1:night:${i + 1}`), N3: ["N3:supplier:SUP-000045"] },
+    not_overridable: "A missing rate or an inactive item cannot be overridden.",
+    exception_default_days: 30,
+    exception_max_days: 90,
+  };
+}
+
+// AA-1259: what "Choose existing" finds (GET /booking/supply/options): room types and services (invented data).
+const SUPPLY_OPTIONS: SupplyOption[] = [
+  { kind: "room_type", id: "rt-0001", code: "HTL-000101", label: "Invented Lagoon Lodge · Double or twin", supplier_name: "Invented Lagoon Hospitality", destination_id: null, country_code: "VN", unit: "room_night" },
+  { kind: "service", id: "svc-0001", code: "SVC-000201", label: "Invented lagoon pier transfer", supplier_name: "Invented Lagoon Transport", destination_id: null, country_code: "VN", unit: "vehicle" },
+  { kind: "service", id: "svc-0002", code: "SVC-000202", label: "Invented valley transfer by jeep", supplier_name: "Invented Lagoon Transport", destination_id: null, country_code: "VN", unit: "vehicle" },
+];
+
 const WORKBENCH: Workbench = {
   ...READINESS,
   summary: {
@@ -2500,6 +2535,12 @@ export function answer(method: string, path: string, query: URLSearchParams): Fi
   if (at(0) === "catalog" && at(1) === "trip-plans" && at(3) === "prices") return ok({ ...PRICE_MATRIX, source_id: at(2) });
   if (at(0) === "catalog" && at(1) === "trip-plans" && at(3) === "components") return ok(planComponents(at(2)));
   if (at(0) === "catalog" && at(1) === "trip-plans" && at(3) === "component-suggestions") return ok(suggestions(at(2)));
+  if (p === "supply/options") {
+    const kind = query.get("kind");
+    const q = (query.get("q") ?? "").toLowerCase();
+    return ok({ items: SUPPLY_OPTIONS.filter((o) => (!kind || o.kind === kind) && (!q || `${o.code} ${o.label}`.toLowerCase().includes(q))) });
+  }
+  if (at(0) === "catalog" && at(1) === "trip-plans" && at(3) === "operability") return ok(operability(at(2)));
   if (at(0) === "catalog" && at(1) === "trip-plans" && at(3) === "departures" && seg.length === 4) return ok(planDepartures(at(2)));
   if (at(0) === "catalog" && at(1) === "departures" && at(3) === "allotments") return ok(departureAllotments(at(2)));
   if (at(0) === "catalog" && at(1) === "trip-plans" && seg.length === 3) return ok(tripPlanDetail(at(2)));

@@ -6,14 +6,20 @@
 // itinerary) or the page of its next step; staff who edit plans select rows for the bulk actions (make sellable or
 // not, show the CIS reference as a provisional price, clear it, recompute). "Import workbook" is the bulk Excel import
 // with its dry run (ImportDrawer). AA-1091 (bk-054): each tour also has its price Versions tab (VersionsDrawer: drafts,
-// maker-checker approval with the diff; `?versions=<tour key>` opens it from the trip plan page). The page has its own
-// language switch (English default, Vietnamese; messages.ts).
+// maker-checker approval with the diff). The page has its own language switch (English default, Vietnamese; messages.ts).
+// AA-1258 (S300 audit J-05): the tour drawer lives in the URL, `?tour=<tour key>&tab=components|versions` (the older
+// `?versions=<tour key>` still opens the Versions tab), so a reload or a shared link reopens the same tour and tab.
+// AA-1260: Price readiness is folded in (/pricing/readiness redirects here): the step rail above the table filters it
+// by next step (the counts of every plan), each row shows its can-operate check with the administrator's "Allow sale"
+// (OperableCell.tsx, filter "Can operate") and the components without a rate under its rates check, and "Download
+// CSV" is the readiness staff CSV of the filtered list.
 
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { Check, Download, FileUp, Minus, X } from "lucide-react";
-import { READINESS_STATUSES } from "@/lib/api/priceReadiness";
+import { READINESS_STATUSES, priceReadinessApi, type UnratedComponent } from "@/lib/api/priceReadiness";
+import { OPERABLE_STATUSES } from "@/lib/api/operability";
 import { priceVersionsApi } from "@/lib/api/priceVersions";
 import {
   NEXT_STEPS,
@@ -21,9 +27,18 @@ import {
   priceWorkbenchApi,
   type WorkbenchAction,
   type WorkbenchCheck,
+  type Workbench,
   type WorkbenchItem,
 } from "@/lib/api/priceWorkbench";
-import { outOfCatalog, skippedReasons, stepHref, tourName } from "@/ui/booking/priceWorkbench";
+import {
+  drawerFromQuery,
+  drawerQuery,
+  outOfCatalog,
+  skippedReasons,
+  stepHref,
+  tourName,
+  type DrawerTab,
+} from "@/ui/booking/priceWorkbench";
 import {
   Button,
   DataTable,
@@ -36,6 +51,7 @@ import {
   Pill,
   Pressable,
   Section,
+  Tabs,
   useCan,
   useT,
   useToast,
@@ -45,9 +61,12 @@ import {
 import { ComponentsDrawer } from "./ComponentsDrawer";
 import { VersionsDrawer } from "./VersionsDrawer";
 import { ImportDrawer } from "./ImportDrawer";
+import { OPERABLE_META, OperableCell } from "./OperableCell";
+import { useTx } from "@/ui/local/useTx";
 import { M, type MessageKey } from "./messages";
 
 const RECOMPUTE_MAX = 50;
+const UNRATED_SHOWN = 3;
 const STEP_TONE: Record<string, "success" | "warning" | "danger" | "info" | "neutral"> = {
   not_served: "neutral",
   done: "success",
@@ -86,7 +105,51 @@ function Checks({ row }: { row: WorkbenchItem }) {
           </span>
         </span>
       ))}
+      {!c.rates.ok && <Unrated items={row.components_without_rate} />}
     </span>
+  );
+}
+
+/** AA-1260 (from Price readiness): the components without a published rate, by day, with their supplier. */
+function Unrated({ items }: { items: UnratedComponent[] }) {
+  const t = useT(M);
+  if (!items.length) return null;
+  const name = (c: UnratedComponent) =>
+    `${c.room_type ? `${c.code ?? "?"} ${c.room_type}` : (c.code ?? "?")}${c.supplier_code ? ` (${c.supplier_code})` : ""}`;
+  return (
+    <span className="flex min-w-0 flex-col pl-[17px] text-muted" data-testid="workbench-unrated">
+      {items.slice(0, UNRATED_SHOWN).map((c) => (
+        <span key={`${c.day_no}-${c.code}-${c.room_type}`} className="break-words">
+          {t("unratedDay", c.day_no, name(c))}
+        </span>
+      ))}
+      {items.length > UNRATED_SHOWN && <span>{t("unratedMore", items.length - UNRATED_SHOWN)}</span>}
+    </span>
+  );
+}
+
+/** AA-1260: the next steps as a rail over the table, each with its count of every plan; a step filters the table
+ *  (`?next_step=`, the same key the My work tiles link with). A step no plan waits at is left out (unless it is the
+ *  one selected), and the rail wraps instead of scrolling sideways, so every step with tours is in view. */
+const RAIL_STYLE = { flexWrap: "wrap", rowGap: 4 } as const;
+
+function StepRail({ summary, active, onPick }: { summary: Workbench["summary"] | undefined; active: string; onPick: (step: string | null) => void }) {
+  const t = useT(M);
+  const steps = NEXT_STEPS.filter((s) => !summary || summary.by_next_step[s] > 0 || active === s);
+  return (
+    <Tabs
+      variant="underline"
+      gap={20}
+      style={RAIL_STYLE}
+      ariaLabel={t("railLabel")}
+      testId="step-rail"
+      tabs={[
+        { key: "all", label: t("railAll"), count: summary?.total },
+        ...steps.map((s) => ({ key: s, label: t(`step_${s}` as MessageKey) as string, count: summary?.by_next_step[s] })),
+      ]}
+      active={active || "all"}
+      onChange={(k) => onPick(k === "all" ? null : k)}
+    />
   );
 }
 
@@ -142,7 +205,7 @@ function Workbench() {
   const t = useT(M);
   const toast = useToast();
   const qc = useQueryClient();
-  const { get, set } = useUrlFilters();
+  const { get, setMany } = useUrlFilters();
   const canEdit = useCan("trip_plan.write");
   const filters = {
     status: get("status"),
@@ -150,18 +213,20 @@ function Workbench() {
     q: get("q"),
     missing: get("missing"),
     next_step: get("next_step"),
+    operable: get("operable"),
   };
   const [importing, setImporting] = useState(false);
-  // AA-1091: the tour drawer, on its Hotels & services tab or its price Versions tab (`?versions=<tour key>` opens it).
-  const versionsKey = get("versions");
-  const [components, setComponents] = useState<{ tour_key: string; title: string | null } | null>(
-    versionsKey ? { tour_key: versionsKey, title: null } : null,
-  );
-  const [tab, setTab] = useState<"components" | "versions">(get("versions") ? "versions" : "components");
+  // AA-1091: the tour drawer, on its Hotels & services tab or its price Versions tab. AA-1258: read from the URL; the
+  // list page (`page`) is kept when the drawer opens or closes.
+  const drawer = drawerFromQuery(get);
+  const keepPage = { page: get("page") || null };
+  const openTour = (tourKey: string, tab: DrawerTab) => setMany({ ...drawerQuery({ tourKey, tab }), ...keepPage });
+  const closeTour = () => setMany({ ...drawerQuery(null), ...keepPage });
   const [downloading, setDownloading] = useState(false);
+  const tx = useTx();
 
   const report = useQuery({
-    queryKey: ["price-workbench", filters.status, filters.country, filters.q, filters.missing, filters.next_step],
+    queryKey: ["price-workbench", filters.status, filters.country, filters.q, filters.missing, filters.next_step, filters.operable],
     queryFn: () => priceWorkbenchApi.get(filters),
     placeholderData: (previous) => previous,
   });
@@ -182,18 +247,13 @@ function Workbench() {
     onError: (err) => toast.error(err instanceof Error ? err.message : t("actFailed")),
   });
 
-  async function downloadWorkbook() {
+  // AA-1260: the workbook (xlsx) and the readiness staff CSV of the filtered list.
+  async function download(get: () => Promise<{ blob: Blob; filename: string }>, failed: string) {
     setDownloading(true);
     try {
-      const { blob, filename } = await priceWorkbenchApi.template(filters);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      a.click();
-      URL.revokeObjectURL(url);
+      saveFile(await get());
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
+      toast.error(err instanceof Error ? err.message : failed);
     } finally {
       setDownloading(false);
     }
@@ -207,6 +267,12 @@ function Workbench() {
       enableSorting: false,
       accessorFn: (r) => r.missing.length,
       cell: ({ row }) => <Checks row={row.original} />,
+    },
+    {
+      id: "operable",
+      header: t("colOperable"),
+      accessorFn: (r) => r.operable?.status ?? "",
+      cell: ({ row }) => <OperableCell tourKey={row.original.tour_key} operable={row.original.operable} onChanged={() => report.refetch()} />,
     },
     {
       id: "price",
@@ -232,8 +298,7 @@ function Workbench() {
                 <LinkButton
                   onClick={(e) => {
                     e.stopPropagation();
-                    setTab("components");
-                    setComponents(r);
+                    openTour(r.tour_key, "components");
                   }}
                 >
                   {t("openComponents")}
@@ -242,8 +307,7 @@ function Workbench() {
               <LinkButton
                 onClick={(e) => {
                   e.stopPropagation();
-                  setTab("versions");
-                  setComponents(r);
+                  openTour(r.tour_key, "versions");
                 }}
               >
                 {t("openVersions")}
@@ -264,10 +328,6 @@ function Workbench() {
     },
   ];
 
-  const stepOptions = NEXT_STEPS.map((s) => ({
-    value: s,
-    label: summary ? `${t(`step_${s}` as MessageKey) as string} (${summary.by_next_step[s]})` : (t(`step_${s}` as MessageKey) as string),
-  }));
   const filtered = Object.values(filters).some(Boolean);
   return (
     <PageFrame
@@ -275,7 +335,20 @@ function Workbench() {
       description={t("description")}
       actions={
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="secondary" size="sm" onClick={downloadWorkbook} disabled={downloading || !items.length}>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => download(() => priceReadinessApi.csv(filters), t("csvFailed"))}
+            disabled={downloading || !items.length}
+          >
+            <Download size={13} /> {t("downloadCsv")}
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => download(() => priceWorkbenchApi.template(filters), t("actFailed"))}
+            disabled={downloading || !items.length}
+          >
             <Download size={13} /> {t("downloadWorkbook")}
           </Button>
           {canEdit && (
@@ -298,12 +371,7 @@ function Workbench() {
         <KpiTile label={t("kpiRates")} value={summary?.by_next_step.load_rates} hintTone="warning" />
         <KpiTile label={t("kpiProvisional")} value={summary?.provisional} hint={t("kpiProvisionalHint")} />
       </div>
-      <PendingVersions
-        onOpen={(tourKey) => {
-          setComponents({ tour_key: tourKey, title: null });
-          setTab("versions");
-        }}
-      />
+      <PendingVersions onOpen={(tourKey) => openTour(tourKey, "versions")} />
       {data && data.rules.length === 0 && (
         <div className="rounded-lg border border-danger-border bg-danger-soft px-4 py-3 text-[13px] text-body" role="status">
           {t("noRule")}{" "}
@@ -317,13 +385,14 @@ function Workbench() {
           {t("degraded")}
         </div>
       )}
+      <StepRail summary={summary} active={filters.next_step} onPick={(step) => setMany({ next_step: step })} />
       <Section>
         <DataTable<WorkbenchItem>
           filters={
             <FilterBar
+              extraKeys={["next_step"]}
               search={{ placeholder: t("search") }}
               selects={[
-                { key: "next_step", label: t("filterStep"), allLabel: t("filterStepAll"), options: stepOptions, width: 220 },
                 {
                   key: "missing",
                   label: t("filterMissing"),
@@ -344,6 +413,16 @@ function Workbench() {
                   width: 190,
                 },
                 {
+                  key: "operable",
+                  label: t("filterOperable"),
+                  allLabel: t("filterOperableAll"),
+                  options: OPERABLE_STATUSES.map((s) => ({
+                    value: s,
+                    label: summary ? `${tx(OPERABLE_META[s].label)} (${summary.by_operable[s]})` : tx(OPERABLE_META[s].label),
+                  })),
+                  width: 170,
+                },
+                {
                   key: "country",
                   label: t("filterCountry"),
                   allLabel: t("filterCountryAll"),
@@ -361,10 +440,7 @@ function Workbench() {
           loading={report.isLoading}
           error={report.isError ? (report.error as Error).message : null}
           onRetry={() => report.refetch()}
-          onRowClick={(r) => {
-            setTab(r.next_step === "not_served" ? "versions" : "components");
-            setComponents(r);
-          }}
+          onRowClick={(r) => openTour(r.tour_key, r.next_step === "not_served" ? "versions" : "components")}
           enableSelection={canEdit}
           bulkActions={({ selectedRows, clearSelection }) => {
             const keys = selectedRows.map((r) => r.tour_key);
@@ -399,27 +475,26 @@ function Workbench() {
           }}
           emptyTitle={t("emptyTitle")}
           emptyDescription={filtered ? t("emptyHint") : t("emptyAll")}
-          tableMinWidth={960}
+          tableMinWidth={980}
         />
       </Section>
       {importing && <ImportDrawer filters={filters} onClose={() => setImporting(false)} />}
-      {components && tab === "components" && (
+      {drawer && drawer.tab === "components" && (
         <ComponentsDrawer
-          sourceId={components.tour_key}
-          title={tourTitle(components, items)}
-          onClose={() => setComponents(null)}
-          onVersions={() => setTab("versions")}
+          key={drawer.tourKey}
+          sourceId={drawer.tourKey}
+          title={tourTitle(drawer.tourKey, items)}
+          onClose={closeTour}
+          onVersions={() => openTour(drawer.tourKey, "versions")}
         />
       )}
-      {components && tab === "versions" && (
+      {drawer && drawer.tab === "versions" && (
         <VersionsDrawer
-          sourceId={components.tour_key}
-          title={tourTitle(components, items)}
-          onClose={() => {
-            setComponents(null);
-            if (versionsKey) set("versions", null);
-          }}
-          onTab={setTab}
+          key={drawer.tourKey}
+          sourceId={drawer.tourKey}
+          title={tourTitle(drawer.tourKey, items)}
+          onClose={closeTour}
+          onTab={(tab) => openTour(drawer.tourKey, tab)}
         />
       )}
 
@@ -427,10 +502,10 @@ function Workbench() {
   );
 }
 
-/** S299: the tour drawer's title. A drawer opened by URL (`?versions=<tour key>`) or from the pending list has only the
- * key: take the tour's name from the workbench rows the page already holds (the key when the row is not listed). */
-function tourTitle(open: { tour_key: string; title: string | null }, items: readonly { tour_key: string; title: string | null }[]): string | null {
-  return open.title ?? items.find((i) => i.tour_key === open.tour_key)?.title ?? null;
+/** S299: the tour drawer's title. AA-1258: the drawer is opened from the URL, which holds the key only: take the tour's
+ * name from the workbench rows the page already holds (the key when the row is not listed). */
+function tourTitle(tourKey: string, items: readonly { tour_key: string; title: string | null }[]): string | null {
+  return items.find((i) => i.tour_key === tourKey)?.title ?? null;
 }
 
 /** AA-1190: `?pending_versions=me` (the My work tile "Price versions to approve"): the pending versions the viewer may
@@ -490,4 +565,14 @@ function PendingVersionsList({ onOpen, onClose }: { onOpen: (tourKey: string) =>
 /** The page; its language is the staff shell's (AA-1128: the switch is in the top bar, ui/local/AdminShell.tsx). */
 export function WorkbenchView() {
   return <Workbench />;
+}
+
+/** Hand a downloaded file to the browser. */
+function saveFile({ blob, filename }: { blob: Blob; filename: string }) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
 }

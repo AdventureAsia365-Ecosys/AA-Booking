@@ -56,6 +56,9 @@ function errorText(err: unknown, fallback: string): string {
   return err instanceof Error && err.message ? err.message : fallback;
 }
 
+/** AA-1258 (S300 audit J-07): one width for both tabs of a tour's drawer, so switching tabs does not move its edge. */
+export const TOUR_DRAWER_WIDTH = 760;
+
 export function PlanTabs({ active, onTab }: { active: Tab; onTab: (tab: Tab) => void }) {
   const t = useT(V);
   return (
@@ -652,7 +655,7 @@ export function VersionsDrawer({
   });
   const data = list.data;
   return (
-    <Drawer open onClose={onClose} title={t("title", title ?? sourceId)} width={760}>
+    <Drawer open onClose={onClose} title={t("title", title ?? sourceId)} width={TOUR_DRAWER_WIDTH}>
       <div className="flex min-w-0 flex-col gap-4" data-testid="versions-drawer">
         <PlanTabs active="versions" onTab={onTab} />
         {selected ? (

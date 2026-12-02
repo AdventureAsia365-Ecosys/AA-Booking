@@ -386,11 +386,20 @@ async def price_workbench_report(
     q: SearchQuery = None,
     missing: WorkbenchCheck | None = None,
     next_step: WorkbenchStep | None = None,
+    operable: Annotated[Literal["ready", "warnings", "blocked", "exception"] | None, Query()] = None,
 ) -> dict[str, Any]:
-    """AA-1091: every trip plan with its checks, its next step, its reference and provisional price."""
+    """AA-1091: every trip plan with its checks, its next step, its reference and provisional price. AA-1260: and its
+    can-operate check (``operable``, filter ``operable``, ``summary.by_operable``), as Price readiness had."""
     async with pool.acquire() as conn:
         return await price_workbench.build(
-            conn, on=cost_sheet.today(), status=status, country=country, q=q, missing_check=missing, step=next_step
+            conn,
+            on=cost_sheet.today(),
+            status=status,
+            country=country,
+            q=q,
+            missing_check=missing,
+            step=next_step,
+            operable=operable,
         )
 
 

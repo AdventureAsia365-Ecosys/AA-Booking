@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { allowOutcome } from "../app/(staff)/pricing/readiness/_parts/operableText.ts";
+import { allowOutcome } from "../app/(staff)/pricing/workbench/_parts/operableText.ts";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
@@ -24,11 +24,11 @@ test("a tour still blocked says so, not that it is on sale", () => {
 });
 
 test("the drawer toasts the returned status and sends a fixed English revoke reason", () => {
-  const src = read("app/(staff)/pricing/readiness/_parts/SellExceptionDrawer.tsx");
+  const src = read("app/(staff)/pricing/workbench/_parts/SellExceptionDrawer.tsx");
   assert.match(src, /allowOutcome\(next\.status\)/);
   assert.match(src, /operabilityApi\.revoke\(tourKey, REVOKE_REASON\)/);
   assert.doesNotMatch(src, /revoke\(tourKey, t\(/);
-  const messages = read("app/(staff)/pricing/readiness/_parts/SellExceptionDrawer.messages.ts");
+  const messages = read("app/(staff)/pricing/workbench/_parts/SellExceptionDrawer.messages.ts");
   for (const key of ["Agencies can buy this tour until the exception ends", allowOutcome("blocked").key]) {
     assert.equal(messages.split(`"${key}"`).length - 1, 3, key); // English key + value, Vietnamese key
   }

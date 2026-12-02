@@ -12,6 +12,7 @@
 
 import { ApiError, BFF_BASE, bkGet, bkSend, buildQuery } from "./client";
 import type { ReadinessItem, ReadinessStatus, StatusCounts } from "./priceReadiness";
+import type { OperableStatus } from "./operability";
 import type { MealPlan } from "./supply";
 import type { DecimalString, IsoDate } from "./types";
 
@@ -75,6 +76,8 @@ export interface Workbench {
     by_next_step: Record<NextStep, number>;
     by_missing: Record<WorkbenchCheck, number>;
     provisional: number;
+    /** AA-1260: every plan per can-operate status (Price readiness folded into Price setup). */
+    by_operable: Record<OperableStatus, number>;
   };
   items: WorkbenchItem[];
   degraded: string[];
@@ -86,6 +89,8 @@ export interface WorkbenchFilters {
   q?: string;
   missing?: string;
   next_step?: string;
+  /** AA-1260: the can-operate status (ready, warnings, blocked, exception). */
+  operable?: string;
 }
 
 export interface ActionResult {

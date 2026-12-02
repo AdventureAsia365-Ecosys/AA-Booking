@@ -7,10 +7,13 @@
 // needs link to the supplier, hotel and service pages so the missing item can be created. Opened from Price setup and
 // from the trip plan's Components tab; the text follows the page's language (messages.ts; English outside a provider).
 // AA-1091: on Price setup it shows the tour's tabs (Hotels & services | Versions, VersionsDrawer.tsx).
+// AA-1258: with the tabs it has the Versions tab's width and title (no jump between tabs), Close with unsaved changes
+// asks through the kit confirm (useConfirm), and Save counts the changes it sends.
+// AA-1259: an unmatched need is resolved in the drawer (UnmatchedNeed.tsx: choose an existing room type or service, or
+// create the hotel or service in a sheet); the item joins the set on Save like an accepted suggestion.
 
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import Link from "next/link";
 import { Check, Undo2, X } from "lucide-react";
 import {
   priceWorkbenchApi,
@@ -19,11 +22,14 @@ import {
   type SuggestionCandidate,
   type SuggestionNeed,
 } from "@/lib/api/priceWorkbench";
-import { mergeComponents, type ItemRef } from "@/ui/booking/priceWorkbench";
-import { Button, Drawer, Pill, Select, useCan, useT, useToast } from "@/ui";
+import { itemForOption, mergeComponents, type ItemRef } from "@/ui/booking/priceWorkbench";
+import { Button, Drawer, Pill, Select, useCan, useConfirm, useT, useToast } from "@/ui";
 import { M, type MessageKey } from "./messages";
 import { NoHotelNights } from "./NoHotelNights";
-import { PlanTabs } from "./VersionsDrawer";
+import { PlanTabs, TOUR_DRAWER_WIDTH } from "./VersionsDrawer";
+import { V } from "./versions.messages";
+import { UnmatchedNeed } from "./UnmatchedNeed";
+import type { CreatedItem } from "./CreateSupplySheet";
 
 type Choice = { index: number; roomTypeId?: string };
 
@@ -137,6 +143,30 @@ function CandidateCard({
   );
 }
 
+/** AA-1258: Close asks through the kit confirm while accepted or removed items are not saved; resolves true to close. */
+function useDiscardGuard(): { ask: (dirty: boolean) => Promise<boolean>; dialog: React.ReactNode } {
+  const t = useT(M);
+  const { confirm, confirmDialog } = useConfirm();
+  const ask = async (dirty: boolean) =>
+    !dirty ||
+    (await confirm({
+      title: t("discard"),
+      consequence: t("discardBody"),
+      confirmLabel: t("discardConfirm"),
+      cancelLabel: t("discardKeep"),
+      destructive: true,
+    })) !== null;
+  return { ask, dialog: confirmDialog };
+}
+
+/** AA-1258 (J-07): with the tour tabs, the Versions tab's title and width, so switching tabs moves nothing. */
+function useFrame(sourceId: string, title: string | null | undefined, tabs: boolean): { title: string; width: number } {
+  const t = useT(M);
+  const tv = useT(V);
+  if (tabs) return { title: tv("title", title ?? sourceId), width: TOUR_DRAWER_WIDTH };
+  return { title: title ? `${t("compTitle")} · ${title}` : t("compTitle"), width: 640 };
+}
+
 export function ComponentsDrawer({
   sourceId,
   title,
@@ -152,11 +182,14 @@ export function ComponentsDrawer({
   const t = useT(M);
   const toast = useToast();
   const qc = useQueryClient();
+  const guard = useDiscardGuard();
+  const frame = useFrame(sourceId, title, !!onVersions);
   const canEdit = useCan("trip_plan.write");
   const [accepted, setAccepted] = useState<Record<string, Choice>>({});
   const [rejected, setRejected] = useState<Record<string, true>>({});
   const [choices, setChoices] = useState<Record<string, Choice>>({});
   const [removed, setRemoved] = useState<Record<string, true>>({});
+  const [resolved, setResolved] = useState<Record<string, CreatedItem>>({});
 
   const current = useQuery({ queryKey: ["plan-components", sourceId], queryFn: () => priceWorkbenchApi.components(sourceId) });
   const suggestions = useQuery({
@@ -172,6 +205,8 @@ export function ComponentsDrawer({
         const pick = accepted[needId(day.day_no, need)];
         const cands = need.suggestion ? [need.suggestion, ...need.alternatives] : [];
         if (pick && cands[pick.index]) out.push(itemOf(day.day_no, cands[pick.index], pick.roomTypeId));
+        const made = resolved[needId(day.day_no, need)];
+        if (made) out.push(itemForOption(made, day.day_no));
       }
     }
     return out;
@@ -194,13 +229,11 @@ export function ComponentsDrawer({
     },
   });
 
-  const dirty = Object.keys(accepted).length > 0 || Object.keys(removed).length > 0;
-  function close() {
-    if (save.isPending) return;
-    if (dirty && !window.confirm(t("discard"))) return;
-    onClose();
+  const changes = Object.keys(accepted).length + Object.keys(removed).length + Object.keys(resolved).length;
+  const dirty = changes > 0;
+  async function close() {
+    if (!save.isPending && (await guard.ask(dirty))) onClose();
   }
-  const changes = Object.keys(accepted).length + Object.keys(removed).length;
 
   const data = suggestions.data;
   const items = current.data?.items ?? [];
@@ -208,8 +241,8 @@ export function ComponentsDrawer({
     <Drawer
       open
       onClose={close}
-      title={title ? `${t("compTitle")} · ${title}` : t("compTitle")}
-      width={640}
+      title={frame.title}
+      width={frame.width}
       footer={
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={close} disabled={save.isPending}>
@@ -217,12 +250,13 @@ export function ComponentsDrawer({
           </Button>
           {canEdit && (
             <Button variant="primary" onClick={() => save.mutate()} disabled={save.isPending || !changes}>
-              {save.isPending ? t("saving") : t("compSave", items.length - Object.keys(removed).length + Object.keys(accepted).length)}
+              {save.isPending ? t("saving") : t("compSave", changes)}
             </Button>
           )}
         </div>
       }
     >
+      {guard.dialog}
       <div className="flex min-w-0 flex-col gap-4" data-testid="components-drawer">
         {onVersions && <PlanTabs active="components" onTab={(tab) => tab === "versions" && onVersions()} />}
         <p className="text-[13px] text-muted">{t("compIntro")}</p>
@@ -306,19 +340,17 @@ export function ComponentsDrawer({
                   {kindLabel(need.kind)} · {t("compCovered")}: {need.current.map((c) => c.label).join(", ")}
                 </p>
               ) : (
-                <div key={need.kind} className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-body">
-                  <Pill tone="warning">{t("compUnmatched")}</Pill>
-                  <span className="min-w-0 break-words">
-                    {kindLabel(need.kind)}
-                    {need.keywords.length ? ` (${need.keywords.join(", ")})` : need.place ? ` (${need.place})` : ""}
-                  </span>
-                  <Link href="/suppliers/new" className="font-semibold text-accent-deep hover:underline">
-                    {t("compCreateSupplier")}
-                  </Link>
-                  <Link href={need.kind === "hotel" ? "/hotels" : "/services"} className="font-semibold text-accent-deep hover:underline">
-                    {need.kind === "hotel" ? t("compCreateHotel") : t("compCreateService")}
-                  </Link>
-                </div>
+                <UnmatchedNeed
+                  key={need.kind}
+                  need={need}
+                  tourCountry={data.country}
+                  canEdit={canEdit}
+                  resolved={resolved[needId(day.day_no, need)] ?? null}
+                  onResolve={(item) => {
+                    const id = needId(day.day_no, need);
+                    setResolved((r) => (item ? { ...r, [id]: item } : without(r, id)));
+                  }}
+                />
               ),
             )}
           </section>
