@@ -7,7 +7,7 @@
 import type {
   Country,
   CursorPage,
-  AuditLogItem,
+  AuditLogPage,
   NotificationFeed,
   OffsetPage,
   SettingsResponse,
@@ -210,6 +210,6 @@ export const api = {
         limit?: number;
         before?: string;
       } = {},
-    ) => bkGet<CursorPage<AuditLogItem>>("audit-logs", q),
+    ) => bkGet<AuditLogPage>("audit-logs", q),
   },
 };

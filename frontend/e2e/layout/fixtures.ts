@@ -356,22 +356,66 @@ function staffRoles(): StaffRoles {
 }
 
 const AUDIT_TYPES = ["supplier_rate", "supplier_contract", "trip_case_version", "fx_rate", "pricing_rule", "hotel_room_type", "customer", "staff_user"];
-function auditLogs(): CursorPage<AuditLogItem> {
+// AA-1226: real-shaped ids (8-4-4-4-12) for the rows whose record and diff values the API names.
+const AUDIT_ID = (i: number) => `1e629798-${pad(i % 10000, 4)}-4000-8000-${pad(i, 12)}`;
+export const AUDIT_HOLD_ID = AUDIT_ID(9001);
+const AUDIT_CASE_ID = AUDIT_ID(9002);
+const AUDIT_SUPPLIER_ID = AUDIT_ID(9003);
+const AUDIT_SUPPLIER_2 = AUDIT_ID(9004);
+const AUDIT_UNNAMED_ID = AUDIT_ID(9005);
+/** AA-1226: the kinds of rows the S300 audit found raw values in (an id-fragment label, ISO times in the summary, enum
+ *  keys in a status move, foreign keys in a diff), then the long-text rows that measure the layout. */
+function auditSpecialRows(): AuditLogItem[] {
+  return [
+    {
+      id: "al-hold", at: NOW, actor: { type: "system", id: "system:bk_hold_expiry", name: null },
+      action: "b2b_hold.released", entity_type: "b2b_hold", entity_id: AUDIT_HOLD_ID, entity_label: "hold 1e629798",
+      summary: "B2B hold of 1 lines until 2026-12-03T00:12+00:00 released by the agency",
+      before: { status: "active", expires_at: "2026-12-03T00:12:00+00:00", partner_id: AUDIT_SUPPLIER_2 },
+      after: { status: "released", expires_at: "2026-12-03T00:12:00+00:00", partner_id: AUDIT_SUPPLIER_2 },
+    },
+    {
+      id: "al-case", at: NOW, actor: { type: "system", id: "system:bk_lifecycle", name: null },
+      action: "trip_case.status_changed", entity_type: "trip_case", entity_id: AUDIT_CASE_ID, entity_label: null,
+      summary: "pre_departure -> on_trip (automatic: travel dates, 2026-12-01)",
+      before: { status: "pre_departure" }, after: { status: "on_trip", start_date: "2026-12-01" },
+    },
+    {
+      id: "al-supplier", at: NOW, actor: { type: "staff", id: "u-000", name: PERSON_NAMES[0] },
+      action: "supplier_contract.updated", entity_type: "supplier_contract", entity_id: AUDIT_UNNAMED_ID, entity_label: null,
+      summary: "Contract moved to another supplier",
+      before: { supplier_id: AUDIT_SUPPLIER_ID, auto_renew: false, valid_to: "2027-03-31" },
+      after: { supplier_id: AUDIT_UNNAMED_ID, auto_renew: true, valid_to: "2027-03-31" },
+    },
+  ];
+}
+export const AUDIT_NAMES: Record<string, string> = {
+  [AUDIT_HOLD_ID]: "Lotus Travel · Ha Long Bay Overnight Cruise",
+  [AUDIT_CASE_ID]: "TC-000042",
+  [AUDIT_SUPPLIER_ID]: "Emerald Riverside Boutique Hotel and Spa",
+  [AUDIT_SUPPLIER_2]: "Lotus Travel",
+};
+function auditLogs(): CursorPage<AuditLogItem> & { names: Record<string, string> } {
+  const special = auditSpecialRows();
   return {
-    items: range(50).map((i) => ({
-      id: `al-${i}`,
-      at: NOW,
-      actor: { type: "staff", id: `u-${pad(i % 4, 3)}`, name: `${PERSON_NAMES[i % 4]}` },
-      action: `${AUDIT_TYPES[i % AUDIT_TYPES.length]}.updated`,
-      entity_type: AUDIT_TYPES[i % AUDIT_TYPES.length],
-      entity_id: uuid("a", i),
-      entity_label:
-        "SUP-000001 · 2026-2027 Allotment and Static Net Rate Agreement · Emerald Riverside Boutique Hotel and Spa · Family Suite with River View",
-      summary: "Changed net amount from 1,150,000.00 VND to 1,250,000.00 VND and the season label to High season (Christmas, New Year and Tet)",
-      before: { net_amount: "1150000.00" },
-      after: { net_amount: "1250000.00" },
-    })),
+    items: [
+      ...special,
+      ...range(50 - special.length).map((i) => ({
+        id: `al-${i}`,
+        at: NOW,
+        actor: { type: "staff", id: `u-${pad(i % 4, 3)}`, name: `${PERSON_NAMES[i % 4]}` },
+        action: `${AUDIT_TYPES[i % AUDIT_TYPES.length]}.updated`,
+        entity_type: AUDIT_TYPES[i % AUDIT_TYPES.length],
+        entity_id: uuid("a", i),
+        entity_label:
+          "SUP-000001 · 2026-2027 Allotment and Static Net Rate Agreement · Emerald Riverside Boutique Hotel and Spa · Family Suite with River View",
+        summary: "Changed net amount from 1,150,000.00 VND to 1,250,000.00 VND and the season label to High season (Christmas, New Year and Tet)",
+        before: { net_amount: "1150000.00" },
+        after: { net_amount: "1250000.00" },
+      })),
+    ],
     next_before: "al-49",
+    names: AUDIT_NAMES,
   };
 }
 

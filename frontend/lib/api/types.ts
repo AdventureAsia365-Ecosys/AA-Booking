@@ -467,6 +467,12 @@ export interface AuditLogItem {
   after: unknown;
 }
 
+/** GET /booking/audit-logs: a keyset page plus `names` (AA-1226), the display name of each record id and of each id
+ *  inside the page's before / after snapshots that the server could resolve (lower-case UUID keys). */
+export interface AuditLogPage extends CursorPage<AuditLogItem> {
+  names?: Record<string, string>;
+}
+
 export interface HealthResponse {
   status: string;
   service: string;
