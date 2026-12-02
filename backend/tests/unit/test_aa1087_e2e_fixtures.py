@@ -227,6 +227,16 @@ async def test_plan_of_a_new_run() -> None:
 
 
 @pytest.mark.asyncio
+async def test_plan_drafts_the_invoice_in_an_enabled_currency() -> None:
+    # AA-1219: an agency billed in VND while only USD is enabled (the CIS view unreadable here = USD only): the run's
+    # invoice is drafted in USD, since a VND draft is refused at issue
+    planned = await e2e_fixtures.plan(_conn(template={**TEMPLATE, "billing": "VND"}), run="s301a",
+                                      agency_tenant=None, today=TODAY)  # fmt: skip
+    assert planned["invoice"] == {"state": "create", "currency": "USD"}
+    assert planned["_template"]["billing"] == "USD"
+
+
+@pytest.mark.asyncio
 async def test_plan_reuses_a_leftover_departure_and_an_existing_run() -> None:
     leftover = {"id": "d-0", "start_date": TODAY + timedelta(days=70)}
     planned = await e2e_fixtures.plan(_conn(leftover=leftover, invoice={"id": "i", "status": "draft", "number": None}),

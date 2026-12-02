@@ -59,3 +59,74 @@ async def test_a_draft_in_a_closed_currency_is_not_issued() -> None:
     conn.on(VIEW_READY_FRAGMENT, False)  # CIS view missing: USD only
     with pytest.raises(Invalid, match="VND is not an enabled currency"):
         await invoices.issue(conn, INV, "fin-1")
+
+
+# ── Departure fees and price adjustments (review fix): billed to the agency / a selling amount ──────────────────────
+
+USD_ONLY = ("USD",)
+
+
+def _usd_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.agency_billing import currencies
+
+    async def enabled(_conn: Any) -> tuple[str, ...]:
+        return USD_ONLY
+
+    monkeypatch.setattr(currencies, "enabled", enabled)
+
+
+def _fee_conn() -> ScriptedConn:
+    from tests.unit.test_aa1073_rest import DEP, TODAY
+
+    conn = ScriptedConn()
+    conn.on("FROM booking.departures WHERE id = $1::uuid", {"id": DEP, "start_date": TODAY})
+    conn.on("SELECT agency_name FROM booking.b2b_partners", "Lanternfield Travel")
+    return conn
+
+
+@pytest.mark.asyncio
+async def test_a_departure_fee_is_proposed_only_in_an_enabled_currency(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.b2b import departure_fees
+    from tests.unit.test_aa1073_rest import DEP, PARTNER, SALES
+
+    _usd_only(monkeypatch)
+    data = {"partner_id": PARTNER, "reason": "min_shortfall", "seats": 2, "price_per_seat": "40", "currency": "vnd"}
+    conn = _fee_conn()
+    with pytest.raises(Invalid, match="VND is not an enabled currency") as err:
+        await departure_fees.create(conn, SALES, DEP, data)  # type: ignore[arg-type]
+    assert err.value.code == "currency_not_enabled"
+    assert not conn.sql("INSERT INTO booking.departure_fees")
+
+
+@pytest.mark.asyncio
+async def test_a_fee_in_a_closed_currency_is_not_approved_but_can_be_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.b2b import departure_fees
+    from tests.unit.test_aa1073_rest import ADMIN, FEE, _fee_row
+
+    _usd_only(monkeypatch)
+    closed = ScriptedConn().on("FROM booking.departure_fees f", _fee_row(currency="VND"))
+    with pytest.raises(Invalid, match="VND is not an enabled currency"):
+        await departure_fees.decide(closed, ADMIN, FEE, approve=True)  # type: ignore[arg-type]
+    assert not closed.sql("UPDATE booking.departure_fees SET status")
+    rejected = ScriptedConn().on("FROM booking.departure_fees f", _fee_row(currency="VND"))
+    await departure_fees.decide(rejected, ADMIN, FEE, approve=False)  # type: ignore[arg-type]
+    assert rejected.sql("UPDATE booking.departure_fees SET status")[0][1] == "rejected"
+
+
+@pytest.mark.asyncio
+async def test_a_price_adjustment_amount_is_only_in_an_enabled_currency(monkeypatch: pytest.MonkeyPatch) -> None:
+    from decimal import Decimal
+
+    from app.b2b import price_adjustments
+    from tests.unit.test_aa1073_rest import CONTRACTING, DEP, TODAY
+
+    _usd_only(monkeypatch)
+    conn = ScriptedConn().on(
+        "FROM booking.departures WHERE id = $1::uuid FOR UPDATE",
+        {"id": DEP, "start_date": TODAY, "status": "scheduled"},
+    )
+    with pytest.raises(Invalid, match="EUR is not an enabled currency"):
+        await price_adjustments.create(  # type: ignore[arg-type]
+            conn, CONTRACTING, DEP, {"amount": Decimal("25"), "currency": "EUR", "reason": "Festival week"}
+        )
+    assert not conn.sql("INSERT INTO booking.departure_price_adjustments")

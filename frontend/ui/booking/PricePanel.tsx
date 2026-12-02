@@ -22,7 +22,7 @@ import { useBookingFormat } from "@/ui/local/useBookingFormat";
 import { Money } from "../core/Money";
 import { DateText } from "../core/DateText";
 import { useCan } from "../local/StaffContext";
-import { usableToday } from "./fxInForce";
+import { costCurrencies, usableToday } from "./fxInForce";
 import { useCurrenciesInForce } from "./fxInForceQuery";
 import { CurrencySelect } from "../core/CurrencySelect";
 import { useCurrencyLists } from "./currencies";
@@ -70,6 +70,7 @@ export function CostLinesEditor({
 }) {
   const tr = useT(MSG);
   const tx = useTx();
+  const inForce = useCurrenciesInForce();
   const update = (i: number, patch: Partial<CostLine>) => onChange(lines.map((l, j) => (j === i ? { ...l, ...patch } : l)));
   return (
     <div className="flex flex-col gap-2">
@@ -91,9 +92,11 @@ export function CostLinesEditor({
                 className={`${inputCls} bk-tabular`}
               />
               <label className="sr-only" htmlFor={`${l.key}-cur`}>{tr("Currency")}</label>
-              {/* AA-1219: the enabled currencies only (USD today); a stored supplier currency stays shown, marked */}
+              {/* AA-1219: a supplier net cost is outside the enabled-currencies rule: USD, the currencies with an FX
+                  rate in force, and the line's own currency (costCurrencies) */}
               <CurrencySelect size="sm"
                 id={`${l.key}-cur`}
+                enabled={costCurrencies(inForce, l.net_currency)}
                 value={l.net_currency}
                 disabled={disabled}
                 onChange={(e) => update(i, { net_currency: e.target.value })}
@@ -187,7 +190,7 @@ export function PriceSettings({
       </label>
       <label className="flex flex-col gap-1">
         <span className="text-[12px] font-medium text-ink">{tr("Selling currency")}</span>
-        <CurrencySelect size="sm" value={value.currency} allowed={selling} disabled={disabled} onChange={(e) => set("currency", e.target.value)} className={inputCls} />
+        <CurrencySelect size="sm" value={value.currency} allowed={selling} notOfferedLabel={(c) => tr("{0} (no FX rate today)", c)} disabled={disabled} onChange={(e) => set("currency", e.target.value)} className={inputCls} />
       </label>
       <label className="col-span-2 flex cursor-pointer items-center gap-2 text-[13px] text-ink">
         <Checkbox checked={value.peak} disabled={disabled} onChange={(e) => set("peak", e.target.checked)} />

@@ -198,7 +198,7 @@ export function TariffView() {
       }
       actions={
         <div className="bk-no-print flex flex-wrap items-center gap-2">
-          <CurrencySelect size="sm" aria-label={t("Currency")} value={currency} allowed={allowed} onChange={(e) => set("currency", e.target.value)} />
+          <CurrencySelect size="sm" aria-label={t("Currency")} value={currency} allowed={allowed} notOfferedLabel={(c) => t("{0} (no FX rate today)", c)} onChange={(e) => set("currency", e.target.value)} />
           <Button variant="secondary" size="sm" onClick={download} disabled={downloading || !items.length}>
             <Download size={13} /> {t("Download CSV")}
           </Button>

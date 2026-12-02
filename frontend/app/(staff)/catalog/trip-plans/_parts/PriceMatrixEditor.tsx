@@ -14,6 +14,8 @@ import { Plus, Trash2 } from "lucide-react";
 import { CHANNELS, type Channel } from "@/lib/api/proposals";
 import { useCurrencyLists } from "@/ui/booking/currencies";
 import { CurrencySelect } from "@/ui/core/CurrencySelect";
+import { costCurrencies } from "@/ui/booking/fxInForce";
+import { useCurrenciesInForce } from "@/ui/booking/fxInForceQuery";
 import type { PriceRow } from "@/lib/api/tripPlans";
 import { Badge, Input, Select, DateField, IconButton, LinkButton, Money } from "@/ui";
 import { marginLabel, newDraft, paxBandLabel, type DraftError, type PriceDraft } from "@/ui/booking/tripPlans";
@@ -52,6 +54,7 @@ export function PriceMatrixEditor({
 }) {
   const t = useT(MSG);
   const { selling } = useCurrencyLists();
+  const inForce = useCurrenciesInForce();
   const { formatDay } = useBookingFormat();
   const tx = useTx();
   const set = (i: number, patch: Partial<PriceDraft>) => onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
@@ -142,7 +145,8 @@ export function PriceMatrixEditor({
               <Field label={t("Net cost / person (optional)")} error={errorOf(i, "net_amount")} className="col-span-2 sm:col-span-4">
                 <span className="grid grid-cols-[minmax(0,1fr)_96px] gap-3">
                   <Input className={inputCls} inputMode="decimal" placeholder={t("net cost to price from")} value={r.net_amount} onChange={(e) => set(i, { net_amount: e.target.value })} />
-                  <CurrencySelect aria-label={t("Row {0} net cost currency", i + 1)} className={inputCls} value={r.net_currency} onChange={(e) => set(i, { net_currency: e.target.value })} />
+                  {/* AA-1219: a supplier net cost is outside the enabled-currencies rule (costCurrencies) */}
+                  <CurrencySelect aria-label={t("Row {0} net cost currency", i + 1)} className={inputCls} value={r.net_currency} enabled={costCurrencies(inForce, r.net_currency)} onChange={(e) => set(i, { net_currency: e.target.value })} />
                 </span>
               </Field>
             </div>

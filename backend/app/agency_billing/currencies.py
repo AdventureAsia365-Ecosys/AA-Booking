@@ -12,9 +12,13 @@ keeps USD only, the default of the setting. Readers:
   is drafted in USD from the USD list (:func:`effective`); its CIS value stays and comes back when CIS enables it;
 - the billing terms write (:func:`app.agency_billing.config.put_terms`): a SaaS currency that is not enabled is refused
   with 422 ``currency_not_enabled`` (:func:`refuse_unless_enabled`);
-- ``GET /booking/billing-terms`` serves ``enabled_currencies`` so the staff page hides what is not enabled.
+- ``GET /booking/billing-terms`` serves ``enabled_currencies`` so the staff page hides what is not enabled;
+- AA-1219: ``GET /booking/currencies`` (every staff currency picker), the agency invoice issue
+  (:func:`app.agency_billing.invoices.issue`), the departure fee billed to an agency (propose and approve,
+  :mod:`app.b2b.departure_fees`) and the per-traveller price adjustment amount (:mod:`app.b2b.price_adjustments`).
 
-Supplier cost currencies (rate sheets, Booking FX) are out of this rule (AA-1191 scope).
+Supplier cost currencies (rate sheets, net cost lines, Booking FX) are out of this rule (AA-1191 scope): what AA pays
+a supplier is in the supplier's currency; only what AA sells and bills is in an enabled currency.
 """
 
 from __future__ import annotations

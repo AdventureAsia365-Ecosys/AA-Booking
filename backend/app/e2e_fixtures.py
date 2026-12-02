@@ -63,7 +63,7 @@ from typing import Any
 
 import asyncpg
 
-from app.agency_billing import invoices
+from app.agency_billing import currencies, invoices
 from app.auth import e2e_staff
 from app.auth.staff import STAFF_COLUMNS, Staff
 from app.b2b import departures, desk_bookings, quotes
@@ -193,7 +193,11 @@ async def _template(conn: asyncpg.Connection, agency_tenant: str | None) -> dict
             "no confirmed booking of a synthetic agency on a departure to copy the tour from: book one tour for the "
             "agency first (CRM Book now or the B2B desk)"
         )
-    return dict(row)
+    tpl = dict(row)
+    # AA-1219: the run's invoice is issued, so it is drafted in an enabled currency (the agency's billing currency
+    # while enabled, else USD), as the monthly draft does (currencies.effective); a closed one is refused at issue.
+    tpl["billing"] = currencies.effective(tpl["billing"], await currencies.enabled(conn))
+    return tpl
 
 
 async def _free_date(conn: asyncpg.Connection, plan_id: str, today: date) -> date:

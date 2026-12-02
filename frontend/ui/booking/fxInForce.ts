@@ -30,3 +30,15 @@ export function usableToday(codes: readonly string[] | null, inForce: readonly s
   if (!codes) return null;
   return codes.filter((code) => inForce === null || code === "USD" || inForce.includes(code));
 }
+
+/** AA-1219 review: the currencies a supplier net cost may be in. Net costs are supplier-side, outside the enabled
+ *  currencies rule (that rule is for what AA sells and bills): USD, every currency with an approved FX rate in force
+ *  (only those can price today), and the line's own stored value so a supplier currency is never relabelled. Passed as
+ *  the kit CurrencySelect's `enabled` list. `inForce` null (not read yet, or no pricing.read): USD and the stored value
+ *  (the API still checks). */
+export function costCurrencies(inForce: readonly string[] | null, current?: string | null): string[] {
+  const out = ["USD", ...(inForce ?? [])];
+  const c = (current ?? "").trim().toUpperCase();
+  if (/^[A-Z]{3}$/.test(c)) out.push(c);
+  return [...new Set(out)];
+}

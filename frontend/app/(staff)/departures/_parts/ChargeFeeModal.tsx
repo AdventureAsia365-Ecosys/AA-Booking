@@ -14,6 +14,7 @@ import { FormField, errorFor, inputCls } from "../../_parts/FormField";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
 import { useBookingFormat } from "@/ui/local/useBookingFormat";
+import { CurrencySelect } from "@/ui/core/CurrencySelect";
 import { MSG } from "./ChargeFeeModal.messages";
 
 const REASONS: FeeReason[] = ["min_shortfall", "allotment_unreleased", "other"];
@@ -123,7 +124,8 @@ export function ChargeFeeModal({
             <Input className={inputCls} inputMode="decimal" value={price} placeholder="0.00" onChange={(e) => setPrice(e.target.value)} />
           </FormField>
           <FormField label={t("Currency")} required error={errorFor(errors, "currency")}>
-            <Input className={inputCls} maxLength={3} value={currency} onChange={(e) => setCurrency(e.target.value.toUpperCase())} />
+            {/* AA-1219: billed to the agency (settlement draft), so only the enabled currencies (USD only today) */}
+            <CurrencySelect className={inputCls} value={currency} onChange={(e) => setCurrency(e.target.value)} />
           </FormField>
         </div>
         <FormField label={t("Note")} required={reason === "other"} hint={t("Why the fee is charged. Never a traveller's name.")} error={errorFor(errors, "note")}>
