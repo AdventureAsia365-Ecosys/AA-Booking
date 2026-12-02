@@ -8,8 +8,8 @@ fixture of ``test_aa1029_price_chain`` (invented supplier, hotel, services, tour
 3. The bulk workbook: a bad file is refused with every problem by sheet, row and column and writes nothing; the dry
    run previews per tour and writes nothing; the import writes components, hand prices, departures and the sellable
    switch through the single forms' services; a second import of the same file changes nothing.
-4. Bulk actions: provisional price from the CIS reference (skipped once a b2b price exists), make sellable refused
-   without components.
+4. Bulk actions: provisional price from the CIS reference (skipped once a b2b price exists), make sellable of a plan
+   without components but with a published hand price version (AA-1256).
 5. The routes: permissions, filters, the prefilled template round trip, the import as base64.
 """
 
@@ -367,7 +367,9 @@ async def test_workbench_suggestions_import_and_actions(
         )
     async with pool.acquire() as conn, conn.transaction():
         sell = await price_workbench.apply_action(conn, _staff(MAKER), "make_sellable", [STAFF_TOUR], on=TODAY)
-    assert sell["results"][0] == {"tour_key": STAFF_TOUR, "outcome": "skipped", "reason": "no_components"}
+    # AA-1256: without components STAFF_TOUR is quoted from its published hand price version, so it may be sold (the
+    # refusal of a plan with neither is in test_aa1256_hand_price_tools).
+    assert sell["results"][0] == {"tour_key": STAFF_TOUR, "outcome": "done", "reason": None}
 
 
 @pytest_asyncio.fixture
