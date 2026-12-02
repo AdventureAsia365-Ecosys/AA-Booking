@@ -1,4 +1,4 @@
-// app/(staff)/pricing/readiness/_parts/SellExceptionDrawer.messages.ts
+// app/(staff)/pricing/workbench/_parts/SellExceptionDrawer.messages.ts
 // AA-1149: the English and Vietnamese text of SellExceptionDrawer.tsx (kit core/i18n.ts). The keys are the English
 // text; the phrasebook registers the Vietnamese side for text kept in module-level tables (ui/local/phrasebook.ts).
 import { defineMessages } from "@/ui/core/i18n";

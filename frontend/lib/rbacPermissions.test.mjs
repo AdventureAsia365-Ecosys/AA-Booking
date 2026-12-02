@@ -39,7 +39,6 @@ const BEFORE = {
   "/pricing/agency-tiers": [A, S, C, F],
   "/pricing/agency-tiers/tariff": [A, S, C, F],
   "/pricing/agency-tiers/commercial": [A, S, C, F], // AA-1189 D2: new page, the pricing.read holders (as the tariff)
-  "/pricing/readiness": [A, S, C, F],
   "/pricing/workbench": [A, S, C, F],
   "/pricing/policy": [A, S, C, F],
   "/pricing/seasons": [A, S, C, F],

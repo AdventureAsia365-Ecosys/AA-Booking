@@ -112,9 +112,8 @@ export const PAGE_RULES: readonly PageRule[] = [
   // AA-1189 D2: one agency's Commercial panel (tier, rate cards, assortment rules and their preview; API pricing.read,
   // rules pricing.write, approvals pricing.approve). Without this rule the allow-list denied the page to every role.
   { pattern: "/pricing/agency-tiers/commercial", perms: ["pricing.read"] },
-  // AA-1029: price readiness of the catalog (API pricing.read).
-  { pattern: "/pricing/readiness", perms: ["pricing.read"] },
-  // AA-1091: the price setup workbench (API pricing.read; actions and the workbook import trip_plan.write).
+  // AA-1091: the price setup workbench (API pricing.read; actions and the workbook import trip_plan.write). AA-1260:
+  // it absorbed Price readiness (/pricing/readiness redirects here, lib/retiredRoutes.ts).
   { pattern: "/pricing/workbench", perms: ["pricing.read"] },
   // AA-1091: the pricing policy parameters (API pricing_policy.read; changes pricing_policy.write, approvals by group).
   { pattern: "/pricing/policy", perms: ["pricing_policy.read"] },

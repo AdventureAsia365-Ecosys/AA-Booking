@@ -106,7 +106,6 @@ const PAGES: PageCase[] = [
   { name: "agency-tiers-agencies", path: "/pricing/agency-tiers?tab=agencies" },
   { name: "agency-tiers-cards", path: "/pricing/agency-tiers?tab=cards" },
   { name: "agency-tariff", path: "/pricing/agency-tiers/tariff?partner=pt-1" },
-  { name: "price-readiness", path: "/pricing/readiness" },
   { name: "price-workbench", path: "/pricing/workbench" },
   { name: "pricing-policy", path: "/pricing/policy" },
   { name: "pricing-policy-cancellation", path: "/pricing/policy?tab=cancellation" },

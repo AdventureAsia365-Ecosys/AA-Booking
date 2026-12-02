@@ -1,4 +1,4 @@
-// app/(staff)/pricing/readiness/_parts/operableText.ts — one can-operate finding in the UI language (AA-1149).
+// app/(staff)/pricing/workbench/_parts/operableText.ts — one can-operate finding in the UI language (AA-1149).
 // The server sends English details ("night 2 has no hotel"); the known keys are rebuilt here from the key so the
 // Vietnamese UI reads them in Vietnamese; any other finding keeps the server text.
 import type { OperableFinding, OperableStatus } from "@/lib/api/operability";

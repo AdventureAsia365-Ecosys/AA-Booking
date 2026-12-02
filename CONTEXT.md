@@ -1146,8 +1146,9 @@ Staff: the commercial drawer shows the from price, the reference (Mark reviewed)
 (`POST …/prices/recompute`); cost sheet rows carry a badge; the b2b rule takes the RRP markup; suppliers have
 "Import rate sheet".
 
-**Price readiness** (`app/catalog/price_readiness.py`, `GET /booking/catalog/price-readiness`, `pricing.read`; staff
-page Pricing → Price readiness, `/pricing/readiness`): one status per trip plan so staff see which tours price and what
+**Price readiness** (`app/catalog/price_readiness.py`, `GET /booking/catalog/price-readiness`, `pricing.read`; since
+AA-1260 no page of its own: `/pricing/readiness` redirects to Price setup, which shows the same statuses, the
+can-operate check and this report's CSV): one status per trip plan so staff see which tours price and what
 the others still need. `priced` = computed rows still valid; else `hand_priced` = hand or overridden rows still valid
 (an expired hand row counts for nothing); else the cost sheet's own reason in its order (`cost_sheet.blocking_reason`:
 `no_components`, `inactive_component`, `no_rule`), then its `no_rates` split into `missing_rates` (a component without
@@ -1163,7 +1164,8 @@ whether every component would have a rate once the draft is published, its statu
 (the import drawer lists them under the Check result). Read only; the publish path is unchanged. AA-1149: each row
 also carries `operable` (the can-operate check: `ready` | `warnings` | `blocked` | `exception`, the first findings,
 the exception's end; filter `operable`, `summary.by_operable`, CSV column `operable`), a separate field from the price
-status: the sellable gate reads price readiness only. The page shows it as "Can operate", with the administrator's
+status: the sellable gate reads price readiness only. Price setup shows it as "Can operate" (AA-1260: the workbench
+rows carry `operable` too, `price_readiness.attach_operable`, with the filter `operable` and `summary.by_operable`), with the administrator's
 "Allow sale…" drawer (its toast follows the returned status: a tour with a missing rate or an inactive item stays
 blocked); the components drawer of Price setup shows the check and the "No hotel needed" box per night
 (`PUT …/no-hotel-nights`, `trip_plan.write`, with a reason of 20..500 characters stored on the plan as
@@ -1254,7 +1256,9 @@ forms' services.
   Formula-safe export: a prefilled text cell (CIS title or country, room type name, season) that starts like a formula
   (`tariff.FORMULA_START`) is written as a text cell with Excel's quote prefix, the value unchanged (the round trip
   still matches room types and seasons).
-- **Staff UI**: `/pricing/workbench` (KPIs, the checks per tour, next step links, row selection for the bulk actions,
+- **Staff UI**: `/pricing/workbench` (KPIs, a step rail over the table that filters it by next step (AA-1260), the
+  checks per tour with its components without a rate, "Can operate" with the administrator's "Allow sale", next step
+  links, the readiness CSV, row selection for the bulk actions,
   the import drawer with Check then Import, the hotels & services drawer) and the trip plan's "Hotels & services" tab
   (the same drawer). AA-1258: the tour drawer is in the URL (`?tour=<tour key>&tab=components|versions`, kept across a
   reload and the list page), both tabs share one width and title, and its can-operate check shows nights without a

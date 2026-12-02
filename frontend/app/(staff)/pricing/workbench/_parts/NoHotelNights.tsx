@@ -17,8 +17,8 @@ import { operabilityApi, type Operability } from "@/lib/api/operability";
 import { Button, Checkbox, Pill, Textarea, useToast } from "@/ui";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
-import { OPERABLE_META } from "../../readiness/_parts/OperableCell";
-import { findingText, groupFindings, nightRanges, type FindingLine } from "../../readiness/_parts/operableText";
+import { OPERABLE_META } from "./OperableCell";
+import { findingText, groupFindings, nightRanges, type FindingLine } from "./operableText";
 import { MSG } from "./NoHotelNights.messages";
 
 const REASON_MIN = 20;

@@ -1,9 +1,10 @@
 "use client";
-// app/(staff)/pricing/readiness/_parts/OperableCell.tsx — the "Can operate" cell of Price readiness (AA-1149).
+// app/(staff)/pricing/workbench/_parts/OperableCell.tsx — the "Can operate" cell of Price setup (AA-1149; Price
+// readiness until AA-1260 folded it in).
 // Ready / Warnings / Blocked / Exception until <date>, with the first reasons (a night without a hotel, a component
 // without a published rate in the next 365 days, a supplier or item not active; warnings: a hotel move with no transfer,
 // a guide on some days only). A blocked tour cannot be sold to agencies (tailor-made). An administrator opens the sale
-// exception drawer from here. Kept apart from ReadinessView.tsx (complexity limit).
+// exception drawer from here. Kept apart from WorkbenchView.tsx (complexity limit).
 
 import { useState } from "react";
 import type { OperableStatus, OperableSummary } from "@/lib/api/operability";
@@ -12,10 +13,16 @@ import type { BookingTone } from "@/ui/booking/StatusBadge";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
 import { MSG } from "./OperableCell.messages";
-import { findingText } from "./operableText";
+import { findingText, groupFindings, type FindingLine } from "./operableText";
 import { SellExceptionDrawer } from "./SellExceptionDrawer";
 
-const MAX_SHOWN = 3;
+// AA-1260: two lines in the Price setup table (the nights without a hotel grouped, no rule codes, as in the drawer).
+const MAX_SHOWN = 2;
+
+/** How many findings a line stands for (a range of nights stands for each of its nights). */
+function weight(line: FindingLine): number {
+  return line.kind === "nights" ? line.to - line.from + 1 : 1;
+}
 
 export const OPERABLE_META: Record<OperableStatus, { label: string; tone: BookingTone }> = {
   ready: { label: "Ready", tone: "success" },
@@ -31,8 +38,8 @@ export function OperableCell({ tourKey, operable, onChanged }: { tourKey: string
   const [open, setOpen] = useState(false);
   if (!operable) return <span className="text-muted">—</span>;
   const meta = OPERABLE_META[operable.status];
-  const shown = operable.findings.slice(0, MAX_SHOWN);
-  const more = operable.findings_total - shown.length;
+  const shown = groupFindings(operable.findings).slice(0, MAX_SHOWN);
+  const more = operable.findings_total - shown.reduce((n, line) => n + weight(line), 0);
   const canAct = canAllow && (operable.status === "blocked" || operable.status === "exception");
   return (
     <span className="flex min-w-0 flex-col items-start gap-1 text-[13px]" onClick={(e) => e.stopPropagation()}>
@@ -45,10 +52,8 @@ export function OperableCell({ tourKey, operable, onChanged }: { tourKey: string
           </>
         )}
       </Pill>
-      {shown.map((f) => (
-        <span key={f.key} className={`break-words text-xs ${f.covered ? "text-muted line-through" : "text-body"}`}>
-          {findingText(f, (k, v) => t(k, v))} ({f.rule})
-        </span>
+      {shown.map((line) => (
+        <FindingRow key={line.key} line={line} />
       ))}
       {more > 0 && <span className="text-xs text-muted">{t("and {0} more", more)}</span>}
       {canAct && (
@@ -59,4 +64,16 @@ export function OperableCell({ tourKey, operable, onChanged }: { tourKey: string
       {open && <SellExceptionDrawer tourKey={tourKey} onClose={() => setOpen(false)} onChanged={onChanged} />}
     </span>
   );
+}
+
+function FindingRow({ line }: { line: FindingLine }) {
+  const t = useT(MSG);
+  const covered = line.kind === "nights" ? line.covered : line.finding.covered;
+  const text =
+    line.kind === "finding"
+      ? findingText(line.finding, (k, v) => t(k, v))
+      : line.from === line.to
+        ? t("Night {0} has no hotel", line.from)
+        : t("Nights {0} to {1} have no hotel", line.from, line.to);
+  return <span className={`break-words text-xs ${covered ? "text-muted line-through" : "text-body"}`}>{text}</span>;
 }

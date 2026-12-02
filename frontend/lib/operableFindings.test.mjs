@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { groupFindings, nightRanges } from "../app/(staff)/pricing/readiness/_parts/operableText.ts";
+import { groupFindings, nightRanges } from "../app/(staff)/pricing/workbench/_parts/operableText.ts";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 

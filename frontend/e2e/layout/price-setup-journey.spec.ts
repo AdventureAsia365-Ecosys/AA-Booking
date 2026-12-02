@@ -116,3 +116,22 @@ test("T1: a tour's hotels and services are set up without leaving the drawer", a
   expect(seen.unmocked).toEqual([]);
   expect(seen.consoleErrors).toEqual([]);
 });
+
+// AA-1260: Price readiness folded into Price setup.
+test("the readiness route lands on Price setup with its filters, and the step rail filters the table", async ({ page, baseURL }) => {
+  const seen = await prepare(page, baseURL!);
+  await page.goto("/pricing/readiness?status=missing_rates&operable=blocked");
+  await expect(page).toHaveURL(/\/pricing\/workbench\?status=missing_rates&operable=blocked$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Price setup" })).toBeVisible();
+
+  const rail = page.getByTestId("step-rail");
+  await expect(rail.getByRole("tab", { selected: true })).toHaveText(/All tours/);
+  await rail.getByRole("tab", { name: /Load supplier rates/ }).click();
+  await expect(page).toHaveURL(/next_step=load_rates/);
+  await expect(rail.getByRole("tab", { selected: true })).toHaveText(/Load supplier rates/);
+  await expect(page.getByRole("columnheader", { name: "Can operate" })).toBeVisible();
+  await page.evaluate(() => document.querySelector("main")?.scrollTo(0, 0));
+  await page.screenshot({ path: path.join(OUT, "price-setup-rail-1440.png") });
+  expect(seen.unmocked).toEqual([]);
+  expect(seen.consoleErrors).toEqual([]);
+});

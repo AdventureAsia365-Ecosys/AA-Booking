@@ -1,5 +1,5 @@
 "use client";
-// app/(staff)/pricing/readiness/_parts/SellExceptionDrawer.tsx — the admin sale exception of a tour (AA-1149, B13).
+// app/(staff)/pricing/workbench/_parts/SellExceptionDrawer.tsx — the admin sale exception of a tour (AA-1149, B13).
 // GET /booking/catalog/trip-plans/{key}/operability, then POST …/sell-exception or …/sell-exception/revoke
 // (operable_exception.approve: administrator only). Only the failing rules that can be overridden are offered: a night
 // without a hotel (N1) and a supplier not active (N3). A missing rate or an inactive room type, hotel or service can

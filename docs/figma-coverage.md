@@ -35,6 +35,16 @@ in that page's folder), every "Was `…`" route of a retired row is gone, a reti
 route, and the 120 frames each have one row. A retired route that people may still have bookmarked redirects
 (`frontend/lib/retiredRoutes.ts`, `next.config.ts`).
 
+## Not drawn: Price readiness (folded into Price setup, AA-1260)
+
+`/pricing/readiness` had no Figma frame (AA-1029, a staff report). It is **retired with a redirect to
+`/pricing/workbench`** (Price setup): the S300 UI audit found both pages listing the same tours with different numbers.
+Price setup now carries what the report had: the price status filter, the "Can operate" column with the
+administrator's "Allow sale" drawer and its filter, the components without a rate under each tour's rates check, and
+"Download CSV" (the readiness staff CSV). A step rail over the table filters it by next step. The redirect keeps the
+query (`status`, `country`, `q`, `operable` are the same keys on both pages). Its page rule went with it
+(`lib/rbac.ts`) and its nav entry with it (`ui/local/nav.tsx`).
+
 ## Not drawn: the rate-sheet review placeholder (retired, S301)
 
 `/suppliers/rate-sheets/[id]` was a wave-2 frame ("Coming in wave 2"; no Figma export, ADR 0005 §7–8) kept since S236.
