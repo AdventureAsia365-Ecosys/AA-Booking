@@ -140,11 +140,7 @@ function InvoiceView({ inv }: { inv: AgencyInvoiceDetail }) {
         canWrite ? (
           <span className="flex flex-wrap gap-2">
             {draft && <Button variant="ghost" onClick={() => setDeleteOpen(true)}>{t("Delete draft")}</Button>}
-<<<<<<< HEAD
-            {draft && <IssueButton currency={inv.currency} busy={issue.isPending} onIssue={() => issue.mutate()} />}
-=======
-            {draft && <Button variant="primary" disabled={issue.isPending} onClick={() => setIssueOpen(true)}>{t("Issue invoice")}</Button>}
->>>>>>> origin/main
+            {draft && <IssueButton currency={inv.currency} busy={issue.isPending} onIssue={() => setIssueOpen(true)} />}
             {inv.status === "issued" && <Button variant="primary" onClick={() => setPayOpen(true)}>{t("Record payment")}</Button>}
             {inv.status === "issued" && <Button variant="ghost" onClick={() => setVoidOpen(true)}>{t("Void")}</Button>}
           </span>
@@ -242,7 +238,6 @@ function InvoiceView({ inv }: { inv: AgencyInvoiceDetail }) {
   );
 }
 
-<<<<<<< HEAD
 /** AA-1219: a draft in a currency the platform has not enabled is not issued (the API refuses it too). */
 function IssueButton({ currency, busy, onIssue }: { currency: string; busy: boolean; onIssue: () => void }) {
   const t = useT(MSG);
@@ -252,7 +247,9 @@ function IssueButton({ currency, busy, onIssue }: { currency: string; busy: bool
     <Button variant="primary" disabled={busy || closed} title={why} onClick={onIssue}>
       {t("Issue invoice")}
     </Button>
-=======
+  );
+}
+
 /** AA-1216: Issue takes the next gap-free number and freezes the document; the confirm names the agency, total, due. */
 function IssueConfirm({ inv, due, open, busy, onClose, onConfirm }: {
   inv: AgencyInvoiceDetail;
@@ -321,7 +318,6 @@ function RemoveLineConfirm({ inv, line, busy, onClose, onConfirm }: {
       busy={busy}
       testId="confirm-remove-line"
     />
->>>>>>> origin/main
   );
 }
 
