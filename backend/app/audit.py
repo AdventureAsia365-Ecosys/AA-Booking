@@ -9,7 +9,7 @@ from typing import Any
 
 import asyncpg
 
-from app import paging
+from app import audit_names, paging
 
 MAX_PAGE = 200
 
@@ -103,7 +103,10 @@ async def list_logs(
 
     ``date_to`` is inclusive (the whole day). ``q`` (AA-996) matches the summary, the action, the record label or the
     actor's name anywhere, case-insensitive, with ``%`` / ``_`` taken literally. ``owner_self_approved=True``
-    (AA-1158): only the business-owner self-approvals (``after.owner_self_approved``; index bk-064)."""
+    (AA-1158): only the business-owner self-approvals (``after.owner_self_approved``; index bk-064).
+
+    ``names`` (AA-1226): ``{id: display name}`` for the page's record ids and the ids inside its diffs, resolved now
+    (``app.audit_names``), so the UI never shows an id as a record's label."""
     where: list[str] = []
     args: list[Any] = []
 
@@ -161,4 +164,5 @@ async def list_logs(
         }
         for r in rows
     ]
-    return {"items": items, "next_before": paging.next_cursor(items, args[-1])}
+    next_before = paging.next_cursor(items, args[-1])
+    return {"items": items, "next_before": next_before, "names": await audit_names.resolve(conn, items)}

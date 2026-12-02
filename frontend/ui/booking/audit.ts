@@ -98,6 +98,41 @@ export function auditRecordLabel(row: Pick<AuditLogItem, "entity_label" | "after
   return typeof code === "string" && code ? code : null;
 }
 
+/** AA-1226: the label a person reads for the row's record, never an id: the name the server resolved for the record
+ *  id (`names`, GET /booking/audit-logs), else the stored label or `after.code` unless it looks like an id (`idLike`:
+ *  the kit `looksLikeId`, passed in so this file stays import-free for its Node test), else null (the page then shows
+ *  the record type alone). */
+export function auditRecordName(
+  row: Pick<AuditLogItem, "entity_id" | "entity_label" | "after">,
+  names: Readonly<Record<string, string>> | undefined,
+  idLike: (text: string) => boolean,
+): string | null {
+  const resolved = row.entity_id ? names?.[row.entity_id.toLowerCase()] : undefined;
+  if (resolved) return resolved;
+  const stored = auditRecordLabel(row);
+  return stored && !idLike(stored) ? stored : null;
+}
+
+/** AA-1226: Booking words for field keys the kit cannot guess (ChangeDiff `fieldLabels`); other keys are put in
+ *  words by the kit (`start_date` -> "Start date", `trip_plan_id` -> "Trip plan"). */
+export const AUDIT_FIELD_LABEL: Readonly<Record<string, string>> = {
+  pax: "Travellers",
+  pax_adults: "Adults",
+  pax_children: "Children",
+  source_id: "Tour",
+  trip_plan_source_id: "Tour",
+  source_tour_id: "Tour",
+  party_tenant_id: "Agency",
+  tenant_id: "Agency",
+  partner_id: "Agency",
+  m2m_client_id: "API client",
+  cis_user_id: "Staff member",
+  actor_ref: "Staff member",
+  owner_self_approved: "Approved by the business owner alone",
+  b2b_price: "Agency price",
+  fx_rate_per_usd: "FX rate per USD",
+};
+
 /** The page of the row's entity, when the label or id is enough to build it; otherwise null. A deleted
  *  version has no page left to open. */
 export function auditEntityHref(row: AuditRef): string | null {
@@ -120,30 +155,6 @@ export function auditEntityHref(row: AuditRef): string | null {
   return null;
 }
 
-export interface AuditChange {
-  field: string;
-  before: string;
-  after: string;
-}
-
-function show(value: unknown): string {
-  if (value === undefined) return "";
-  if (value === null) return "null";
-  return typeof value === "string" ? value : JSON.stringify(value);
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/** Field-by-field view of `before` / `after` (snapshots written at write time; nothing is re-derived). */
-export function auditChanges(before: unknown, after: unknown): AuditChange[] {
-  if (!isRecord(before) && !isRecord(after)) {
-    if (before == null && after == null) return [];
-    return [{ field: "value", before: show(before ?? undefined), after: show(after ?? undefined) }];
-  }
-  const b = isRecord(before) ? before : {};
-  const a = isRecord(after) ? after : {};
-  const fields = [...new Set([...Object.keys(b), ...Object.keys(a)])];
-  return fields.map((field) => ({ field, before: show(b[field]), after: show(a[field]) }));
 }
