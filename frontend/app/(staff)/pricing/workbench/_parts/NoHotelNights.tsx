@@ -63,15 +63,79 @@ function lineClass(line: FindingLine): string {
   return covered ? "text-muted line-through" : level === "block" ? "text-body" : "text-muted";
 }
 
+function nightsText(nights: readonly number[]): string {
+  return nightRanges(nights)
+    .map(([from, to]) => (from === to ? String(from) : `${from}–${to}`))
+    .join(", ");
+}
+
+/** The marked nights in one line and the toggle that shows the night boxes. */
+function NightsSummary({ marked, canEdit, shown, onToggle }: { marked: string; canEdit: boolean; shown: boolean; onToggle: () => void }) {
+  const t = useT(MSG);
+  const toggle = shown ? t("Hide nights") : canEdit ? t("Mark nights that need no hotel") : t("Show nights");
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+      <span className="text-muted">{marked ? t("No hotel needed: nights {0}", marked) : t("No night is marked as needing no hotel")}</span>
+      {(canEdit || marked) && (
+        <Button size="sm" variant="ghost" aria-expanded={shown} onClick={onToggle}>
+          {toggle}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function NightBoxes({ count, draft, disabled, onChange }: { count: number; draft: number[]; disabled: boolean; onChange: (next: number[]) => void }) {
+  const t = useT(MSG);
+  const nights = Array.from({ length: count }, (_, i) => i + 1);
+  return (
+    <fieldset className="flex flex-col gap-1">
+      <legend className="text-xs font-semibold text-muted">{t("Nights that need no hotel")}</legend>
+      <div className="flex flex-wrap gap-x-4 gap-y-1">
+        {nights.map((n) => (
+          <Checkbox
+            key={n}
+            label={t("Night {0}", n)}
+            checked={draft.includes(n)}
+            disabled={disabled}
+            onChange={(e) => onChange(e.target.checked ? [...draft, n] : draft.filter((x) => x !== n))}
+          />
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+/** The reason a changed set of nights is saved with (at least REASON_MIN characters), Save and Cancel. */
+function NightsReason({ busy, onSave, onCancel }: { busy: boolean; onSave: (reason: string) => void; onCancel: () => void }) {
+  const t = useT(MSG);
+  const [reason, setReason] = useState("");
+  const short = reason.trim().length < REASON_MIN;
+  return (
+    <label className="flex flex-col gap-1">
+      <span className="text-xs font-semibold text-muted">{t("Why do these nights need no hotel?")}</span>
+      <Textarea className="min-h-[70px] w-full" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+      <span className={`text-xs ${short ? "text-danger" : "text-muted"}`}>{t("{0} / at least {1} characters", reason.trim().length, REASON_MIN)}</span>
+      <span className="flex flex-wrap gap-2">
+        <Button size="sm" variant="primary" disabled={short || busy} onClick={() => onSave(reason.trim())}>
+          {t("Save nights")}
+        </Button>
+        <Button size="sm" variant="ghost" disabled={busy} onClick={onCancel}>
+          {t("Cancel")}
+        </Button>
+      </span>
+    </label>
+  );
+}
+
 function NightsForm({ data, sourceId, canEdit }: { data: Operability; sourceId: string; canEdit: boolean }) {
   const t = useT(MSG);
   const qc = useQueryClient();
   const toast = useToast();
   const [draft, setDraft] = useState<number[]>(data.no_hotel_nights);
-  const [reason, setReason] = useState("");
   const [open, setOpen] = useState(false);
   const save = useMutation({
-    mutationFn: () => operabilityApi.noHotelNights(sourceId, draft, reason.trim()),
+    mutationFn: (reason: string) => operabilityApi.noHotelNights(sourceId, draft, reason),
     onSuccess: (next: Operability) => {
       qc.setQueryData(["operability", sourceId], next);
       qc.invalidateQueries({ queryKey: ["price-readiness"] });
@@ -79,69 +143,20 @@ function NightsForm({ data, sourceId, canEdit }: { data: Operability; sourceId: 
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : t("Could not save")),
   });
-  const nights = Array.from({ length: data.days - 1 }, (_, i) => i + 1);
   const changed = !sameNights(draft, data.no_hotel_nights);
-  const short = reason.trim().length < REASON_MIN;
-  const marked = nightRanges(data.no_hotel_nights)
-    .map(([from, to]) => (from === to ? String(from) : `${from}–${to}`))
-    .join(", ");
   const shown = open || changed;
   return (
     <div className="flex flex-col gap-2 text-[13px]">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-        <span className="text-muted">
-          {marked ? t("No hotel needed: nights {0}", marked) : t("No night is marked as needing no hotel")}
-        </span>
-        {(canEdit || marked) && !changed && (
-          <Button size="sm" variant="ghost" aria-expanded={shown} onClick={() => setOpen((o) => !o)}>
-            {shown ? t("Hide nights") : canEdit ? t("Mark nights that need no hotel") : t("Show nights")}
-          </Button>
-        )}
-      </div>
-      {shown && (
-        <fieldset className="flex flex-col gap-1">
-          <legend className="text-xs font-semibold text-muted">{t("Nights that need no hotel")}</legend>
-          <div className="flex flex-wrap gap-x-4 gap-y-1">
-            {nights.map((n) => (
-              <Checkbox
-                key={n}
-                label={t("Night {0}", n)}
-                checked={draft.includes(n)}
-                disabled={!canEdit || save.isPending}
-                onChange={(e) => setDraft((d) => (e.target.checked ? [...d, n] : d.filter((x) => x !== n)))}
-              />
-            ))}
-          </div>
-        </fieldset>
+      {!changed && (
+        <NightsSummary marked={nightsText(data.no_hotel_nights)} canEdit={canEdit} shown={shown} onToggle={() => setOpen((o) => !o)} />
       )}
+      {shown && <NightBoxes count={data.days - 1} draft={draft} disabled={!canEdit || save.isPending} onChange={setDraft} />}
       {data.no_hotel_nights_reason && !changed && (
         <p className="text-xs text-muted">
           {t("Why")}: {data.no_hotel_nights_reason}
         </p>
       )}
-      {changed && (
-        <label className="flex flex-col gap-1">
-          <span className="text-xs font-semibold text-muted">{t("Why do these nights need no hotel?")}</span>
-          <Textarea className="min-h-[70px] w-full" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
-          <span className={`text-xs ${short ? "text-danger" : "text-muted"}`}>{t("{0} / at least {1} characters", reason.trim().length, REASON_MIN)}</span>
-          <span className="flex flex-wrap gap-2">
-            <Button size="sm" variant="primary" disabled={short || save.isPending} onClick={() => save.mutate()}>
-              {t("Save nights")}
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={save.isPending}
-              onClick={() => {
-                setDraft(data.no_hotel_nights);
-                setReason("");
-              }}
-            >
-              {t("Cancel")}
-            </Button>
-          </span>
-        </label>
-      )}
+      {changed && <NightsReason busy={save.isPending} onSave={(reason) => save.mutate(reason)} onCancel={() => setDraft(data.no_hotel_nights)} />}
     </div>
   );
 }

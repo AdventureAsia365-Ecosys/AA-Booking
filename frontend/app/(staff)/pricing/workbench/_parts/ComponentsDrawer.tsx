@@ -140,6 +140,30 @@ function CandidateCard({
   );
 }
 
+/** AA-1258: Close asks through the kit confirm while accepted or removed items are not saved; resolves true to close. */
+function useDiscardGuard(): { ask: (dirty: boolean) => Promise<boolean>; dialog: React.ReactNode } {
+  const t = useT(M);
+  const { confirm, confirmDialog } = useConfirm();
+  const ask = async (dirty: boolean) =>
+    !dirty ||
+    (await confirm({
+      title: t("discard"),
+      consequence: t("discardBody"),
+      confirmLabel: t("discardConfirm"),
+      cancelLabel: t("discardKeep"),
+      destructive: true,
+    })) !== null;
+  return { ask, dialog: confirmDialog };
+}
+
+/** AA-1258 (J-07): with the tour tabs, the Versions tab's title and width, so switching tabs moves nothing. */
+function useFrame(sourceId: string, title: string | null | undefined, tabs: boolean): { title: string; width: number } {
+  const t = useT(M);
+  const tv = useT(V);
+  if (tabs) return { title: tv("title", title ?? sourceId), width: TOUR_DRAWER_WIDTH };
+  return { title: title ? `${t("compTitle")} · ${title}` : t("compTitle"), width: 640 };
+}
+
 export function ComponentsDrawer({
   sourceId,
   title,
@@ -153,10 +177,10 @@ export function ComponentsDrawer({
   onVersions?: () => void;
 }) {
   const t = useT(M);
-  const tv = useT(V);
   const toast = useToast();
   const qc = useQueryClient();
-  const { confirm, confirmDialog } = useConfirm();
+  const guard = useDiscardGuard();
+  const frame = useFrame(sourceId, title, !!onVersions);
   const canEdit = useCan("trip_plan.write");
   const [accepted, setAccepted] = useState<Record<string, Choice>>({});
   const [rejected, setRejected] = useState<Record<string, true>>({});
@@ -201,18 +225,7 @@ export function ComponentsDrawer({
 
   const dirty = Object.keys(accepted).length > 0 || Object.keys(removed).length > 0;
   async function close() {
-    if (save.isPending) return;
-    if (dirty) {
-      const ok = await confirm({
-        title: t("discard"),
-        consequence: t("discardBody"),
-        confirmLabel: t("discardConfirm"),
-        cancelLabel: t("discardKeep"),
-        destructive: true,
-      });
-      if (!ok) return;
-    }
-    onClose();
+    if (!save.isPending && (await guard.ask(dirty))) onClose();
   }
   const changes = Object.keys(accepted).length + Object.keys(removed).length;
 
@@ -222,8 +235,8 @@ export function ComponentsDrawer({
     <Drawer
       open
       onClose={close}
-      title={onVersions ? tv("title", title ?? sourceId) : title ? `${t("compTitle")} · ${title}` : t("compTitle")}
-      width={onVersions ? TOUR_DRAWER_WIDTH : 640}
+      title={frame.title}
+      width={frame.width}
       footer={
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={close} disabled={save.isPending}>
@@ -237,7 +250,7 @@ export function ComponentsDrawer({
         </div>
       }
     >
-      {confirmDialog}
+      {guard.dialog}
       <div className="flex min-w-0 flex-col gap-4" data-testid="components-drawer">
         {onVersions && <PlanTabs active="components" onTab={(tab) => tab === "versions" && onVersions()} />}
         <p className="text-[13px] text-muted">{t("compIntro")}</p>

@@ -117,13 +117,8 @@ const PAGES: PageCase[] = [
   { name: "price-components", path: "/pricing/workbench?tour=tour-1&tab=components", ready: '[data-testid="operability-findings"] li', noTable: true },
   { name: "price-versions-legacy", path: "/pricing/workbench?versions=tour-1" },
   // AA-1091: a trip plan's hotels and services, with the drawer of suggestions from the itinerary open.
-  {
-    name: "plan-components-drawer",
-    path: "/catalog/trip-plans/tour-00001?tab=components",
-    ready: '[data-testid="plan-components"] li',
-    click: 'button:has-text("Suggest from the itinerary")',
-    noTable: true,
-  },
+  { name: "plan-components-drawer", path: "/catalog/trip-plans/tour-00001?tab=components", ready: '[data-testid="plan-components"] li',
+    click: 'button:has-text("Suggest from the itinerary")', noTable: true },
   { name: "trip-checks", path: "/trip-checks" },
   { name: "b2b-desk-on-request", path: "/b2b-desk" },
   { name: "b2b-desk-departures", path: "/b2b-desk?tab=departures" },
