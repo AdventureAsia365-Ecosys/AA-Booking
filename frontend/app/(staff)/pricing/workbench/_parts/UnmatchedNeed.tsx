@@ -69,6 +69,42 @@ function Actions({ hotel, canCreate, mode, onMode }: { hotel: boolean; canCreate
   );
 }
 
+/** The open panel of a need: the picker (Choose existing) or the create sheet (only with both rights). */
+function NeedPanel({
+  need,
+  mode,
+  canCreate,
+  tourCountry,
+  onMode,
+  onDone,
+}: {
+  need: SuggestionNeed;
+  mode: Mode;
+  canCreate: boolean;
+  tourCountry: string | null | undefined;
+  onMode: (m: Mode) => void;
+  onDone: (item: CreatedItem) => void;
+}) {
+  const t = useT(M);
+  const kind = optionKindFor(need.kind);
+  if (mode === "pick") {
+    return (
+      <SupplyPicker
+        kind={kind}
+        placeholder={kind === "room_type" ? t("needPickHotel") : t("needPickService")}
+        autoFocus
+        onPick={(o) => onDone({ kind: o.kind, id: o.id, label: `${o.code} ${o.label}` })}
+      />
+    );
+  }
+  if (mode !== "create" || !canCreate) return null;
+  return kind === "room_type" ? (
+    <CreateHotelSheet tourCountry={tourCountry} onCreated={onDone} onCancel={() => onMode(null)} onUseExisting={() => onMode("pick")} />
+  ) : (
+    <CreateServiceSheet needKind={need.kind} tourCountry={tourCountry} onCreated={onDone} onCancel={() => onMode(null)} />
+  );
+}
+
 export function UnmatchedNeed({
   need,
   tourCountry,
@@ -104,21 +140,7 @@ export function UnmatchedNeed({
           {hotel ? t("needCreateRightHotel") : t("needCreateRightService")}
         </p>
       )}
-      {mode === "pick" && (
-        <SupplyPicker
-          kind={optionKindFor(need.kind)}
-          placeholder={hotel ? t("needPickHotel") : t("needPickService")}
-          autoFocus
-          onPick={(o) => done({ kind: o.kind, id: o.id, label: `${o.code} ${o.label}` })}
-        />
-      )}
-      {mode === "create" &&
-        canCreate &&
-        (hotel ? (
-          <CreateHotelSheet tourCountry={tourCountry} onCreated={done} onCancel={() => setMode(null)} onUseExisting={() => setMode("pick")} />
-        ) : (
-          <CreateServiceSheet needKind={need.kind} tourCountry={tourCountry} onCreated={done} onCancel={() => setMode(null)} />
-        ))}
+      <NeedPanel need={need} mode={mode} canCreate={canCreate} tourCountry={tourCountry} onMode={setMode} onDone={done} />
     </div>
   );
 }

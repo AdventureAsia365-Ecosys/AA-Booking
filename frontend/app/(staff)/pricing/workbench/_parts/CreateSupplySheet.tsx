@@ -18,6 +18,7 @@ import { ApiError } from "@/lib/api/client";
 import {
   SERVICE_TYPES,
   supplyApi,
+  type HotelBody,
   type HotelCandidate,
   type HotelDetail,
   type ServiceType,
@@ -52,6 +53,11 @@ type Outcome = { item: CreatedItem; waiting?: undefined } | { item?: undefined; 
 function duplicateOf(err: unknown): Dup | null {
   if (!(err instanceof ApiError) || !["hotel_duplicate", "hotel_possible_duplicate"].includes(err.code)) return null;
   return { code: err.code, candidates: (err.body.candidates as HotelCandidate[] | undefined) ?? [] };
+}
+
+/** The sheet's error line for a failed create (null while nothing failed). */
+function failureText(err: Error | null, tx: (text: string) => string): string | null {
+  return err ? tx(supplyError(err) ?? "") : null;
 }
 
 function useTourCountry(tourCountry: string | null | undefined): string {
@@ -158,6 +164,27 @@ function WaitingNotice({ waiting, onClose }: { waiting: Waiting; onClose: () => 
   );
 }
 
+/** The POST /booking/hotels body of the sheet (the reason only when staff gave one). */
+function hotelBody(form: { supplier_id: string; name: string }, countryCode: string, reason: string): HotelBody {
+  const text = reason.trim();
+  return {
+    supplier_id: form.supplier_id,
+    name: form.name.trim(),
+    country_code: countryCode || null,
+    ...(text ? { not_duplicate_reason: text } : {}),
+  };
+}
+
+/** The hotel (unless one was kept from an earlier try), then its room type. An inactive hotel takes no room type
+ *  (409 hotel_inactive): it stops there and waits for a second person. */
+async function createHotelAndRoom(kept: HotelDetail | null, body: HotelBody, room: string, keep: (h: HotelDetail) => void): Promise<Outcome> {
+  const made = kept ?? (await supplyApi.createHotel(body));
+  keep(made);
+  if (waitsForActivation(made.status)) return { waiting: { label: `${made.code} ${made.name}`, href: `/hotels?hotel=${encodeURIComponent(made.code)}` } };
+  const created = await supplyApi.createRoomType(made.code, { name: room });
+  return { item: { kind: "room_type", id: created.id, label: `${made.code} ${made.name} · ${created.name}` } };
+}
+
 /** A hotel and one room type for a night of the tour. A hotel created before its room type failed is kept, so the next
  *  try only adds the room type. */
 export function CreateHotelSheet({
@@ -183,22 +210,7 @@ export function CreateHotelSheet({
   const [waiting, setWaiting] = useState<Waiting | null>(null);
   const countryCode = form.country || country;
   const save = useMutation({
-    mutationFn: async (): Promise<Outcome> => {
-      const text = reason.trim();
-      const made =
-        hotel ??
-        (await supplyApi.createHotel({
-          supplier_id: form.supplier_id,
-          name: form.name.trim(),
-          country_code: countryCode || null,
-          ...(text ? { not_duplicate_reason: text } : {}),
-        }));
-      setHotel(made);
-      // An inactive hotel takes no room type (409 hotel_inactive): stop here, it waits for a second person.
-      if (waitsForActivation(made.status)) return { waiting: { label: `${made.code} ${made.name}`, href: `/hotels?hotel=${encodeURIComponent(made.code)}` } };
-      const room = await supplyApi.createRoomType(made.code, { name: form.room.trim() });
-      return { item: { kind: "room_type", id: room.id, label: `${made.code} ${made.name} · ${room.name}` } };
-    },
+    mutationFn: () => createHotelAndRoom(hotel, hotelBody(form, countryCode, reason), form.room.trim(), setHotel),
     onSuccess: (out) => {
       qc.invalidateQueries({ queryKey: ["hotels"] });
       qc.invalidateQueries({ queryKey: ["supply", "options"] });
@@ -216,7 +228,7 @@ export function CreateHotelSheet({
   }
   const fe = save.error instanceof ApiError ? save.error.fieldErrors : [];
   const dup = duplicateOf(save.error);
-  const failed = dup ? null : save.error ? tx(supplyError(save.error) ?? "") : null;
+  const failed = dup ? null : failureText(save.error, tx);
   return (
     <SheetFrame title={t("sheetHotelTitle")} intro={hotel ? t("sheetHotelKept", hotel.code) : t("sheetHotelIntro")} error={local ?? failed} busy={save.isPending} onCancel={onCancel} onSubmit={submit}>
       {!hotel && (
@@ -293,7 +305,7 @@ export function CreateServiceSheet({
     save.mutate();
   }
   const fe = save.error instanceof ApiError ? save.error.fieldErrors : [];
-  const failed = save.error ? tx(supplyError(save.error) ?? "") : null;
+  const failed = failureText(save.error, tx);
   return (
     <SheetFrame title={t("sheetServiceTitle")} intro={t("sheetServiceIntro")} error={local ?? failed} busy={save.isPending} onCancel={onCancel} onSubmit={submit}>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
