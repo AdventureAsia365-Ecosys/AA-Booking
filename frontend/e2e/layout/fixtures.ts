@@ -363,6 +363,10 @@ const AUDIT_CASE_ID = AUDIT_ID(9002);
 const AUDIT_SUPPLIER_ID = AUDIT_ID(9003);
 const AUDIT_SUPPLIER_2 = AUDIT_ID(9004);
 const AUDIT_UNNAMED_ID = AUDIT_ID(9005);
+const AUDIT_BILL_ID = AUDIT_ID(9006);
+const AUDIT_DEPARTURE_ID = AUDIT_ID(9007);
+const AUDIT_STAFF_NAMED = AUDIT_ID(9008);
+const AUDIT_STAFF_UNNAMED = AUDIT_ID(9009);
 /** AA-1226: the kinds of rows the S300 audit found raw values in (an id-fragment label, ISO times in the summary, enum
  *  keys in a status move, foreign keys in a diff), then the long-text rows that measure the layout. */
 function auditSpecialRows(): AuditLogItem[] {
@@ -387,6 +391,29 @@ function auditSpecialRows(): AuditLogItem[] {
       before: { supplier_id: AUDIT_SUPPLIER_ID, auto_renew: false, valid_to: "2027-03-31" },
       after: { supplier_id: AUDIT_UNNAMED_ID, auto_renew: true, valid_to: "2027-03-31" },
     },
+    // S301 review: a bill entered against a departure (its name carries an ISO day), a case assignment whose summary
+    // holds CIS user ids (one with no name), and a case confirmed from a hold (old summary with an id fragment).
+    {
+      id: "al-bill", at: NOW, actor: { type: "staff", id: "u-001", name: PERSON_NAMES[1] },
+      action: "supplier_bill.created", entity_type: "supplier_bill", entity_id: AUDIT_BILL_ID, entity_label: "SB-000007 Lotus Travel",
+      summary: "Entered SB-000007: Lotus Travel bill INV-77, 1250.00 USD, due 2026-12-20",
+      before: null,
+      after: { bill_number: "INV-77", currency: "USD", amount: "1250.00", due_date: "2026-12-20", departure_id: AUDIT_DEPARTURE_ID, lines: 1 },
+    },
+    {
+      id: "al-assign", at: NOW, actor: { type: "staff", id: "u-002", name: PERSON_NAMES[2] },
+      action: "trip_case.assigned", entity_type: "trip_case", entity_id: AUDIT_CASE_ID, entity_label: "TC-000042",
+      summary: `sales: ${AUDIT_STAFF_UNNAMED} -> ${AUDIT_STAFF_NAMED}`,
+      before: { role: "sales", staff_user_id: AUDIT_STAFF_UNNAMED },
+      after: { role: "sales", staff_user_id: AUDIT_STAFF_NAMED },
+    },
+    {
+      id: "al-confirm", at: NOW, actor: { type: "system", id: "system:bk_b2b", name: null },
+      action: "trip_case.created", entity_type: "trip_case", entity_id: AUDIT_CASE_ID, entity_label: "TC-000042",
+      summary: "Created TC-000042 (B2B, confirmed) from hold 1e629798",
+      before: null,
+      after: { channel: "b2b", status: "confirmed", hold_id: AUDIT_HOLD_ID, lines: 1 },
+    },
   ];
 }
 export const AUDIT_NAMES: Record<string, string> = {
@@ -394,6 +421,8 @@ export const AUDIT_NAMES: Record<string, string> = {
   [AUDIT_CASE_ID]: "TC-000042",
   [AUDIT_SUPPLIER_ID]: "Emerald Riverside Boutique Hotel and Spa",
   [AUDIT_SUPPLIER_2]: "Lotus Travel",
+  [AUDIT_DEPARTURE_ID]: "Ha Long Bay Overnight Cruise · 2026-12-04",
+  [AUDIT_STAFF_NAMED]: PERSON_NAMES[3],
 };
 function auditLogs(): CursorPage<AuditLogItem> & { names: Record<string, string> } {
   const special = auditSpecialRows();

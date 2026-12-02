@@ -1,7 +1,7 @@
 """AA-1226: the audit page names its records and the ids inside its diffs (``app.audit_names``), at read time.
 
-- ``page_ids``: each row's ``entity_id`` first, then UUID-shaped top-level values of ``before`` / ``after`` (and in
-  top-level lists), deduplicated and capped; free text and non-UUID ids are never sent to the database.
+- ``page_ids``: each row's ``entity_id`` first, then UUID-shaped values of ``before`` / ``after`` (also inside lists and
+  nested objects, to a fixed depth), deduplicated and capped; free text and non-UUID ids are never sent to the database.
 - ``resolve``: one UNION read of the Booking tables + one savepointed catalog read for tour titles; a tour-based name
   (trip plan, departure, hold) uses the catalog title; a catalog failure leaves those names out, the page still loads.
 - ``list_logs`` returns the map as ``names``.
@@ -40,6 +40,10 @@ def test_page_ids_orders_dedupes_and_ignores_text() -> None:
         {"entity_id": None, "before": "text", "after": {"count": 3, "who": "u-1"}},
     ]
     assert audit_names.page_ids(items) == [CASE, SUP, PLAN, STAFF]
+    # Ids inside nested objects and lists of objects (b2b_hold.placed stores lines[].departure_id), to a fixed depth.
+    after = {"lines": [{"departure_id": DEP, "pax": 2}], "deep": {"a": {"b": {"c": PLAN}}}}
+    nested = [{"entity_id": HOLD, "before": None, "after": after}]
+    assert audit_names.page_ids(nested) == [HOLD, DEP]
     many = [{"entity_id": f"00000000-0000-4000-8000-{i:012d}", "before": None, "after": None} for i in range(500)]
     assert len(audit_names.page_ids(many)) == audit_names.MAX_IDS
 

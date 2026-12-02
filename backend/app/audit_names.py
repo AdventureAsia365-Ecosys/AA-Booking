@@ -108,20 +108,33 @@ def is_uuid(value: Any) -> bool:
     return isinstance(value, str) and bool(_UUID_RE.match(value))
 
 
-def _uuids(value: Any) -> list[str]:
-    """The UUIDs of one stored value: the value itself, or the first items of a top-level list (normalised)."""
-    values = value[:20] if isinstance(value, list) else [value]
-    return [str(uuid.UUID(v)) for v in values if is_uuid(v)]
+NEST_DEPTH = 3  # technical-constant: levels of nested objects / lists searched for ids (after.lines[].departure_id)
+LIST_MAX = 20  # technical-constant: items of one stored list searched for ids
+
+
+def _uuids(value: Any, depth: int = 0) -> list[str]:
+    """The UUIDs of one stored value (normalised): the value itself, or the values inside a list or nested object, up
+    to ``NEST_DEPTH`` levels and ``LIST_MAX`` items per list (``b2b_hold.placed`` stores ``lines[].departure_id``)."""
+    if is_uuid(value):
+        return [str(uuid.UUID(value))]
+    if depth >= NEST_DEPTH:
+        return []
+    if isinstance(value, list):
+        return [i for v in value[:LIST_MAX] for i in _uuids(v, depth + 1)]
+    if isinstance(value, dict):
+        return [i for v in value.values() for i in _uuids(v, depth + 1)]
+    return []
 
 
 def page_ids(items: list[dict[str, Any]]) -> list[str]:
-    """The ids worth naming on a page: each row's ``entity_id``, then every UUID-shaped top-level value of its
-    ``before`` / ``after`` (and UUIDs in top-level lists), in page order, deduplicated, at most ``MAX_IDS``."""
-    found = [i for item in items for i in _uuids(item.get("entity_id"))]
+    """The ids worth naming on a page: each row's ``entity_id``, then every UUID-shaped value of its ``before`` /
+    ``after`` (also inside lists and nested objects, see ``_uuids``), in page order, deduplicated, at most
+    ``MAX_IDS``."""
+    found = [i for item in items for i in _uuids(item.get("entity_id"), NEST_DEPTH)]
     for item in items:
         for snap in (item.get("before"), item.get("after")):
             if isinstance(snap, dict):
-                found.extend(i for value in snap.values() for i in _uuids(value))
+                found.extend(i for value in snap.values() for i in _uuids(value, 1))
     return list(dict.fromkeys(found))[:MAX_IDS]
 
 

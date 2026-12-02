@@ -106,7 +106,10 @@ export function AuditLogView() {
   const staffOptions = (staff.data?.items ?? [])
     .map((s) => ({ value: s.cis_user_id, label: s.name ?? s.email ?? s.cis_user_id }))
     .sort((a, b) => a.label.localeCompare(b.label));
-  const entityLabel = entityIdValid ? filteredRecordLabel(items, entityId, names, tx) : null;
+  const fmt = useDiffFormat();
+  const recordLabel = entityIdValid ? filteredRecordLabel(items, entityId, names, tx) : null;
+  // A resolved name can carry an ISO day (a departure): put it in words like the rows do.
+  const entityLabel = recordLabel ? localizeText(recordLabel, fmt, { names }) : null;
 
   return (
     <PageFrame

@@ -5,7 +5,9 @@
 // Checks, at 1440 and 390, light and dark: no UUID, id fragment or ISO date / time anywhere in the page text, with every
 // change grid open; the hold reads by its resolved name; the status move reads "Pre-departure → On trip"; the change
 // grid shows field labels, status labels, the named supplier and "Linked record" for the id the API could not name;
-// a system row says "By System". Screenshots land in $LAYOUT_SHOTS_DIR/audit-log-*.png.
+// a system row says "By System"; a bill entered against a departure names the departure with its day in words; a case
+// assignment summary names the staff (an unnamed one reads "Linked record"); an old "from hold 1e629798" summary drops
+// the id fragment. Screenshots land in $LAYOUT_SHOTS_DIR/audit-log-*.png.
 
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
@@ -84,6 +86,11 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(contract.getByRole("row", { name: /Supplier/ })).toContainText("Linked record");
       await expect(contract.getByRole("row", { name: /Auto renew/ })).toContainText("Yes");
       await expect(contract).toContainText("1 field did not change");
+      const bill = rows.nth(3).getByTestId("audit-diff");
+      await expect(bill.getByRole("row", { name: /Departure/ })).toContainText("Ha Long Bay Overnight Cruise · ");
+      await expect(bill.getByRole("row", { name: /Departure/ })).toContainText("2026");
+      await expect(rows.nth(4).getByTestId("audit-summary")).toContainText("Linked record → Pham Quoc Bao-Long Sales Lead");
+      await expect(rows.nth(5).getByTestId("audit-summary")).toHaveText(/from hold$/);
 
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(overflow).toBeLessThanOrEqual(0);
