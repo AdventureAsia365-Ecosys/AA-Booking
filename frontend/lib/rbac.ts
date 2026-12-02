@@ -82,8 +82,8 @@ export const PAGE_RULES: readonly PageRule[] = [
   { pattern: "/", perms: ANY },
   { pattern: "/notifications", perms: ANY },
   { pattern: "/settings", perms: ANY },
-  // Sales (W1)
-  { pattern: "/cases/new", perms: ["trip_case.write"] },
+  // Sales (W1). S301: `/cases/new` is retired (a staff-made case was a B2C case, root ADR 0019 d8): no rule, the route
+  // redirects (lib/retiredRoutes.ts). lib/rbacEveryPage.test.mjs refuses a rule without a page.
   // AA-1150 (L7a): finance reads trip cases (API trip_case.read) and prices (pricing.read); it writes neither.
   { pattern: "/cases", perms: ["trip_case.read"] },
   { pattern: "/cases/*", perms: ["trip_case.read"] },
@@ -97,7 +97,6 @@ export const PAGE_RULES: readonly PageRule[] = [
   { pattern: "/roles", perms: ["staff.admin"] },
   // Supply (W2)
   { pattern: "/suppliers/new", perms: ["supply.write"] },
-  { pattern: "/suppliers/rate-sheets/*", perms: ["supply.write"] },
   { pattern: "/suppliers/:id/edit", perms: ["supply.write"] },
   // AA-1150 (L7a): finance reads supply (API supply.read); the edit pages above need supply.write.
   { pattern: "/suppliers", perms: ["supply.read"] },

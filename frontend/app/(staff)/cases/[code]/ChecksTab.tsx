@@ -174,13 +174,9 @@ function DerivedRow({ d, code }: { d: DerivedCheck; code: string }) {
       d.status === "done" ? (
         t("Paid in full: every payment verified.")
       ) : (
-        <>
-          {t("Not paid in full yet:")}{" "}
-          <Link href={`/cases/${encodeURIComponent(code)}?tab=billing`} className="font-medium text-accent-deep hover:underline">
-            {t("Billing tab")}
-          </Link>
-          .
-        </>
+        // S301 (AA-1225): no link: the case Billing tab is retired with the customer invoices (AA-1046), and
+        // payment_verified is unavailable on every case since bk-076, so this branch only guards a future source.
+        t("Not paid in full yet.")
       )
     ) : (
       t("A B2B trip has no customer invoice: the agency settles outside Booking.")

@@ -201,7 +201,11 @@ Renames compared with Figma:
 
 ## 3. Route map
 
-App Router under `frontend/app/(staff)/…`, plus `app/login` and the BFF under `app/api/…`. "Figma" names the PNGs each route covers (module spec in brackets). Roles: **A**=admin, **S**=sales, **C**=contracting, **CC**=content_creator; "r" = read-only.
+App Router under `frontend/app/(staff)/…`, plus `app/login` and the BFF under `app/api/…`. "Figma" names the PNGs each route covers (module spec in brackets).
+
+> **S301 (AA-1225):** rows marked **Retired** are gone from the code. The B2C screens went with root ADR 0019 d8
+> (AA-1046); their frames are "retired (ADR 0019)" in [`figma-coverage.md`](figma-coverage.md), which a unit test keeps
+> true to the pages. `/cases/new` and `/suppliers/rate-sheets/[id]` redirect (`frontend/lib/retiredRoutes.ts`). Roles: **A**=admin, **S**=sales, **C**=contracting, **CC**=content_creator; "r" = read-only.
 
 | Route | Screen | Figma (module) | Roles | Wave |
 |---|---|---|---|---|
@@ -211,18 +215,18 @@ App Router under `frontend/app/(staff)/…`, plus `app/login` and the BFF under 
 | `/settings` | Profile (read-only, from CIS), theme, notification preferences | SETTINGS, SETTINGS-1 (as preferences), EDIT PROFILE (part) (01) | all | W1 |
 | `/settings?tab=security` | Sign-in & security: sign-in method (company e-mail code), session facts (`GET /api/auth/session`: signed in, session end), last seen, "Manage staff & invites in CIS ↗" | SETTINGS-2, RESET PASSWORD (replaced) (01) | all | shipped (AA-996) |
 | `/cases` | Trip case list (+ saved filter "Inquiries" = `status=new_inquiry`) | TRIP CASES MANAGEMENT, TRIP PLAN MANAGEMENT (03, 05) | A S C(r) | W1 |
-| `/cases/new` | Create trip case (manual; optional "Start from a trip plan", AA-996) | ADD NEW TRIP 8 (03) | A S | W1 |
+| `/cases/new` | **Retired** (ADR 0019 d8: a staff-made case was a B2C case; redirects to `/cases`). Was: create trip case (manual; optional "Start from a trip plan", AA-996) | ADD NEW TRIP 8 (03, retired) | — | — |
 | `/cases/[code]` | Case workspace, tab Overview (+ Edit details drawer) | Assigned Trips-1 (layout), TRIP CASES DETAILS, USER DETAILS-3/-4/-5 (inquiry panel), ADD NEW ACTIVITY-2 (= "Edit Trip Case" form → Edit details drawer) (03, 02, 07) | A S C(r) | W1 |
 | `/cases/[code]?tab=proposals` | Versions list | TRIP CASES DETAILS-1, Assigned Trips-1 (03) | A S C(r) | W1 |
 | `/cases/[code]?tab=suppliers` | Supplier bookings of the case (AA-682 S1, bk-026): Generate from the approved version, Request / Confirm (ref + voucher, B2C only) / Declined / Cancel / Change; computed supply badge "Confirmed & Booked"; B2B on-request lines answered here (one action with the desk). Below: **Cost vs billed** panel (AA-682 S4, bk-030): expected net per booking next to the supplier bill lines, variance once billed and per currency (`bill.read` + `pricing.read`); links to the case's bills (`?tab=supplier-bills&case=`) and Enter bill (`bill.write`) | — (not drawn) | A S C | shipped (AA-682 S1, S4) |
-| `/cases/[code]?tab=billing` | Invoices & payments of the case (AA-682 S3, bk-028): the live invoice (money, lines, schedule, payments, actions) or why the trip cannot be invoiced yet + **Create invoice** stepper; cancelled invoices below; header money badge | TRIP CASES DETAILS-2 (03) | A S | shipped (AA-682 S3) |
+| `/cases/[code]?tab=billing` | **Retired** (ADR 0019 d8, AA-1046). Was: invoices & payments of the case (AA-682 S3, bk-028): the live invoice (money, lines, schedule, payments, actions) or why the trip cannot be invoiced yet + **Create invoice** stepper; cancelled invoices below; header money badge | TRIP CASES DETAILS-2 (03, retired) | — | — |
 | `/cases/[code]?tab=checks` | Trip checks of the case (AA-682 S2, bk-027): derived checks (every supplier booking confirmed; payment verified once invoices exist, S3), the three standard checks seeded on confirm (re-check bookings, emergency contact (B2C only), insurance) + custom checks; check drawer (status, due, owner, note, emergency contact) | View Details-3 (03) | A S C | shipped (AA-682 S2) |
 | `/cases/[code]?tab=activity` | Status history + audit of the case | not drawn | A S C(r) | W1 |
 | `/cases/[code]/proposals/[n]` | Version builder | ITINERARY BUILDER-3, ITINERARY BUILDER-4 (04) | A S (C: cost lines) | W1 |
-| `/cases/[code]/proposals/[n]/preview` | Customer-style preview + send | ITINERARY PREVIEW, ITINERARY BUILDER-2 (send modal) (04) | A S C(r) | W1 |
+| `/cases/[code]/proposals/[n]/preview` | Customer-style preview (Send to the customer retired, AA-1046) | ITINERARY PREVIEW, ITINERARY BUILDER-2 (send modal) (04) | A S C(r) | W1 |
 | `/proposals` | Cross-case versions list | ITINERARY BUILDER, ITINERARY BUILDER-1, DELETE ITINERARY BUILDER (04) | A S C(r) | W1 |
-| `/customers` | Customer directory (tabs All / Leads / Active / Past) | USER MANAGEMENT, -1…-4, DELETE USER (02) | A S | W1 |
-| `/customers/[id]` | Customer detail (tabs Overview / Trip cases / Inquiries) | USER  DETAILS, -1, -2 (02) | A S | W1 |
+| `/customers` | **Retired** (ADR 0019 d8, AA-1046; the traveller lives in the agency's CRM). Was: customer directory (tabs All / Leads / Active / Past) | USER MANAGEMENT, -1…-4, DELETE USER (02) | A S | W1 |
+| `/customers/[id]` | **Retired** (ADR 0019 d8, AA-1046). Was: customer detail (tabs Overview / Trip cases / Inquiries) | USER  DETAILS, -1, -2 (02) | A S | W1 |
 | `/pricing/calculator` | Stand-alone quote preview | not drawn (ADR 0005) | A S C | W1 |
 | `/staff` | Staff list (Booking profiles of CIS users); "Manage staff & invites in CIS ↗" + per-row sign-in / invite link to CIS (AA-996) | ADMINS, USER, BLOCK ADMIN, RESET PASSWORD (bg) (02, 01) | A | W1 |
 | `/staff/[cisUserId]` | Staff detail (tabs Overview / Assigned cases / Activity) | USER DETAILS, Activity Log, Assigned Trips, EDIT PROFILE (02, 01, 03) | A (self: read) | W1 |
@@ -231,7 +235,7 @@ App Router under `frontend/app/(staff)/…`, plus `app/login` and the BFF under 
 | `/suppliers` | Supplier list | SUPPLIER MANAGEMENT, -1, -2, DELETE USER-1 (08, 02) | A C, S(r) | W2 |
 | `/suppliers/new`, `/suppliers/[id]/edit` | Supplier form | ADD SUPPLIER, EDIT SUPPLIER (08) | A C | W2 |
 | `/suppliers/[id]` | Supplier detail (tabs Profile / Contracts / Rates / Bookings / Bills) | SUPPLIER  DETAILS (08); tabs not drawn | A C, S(r) | W2 (Bookings: AA-682 S1, read-only list linking to the case; Bills: AA-682 S4, this supplier's bills + Enter bill + the bill drawer, `?bill=BIL-…`) |
-| `/suppliers/rate-sheets/[id]` | Rate-sheet upload review + publish (maker-checker) | not drawn (ADR 0005 §7–8) | A C | W2 |
+| `/suppliers/rate-sheets/[id]` | **Retired** (S301; redirects to `/suppliers`). The rate-sheet import and its review shipped on the supplier detail (Contracts → Import rate sheet, AA-1029 / AA-1153); publishing is the contract publish dialog (maker-checker) | not drawn (ADR 0005 §7–8) | — | — |
 | `/hotels` | Hotel grid (default) / table (`?view=table`) | HOTEL MANAGEMENT, COUNTRY MANAGAMENT-2/-3, DELETE HOTEL (07, 06) | A C, S(r) | W2 |
 | `/hotels?view=[id]` / `?edit=[id]` / `?new=1` | Hotel drawer (view / edit / add) | EDIT HOTEL-1, EDIT HOTEL, ADD NEW HOTEL, HOTEL DETAILS (07) | A C, S(r) | W2 |
 | `/services`, `/services/[id]` | Commercial services (activity, transfer, guide, entrance, meal) over CIS places | ACTIVITY MANAGEMENT, -1, -2, ACTIVITY  DETAILS, -1, -2, ADD NEW ACTIVITY, -1, EDIT ACTIVITY, DELETE ACTIVITY, UNPUBLISH ACTIVITY (07) | A C, S(r) | W2 |
@@ -241,10 +245,10 @@ App Router under `frontend/app/(staff)/…`, plus `app/login` and the BFF under 
 | `/catalog/trip-plans/[sourceId]/commercial` | Commercial edit (sellable, supplier, price matrix, trip style) | CREATE NEW TEMPLATE, -1, -2, EDIT TEMPLATE, -1, -2 (only the commercial parts) (05) | A C | W2 |
 | `/catalog/destinations` (`?place=<id>` drawer, `&edit=1`) | Destinations: every CIS place (`catalog.v_destination`, server paging and filters) + Booking status / reason / notes (bk-029 `destination_profiles`); drawer view + edit; "Add destination" picks an existing CIS place | DESTINATION MANAGEMENT, -1, DESTINATION DETAILS, ADD/EDIT DESTINATION (CIS fields read-only), DELETE DESTINATION (→ deactivate) (06) | all (A edit status) | shipped (AA-996) |
 | `/catalog/countries` (`?edit=<iso>` drawer), `/catalog/countries/[iso]` | Countries derived from CIS places and tours (card grid) + Booking status / area / notes (bk-029 `country_profiles`); country page with Overview / Destinations / Tours | COUNTRY MANAGAMENT, -1, COUNTRY DETAILS, -1, ADD/EDIT COUNTRY (CIS fields read-only), DELETE / UNPUBLISHED COUNTRY (→ deactivate) (06) | all (A edit status) | shipped (AA-996) |
-| `/billing` | Invoices / Payments tabs + 4 KPIs (left to pay, overdue, received this month = verified net of refunds, waiting for verification) | PAYMENT & INVOICE, -1, -2, -3, PAYMENT MANAGEMENt, DELETE (09, 02) | A S | shipped (AA-682 S3) |
+| `/billing` | Supplier bills only since AA-1046 (row below). Was: Invoices / Payments tabs + 4 KPIs (left to pay, overdue, received this month = verified net of refunds, waiting for verification) | PAYMENT & INVOICE, -1, -2, -3, PAYMENT MANAGEMENt, DELETE (09, 02) | A S | shipped (AA-682 S3) |
 | `/billing?tab=supplier-bills` (`&bill=BIL-…` drawer) | Supplier bills (AA-682 S4, bk-030): 4 KPIs (to approve, to pay, overdue, paid out this month), list with status / overdue / search filters, **Enter bill** form (supplier, optional trip case, the supplier's bill number, amount, dates, lines = confirmed bookings of that supplier, document), bill drawer (lines with expected net, document, payouts, Approve by another person, Record payout, Void payout, Cancel with a reason; never "Delete") | not drawn (Figma 09 has no supplier-bill frame) | A C (enter, approve), S(r); payouts A | shipped (AA-682 S4) |
-| `/billing/invoices/[number]` | Invoice detail: send / edit / delete a draft, record payment, verify, void, amend, remind, cancel | View Details, -1, -2 (03), CANCEL INVOICE (09) | A S | shipped (AA-682 S3) |
-| `/billing/payments/[ref]` | Payment detail: evidence files, edit reference / note before verify, verify (admin, never the recorder), void | PAYMENT DETAILS, EDIT PAYMENT (09) | A S (sales record, edit and void unverified payments; only an admin verifies or voids a verified one, critic note 13) | shipped (AA-682 S3) |
+| `/billing/invoices/[number]` | **Retired** (ADR 0019 d8, AA-1046; the customer invoice went with B2C, the B2B counterpart is `/agency-billing/invoices/[ref]`). Was: invoice detail (send / edit / delete a draft, record payment, verify, void, amend, remind, cancel) | View Details, -1, -2 (03), CANCEL INVOICE (09) (retired) | — | — |
+| `/billing/payments/[ref]` | **Retired** (ADR 0019 d8, AA-1046; the customer payment went with B2C, the B2B counterpart is `/agency-billing/invoices/[ref]`). Was: payment detail (evidence files, edit reference / note before verify, verify, void) | PAYMENT DETAILS, EDIT PAYMENT (09) (retired) | — | — |
 | `/trip-checks` | Trip checks across the open sold cases (AA-682 S2): filters status / due / owner / check / search, soonest due first, check drawer; the latest daily lifecycle runs under the table | TRIP CHECKS, View Details-3 (03) | A S C | shipped (AA-682 S2) |
 
 Modals and drawers that are not routes. Every confirm of a soft delete uses the Figma dialog layout (round icon, title,

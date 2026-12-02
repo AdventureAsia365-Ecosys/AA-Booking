@@ -38,6 +38,7 @@ import { PAGE_SIZES, useOffsetPage } from "@/lib/useOffsetPage";
 import {
   Select,
   Button,
+  ConfirmDialog,
   DataTable,
   DateText,
   KpiTile,
@@ -166,10 +167,13 @@ function OnRequestTab() {
   const query = { state, limit: paging.limit, offset: paging.offset };
   const list = useQuery({ queryKey: ["b2b-desk", "on-request", query], queryFn: () => b2bDeskApi.onRequest(query) });
   const [declining, setDeclining] = useState<OnRequestLine | null>(null);
+  // AA-1216: Accept tells the agency at once (booking.b2b.v1 event, shown in its CRM), so it stops at a confirm.
+  const [accepting, setAccepting] = useState<OnRequestLine | null>(null);
 
   const refresh = () => qc.invalidateQueries({ queryKey: ["b2b-desk"] });
   const accept = useMutation({
     mutationFn: (l: OnRequestLine) => b2bDeskApi.accept(l.hold_id, l.line_ref),
+    onSettled: () => setAccepting(null),
     onSuccess: (l) => {
       toast.success(t("Line {0} of {1} confirmed; the agency is told", l.line_ref, l.trip_case.code));
       refresh();
@@ -293,8 +297,8 @@ function OnRequestTab() {
                     size="sm"
                     variant="primary"
                     disabled={accept.isPending}
-                    onClick={() => accept.mutate(row.original)}
-                    ariaLabel={t("Accept line {0} of {1}", row.original.line_ref, row.original.trip_case.code)}
+                    onClick={() => setAccepting(row.original)}
+                    ariaLabel={t("Accept {0} for {1}", lineItem(row.original), row.original.trip_case.code)}
                   >
                     {t("Accept")}
                   </Button>
@@ -302,7 +306,7 @@ function OnRequestTab() {
                     size="sm"
                     variant="danger"
                     onClick={() => setDeclining(row.original)}
-                    ariaLabel={t("Decline line {0} of {1}", row.original.line_ref, row.original.trip_case.code)}
+                    ariaLabel={t("Decline {0} for {1}", lineItem(row.original), row.original.trip_case.code)}
                   >
                     {t("Decline")}
                   </Button>
@@ -347,8 +351,48 @@ function OnRequestTab() {
         {t("The deadline is 1 business day (Monday to Friday, Vietnam time) after the agency confirmed. Public holidays are not counted yet.")}
       </p>
       <DeclineModal line={declining} onClose={() => setDeclining(null)} onDone={refresh} />
+      <AcceptConfirm line={accepting} busy={accept.isPending} onClose={() => setAccepting(null)} onConfirm={(l) => accept.mutate(l)} />
     </>
   );
+}
+
+/** AA-1216: Accept tells the agency at once; the confirm names the item, date, case, agency and seats. */
+function AcceptConfirm({ line, busy, onClose, onConfirm }: {
+  line: OnRequestLine | null;
+  busy: boolean;
+  onClose: () => void;
+  onConfirm: (l: OnRequestLine) => void;
+}) {
+  const t = useT(MSG);
+  return (
+    <ConfirmDialog
+      open={line !== null}
+      onClose={onClose}
+      onConfirm={() => line && onConfirm(line)}
+      title={t("Accept on-request line of {0}", line?.trip_case.code ?? "")}
+      message={
+        line ? (
+          <>
+            <span className="block">
+              {t("{0} on", lineItem(line))} <DateText value={line.service_date} />{" "}
+              {t("for {0} ({1}), {2} seats.", line.trip_case.code, line.partner.agency_name, line.seats)}
+            </span>
+            <span className="mt-2 block">
+              {t("The line becomes confirmed and the agency sees it in its CRM at once. Accept only after the supplier said yes.")}
+            </span>
+          </>
+        ) : null
+      }
+      confirmLabel={t("Accept line")}
+      busy={busy}
+      testId="confirm-accept-line"
+    />
+  );
+}
+
+/** The item a desk line is for, as staff know it (the component label; never the line UUID). */
+function lineItem(l: OnRequestLine): string {
+  return l.component.label ?? l.component.id;
 }
 
 function DeclineModal({ line, onClose, onDone }: { line: OnRequestLine | null; onClose: () => void; onDone: () => void }) {
