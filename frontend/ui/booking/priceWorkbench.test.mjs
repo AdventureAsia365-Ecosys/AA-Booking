@@ -2,15 +2,20 @@
 // accepting suggestions, import problem lines, bulk action skip reasons).
 // Run: node --test ui/booking/priceWorkbench.test.mjs (`npm run test:unit` runs every ui/booking/*.test.mjs).
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
+  countryCodeFor,
   drawerFromQuery,
   drawerHref,
   drawerQuery,
+  itemForOption,
   mergeComponents,
+  optionKindFor,
   outOfCatalog,
   problemLine,
   problemsBySheet,
+  serviceTypeFor,
   skippedReasons,
   stepHref,
   tourName,
@@ -127,4 +132,48 @@ test("the link to a tour's drawer round-trips through the query reader", () => {
   const href = drawerHref("a b/c", "versions");
   assert.equal(href, "/pricing/workbench?tour=a%20b%2Fc&tab=versions");
   assert.deepEqual(drawerFromQuery(query(href.split("?")[1])), { tourKey: "a b/c", tab: "versions" });
+});
+
+// AA-1259: an unmatched need resolved inside the drawer.
+test("a hotel night searches room types, every other need services", () => {
+  assert.equal(optionKindFor("hotel"), "room_type");
+  for (const kind of ["transfer", "guide", "entrance", "activity", "meal", "unknown"]) assert.equal(optionKindFor(kind), "service");
+});
+
+test("a new service starts with the need's kind as its type, an activity otherwise", () => {
+  assert.equal(serviceTypeFor("transfer"), "transfer");
+  assert.equal(serviceTypeFor("meal"), "meal");
+  assert.equal(serviceTypeFor("hotel"), "activity");
+  assert.equal(serviceTypeFor("boat"), "activity");
+});
+
+test("a picked or created item lands on the need's day and joins the saved set", () => {
+  const room = itemForOption({ kind: "room_type", id: "rt-1" }, 2);
+  const svc = itemForOption({ kind: "service", id: "svc-1" }, 3);
+  assert.deepEqual(room, { day_no: 2, hotel_room_type_id: "rt-1" });
+  assert.deepEqual(svc, { day_no: 3, service_id: "svc-1" });
+  assert.deepEqual(mergeComponents([{ day_no: 1, service_id: "svc-0" }], [room, svc]), [
+    { day_no: 1, service_id: "svc-0" },
+    { day_no: 2, hotel_room_type_id: "rt-1" },
+    { day_no: 3, service_id: "svc-1" },
+  ]);
+});
+
+test("the tour's country name finds its ISO code; an unknown or empty one gives none", () => {
+  const countries = [{ iso2: "VN", name: "Vietnam" }, { iso2: "LA", name: "Laos" }];
+  assert.equal(countryCodeFor("Vietnam", countries), "VN");
+  assert.equal(countryCodeFor(" laos ", countries), "LA");
+  assert.equal(countryCodeFor("VN", countries), "VN");
+  assert.equal(countryCodeFor("Invented Land", countries), "");
+  assert.equal(countryCodeFor(null, countries), "");
+});
+
+test("the drawer never sends staff to another page for a missing hotel or service", () => {
+  const read = (p) => readFileSync(new URL(`../../app/(staff)/pricing/workbench/_parts/${p}`, import.meta.url), "utf8");
+  const drawer = read("ComponentsDrawer.tsx");
+  const need = read("UnmatchedNeed.tsx");
+  assert.doesNotMatch(drawer, /href=\{?["'`]\/(suppliers\/new|hotels|services)/, "no same-tab link out of the drawer");
+  assert.doesNotMatch(need, /href=\{?["'`]\/(hotels|services)/);
+  // The only link left (a new supplier needs a second person to activate it) opens a new tab.
+  assert.match(need, /href="\/suppliers\/new" target="_blank"/);
 });

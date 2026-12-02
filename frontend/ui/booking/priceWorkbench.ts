@@ -142,3 +142,31 @@ export function skippedReasons(results: { outcome: string; reason: string | null
   }
   return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 }
+
+// ── AA-1259: resolve an unmatched need inside the drawer ─────────────────────────────────────────────────────────
+
+/** What GET /booking/supply/options lists for a need: room types for a hotel night, services for everything else. */
+export function optionKindFor(needKind: string): "room_type" | "service" {
+  return needKind === "hotel" ? "room_type" : "service";
+}
+
+const SERVICE_TYPES_OF_NEEDS = ["activity", "transfer", "guide", "entrance", "meal"] as const;
+
+/** The service type a new service for a need starts with (the need's kind when it is one, else an activity). */
+export function serviceTypeFor(needKind: string): (typeof SERVICE_TYPES_OF_NEEDS)[number] {
+  return (SERVICE_TYPES_OF_NEEDS as readonly string[]).includes(needKind)
+    ? (needKind as (typeof SERVICE_TYPES_OF_NEEDS)[number])
+    : "activity";
+}
+
+/** The item a picked or created room type / service adds on the need's day. */
+export function itemForOption(option: { kind: "room_type" | "service"; id: string }, dayNo: number): ItemRef {
+  return option.kind === "room_type" ? { day_no: dayNo, hotel_room_type_id: option.id } : { day_no: dayNo, service_id: option.id };
+}
+
+/** The ISO code of the tour's country (the suggestions answer its name) among Booking's countries; "" when unknown. */
+export function countryCodeFor(name: string | null | undefined, countries: readonly { iso2: string; name: string }[]): string {
+  const want = (name ?? "").trim().toLowerCase();
+  if (!want) return "";
+  return countries.find((c) => c.name.trim().toLowerCase() === want || c.iso2.toLowerCase() === want)?.iso2 ?? "";
+}

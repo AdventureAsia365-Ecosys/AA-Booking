@@ -1210,8 +1210,10 @@ forms' services.
   (named in the text, name words, the night's CIS destination, the place in its name or address, the country; for a
   service: made from this tour, title words, a day's destination, the country), the best as `suggestion`, up to 3
   `alternatives`, the double / twin room type by default with every room type to change to; a need a component of
-  that day already meets is `covered`, one with no candidate `unmatched` (the UI links to create the supplier, hotel
-  or service). Nothing is applied: staff accept, change or reject each suggestion in the staff drawer, which saves the
+  that day already meets is `covered`, one with no candidate `unmatched` (AA-1259: the drawer resolves it in place,
+  "Choose existing" over `GET /booking/supply/options` kept to room types or services, or "Create hotel" / "Create
+  service" in a sheet that calls `POST /booking/hotels` + `…/room-types` or `POST /booking/services` with the same
+  rules as the full forms; only a new supplier opens its own page, in a new tab). Nothing is applied: staff accept, change or reject each suggestion in the staff drawer, which saves the
   whole set with `PUT …/components`.
 - **Bulk workbook** (`app/catalog/price_import.py`, `GET /booking/catalog/price-import/template` (`pricing.read`,
   empty with `blank=true`, else prefilled with the workbench's filtered plans, at most 300) and

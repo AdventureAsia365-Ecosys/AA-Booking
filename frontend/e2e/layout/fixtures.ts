@@ -45,6 +45,7 @@ import type {
   SupplierRate,
   SupplyContent,
   SupplyMedia,
+  SupplyOption,
 } from "../../lib/api/supply";
 import type { CancellationPolicyRow, FxRateRow, PolicyList, PricingRuleRow } from "../../lib/api/pricingPolicy";
 import type { AssortmentPreview, AssortmentRule, Listed, PartnerTariff, PartnerTerms, RateCardRow, TierDiscountRow, TierList } from "../../lib/api/agencyPricing";
@@ -1209,6 +1210,13 @@ function operability(key: string): Operability {
     exception_max_days: 90,
   };
 }
+
+// AA-1259: what "Choose existing" finds (GET /booking/supply/options): room types and services (invented data).
+const SUPPLY_OPTIONS: SupplyOption[] = [
+  { kind: "room_type", id: "rt-0001", code: "HTL-000101", label: "Invented Lagoon Lodge · Double or twin", supplier_name: "Invented Lagoon Hospitality", destination_id: null, country_code: "VN", unit: "room_night" },
+  { kind: "service", id: "svc-0001", code: "SVC-000201", label: "Invented lagoon pier transfer", supplier_name: "Invented Lagoon Transport", destination_id: null, country_code: "VN", unit: "vehicle" },
+  { kind: "service", id: "svc-0002", code: "SVC-000202", label: "Invented valley transfer by jeep", supplier_name: "Invented Lagoon Transport", destination_id: null, country_code: "VN", unit: "vehicle" },
+];
 
 const WORKBENCH: Workbench = {
   ...READINESS,
@@ -2527,6 +2535,11 @@ export function answer(method: string, path: string, query: URLSearchParams): Fi
   if (at(0) === "catalog" && at(1) === "trip-plans" && at(3) === "prices") return ok({ ...PRICE_MATRIX, source_id: at(2) });
   if (at(0) === "catalog" && at(1) === "trip-plans" && at(3) === "components") return ok(planComponents(at(2)));
   if (at(0) === "catalog" && at(1) === "trip-plans" && at(3) === "component-suggestions") return ok(suggestions(at(2)));
+  if (p === "supply/options") {
+    const kind = query.get("kind");
+    const q = (query.get("q") ?? "").toLowerCase();
+    return ok({ items: SUPPLY_OPTIONS.filter((o) => (!kind || o.kind === kind) && (!q || `${o.code} ${o.label}`.toLowerCase().includes(q))) });
+  }
   if (at(0) === "catalog" && at(1) === "trip-plans" && at(3) === "operability") return ok(operability(at(2)));
   if (at(0) === "catalog" && at(1) === "trip-plans" && at(3) === "departures" && seg.length === 4) return ok(planDepartures(at(2)));
   if (at(0) === "catalog" && at(1) === "departures" && at(3) === "allotments") return ok(departureAllotments(at(2)));

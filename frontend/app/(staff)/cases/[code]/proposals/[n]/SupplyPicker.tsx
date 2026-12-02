@@ -2,8 +2,10 @@
 // app/(staff)/cases/[code]/proposals/[n]/SupplyPicker.tsx — typeahead over the active hotel room types and services a
 // proposal item can book (AA-823; GET /booking/supply/options). Booking stores only the id; the API fills the item's
 // net from the supplier rate in force when it is saved without a cost line.
+// AA-1259: also the "Choose existing" picker of Price setup's hotels and services drawer: `kind` keeps it to room
+// types or to services, `placeholder` says what to type, `autoFocus` puts the caret in it when it opens.
 
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supplyApi, type SupplyOption } from "@/lib/api/supply";
 import { Input, ListButton } from "@/ui";
@@ -13,16 +15,27 @@ import { MSG } from "./SupplyPicker.messages";
 
 const inputCls = "w-full";
 
-export function SupplyPicker({ onPick }: { onPick: (o: SupplyOption) => void }) {
+export function SupplyPicker({
+  onPick,
+  kind,
+  placeholder,
+  autoFocus,
+}: {
+  onPick: (o: SupplyOption) => void;
+  kind?: SupplyOption["kind"];
+  placeholder?: string;
+  autoFocus?: boolean;
+}) {
   const t = useT(MSG);
   const tx = useTx();
+  const listId = useId();
   const [text, setText] = useState("");
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   const options = useQuery({
-    queryKey: ["supply", "options", "pick", q],
-    queryFn: () => supplyApi.options({ q, limit: 20 }),
+    queryKey: ["supply", "options", "pick", kind ?? "any", q],
+    queryFn: () => supplyApi.options({ q, kind, limit: 20 }),
     enabled: open && q.length >= 2,
     staleTime: 60_000,
   });
@@ -43,15 +56,17 @@ export function SupplyPicker({ onPick }: { onPick: (o: SupplyOption) => void }) 
         onChange={(e) => type(e.target.value)}
         onFocus={() => setOpen(true)}
         onBlur={() => window.setTimeout(() => setOpen(false), 150)}
-        placeholder={t("Type 2+ letters of a hotel, room or service")}
+        placeholder={placeholder ?? t("Type 2+ letters of a hotel, room or service")}
+        aria-label={placeholder ?? t("Type 2+ letters of a hotel, room or service")}
+        autoFocus={autoFocus}
         role="combobox"
         aria-expanded={open && q.length >= 2}
-        aria-controls="supply-options"
+        aria-controls={listId}
         aria-autocomplete="list"
       />
       {open && q.length >= 2 && (
         <ul
-          id="supply-options"
+          id={listId}
           role="listbox"
           className="absolute left-0 right-0 top-[calc(100%+4px)] z-20 max-h-64 overflow-y-auto rounded-md border border-line bg-card py-1 shadow-lg"
         >
