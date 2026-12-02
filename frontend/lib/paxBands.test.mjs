@@ -1,5 +1,6 @@
-// lib/paxBands.test.mjs — AA-1175 (bk-066): Pricing > Policy shows the group-size bands as "1, 2, 5–7, 11+ travellers"
-// and reads them back from the text staff type ("5-7", "5–7", "11+"), refusing text that is not bands.
+// lib/paxBands.test.mjs — AA-1175 (bk-066): Pricing > Policy shows the traveller bands ("Per-person price for N
+// travellers", AA-1356) as "1, 2, 5–7, 11+ travellers" and reads them back from the text staff type ("5-7", "5–7",
+// "11+"), refusing text that is not bands.
 // Run: npm run test:unit.
 import assert from "node:assert/strict";
 import { test } from "node:test";

@@ -183,7 +183,6 @@
   "backend/app/catalog/price_versions.py": 909,
   "backend/app/ops/supplier_bills.py": 1069,
   "backend/app/ops/supplier_bookings.py": 1003,
-  "backend/app/pricing/policy_params.py": 826,
   "backend/app/routers/b2b.py": 933,
   "backend/app/trip_cases/versions.py": 914,
   "backend/tests/unit/test_aa682_supplier_bills.py": 1116,

@@ -193,7 +193,7 @@ export function TariffView() {
       title={partner ? t("Tariff: {0}", partner.agency_name) : t("Agency tariff")}
       description={
         partner
-          ? t("{0} tier. Prices as a B2B quote on {1} would charge them, per person for the smallest group of each band sharing twin rooms, for a departure on any of the row's travel dates. Prices follow supplier rates, rules and exchange rates; the quote is binding.", partner.tier_label, data?.priced_on ? formatDay(data.priced_on) : t("today"))
+          ? t("{0} tier. Prices as a B2B quote on {1} would charge them, per person for the fewest travellers of each band of a private tour, sharing twin rooms, for a departure on any of the row's travel dates. Prices follow supplier rates, rules and exchange rates; the quote is binding.", partner.tier_label, data?.priced_on ? formatDay(data.priced_on) : t("today"))
           : t("The agency's own price per tour, season and number of travellers.")
       }
       actions={

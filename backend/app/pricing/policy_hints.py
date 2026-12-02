@@ -48,7 +48,6 @@ PENDING_VI: dict[str, str] = {
     "The CIS reference price is display only; quoting it is not built.": (
         "Giá tham khảo CIS chỉ để hiển thị; chưa thể báo giá theo giá này."
     ),
-    "Free places (FOC) are not priced yet.": "Chỗ miễn phí (FOC) chưa được tính giá.",
     policy_params.TERMS_PENDING: (
         "Hoá đơn đại lý hiện theo điều khoản đặt cọc và thanh toán phần còn lại ở trang Hoá đơn đại lý."
     ),

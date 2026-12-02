@@ -19,6 +19,8 @@
   follows the unfiltered keyset), and with ``updated_since`` it is listed as ``withdrawn: true`` with
   ``withdrawn_reason: not_offered`` so a delta sync drops it (the assortment changes no plan ``updated_at``: a CRM that
   caches products resyncs in full after the ``GET /assortment`` answer changes).
+  Since AA-1356 (bk-080, Jira PR-33 rule R1: AA tours are private, FIT) ``has_fixed_departures`` is false on every
+  product while the pricing policy switch ``b2b_fixed_departures_offered`` is off (:func:`app.b2b.departures.offered`).
 - **FX rates**: the approved ``booking.fx_rates`` row in force on the asked date for every currency (plain rate, no
   buffer): the R17 "Booking's approved rates" source.
 - **Price parity** (ADR 0005a decision 1, warn never block): the plan's public "from" price per person. Since AA-1029
@@ -41,7 +43,7 @@ from typing import Any
 
 import asyncpg
 
-from app.b2b import assortment, hand_price
+from app.b2b import assortment, departures, hand_price
 from app.b2b.components import components_by_plan, plan_component
 from app.b2b.errors import B2BError
 from app.b2b.quotes import ceil_cents, money
@@ -202,12 +204,13 @@ async def list_products(
         parts = await components_by_plan(conn, [r["trip_plan_id"] for r in rows if r["sellable"]])
         await _add_hand_priced(conn, parts)
         defaults = await default_age_bands(conn)
+        departures_offered = await departures.offered(conn, datetime.now(UTC).date()) if rows else False
     items = [
         {
             "tour": {"source_system": r["source_system"], "source_id": r["source_id"]},
             "trip_plan_id": r["trip_plan_id"],
             "sellable": bool(r["sellable"]),
-            "has_fixed_departures": bool(r["has_fixed_departures"]) and bool(r["sellable"]),
+            "has_fixed_departures": departures_offered and bool(r["has_fixed_departures"]) and bool(r["sellable"]),
             "components": parts.get(r["trip_plan_id"], []),
             "updated_at": r["updated_at"].isoformat(),
             "withdrawn": bool(r.get("withdrawn")),

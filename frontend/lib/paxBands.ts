@@ -1,9 +1,9 @@
-// lib/paxBands.ts — AA-1175 (bk-066): the group-size bands of the computed price matrix, the pricing policy parameter
+// lib/paxBands.ts — AA-1175 (bk-066): the traveller bands of the computed price matrix, the pricing policy parameter
 // price_pax_bands of Pricing > Policy (backend app/pricing/pax_bands.py). Stored as [[smallest, largest | null], ...];
 // staff read and type them as "1, 2, 3, 4, 5-7, 8-10, 11+". No imports, so lib/paxBands.test.mjs runs it under node.
 // The API checks the bands (from 1, no gap or overlap, only the last open, at most 8); this only parses the text.
 
-/** One band: [smallest group, largest group]; null = open (the last band only). */
+/** One band: [fewest travellers, most travellers]; null = open (the last band only). */
 export type PaxBand = [number, number | null];
 
 /** "4", "5–7" or "11+". */

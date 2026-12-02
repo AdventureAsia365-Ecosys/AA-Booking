@@ -149,8 +149,8 @@ def wired(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     async def default_board_b2b(conn: Any, on: Any = None) -> str:
         return "BB"
 
-    async def group_min_pax(conn: Any, on: Any) -> int:  # AA-1188: the policy's group size quoted on request
-        return state.get("group_min", 9)
+    async def departures_offered(conn: Any, on: Any) -> bool:  # AA-1356 (bk-080): fixed departures switch
+        return state.get("offered", True)
 
     async def catalog_tours(conn: Any) -> int:
         return state.get("catalog", 844)
@@ -163,7 +163,7 @@ def wired(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
 
     monkeypatch.setattr(tariff, "price_lines", price_lines)
     monkeypatch.setattr(tariff, "default_board_b2b", default_board_b2b)
-    monkeypatch.setattr(tariff, "group_min_pax", group_min_pax)
+    monkeypatch.setattr(tariff, "departures_offered", departures_offered)
     monkeypatch.setattr(tariff, "catalog_tours", catalog_tours)
     monkeypatch.setattr(tariff, "rrp_rounding", rrp_rounding)
     monkeypatch.setattr(tariff, "adjusted_departures", adjusted_departures)
@@ -615,27 +615,20 @@ def test_twin_share_halves_one_double_room_night_per_hotel_night_only_for_an_odd
     assert tariff.twin_share(service_only, 3) is service_only
 
 
-@pytest.mark.parametrize(
-    ("pax_max", "expected"),
-    [(1, "available"), (7, "available"), (8, "available"), (9, "on_request"), (10, "on_request"), (None, "on_request")],
-)
-def test_a_band_reaching_the_group_size_is_on_request(pax_max: int | None, expected: str) -> None:
-    assert tariff.row_availability(pax_max, 9) == expected
-
-
 @pytest.mark.asyncio
-async def test_rows_carry_availability_counts_and_the_policy_group_size(wired: dict[str, Any]) -> None:
+async def test_rows_carry_availability_counts_and_no_group_size(wired: dict[str, Any]) -> None:
     rows = [_row(PLAN_A, "tour-a", 5, 7), _row(PLAN_A, "tour-a", 8, 10), _row(PLAN_A, "tour-a", 11, None)]
     out = await tariff.build(Conn(rows), partner_id="p", currency="USD", on=ON)
+    # AA-1356 (1.14, PR-33 R1: AA tours are private, FIT): no band is on request because of its size.
     assert [(i["pax_min"], i["availability"]) for i in out["items"]] == [
         (5, "available"),
-        (8, "on_request"),  # D5: 8-10 and 11+ show "On request" (the policy quotes 9 or more on request)
-        (11, "on_request"),
+        (8, "available"),
+        (11, "available"),
     ]
-    assert out["group_on_request_min_pax"] == 9 and out["early_booking_days"] is None
+    assert out["group_on_request_min_pax"] is None and out["early_booking_days"] is None
     assert (out["tours_priced"], out["catalog_tours"]) == (1, 844)
     view = tariff.agency_view(out)
-    assert view["tours_priced"] == 1 and view["catalog_tours"] == 844 and view["group_on_request_min_pax"] == 9
+    assert view["tours_priced"] == 1 and view["catalog_tours"] == 844 and view["group_on_request_min_pax"] is None
     one = await tariff.build(Conn(rows[:1]), partner_id="p", currency="USD", on=ON, source_id="tour-a")
     assert one["catalog_tours"] is None  # a one-tour read does not count the catalog
 
@@ -649,6 +642,9 @@ async def test_a_departure_with_a_price_adjustment_flags_its_row(wired: dict[str
         ("tour-a", True),
         ("tour-b", False),
     ]
+    wired["offered"] = False  # AA-1356: fixed departures not offered, so no departure can change a quote's price
+    out = await tariff.build(Conn(rows), partner_id="p", currency="USD", on=ON)
+    assert [i["departure_adjusted"] for i in out["items"]] == [False, False]
 
 
 @pytest.mark.asyncio
@@ -672,13 +668,13 @@ async def test_the_season_label_comes_from_the_plan_calendar_once_configured(
 
 
 @pytest.mark.asyncio
-async def test_without_an_approved_group_size_the_tariff_is_aas_side() -> None:
+async def test_without_an_approved_departures_switch_the_tariff_is_aas_side() -> None:
     class PolicyConn:
         async def fetch(self, sql: str, *args: Any) -> list[Any]:
             return []  # no approved policy value in force
 
     with pytest.raises(B2BError) as err:
-        await tariff.group_min_pax(PolicyConn(), ON)
+        await tariff.departures_offered(PolicyConn(), ON)
     assert err.value.error == "unavailable"
 
 

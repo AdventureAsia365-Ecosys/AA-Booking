@@ -86,10 +86,6 @@ class Policy:
         return self.integer("quote_validity_festive_days")
 
     @property
-    def group_on_request_min_pax(self) -> int:
-        return self.integer("group_on_request_min_pax")
-
-    @property
     def diff_highlight_pct(self) -> Decimal:
         return self.decimal("diff_highlight_pct")
 
@@ -135,6 +131,11 @@ class Policy:
         return self.integer("b2b_child_age_max"), self.integer("b2b_infant_age_max")
 
     @property
+    def b2b_fixed_departures_offered(self) -> bool:
+        """AA-1356 (bk-080, PR-33 R1): whether agencies see fixed departures (off: every AA tour is private, FIT)."""
+        return self.flag("b2b_fixed_departures_offered")
+
+    @property
     def departure_decision_days_default(self) -> int:
         return self.integer("departure_decision_days_default")
 
@@ -169,7 +170,9 @@ def from_rows(on: date, rows: list[Any]) -> Policy:
     for row in rows:
         key = row["param_key"]
         if key not in policy_params.PARAMS:
-            continue  # a key the code no longer knows (a newer row written by a later release) is ignored
+            # A key the code no longer knows (a newer row written by a later release, or a retired parameter of
+            # policy_params.RETIRED whose rows stay as history, AA-1356) is ignored.
+            continue
         values[key] = decode(row["value"])
         versions[key] = int(row["version_no"])
     return Policy(on=on, values=values, versions=versions)

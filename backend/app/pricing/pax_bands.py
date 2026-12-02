@@ -1,4 +1,7 @@
-"""The group-size bands of a computed price matrix as a pricing policy parameter (AA-1175, S288, bk-066).
+"""The traveller bands of a computed price matrix as a pricing policy parameter (AA-1175, S288, bk-066).
+
+AA-1356 (S302, Jira PR-33 rule R1: AA tours are private, FIT): the parameter reads "Per-person price for N travellers
+(private tour)"; a band is a price step for one agency's own party, never a group price or a party-size condition.
 
 The cost sheet (:mod:`app.catalog.cost_sheet`) prices every start-date window once per **band** of travellers, at the
 band's smallest party (fixed costs are shared by the fewest people there, so the price covers the whole band). The
@@ -35,8 +38,8 @@ SPECS: tuple[dict[str, Any], ...] = (
         "unit": "travellers",
         "question": "S288",
         "group": "pricing",
-        "label": "Group size bands",
-        "help": "The group sizes of the computed price matrix; each band is priced at its smallest group.",
+        "label": "Per-person price for N travellers (private tour)",
+        "help": "The traveller bands of the computed price matrix; each is priced per person for its fewest people.",
         "used_by": "app.catalog.cost_sheet",
         "section": "prices",
         "minimum": Decimal("1"),
@@ -124,8 +127,11 @@ def describe(bands: Sequence[Band]) -> str:
 def workbook_line(stored: Any) -> str:
     """The price setup workbook's README line naming the bands in force (``stored`` = the policy value, None = none)."""
     if not stored:
-        return "Prices worked out from a cost: no group size bands are in force (Pricing > Policy), none are computed."
+        return (
+            "Prices worked out from a cost: no traveller bands are in force (Pricing > Policy, Per-person price for N "
+            "travellers), none are computed."
+        )
     return (
-        f"Prices worked out from a cost use the group sizes {describe(as_bands(stored))} (travellers; Pricing > "
-        "Policy, Group size bands). Hand prices may use any Pax min / Pax max."
+        f"Prices worked out from a cost are per person for {describe(as_bands(stored))} travellers of a private tour "
+        "(Pricing > Policy, Per-person price for N travellers). Hand prices may use any Pax min / Pax max."
     )

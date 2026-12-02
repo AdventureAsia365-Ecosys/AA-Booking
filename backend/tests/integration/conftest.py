@@ -250,6 +250,34 @@ async def apply_migrations(
             assert not stray, f"{path.name} ran as {role} but left objects owned by {login}: {stray}"
 
 
+# AA-1356 (bk-080, Jira PR-33 rule R1): the seed hides fixed departures from agencies. The integration tests of the
+# (dormant) departure code run with the switch on: a newer version, approved by another actor, written once after the
+# migrations; tests/integration/test_aa1356_fit_only.py turns it off and on again the same way. Nothing happens while
+# the key has no version (a branch whose migrations stop before bk-080).
+OFFERED_PARAM = "b2b_fixed_departures_offered"
+SWITCH_SQL = """
+WITH last AS (
+    SELECT id, version_no FROM booking.pricing_policy WHERE param_key = $1 ORDER BY version_no DESC LIMIT 1
+), added AS (
+    INSERT INTO booking.pricing_policy (param_key, version_no, value, effective_from, reason, replaces_id, created_by)
+    SELECT $1, last.version_no + 1, to_jsonb($2::boolean), (now() AT TIME ZONE 'UTC')::date,
+           'integration tests (AA-1356)', last.id, 'it-aa1356-maker'
+    FROM last
+    RETURNING id
+), submitted AS (
+    INSERT INTO booking.pricing_policy_events (policy_id, maker, event, actor)
+    SELECT id, 'it-aa1356-maker', 'submitted', 'it-aa1356-maker' FROM added
+)
+INSERT INTO booking.pricing_policy_events (policy_id, maker, event, actor)
+SELECT id, 'it-aa1356-maker', 'approved', 'it-aa1356-checker' FROM added
+"""
+
+
+async def set_departures_offered(conn: asyncpg.Connection, offered: bool) -> None:
+    """A newer approved version of ``b2b_fixed_departures_offered`` in force today (no-op before bk-080)."""
+    await conn.execute(SWITCH_SQL, OFFERED_PARAM, offered)
+
+
 async def _reset_and_migrate(admin_dsn: str) -> None:
     conn = await asyncpg.connect(admin_dsn)
     try:
@@ -261,6 +289,7 @@ async def _reset_and_migrate(admin_dsn: str) -> None:
         await conn.execute(STUB_SHARED.read_text(encoding="utf-8"))
         await conn.execute("DELETE FROM shared.schema_versions WHERE version LIKE 'bk-%'")
         await apply_migrations(conn, first_pass=True)
+        await set_departures_offered(conn, True)  # AA-1356: the departure tests run with departures offered
         await conn.execute(STUB_TRIPPLANNER.read_text(encoding="utf-8"))
         await conn.execute(STUB_CATALOG.read_text(encoding="utf-8"))
     finally:

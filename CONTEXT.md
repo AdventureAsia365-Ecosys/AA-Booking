@@ -715,7 +715,7 @@ e-mail (`bk_notify_email`), the customer payment reminders, customer payment evi
   agency price tiers, tier discounts and partner rate cards (AA-1030) the same capabilities and maker-checker, and moving a
   partner to another tier is `pricing.write` (audited, no second person: it changes no rate).
   **Pricing policy parameters (AA-1091, bk-050, root ADR 0005b d6 / d15)**: every business policy value (quote
-  validity, group size quoted on request, surcharge rules, auto-publish and highlight thresholds, provisional uplift,
+  validity, surcharge rules, auto-publish and highlight thresholds, provisional uplift,
   deposits, gala days, agency currency) is a versioned row of `booking.pricing_policy`, changed on Pricing > Policy,
   never a constant in code (tech lead rule S278). Every parameter also ships its operator's guide
   (`app/pricing/policy_guides.py`, AA-1096 l23, the platform-wide shape `{"en"|"vi": {what, raise, lower, when,
@@ -724,10 +724,19 @@ e-mail (`bk_notify_email`), the customer payment reminders, customer payment evi
   parameters `pricing_policy.approve` = admin, contracting (the product / pricing lead), the FX, tax, surcharge and
   payment parameters `pricing_policy.approve_finance` = admin, finance; never the version's maker (403 `own_row` + a
   table CHECK). A change takes effect on its day (today or later, never backwards) and applies to new quotes,
-  versions and tariffs only. The B2B quote reads `quote_validity_days` (`valid_until`) and `group_on_request_min_pax`
-  (a `tp:` line of that many travellers or more is `on_request`, and its hold stays on request); the other
-  parameters are stored for the price-version, season-calendar and tariff slices.
-  **Group-size bands (AA-1175, bk-066)**: `price_pax_bands` (type `pax_bands`, section prices, approver pricing) holds
+  versions and tariffs only. The B2B quote reads `quote_validity_days` (`valid_until`); the other parameters are
+  stored for the price-version, season-calendar and tariff slices.
+  **AA tours are FIT (AA-1356, S302, Jira PR-33 rule R1)**: no group price and no condition on the party size. The
+  parameters `group_on_request_min_pax` (a `tp:` line of 9+ travellers was forced `on_request`), `foc_one_per_pax`,
+  `group_deposit_pct` and `group_deposit_days` are retired (`policy_params.RETIRED`): their rows stay in
+  `booking.pricing_policy` as history, the code neither lists nor reads them, and a quote's availability comes from
+  data only (departure seats, stop-sales, supply, a provisional price). `b2b_fixed_departures_offered` (bk-080,
+  section departures, seeded **off**) decides whether agencies are offered fixed departures: off = `GET /products`
+  answers `has_fixed_departures` false, `GET /departures` lists none, the tariff marks no row `departure_adjusted` and
+  an agency `POST /quotes` line naming a `departure_id` is 422 `invalid`; the departure code stays dormant for staff
+  (departure pages, the staff desk, which is AA's own sale like the assortment exception, existing holds).
+  **Per-person price for N travellers (private tour) (AA-1175, bk-066; relabelled from "Group size bands" by
+  AA-1356)**: `price_pax_bands` (type `pax_bands`, section prices, approver pricing) holds
   the bands of the computed price matrix as `[[smallest, largest | null], ...]`: from 1, no gap or overlap, only the
   last band open, each value 1..60, at most 8 bands (`app/pricing/pax_bands.py`, `MAX_BANDS` bounded by the 200-row
   matrix). The cost sheet, the readiness probe and through them the agency tariff (its rows are the matrix rows) read
@@ -945,7 +954,8 @@ marker; `docs/adr/0002-three-person-approval-rules.md`; implementation notes `do
   the set a new quote of that version replaces, released by the caller before `POST /holds`; the hold still counts
   every hold under the lock), so a client is never told the seats they hold are sold out. A
   `departure_id` only belongs to the `tp:` line of its own plan on its `start_date` (else 422 `invalid`). Products
-  report `has_fixed_departures`.
+  report `has_fixed_departures` (AA-1356: false while `b2b_fixed_departures_offered` is off; an agency quote line
+  naming a departure is then 422 `invalid`).
 - **Departure board, ops sheet, fees, price adjustments (AA-1073 rest, bk-048, contract minor 1.8)**: the staff page
   `/departures` (b2b_desk.read) reads `booking.v_departure_occupancy` (held, sold, allotted, unused allotment, free,
   occupancy %, minimum, at risk, open incident, agencies; counted at read time like `departures.py`) through `GET
@@ -1400,11 +1410,12 @@ answers for that party and day; an odd party is asked with `(party + 1) / 2` dou
 night is taken off per hotel night (`tariff.twin_share`, each room part's net over its rooms), so 3 travellers never
 cost more per person than 2. A quote of an odd party (default mix: doubles plus one single) charges `party` x
 `price_per_person` plus one `single_supplement_per_person`. A hotel night whose rates are in two currencies cannot be
-halved: that odd band is unpriced (staff see the reason). Each row also carries `availability` (`on_request` when the
-band reaches the pricing policy's `group_on_request_min_pax`: the 8-10 and 11+ bands with the seeded 9; else
-`available`), the season of its first day from the plan's season calendar once configured (else the matrix label;
+halved: that odd band is unpriced (staff see the reason). Each row also carries `availability` (`on_request` only
+for a provisional hand price, else `available`; since AA-1356, contract 1.14, the band's size never makes a row on
+request), the season of its first day from the plan's season calendar once configured (else the matrix label;
 rows never join across a season) and `departure_adjusted` (an upcoming departure inside the row's dates has an
-approved price adjustment in force). The tariff also answers `group_on_request_min_pax`, `early_booking_days` (the
+approved price adjustment in force, only while fixed departures are offered). The tariff also answers
+`group_on_request_min_pax` (always null since 1.14), `early_booking_days` (the
 b2b rule's, null without an early-booking discount), `tours_priced` and `catalog_tours` (`catalog.v_tour`, null for a
 one-tour read: the CRM's "Priced tours N of M"); the CSV adds `availability` and `departure_adjusted` last. Not the matrix `amount`
 (rounded to 5 USD, peak uplift; quotes never read it). The row's public RRP is shown as it is on an even band and on
@@ -1993,7 +2004,7 @@ our own code). Staff page `/finance` "Costs & profit" (tabs by permission), the 
   `child_price_per_person`, `infant_price` (what one infant adds) and `single_supplement_per_person` (the party in
   single rooms less the twin share, since 1.12 a party of one too; null when a single room has no rate), CSV columns
   17-19. Never a net. `GET /terms` (1.12, AA-1188) adds `quote_rules`: the policy's `quote_validity_days`,
-  `group_on_request_min_pax` and default `age_bands` (null when one has no approved value), for the CRM's "Booking
+  `group_on_request_min_pax` (always null since 1.14, AA-1356) and default `age_bands` (null when one has no approved value), for the CRM's "Booking
   conditions with AA".
 - **Per-tour terms** (`booking.trip_plan_billing_terms`, staff `/booking/tour-terms/{source_id}`, trip plan page →
   "Agency terms"): a tour's deposit % and balance days for every agency or one. Most specific wins: agency + tour >

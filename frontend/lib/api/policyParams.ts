@@ -1,6 +1,6 @@
 // lib/api/policyParams.ts
 // AA-1091 (bk-050, root ADR 0005b decision 15) — typed calls for Pricing > Policy: the pricing policy parameters
-// (quote validity, surcharge rules, auto-publish threshold, provisional uplift, group size, deposits, ...). A change is
+// (quote validity, surcharge rules, auto-publish threshold, provisional uplift, traveller bands, deposits, ...). A change is
 // a new version, never an edit: a draft or pending version takes effect only after a second person of the parameter's
 // approver group approves it (backend app/pricing/policy_admin.py).
 //

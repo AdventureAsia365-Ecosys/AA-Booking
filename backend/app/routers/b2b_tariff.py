@@ -47,9 +47,9 @@ class TariffItem(Strict):
     infant_price: Money | None = None
     single_supplement_per_person: Money | None = None
     # 1.12 (AA-1188, D5): price_per_person is the twin share (single_supplement_per_person on top for a room alone);
-    # a band that reaches the group size AA quotes on request is on_request; a departure inside the row's dates with a
-    # price adjustment in force makes a quote on it differ from the row. rrp_per_person is on the same twin share
-    # basis (an odd band of a computed row is scaled from the matrix's default mix: tariff.twin_rrp).
+    # on_request only for a provisional price (AA-1356, 1.14: never for the band's size); a departure inside the
+    # row's dates with a price adjustment in force makes a quote on it differ from the row. rrp_per_person is on the
+    # same twin share basis (an odd band of a computed row is scaled from the matrix's default mix: tariff.twin_rrp).
     availability: Literal["available", "on_request"] = "available"
     # 1.9 (AA-1189 D3): the published price list version of a tour without components (null when priced from its
     # components); provisional = a provisional version (the row is on_request).
@@ -68,8 +68,9 @@ class Tariff(Strict):
     fx: FxLock
     items: list[TariffItem]
     truncated: bool
-    # 1.12 (AA-1188): the pricing policy's group size quoted on request, the b2b rule's early-booking days (null: no
-    # early-booking discount), the tours with a priced row and the tours AA serves (null for a one-tour read).
+    # 1.12 (AA-1188): the group size quoted on request (always null since 1.14, AA-1356: AA tours are private, FIT),
+    # the b2b rule's early-booking days (null: no early-booking discount), the tours with a priced row and the tours AA
+    # serves (null for a one-tour read).
     group_on_request_min_pax: int | None = Field(default=None, ge=1)
     early_booking_days: int | None = Field(default=None, ge=0)
     tours_priced: int = Field(default=0, ge=0)

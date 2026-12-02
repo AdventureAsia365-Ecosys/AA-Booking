@@ -542,11 +542,12 @@ class TermsClause(Strict):
 
 class QuoteRules(Strict):
     """1.12 (AA-1188): the pricing policy values in force that shape every quote (staff edit them on Pricing >
-    Policy): how long a quote holds its price, the group size quoted on request and AA's default age bands (a tour may
-    have its own: ``Product.age_bands``)."""
+    Policy): how long a quote holds its price and AA's default age bands (a tour may have its own:
+    ``Product.age_bands``). 1.14 (AA-1356, PR-33 R1: AA tours are private, FIT): ``group_on_request_min_pax`` is
+    always null (no party size is quoted on request); kept, nullable, for 1.12 readers."""
 
     quote_validity_days: int = Field(ge=1)
-    group_on_request_min_pax: int = Field(ge=1)
+    group_on_request_min_pax: int | None = Field(ge=1)
     age_bands: AgeBands
 
 
@@ -675,8 +676,11 @@ async def get_assortment(ctx: CanRead) -> dict:
 async def create_quote(body: QuoteRequest, ctx: CanQuote) -> dict:
     # AA-1189 D2: a tp: line outside the agency's assortment is 409 not_offered before anything is priced (the staff
     # desk prices through quotes.quote_in itself: AA's own sale on the agency's behalf is not refused).
+    # AA-1356 (PR-33 R1): a line naming a fixed departure is 422 invalid while departures are not offered to agencies.
     async with ctx.pool.acquire() as conn:
         await assortment.require_offered(conn, ctx.partner_id, [(x.line_ref, x.component_id) for x in body.lines])
+        named = [(x.line_ref, x.departure_id) for x in body.lines]
+        await departures.require_offered(conn, named, datetime.now(UTC).date())
     lines = [
         quotes.AskLine(
             ask=ask_from_request(line),
