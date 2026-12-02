@@ -170,3 +170,19 @@ export function countryCodeFor(name: string | null | undefined, countries: reado
   if (!want) return "";
   return countries.find((c) => c.name.trim().toLowerCase() === want || c.iso2.toLowerCase() === want)?.iso2 ?? "";
 }
+
+/** AA-1259 review: the rights that let staff create a hotel or service from the drawer. A record made without
+ *  ``supplier.activate`` starts inactive (backend records.create_record, maker-checker), an inactive hotel takes no room
+ *  type (409 hotel_inactive) and an inactive service cannot join a tour (422 unknown_component), so the drawer offers
+ *  Create only to a holder of both; everyone else keeps Choose existing. */
+export const CREATE_IN_DRAWER_RIGHTS = ["supply.write", "supplier.activate"] as const;
+
+export function canCreateInDrawer(permissions: readonly string[]): boolean {
+  return CREATE_IN_DRAWER_RIGHTS.every((p) => permissions.includes(p));
+}
+
+/** AA-1259 review: a created hotel or service that is not active yet waits for a second person; it must not join the
+ *  tour's set (nor, for a hotel, take a room type) until then. */
+export function waitsForActivation(status: string | null | undefined): boolean {
+  return status !== "active";
+}

@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
+  canCreateInDrawer,
   countryCodeFor,
   drawerFromQuery,
   drawerHref,
@@ -19,6 +20,7 @@ import {
   skippedReasons,
   stepHref,
   tourName,
+  waitsForActivation,
 } from "./priceWorkbench.ts";
 
 const KEY = "aa109100-0000-4000-8000-000000000001";
@@ -176,4 +178,27 @@ test("the drawer never sends staff to another page for a missing hotel or servic
   assert.doesNotMatch(need, /href=\{?["'`]\/(hotels|services)/);
   // The only link left (a new supplier needs a second person to activate it) opens a new tab.
   assert.match(need, /href="\/suppliers\/new" target="_blank"/);
+});
+
+test("only a holder of supply.write and supplier.activate creates from the drawer", () => {
+  assert.equal(canCreateInDrawer(["trip_plan.write", "supply.write", "supplier.activate"]), true);
+  // The seeded custom role "Product, ops & accounting": a maker, so a record it creates would start inactive.
+  assert.equal(canCreateInDrawer(["trip_plan.write", "supply.write"]), false);
+  assert.equal(canCreateInDrawer(["trip_plan.write"]), false);
+  assert.equal(canCreateInDrawer([]), false);
+});
+
+test("a created record that is not active waits for a second person", () => {
+  assert.equal(waitsForActivation("active"), false);
+  assert.equal(waitsForActivation("inactive"), true);
+  assert.equal(waitsForActivation(undefined), true);
+});
+
+test("the drawer gates Create on both rights and never adds an inactive record", () => {
+  const read = (p) => readFileSync(new URL(`../../app/(staff)/pricing/workbench/_parts/${p}`, import.meta.url), "utf8");
+  assert.match(read("UnmatchedNeed.tsx"), /canCreateInDrawer\(/);
+  const sheet = read("CreateSupplySheet.tsx");
+  // Each sheet checks the created record's status before it adds a room type or hands the item back.
+  assert.equal((sheet.match(/waitsForActivation\(/g) ?? []).length, 2);
+  assert.ok(sheet.indexOf("waitsForActivation(made.status)") < sheet.indexOf("createRoomType("), "status checked before the room type");
 });

@@ -7,9 +7,12 @@
 // the same rules as the full forms (HotelFormDrawer / ServiceFormDrawer): a hotel that looks like one already in
 // Booking answers 409 with its candidates, so staff choose that one instead or say why this one is different. The
 // created item is handed back (onCreated) and joins the tour's set on the drawer's Save, like an accepted suggestion.
-// Address, place, photos and the rest stay on the hotel and service pages.
+// Address, place, photos and the rest stay on the hotel and service pages. A created record that is not active (its
+// maker lacks supplier.activate, or the supplier is not active) waits for a second person: the sheet says so and links
+// the record (new tab) instead of adding a room type or handing it back, so nothing inactive joins the tour.
 
 import { useState } from "react";
+import Link from "next/link";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/lib/api/client";
 import {
@@ -20,7 +23,7 @@ import {
   type ServiceType,
   type ServiceUnit,
 } from "@/lib/api/supply";
-import { countryCodeFor, serviceTypeFor } from "@/ui/booking/priceWorkbench";
+import { countryCodeFor, serviceTypeFor, waitsForActivation } from "@/ui/booking/priceWorkbench";
 import { Button, Input, Select, Textarea, useT, useToast } from "@/ui";
 import { useTx } from "@/ui/local/useTx";
 import { FormField, errorFor, inputCls } from "@/app/(staff)/_parts/FormField";
@@ -36,6 +39,14 @@ export interface CreatedItem {
 }
 
 type Dup = { code: string; candidates: HotelCandidate[] };
+
+/** A record created inactive: it waits for a second person to activate it (``href`` opens it in a new tab). */
+interface Waiting {
+  label: string;
+  href: string;
+}
+
+type Outcome = { item: CreatedItem; waiting?: undefined } | { item?: undefined; waiting: Waiting };
 
 /** The 409 of a hotel that is (``hotel_duplicate``) or may be (``hotel_possible_duplicate``) one already in Booking. */
 function duplicateOf(err: unknown): Dup | null {
@@ -130,6 +141,23 @@ function DuplicateNotice({ dup, reason, onReason, onUseExisting }: { dup: Dup; r
   );
 }
 
+function WaitingNotice({ waiting, onClose }: { waiting: Waiting; onClose: () => void }) {
+  const t = useT(M);
+  return (
+    <div role="status" className="flex min-w-0 flex-col gap-2 rounded-md border border-warning bg-warning-soft p-3 text-[13px] text-body" data-testid="sheet-waits">
+      <p className="break-words">{t("sheetWaits", waiting.label)}</p>
+      <span className="flex flex-wrap items-center gap-3">
+        <Link href={waiting.href} target="_blank" rel="noopener" className="font-semibold text-accent-deep hover:underline">
+          {t("sheetOpenRecord")}
+        </Link>
+        <Button size="sm" variant="ghost" onClick={onClose}>
+          {t("needClose")}
+        </Button>
+      </span>
+    </div>
+  );
+}
+
 /** A hotel and one room type for a night of the tour. A hotel created before its room type failed is kept, so the next
  *  try only adds the room type. */
 export function CreateHotelSheet({
@@ -152,9 +180,10 @@ export function CreateHotelSheet({
   const [reason, setReason] = useState("");
   const [hotel, setHotel] = useState<HotelDetail | null>(null);
   const [local, setLocal] = useState<string | null>(null);
+  const [waiting, setWaiting] = useState<Waiting | null>(null);
   const countryCode = form.country || country;
   const save = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (): Promise<Outcome> => {
       const text = reason.trim();
       const made =
         hotel ??
@@ -165,16 +194,20 @@ export function CreateHotelSheet({
           ...(text ? { not_duplicate_reason: text } : {}),
         }));
       setHotel(made);
+      // An inactive hotel takes no room type (409 hotel_inactive): stop here, it waits for a second person.
+      if (waitsForActivation(made.status)) return { waiting: { label: `${made.code} ${made.name}`, href: `/hotels?hotel=${encodeURIComponent(made.code)}` } };
       const room = await supplyApi.createRoomType(made.code, { name: form.room.trim() });
-      return { kind: "room_type" as const, id: room.id, label: `${made.code} ${made.name} · ${room.name}` };
+      return { item: { kind: "room_type", id: room.id, label: `${made.code} ${made.name} · ${room.name}` } };
     },
-    onSuccess: (item) => {
+    onSuccess: (out) => {
       qc.invalidateQueries({ queryKey: ["hotels"] });
       qc.invalidateQueries({ queryKey: ["supply", "options"] });
-      toast.success(t("sheetCreated", item.label));
-      onCreated(item);
+      if (out.waiting) return setWaiting(out.waiting);
+      toast.success(t("sheetCreated", out.item.label));
+      onCreated(out.item);
     },
   });
+  if (waiting) return <WaitingNotice waiting={waiting} onClose={onCancel} />;
   function submit() {
     if (!hotel && !form.supplier_id) return setLocal(t("sheetNeedSupplier"));
     if ((!hotel && !form.name.trim()) || !form.room.trim()) return setLocal(t("sheetNeedName"));
@@ -231,6 +264,7 @@ export function CreateServiceSheet({
     country: "",
   });
   const [local, setLocal] = useState<string | null>(null);
+  const [waiting, setWaiting] = useState<Waiting | null>(null);
   const countryCode = form.country || country;
   const save = useMutation({
     mutationFn: () =>
@@ -245,10 +279,13 @@ export function CreateServiceSheet({
       const item = { kind: "service" as const, id: s.id, label: `${s.code} ${s.title}` };
       qc.invalidateQueries({ queryKey: ["services"] });
       qc.invalidateQueries({ queryKey: ["supply", "options"] });
+      // An inactive service cannot join a tour (422 unknown_component on Save): it waits for a second person.
+      if (waitsForActivation(s.status)) return setWaiting({ label: item.label, href: `/services/${encodeURIComponent(s.code)}` });
       toast.success(t("sheetCreated", item.label));
       onCreated(item);
     },
   });
+  if (waiting) return <WaitingNotice waiting={waiting} onClose={onCancel} />;
   function submit() {
     if (!form.supplier_id) return setLocal(t("sheetNeedSupplier"));
     if (!form.title.trim()) return setLocal(t("sheetNeedName"));

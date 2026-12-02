@@ -218,6 +218,13 @@ export const M = defineMessages(
     needAdded: "Added",
     needUndo: "Undo",
     needClose: "Close",
+    needCreateRightHotel:
+      "Creating a hotel here also needs the right to activate supply, so it can join the tour at once. Choose an existing one, or ask a person who holds that right.",
+    needCreateRightService:
+      "Creating a service here also needs the right to activate supply, so it can join the tour at once. Choose an existing one, or ask a person who holds that right.",
+    sheetWaits: (label: string) =>
+      `${label} is created but stays inactive until a second person activates it, so it is not added to the tour. Add it here once it is active.`,
+    sheetOpenRecord: "Open it (new tab)",
     sheetHotelTitle: "New hotel for this night",
     sheetServiceTitle: "New service for this day",
     sheetHotelIntro: "It is created now for the supplier, with this room type, and added to the tour when you save. Load its rates on the supplier afterwards.",
@@ -447,6 +454,13 @@ export const M = defineMessages(
     needAdded: "Đã thêm",
     needUndo: "Hoàn tác",
     needClose: "Đóng",
+    needCreateRightHotel:
+      "Tạo khách sạn ở đây cần thêm quyền kích hoạt nguồn cung, để khách sạn vào tour ngay. Hãy chọn mục có sẵn, hoặc nhờ người có quyền đó.",
+    needCreateRightService:
+      "Tạo dịch vụ ở đây cần thêm quyền kích hoạt nguồn cung, để dịch vụ vào tour ngay. Hãy chọn mục có sẵn, hoặc nhờ người có quyền đó.",
+    sheetWaits: (label: string) =>
+      `Đã tạo ${label} nhưng nó chưa hoạt động cho tới khi người thứ hai kích hoạt, nên chưa được thêm vào tour. Thêm nó ở đây khi đã hoạt động.`,
+    sheetOpenRecord: "Mở nó (tab mới)",
     sheetHotelTitle: "Khách sạn mới cho đêm này",
     sheetServiceTitle: "Dịch vụ mới cho ngày này",
     sheetHotelIntro: "Khách sạn được tạo ngay cho nhà cung cấp, kèm loại phòng này, và được thêm vào tour khi bạn lưu. Sau đó nhập giá của nó ở trang nhà cung cấp.",

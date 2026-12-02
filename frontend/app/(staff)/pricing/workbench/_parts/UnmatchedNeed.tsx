@@ -7,14 +7,16 @@
 // service" opens a small sheet in the row (CreateSupplySheet.tsx). Either way the item joins the tour's set on the
 // drawer's Save, like an accepted suggestion, and Undo takes it back before that. A supplier that does not exist yet
 // still needs its own page (a new supplier waits for a second person to activate it): that link opens a new tab, so
-// the drawer stays open.
+// the drawer stays open. Create is offered only to a holder of supply.write and supplier.activate (canCreateInDrawer):
+// a maker's new record starts inactive and could not join the tour, so other roles keep Choose existing and a line
+// says why.
 
 import { useState } from "react";
 import Link from "next/link";
 import { Undo2 } from "lucide-react";
 import type { SuggestionNeed } from "@/lib/api/priceWorkbench";
-import { optionKindFor } from "@/ui/booking/priceWorkbench";
-import { Button, Pill, useT } from "@/ui";
+import { canCreateInDrawer, optionKindFor } from "@/ui/booking/priceWorkbench";
+import { Button, Pill, useStaff, useT } from "@/ui";
 import { SupplyPicker } from "../../../cases/[code]/proposals/[n]/SupplyPicker";
 import { CreateHotelSheet, CreateServiceSheet, type CreatedItem } from "./CreateSupplySheet";
 import { M, type MessageKey } from "./messages";
@@ -48,16 +50,18 @@ function Resolved({ need, item, canEdit, onUndo }: { need: SuggestionNeed; item:
   );
 }
 
-function Actions({ hotel, mode, onMode }: { hotel: boolean; mode: Mode; onMode: (m: Mode) => void }) {
+function Actions({ hotel, canCreate, mode, onMode }: { hotel: boolean; canCreate: boolean; mode: Mode; onMode: (m: Mode) => void }) {
   const t = useT(M);
   return (
     <span className="flex flex-wrap items-center gap-2">
       <Button size="sm" variant={mode === "pick" ? "secondary" : "ghost"} aria-pressed={mode === "pick"} onClick={() => onMode(mode === "pick" ? null : "pick")}>
         {t("needChoose")}
       </Button>
-      <Button size="sm" variant={mode === "create" ? "secondary" : "ghost"} aria-pressed={mode === "create"} onClick={() => onMode(mode === "create" ? null : "create")}>
-        {hotel ? t("needCreateHotel") : t("needCreateService")}
-      </Button>
+      {canCreate && (
+        <Button size="sm" variant={mode === "create" ? "secondary" : "ghost"} aria-pressed={mode === "create"} onClick={() => onMode(mode === "create" ? null : "create")}>
+          {hotel ? t("needCreateHotel") : t("needCreateService")}
+        </Button>
+      )}
       <Link href="/suppliers/new" target="_blank" rel="noopener" className="font-semibold text-accent-deep hover:underline">
         {t("needNewSupplier")}
       </Link>
@@ -81,6 +85,7 @@ export function UnmatchedNeed({
 }) {
   const t = useT(M);
   const [mode, setMode] = useState<Mode>(null);
+  const canCreate = canCreateInDrawer(useStaff().permissions);
   const hotel = optionKindFor(need.kind) === "room_type";
   if (resolved) return <Resolved need={need} item={resolved} canEdit={canEdit} onUndo={() => onResolve(null)} />;
   const done = (item: CreatedItem) => {
@@ -92,8 +97,13 @@ export function UnmatchedNeed({
       <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-body">
         <Pill tone="warning">{t("compUnmatched")}</Pill>
         <NeedLine need={need} />
-        {canEdit && <Actions hotel={hotel} mode={mode} onMode={setMode} />}
+        {canEdit && <Actions hotel={hotel} canCreate={canCreate} mode={mode} onMode={setMode} />}
       </div>
+      {canEdit && !canCreate && (
+        <p className="text-xs text-muted" data-testid="need-create-right">
+          {hotel ? t("needCreateRightHotel") : t("needCreateRightService")}
+        </p>
+      )}
       {mode === "pick" && (
         <SupplyPicker
           kind={optionKindFor(need.kind)}
@@ -103,6 +113,7 @@ export function UnmatchedNeed({
         />
       )}
       {mode === "create" &&
+        canCreate &&
         (hotel ? (
           <CreateHotelSheet tourCountry={tourCountry} onCreated={done} onCancel={() => setMode(null)} onUseExisting={() => setMode("pick")} />
         ) : (

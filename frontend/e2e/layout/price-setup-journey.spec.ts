@@ -6,7 +6,8 @@
 //   - the can-operate check shows the 12 nights without a hotel as one line, no rule code;
 //   - a "No match" transfer is resolved with "Choose existing" (GET /booking/supply/options), another with "Create
 //     service" (POST /booking/services, answered here), and Save sends both in one PUT …/components;
-//   - the page never navigates while that happens (0 times leaving the drawer), at 1440 x 900, console clean.
+//   - the page never navigates while that happens (0 times leaving the drawer), at 1440 x 900, console clean;
+//   - a service created inactive (it waits for a second person) is not added to the tour: the sheet says so instead.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -21,9 +22,9 @@ function fakeAccessToken(): string {
   return `${b64({ alg: "none", typ: "JWT" })}.${b64({ token_use: "access", client_id: "layout-mock", sub: "u-layout", exp: 4102444800 })}.layout-mock`;
 }
 
-const CREATED_SERVICE = { id: "svc-0900", code: "SVC-000900", title: "Invented harbour transfer", service_type: "transfer", unit: "vehicle" };
+const CREATED_SERVICE = { id: "svc-0900", code: "SVC-000900", title: "Invented harbour transfer", service_type: "transfer", unit: "vehicle", status: "active" };
 
-async function prepare(page: Page, baseURL: string): Promise<Seen> {
+async function prepare(page: Page, baseURL: string, created: object = CREATED_SERVICE): Promise<Seen> {
   const seen: Seen = { unmocked: [], writes: [], consoleErrors: [], navigations: [] };
   const origin = new URL(baseURL).origin;
   await page.clock.setFixedTime(new Date(CLOCK));
@@ -43,7 +44,7 @@ async function prepare(page: Page, baseURL: string): Promise<Seen> {
     const api = url.pathname.slice("/api/booking/".length);
     if (req.method() !== "GET") {
       seen.writes.push({ method: req.method(), path: api, body: req.postDataJSON() });
-      if (req.method() === "POST" && api === "services") return route.fulfill({ status: 201, json: CREATED_SERVICE });
+      if (req.method() === "POST" && api === "services") return route.fulfill({ status: 201, json: created });
       if (req.method() === "PUT" && /^catalog\/trip-plans\/[^/]+\/components$/.test(api)) {
         return route.fulfill({ status: 200, json: { trip_plan_id: "tp-0001", source_id: "tour-1", items: [] } });
       }
@@ -132,6 +133,27 @@ test("the readiness route lands on Price setup with its filters, and the step ra
   await expect(page.getByRole("columnheader", { name: "Can operate" })).toBeVisible();
   await page.evaluate(() => document.querySelector("main")?.scrollTo(0, 0));
   await page.screenshot({ path: path.join(OUT, "price-setup-rail-1440.png") });
+  expect(seen.unmocked).toEqual([]);
+  expect(seen.consoleErrors).toEqual([]);
+});
+
+test("T1b: a service created inactive waits for activation and is not added to the tour", async ({ page, baseURL }) => {
+  const seen = await prepare(page, baseURL!, { ...CREATED_SERVICE, status: "inactive" });
+  await page.goto("/pricing/workbench?tour=tour-1&tab=components");
+  const drawer = page.getByTestId("components-drawer");
+  await expect(drawer).toBeVisible();
+  await drawer.getByTestId("need-unmatched").first().getByRole("button", { name: "Create service" }).click();
+  const sheet = drawer.getByTestId("create-supply-sheet");
+  await sheet.locator("select").filter({ has: page.locator("option", { hasText: "Pick a supplier" }) }).selectOption({ index: 1 });
+  await sheet.getByRole("textbox").fill(CREATED_SERVICE.title);
+  await sheet.getByRole("button", { name: "Create and add" }).click();
+  const waits = drawer.getByTestId("sheet-waits");
+  await expect(waits).toContainText("stays inactive until a second person activates it");
+  await expect(waits.getByRole("link", { name: "Open it (new tab)" })).toHaveAttribute("href", `/services/${CREATED_SERVICE.code}`);
+  await expect(drawer.getByTestId("need-resolved")).toHaveCount(0);
+  await waits.getByRole("button", { name: "Close" }).click();
+  await expect(drawer.getByTestId("need-unmatched")).toHaveCount(2);
+  expect(seen.writes.filter((w) => w.method === "PUT")).toEqual([]);
   expect(seen.unmocked).toEqual([]);
   expect(seen.consoleErrors).toEqual([]);
 });
