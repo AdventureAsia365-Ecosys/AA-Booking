@@ -102,3 +102,5 @@ async def bill_to(conn: asyncpg.Connection, tenant_id: Any, agency_name: str) ->
     if row is None:
         return snapshot
     return {"agency_name": agency_name, "source": "cis", **{k: row[k] for k in BILL_TO_FIELDS}}
+
+# S302 probe: required change guard check (PR closed unmerged)
