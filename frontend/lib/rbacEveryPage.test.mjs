@@ -2,6 +2,9 @@
 // The page rules are an allow-list (canSeePage denies an unknown path), so a page.tsx under app/(staff) without a rule
 // opens for nobody: the D2 Commercial panel (/pricing/agency-tiers/commercial) shipped that way and answered "You do
 // not have access to this page" to the administrator too. This test walks app/(staff) and asks for a rule per route.
+// S301 (AA-1225, UI audit P0-15): the other way round too: a rule with no page behind it (`/cases/new` and
+// `/suppliers/rate-sheets/*` outlived their pages) let an allowed role type the path and get a bare 404, or the case
+// workspace read a case called "new". Every rule must be the first match of at least one page.
 // Run: node --test lib/rbacEveryPage.test.mjs (`npm run test:unit` runs every lib/*.test.mjs).
 import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
@@ -9,7 +12,7 @@ import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
-const { canSeePage, pageRule } = await import(new URL("./rbac.ts", import.meta.url).href);
+const { PAGE_RULES, canSeePage, pageRule } = await import(new URL("./rbac.ts", import.meta.url).href);
 const { readFileSync } = await import("node:fs");
 const MATRIX = JSON.parse(readFileSync(new URL("./rbac.permissions.fixture.json", import.meta.url), "utf8"));
 
@@ -46,4 +49,10 @@ test("every staff page has a page rule", () => {
 test("the administrator opens every staff page", () => {
   const closed = ROUTES.filter((r) => !canSeePage(MATRIX.builtin.admin, r));
   assert.deepEqual(closed, []);
+});
+
+test("every page rule serves a page (no rule outlives its page)", () => {
+  const served = new Set(ROUTES.map((r) => pageRule(r)?.pattern).filter(Boolean));
+  const orphans = PAGE_RULES.map((r) => r.pattern).filter((p) => !served.has(p));
+  assert.deepEqual(orphans, [], `page rules in lib/rbac.ts PAGE_RULES that no page.tsx under app/(staff) uses: ${orphans.join(", ")}`);
 });
