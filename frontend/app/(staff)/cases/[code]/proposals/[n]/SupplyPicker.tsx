@@ -15,6 +15,49 @@ import { MSG } from "./SupplyPicker.messages";
 
 const inputCls = "w-full";
 
+function OptionList({
+  id,
+  query,
+  onChoose,
+}: {
+  id: string;
+  query: { isLoading: boolean; isError: boolean; error: unknown; data?: { items: SupplyOption[] } };
+  onChoose: (o: SupplyOption) => void;
+}) {
+  const t = useT(MSG);
+  const tx = useTx();
+  const items = query.data?.items ?? [];
+  const empty = !query.isLoading && !query.isError && items.length === 0;
+  return (
+    <ul
+      id={id}
+      role="listbox"
+      className="absolute left-0 right-0 top-[calc(100%+4px)] z-20 max-h-64 overflow-y-auto rounded-md border border-line bg-card py-1 shadow-lg"
+    >
+      {query.isLoading && <li className="px-3 py-2 text-[13px] text-muted">{t("Searching…")}</li>}
+      {query.isError && <li className="px-3 py-2 text-[13px] text-danger">{tx((query.error as Error).message)}</li>}
+      {empty && <li className="px-3 py-2 text-[13px] text-muted">{t("No active room type or service matches.")}</li>}
+      {items.map((o) => (
+        <li key={`${o.kind}:${o.id}`} role="presentation">
+          <ListButton
+            role="option"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => onChoose(o)}
+            className="justify-between"
+            style={{ borderRadius: 0 }}
+          >
+            <span className="min-w-0 truncate text-ink">
+              <span className="text-muted">{o.kind === "room_type" ? t("Room · ") : t("Service · ")}</span>
+              {tx(o.label)}
+            </span>
+            <span className="shrink-0 text-xs text-muted">{o.supplier_name}</span>
+          </ListButton>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function SupplyPicker({
   onPick,
   kind,
@@ -27,16 +70,17 @@ export function SupplyPicker({
   autoFocus?: boolean;
 }) {
   const t = useT(MSG);
-  const tx = useTx();
+  const hint = placeholder ?? t("Type 2+ letters of a hotel, room or service");
   const listId = useId();
   const [text, setText] = useState("");
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const timer = useRef<number | undefined>(undefined);
+  const shown = open && q.length >= 2;
   const options = useQuery({
-    queryKey: ["supply", "options", "pick", kind ?? "any", q],
+    queryKey: ["supply", "options", "pick", kind, q],
     queryFn: () => supplyApi.options({ q, kind, limit: 20 }),
-    enabled: open && q.length >= 2,
+    enabled: shown,
     staleTime: 60_000,
   });
 
@@ -47,7 +91,6 @@ export function SupplyPicker({
     timer.current = window.setTimeout(() => setQ(next.trim()), 250);
   }
 
-  const items = options.data?.items ?? [];
   return (
     <div className="relative">
       <Input
@@ -56,48 +99,25 @@ export function SupplyPicker({
         onChange={(e) => type(e.target.value)}
         onFocus={() => setOpen(true)}
         onBlur={() => window.setTimeout(() => setOpen(false), 150)}
-        placeholder={placeholder ?? t("Type 2+ letters of a hotel, room or service")}
-        aria-label={placeholder ?? t("Type 2+ letters of a hotel, room or service")}
+        placeholder={hint}
+        aria-label={hint}
         autoFocus={autoFocus}
         role="combobox"
-        aria-expanded={open && q.length >= 2}
+        aria-expanded={shown}
         aria-controls={listId}
         aria-autocomplete="list"
       />
-      {open && q.length >= 2 && (
-        <ul
+      {shown && (
+        <OptionList
           id={listId}
-          role="listbox"
-          className="absolute left-0 right-0 top-[calc(100%+4px)] z-20 max-h-64 overflow-y-auto rounded-md border border-line bg-card py-1 shadow-lg"
-        >
-          {options.isLoading && <li className="px-3 py-2 text-[13px] text-muted">{t("Searching…")}</li>}
-          {options.isError && <li className="px-3 py-2 text-[13px] text-danger">{tx((options.error as Error).message)}</li>}
-          {!options.isLoading && !options.isError && items.length === 0 && (
-            <li className="px-3 py-2 text-[13px] text-muted">{t("No active room type or service matches.")}</li>
-          )}
-          {items.map((o) => (
-            <li key={`${o.kind}:${o.id}`} role="presentation">
-              <ListButton
-                role="option"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => {
-                  onPick(o);
-                  setText("");
-                  setQ("");
-                  setOpen(false);
-                }}
-                className="justify-between"
-                style={{ borderRadius: 0 }}
-              >
-                <span className="min-w-0 truncate text-ink">
-                  <span className="text-muted">{o.kind === "room_type" ? t("Room · ") : t("Service · ")}</span>
-                  {tx(o.label)}
-                </span>
-                <span className="shrink-0 text-xs text-muted">{o.supplier_name}</span>
-              </ListButton>
-            </li>
-          ))}
-        </ul>
+          query={options}
+          onChoose={(o) => {
+            onPick(o);
+            setText("");
+            setQ("");
+            setOpen(false);
+          }}
+        />
       )}
     </div>
   );

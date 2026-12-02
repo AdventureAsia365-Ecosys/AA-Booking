@@ -72,7 +72,6 @@
   "frontend/app/(staff)/cases/[code]/page.tsx::TripFacts": 22,
   "frontend/app/(staff)/cases/[code]/page.tsx::Workspace": 21,
   "frontend/app/(staff)/cases/[code]/proposals/[n]/ItemDrawer.tsx::ItemForm": 21,
-  "frontend/app/(staff)/cases/[code]/proposals/[n]/SupplyPicker.tsx::SupplyPicker": 12,
   "frontend/app/(staff)/cases/[code]/proposals/[n]/page.tsx::Builder": 100,
   "frontend/app/(staff)/cases/[code]/proposals/[n]/page.tsx::ItemCard": 17,
   "frontend/app/(staff)/cases/[code]/proposals/[n]/page.tsx::LockedPrice": 11,
