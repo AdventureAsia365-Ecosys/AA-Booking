@@ -17,7 +17,9 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/lib/api/client";
-import { CHANNELS, SELLING_CURRENCIES, type Channel } from "@/lib/api/proposals";
+import { CHANNELS, type Channel } from "@/lib/api/proposals";
+import { useCurrencyLists } from "@/ui/booking/currencies";
+import { CurrencySelect } from "@/ui/core/CurrencySelect";
 import { suppliersApi } from "@/lib/api/suppliers";
 import { tripPlansApi, type PlanSupplier, type TripPlanDetail } from "@/lib/api/tripPlans";
 import Link from "next/link";
@@ -61,6 +63,7 @@ const AMOUNT_RE = /^\d{1,10}(\.\d{1,2})?$/;
 
 export function CommercialDrawer({ plan, onClose }: { plan: TripPlanDetail; onClose: () => void }) {
   const t = useT(MSG);
+  const { selling } = useCurrencyLists();
   const tx = useTx();
   const qc = useQueryClient();
   const toast = useToast();
@@ -272,13 +275,8 @@ export function CommercialDrawer({ plan, onClose }: { plan: TripPlanDetail; onCl
             value={form.hint_amount}
             onChange={(e) => setForm({ ...form, hint_amount: e.target.value })}
           />
-          <Select aria-label={t("Price hint currency")} className={inputCls} value={form.hint_currency} onChange={(e) => setForm({ ...form, hint_currency: e.target.value })}>
-            {SELLING_CURRENCIES.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </Select>
+          {/* AA-1219: the enabled selling currencies only (USD today) */}
+          <CurrencySelect aria-label={t("Price hint currency")} className={inputCls} value={form.hint_currency} allowed={selling} onChange={(e) => setForm({ ...form, hint_currency: e.target.value })} />
           <Select
             aria-label={t("Price hint basis")}
             className={inputCls}

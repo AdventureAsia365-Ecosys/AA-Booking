@@ -392,7 +392,8 @@ def issuer_snapshot(entity: dict[str, Any]) -> dict[str, Any]:
 async def issue(conn: asyncpg.Connection, ref: str, actor: str, *, due_date: date | None = None) -> dict[str, Any]:
     """Issues a draft: the default billing entity, the agency's terms and the tax rule in force today, the bill-to
     snapshot, the next number. 409 ``invoice_not_draft`` / ``no_lines`` / ``no_billing_entity`` / ``no_terms`` /
-    ``negative_total``; 422 ``invalid_due_date`` (before today). A zero total is paid at once."""
+    ``negative_total``; 422 ``invalid_due_date`` (before today), ``currency_not_enabled`` (AA-1219). A zero total is
+    paid at once."""
     async with conn.transaction():
         inv = await _row(conn, ref, lock=True)
         _draft_only(inv)
@@ -400,6 +401,9 @@ async def issue(conn: asyncpg.Connection, ref: str, actor: str, *, due_date: dat
             "SELECT EXISTS (SELECT 1 FROM booking.agency_invoice_line WHERE invoice_id = $1::uuid)", inv["id"]
         ):
             raise Conflict("no_lines", "an invoice without lines is not issued")
+        # AA-1219: a draft in a currency the platform has not enabled (CIS Enabled currencies) is not issued: it stays
+        # a flagged draft (the page marks it) until the currency is enabled again or the draft is replaced
+        currencies.refuse_unless_enabled(inv["currency"], await currencies.enabled(conn), "invoice currency")
         entity = await config.default_entity(conn)
         if entity is None:
             raise Conflict("no_billing_entity", "set a default billing entity first (Agency billing > Settings)")

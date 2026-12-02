@@ -56,6 +56,8 @@ import { SavedTabs } from "../../_parts/SavedTabs";
 import { BillingSettings } from "./BillingSettings";
 import { HealthPill, InvoiceStatusPill, PaymentStatusPill, errorText, thisMonth } from "./shared";
 import { useLang, useT } from "@/ui/core/useI18n";
+import { CurrencyNotEnabled } from "@/ui/core/CurrencySelect";
+import { isCurrencyEnabled } from "@/ui/core/currency";
 import { Phrase } from "@/ui/local/Phrase";
 import { useTx } from "@/ui/local/useTx";
 import { MSG } from "./AgencyBillingView.messages";
@@ -77,6 +79,36 @@ function tileRows<R extends { currency: string }>(
 ): R[] {
   const enabled = data?.enabled_currencies;
   return rows.filter((r) => !enabled || enabled.includes(r.currency) || Number(pick(r)) !== 0);
+}
+
+/** AA-1219: the drafts that can be issued: those in an enabled currency (the API refuses the others). Without the list
+ * (older API) every draft. */
+function issuableDrafts(rows: { currency: string; drafts: number }[], data: { enabled_currencies?: string[] }): number {
+  return rows.filter((r) => !data.enabled_currencies || isCurrencyEnabled(r.currency, data.enabled_currencies)).reduce((n, r) => n + r.drafts, 0);
+}
+
+/** AA-1219: drafts in a currency the platform has not enabled (flagged on their rows, never issued). */
+function closedDrafts(rows: { currency: string; drafts: number }[], data: { enabled_currencies?: string[] }): number {
+  return rows.reduce((n, r) => n + r.drafts, 0) - issuableDrafts(rows, data);
+}
+
+/** AA-1219: "Drafts to issue" counts the issuable drafts; the hint names the drafts in a closed currency. */
+function DraftsTile({ rows, data, loading }: {
+  rows: { currency: string; drafts: number }[];
+  data: { enabled_currencies?: string[] } | undefined;
+  loading: null | undefined;
+}) {
+  const t = useT(MSG);
+  if (!data) return <KpiTile label={t("Drafts to issue")} value={loading} />;
+  const closed = closedDrafts(rows, data);
+  return (
+    <KpiTile
+      label={t("Drafts to issue")}
+      value={String(issuableDrafts(rows, data))}
+      hint={closed > 0 ? t("{0} more in a currency that is not enabled", closed) : undefined}
+      hintTone="warning"
+    />
+  );
 }
 
 export function AgencyBillingView() {
@@ -112,7 +144,7 @@ export function AgencyBillingView() {
     >
       {/* One column on a phone, like the billing KPIs: a money value at the tile size is wider than half of 390 px. */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiTile label={t("Drafts to issue")} value={summary.data ? String(summary.data.by_currency.reduce((n, r) => n + r.drafts, 0)) : loading} />
+        <DraftsTile rows={rows} data={summary.data} loading={loading} />
         <KpiTile label={t("Open")} value={perCurrency((r) => r.open)} />
         <KpiTile label={t("Overdue")} value={perCurrency((r) => r.overdue)} valueTone={overdue ? "danger" : undefined} />
         <KpiTile label={t("Waiting for approval")} value={perCurrency((r) => r.waiting)} />
@@ -150,7 +182,13 @@ const INVOICE_COLUMNS: ColumnDef<AgencyInvoice, unknown>[] = [
   {
     id: "total",
     header: "Total",
-    cell: ({ row }) => <Money amount={row.original.total} currency={row.original.currency} strong />,
+    // AA-1219: an invoice in a currency that is not enabled is marked (a draft in it cannot be issued)
+    cell: ({ row }) => (
+      <span className="whitespace-nowrap">
+        <Money amount={row.original.total} currency={row.original.currency} strong />
+        <CurrencyNotEnabled code={row.original.currency} />
+      </span>
+    ),
   },
   {
     id: "balance",

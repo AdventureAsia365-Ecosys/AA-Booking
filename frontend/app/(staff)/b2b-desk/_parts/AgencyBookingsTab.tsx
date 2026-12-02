@@ -54,6 +54,10 @@ import { defaultRoomsLabel, deskLines } from "@/ui/booking/deskEntry";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
 import { MSG } from "./AgencyBookingsTab.messages";
+import { useCurrencyLists } from "@/ui/booking/currencies";
+import { CurrencySelect } from "@/ui/core/CurrencySelect";
+import { defaultCurrency } from "@/ui/core/currency";
+import { useEnabledCurrencies } from "@/ui/core/useEnabledCurrencies";
 
 const STATUS_TONE: Record<EntryStatus, BookingTone> = {
   awaiting_approval: "warning",
@@ -61,7 +65,6 @@ const STATUS_TONE: Record<EntryStatus, BookingTone> = {
   rejected: "danger",
   lapsed: "neutral",
 };
-const CURRENCIES = ["USD", "EUR", "VND"];
 
 function errorText(e: unknown): string {
   return e instanceof ApiError || e instanceof Error ? e.message : "Something went wrong";
@@ -267,6 +270,10 @@ function NewBookingDrawer({ onClose, onDone }: { onClose: () => void; onDone: (e
   const [partner, setPartner] = useState("");
   const [agencyRef, setAgencyRef] = useState("");
   const [currency, setCurrency] = useState("USD");
+  // AA-1219: the B2B quote currencies the platform enables (USD only today); the agency's billing currency is the
+  // default only while it is offered
+  const { quote } = useCurrencyLists();
+  const enabled = useEnabledCurrencies();
   const [plan, setPlan] = useState<TripPlanListItem | null>(null);
   const [departure, setDeparture] = useState("");
   const [serviceDate, setServiceDate] = useState("");
@@ -338,7 +345,7 @@ function NewBookingDrawer({ onClose, onDone }: { onClose: () => void; onDone: (e
             onChange={(e) => {
               setPartner(e.target.value);
               const a = agencies.data?.items.find((x) => x.partner_id === e.target.value);
-              if (a) setCurrency(a.billing_currency);
+              if (a) setCurrency(defaultCurrency(enabled, { allowed: quote, preferred: a.billing_currency }) || "USD");
             }}
             placeholder={agencies.isLoading ? t("Loading…") : t("Choose the agency")}
             options={(agencies.data?.items ?? []).map((a) => ({ value: a.partner_id, label: a.agency_name }))}
@@ -349,7 +356,7 @@ function NewBookingDrawer({ onClose, onDone }: { onClose: () => void; onDone: (e
             <Input value={agencyRef} maxLength={64} onChange={(e) => setAgencyRef(e.target.value)} />
           </Field>
           <Field label={t("Currency")}>
-            <Select value={currency} onChange={(e) => setCurrency(e.target.value)} options={CURRENCIES.map((c) => ({ value: c, label: c }))} />
+            <CurrencySelect value={currency} allowed={quote} onChange={(e) => setCurrency(e.target.value)} />
           </Field>
         </div>
         <Field label={t("Tour")} required as="div">

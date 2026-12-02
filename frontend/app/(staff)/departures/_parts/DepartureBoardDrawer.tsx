@@ -32,6 +32,7 @@ import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
 import { MSG } from "./DepartureBoardDrawer.messages";
 import { useBookingFormat } from "@/ui/local/useBookingFormat";
+import { CurrencySelect } from "@/ui/core/CurrencySelect";
 import { useSelfApproval } from "@/lib/useSelfApproval";
 
 function errorText(e: unknown): string {
@@ -476,7 +477,8 @@ function PriceSection({ data }: { data: BoardDetail }) {
           </FormField>
           {kind === "amount" ? (
             <FormField label={t("Currency")}>
-              <Input className={inputCls} maxLength={3} value={currency} onChange={(e) => setCurrency(e.target.value.toUpperCase())} />
+              {/* AA-1219: a per-traveller selling amount, so only the enabled currencies (USD only today) */}
+              <CurrencySelect className={inputCls} value={currency} onChange={(e) => setCurrency(e.target.value)} />
             </FormField>
           ) : (
             <span />

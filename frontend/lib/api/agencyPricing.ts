@@ -237,9 +237,6 @@ export interface AssortmentPreview {
   hidden_truncated: boolean;
 }
 
-/** The quote currencies of booking.b2b.v1 (app/b2b/quotes.py QUOTE_CURRENCIES). */
-export const TARIFF_CURRENCIES = ["USD", "EUR", "GBP", "AUD", "SGD", "VND"] as const;
-
 /** The agency's tariff as the CSV file it downloads itself (same columns), with the server's file name. */
 async function tariffCsv(partnerId: string, currency: string): Promise<{ blob: Blob; filename: string }> {
   const query = buildQuery({ currency, format: "csv" });

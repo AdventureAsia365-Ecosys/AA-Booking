@@ -24605,6 +24605,35 @@
         ]
       }
     },
+    "/booking/currencies": {
+      "get": {
+        "description": "AA-1219: what the staff currency pickers may offer. ``enabled`` = the CIS Enabled currencies (AA-1191, USD\nfirst; USD only before CIS 498); ``selling`` = the pricing engine's selling currencies; ``quote`` = the B2B quote\nand tariff currencies. A picker offers ``enabled`` narrowed to its field's list (kit CurrencySelect), so the\nfrontend keeps no currency list of its own.",
+        "operationId": "list_currencies_booking_currencies_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response List Currencies Booking Currencies Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Currencies",
+        "tags": [
+          "reference"
+        ]
+      }
+    },
     "/booking/departure-costs/{cost_id}": {
       "patch": {
         "operationId": "patch_cost_booking_departure_costs__cost_id__patch",

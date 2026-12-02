@@ -2358,6 +2358,8 @@ export function answer(method: string, path: string, query: URLSearchParams): Fi
   if (at(0) === "staff" && seg.length === 2) return ok(staffDetail(at(1)));
 
   if (p === "notifications") return ok(NOTIFICATIONS);
+  // AA-1219: the currency pickers' source, as the platform runs today (USD only enabled)
+  if (p === "currencies") return ok({ enabled: ["USD"], base: "USD", selling: ["USD", "AUD", "EUR", "GBP", "SGD"], quote: ["USD", "AUD", "EUR", "GBP", "SGD", "VND"] });
   if (p === "countries") return ok({ items: [{ iso2: "VN", name: "Vietnam" }, { iso2: "KH", name: "Cambodia" }, { iso2: "LA", name: "Laos" }, { iso2: "TH", name: "Thailand" }] });
   if (p === "audit-logs") return ok(auditLogs());
   if (p === "staff-roles") return ok(staffRoles());

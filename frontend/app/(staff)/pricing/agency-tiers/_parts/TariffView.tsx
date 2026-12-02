@@ -11,11 +11,15 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { Download, Printer } from "lucide-react";
-import { agencyPricingApi, TARIFF_CURRENCIES, type TariffItem, type UnpricedTariffRow } from "@/lib/api/agencyPricing";
+import { agencyPricingApi, type TariffItem, type UnpricedTariffRow } from "@/lib/api/agencyPricing";
 import { pct } from "@/lib/proposalDraft";
-import { Button, DataTable, DateText, EmptyState, Money, PageFrame, Section, Select, useToast, useUrlFilters, type ColumnDef } from "@/ui";
+import { Button, DataTable, DateText, EmptyState, Money, PageFrame, Section, useToast, useUrlFilters, type ColumnDef } from "@/ui";
 import { daysText } from "@/ui/booking/plural";
-import { currencyOptions } from "@/ui/booking/fxInForce";
+import { usableToday } from "@/ui/booking/fxInForce";
+import { useCurrencyLists } from "@/ui/booking/currencies";
+import { CurrencySelect } from "@/ui/core/CurrencySelect";
+import { offeredCurrencies } from "@/ui/core/currency";
+import { useEnabledCurrencies } from "@/ui/core/useEnabledCurrencies";
 import { useCurrenciesInForce } from "@/ui/booking/fxInForceQuery";
 import { useT } from "@/ui/core/useI18n";
 import { useBookingFormat } from "@/ui/local/useBookingFormat";
@@ -135,9 +139,11 @@ export function TariffView() {
   const { get, set } = useUrlFilters();
   const toast = useToast();
   const partnerId = get("partner");
-  const currency = (TARIFF_CURRENCIES as readonly string[]).includes(get("currency")) ? get("currency") : "USD";
   // AA-1128: only USD and the quote currencies with an approved FX rate in force today can price a tariff.
-  const currencies = currencyOptions(TARIFF_CURRENCIES, useCurrenciesInForce(), currency);
+  // AA-1219: and only the enabled currencies (CIS setting, USD only today); an other ?currency= falls back to USD.
+  const allowed = usableToday(useCurrencyLists().quote, useCurrenciesInForce());
+  const offered = offeredCurrencies(useEnabledCurrencies(), allowed);
+  const currency = offered.includes(get("currency")) ? get("currency") : "USD";
   const [downloading, setDownloading] = useState(false);
 
   const tariff = useQuery({
@@ -192,13 +198,7 @@ export function TariffView() {
       }
       actions={
         <div className="bk-no-print flex flex-wrap items-center gap-2">
-          <Select size="sm" aria-label={t("Currency")} value={currency} onChange={(e) => set("currency", e.target.value)}>
-            {currencies.map((c) => (
-              <option key={c.code} value={c.code} disabled={!c.usable && c.code !== currency}>
-                {c.usable ? c.code : t("{0} (no FX rate today)", c.code)}
-              </option>
-            ))}
-          </Select>
+          <CurrencySelect size="sm" aria-label={t("Currency")} value={currency} allowed={allowed} notOfferedLabel={(c) => t("{0} (no FX rate today)", c)} onChange={(e) => set("currency", e.target.value)} />
           <Button variant="secondary" size="sm" onClick={download} disabled={downloading || !items.length}>
             <Download size={13} /> {t("Download CSV")}
           </Button>

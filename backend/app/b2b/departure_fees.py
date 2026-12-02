@@ -27,6 +27,7 @@ from typing import Any
 import asyncpg
 
 from app import audit
+from app.agency_billing import currencies
 from app.auth.staff import Staff
 from app.errors import Conflict, Forbidden, Invalid, NotFound
 
@@ -170,7 +171,8 @@ def check_fee(data: dict[str, Any]) -> tuple[str, int, Decimal, str, Decimal, st
 
 
 async def create(conn: asyncpg.Connection, staff: Staff, departure_id: str, data: dict[str, Any]) -> dict[str, Any]:
-    """The maker step (call inside a transaction): a pending fee for ``partner_id`` on the departure."""
+    """The maker step (call inside a transaction): a pending fee for ``partner_id`` on the departure, in an enabled
+    currency (422 ``currency_not_enabled``, AA-1219)."""
     dep_id = _uuid(departure_id)
     dep = (
         await conn.fetchrow("SELECT id::text AS id, start_date FROM booking.departures WHERE id = $1::uuid", dep_id)
@@ -188,6 +190,8 @@ async def create(conn: asyncpg.Connection, staff: Staff, departure_id: str, data
     if agency is None:
         raise Invalid("partner_not_found", "partner_id is not a B2B partner")
     reason, seats, price, currency, amount, note = check_fee(data)
+    # AA-1219: a fee is billed to the agency (its settlement draft), so only in an enabled currency (USD only today)
+    currencies.refuse_unless_enabled(currency, await currencies.enabled(conn), "currency")
     fee_id = await conn.fetchval(
         "INSERT INTO booking.departure_fees (departure_id, partner_id, reason, seats, price_per_seat, currency, amount,"
         " note, created_by) VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9) RETURNING id::text",
@@ -235,6 +239,9 @@ async def decide(conn: asyncpg.Connection, staff: Staff, fee_id: str, *, approve
         raise Conflict("fee_decided", f"this fee is already {row['status']}")
     if row["created_by"] == staff.cis_user_id:
         raise Forbidden("maker_checker", "you proposed this fee: another person decides it")
+    if approve:
+        # AA-1219: a fee proposed in a currency since closed is not billed; rejecting it stays possible
+        currencies.refuse_unless_enabled(row["currency"], await currencies.enabled(conn), "currency")
     await conn.execute(
         "UPDATE booking.departure_fees SET status = $2, decided_by = $3, decided_at = now() WHERE id = $1::uuid",
         row["id"],

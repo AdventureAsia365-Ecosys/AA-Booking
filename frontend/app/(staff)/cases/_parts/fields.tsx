@@ -11,8 +11,8 @@ import "./fields.messages";
 export const inputCls = "w-full";
 export const textareaCls = "min-h-[96px] w-full";
 
-/** Spec §4.6: USD default; the five currencies sales quote in today. */
-export const CURRENCIES = ["USD", "EUR", "GBP", "AUD", "SGD"] as const;
+// Spec §4.6 currency: AA-1219 — the kit CurrencySelect with the selling currencies of GET /booking/currencies (USD only
+// while the platform enables only USD); no list here.
 
 /** Spec §4.7 "Decline" (Figma USER DETAILS-7): the reason select; the text goes into the status note. */
 export const DECLINE_REASONS = [

@@ -1,4 +1,4 @@
-"""Read-only reference endpoints (settings rows, countries) and the admin audit log."""
+"""Read-only reference endpoints (settings rows, countries, currencies) and the admin audit log."""
 
 from __future__ import annotations
 
@@ -10,7 +10,10 @@ import asyncpg
 from fastapi import APIRouter, Depends, Query
 
 from app import audit, reference
+from app.agency_billing import currencies
 from app.auth.staff import Staff, current_staff, get_pool, require
+from app.b2b import quotes
+from app.pricing import engine
 
 router = APIRouter(prefix="/booking", tags=["reference"])
 
@@ -29,6 +32,26 @@ async def get_settings(_: Me, pool: Pool) -> dict[str, Any]:
 async def list_countries(_: Me, pool: Pool) -> dict[str, Any]:
     async with pool.acquire() as conn:
         return {"items": await reference.list_countries(conn)}
+
+
+def _usd_first(codes: frozenset[str]) -> list[str]:
+    return sorted(codes, key=lambda c: (c != currencies.BASE, c))
+
+
+@router.get("/currencies")
+async def list_currencies(_: Me, pool: Pool) -> dict[str, Any]:
+    """AA-1219: what the staff currency pickers may offer. ``enabled`` = the CIS Enabled currencies (AA-1191, USD
+    first; USD only before CIS 498); ``selling`` = the pricing engine's selling currencies; ``quote`` = the B2B quote
+    and tariff currencies. A picker offers ``enabled`` narrowed to its field's list (kit CurrencySelect), so the
+    frontend keeps no currency list of its own."""
+    async with pool.acquire() as conn:
+        enabled = await currencies.enabled(conn)
+    return {
+        "enabled": list(enabled),
+        "base": currencies.BASE,
+        "selling": _usd_first(engine.SELLING_CURRENCIES),
+        "quote": _usd_first(quotes.QUOTE_CURRENCIES),
+    }
 
 
 @router.get("/audit-logs")

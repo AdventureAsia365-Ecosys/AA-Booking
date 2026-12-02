@@ -28,6 +28,7 @@ from typing import Any
 import asyncpg
 
 from app import audit
+from app.agency_billing import currencies
 from app.auth import self_approval
 from app.auth.staff import Staff
 from app.errors import Conflict, Forbidden, Invalid, NotFound
@@ -214,6 +215,9 @@ async def create(conn: asyncpg.Connection, staff: Staff, departure_id: str, data
     if row["status"] == "cancelled":
         raise Conflict("departure_cancelled", "a cancelled departure sells nothing")
     pct, amount, currency, reason = check_value(data)
+    if currency is not None:
+        # AA-1219: a per-traveller amount is a selling price, so only in an enabled currency (USD only today)
+        currencies.refuse_unless_enabled(currency, await currencies.enabled(conn), "currency")
     current = await conn.fetch(
         "SELECT id::text AS id, approved_at FROM booking.departure_price_adjustments"
         " WHERE departure_id = $1::uuid AND ended_at IS NULL",
