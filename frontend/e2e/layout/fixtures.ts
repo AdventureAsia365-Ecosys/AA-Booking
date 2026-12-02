@@ -1867,9 +1867,11 @@ function agencyPayment(i: number): AgencyPayment {
   };
 }
 
-/** The agency invoice page: AAS- = the software fee, AAT- = the tour settlement; issued and 9 days overdue. */
+/** The agency invoice page: AAS- = the software fee, AAT- = the tour settlement; issued and 9 days overdue.
+ *  AA-1216: a ref starting with DRAFT- is a draft without a number (Issue invoice and Remove line stop at a confirm). */
 function agencyInvoiceDetail(ref: string): AgencyInvoiceDetail {
-  const settlement = ref.toUpperCase().startsWith("AAT");
+  const draft = ref.toUpperCase().startsWith("DRAFT-");
+  const settlement = ref.toUpperCase().startsWith(draft ? "DRAFT-AAT" : "AAT");
   const base = agencyInvoice(settlement ? 1 : 0);
   const currency = base.currency;
   const lines: AgencyInvoiceLine[] = settlement
@@ -1917,6 +1919,25 @@ function agencyInvoiceDetail(ref: string): AgencyInvoiceDetail {
     rejected_by: status === "rejected" ? "u-003" : null,
     reject_reason: status === "rejected" ? "Not on the bank statement of the received date" : null,
   });
+  if (draft) {
+    return {
+      ...base,
+      id: ref,
+      number: null,
+      status: "draft",
+      overdue_days: 0,
+      issued_on: null,
+      due_date: null,
+      issued_by: null,
+      e_invoice_no: null,
+      paid: "0",
+      waiting: "0",
+      balance: "0",
+      lines,
+      payments: [],
+      reminders: [],
+    };
+  }
   return {
     ...base,
     number: ref,

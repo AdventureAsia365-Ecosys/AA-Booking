@@ -136,7 +136,7 @@ function Builder({ c, v }: { c: TripCaseDetail; v: VersionWithItems }) {
   const canManageRules = useCan("pricing.write");
   const locked = v.is_sent_to_customer || v.is_approved;
   const closed = TERMINAL.includes(c.status);
-  const editable = canWrite && !locked && !closed;
+  const editable = canWrite && !locked && !closed; // AA-1216: false = banner shown, every input disabled
 
   const [items, setItems] = useState<DraftItem[]>(() => fromApi(v.items));
   const [savedSig, setSavedSig] = useState(() => itemsSignature(fromApi(v.items)));
@@ -539,7 +539,7 @@ function Builder({ c, v }: { c: TripCaseDetail; v: VersionWithItems }) {
                     <LockedPrice v={v} channel={c.channel} />
                   ) : (
                     <>
-                      <PriceSettings value={price} onChange={setPrice} belowFloor={!!fresh?.below_floor} disabled={locked} />
+                      <PriceSettings value={price} onChange={setPrice} belowFloor={!!fresh?.below_floor} disabled={!editable} />
                       <FxNotice />
                     </>
                   )}
@@ -553,7 +553,7 @@ function Builder({ c, v }: { c: TripCaseDetail; v: VersionWithItems }) {
                           <CostGroup
                             key={it.key}
                             item={it}
-                            disabled={locked}
+                            disabled={!editable}
                             onChange={(costs) => setCosts(it.key, costs)}
                             newLine={newCost}
                             sellAmounts={it.costs.map((l) => sellByLine.get(l.key) ?? null)}
