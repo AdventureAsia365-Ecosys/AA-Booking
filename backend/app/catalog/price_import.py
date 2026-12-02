@@ -5,14 +5,18 @@ and four data sheets, row 1 = headers (matched by name, any order), data from ro
 with the current state of the plans the workbench filters select (at most :data:`MAX_TOURS`), so exporting and
 importing an unchanged file changes nothing:
 
-- ``Tours``: Tour key, Title, Country (both for reading only), Sellable (yes / no; empty = unchanged);
+- ``Tours``: Tour key, Title, Country (both for reading only), Sellable (yes / no; empty = unchanged; a tour made
+  sellable needs components or a published hand price version, AA-1256);
 - ``Components``: Tour key, Day, Hotel code + Room type, or Service code (one item a row), Meal plan (a hotel
   night's board: RO, BB, HB, FB, AI or its name, e.g. "Half board"; AA-1187). **A tour listed here gets exactly these
   components** (the plan's set is replaced, as ``PUT …/components`` does). An empty Meal plan (or a file without the
   column) keeps the board the same night already has (same tour, day and room type), so re-importing an old file
   never resets a board set on the form; a new night without one gets the default (BB);
 - ``Prices``: Tour key, Channel (b2b or fixed_departure; empty = b2b), Season, Peak (yes / no), Valid from, Valid to,
-  Pax min, Pax max, Currency (empty = USD), Price per person, Child price, Infant price, Single supplement. AA-1091
+  Pax min, Pax max, Currency (empty = USD), Price per person, Child price, Infant price, Single supplement, and
+  (AA-1256) Net cost / person + Net currency (empty = Currency): a row needs a price or a net cost; a net cost is
+  priced by the channel rule when the draft is written, a price next to it is a sales override.
+  AA-1091
   (bk-054): **a tour listed here gets a draft price list version with exactly these hand prices** (``source =
   import`` with the file's SHA-256, :func:`app.catalog.price_versions.import_draft`); nothing prices until its maker
   submits it from the tour's Versions tab and a second person approves it (the dry run's counts say what the approved
@@ -27,8 +31,9 @@ importing an unchanged file changes nothing:
 the tour key has a trip plan; codes name an **active** hotel room type (hotel code + room type name, case and spaces
 ignored) or service; a day within the tour's days; no item twice on a day; at most 200 components and 200 price rows
 a tour; prices of one channel and currency do not overlap (dates and pax bands); a selling currency; a departure after
-today with the bk-046 limits; a tour made sellable has components after the import, is in the catalog and has an
-approved price after it (AA-1158 Q9, :mod:`app.catalog.sellable_gate`: ``no_approved_price``).
+today with the bk-046 limits; a tour made sellable has components after the import or is quoted from a published hand
+price version (AA-1256), is in the catalog and has an approved price after it (AA-1158 Q9,
+:mod:`app.catalog.sellable_gate`: ``no_approved_price``).
 
 **Writing** (one transaction, through the services of the single forms, so every rule and audit row is the same):
 ``plan_components.replace_components`` (no write when the set is unchanged), a draft price version per tour with
@@ -63,7 +68,7 @@ from openpyxl import Workbook
 
 from app import audit
 from app.auth.staff import Staff
-from app.b2b import departures, plan_components
+from app.b2b import departures, hand_price, plan_components
 from app.b2b.tariff import FORMULA_START
 from app.catalog import cost_sheet, price_readiness, price_versions, sellable_gate, trip_plan_prices
 from app.catalog import price_import_pack as pack
@@ -78,7 +83,14 @@ from app.catalog.price_import_cells import (  # noqa: F401 — re-exported for c
     _upper,
     _yes_no,
 )
-from app.catalog.price_import_rows import Merged, cost_priced, draft_row, hand_row, merge_prices  # noqa: F401
+from app.catalog.price_import_rows import (  # noqa: F401
+    Merged,
+    check_nets,
+    cost_priced,
+    draft_row,
+    hand_row,
+    merge_prices,
+)
 from app.errors import Forbidden, Invalid
 from app.pricing import engine
 from app.supply import rate_sheet as rs
@@ -109,6 +121,8 @@ COLUMNS: dict[str, tuple[str, ...]] = {
         "Child price",
         "Infant price",
         "Single supplement",
+        "Net cost / person",
+        "Net currency",
     ),
     DEPARTURES: (
         "Tour key",
@@ -125,14 +139,15 @@ COLUMNS: dict[str, tuple[str, ...]] = {
 REQUIRED: dict[str, tuple[str, ...]] = {
     TOURS: ("Tour key",),
     COMPONENTS: ("Tour key", "Day"),
-    PRICES: ("Tour key", "Valid from", "Valid to", "Price per person"),
+    PRICES: ("Tour key", "Valid from", "Valid to"),  # and a Price per person or a Net cost / person (AA-1256)
     DEPARTURES: ("Tour key", "Start date", "Capacity"),
     **pack.REQUIRED,
 }
 README_LINES = (
     "AA price setup workbook: many tours at once.",
     "Tour key = the tour's catalog key (Price setup page, or this file prefilled). Title and Country are for reading.",
-    "Tours: Sellable yes / no (empty = unchanged). A sellable tour needs its components.",
+    "Tours: Sellable yes / no (empty = unchanged). A sellable tour needs its components (hotels and services), or a "
+    "published price version when it has none: an agency is then quoted from that version.",
     "Components: one hotel room type (Hotel code + Room type) or one Service code per row. A tour listed here gets "
     "exactly these components.",
     "Components: Meal plan = the board of a hotel night (RO room only, BB bed and breakfast, HB half board, FB full "
@@ -141,6 +156,8 @@ README_LINES = (
     "version with exactly these hand prices: submit it on the tour's Versions tab; it prices once a second person "
     "approves it. Prices worked out from a cost (from supplier rates) are not in this file and stay, unless a hand "
     "price covers the same dates and pax. The season and the peak uplift come from the season calendar.",
+    "Prices: Net cost / person (optional) = the supplier cost; Net currency empty = the row's Currency. A row with a "
+    "net cost is priced by the pricing rule; a Price per person next to it overrides that price.",
     "Departures: new fixed departures; a date the tour already has is skipped.",
     *pack.README_LINES,
     "Upload it on Price setup -> Import: Check (nothing is written) first, then Import.",
@@ -204,6 +221,8 @@ CONVERTERS: dict[str, dict[str, tuple[str, Any]]] = {
         "Child price": ("child_amount", _price),
         "Infant price": ("infant_amount", _price),
         "Single supplement": ("single_supplement_amount", _price),
+        "Net cost / person": ("net_amount", _price),
+        "Net currency": ("net_currency", _upper),
     },
     DEPARTURES: {
         "Tour key": ("tour_key", rs._text),
@@ -335,6 +354,15 @@ def _check_components(sheets: Sheets) -> None:
         seen.add(key)
 
 
+def _check_amounts(sheets: Sheets, p: dict[str, Any]) -> None:
+    """A price row has a price or a net cost (AA-1256), each above 0."""
+    for column, name in (("Price per person", "amount"), ("Net cost / person", "net_amount")):
+        if p.get(name) is not None and p[name] <= 0:
+            _problem(sheets, PRICES, p, column, "invalid_value", "an amount above 0 is expected")
+    if p.get("amount") is None and p.get("net_amount") is None and not {"amount", "net_amount"} & p.get("_bad", set()):
+        _problem(sheets, PRICES, p, "Price per person", "required", "give a Price per person or a Net cost / person")
+
+
 def check_shapes(sheets: Sheets, today: date) -> None:
     """The checks that need no database: a component names one item, prices and departures follow the form rules,
     no duplicate item on a day and no overlapping prices within the file."""
@@ -352,11 +380,10 @@ def check_shapes(sheets: Sheets, today: date) -> None:
             _problem(sheets, PRICES, p, "Valid to", "invalid_validity", "Valid to is before Valid from")
         if p.get("pax_max") is not None and p["pax_max"] < p["pax_min"]:
             _problem(sheets, PRICES, p, "Pax max", "invalid_pax_band", "Pax max must be at least Pax min")
-        if p.get("amount") is not None and p["amount"] <= 0:
-            _problem(sheets, PRICES, p, "Price per person", "invalid_value", "a price above 0 is expected")
+        _check_amounts(sheets, p)
     by_tour: dict[str, list[dict[str, Any]]] = {}
     for p in sheets.prices:
-        if p.get("tour_key") and p.get("valid_from") and p.get("valid_to") and p.get("amount"):
+        if p.get("tour_key") and p.get("valid_from") and p.get("valid_to") and (p.get("amount") or p.get("net_amount")):
             by_tour.setdefault(p["tour_key"], []).append(p)
     for tour_rows in by_tour.values():
         if len(tour_rows) > trip_plan_prices.MAX_ROWS:
@@ -413,10 +440,12 @@ def check_shapes(sheets: Sheets, today: date) -> None:
 
 # ── Matching against the database ────────────────────────────────────────────
 
-PLANS_SQL = """
-SELECT p.id::text AS id, p.source_id, p.sellable FROM booking.trip_plans p
+HAND_QUOTABLE = hand_price.quotable_condition("$2")  # AA-1256, day = $2
+PLANS_SQL = f"""
+SELECT p.id::text AS id, p.source_id, p.sellable, {HAND_QUOTABLE} AS hand_quotable
+FROM booking.trip_plans p
 WHERE p.source_system = 'cis' AND p.source_id = ANY($1::text[])
-"""
+"""  # noqa: S608 — constant fragment (AA-1256 hand-quotable condition)
 CATALOG_SQL = """
 SELECT DISTINCT ON (source_id) source_id, title, country, duration_days FROM catalog.v_tour
 WHERE source_system = 'cis' AND source_id = ANY($1::text[]) ORDER BY source_id
@@ -450,6 +479,7 @@ class Plan:
     existing_departures: list[date] = field(default_factory=list)
     sellable_after: bool | None = None
     components_now: list[dict[str, Any]] = field(default_factory=list)  # the set the plan has today
+    hand_quotable: bool = False  # AA-1256: quoted from a published hand price version today (no component)
     pack: pack.TourFacts | None = None  # AA-1187: what the tour pack changes (price_import_pack.match)
 
 
@@ -461,11 +491,12 @@ async def _catalog(conn: asyncpg.Connection, keys: list[str]) -> dict[str, Any] 
         return None
 
 
-async def match(conn: asyncpg.Connection, sheets: Sheets) -> dict[str, Plan]:
+async def match(conn: asyncpg.Connection, sheets: Sheets, today: date | None = None) -> dict[str, Plan]:
     """Resolve tour keys and item codes; problems are added to ``sheets``."""
     keys = sheets.keys()
     plans = {
-        r["source_id"]: Plan(r["id"], r["source_id"], bool(r["sellable"])) for r in await conn.fetch(PLANS_SQL, keys)
+        r["source_id"]: Plan(r["id"], r["source_id"], bool(r["sellable"]), hand_quotable=bool(r.get("hand_quotable")))
+        for r in await conn.fetch(PLANS_SQL, keys, today or cost_sheet.today())
     }
     catalog = await _catalog(conn, list(plans))
     for key, plan in plans.items():
@@ -573,26 +604,7 @@ async def match(conn: asyncpg.Connection, sheets: Sheets) -> dict[str, Plan]:
             continue
         in_file.add((plan.key, d["start_date"]))
         plan.new_departures.append(d)
-    for t in sheets.tours:
-        plan = plans.get(t.get("tour_key") or "")
-        if plan is None or t.get("sellable") is None:
-            continue
-        plan.sellable_after = t["sellable"]
-        if t["sellable"] and not plan.sellable:
-            parts = plan.components if plan.components is not None else current.get(plan.id, [])
-            if not parts:
-                _problem(sheets, TOURS, t, "Sellable", "no_components", "a sellable tour needs its components first")
-            elif plan.in_catalog is False:
-                _problem(sheets, TOURS, t, "Sellable", "not_in_catalog", "the tour is no longer in the CIS catalog")
-            elif plan.in_catalog is None:
-                _problem(
-                    sheets,
-                    TOURS,
-                    t,
-                    "Sellable",
-                    "catalog_unreadable",
-                    "the catalog cannot be read right now; try again",
-                )
+    sellable_gate.check_basis(sheets.tours, plans, current, lambda *a: _problem(sheets, TOURS, *a))
     for plan in plans.values():
         plan.components_now = current.get(plan.id, [])
     return plans
@@ -671,11 +683,14 @@ async def import_workbook(conn: asyncpg.Connection, staff: Staff, data: bytes, *
     today = cost_sheet.today()
     sheets = parse(data)
     check_shapes(sheets, today)
-    plans = await match(conn, sheets)
+    plans = await match(conn, sheets, today)
     await pack.match(conn, sheets, plans, staff, lambda *a: _problem(sheets, *a))
     if sheets.problems:
         _raise(sheets)
     pricing = await cost_sheet.load_pricing(conn, today)
+    check_nets(sheets.prices, pricing, lambda *a: _problem(sheets, *a), PRICES)
+    if sheets.problems:
+        _raise(sheets)
     facts = await price_readiness.load(conn, today, [p.id for p in plans.values()])
     before = {r["tour_key"]: r for r in await price_readiness.resolve(conn, facts, facts.rated)}
     after = await status_after(conn, plans, facts, today)
@@ -888,6 +903,8 @@ def build_workbook(
                 _num(p.get("child_amount")),
                 _num(p.get("infant_amount")),
                 _num(p.get("single_supplement_amount")),
+                None,  # AA-1256: a row priced from a net cost is not exported (TEMPLATE_PRICES_SQL)
+                None,
             ]
         )
     for d in departure_rows:

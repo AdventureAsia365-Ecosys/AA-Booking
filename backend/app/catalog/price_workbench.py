@@ -20,8 +20,12 @@ provisional price.
 now, paused or retired in CIS or gone: nothing in Booking can make it sellable, so no setup step and no link to the
 trip plan page, which reads the tour from the catalog), ``add_components``, ``fix_inactive``, ``load_rates``,
 ``approve_fx``, ``approve_rule``, ``recompute`` (the cost sheet prices it; the next run stores the rows),
-``make_sellable``, then ``done``. Hand prices alone never make a plan ``done``: an agency quote prices the components
-(``app.b2b.components``), so a plan without them cannot be quoted whatever its matrix says.
+``make_sellable``, then ``done``. **A hand-priced plan** (AA-1256, ``hand_quotable``: no component and a ``b2b`` row of
+a published price version still valid, :data:`app.b2b.hand_price.QUOTABLE_CONDITION`) is quoted from that version
+(AA-1189 D3), so its steps are ``not_served``, ``approve_rule`` (no rule in force: the quote needs it), then
+``make_sellable`` and ``done``; it never shows ``add_components``. Its ``components`` and ``rates`` checks stay false
+(it has none), only the next step differs. Hand rows of a plan **with** components do not change its steps: the
+components price it.
 
 **Provisional price** (Linear scope item 4): a plan with no b2b price row still valid can show the CIS reference price
 (``trip_plans.reference_amount`` / ``_currency``, read from ``catalog.v_tour_price_reference_v2`` (else v1) by the sync)
@@ -32,7 +36,8 @@ no supplier price (``supplier_price`` false), flagged so in every UI.
 
 **Bulk actions** (:func:`apply_action`, ``trip_plan.write``; at most :data:`MAX_ACTION_PLANS` plans, one transaction;
 each changed plan gets its own audit row; a plan that does not qualify is ``skipped`` with a reason, never an error):
-``make_sellable`` (only a plan with components whose tour is in the catalog), ``make_not_sellable``,
+``make_sellable`` (only a plan with components or a published hand price (AA-1256), whose tour is in the catalog and
+that has an approved price), ``make_not_sellable``,
 ``apply_provisional`` (the reference becomes the hint when the plan has no b2b price row and no other hint; marks the
 reference reviewed), ``clear_provisional`` (only a hint equal to the reference), ``recompute`` (the plan's cost sheet
 now; at most :data:`MAX_RECOMPUTE` plans a call).
@@ -50,6 +55,7 @@ import asyncpg
 
 from app import audit
 from app.auth.staff import Staff
+from app.b2b import hand_price
 from app.catalog import cost_sheet, price_readiness, trip_plan_prices
 from app.catalog.destinations import CATALOG_ERRORS
 from app.errors import Invalid
@@ -90,8 +96,10 @@ CHECKS: tuple[str, ...] = ("components", "rates", "fx", "rule", "price", "sellab
 ACTIONS: tuple[str, ...] = ("make_sellable", "make_not_sellable", "apply_provisional", "clear_provisional", "recompute")
 
 # Plan facts the readiness report does not read: departures, valid b2b rows, reference and hint. One set query.
-EXTRA_SQL = """
+HAND_QUOTABLE_1 = hand_price.quotable_condition("$1")  # AA-1256, day = $1
+EXTRA_SQL = f"""
 SELECT p.id::text AS plan_id, p.reference_price_raw, p.reference_amount,
+       {HAND_QUOTABLE_1} AS hand_quotable,
        p.reference_currency::text AS reference_currency,
        (p.reference_reviewed_at IS NOT NULL) AS reference_reviewed,
        p.price_hint_amount, p.price_hint_currency::text AS price_hint_currency, p.price_hint_basis,
@@ -102,7 +110,7 @@ LEFT JOIN (SELECT trip_plan_id, count(*) AS n, min(start_date) AS next_start FRO
 LEFT JOIN (SELECT trip_plan_id, count(*) AS n FROM booking.trip_plan_prices
            WHERE channel = 'b2b' AND valid_to >= $1 GROUP BY trip_plan_id) b ON b.trip_plan_id = p.id
 WHERE p.source_system = 'cis' AND ($2::uuid[] IS NULL OR p.id = ANY($2::uuid[]))
-"""
+"""  # noqa: S608 — constant fragment (AA-1256 hand-quotable condition)
 
 
 # ── Pure part ────────────────────────────────────────────────────────────────
@@ -122,6 +130,7 @@ class Extra:
     hint_amount: Decimal | None = None
     hint_currency: str | None = None
     hint_basis: str | None = None
+    hand_quotable: bool = False  # AA-1256: quoted from a published hand price version (no component)
 
 
 def _money(amount: Decimal | None, currency: str | None) -> dict[str, str] | None:
@@ -146,10 +155,19 @@ def hint_is_reference(extra: Extra) -> bool:
     )
 
 
-def next_step(row: Mapping[str, Any]) -> str:
-    """The first thing the plan still needs (see the module doc)."""
+def _hand_step(row: Mapping[str, Any], *, has_rule: bool) -> str:
+    """The step of a plan quoted from its published hand price version (AA-1256)."""
+    if not has_rule:
+        return APPROVE_RULE
+    return DONE if row["sellable"] else MAKE_SELLABLE
+
+
+def next_step(row: Mapping[str, Any], *, hand: bool = False, has_rule: bool = True) -> str:
+    """The first thing the plan still needs (see the module doc); ``hand`` = the plan is hand-quotable."""
     if row.get("in_catalog") is False:
         return NOT_SERVED
+    if hand and not row["components"]:
+        return _hand_step(row, has_rule=has_rule)
     step = STEP_OF_REASON.get(row["reason"] or "")
     if step is not None:
         return step
@@ -206,7 +224,8 @@ def workbench_row(row: Mapping[str, Any], extra: Extra, *, has_rule: bool) -> di
         **row,
         "checks": row_checks,
         "missing": missing(row_checks),
-        "next_step": next_step(row),
+        "next_step": next_step(row, hand=extra.hand_quotable, has_rule=has_rule),
+        "hand_quotable": extra.hand_quotable,
         "reference": None
         if not extra.reference_raw and extra.reference_amount is None
         else {
@@ -268,6 +287,7 @@ def _extra(r: Mapping[str, Any]) -> Extra:
         hint_amount=r["price_hint_amount"],
         hint_currency=(r["price_hint_currency"] or "").strip() or None,
         hint_basis=r["price_hint_basis"],
+        hand_quotable=bool(r.get("hand_quotable")),
     )
 
 
@@ -316,14 +336,16 @@ async def build(
 
 # ── Bulk actions ─────────────────────────────────────────────────────────────
 
-PLANS_SQL = """
+HAND_QUOTABLE_2 = hand_price.quotable_condition("$2")  # AA-1256, day = $2
+PLANS_SQL = f"""
 SELECT p.id::text AS id, p.source_id, p.sellable,
-       (SELECT count(*) FROM booking.trip_plan_components c WHERE c.trip_plan_id = p.id) AS components
+       (SELECT count(*) FROM booking.trip_plan_components c WHERE c.trip_plan_id = p.id) AS components,
+       {HAND_QUOTABLE_2} AS hand_quotable
 FROM booking.trip_plans p
 WHERE p.source_system = 'cis' AND p.source_id = ANY($1::text[])
 ORDER BY p.source_id
 FOR UPDATE OF p
-"""
+"""  # noqa: S608 — constant fragment (AA-1256 hand-quotable condition)
 IN_CATALOG_SQL = (
     "SELECT DISTINCT source_id FROM catalog.v_tour WHERE source_system = 'cis' AND source_id = ANY($1::text[])"
 )
@@ -415,6 +437,20 @@ async def _provisional(
     return _result(key, "done")
 
 
+def sellable_skip(plan: Mapping[str, Any], served: set[str] | None, ready: set[str]) -> str | None:
+    """Why a plan may not be made sellable in bulk (None = it may): no price basis (neither components nor a published
+    hand price, AA-1256), not in the catalog (or the catalog unreadable), no approved price (AA-1158 Q9)."""
+    if not plan["components"] and not plan.get("hand_quotable"):
+        return "no_components"
+    if served is None:
+        return "catalog_unreadable"
+    if plan["source_id"] not in served:
+        return "not_in_catalog"
+    if plan["id"] not in ready:
+        return trip_plan_prices.NO_APPROVED_PRICE
+    return None
+
+
 def check_request(action: str, keys: Iterable[str]) -> list[str]:
     if action not in ACTIONS:
         raise Invalid("invalid_action", f"action is one of {', '.join(ACTIONS)}")
@@ -432,7 +468,7 @@ async def apply_action(
 ) -> dict[str, Any]:
     """Run one bulk action on the given plans (call inside a transaction). One result per asked key."""
     keys = check_request(action, tour_keys)
-    plans = {r["source_id"]: dict(r) for r in await conn.fetch(PLANS_SQL, keys)}
+    plans = {r["source_id"]: dict(r) for r in await conn.fetch(PLANS_SQL, keys, on)}
     results: list[dict[str, Any]] = []
     served: set[str] | None = set()
     ready: set[str] = set()
@@ -450,14 +486,8 @@ async def apply_action(
             value = action == "make_sellable"
             if plan["sellable"] == value:
                 results.append(_result(key, "unchanged"))
-            elif value and not plan["components"]:
-                results.append(_result(key, "skipped", "no_components"))
-            elif value and (served is None or key not in served):
-                results.append(
-                    _result(key, "skipped", "not_in_catalog" if served is not None else "catalog_unreadable")
-                )
-            elif value and plan["id"] not in ready:
-                results.append(_result(key, "skipped", trip_plan_prices.NO_APPROVED_PRICE))  # AA-1158 Q9
+            elif value and (skip := sellable_skip(plan, served, ready)) is not None:
+                results.append(_result(key, "skipped", skip))
             else:
                 await set_sellable(conn, staff, plan, value)
                 results.append(_result(key, "done"))

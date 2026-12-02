@@ -101,7 +101,7 @@ export const M = defineMessages(
     status_no_components: "No components",
     status_inactive_component: "Inactive component",
     // skip reasons
-    reason_no_components: "no hotels or services yet",
+    reason_no_components: "no hotels or services, and no approved price version yet",
     reason_not_in_catalog: "no longer in the catalog",
     reason_catalog_unreadable: "the catalog could not be read",
     reason_no_approved_price: "no approved price yet (approve a price version or publish supplier rates)",
@@ -288,7 +288,7 @@ export const M = defineMessages(
     status_no_rule: "Chưa có quy tắc giá",
     status_no_components: "Chưa có thành phần",
     status_inactive_component: "Có mục đã ngừng",
-    reason_no_components: "chưa có khách sạn hay dịch vụ",
+    reason_no_components: "chưa có khách sạn, dịch vụ hay phiên bản giá đã duyệt",
     reason_not_in_catalog: "không còn trong danh mục",
     reason_catalog_unreadable: "không đọc được danh mục",
     reason_no_approved_price: "chưa có giá đã duyệt (duyệt một phiên bản giá hoặc công bố giá nhà cung cấp)",

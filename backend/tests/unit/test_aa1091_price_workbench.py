@@ -56,7 +56,7 @@ def _row(**over: Any) -> dict[str, Any]:
     ("over", "step"),
     [
         ({}, "add_components"),
-        ({"status": "hand_priced", "hand_rows": 2}, "add_components"),  # hand prices alone are never quotable
+        ({"status": "hand_priced", "hand_rows": 2}, "add_components"),  # hand rows but no published b2b version row
         ({"status": "inactive_component", "reason": "inactive_component", "components": 2}, "fix_inactive"),
         ({"status": "missing_rates", "reason": "missing_rates", "components": 2}, "load_rates"),
         ({"status": "missing_fx", "reason": "missing_fx", "components": 2, "missing_fx": ["THB"]}, "approve_fx"),
@@ -74,6 +74,34 @@ def _row(**over: Any) -> dict[str, Any]:
 def test_next_step(over: dict[str, Any], step: str) -> None:
     assert pw.next_step(_row(**over)) == step
     assert step in pw.NEXT_STEPS
+
+
+@pytest.mark.parametrize(
+    ("over", "has_rule", "step"),
+    [
+        # AA-1256: a plan quoted from its published hand price version (no component) skips the component steps.
+        ({"status": "hand_priced", "hand_rows": 6}, True, "make_sellable"),
+        ({"status": "hand_priced", "hand_rows": 6, "sellable": True}, True, "done"),
+        ({"status": "hand_priced", "hand_rows": 6}, False, "approve_rule"),  # the quote needs the b2b rule
+        ({"status": "hand_priced", "hand_rows": 6, "in_catalog": False}, True, "not_served"),
+        # A plan with components is priced from them: its hand rows change nothing.
+        ({"status": "hand_priced", "reason": "missing_rates", "components": 2, "hand_rows": 6}, True, "load_rates"),
+    ],
+)
+def test_next_step_of_a_hand_priced_plan(over: dict[str, Any], has_rule: bool, step: str) -> None:
+    assert pw.next_step(_row(**over), hand=True, has_rule=has_rule) == step
+
+
+def test_a_hand_quotable_row_shows_its_flag_and_step() -> None:
+    row = pw.workbench_row(_row(status="hand_priced", hand_rows=2), pw.Extra(hand_quotable=True), has_rule=True)
+    assert (row["hand_quotable"], row["next_step"]) == (True, "make_sellable")
+    assert row["checks"]["price"] == {"ok": True, "kind": "hand"}
+    assert row["checks"]["components"]["ok"] is False  # still a fact: it has none
+    plain = pw.workbench_row(_row(status="hand_priced", hand_rows=2), pw.Extra(), has_rule=True)
+    assert (plain["hand_quotable"], plain["next_step"]) == (False, "add_components")
+    assert pw._extra({**_extra_row("id-1"), "hand_quotable": True}).hand_quotable is True
+    assert pw._extra(_extra_row("id-1")).hand_quotable is False
+    assert "AS hand_quotable" in pw.EXTRA_SQL and "AS hand_quotable" in pw.PLANS_SQL
 
 
 def test_checks_and_the_price_kinds() -> None:
@@ -237,9 +265,28 @@ async def test_make_sellable_and_not() -> None:
     out = await pw.apply_action(broken, STAFF, "make_sellable", [KEY], on=ON)  # type: ignore[arg-type]
     assert out["results"][0]["reason"] == "catalog_unreadable"
 
+    # AA-1256: a plan without components but quoted from its published hand price version is made sellable.
+    hand = (
+        _plans({**_plan(components=0), "hand_quotable": True})
+        .on("SELECT DISTINCT source_id FROM catalog.v_tour", [{"source_id": KEY}])
+        .on("SELECT DISTINCT r.trip_plan_id", [{"plan_id": "id-1"}])
+    )
+    out = await pw.apply_action(hand, STAFF, "make_sellable", [KEY], on=ON)  # type: ignore[arg-type]
+    assert [(r["outcome"], r["reason"]) for r in out["results"]] == [("done", None)]
+    assert hand.sql("FOR UPDATE OF p") == [([KEY], ON)]  # the day the hand price must still be valid on
+
     off = _plans(_plan(sellable=True), _plan(OTHER))
     out = await pw.apply_action(off, STAFF, "make_not_sellable", [KEY, OTHER], on=ON)  # type: ignore[arg-type]
     assert [r["outcome"] for r in out["results"]] == ["done", "unchanged"]
+
+
+def test_sellable_skip() -> None:
+    plan = {**_plan(components=0), "hand_quotable": False}
+    assert pw.sellable_skip(plan, {KEY}, {"id-1"}) == "no_components"
+    assert pw.sellable_skip({**plan, "hand_quotable": True}, {KEY}, {"id-1"}) is None
+    assert pw.sellable_skip(_plan(), None, {"id-1"}) == "catalog_unreadable"
+    assert pw.sellable_skip(_plan(), set(), {"id-1"}) == "not_in_catalog"
+    assert pw.sellable_skip(_plan(), {KEY}, set()) == "no_approved_price"
 
 
 def _extra_row(plan_id: str, **over: Any) -> dict[str, Any]:

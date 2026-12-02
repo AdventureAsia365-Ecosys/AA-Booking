@@ -745,9 +745,13 @@ async def _audit(
 
 
 def _row_key(row: dict[str, Any]) -> tuple[Any, ...]:
+    """What makes a workbook row the same as a stored one. AA-1256: a row priced from a net cost compares by its net
+    (and its amount only when typed over the price: ``overridden``), so re-importing the same net is unchanged."""
+
     def dec(v: Any) -> Decimal | None:
         return None if v is None else Decimal(str(v)).normalize()
 
+    priced = row.get("net_amount") is not None and "overridden" in row and not row["overridden"]
     return (
         row["channel"],
         row.get("season") or None,
@@ -756,8 +760,10 @@ def _row_key(row: dict[str, Any]) -> tuple[Any, ...]:
         int(row["pax_min"]),
         row.get("pax_max"),
         str(row["currency"]).strip(),
-        dec(row["amount"]),
+        None if priced else dec(row.get("amount")),
         *(dec(row.get(k)) for k in trip_plan_prices.PAX_TYPE_AMOUNTS),
+        dec(row.get("net_amount")),
+        (row.get("net_currency") or "").strip() or None,
     )
 
 
@@ -781,16 +787,12 @@ async def import_draft(
     prices in force, or a file already imported as the maker's open draft, write nothing (``unchanged``); a different
     file withdraws the maker's older open import draft of the tour and makes a new one."""
     current = _merge_pieces([dict(r) for r in await conn.fetch(trip_plan_prices.ROWS_SQL, plan_id) if r["version_id"]])
-    plain = [r for r in current if r["net_amount"] is None]
-    if sorted(map(_row_key, items), key=repr) == sorted(map(_row_key, plain), key=repr):
+    # A row priced from a net cost is not exported to the workbook: it stays in the new version unless a file row
+    # covers it (the cost sheet's rule), its amount kept as typed.
+    stays = [r for r in current if r["net_amount"] is not None and not any(cost_sheet.overlaps(r, i) for i in items)]
+    if sorted(map(_row_key, [*items, *stays]), key=repr) == sorted(map(_row_key, current), key=repr):
         return {"version_id": None, "rows": len(items), "unchanged": True}
-    # A row priced from a net cost is not in the workbook: it stays in the new version unless a file row covers it
-    # (the cost sheet's rule), its amount kept as typed.
-    kept = [
-        {**_as_input(r), "net_amount": _dec(r["net_amount"]), "net_currency": r["net_currency"]}
-        for r in current
-        if r["net_amount"] is not None and not any(cost_sheet.overlaps(r, i) for i in items)
-    ]
+    kept = [{**_as_input(r), "net_amount": _dec(r["net_amount"]), "net_currency": r["net_currency"]} for r in stays]
     items = [*items, *kept]
     for old in await conn.fetch(OPEN_IMPORT_SQL, plan_id, staff.cis_user_id):
         if old["source_sha256"] == file_sha256:
