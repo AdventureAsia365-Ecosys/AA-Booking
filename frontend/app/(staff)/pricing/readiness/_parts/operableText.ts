@@ -24,3 +24,58 @@ export function findingText(f: OperableFinding, t: (key: FindingKey, value: stri
   if (rule === "N4" && kind === "day") return t("Day {0}: the hotel moves with no transfer", value);
   return f.detail.charAt(0).toUpperCase() + f.detail.slice(1);
 }
+
+/** AA-1258 (S300 audit J-04): one line of the can-operate check in the Price setup drawer. Nights without a hotel (N1)
+ *  that follow each other become one range ("Nights 3 to 14 have no hotel") instead of a line per night; every other
+ *  finding stays its own line. */
+export type FindingLine =
+  | { kind: "nights"; key: string; level: OperableFinding["level"]; covered: boolean; from: number; to: number }
+  | { kind: "finding"; key: string; finding: OperableFinding };
+
+function nightOf(f: OperableFinding): number | null {
+  const [rule, kind, value] = f.key.split(":");
+  const n = Number(value);
+  return rule === "N1" && kind === "night" && Number.isInteger(n) ? n : null;
+}
+
+/** Night numbers as ranges of consecutive nights: [5, 1, 2, 3] -> [[1, 3], [5, 5]] (sorted, duplicates dropped). */
+export function nightRanges(nights: readonly number[]): [number, number][] {
+  const sorted = [...new Set(nights)].sort((a, b) => a - b);
+  const out: [number, number][] = [];
+  for (const n of sorted) {
+    const last = out[out.length - 1];
+    if (last && n === last[1] + 1) last[1] = n;
+    else out.push([n, n]);
+  }
+  return out;
+}
+
+/** The findings as lines, in the server's order: the nights of one level and covered state become their ranges, at the
+ *  place of the first of those nights. A covered night never joins an open one. */
+export function groupFindings(findings: readonly OperableFinding[]): FindingLine[] {
+  const nights = new Map<string, { level: OperableFinding["level"]; covered: boolean; list: number[] }>();
+  for (const f of findings) {
+    const n = nightOf(f);
+    if (n === null) continue;
+    const group = `${f.level}|${f.covered}`;
+    const entry = nights.get(group) ?? { level: f.level, covered: f.covered, list: [] };
+    entry.list.push(n);
+    nights.set(group, entry);
+  }
+  const out: FindingLine[] = [];
+  const placed = new Set<string>();
+  for (const f of findings) {
+    if (nightOf(f) === null) {
+      out.push({ kind: "finding", key: f.key, finding: f });
+      continue;
+    }
+    const group = `${f.level}|${f.covered}`;
+    const entry = nights.get(group);
+    if (!entry || placed.has(group)) continue;
+    placed.add(group);
+    for (const [from, to] of nightRanges(entry.list)) {
+      out.push({ kind: "nights", key: `N1:nights:${group}:${from}-${to}`, level: entry.level, covered: entry.covered, from, to });
+    }
+  }
+  return out;
+}

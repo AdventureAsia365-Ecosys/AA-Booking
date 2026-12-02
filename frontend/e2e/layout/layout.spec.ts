@@ -112,7 +112,10 @@ const PAGES: PageCase[] = [
   { name: "pricing-policy-cancellation", path: "/pricing/policy?tab=cancellation" },
   { name: "pricing-seasons", path: "/pricing/seasons" },
   { name: "holiday-events", path: "/pricing/holiday-events" },
-  { name: "price-versions", path: "/pricing/workbench?versions=tour-1" },
+  { name: "price-versions", path: "/pricing/workbench?tour=tour-1&tab=versions" },
+  // AA-1258: the tour drawer from the URL, on its Hotels & services tab (the night lines grouped), and the older link.
+  { name: "price-components", path: "/pricing/workbench?tour=tour-1&tab=components", ready: '[data-testid="operability-findings"] li', noTable: true },
+  { name: "price-versions-legacy", path: "/pricing/workbench?versions=tour-1" },
   // AA-1091: a trip plan's hotels and services, with the drawer of suggestions from the itinerary open.
   {
     name: "plan-components-drawer",

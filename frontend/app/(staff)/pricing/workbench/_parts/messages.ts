@@ -178,7 +178,7 @@ export const M = defineMessages(
     compCreateSupplier: "Create supplier",
     compCreateHotel: "Hotels",
     compCreateService: "Services",
-    compSave: (n: number) => `Save ${n} hotel and service item(s)`,
+    compSave: (n: number) => (n === 1 ? "Save 1 change" : `Save ${n} changes`),
     compSaved: "Saved. The prices follow once every item has a supplier rate.",
     compNothing: "Accept or remove something first.",
     compDegraded: "Part of the CIS itinerary could not be read; the suggestions may be incomplete.",
@@ -195,6 +195,9 @@ export const M = defineMessages(
     cancel: "Cancel",
     saving: "Saving…",
     discard: "Discard your unsaved changes?",
+    discardBody: "The suggestions you accepted and the items you removed are not saved yet.",
+    discardConfirm: "Discard changes",
+    discardKeep: "Keep editing",
   },
   {
     title: "Thiết lập giá",
@@ -363,7 +366,7 @@ export const M = defineMessages(
     compCreateSupplier: "Tạo nhà cung cấp",
     compCreateHotel: "Khách sạn",
     compCreateService: "Dịch vụ",
-    compSave: (n: number) => `Lưu ${n} khách sạn và dịch vụ`,
+    compSave: (n: number) => `Lưu ${n} thay đổi`,
     compSaved: "Đã lưu. Giá sẽ có khi mọi mục đều có giá nhà cung cấp.",
     compNothing: "Hãy chấp nhận hoặc bỏ một mục trước.",
     compDegraded: "Không đọc được một phần lịch trình CIS; gợi ý có thể thiếu.",
@@ -380,6 +383,9 @@ export const M = defineMessages(
     cancel: "Huỷ",
     saving: "Đang lưu…",
     discard: "Bỏ các thay đổi chưa lưu?",
+    discardBody: "Các gợi ý đã chấp nhận và các mục đã bỏ chưa được lưu.",
+    discardConfirm: "Bỏ thay đổi",
+    discardKeep: "Tiếp tục sửa",
   },
 );
 

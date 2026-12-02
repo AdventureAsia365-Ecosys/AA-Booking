@@ -7,6 +7,8 @@
 // needs link to the supplier, hotel and service pages so the missing item can be created. Opened from Price setup and
 // from the trip plan's Components tab; the text follows the page's language (messages.ts; English outside a provider).
 // AA-1091: on Price setup it shows the tour's tabs (Hotels & services | Versions, VersionsDrawer.tsx).
+// AA-1258: with the tabs it has the Versions tab's width and title (no jump between tabs), Close with unsaved changes
+// asks through the kit confirm (useConfirm), and Save counts the changes it sends.
 
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -20,10 +22,11 @@ import {
   type SuggestionNeed,
 } from "@/lib/api/priceWorkbench";
 import { mergeComponents, type ItemRef } from "@/ui/booking/priceWorkbench";
-import { Button, Drawer, Pill, Select, useCan, useT, useToast } from "@/ui";
+import { Button, Drawer, Pill, Select, useCan, useConfirm, useT, useToast } from "@/ui";
 import { M, type MessageKey } from "./messages";
 import { NoHotelNights } from "./NoHotelNights";
-import { PlanTabs } from "./VersionsDrawer";
+import { PlanTabs, TOUR_DRAWER_WIDTH } from "./VersionsDrawer";
+import { V } from "./versions.messages";
 
 type Choice = { index: number; roomTypeId?: string };
 
@@ -150,8 +153,10 @@ export function ComponentsDrawer({
   onVersions?: () => void;
 }) {
   const t = useT(M);
+  const tv = useT(V);
   const toast = useToast();
   const qc = useQueryClient();
+  const { confirm, confirmDialog } = useConfirm();
   const canEdit = useCan("trip_plan.write");
   const [accepted, setAccepted] = useState<Record<string, Choice>>({});
   const [rejected, setRejected] = useState<Record<string, true>>({});
@@ -195,9 +200,18 @@ export function ComponentsDrawer({
   });
 
   const dirty = Object.keys(accepted).length > 0 || Object.keys(removed).length > 0;
-  function close() {
+  async function close() {
     if (save.isPending) return;
-    if (dirty && !window.confirm(t("discard"))) return;
+    if (dirty) {
+      const ok = await confirm({
+        title: t("discard"),
+        consequence: t("discardBody"),
+        confirmLabel: t("discardConfirm"),
+        cancelLabel: t("discardKeep"),
+        destructive: true,
+      });
+      if (!ok) return;
+    }
     onClose();
   }
   const changes = Object.keys(accepted).length + Object.keys(removed).length;
@@ -208,8 +222,8 @@ export function ComponentsDrawer({
     <Drawer
       open
       onClose={close}
-      title={title ? `${t("compTitle")} · ${title}` : t("compTitle")}
-      width={640}
+      title={onVersions ? tv("title", title ?? sourceId) : title ? `${t("compTitle")} · ${title}` : t("compTitle")}
+      width={onVersions ? TOUR_DRAWER_WIDTH : 640}
       footer={
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={close} disabled={save.isPending}>
@@ -217,12 +231,13 @@ export function ComponentsDrawer({
           </Button>
           {canEdit && (
             <Button variant="primary" onClick={() => save.mutate()} disabled={save.isPending || !changes}>
-              {save.isPending ? t("saving") : t("compSave", items.length - Object.keys(removed).length + Object.keys(accepted).length)}
+              {save.isPending ? t("saving") : t("compSave", changes)}
             </Button>
           )}
         </div>
       }
     >
+      {confirmDialog}
       <div className="flex min-w-0 flex-col gap-4" data-testid="components-drawer">
         {onVersions && <PlanTabs active="components" onTab={(tab) => tab === "versions" && onVersions()} />}
         <p className="text-[13px] text-muted">{t("compIntro")}</p>

@@ -4,6 +4,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  drawerFromQuery,
+  drawerHref,
+  drawerQuery,
   mergeComponents,
   outOfCatalog,
   problemLine,
@@ -93,4 +96,35 @@ test("skipped reasons are counted, most frequent first", () => {
     ]),
     [["no_components", 2], ["has_supplier_price", 1], ["other", 1]],
   );
+});
+
+// AA-1258: the tour drawer of Price setup lives in the URL.
+const query = (qs) => {
+  const params = new URLSearchParams(qs);
+  return (k) => params.get(k) ?? "";
+};
+
+test("the drawer opens from ?tour=&tab=, on Hotels & services unless the tab is versions", () => {
+  assert.deepEqual(drawerFromQuery(query(`tour=${KEY}&tab=versions`)), { tourKey: KEY, tab: "versions" });
+  assert.deepEqual(drawerFromQuery(query(`tour=${KEY}&tab=components`)), { tourKey: KEY, tab: "components" });
+  assert.deepEqual(drawerFromQuery(query(`tour=${KEY}`)), { tourKey: KEY, tab: "components" });
+  assert.deepEqual(drawerFromQuery(query(`tour=${KEY}&tab=other`)), { tourKey: KEY, tab: "components" });
+  assert.equal(drawerFromQuery(query("q=lagoon&tab=versions")), null);
+  assert.equal(drawerFromQuery(query("")), null);
+});
+
+test("the older ?versions=<tour key> link still opens the Versions tab; ?tour= wins over it", () => {
+  assert.deepEqual(drawerFromQuery(query(`versions=${KEY}`)), { tourKey: KEY, tab: "versions" });
+  assert.deepEqual(drawerFromQuery(query(`versions=other&tour=${KEY}&tab=components`)), { tourKey: KEY, tab: "components" });
+});
+
+test("opening and closing write one URL form and drop the old key", () => {
+  assert.deepEqual(drawerQuery({ tourKey: KEY, tab: "versions" }), { tour: KEY, tab: "versions", versions: null });
+  assert.deepEqual(drawerQuery(null), { tour: null, tab: null, versions: null });
+});
+
+test("the link to a tour's drawer round-trips through the query reader", () => {
+  const href = drawerHref("a b/c", "versions");
+  assert.equal(href, "/pricing/workbench?tour=a%20b%2Fc&tab=versions");
+  assert.deepEqual(drawerFromQuery(query(href.split("?")[1])), { tourKey: "a b/c", tab: "versions" });
 });

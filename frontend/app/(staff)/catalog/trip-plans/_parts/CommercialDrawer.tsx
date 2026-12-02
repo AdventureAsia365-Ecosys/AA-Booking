@@ -29,6 +29,7 @@ import { CIS_EDITOR_ROLES } from "./shared";
 import { FormField, errorFor, inputCls } from "../../../_parts/FormField";
 import { PriceChainPanel } from "./PriceChainPanel";
 import { countText, daysText } from "@/ui/booking/plural";
+import { drawerHref } from "@/ui/booking/priceWorkbench";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
 import { MSG } from "./CommercialDrawer.messages";
@@ -256,7 +257,7 @@ export function CommercialDrawer({ plan, onClose }: { plan: TripPlanDetail; onCl
           <p className="text-[13px] text-body" data-testid="price-versions-link">
             {t("Prices change through price versions: a draft, a reason, and a second person approves it.")}{" "}
             <Link
-              href={`/pricing/workbench?versions=${encodeURIComponent(plan.source_id)}`}
+              href={drawerHref(plan.source_id, "versions")}
               className="font-semibold text-accent-deep hover:underline"
             >
               {t("Open the price versions")}

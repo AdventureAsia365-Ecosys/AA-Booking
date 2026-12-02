@@ -1254,7 +1254,10 @@ forms' services.
   still matches room types and seasons).
 - **Staff UI**: `/pricing/workbench` (KPIs, the checks per tour, next step links, row selection for the bulk actions,
   the import drawer with Check then Import, the hotels & services drawer) and the trip plan's "Hotels & services" tab
-  (the same drawer). The page is the first Booking page with the kit language switch: English by default,
+  (the same drawer). AA-1258: the tour drawer is in the URL (`?tour=<tour key>&tab=components|versions`, kept across a
+  reload and the list page), both tabs share one width and title, and its can-operate check shows nights without a
+  hotel that follow each other as one line ("Nights 1 to 14 have no hotel", no rule codes) with the "No hotel needed"
+  boxes behind a toggle; Close with unsaved changes asks through the kit confirm. The page is the first Booking page with the kit language switch: English by default,
   Vietnamese on the page's own switch (cookie `bk_lang`, `ui/local/lang.ts`; its text in
   `app/(staff)/pricing/workbench/_parts/messages.ts`); other pages stay English until they get their messages, so no
   page mixes the two.
@@ -1308,8 +1311,8 @@ forms' services.
 - The workbook import writes its Prices sheet as a **draft** version per tour (idempotent: rows equal to the prices
   in force, or a file already imported, write nothing; rows priced from a net cost stay in the draft unless a file row
   covers them); the maker submits it from the tour's Versions tab.
-- Staff UI: Price setup → a tour → **Versions** tab (`VersionsDrawer.tsx`; `?versions=<tour key>` opens it from the
-  trip plan's commercial drawer, which shows the matrix read-only): prices in force, the tour's season calendar,
+- Staff UI: Price setup → a tour → **Versions** tab (`VersionsDrawer.tsx`; `?tour=<tour key>&tab=versions` opens it
+  from the trip plan's commercial drawer, which shows the matrix read-only; the older `?versions=<tour key>` still works): prices in force, the tour's season calendar,
   versions with their state, the draft editor (the price matrix editor; the season label is for people, the calendar
   decides peak), the diff and impact for the checker, approve / reject / withdraw dialogs.
 

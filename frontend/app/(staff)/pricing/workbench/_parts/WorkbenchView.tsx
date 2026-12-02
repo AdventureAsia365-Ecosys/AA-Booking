@@ -6,8 +6,9 @@
 // itinerary) or the page of its next step; staff who edit plans select rows for the bulk actions (make sellable or
 // not, show the CIS reference as a provisional price, clear it, recompute). "Import workbook" is the bulk Excel import
 // with its dry run (ImportDrawer). AA-1091 (bk-054): each tour also has its price Versions tab (VersionsDrawer: drafts,
-// maker-checker approval with the diff; `?versions=<tour key>` opens it from the trip plan page). The page has its own
-// language switch (English default, Vietnamese; messages.ts).
+// maker-checker approval with the diff). The page has its own language switch (English default, Vietnamese; messages.ts).
+// AA-1258 (S300 audit J-05): the tour drawer lives in the URL, `?tour=<tour key>&tab=components|versions` (the older
+// `?versions=<tour key>` still opens the Versions tab), so a reload or a shared link reopens the same tour and tab.
 
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -23,7 +24,15 @@ import {
   type WorkbenchCheck,
   type WorkbenchItem,
 } from "@/lib/api/priceWorkbench";
-import { outOfCatalog, skippedReasons, stepHref, tourName } from "@/ui/booking/priceWorkbench";
+import {
+  drawerFromQuery,
+  drawerQuery,
+  outOfCatalog,
+  skippedReasons,
+  stepHref,
+  tourName,
+  type DrawerTab,
+} from "@/ui/booking/priceWorkbench";
 import {
   Button,
   DataTable,
@@ -142,7 +151,7 @@ function Workbench() {
   const t = useT(M);
   const toast = useToast();
   const qc = useQueryClient();
-  const { get, set } = useUrlFilters();
+  const { get, setMany } = useUrlFilters();
   const canEdit = useCan("trip_plan.write");
   const filters = {
     status: get("status"),
@@ -152,12 +161,12 @@ function Workbench() {
     next_step: get("next_step"),
   };
   const [importing, setImporting] = useState(false);
-  // AA-1091: the tour drawer, on its Hotels & services tab or its price Versions tab (`?versions=<tour key>` opens it).
-  const versionsKey = get("versions");
-  const [components, setComponents] = useState<{ tour_key: string; title: string | null } | null>(
-    versionsKey ? { tour_key: versionsKey, title: null } : null,
-  );
-  const [tab, setTab] = useState<"components" | "versions">(get("versions") ? "versions" : "components");
+  // AA-1091: the tour drawer, on its Hotels & services tab or its price Versions tab. AA-1258: read from the URL; the
+  // list page (`page`) is kept when the drawer opens or closes.
+  const drawer = drawerFromQuery(get);
+  const keepPage = { page: get("page") || null };
+  const openTour = (tourKey: string, tab: DrawerTab) => setMany({ ...drawerQuery({ tourKey, tab }), ...keepPage });
+  const closeTour = () => setMany({ ...drawerQuery(null), ...keepPage });
   const [downloading, setDownloading] = useState(false);
 
   const report = useQuery({
@@ -232,8 +241,7 @@ function Workbench() {
                 <LinkButton
                   onClick={(e) => {
                     e.stopPropagation();
-                    setTab("components");
-                    setComponents(r);
+                    openTour(r.tour_key, "components");
                   }}
                 >
                   {t("openComponents")}
@@ -242,8 +250,7 @@ function Workbench() {
               <LinkButton
                 onClick={(e) => {
                   e.stopPropagation();
-                  setTab("versions");
-                  setComponents(r);
+                  openTour(r.tour_key, "versions");
                 }}
               >
                 {t("openVersions")}
@@ -298,12 +305,7 @@ function Workbench() {
         <KpiTile label={t("kpiRates")} value={summary?.by_next_step.load_rates} hintTone="warning" />
         <KpiTile label={t("kpiProvisional")} value={summary?.provisional} hint={t("kpiProvisionalHint")} />
       </div>
-      <PendingVersions
-        onOpen={(tourKey) => {
-          setComponents({ tour_key: tourKey, title: null });
-          setTab("versions");
-        }}
-      />
+      <PendingVersions onOpen={(tourKey) => openTour(tourKey, "versions")} />
       {data && data.rules.length === 0 && (
         <div className="rounded-lg border border-danger-border bg-danger-soft px-4 py-3 text-[13px] text-body" role="status">
           {t("noRule")}{" "}
@@ -361,10 +363,7 @@ function Workbench() {
           loading={report.isLoading}
           error={report.isError ? (report.error as Error).message : null}
           onRetry={() => report.refetch()}
-          onRowClick={(r) => {
-            setTab(r.next_step === "not_served" ? "versions" : "components");
-            setComponents(r);
-          }}
+          onRowClick={(r) => openTour(r.tour_key, r.next_step === "not_served" ? "versions" : "components")}
           enableSelection={canEdit}
           bulkActions={({ selectedRows, clearSelection }) => {
             const keys = selectedRows.map((r) => r.tour_key);
@@ -403,23 +402,22 @@ function Workbench() {
         />
       </Section>
       {importing && <ImportDrawer filters={filters} onClose={() => setImporting(false)} />}
-      {components && tab === "components" && (
+      {drawer && drawer.tab === "components" && (
         <ComponentsDrawer
-          sourceId={components.tour_key}
-          title={tourTitle(components, items)}
-          onClose={() => setComponents(null)}
-          onVersions={() => setTab("versions")}
+          key={drawer.tourKey}
+          sourceId={drawer.tourKey}
+          title={tourTitle(drawer.tourKey, items)}
+          onClose={closeTour}
+          onVersions={() => openTour(drawer.tourKey, "versions")}
         />
       )}
-      {components && tab === "versions" && (
+      {drawer && drawer.tab === "versions" && (
         <VersionsDrawer
-          sourceId={components.tour_key}
-          title={tourTitle(components, items)}
-          onClose={() => {
-            setComponents(null);
-            if (versionsKey) set("versions", null);
-          }}
-          onTab={setTab}
+          key={drawer.tourKey}
+          sourceId={drawer.tourKey}
+          title={tourTitle(drawer.tourKey, items)}
+          onClose={closeTour}
+          onTab={(tab) => openTour(drawer.tourKey, tab)}
         />
       )}
 
@@ -427,10 +425,10 @@ function Workbench() {
   );
 }
 
-/** S299: the tour drawer's title. A drawer opened by URL (`?versions=<tour key>`) or from the pending list has only the
- * key: take the tour's name from the workbench rows the page already holds (the key when the row is not listed). */
-function tourTitle(open: { tour_key: string; title: string | null }, items: readonly { tour_key: string; title: string | null }[]): string | null {
-  return open.title ?? items.find((i) => i.tour_key === open.tour_key)?.title ?? null;
+/** S299: the tour drawer's title. AA-1258: the drawer is opened from the URL, which holds the key only: take the tour's
+ * name from the workbench rows the page already holds (the key when the row is not listed). */
+function tourTitle(tourKey: string, items: readonly { tour_key: string; title: string | null }[]): string | null {
+  return items.find((i) => i.tour_key === tourKey)?.title ?? null;
 }
 
 /** AA-1190: `?pending_versions=me` (the My work tile "Price versions to approve"): the pending versions the viewer may

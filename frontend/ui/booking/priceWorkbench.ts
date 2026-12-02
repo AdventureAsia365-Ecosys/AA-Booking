@@ -1,5 +1,6 @@
 // ui/booking/priceWorkbench.ts
 // AA-1091 — pure helpers of Pricing → Price setup and the trip plan Components tab: where each next step is done,
+// the tour drawer in the URL (AA-1258),
 // the component set saved after staff accept suggestions (PUT …/components replaces the whole set, so the accepted
 // items are added to what the plan has, never applied without a click), the import problem lines and the result
 // counts of a bulk action.
@@ -56,6 +57,37 @@ export function outOfCatalog(row: { in_catalog: boolean | null; catalog_state?: 
 export function tourName(row: { title: string | null; tour_key: string }, fallback: string): string {
   if (row.title) return row.title;
   return `${fallback} ${row.tour_key.split("-")[0]}`;
+}
+
+/** AA-1258: the tab of a tour's drawer on Price setup. */
+export type DrawerTab = "components" | "versions";
+
+/** AA-1258: the tour drawer open on Price setup. */
+export interface TourDrawer {
+  tourKey: string;
+  tab: DrawerTab;
+}
+
+/** AA-1258 (S300 audit J-05): the tour drawer lives in the URL, `?tour=<tour key>&tab=components|versions`, so a reload,
+ *  the back button or a shared link opens the same tour on the same tab. The older `?versions=<tour key>` (the trip
+ *  plan's commercial drawer before AA-1258, bookmarks) still opens the Versions tab. An unknown tab is Hotels &
+ *  services. */
+export function drawerFromQuery(get: (key: string) => string): TourDrawer | null {
+  const tour = get("tour");
+  if (tour) return { tourKey: tour, tab: get("tab") === "versions" ? "versions" : "components" };
+  const legacy = get("versions");
+  return legacy ? { tourKey: legacy, tab: "versions" } : null;
+}
+
+/** AA-1258: the URL query changes that open `open` (or close the drawer when null); the old `versions` key is always
+ *  dropped, so the URL carries one form only. */
+export function drawerQuery(open: TourDrawer | null): Record<string, string | null> {
+  return { tour: open?.tourKey ?? null, tab: open?.tab ?? null, versions: null };
+}
+
+/** AA-1258: the Price setup link that opens a tour's drawer on a tab. */
+export function drawerHref(tourKey: string, tab: DrawerTab): string {
+  return `/pricing/workbench?tour=${encodeURIComponent(tourKey)}&tab=${tab}`;
 }
 
 export interface ItemRef {
