@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.20.0](https://github.com/AdventureAsia365-Ecosys/AA-Booking/compare/v0.19.0...v0.20.0) (2026-12-02)
+
+
+### Features
+
+* audit log shows entity names, local times and labelled diffs ([#376](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/376)) ([2e2a7ce](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/2e2a7cec6143694639cf33fc24d25f33039a3e0b))
+* Booking currency pickers offer only the enabled currencies ([#378](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/378)) ([f1b6984](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/f1b6984a474e6bba19111a774b21273b2f88f2bd))
+* price tools treat a tour priced by a published version as ready ([#372](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/372)) ([924d302](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/924d30226e9da3f842410c01a6a190ef44ec582b))
+* self-hosted kit fonts, two-tone focus ring, tab titles and route states in the staff admin ([#366](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/366)) ([f4cc720](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/f4cc720c56eb999f01708f79180ad9ab86a2c05f))
+
+
+### Bug Fixes
+
+* add the page rule for the agency Commercial panel ([#359](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/359)) ([5d99545](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/5d9954530c14f795201af970490d9ff3a5c2029b))
+* banner spacing, letters-only initials and audit log wording ([#360](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/360)) ([7736916](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/77369169a45aa0af4bc3f2f0212c45ba80e1050b))
+* bump cross-spawn for GHSA-ghv9-86vm-4v8m ([#362](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/362)) ([77637f6](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/77637f6b79cee3682cb3c47b58dab9bbc7b91326))
+* confirm irreversible writes and lock frozen proposal drafts ([#371](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/371)) ([50e2768](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/50e2768274ace9aeba7f82bfbdca302ab36a3de5))
+* list hand-priced sellable tours as quotable products in the B2B catalogue ([#363](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/363)) ([a5c8c72](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/a5c8c7203c19ea5dd45b36850b1cdb68bfe170af))
+* make the Figma coverage matrix true again and retire dangling routes ([#375](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/375)) ([88870a9](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/88870a93369cbfb5769353946f39e63555cc218a))
+* page the supplier pickers at the API limit cap ([#370](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/370)) ([c71442d](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/c71442dd0622ad3a0d9d33bd01e5e6eece01ec5e))
+* phone bottom bar active label uses the readable accent colour ([#367](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/367)) ([bf4fe39](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/bf4fe3962d471d637c263b5c309b7064d8b49ea1))
+* render the rate sheet review page without calling useT on the server ([#361](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/361)) ([bd9175f](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/bd9175ffbb39fadb9dc0b182f1aa05323f36dc3b))
+* show tour titles instead of keys in the Commercial left-out table ([#364](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/364)) ([0d0582b](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/0d0582b29c93d99624bfcd1513ee94f61f7f2eb9))
+
 ## [0.19.0](https://github.com/AdventureAsia365-Ecosys/AA-Booking/compare/v0.18.0...v0.19.0) (2026-11-30)
 
 
