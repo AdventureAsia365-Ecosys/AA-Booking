@@ -88,6 +88,7 @@ from app.routers import (
     supplier_bank,
     supplier_bills,
     supplier_bookings,
+    supplier_gate,
     supplier_profile_options,
     supplier_requests,
     suppliers,
@@ -276,6 +277,7 @@ def create_app(
     app.include_router(b2b_tariff.router)  # AA-1030 / AA-1188: GET /booking/b2b/v1/tariff (contract 1.4, 1.12)
     app.include_router(b2b_partners.router)
     app.include_router(supplier_requests.router)  # AA-1357: supplier requests on the B2B desk (bk-081)
+    app.include_router(supplier_gate.router)  # AA-1358: holds waiting for their suppliers (confirm gate)
     app.include_router(b2b_desk.router)
     app.include_router(supplier_bookings.router)
     app.include_router(trip_checks.router)

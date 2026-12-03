@@ -214,7 +214,13 @@ async def test_hold_and_confirm_of_a_hand_priced_line(
     sales = _staff(cis, SALES)
     desk = await _ok(await c.get("/b2b-desk/on-request", headers=sales))
     assert [i["line_ref"] for i in desk["items"] if i["hold_id"] == hold["hold_id"]] == ["tour"]
-    await _ok(await c.post(f"/b2b-desk/on-request/{hold['hold_id']}/lines/tour/accept", headers=sales))
+    # AA-1358: a hand-priced tour has no parts, so Booking asks no supplier; accepting it without a supplier booking is
+    # an administrator's call with a reason (sales: 409).
+    accept_url = f"/b2b-desk/on-request/{hold['hold_id']}/lines/tour/accept"
+    blocked = await c.post(accept_url, headers=sales)
+    assert blocked.status_code == 409 and blocked.json()["supplier_state"] == "nothing_to_ask", blocked.text
+    reason = {"override_reason": "The DMC confirmed the hand-priced tour by e-mail"}
+    await _ok(await c.post(accept_url, json=reason, headers=_staff(cis, ADMIN)))
     status = await admin.fetchval(
         "SELECT status FROM booking.b2b_hold_lines WHERE hold_id = $1::uuid AND line_ref = 'tour'", hold["hold_id"]
     )

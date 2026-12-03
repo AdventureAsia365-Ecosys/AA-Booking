@@ -1,6 +1,26 @@
 {
   "components": {
     "schemas": {
+      "AcceptIn": {
+        "additionalProperties": false,
+        "description": "AA-1358: an administrator's reason to accept a line without its supplier's confirmation (optional).",
+        "properties": {
+          "override_reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Override Reason"
+          }
+        },
+        "title": "AcceptIn",
+        "type": "object"
+      },
       "ActionOut": {
         "additionalProperties": false,
         "properties": {
@@ -1328,6 +1348,64 @@
           "outcome"
         ],
         "title": "AnswerIn",
+        "type": "object"
+      },
+      "ApproveIn": {
+        "additionalProperties": false,
+        "properties": {
+          "supplier_override_reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Override Reason"
+          }
+        },
+        "title": "ApproveIn",
+        "type": "object"
+      },
+      "AskSuppliersIn": {
+        "additionalProperties": false,
+        "description": "AA-1358: the booking staff are about to enter, to ask its suppliers first (no hold, no booking).",
+        "properties": {
+          "agency_ref": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Agency Ref",
+            "type": "string"
+          },
+          "currency": {
+            "pattern": "^[A-Z]{3}$",
+            "title": "Currency",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/QuoteLineRequest"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Lines",
+            "type": "array"
+          },
+          "partner_id": {
+            "format": "uuid",
+            "title": "Partner Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "partner_id",
+          "agency_ref",
+          "currency",
+          "lines"
+        ],
+        "title": "AskSuppliersIn",
         "type": "object"
       },
       "AssignBody": {
@@ -4761,6 +4839,18 @@
             "format": "uuid",
             "title": "Partner Id",
             "type": "string"
+          },
+          "supplier_override_reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Override Reason"
           }
         },
         "required": [
@@ -5431,6 +5521,190 @@
           "rates"
         ],
         "title": "FxRates",
+        "type": "object"
+      },
+      "GateHold": {
+        "additionalProperties": false,
+        "properties": {
+          "agency_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agency Name"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "hold_id": {
+            "title": "Hold Id",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/GateLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "partner_id": {
+            "title": "Partner Id",
+            "type": "string"
+          },
+          "proposal_ref": {
+            "title": "Proposal Ref",
+            "type": "string"
+          },
+          "quote_id": {
+            "title": "Quote Id",
+            "type": "string"
+          },
+          "ready": {
+            "title": "Ready",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "hold_id",
+          "quote_id",
+          "partner_id",
+          "agency_name",
+          "proposal_ref",
+          "expires_at",
+          "ready",
+          "lines"
+        ],
+        "title": "GateHold",
+        "type": "object"
+      },
+      "GateLine": {
+        "additionalProperties": false,
+        "properties": {
+          "basis": {
+            "enum": [
+              "contract",
+              "supplier",
+              "departure",
+              "unaskable"
+            ],
+            "title": "Basis",
+            "type": "string"
+          },
+          "blocking": {
+            "title": "Blocking",
+            "type": "boolean"
+          },
+          "due_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due At"
+          },
+          "line_ref": {
+            "title": "Line Ref",
+            "type": "string"
+          },
+          "requests": {
+            "items": {
+              "$ref": "#/components/schemas/GateRequest"
+            },
+            "title": "Requests",
+            "type": "array"
+          },
+          "supplier_state": {
+            "anyOf": [
+              {
+                "enum": [
+                  "waiting",
+                  "confirmed",
+                  "price_changed",
+                  "declined",
+                  "not_requested"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier State"
+          }
+        },
+        "required": [
+          "line_ref",
+          "basis",
+          "supplier_state",
+          "due_at",
+          "blocking",
+          "requests"
+        ],
+        "title": "GateLine",
+        "type": "object"
+      },
+      "GateList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/GateHold"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "GateList",
+        "type": "object"
+      },
+      "GateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "due_at": {
+            "format": "date-time",
+            "title": "Due At",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "confirmed",
+              "confirmed_new_net",
+              "declined",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "supplier_name": {
+            "title": "Supplier Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "status",
+          "due_at",
+          "supplier_name"
+        ],
+        "title": "GateRequest",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -18443,6 +18717,55 @@
         ]
       }
     },
+    "/booking/b2b-desk/entries/ask-suppliers": {
+      "post": {
+        "description": "AA-1358: ask the suppliers of a booking before it is entered (``app.b2b.desk_bookings.ask_suppliers``).",
+        "operationId": "post_entry_ask_suppliers_booking_b2b_desk_entries_ask_suppliers_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskSuppliersIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Post Entry Ask Suppliers Booking B2B Desk Entries Ask Suppliers Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Post Entry Ask Suppliers",
+        "tags": [
+          "b2b"
+        ]
+      }
+    },
     "/booking/b2b-desk/entries/{entry_id}": {
       "get": {
         "operationId": "get_entry_booking_b2b_desk_entries__entry_id__get",
@@ -18508,6 +18831,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ApproveIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -18747,6 +19087,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/AcceptIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -18977,6 +19334,114 @@
           }
         ],
         "summary": "Get Summary",
+        "tags": [
+          "b2b"
+        ]
+      }
+    },
+    "/booking/b2b-desk/supplier-gate": {
+      "get": {
+        "operationId": "list_gate_booking_b2b_desk_supplier_gate_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "blocked",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Blocked",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GateList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Gate",
+        "tags": [
+          "b2b"
+        ]
+      }
+    },
+    "/booking/b2b-desk/supplier-gate/{hold_id}/ask": {
+      "post": {
+        "operationId": "ask_suppliers_booking_b2b_desk_supplier_gate__hold_id__ask_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "hold_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Hold Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GateHold"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Ask Suppliers",
         "tags": [
           "b2b"
         ]

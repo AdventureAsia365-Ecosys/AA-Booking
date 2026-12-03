@@ -38,7 +38,7 @@ import asyncpg
 
 from app import audit
 from app.auth.staff import Staff
-from app.b2b import departures, includes
+from app.b2b import confirm_gate, departures, includes
 from app.b2b.components import PREFIX_PLAN, PREFIX_ROOM, PREFIX_SERVICE, parse_component
 from app.catalog.destinations import CATALOG_ERRORS
 from app.errors import Conflict, Invalid, NotFound
@@ -337,13 +337,17 @@ async def answer_line(
     accept: bool,
     decline_code: str | None = None,
     via_supplier_booking: bool = False,
+    override_reason: str | None = None,
 ) -> dict[str, Any]:
     """Accept or decline an on-request line (call inside a transaction). The hold row is locked first, as a cancel
     locks it (AA-974), so an answer and a cancel of the same booking run one after the other.
 
     AA-682 D13 (bk-026): the desk and the supplier booking are one action. A line with a live supplier booking is
     answered from the case's Suppliers tab (its confirm / decline call this with ``via_supplier_booking``); the desk
-    route answers it 409 ``answer_from_suppliers_tab`` so the two never disagree."""
+    route answers it 409 ``answer_from_suppliers_tab`` so the two never disagree.
+
+    AA-1358 (PR-33 step 3 to 4): accepting a line on the desk needs its supplier's yes (:func:`supplier_gate`); an
+    administrator may accept without it with ``override_reason`` (kept in the audit row)."""
     hold = _uuid(hold_id)
     if hold is None:
         raise NotFound("line_not_found", "no such hold")
@@ -351,10 +355,12 @@ async def answer_line(
         decline_code = None
     elif decline_code not in DECLINE_CODES:
         raise Invalid("invalid_decline_code", f"decline_code must be one of {', '.join(DECLINE_CODES)}")
-    locked = await conn.fetchrow("SELECT status FROM booking.b2b_holds WHERE id = $1::uuid FOR UPDATE", hold)
+    locked = await conn.fetchrow(
+        "SELECT status, quote_id::text AS quote_id FROM booking.b2b_holds WHERE id = $1::uuid FOR UPDATE", hold
+    )
     line = await conn.fetchrow(
-        "SELECT held_as, status, decline_code FROM booking.b2b_hold_lines WHERE hold_id = $1::uuid AND line_ref = $2"
-        " FOR UPDATE",
+        "SELECT line_no, line_ref, held_as, status, decline_code, departure_id::text AS departure_id"
+        " FROM booking.b2b_hold_lines WHERE hold_id = $1::uuid AND line_ref = $2 FOR UPDATE",
         hold,
         line_ref,
     )
@@ -378,6 +384,7 @@ async def answer_line(
                 f"supplier booking {booking} covers this line: confirm or decline it on the case's Suppliers tab",
                 supplier_booking=booking,
             )
+    override = await supplier_gate(conn, staff, locked["quote_id"], line, override_reason) if accept else None
     await conn.execute(
         "UPDATE booking.b2b_hold_lines SET status = $3, decline_code = $4, answered_at = now(), answered_by = $5"
         " WHERE hold_id = $1::uuid AND line_ref = $2",
@@ -396,16 +403,40 @@ async def answer_line(
         entity_type="trip_case",
         entity_id=out["trip_case"]["id"],
         before={"line_ref": line_ref, "status": "on_request"},
-        after={"line_ref": line_ref, "status": target, "decline_code": decline_code},
+        after={"line_ref": line_ref, "status": target, "decline_code": decline_code, "supplier_override": override},
         entity_label=out["trip_case"]["code"],
-        summary=(
-            f"On-request line {line_ref} accepted"
-            if accept
-            else f"On-request line {line_ref} declined ({decline_code})"
-        ),
+        summary=_answer_summary(line_ref, accept, decline_code, override),
     )
     log.info("b2b_line_answered hold=%s line=%s status=%s", hold, line_ref, target)
     return out
+
+
+def _answer_summary(line_ref: str, accept: bool, decline_code: str | None, override: str | None) -> str:
+    if not accept:
+        return f"On-request line {line_ref} declined ({decline_code})"
+    return f"On-request line {line_ref} accepted" + (" without a supplier confirmation (override)" if override else "")
+
+
+async def supplier_gate(
+    conn: asyncpg.Connection, staff: Staff, quote_id: str, line: Any, override_reason: str | None
+) -> str | None:
+    """AA-1358: may staff accept this line? Yes for a line on an AA departure (AA runs it) or a supplier line whose
+    suppliers confirmed (``confirmed`` / ``price_changed``). Otherwise (a supplier still open or declined, never asked,
+    or nothing Booking can ask) only an administrator (``supplier_gate.approve``) with a reason of 20 to 500
+    characters; without one 409 ``supplier_not_confirmed`` (``supplier_state``). Returns the override reason used."""
+    [verdict] = await confirm_gate.verdicts(conn, quote_id, [line])
+    if verdict.basis == "departure" or (verdict.basis == "supplier" and not verdict.blocking):
+        return None
+    reason = confirm_gate.staff_override(staff, override_reason)
+    if reason is None:
+        state = verdict.state or ("not_requested" if verdict.basis == "supplier" else "nothing_to_ask")
+        raise Conflict(
+            "supplier_not_confirmed",
+            f"line {line['line_ref']} has no supplier confirmation ({state.replace('_', ' ')}); record the supplier's"
+            " answer on the Supplier requests tab, or an administrator accepts it with a reason",
+            supplier_state=state,
+        )
+    return reason
 
 
 # ── Summary (dashboard tile, page header) ────────────────────────────────────

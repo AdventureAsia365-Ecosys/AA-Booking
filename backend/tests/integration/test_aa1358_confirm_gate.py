@@ -1,0 +1,124 @@
+"""AA-1358 (Jira PR-33 step 3 to 4): AA confirms an agency booking only once every supplier of it confirmed, end to end
+as role ``booking`` on PostgreSQL (the AA-973 fixtures and the AA-1357 supplier request environment).
+
+The agency's confirm of a hold whose room supplier has not answered is 409 ``supplier_not_confirmed`` with the open line
+(no supplier name, one audit row, no trip case); staff see the hold on the "Waiting for suppliers" list, record the
+supplier's yes, and the confirm passes (the room then goes to the on-request desk, where accepting it is allowed). An
+administrator may book and accept before the supplier answered, with a reason (the staff desk only). The bk-020 flow
+covers a quote that never asked (staff ask the hold's suppliers).
+"""
+
+from __future__ import annotations
+
+import asyncpg
+import httpx
+import pytest
+
+from app.db import Database
+from tests.integration.test_aa1357_supplier_requests import requests_env  # noqa: F401 — fixture used by name
+from tests.integration.test_bk020_b2b import (  # noqa: F401 — fixtures admin, client, plan are used by name
+    ADMIN,
+    SALES,
+    _hold_body,
+    _m2m,
+    _ok,
+    _problem,
+    _staff,
+    admin,
+    client,
+    plan,
+)
+from tests.integration.test_bk022_b2b import _feed, _room
+from tests.staff_tokens import LocalCis, LocalM2M
+
+FIXTURES = (admin, client, plan, requests_env)  # the AA-973 and AA-1357 fixtures, used by name below
+
+pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
+
+Client = tuple[httpx.AsyncClient, LocalCis, LocalM2M, Database]
+REASON = "Supplier confirmed by phone, reference HN-1358"
+
+
+async def test_a_room_waits_for_its_supplier_before_aa_confirms(
+    client: Client, admin: asyncpg.Connection, requests_env: dict[str, str]
+) -> None:
+    """AA-1358 (PR-33 step 3 to 4): the room's supplier is asked at the quote; AA's confirm is refused with the open
+    line until the supplier confirms."""
+    c, cis, m2m, _ = client
+    sales = _staff(cis, SALES)
+    body = {"proposal_ref": "B3-4", "proposal_version": 1, "currency": "USD", "lines": [_room(requests_env["room"])],
+            "request_suppliers": True}  # fmt: skip
+    quote = await _ok(await c.post("/b2b/v1/quotes", json=body, headers=_m2m(m2m)), 201)
+    assert quote["lines"][0]["supplier_request"]["state"] == "waiting"
+    hold = await _ok(await c.post("/b2b/v1/holds", json=_hold_body(quote, "B3-4"), headers=_m2m(m2m, "b3-4-hold")), 201)
+    url = f"/b2b/v1/holds/{hold['hold_id']}/confirm"
+    confirm = {"price_hash": quote["price_hash"]}
+    refused = _problem(await c.post(url, json=confirm, headers=_m2m(m2m, "b3-4-conf")), 409, "supplier_not_confirmed")
+    [line] = refused["lines"]
+    assert line["line_ref"] == "room" and line["supplier_state"] == "waiting" and line["due_at"]
+    assert "Red River" not in str(refused)  # never a supplier name to the agency
+    audits = await admin.fetchval(
+        "SELECT count(*) FROM booking.audit_logs WHERE action = 'b2b_hold.confirm_refused' AND entity_id = $1::uuid",
+        hold["hold_id"],
+    )
+    assert audits == 1
+    assert await admin.fetchval("SELECT count(*) FROM booking.trip_cases WHERE source_id = 'B3-4'") == 0
+
+    # Staff see the hold waiting, with its request.
+    gate = await _ok(await c.get("/b2b-desk/supplier-gate", headers=sales))
+    [item] = [i for i in gate["items"] if i["hold_id"] == hold["hold_id"]]
+    assert item["ready"] is False and item["lines"][0]["basis"] == "supplier"
+    [request] = item["lines"][0]["requests"]
+    assert request["supplier_name"] == "Red River DMC" and request["status"] == "open"
+    answer = {"outcome": "confirmed", "supplier_ref": "RR-77"}
+    await _ok(await c.post(f"/b2b-desk/supplier-requests/{request['code']}/answer", json=answer, headers=sales))
+
+    booking = await _ok(await c.post(url, json=confirm, headers=_m2m(m2m, "b3-4-conf")), 201)
+    assert booking["lines"] == [{"line_ref": "room", "status": "on_request"}]
+    # The room goes to the on-request desk as before; accepting it is allowed now (its supplier said yes).
+    page = await _ok(await c.get("/b2b-desk/on-request", headers=sales))
+    assert [i["line_ref"] for i in page["items"] if i["hold_id"] == hold["hold_id"]] == ["room"]
+    line_url = f"/b2b-desk/on-request/{hold['hold_id']}/lines/room/accept"
+    accepted = await _ok(await c.post(line_url, headers=sales))
+    assert accepted["status"] == "confirmed"
+    feed = await _feed(c, m2m)
+    types = [(e["type"], e["line_ref"]) for e in feed["items"]]
+    assert types.index(("line.supplier_status", "room")) < types.index(("line.confirmed", "room"))
+
+
+async def test_desk_accept_without_the_suppliers_yes_is_an_administrator_override(
+    client: Client, admin: asyncpg.Connection, requests_env: dict[str, str]
+) -> None:
+    """A booking an administrator entered before the supplier answered (staff desk, override reason): the room waits
+    on the desk; sales cannot accept it (409), the administrator can, with a reason kept in the audit log."""
+    c, cis, m2m, _ = client
+    boss, sales = _staff(cis, ADMIN), _staff(cis, SALES)
+    entry = {"partner_id": requests_env["partner"], "agency_ref": "AG-1358", "currency": "USD",
+             "lines": [_room(requests_env["room"])]}  # fmt: skip
+    short = await c.post("/b2b-desk/entries", json={**entry, "supplier_override_reason": "too short"},
+                         headers={**boss, "Idempotency-Key": "desk-1358-0"})  # fmt: skip
+    assert short.status_code == 422, short.text
+    refused = await c.post("/b2b-desk/entries", json=entry, headers={**boss, "Idempotency-Key": "desk-1358-1"})
+    assert refused.status_code == 409 and refused.json()["detail"] == "supplier_not_confirmed", refused.text
+    by_sales = await c.post("/b2b-desk/entries", json={**entry, "supplier_override_reason": REASON},
+                            headers={**sales, "Idempotency-Key": "desk-1358-2"})  # fmt: skip
+    assert by_sales.status_code == 403, by_sales.text
+    booked = await _ok(await c.post("/b2b-desk/entries", json={**entry, "supplier_override_reason": REASON},
+                                    headers={**boss, "Idempotency-Key": "desk-1358-3"}), 201)  # fmt: skip
+    assert booked["status"] == "booked"
+    line_url = f"/b2b-desk/on-request/{booked['hold_id']}/lines/room/accept"
+    blocked = await c.post(line_url, headers=sales)
+    assert blocked.status_code == 409 and blocked.json()["supplier_state"] == "waiting", blocked.text
+    accepted = await _ok(await c.post(line_url, json={"override_reason": REASON}, headers=boss))
+    assert accepted["status"] == "confirmed"
+    actions = await admin.fetch(
+        "SELECT action, after->>'reason' AS reason, after->>'supplier_override' AS line_reason FROM booking.audit_logs"
+        " WHERE (action = 'b2b_hold.supplier_gate_overridden' AND entity_id = $1::uuid)"
+        " OR (action = 'b2b_line.accepted' AND entity_id = $2::uuid) ORDER BY action",
+        booked["hold_id"],
+        booked["trip_case"]["id"],
+    )
+    assert [(a["action"], a["reason"] or a["line_reason"]) for a in actions] == [  # one row each (key order)
+        ("b2b_hold.supplier_gate_overridden", REASON),
+        ("b2b_line.accepted", REASON),
+    ]

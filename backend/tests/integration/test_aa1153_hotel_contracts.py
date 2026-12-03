@@ -169,7 +169,7 @@ async def test_done_when_two_dmcs_net_from_commission_hb_quote_and_booking_to_th
         "meal_plan": "HB",
         "child_ages": [7],
     }
-    booking = await _book(c, m2m, "LOTUS-1", [line])
+    booking = await _book(c, m2m, "LOTUS-1", [line], admin)
     quote_id = await admin.fetchval("SELECT quote_id::text FROM booking.b2b_holds WHERE id = $1::uuid",
                                     booking["hold_id"])  # fmt: skip
     row = await admin.fetchrow(

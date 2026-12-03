@@ -40,7 +40,7 @@ import asyncpg
 from app import audit
 from app.b2b import supplier_request_plan as plan
 from app.b2b.errors import B2BError
-from app.errors import Conflict, Invalid, NotFound
+from app.errors import Conflict, Invalid, NotFound, Unavailable
 from app.jobs import queue
 from app.notifications import service as notifications
 from app.pricing import policy_params_supplier_requests as params
@@ -479,11 +479,14 @@ async def withdraw(pool: asyncpg.Pool, staff_ref: str, ref: str) -> dict[str, An
 
 
 async def remind_now(pool: asyncpg.Pool, staff_ref: str, ref: str) -> dict[str, Any]:
-    """Bring the next reminder of an open request forward to now (the next reminder run sends it)."""
+    """Bring the next reminder of an open request forward to now (the next reminder run sends it). AA-1358: a request
+    that already had ``supplier_request_max_reminders`` reminders is 409 ``reminder_limit`` (the run would send
+    nothing; it used to say "goes out within a minute" and send nothing)."""
     async with pool.acquire() as conn, conn.transaction():
         row = await find(conn, ref, lock=True)
         if row["status"] != "open":
             raise Conflict("supplier_request_closed", f"{row['code']} is {row['status']}: nothing to remind")
+        await _check_reminder_limit(conn, row)
         await conn.execute(
             "UPDATE booking.supplier_requests SET next_reminder_at = now() WHERE id = $1::uuid", row["id"]
         )
@@ -498,6 +501,22 @@ async def remind_now(pool: asyncpg.Pool, staff_ref: str, ref: str) -> dict[str, 
             summary="Asked for a reminder now",
         )
     return {"code": row["code"], "status": "open"}
+
+
+async def _check_reminder_limit(conn: asyncpg.Connection, row: dict[str, Any]) -> None:
+    try:
+        policy = await policy_values.require(conn, datetime.now(UTC).date(), params.MAX_REMINDERS)
+    except policy_values.PolicyUnavailable:
+        raise Unavailable("unavailable", "the supplier request reminder limit is not set (Pricing > Policy)") from None
+    most = policy.integer(params.MAX_REMINDERS)
+    if row["reminder_count"] >= most:
+        raise Conflict(
+            "reminder_limit",
+            f"{row['code']} already had {row['reminder_count']} reminder(s), the most Pricing > Policy allows;"
+            " phone the supplier, then record its answer or withdraw the request",
+            reminder_count=row["reminder_count"],
+            max_reminders=most,
+        )
 
 
 LIST_STATUS = {

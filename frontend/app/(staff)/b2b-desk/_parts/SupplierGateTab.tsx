@@ -1,0 +1,188 @@
+"use client";
+// app/(staff)/b2b-desk/_parts/SupplierGateTab.tsx — B2B desk → "Waiting for suppliers" (AA-1358).
+//
+// AA confirms an agency booking only once every supplier of it said yes (PR-33: the supplier confirms before AA
+// confirms). This tab lists the agencies' live holds that AA cannot confirm yet, line by line: why each line waits
+// (the supplier has not answered, declined, or was never asked) and the supplier requests behind it. A hold whose
+// quote never asked its suppliers can ask them from here; the answers are recorded on the Supplier requests tab.
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ColumnDef } from "@tanstack/react-table";
+import { ApiError } from "@/lib/api/client";
+import { supplierGateApi, type GateBasis, type GateHold, type GateLine, type GateState } from "@/lib/api/supplierGate";
+import { Button, DataTable, DateText, Pill, SegmentedControl, useCan, useToast, useUrlFilters, type BookingTone } from "@/ui";
+import { useT } from "@/ui/core/useI18n";
+import { MSG } from "./SupplierGateTab.messages";
+
+type T = ReturnType<typeof useT>;
+
+const STATE_TONE: Record<GateState, BookingTone> = {
+  waiting: "warning",
+  confirmed: "success",
+  price_changed: "info",
+  declined: "danger",
+  not_requested: "neutral",
+};
+
+function errorText(e: unknown): string {
+  return e instanceof ApiError || e instanceof Error ? e.message : "Something went wrong";
+}
+
+function stateLabels(t: T): Record<GateState, string> {
+  return {
+    waiting: t("Waiting for supplier"),
+    confirmed: t("Supplier confirmed"),
+    price_changed: t("Confirmed at a new net"),
+    declined: t("Supplier declined"),
+    not_requested: t("Supplier not asked"),
+  };
+}
+
+function basisLabels(t: T): Record<GateBasis, string> {
+  return {
+    contract: t("AA's contracted space"),
+    supplier: t("Needs the supplier's yes"),
+    departure: t("AA departure (on-request desk)"),
+    unaskable: t("Nothing to ask (on-request desk)"),
+  };
+}
+
+/** One line's pill: its supplier state, or what it rests on when no supplier is asked (pure). */
+export function linePill(t: T, l: GateLine): { tone: BookingTone; label: string } {
+  if (l.basis !== "supplier") return { tone: "neutral", label: basisLabels(t)[l.basis] };
+  const state = l.supplier_state ?? "not_requested";
+  return { tone: STATE_TONE[state], label: stateLabels(t)[state] };
+}
+
+function LineRow({ line }: { line: GateLine }) {
+  const t = useT(MSG);
+  const pill = linePill(t, line);
+  return (
+    <li className="flex flex-wrap items-center gap-2 text-[13px] text-body">
+      <span className="font-medium text-ink">{t("Line {0}", line.line_ref)}</span>
+      <Pill tone={pill.tone}>{pill.label}</Pill>
+      {line.due_at && (
+        <span className="text-xs text-muted">
+          {t("due")} <DateText value={line.due_at} withTime />
+        </span>
+      )}
+      {line.requests.map((r) => (
+        <span key={r.code} className="text-xs text-muted" title={r.supplier_name}>
+          {r.code} · {r.supplier_name}
+        </span>
+      ))}
+    </li>
+  );
+}
+
+function LinesCell({ hold }: { hold: GateHold }) {
+  return (
+    <ul className="flex flex-col gap-1">
+      {hold.lines.map((l) => (
+        <LineRow key={l.line_ref} line={l} />
+      ))}
+    </ul>
+  );
+}
+
+function StatusCell({ hold }: { hold: GateHold }) {
+  const t = useT(MSG);
+  const open = hold.lines.filter((l) => l.blocking).length;
+  if (hold.ready) return <Pill tone="success">{t("Ready for AA to confirm")}</Pill>;
+  return <Pill tone="warning">{t("{0} line(s) wait for suppliers", open)}</Pill>;
+}
+
+function AgencyCell({ hold }: { hold: GateHold }) {
+  const t = useT(MSG);
+  return (
+    <span className="flex flex-col">
+      <span className="text-[13.5px] font-medium text-ink">{hold.agency_name ?? t("Agency")}</span>
+      <span className="text-xs text-muted">{t("Agency reference {0}", hold.proposal_ref)}</span>
+    </span>
+  );
+}
+
+/** Whether some line was never asked (the hold's quote did not ask its suppliers; pure). */
+export function needsAsking(hold: GateHold): boolean {
+  return hold.lines.some((l) => l.blocking && l.requests.length === 0);
+}
+
+function columnsFor(t: T, ask: ((h: GateHold) => void) | null, busy: boolean): ColumnDef<GateHold, unknown>[] {
+  const base: ColumnDef<GateHold, unknown>[] = [
+    {
+      id: "agency",
+      header: t("Agency"),
+      accessorFn: (h) => h.agency_name ?? "",
+      cell: ({ row }) => <AgencyCell hold={row.original} />,
+    },
+    {
+      id: "expires",
+      header: t("Hold ends"),
+      accessorFn: (h) => h.expires_at,
+      cell: ({ row }) => <DateText value={row.original.expires_at} withTime />,
+    },
+    { id: "status", header: t("AA confirmation"), cell: ({ row }) => <StatusCell hold={row.original} /> },
+    { id: "lines", header: t("Lines"), enableSorting: false, cell: ({ row }) => <LinesCell hold={row.original} /> },
+  ];
+  if (!ask) return base;
+  const action: ColumnDef<GateHold, unknown> = {
+    id: "actions",
+    header: "",
+    enableSorting: false,
+    cell: ({ row }) =>
+      needsAsking(row.original) ? (
+        <Button size="sm" disabled={busy} onClick={() => ask(row.original)}>
+          {t("Ask suppliers")}
+        </Button>
+      ) : null,
+  };
+  return [...base, action];
+}
+
+export function SupplierGateTab() {
+  const t = useT(MSG);
+  const { get, set } = useUrlFilters();
+  const canWrite = useCan("b2b_desk.write");
+  const qc = useQueryClient();
+  const toast = useToast();
+  const blocked = get("gate") !== "all";
+  const list = useQuery({ queryKey: ["b2b-desk", "supplier-gate", blocked], queryFn: () => supplierGateApi.list(blocked) });
+  const ask = useMutation({
+    mutationFn: (h: GateHold) => supplierGateApi.ask(h.hold_id),
+    onSuccess: (h) => toast.success(t("Suppliers asked for {0}; record their answers on the Supplier requests tab", h.proposal_ref)),
+    onError: (e) => toast.error(errorText(e)),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["b2b-desk"] }),
+  });
+  return (
+    <>
+      <SegmentedControl
+        appearance="chips"
+        size="sm"
+        label={t("Holds")}
+        className="mb-3"
+        options={[
+          { value: "blocked", label: t("Waiting for suppliers") },
+          { value: "all", label: t("All live holds") },
+        ]}
+        value={blocked ? "blocked" : "all"}
+        onChange={(k) => set("gate", k === "all" ? "all" : null)}
+      />
+      <DataTable<GateHold>
+        searchable={false}
+        tableId="b2b-desk-supplier-gate"
+        data={list.data?.items ?? []}
+        columns={columnsFor(t, canWrite ? ask.mutate : null, ask.isPending)}
+        getRowId={(h) => h.hold_id}
+        loading={list.isLoading}
+        error={list.isError ? (list.error as Error).message : null}
+        onRetry={() => list.refetch()}
+        emptyTitle={t("No hold waits for a supplier")}
+        emptyDescription={t("An agency hold comes here while a supplier of it has not confirmed. AA confirms the booking once every supplier said yes.")}
+        tableMinWidth={980}
+      />
+      <p className="mt-3 text-xs text-muted">
+        {t("The agency's confirm is refused until every supplier line is confirmed; it sees which lines still wait.")}
+      </p>
+    </>
+  );
+}

@@ -32,6 +32,7 @@ STATUS: dict[str, int] = {
     "tour_not_served": 409,  # AA-986 L5 (ADR 0015 decision 5): the tour left the catalog (retired / paused)
     "price_not_published": 409,  # 1.9 (AA-1189 D3): a hand-priced tour has no published price for the line
     "not_offered": 409,  # 1.13 (AA-1189 D2): the tour is outside the agency's assortment (country or tour rule)
+    "supplier_not_confirmed": 409,  # 1.17 (AA-1358): a supplier of the booking has not confirmed yet (lines listed)
     "hold_expired": 410,
     "invalid": 422,
     "sold_out": 422,

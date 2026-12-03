@@ -128,7 +128,7 @@ async def test_a_sold_tour_becomes_one_supplier_booking_per_component(
 ) -> None:
     c, cis, m2m, _ = client
     sales = _staff(cis, SALES)
-    booking = await _book(c, m2m, "SPLIT-1", [_tour(tour["plan"])])
+    booking = await _book(c, m2m, "SPLIT-1", [_tour(tour["plan"])], admin)
     case_id = booking["booking_id"]
     quote_id = await admin.fetchval("SELECT quote_id::text FROM booking.b2b_holds WHERE id = $1::uuid",
                                     booking["hold_id"])  # fmt: skip
@@ -186,7 +186,7 @@ async def test_a_component_of_a_supplier_no_longer_active_is_booked_with_another
 ) -> None:
     c, cis, m2m, _ = client
     sales = _staff(cis, SALES)
-    booking = await _book(c, m2m, "SWAP-1", [_tour(tour["plan"])])
+    booking = await _book(c, m2m, "SWAP-1", [_tour(tour["plan"])], admin)
     case_id = booking["booking_id"]
     await _accept_if_on_request(c, cis, booking)
     # The supplier leaves after the sale (the API refuses while its contract is in force, so set it directly).
@@ -241,7 +241,7 @@ async def test_an_inactive_supplier_is_not_requested_and_an_inactive_item_is_boo
     is pending: request() refuses it (409 supplier_inactive)."""
     c, cis, m2m, _ = client
     sales = _staff(cis, SALES)
-    booking = await _book(c, m2m, "ITEM-1", [_tour(tour["plan"])])
+    booking = await _book(c, m2m, "ITEM-1", [_tour(tour["plan"])], admin)
     case_id = booking["booking_id"]
     await _accept_if_on_request(c, cis, booking)
     async with admin.transaction():
@@ -316,7 +316,7 @@ async def test_a_night_without_a_hotel_blocks_until_an_exception(
     allowed = await _ok(await c.post(exc_url, json={"rules": ["N1"], "reason": REASON}, headers=boss))
     assert allowed["status"] == "exception" and allowed["exception"]["findings"] == ["N1:night:2"]
 
-    booking = await _book(c, m2m, "GAP-2", [_tour(tour["plan"])])
+    booking = await _book(c, m2m, "GAP-2", [_tour(tour["plan"])], admin)
     checks = await admin.fetch(
         "SELECT title FROM booking.trip_case_checks WHERE trip_case_id = $1::uuid AND code = 'custom'",
         booking["booking_id"],
@@ -381,7 +381,7 @@ async def test_a_fixed_departure_tour_is_not_checked_and_needs_no_component_book
     c, cis, m2m, _ = client
     await _components(c, cis, tour["room"], tour["service"], tour["guide"], rooms=(1,))  # nights 2-4 have no hotel
     dep = await _departure(c, cis, DAY1, 10)
-    booking = await _book(c, m2m, "DEP-1", [_plan_line("tour", tour["plan"], dep["id"])])
+    booking = await _book(c, m2m, "DEP-1", [_plan_line("tour", tour["plan"], dep["id"])], admin)
     made = await _ok(await c.post(f"/trip-cases/{booking['booking_id']}/supplier-bookings/generate",
                                   headers=_staff(cis, SALES)))  # fmt: skip
     assert made["created"] == 0 and made["supply"]["state"] == "none" and made["unbooked_items"] == []

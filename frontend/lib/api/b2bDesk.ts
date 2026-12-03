@@ -131,8 +131,12 @@ export const b2bDeskApi = {
   summary: () => bkGet<DeskSummary>("b2b-desk/summary"),
   onRequest: (q: { state?: LineState; limit?: number; offset?: number }) =>
     bkGet<OnRequestPage>("b2b-desk/on-request", q),
-  accept: (holdId: string, lineRef: string) =>
-    bkSend<OnRequestLine>(`b2b-desk/on-request/${enc(holdId)}/lines/${enc(lineRef)}/accept`),
+  // AA-1358: an administrator's reason accepts a line without its supplier's confirmation (409 supplier_not_confirmed
+  // without one).
+  accept: (holdId: string, lineRef: string, overrideReason?: string | null) =>
+    bkSend<OnRequestLine>(`b2b-desk/on-request/${enc(holdId)}/lines/${enc(lineRef)}/accept`, {
+      body: overrideReason ? { override_reason: overrideReason } : undefined,
+    }),
   decline: (holdId: string, lineRef: string, declineCode: DeclineCode) =>
     bkSend<OnRequestLine>(`b2b-desk/on-request/${enc(holdId)}/lines/${enc(lineRef)}/decline`, {
       body: { decline_code: declineCode },

@@ -33,8 +33,10 @@
   ``confirmed``, ``idempotency_key = b2b_hold:<id>``), **one approved version** (channel ``b2b``, the quote's total,
   currency and FX lock) with one item and one cost row per line (net from the quote, never shown to the agency), the
   hold ``confirmed`` with the cancellation policy in force that day locked on it (AA-974; written first, so the
-  ``line.confirmed`` events name the booking), the hold lines ``available`` → ``confirmed``, and the ``on_request``
-  lines opened on the on-request desk with their answer deadline (AA-975, ``app.b2b.desk``).
+  ``line.confirmed`` events name the booking), the lines held from AA's contracted space confirmed (AA-1358: named),
+  and the ``on_request`` lines opened on the on-request desk with their answer deadline (AA-975, ``app.b2b.desk``).
+- **Supplier gate** (AA-1358, PR-33 step 3 to 4, :mod:`app.b2b.confirm_gate`): a line without its suppliers' yes
+  makes the confirm 409 ``supplier_not_confirmed`` (the open ``lines``, one audit row, nothing else written).
 
 No personal data anywhere: seats and pax are counts, the proposal ref and deposit ref are opaque CRM ids.
 """
@@ -51,7 +53,7 @@ from typing import Any
 import asyncpg
 
 from app import audit
-from app.b2b import cancellation, departures, desk, plan_span, quotes, room_hold, served
+from app.b2b import cancellation, confirm_gate, departures, desk, plan_span, quotes, room_hold, served
 from app.b2b.components import PREFIX_PLAN, PREFIX_ROOM, PREFIX_SERVICE, parse_component
 from app.b2b.errors import B2BError
 from app.pricing import engine, policy_values
@@ -681,7 +683,8 @@ async def confirm_hold(
 ) -> dict[str, Any]:
     """Confirm an active hold (contract ``Booking`` body). Idempotent on the hold itself: a confirmed hold returns its
     booking whatever ``Idempotency-Key`` the retry carries (the key is kept in the audit row)."""
-    async with pool.acquire() as conn, conn.transaction():
+    gate = confirm_gate.audit_refusal(pool, hold_id, caller.actor_type, caller.actor)  # AA-1358: after the rollback
+    async with gate, pool.acquire() as conn, conn.transaction():
         out, code = await confirm_in(
             conn, caller, hold_id, price_hash=price_hash, deposit_ref=deposit_ref, idempotency_key=idempotency_key
         )
@@ -697,9 +700,10 @@ async def confirm_in(
     price_hash: str,
     deposit_ref: str | None,
     idempotency_key: str | None = None,
+    supplier_override: str | None = None,
 ) -> tuple[dict[str, Any], str]:
     """:func:`confirm_hold` inside the caller's transaction (AA-1075: the staff desk books in one transaction).
-    Returns the contract ``Booking`` body and the trip case code."""
+    Returns the contract ``Booking`` body and the trip case code. ``supplier_override``: see ``confirm_gate``."""
     hold = await _find(conn, caller, hold_id, lock=True)
     quote = await _quote(conn, caller, hold["quote_id"])
     _same_hash(quote, price_hash)
@@ -713,6 +717,7 @@ async def confirm_in(
     await served.require_served(conn, [(r["line_ref"], r["component_id"]) for r in lines], sale=caller)
     held = await conn.fetch(LINES_SQL, hold["id"])
     await _recheck_under_lock(conn, hold, held)
+    found = await confirm_gate.require(conn, hold, held, caller, supplier_override)  # AA-1358: suppliers said yes
     case_id, code = await _open_case(conn, caller, hold, quote, lines)
     # AA-974: the cancellation policy in force today is locked on the hold; a later cancel charges by it.
     policy = await cancellation.policy_for_lines(conn, lines, datetime.now(UTC).date())
@@ -725,10 +730,7 @@ async def confirm_in(
         deposit_ref,
         policy.id if policy is not None else None,
     )
-    await conn.execute(
-        "UPDATE booking.b2b_hold_lines SET status = 'confirmed' WHERE hold_id = $1::uuid AND held_as = 'available'",
-        hold["id"],
-    )
+    await confirm_gate.confirm_lines(conn, hold["id"], found)  # AA-1358: contract space only; on-request: the desk
     # AA-975: on-request lines go to the desk with their answer deadline (1 business day, ops time zone).
     try:
         await desk.open_requests(conn, hold_id=hold["id"], case_id=case_id, case_code=code)

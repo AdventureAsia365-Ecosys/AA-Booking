@@ -83,7 +83,7 @@ async def test_confirm_answers_the_line_and_agency_cancel_still_works(
 ) -> None:
     c, cis, m2m, _ = client
     sales = _staff(cis, SALES)
-    booking = await _book(c, m2m, "SB-1", [_room(b2b["room"])])
+    booking = await _book(c, m2m, "SB-1", [_room(b2b["room"])], admin)
     case_id, hold_id = booking["booking_id"], booking["hold_id"]
     made = await _ok(await c.post(f"/trip-cases/{case_id}/supplier-bookings/generate", headers=sales))
     assert made["created"] == 1 and made["documents_allowed"] is False
@@ -158,7 +158,7 @@ async def test_decline_answers_the_line_and_is_final(
 ) -> None:
     c, cis, m2m, _ = client
     sales = _staff(cis, SALES)
-    booking = await _book(c, m2m, "SB-2", [_room(b2b["room"])])
+    booking = await _book(c, m2m, "SB-2", [_room(b2b["room"])], admin)
     case_id = booking["booking_id"]
     made = await _ok(await c.post(f"/trip-cases/{case_id}/supplier-bookings/generate", headers=sales))
     sb = made["items"][0]
@@ -189,7 +189,7 @@ async def test_confirm_racing_the_agency_cancel_never_deadlocks(
     wins (the confirm finds the line cancelled: 409); never a 500, never a confirmed line on a cancelled booking."""
     c, cis, m2m, _ = client
     sales = _staff(cis, SALES)
-    booking = await _book(c, m2m, "SB-3", [_room(b2b["room"])])
+    booking = await _book(c, m2m, "SB-3", [_room(b2b["room"])], admin)
     case_id = booking["booking_id"]
     sb = (await _ok(await c.post(f"/trip-cases/{case_id}/supplier-bookings/generate", headers=sales)))["items"][0]
     await _ok(await c.post(f"/supplier-bookings/{sb['id']}/request", headers=sales))

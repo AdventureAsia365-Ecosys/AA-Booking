@@ -259,13 +259,23 @@ def test_list_on_request_states_pages_and_catalog_outage() -> None:
     assert run(desk.list_on_request(every, state="all", now=NOW))["total"] == 0
 
 
-def _answering(status: str = "on_request", hold_status: str = "confirmed", **line: Any) -> ScriptedConn:
+GATE_QUOTE = "9a000000-0000-4000-8000-0000000013a8"
+
+
+def _answering(
+    status: str = "on_request", hold_status: str = "confirmed", supplier: str | None = "confirmed", **line: Any
+) -> ScriptedConn:
     conn = _labelled(ScriptedConn())
-    conn.on("FROM booking.b2b_holds WHERE id = $1::uuid FOR UPDATE", {"status": hold_status})
+    conn.on("FROM booking.b2b_holds WHERE id = $1::uuid FOR UPDATE", {"status": hold_status, "quote_id": GATE_QUOTE})
     conn.on(
-        "SELECT held_as, status, decline_code FROM booking.b2b_hold_lines",
-        {"held_as": "on_request", "status": status, "decline_code": None} | line,
-    )
+        "FROM booking.b2b_hold_lines WHERE hold_id = $1::uuid AND line_ref = $2 FOR UPDATE",
+        {"line_no": 2, "line_ref": "room", "held_as": "on_request", "status": status, "decline_code": None,
+         "departure_id": None} | line,
+    )  # fmt: skip
+    # AA-1358: the line's supplier state on the hold's quote (None: no supplier request row).
+    states = [{"line_no": 2, "supplier_state": supplier, "due_at": None}] if supplier else []
+    conn.on("FROM booking.v_supplier_request_lines", states)
+    conn.on("coalesce(h.supplier_id, s.supplier_id)", [])
     conn.on("WHERE l.hold_id = $1::uuid AND l.line_ref = $2", line_row(status="confirmed", answered_at=NOW))
     return conn
 
@@ -469,7 +479,11 @@ def test_desk_routes_and_permissions(monkeypatch: pytest.MonkeyPatch) -> None:
     assert rec["list_on_request"].calls[-1][1] == {"state": "answered", "limit": 5, "offset": 0}
     assert sales.get(f"{base}/on-request", params={"state": "closed"}).status_code == 422
     assert sales.post(f"{base}/on-request/{HOLD}/lines/room/accept").status_code == 200
-    assert rec["answer_line"].calls[-1] == ((SALES, HOLD, "room"), {"accept": True})
+    assert rec["answer_line"].calls[-1] == ((SALES, HOLD, "room"), {"accept": True, "override_reason": None})
+    # AA-1358: an administrator's override reason reaches the service.
+    body = {"override_reason": "Supplier confirmed by phone, ref HN-221"}
+    assert sales.post(f"{base}/on-request/{HOLD}/lines/room/accept", json=body).status_code == 200
+    assert rec["answer_line"].calls[-1][1]["override_reason"] == body["override_reason"]
     decline = sales.post(f"{base}/on-request/{HOLD}/lines/room/decline", json={"decline_code": "sold_out"})
     assert decline.status_code == 200
     assert rec["answer_line"].calls[-1][1] == {"accept": False, "decline_code": "sold_out"}

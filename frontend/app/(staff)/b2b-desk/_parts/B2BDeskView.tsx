@@ -60,6 +60,8 @@ import { SavedTabs } from "../../_parts/SavedTabs";
 import { ChargeFeeModal } from "../../departures/_parts/ChargeFeeModal";
 import { AgencyBookingsTab } from "./AgencyBookingsTab";
 import { SupplierRequestsTab } from "./SupplierRequestsTab";
+import { SupplierGateTab } from "./SupplierGateTab";
+import { SupplierOverrideField, overrideText } from "./SupplierOverrideField";
 import { useBookingFormat } from "@/ui/local/useBookingFormat";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
@@ -152,6 +154,7 @@ export function B2BDeskView() {
               { key: "departures", label: t("Departures & incidents"), count: s ? s.open_incidents + (s.departures_at_risk ?? 0) : undefined },
               { key: "agency-bookings", label: t("Agency bookings") },
               { key: "supplier-requests", label: t("Supplier requests") },
+              { key: "supplier-gate", label: t("Waiting for suppliers") },
             ]}
           />
         </div>
@@ -165,6 +168,7 @@ const DESK_TABS: Record<string, () => ReactNode> = {
   departures: DeparturesTab,
   "agency-bookings": AgencyBookingsTab,
   "supplier-requests": SupplierRequestsTab,
+  "supplier-gate": SupplierGateTab,
 };
 
 /** The open tab's body ("On request" by default). */
@@ -192,7 +196,9 @@ function OnRequestTab() {
 
   const refresh = () => qc.invalidateQueries({ queryKey: ["b2b-desk"] });
   const accept = useMutation({
-    mutationFn: (l: OnRequestLine) => b2bDeskApi.accept(l.hold_id, l.line_ref),
+    // AA-1358: without the supplier's yes the accept is refused; an administrator may give a reason instead.
+    mutationFn: ({ line: l, reason }: { line: OnRequestLine; reason: string }) =>
+      b2bDeskApi.accept(l.hold_id, l.line_ref, overrideText(reason)),
     onSettled: () => setAccepting(null),
     onSuccess: (l) => {
       toast.success(t("Line {0} of {1} confirmed; the agency is told", l.line_ref, l.trip_case.code));
@@ -372,7 +378,7 @@ function OnRequestTab() {
         {t("The deadline is 1 business day (Monday to Friday, Vietnam time) after the agency confirmed. Public holidays are not counted yet.")}
       </p>
       <DeclineModal line={declining} onClose={() => setDeclining(null)} onDone={refresh} />
-      <AcceptConfirm line={accepting} busy={accept.isPending} onClose={() => setAccepting(null)} onConfirm={(l) => accept.mutate(l)} />
+      <AcceptConfirm line={accepting} busy={accept.isPending} onClose={() => setAccepting(null)} onConfirm={(l, reason) => accept.mutate({ line: l, reason })} />
     </>
   );
 }
@@ -382,14 +388,15 @@ function AcceptConfirm({ line, busy, onClose, onConfirm }: {
   line: OnRequestLine | null;
   busy: boolean;
   onClose: () => void;
-  onConfirm: (l: OnRequestLine) => void;
+  onConfirm: (l: OnRequestLine, overrideReason: string) => void;
 }) {
   const t = useT(MSG);
+  const [reason, setReason] = useState("");
   return (
     <ConfirmDialog
       open={line !== null}
       onClose={onClose}
-      onConfirm={() => line && onConfirm(line)}
+      onConfirm={() => line && onConfirm(line, reason)}
       title={t("Accept on-request line of {0}", line?.trip_case.code ?? "")}
       message={
         line ? (
@@ -401,6 +408,9 @@ function AcceptConfirm({ line, busy, onClose, onConfirm }: {
             <span className="mt-2 block">
               {t("The line becomes confirmed and the agency sees it in its CRM at once. Accept only after the supplier said yes.")}
             </span>
+            <div className="mt-3">
+              <SupplierOverrideField value={reason} onChange={setReason} action="accept" />
+            </div>
           </>
         ) : null
       }

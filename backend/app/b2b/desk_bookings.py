@@ -11,6 +11,11 @@ flagged ``off_assortment`` on the answer and the audit row, with each line's rea
 2. **Hold** (``app.b2b.holds.place_in``) with the key ``desk:<Idempotency-Key>``.
 3. **Confirm** (``app.b2b.holds.confirm_in``): the B2B trip case says ``entered_via = 'staff'`` and names the staff
    member, so the bk-047 trigger emits ``booking.created_by_aa`` to the agency's CRM, which imports the booking.
+   AA-1358 (PR-33 step 3 to 4): the confirm waits for the suppliers. Staff first ask them (``POST
+   /entries/ask-suppliers``: a quote of the agency reference, no hold), record their answers on the Supplier requests
+   tab, then enter the booking with the same agency reference: its quote reuses those requests, so the confirm
+   passes. Before that the entry is 409 ``supplier_not_confirmed`` (open lines listed), unless an administrator
+   gives ``supplier_override_reason`` (``app.b2b.gate_desk``).
 
 **Price override** (maker-checker): staff may set the booking total (``override_total`` + a reason); the quote lines
 are scaled to it before they are hashed, so the hold and the trip case carry that price. At or above the floor (the
@@ -37,7 +42,7 @@ import asyncpg
 
 from app import audit
 from app.auth.staff import Staff
-from app.b2b import assortment, holds, quotes
+from app.b2b import assortment, confirm_gate, gate_desk, holds, quotes
 from app.b2b.errors import B2BError
 from app.errors import Conflict, Forbidden, Gone, Invalid, NotFound, ServiceError, Unavailable
 from app.notifications import service as notifications
@@ -168,9 +173,13 @@ async def enter(
     idempotency_key: str,
     override_total: Decimal | None = None,
     override_reason: str | None = None,
+    supplier_override_reason: str | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
-    """Quote, hold and (unless an override below the floor waits) confirm one agency booking; the staff row."""
+    """Quote, hold and (unless an override below the floor waits) confirm one agency booking; the staff row.
+    AA-1358: the confirm waits for the suppliers (:mod:`app.b2b.gate_desk`); ``supplier_override_reason`` is an
+    administrator's reason to book before."""
+    gate_reason = confirm_gate.staff_override(staff, supplier_override_reason)
     reason = (override_reason or "").strip() or None
     if (override_total is None) != (reason is None):
         raise Invalid("override_reason_required", "a price override needs a reason (and a reason needs a price)")
@@ -193,6 +202,7 @@ async def enter(
                     key=idempotency_key,
                     override_total=override_total,
                     reason=reason,
+                    gate_reason=gate_reason,
                     now=now,
                 )
         except asyncpg.UniqueViolationError:
@@ -216,6 +226,7 @@ async def _enter(
     override_total: Decimal | None,
     reason: str | None,
     now: datetime,
+    gate_reason: str | None = None,
 ) -> dict[str, Any]:
     replay = await conn.fetchrow(ROW_SQL + " WHERE d.idempotency_key = $1", key)
     if replay is not None:
@@ -248,6 +259,8 @@ async def _enter(
         now=now,
         override_total=override_total,
     )
+    # AA-1358: the quote names the supplier requests of the agency reference (asked earlier from the drawer).
+    await gate_desk.link_entry(conn, staff, partner_id=partner["id"], agency_ref=agency_ref, quote_id=stored.quote_id)
     # An agency whose approved discount already sells below the floor needs no second person for that price.
     floor = min(stored.floor_total, stored.quoted_total)
     waiting = override_total is not None and override_total < floor
@@ -270,6 +283,7 @@ async def _enter(
             price_hash=stored.body["price_hash"],
             deposit_ref=None,
             idempotency_key=key,
+            supplier_override=gate_reason,
         )
         case_id = booking["booking_id"]
     row_id = await conn.fetchval(
@@ -318,6 +332,32 @@ async def _enter(
     return {**row_out(await _row(conn, row_id), staff), "off_assortment": off}
 
 
+async def ask_suppliers(
+    pool: asyncpg.Pool,
+    staff: Staff,
+    *,
+    partner_id: str,
+    agency_ref: str,
+    currency: str,
+    lines: list[quotes.AskLine],
+) -> dict[str, Any]:
+    """AA-1358: before a booking is entered, ask its suppliers (a quote of the agency reference, no hold); the entry
+    with the same agency reference books once they confirmed (``app.b2b.gate_desk``)."""
+    agency_ref = agency_ref.strip()
+    if not 1 <= len(agency_ref) <= 64:
+        raise Invalid("invalid_agency_ref", "the agency reference is 1-64 characters")
+    async with pool.acquire() as conn:
+        ident = _uuid(partner_id)
+        partner = await conn.fetchrow(PARTNER_SQL, ident) if ident else None
+        if partner is None:
+            raise NotFound("partner_not_found", "no B2B partner (agency) with this id")
+        if partner["status"] != "active":
+            raise Conflict("partner_suspended", f"{partner['agency_name']} is suspended; no new booking")
+        version = int(await conn.fetchval(NEXT_VERSION_SQL, partner["id"], agency_ref))
+    return await gate_desk.ask_for_entry(pool, staff, partner=partner, agency_ref=agency_ref, version=version,
+                                         currency=currency, lines=lines)  # fmt: skip
+
+
 # ── Decide ───────────────────────────────────────────────────────────────────
 
 
@@ -326,9 +366,13 @@ def _check_decider(row: Any, staff: Staff) -> None:
         raise Forbidden("maker_checker", "the person who entered the booking cannot decide its price")
 
 
-async def approve(pool: asyncpg.Pool, staff: Staff, desk_id: str) -> dict[str, Any]:
+async def approve(
+    pool: asyncpg.Pool, staff: Staff, desk_id: str, supplier_override_reason: str | None = None
+) -> dict[str, Any]:
     """A second staff member approves a price below the floor: the hold is confirmed (the trip case and the
-    ``booking.created_by_aa`` event), the row ``booked``. A hold that expired first: the row is ``lapsed`` (410)."""
+    ``booking.created_by_aa`` event), the row ``booked``. A hold that expired first: the row is ``lapsed`` (410).
+    AA-1358: the confirm waits for the suppliers unless an administrator gives ``supplier_override_reason``."""
+    gate_reason = confirm_gate.staff_override(staff, supplier_override_reason)
     lapsed = False
     async with pool.acquire() as conn, conn.transaction():
         row = await _row(conn, desk_id, lock=True)
@@ -356,6 +400,7 @@ async def approve(pool: asyncpg.Pool, staff: Staff, desk_id: str) -> dict[str, A
                     price_hash=row["price_hash"],
                     deposit_ref=None,
                     idempotency_key=row["idempotency_key"],
+                    supplier_override=gate_reason,
                 )
             except B2BError as exc:
                 raise staff_error(exc) from None
