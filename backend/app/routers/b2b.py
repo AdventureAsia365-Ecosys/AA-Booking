@@ -226,10 +226,8 @@ class QuoteLine(Strict):
     unit: Literal["per_person", "per_group", "per_room_night", "per_line"]
     availability: Literal["available", "on_request", "sold_out"]
     departure_id: str | None = Field(default=None, max_length=64)
-    # 1.9 (AA-1189 D3): the published price list version a tour without components was priced from (null when the
-    # components and supplier rates priced it); provisional = priced from a provisional version, always on request.
-    price_version_id: str | None = Field(default=None, max_length=64)
-    provisional: bool = False
+    price_version_id: str | None = Field(default=None, max_length=64)  # 1.9: the hand price version (AA-1189 D3)
+    provisional: bool = False  # 1.9: priced from a provisional version, always on request
     supplier_request: SupplierRequestState | None = None  # 1.15 (AA-1357): null = no supplier asked
     warnings: list[LineWarning] = Field(default_factory=list, max_length=60)  # 1.16 (AA-1369): double_dinner
 
