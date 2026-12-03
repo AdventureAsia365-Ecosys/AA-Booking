@@ -28,6 +28,14 @@ Vocabulary only (words, never a threshold): the mention words below are matched 
 ("half board" and "half-board" alike); a meal count ("3B", "2L", "1D") only in capitals with no space, never a
 decimal or a bottle size ("0.5L", "1L water"). CIS text is split into lines at line breaks, bullets and semicolons,
 never at a spaced hyphen (a route "Hanoi - Halong Bay" stays one line).
+
+**Hard-wrapped CIS text** (S303 live check): many CIS inclusions are wrapped at a fixed width, so a sentence runs over
+two or more line breaks ("Transfer and" / "airport pick-up"). Before the split, a line break inside a sentence is
+read as a space (:func:`unwrap`): the line does not end a sentence (no ``. ! ? : ;`` at its end) and the next line is
+not a bullet, and the next line starts with a lower-case letter or "and" / "or" / "&" (:data:`_LEAD_WORDS`), or the
+line itself ends with a word that cannot end an item ("and", "of", "the"…, :data:`_TRAIL_WORDS`). A capitalised next
+line ("Daily breakfast") stays its own line, since CIS lists often carry no full stops. Bullets and every other line
+break stay. A doubled full stop left by the wrap ("person. .") reads as one.
 """
 
 from __future__ import annotations
@@ -64,6 +72,19 @@ EXCLUDED_BUT_PRICED = "excluded_but_priced"
 # Never a spaced hyphen: "Hanoi - Halong Bay" is one line (a leading "- " is a bullet, _BULLET strips it).
 _SPLIT = re.compile(r"[\r\n;•·]+")
 _BULLET = re.compile(r"^[\s\-*•·–—>]+")
+# Hard-wrapped CIS text (see the module doc): a line break inside a sentence reads as a space.
+_BREAK = re.compile(r"\r\n|\r|\n")
+_BULLET_START = re.compile(r"^\s*[\-*•·–—>]")
+_SENTENCE_END = re.compile(r"[.!?:;]\s*$")
+_DOUBLE_STOP = re.compile(r"\.(?:\s+\.)+")
+_LEAD = re.compile(r"[A-Za-z]+|&")
+# Vocabulary only (words, never a threshold). A next line that starts with one of these (any case) carries the
+# sentence on; so does a line that ends with one of the trailing words (lower case only, so "Plan A" ends a line).
+_LEAD_WORDS: frozenset[str] = frozenset({"and", "or", "&"})
+_TRAIL_WORDS: frozenset[str] = frozenset(
+    "and or & with without for of to in on at by from per plus the a an as into via during between than including "
+    "includes".split()
+)
 
 
 def _words(pattern: str) -> re.Pattern[str]:
@@ -157,10 +178,41 @@ def basis_from_components(rows: Iterable[Mapping[str, Any]], default_board: str 
     return Basis(SOURCE_COMPONENTS, ordered, tuple(sorted(meals, key=lambda m: (m.day_no, m.kind))))
 
 
+def _lead_word(line: str) -> str:
+    found = _LEAD.match(line)
+    return found.group(0).lower() if found else ""
+
+
+def _trail_word(line: str) -> str:
+    words = line.split()
+    return words[-1] if words else ""
+
+
+def _continues(previous: str, line: str) -> bool:
+    """True when the line break between ``previous`` and ``line`` is inside a sentence (see the module doc)."""
+    if not previous.strip() or not line.strip() or _SENTENCE_END.search(previous) or _BULLET_START.match(line):
+        return False
+    head = line.lstrip()
+    return head[0].islower() or _lead_word(head) in _LEAD_WORDS or _trail_word(previous) in _TRAIL_WORDS
+
+
+def unwrap(text: str | None) -> str:
+    """Hard-wrapped CIS text with its in-sentence line breaks read as spaces and a doubled full stop as one; bullets
+    and every other line break stay (see the module doc)."""
+    joined: list[str] = []
+    for line in _BREAK.split(text or ""):
+        if joined and _continues(joined[-1], line):
+            joined[-1] = f"{joined[-1].rstrip()} {line.strip()}"
+        else:
+            joined.append(line)
+    return _DOUBLE_STOP.sub(".", "\n".join(joined))
+
+
 def lines(text: str | None) -> list[str]:
-    """CIS free text as lines (split at line breaks, bullets and semicolons), bounded (:data:`MAX_LINES`)."""
+    """CIS free text as lines (wrapped lines joined by :func:`unwrap`, then split at line breaks, bullets and
+    semicolons), bounded (:data:`MAX_LINES`)."""
     out: list[str] = []
-    for piece in _SPLIT.split(text or ""):
+    for piece in _SPLIT.split(unwrap(text)):
         line = " ".join(_BULLET.sub("", piece).split())
         if line:
             out.append(line[:MAX_LINE_CHARS])
