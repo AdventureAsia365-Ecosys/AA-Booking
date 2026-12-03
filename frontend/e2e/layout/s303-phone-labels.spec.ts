@@ -2,6 +2,9 @@
 // S303 live checks at 390 px, against the same mocked API as layout.spec.ts (fixtures.ts; no real sign-in):
 //   - AA-1360: the price workbench's KPI tiles (two per row on a phone) never cut their label: "Need hotels and
 //     services" wraps to two lines instead of "Need hotels and s…" (globals.css, kit core KpiTile untouched);
+//   - AA-1357: the B2B desk's tab strip wraps on a phone, so "Supplier requests" is never cut at the edge
+//     (SavedTabs wrapOnPhone); the Supplier requests tab shows each due time in the ops time zone with its label
+//     ("GMT+7"), whatever the browser's zone.
 // Screenshots land in $LAYOUT_SHOTS_DIR/s303-*.png.
 
 import path from "node:path";
@@ -63,5 +66,27 @@ test.describe("390 x 844 phone (S303)", () => {
     expect(labels.length).toBeGreaterThan(3);
     for (const l of labels) expect(l, `tile label "${l.text}" fits its box`).toEqual({ text: l.text, w: 0, h: 0 });
     await page.locator("[data-kit-kpi]").first().locator("xpath=..").screenshot({ path: path.join(OUT, "s303-workbench-tiles-390.png") });
+  });
+
+  test("the B2B desk tabs wrap and the due time carries the ops zone", async ({ page, baseURL }) => {
+    const errors = await prepare(page, baseURL!);
+    await page.goto("/b2b-desk?tab=supplier-requests", { waitUntil: "domcontentloaded" });
+    const strip = page.getByRole("tablist", { name: "Saved filters" });
+    await expect(strip.getByRole("tab", { name: /Supplier requests/ })).toBeVisible({ timeout: 15_000 });
+    const fit = await strip.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const tabs = [...el.querySelectorAll('[role="tab"]')].map((t) => {
+        const r = t.getBoundingClientRect();
+        return { text: (t.textContent ?? "").trim(), inside: r.left >= box.left - 1 && r.right <= box.right + 1 };
+      });
+      return { overflow: el.scrollWidth - el.clientWidth, tabs };
+    });
+    expect(fit.overflow, "the tab strip does not scroll sideways").toBeLessThanOrEqual(1);
+    for (const t of fit.tabs) expect(t.inside, `tab "${t.text}" is inside the strip`).toBe(true);
+    await expect(page.getByText("24 Oct 2026, 14:00").first()).toBeVisible();
+    await expect(page.getByText("GMT+7").first()).toBeVisible();
+    await strip.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(OUT, "s303-b2b-desk-tabs-390.png") });
+    expect(errors.filter((e) => !e.includes("layout_mock_unmocked"))).toEqual([]);
   });
 });

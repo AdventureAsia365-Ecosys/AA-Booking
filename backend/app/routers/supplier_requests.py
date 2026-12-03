@@ -2,7 +2,8 @@
 
 Read ``b2b_desk.read``, write ``b2b_desk.write`` (staff tokens only; :mod:`app.b2b.supplier_requests`).
 
-- ``GET /supplier-requests?status=open|overdue|answered|all``: the requests, open ones first by due time.
+- ``GET /supplier-requests?status=open|overdue|answered|all``: the requests, open ones first by due time, with the
+  ops time zone (``time_zone``, setting ``b2b_ops_timezone``) the desk shows the due times in (S303 live check).
 - ``GET /supplier-requests/{ref}`` (id or ``SR-000123``): one request with its items.
 - ``POST /supplier-requests/{ref}/answer``: the supplier's answer (``confirmed`` + reference, ``confirmed_new_net`` +
   reference, amount and currency, ``declined`` + ``decline_code``); pushes ``line.supplier_status`` to the agency.
@@ -22,6 +23,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth.staff import Staff, get_pool, require
 from app.b2b import supplier_requests as sr
+from app.ops import lifecycle
 
 router = APIRouter(prefix="/booking/b2b-desk/supplier-requests", tags=["b2b"])
 
@@ -98,6 +100,8 @@ class RequestDetail(RequestOut):
 
 class RequestList(Strict):
     items: list[RequestOut]
+    # The IANA zone the desk shows the due times in (``b2b_ops_timezone``; Asia/Ho_Chi_Minh on a bad value).
+    time_zone: str
 
 
 class AnswerIn(Strict):
@@ -122,7 +126,8 @@ async def list_requests(
     limit: Annotated[int, Query(ge=1, le=500)] = 200,
 ) -> dict[str, Any]:
     async with pool.acquire() as conn:
-        return {"items": await sr.list_requests(conn, status=status, limit=limit)}
+        items = await sr.list_requests(conn, status=status, limit=limit)
+        return {"items": items, "time_zone": await lifecycle.ops_timezone(conn)}
 
 
 @router.get("/{ref}", response_model=RequestDetail)

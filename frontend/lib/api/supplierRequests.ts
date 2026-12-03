@@ -81,9 +81,16 @@ export interface SupplierRequestAction {
   events: number;
 }
 
+/** S303 (AA-1357): the list with the ops time zone the desk shows the due times in (setting b2b_ops_timezone). */
+export interface SupplierRequestList {
+  items: SupplierRequest[];
+  /** IANA zone, e.g. "Asia/Ho_Chi_Minh" */
+  time_zone: string;
+}
+
 export const supplierRequestsApi = {
   list: (status: SupplierRequestFilter) =>
-    bkGet<{ items: SupplierRequest[] }>("b2b-desk/supplier-requests", { status }),
+    bkGet<SupplierRequestList>("b2b-desk/supplier-requests", { status }),
   get: (ref: string) => bkGet<SupplierRequestDetail>(`b2b-desk/supplier-requests/${enc(ref)}`),
   answer: (ref: string, body: SupplierAnswer) =>
     bkSend<SupplierRequestAction>(`b2b-desk/supplier-requests/${enc(ref)}/answer`, { body }),
