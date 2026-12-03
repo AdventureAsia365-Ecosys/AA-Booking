@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.21.0](https://github.com/AdventureAsia365-Ecosys/AA-Booking/compare/v0.20.0...v0.21.0) (2026-12-03)
+
+
+### Features
+
+* AA confirms a B2B booking only once every supplier line is confirmed ([#399](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/399)) ([1ceb6e3](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/1ceb6e3710f847259b261b99d95b42e9ee8509ac))
+* AA tours are FIT: retire group rules, relabel traveller bands, hide fixed departures ([#388](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/388)) ([7d9e2f5](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/7d9e2f5b08e67de6f701629df33a7fd77dda91a7))
+* change guard notes-present blocks, kit core copies exempt ([#383](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/383)) ([458f924](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/458f92408bf28ba57b4d88360159647663787c62))
+* DMC package rate per tour (package sheet, quote part to the DMC, readiness) ([#393](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/393)) ([8083ec7](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/8083ec748b72f7dd92d10131406f3bfb2b7262c0))
+* launch-free software drafts read the CIS bill_free reason ([#390](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/390)) ([03112b9](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/03112b946e5d3ecfb2134d0ec6a44be77be6187a))
+* migration bk-082 DMC package rates (package service type, single supplement rate) ([#391](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/391)) ([3da9f63](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/3da9f63d58807102018fb548370f68f54343a497))
+* price setup drawer in the URL, unmatched needs resolved in place, price readiness folded in ([#381](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/381)) ([c328475](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/c3284750c2e496ccc3eec16b9f3a4902e5c1d469))
+* seed the fixed departures switch for agencies off (bk-080) ([#387](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/387)) ([ede746c](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/ede746c4fb6633199d48e0c02a6588d82dacfb98))
+* show what an AA tour price includes and flag CIS inclusions against priced hotels and meals ([#396](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/396)) ([1ecbcbf](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/1ecbcbfc2bb9ec94461a4809c936d8a0c5ffdd20))
+* supplier request schema and policy timings (bk-081) ([#389](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/389)) ([7e64794](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/7e647949451f9fd5d8ecd106160348fdcdd8a5a1))
+* supplier requests before the agency quotes ([#392](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/392)) ([803cb49](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/803cb49c83d6335cdffe947dbb43361db0f4d3f6))
+
+
+### Bug Fixes
+
+* S303 polish from live checks (CIS inclusion lines, DMC package rate sheet, tile labels, desk due time zone and tabs) ([#398](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/398)) ([bf7ef35](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/bf7ef35fc67e58e7877ff51ae3f2160e94f799d6))
+
 ## [0.20.0](https://github.com/AdventureAsia365-Ecosys/AA-Booking/compare/v0.19.0...v0.20.0) (2026-12-02)
 
 
