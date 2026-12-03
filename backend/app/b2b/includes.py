@@ -32,10 +32,13 @@ never at a spaced hyphen (a route "Hanoi - Halong Bay" stays one line).
 **Hard-wrapped CIS text** (S303 live check): many CIS inclusions are wrapped at a fixed width, so a sentence runs over
 two or more line breaks ("Transfer and" / "airport pick-up"). Before the split, a line break inside a sentence is
 read as a space (:func:`unwrap`): the line does not end a sentence (no ``. ! ? : ;`` at its end) and the next line is
-not a bullet, and the next line starts with a lower-case letter or "and" / "or" / "&" (:data:`_LEAD_WORDS`), or the
-line itself ends with a word that cannot end an item ("and", "of", "the"…, :data:`_TRAIL_WORDS`). A capitalised next
-line ("Daily breakfast") stays its own line, since CIS lists often carry no full stops. Bullets and every other line
-break stay. A doubled full stop left by the wrap ("person. .") reads as one.
+not a bullet, and the line is visibly mid-phrase: the next line starts with "and" / "or" / "&" (any case,
+:data:`_LEAD_WORDS`), or the line ends with a word that cannot end an item ("and", "of", "the"…, :data:`_TRAIL_WORDS`),
+or the next line starts lower case and either the line ends with a comma or the next line starts with a connective
+("with", "including", "plus", "per"…, :data:`_LOWER_LEAD_WORDS`). A lower-case start alone is not enough: a list
+written in lower case without full stops ("international flights" / "visa fees") keeps one item per line, just as a
+capitalised next line ("Daily breakfast") does, since CIS lists often carry no full stops. Bullets and every other
+line break stay. A doubled full stop left by the wrap ("person. .") reads as one.
 """
 
 from __future__ import annotations
@@ -81,6 +84,9 @@ _LEAD = re.compile(r"[A-Za-z]+|&")
 # Vocabulary only (words, never a threshold). A next line that starts with one of these (any case) carries the
 # sentence on; so does a line that ends with one of the trailing words (lower case only, so "Plan A" ends a line).
 _LEAD_WORDS: frozenset[str] = frozenset({"and", "or", "&"})
+# A next line that starts with one of these in lower case carries the sentence on ("Transfers by car" / "with driver");
+# capitalised ("With driver") it is a new item, like any capitalised line.
+_LOWER_LEAD_WORDS: frozenset[str] = frozenset({"with", "without", "including", "excluding", "plus", "per"})
 _TRAIL_WORDS: frozenset[str] = frozenset(
     "and or & with without for of to in on at by from per plus the a an as into via during between than including "
     "includes".split()
@@ -180,7 +186,7 @@ def basis_from_components(rows: Iterable[Mapping[str, Any]], default_board: str 
 
 def _lead_word(line: str) -> str:
     found = _LEAD.match(line)
-    return found.group(0).lower() if found else ""
+    return found.group(0) if found else ""
 
 
 def _trail_word(line: str) -> str:
@@ -193,7 +199,11 @@ def _continues(previous: str, line: str) -> bool:
     if not previous.strip() or not line.strip() or _SENTENCE_END.search(previous) or _BULLET_START.match(line):
         return False
     head = line.lstrip()
-    return head[0].islower() or _lead_word(head) in _LEAD_WORDS or _trail_word(previous) in _TRAIL_WORDS
+    lead = _lead_word(head)
+    if lead.lower() in _LEAD_WORDS or _trail_word(previous) in _TRAIL_WORDS:
+        return True
+    # A lower-case start alone is a lower-case list item; it carries on only after a comma or with a connective.
+    return head[0].islower() and (previous.rstrip().endswith(",") or lead in _LOWER_LEAD_WORDS)
 
 
 def unwrap(text: str | None) -> str:

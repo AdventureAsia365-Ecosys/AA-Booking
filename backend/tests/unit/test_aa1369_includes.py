@@ -141,6 +141,18 @@ def test_hard_wrapped_inclusions_are_joined_into_whole_lines() -> None:
         # ... unless it starts with and / or / &, or the line before ends with a word that cannot end an item.
         ("Boat trip\nAnd kayaking\nBikes\n& helmets", ["Boat trip And kayaking", "Bikes & helmets"]),
         ("Two nights in the\nInvented Lodge", ["Two nights in the Invented Lodge"]),
+        # A list written in lower case without full stops keeps one item per line ...
+        (
+            "Not included:\ninternational flights\nvisa fees\npersonal expenses and tips",
+            ["Not included:", "international flights", "visa fees", "personal expenses and tips"],
+        ),
+        ("breakfast daily\nlunch on day 2", ["breakfast daily", "lunch on day 2"]),
+        # ... a lower-case line carries on only after a comma or when it starts with a connective (lower case only).
+        ("Guide on the days listed,\nprovided on request", ["Guide on the days listed, provided on request"]),
+        ("One bottle of water\nper person per day", ["One bottle of water per person per day"]),
+        ("Hotels\nincluding taxes\nboat tickets", ["Hotels including taxes", "boat tickets"]),
+        ("Private car\nWith driver", ["Private car", "With driver"]),
+        ("Daily breakfast,\nLunch on day 2", ["Daily breakfast,", "Lunch on day 2"]),
         # Windows line breaks and blank lines; a blank line is a real break.
         ("Transfers by car\r\nwith driver\r\n\r\nguide fees", ["Transfers by car with driver", "guide fees"]),
         # A doubled full stop reads as one; an ellipsis and decimals stay.
