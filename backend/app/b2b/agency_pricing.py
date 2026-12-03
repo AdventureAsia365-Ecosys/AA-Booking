@@ -48,6 +48,7 @@ import asyncpg
 from app import audit
 from app.auth import self_approval
 from app.auth.staff import Staff
+from app.b2b import partners
 from app.errors import Conflict, Forbidden, Invalid, NotFound
 from app.pricing import engine, repository
 from app.pricing import policy as pricing_policy
@@ -390,6 +391,9 @@ async def list_tier_discounts(
 async def list_rate_cards(
     conn: asyncpg.Connection, staff: Staff, *, today: date, partner_id: str | None = None, limit: int = MAX_ROWS
 ) -> list[dict[str, Any]]:
+    """The rate cards (one partner's with ``partner_id``: 404 ``partner_not_found`` for an unknown id)."""
+    if partner_id is not None:
+        await partners.require_exists(conn, partner_id)
     rows = await conn.fetch(CARDS_SQL, today, partner_id, None, min(limit, MAX_ROWS))
     may_self = await _may_self(conn, staff, rows)
     return [_card_row(r, staff, may_self) for r in rows]

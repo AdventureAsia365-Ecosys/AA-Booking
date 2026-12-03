@@ -1543,7 +1543,10 @@ while any country is denied, not offered (`country_unknown`) unless its own tour
 contract view `booking.v_tenant_assortment_v1` (contract booking.assortment.v1, SELECT to `cis_app`) and filters the
 Content studio with the same order. Staff page: Pricing → Agency tiers → Agencies → "Assortment"
 (`/pricing/agency-tiers/commercial?partner=<id>`, the **Commercial** panel: tier, rate cards, rules with Approve, and the
-preview of what the agency sees: offered N of M catalog tours, the tours left out and why, its tariff rows).
+preview of what the agency sees: offered N of M catalog tours, the tours left out and why, its tariff rows). An id
+that matches no B2B partner (`?partner=` or `?tenant=`) opens the not-found state, with no panel and no write button,
+and every staff read of one agency (`partner-rate-cards?partner_id=`, `partner-assortment?partner_id=`, the preview,
+the tariff) answers 404 `partner_not_found` for it, never an empty list (S300 audit).
 
 ## Trip checks and the case lifecycle (AA-682 S2, bk-027; S252 design §3.2, §4, §9)
 
