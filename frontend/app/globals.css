@@ -140,6 +140,19 @@ body {
   line-height: var(--text-xs--line-height);
 }
 
+/* S303 (AA-1360 live check) — the kit core KpiTile keeps its label on one line with an ellipsis (an inline style), so a
+   two-column tile row at 390 px cut "Need hotels and services" to "Need hotels and s…". Booking tiles let the label
+   wrap to two lines (then the ellipsis); the full label stays in the label's title. !important: the kit's
+   white-space is inline. */
+[data-kit-kpi] > div:first-child span[title] {
+  white-space: normal !important;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
 /* AA-994 S4b — `ConfirmDialog` is the kit core ConfirmModal (ui/core/Modal.tsx), whose message and reason box inherit
    the Modal body's line height (1.5 = 21 px at 14 px). The former Booking dialog set them in Tailwind `text-sm`
    (14 px / 20 px); keep that, so the dialogs keep their height. `confirm-dialog` is the ConfirmModal's default test id
