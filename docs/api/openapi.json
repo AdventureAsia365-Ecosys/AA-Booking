@@ -1,6 +1,37 @@
 {
   "components": {
     "schemas": {
+      "ActionOut": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "events": {
+            "default": 0,
+            "title": "Events",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "confirmed",
+              "confirmed_new_net",
+              "declined",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "status"
+        ],
+        "title": "ActionOut",
+        "type": "object"
+      },
       "AddonPlace": {
         "additionalProperties": false,
         "properties": {
@@ -1222,6 +1253,81 @@
           "release_days_before"
         ],
         "title": "AllotmentIn",
+        "type": "object"
+      },
+      "AnswerIn": {
+        "additionalProperties": false,
+        "properties": {
+          "decline_code": {
+            "anyOf": [
+              {
+                "enum": [
+                  "sold_out",
+                  "supplier_unavailable",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decline Code"
+          },
+          "new_net_amount": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,14}|(?=[\\d.]{1,17}0*$)\\d{0,14}\\.\\d{0,2}0*$)",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Net Amount"
+          },
+          "new_net_currency": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Net Currency"
+          },
+          "outcome": {
+            "enum": [
+              "confirmed",
+              "confirmed_new_net",
+              "declined"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "supplier_ref": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Ref"
+          }
+        },
+        "required": [
+          "outcome"
+        ],
+        "title": "AnswerIn",
         "type": "object"
       },
       "AssignBody": {
@@ -4790,6 +4896,48 @@
             "title": "Occurred At",
             "type": "string"
           },
+          "quote_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote Id"
+          },
+          "supplier_due_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Due At"
+          },
+          "supplier_state": {
+            "anyOf": [
+              {
+                "enum": [
+                  "waiting",
+                  "confirmed",
+                  "price_changed",
+                  "declined",
+                  "not_requested"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier State"
+          },
           "type": {
             "enum": [
               "hold.expired",
@@ -4802,6 +4950,7 @@
               "departure.incident",
               "departure.incident_cleared",
               "departure.time_change",
+              "line.supplier_status",
               "departure.at_risk",
               "allotment.released",
               "booking.created_by_aa",
@@ -5938,6 +6087,81 @@
           "day_to"
         ],
         "title": "ItemIn",
+        "type": "object"
+      },
+      "ItemOut": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "item_no": {
+            "title": "Item No",
+            "type": "integer"
+          },
+          "line_ref": {
+            "title": "Line Ref",
+            "type": "string"
+          },
+          "net_amount": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Amount"
+          },
+          "net_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Currency"
+          },
+          "nights": {
+            "title": "Nights",
+            "type": "integer"
+          },
+          "pax": {
+            "title": "Pax",
+            "type": "integer"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "quote_id": {
+            "title": "Quote Id",
+            "type": "string"
+          },
+          "service_date": {
+            "format": "date",
+            "title": "Service Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "quote_id",
+          "line_ref",
+          "item_no",
+          "service_date",
+          "nights",
+          "quantity",
+          "pax",
+          "net_amount",
+          "net_currency",
+          "description"
+        ],
+        "title": "ItemOut",
         "type": "object"
       },
       "ItemsPut": {
@@ -9683,6 +9907,16 @@
             "title": "Provisional",
             "type": "boolean"
           },
+          "supplier_request": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SupplierRequestState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "unit": {
             "enum": [
               "per_person",
@@ -9996,6 +10230,11 @@
             "minimum": 1.0,
             "title": "Proposal Version",
             "type": "integer"
+          },
+          "request_suppliers": {
+            "default": false,
+            "title": "Request Suppliers",
+            "type": "boolean"
           }
         },
         "required": [
@@ -10796,6 +11035,589 @@
           "label"
         ],
         "title": "RegistryThreshold",
+        "type": "object"
+      },
+      "RequestDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "agency_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agency Name"
+          },
+          "answer_hours": {
+            "title": "Answer Hours",
+            "type": "integer"
+          },
+          "answered_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answered At"
+          },
+          "answered_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answered By"
+          },
+          "cancel_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancel Reason"
+          },
+          "cancelled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelled At"
+          },
+          "cancelled_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelled By"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "decline_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decline Code"
+          },
+          "due_at": {
+            "format": "date-time",
+            "title": "Due At",
+            "type": "string"
+          },
+          "first_quote_id": {
+            "title": "First Quote Id",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "last_reminded_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Reminded At"
+          },
+          "mail_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mail Error"
+          },
+          "mail_status": {
+            "enum": [
+              "queued",
+              "sent",
+              "failed",
+              "no_email"
+            ],
+            "title": "Mail Status",
+            "type": "string"
+          },
+          "new_net_amount": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Net Amount"
+          },
+          "new_net_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Net Currency"
+          },
+          "next_reminder_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Reminder At"
+          },
+          "overdue_notified_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overdue Notified At"
+          },
+          "partner_id": {
+            "title": "Partner Id",
+            "type": "string"
+          },
+          "proposal_ref": {
+            "title": "Proposal Ref",
+            "type": "string"
+          },
+          "redirected": {
+            "title": "Redirected",
+            "type": "boolean"
+          },
+          "reminder_count": {
+            "title": "Reminder Count",
+            "type": "integer"
+          },
+          "sent_at": {
+            "format": "date-time",
+            "title": "Sent At",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "confirmed",
+              "confirmed_new_net",
+              "declined",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "supplier_id": {
+            "title": "Supplier Id",
+            "type": "string"
+          },
+          "supplier_name": {
+            "title": "Supplier Name",
+            "type": "string"
+          },
+          "supplier_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Ref"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "partner_id",
+          "agency_name",
+          "proposal_ref",
+          "supplier_id",
+          "supplier_name",
+          "status",
+          "sent_at",
+          "due_at",
+          "answer_hours",
+          "next_reminder_at",
+          "reminder_count",
+          "last_reminded_at",
+          "overdue_notified_at",
+          "mail_status",
+          "redirected",
+          "mail_error",
+          "answered_at",
+          "answered_by",
+          "supplier_ref",
+          "new_net_amount",
+          "new_net_currency",
+          "decline_code",
+          "cancelled_at",
+          "cancelled_by",
+          "cancel_reason",
+          "created_by",
+          "created_at",
+          "first_quote_id",
+          "items"
+        ],
+        "title": "RequestDetail",
+        "type": "object"
+      },
+      "RequestList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RequestOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "RequestList",
+        "type": "object"
+      },
+      "RequestOut": {
+        "additionalProperties": false,
+        "properties": {
+          "agency_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agency Name"
+          },
+          "answer_hours": {
+            "title": "Answer Hours",
+            "type": "integer"
+          },
+          "answered_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answered At"
+          },
+          "answered_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answered By"
+          },
+          "cancel_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancel Reason"
+          },
+          "cancelled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelled At"
+          },
+          "cancelled_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelled By"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "decline_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decline Code"
+          },
+          "due_at": {
+            "format": "date-time",
+            "title": "Due At",
+            "type": "string"
+          },
+          "first_quote_id": {
+            "title": "First Quote Id",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_reminded_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Reminded At"
+          },
+          "mail_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mail Error"
+          },
+          "mail_status": {
+            "enum": [
+              "queued",
+              "sent",
+              "failed",
+              "no_email"
+            ],
+            "title": "Mail Status",
+            "type": "string"
+          },
+          "new_net_amount": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Net Amount"
+          },
+          "new_net_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Net Currency"
+          },
+          "next_reminder_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Reminder At"
+          },
+          "overdue_notified_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overdue Notified At"
+          },
+          "partner_id": {
+            "title": "Partner Id",
+            "type": "string"
+          },
+          "proposal_ref": {
+            "title": "Proposal Ref",
+            "type": "string"
+          },
+          "redirected": {
+            "title": "Redirected",
+            "type": "boolean"
+          },
+          "reminder_count": {
+            "title": "Reminder Count",
+            "type": "integer"
+          },
+          "sent_at": {
+            "format": "date-time",
+            "title": "Sent At",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "confirmed",
+              "confirmed_new_net",
+              "declined",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "supplier_id": {
+            "title": "Supplier Id",
+            "type": "string"
+          },
+          "supplier_name": {
+            "title": "Supplier Name",
+            "type": "string"
+          },
+          "supplier_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Ref"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "partner_id",
+          "agency_name",
+          "proposal_ref",
+          "supplier_id",
+          "supplier_name",
+          "status",
+          "sent_at",
+          "due_at",
+          "answer_hours",
+          "next_reminder_at",
+          "reminder_count",
+          "last_reminded_at",
+          "overdue_notified_at",
+          "mail_status",
+          "redirected",
+          "mail_error",
+          "answered_at",
+          "answered_by",
+          "supplier_ref",
+          "new_net_amount",
+          "new_net_currency",
+          "decline_code",
+          "cancelled_at",
+          "cancelled_by",
+          "cancel_reason",
+          "created_by",
+          "created_at",
+          "first_quote_id"
+        ],
+        "title": "RequestOut",
         "type": "object"
       },
       "RevokeIn": {
@@ -12022,6 +12844,40 @@
           "basis"
         ],
         "title": "SupplierPaymentTerms",
+        "type": "object"
+      },
+      "SupplierRequestState": {
+        "additionalProperties": false,
+        "description": "Contract booking.b2b.v1 1.15 ``SupplierRequestState`` of a quoted line: ``waiting`` (``due_at`` = when the\nsupplier must answer), ``confirmed``, ``price_changed`` (confirmed at a new net), ``declined`` or ``not_requested``\n(every request withdrawn).",
+        "properties": {
+          "due_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due At"
+          },
+          "state": {
+            "enum": [
+              "waiting",
+              "confirmed",
+              "price_changed",
+              "declined",
+              "not_requested"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "title": "SupplierRequestState",
         "type": "object"
       },
       "SupplierRoleContact": {
@@ -17945,6 +18801,278 @@
           }
         ],
         "summary": "Get Summary",
+        "tags": [
+          "b2b"
+        ]
+      }
+    },
+    "/booking/b2b-desk/supplier-requests": {
+      "get": {
+        "operationId": "list_requests_booking_b2b_desk_supplier_requests_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "default": "open",
+              "enum": [
+                "open",
+                "overdue",
+                "answered",
+                "all"
+              ],
+              "title": "Status",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Requests",
+        "tags": [
+          "b2b"
+        ]
+      }
+    },
+    "/booking/b2b-desk/supplier-requests/{ref}": {
+      "get": {
+        "operationId": "get_request_booking_b2b_desk_supplier_requests__ref__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Request",
+        "tags": [
+          "b2b"
+        ]
+      }
+    },
+    "/booking/b2b-desk/supplier-requests/{ref}/answer": {
+      "post": {
+        "operationId": "answer_request_booking_b2b_desk_supplier_requests__ref__answer_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Answer Request",
+        "tags": [
+          "b2b"
+        ]
+      }
+    },
+    "/booking/b2b-desk/supplier-requests/{ref}/remind": {
+      "post": {
+        "operationId": "remind_request_booking_b2b_desk_supplier_requests__ref__remind_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Remind Request",
+        "tags": [
+          "b2b"
+        ]
+      }
+    },
+    "/booking/b2b-desk/supplier-requests/{ref}/withdraw": {
+      "post": {
+        "operationId": "withdraw_request_booking_b2b_desk_supplier_requests__ref__withdraw_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Withdraw Request",
         "tags": [
           "b2b"
         ]

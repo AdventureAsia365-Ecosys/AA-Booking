@@ -41,7 +41,7 @@ from app.agency_billing import reminders as agency_reminders
 from app.auth import identity_config, m2m
 from app.auth.ci import GithubDeployVerifier
 from app.auth.identity_verifier import MultiIssuerVerifier
-from app.b2b import departure_watch, tenant_erase, tenant_pull
+from app.b2b import departure_watch, supplier_request_mail, tenant_erase, tenant_pull
 from app.b2b import expiry as b2b_expiry
 from app.b2b.errors import B2BError, b2b_error_handler, validation_error_handler
 from app.catalog import cost_sheet, trip_plan_sync
@@ -89,6 +89,7 @@ from app.routers import (
     supplier_bills,
     supplier_bookings,
     supplier_profile_options,
+    supplier_requests,
     suppliers,
     supply,
     supply_model,
@@ -157,6 +158,8 @@ def create_app(
                 # AA-1074 (bk-045): departure shared costs re-priced by sold seats; purchase orders e-mailed.
                 **finance_costs.HANDLERS,
                 finance_orders.KIND: finance_orders.build_handler(settings),
+                # AA-1357 (bk-081): the supplier request e-mail and its reminder run (PR-33 steps 1 to 3).
+                **supplier_request_mail.build_handlers(settings),
                 # AA-1073 (bk-046): departure guarantee / at risk at the minimum, agency allotment release.
                 **departure_watch.HANDLERS,
                 # AA-1151 (bk-068): the daily "contract expiring" announcement for every supplier contract;
@@ -171,6 +174,8 @@ def create_app(
                 hooks=(
                     retention_jobs.DailySchedule(),
                     b2b_expiry.ExpirySchedule(),
+                    # AA-1357: supplier request reminders and overdue notices, while a request is due.
+                    supplier_request_mail.TickSchedule(),
                     tour_lifecycle.PullSchedule(),
                     tenant_pull.TenantPullSchedule(),
                     # AA-1093 L3: the CIS erasure requests (catalog.v_tenant_erasure_v1, feature-detected).
@@ -270,6 +275,7 @@ def create_app(
     app.include_router(b2b_addons.router)  # AA-1152: GET /booking/b2b/v1/add-ons (contract 1.11)
     app.include_router(b2b_tariff.router)  # AA-1030 / AA-1188: GET /booking/b2b/v1/tariff (contract 1.4, 1.12)
     app.include_router(b2b_partners.router)
+    app.include_router(supplier_requests.router)  # AA-1357: supplier requests on the B2B desk (bk-081)
     app.include_router(b2b_desk.router)
     app.include_router(supplier_bookings.router)
     app.include_router(trip_checks.router)

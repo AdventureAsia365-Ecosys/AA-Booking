@@ -14,8 +14,10 @@
 // checks now" queues the watch and the allotment release at once.
 // AA-1073 rest (bk-048): an at-risk departure gets "Charge fee" (a minimum-shortfall fee to an agency, approved by a
 // second person) and the departure date links to the departure board drawer.
+// AA-1357 (bk-081): tab "Supplier requests" (SupplierRequestsTab.tsx): the booking requests e-mailed to suppliers before
+// an agency quotes, with their due time; staff record each supplier's answer, remind now or withdraw.
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { AlarmClock, CircleAlert, ClipboardCheck, RefreshCw, Siren, TriangleAlert } from "lucide-react";
@@ -55,6 +57,7 @@ import {
 import { SavedTabs } from "../../_parts/SavedTabs";
 import { ChargeFeeModal } from "../../departures/_parts/ChargeFeeModal";
 import { AgencyBookingsTab } from "./AgencyBookingsTab";
+import { SupplierRequestsTab } from "./SupplierRequestsTab";
 import { useBookingFormat } from "@/ui/local/useBookingFormat";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
@@ -144,13 +147,26 @@ export function B2BDeskView() {
               { key: "on-request", label: t("On request"), count: s?.on_request.open },
               { key: "departures", label: t("Departures & incidents"), count: s ? s.open_incidents + (s.departures_at_risk ?? 0) : undefined },
               { key: "agency-bookings", label: t("Agency bookings") },
+              { key: "supplier-requests", label: t("Supplier requests") },
             ]}
           />
         </div>
-        {tab === "departures" ? <DeparturesTab /> : tab === "agency-bookings" ? <AgencyBookingsTab /> : <OnRequestTab />}
+        <DeskTab tab={tab} />
       </Section>
     </PageFrame>
   );
+}
+
+const DESK_TABS: Record<string, () => ReactNode> = {
+  departures: DeparturesTab,
+  "agency-bookings": AgencyBookingsTab,
+  "supplier-requests": SupplierRequestsTab,
+};
+
+/** The open tab's body ("On request" by default). */
+function DeskTab({ tab }: { tab: string }) {
+  const Body = DESK_TABS[tab] ?? OnRequestTab;
+  return <Body />;
 }
 
 // ── On request ───────────────────────────────────────────────────────────────

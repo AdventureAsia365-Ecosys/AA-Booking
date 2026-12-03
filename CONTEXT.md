@@ -380,6 +380,11 @@ backend/
   app/b2b/confirmation.py  AA-1037 G2: the booking confirmation (JSON / printable HTML; no traveller names, no prices)
   app/b2b/terms.py         AA-1037 G6: GET /booking/b2b/v1/terms (payment terms, credit status, policy, approved clauses)
   app/b2b/invoices.py      AA-1037 (1.5): the agency's own AA invoices + billing status (partner-scoped, field allow-list)
+  app/b2b/supplier_requests.py  AA-1357 (bk-081): supplier requests before the agency quotes (create / reuse / supersede
+                           per quote, answers, per-line state, line.supplier_status); supplier_request_plan.py (merge
+                           hotel nights, one group per supplier, fingerprint); supplier_request_mail.py (bk_supplier_request_mail,
+                           bk_supplier_request_tick + TickSchedule: e-mail, reminders, overdue notice)
+  app/routers/supplier_requests.py  AA-1357: /booking/b2b-desk/supplier-requests (list, detail, answer, withdraw, remind)
   app/routers/pricing.py   POST /booking/pricing/quote-preview (pricing.read); GET/POST /booking/pricing/rules,
                            /booking/pricing/fx-rates and /booking/pricing/cancellation-policies (AA-974), POST
                            …/{id}/approve|reject|withdraw (reads pricing.read, writes and withdraw pricing.write, approve and reject
@@ -1951,6 +1956,42 @@ our own code). Staff page `/finance` "Costs & profit" (tabs by permission), the 
   revenue. Never in `booking.b2b.v1`.
 - Permissions: costs read `bill.read`, orders read `ops.read`, writes `ops.write`; both also need `pricing.read`.
 
+## Supplier requests before the agency quotes (AA-1357, bk-081; Jira PR-33 pipeline steps 1 to 3)
+
+- **When**: the CRM sends an AA line request as `POST /booking/b2b/v1/quotes` with `request_suppliers: true`
+  (contract 1.15); every other quote (builder previews, re-holds, add-ons, the staff desk) leaves it off and asks
+  nobody. The quote is priced and stored as before (`quotes.py` untouched); then `app.b2b.supplier_requests` asks the
+  suppliers of its on-request lines in one transaction, before any hold exists. Missing timings refuse the quote first
+  (503 `unavailable`).
+- **What is asked**: lines answered `on_request` and not on a fixed departure. A tour line asks its stored parts
+  (`b2b_quote_line_parts`); a hotel room or service line asks itself (supplier = the hotel's or the service's). A line
+  `available` (allotment, free sale) or `sold_out` asks nobody, and a tour priced by hand from a price version has no
+  parts yet (it asks nobody until AA-1360 gives it parts). Consecutive nights of one room on one line merge into one
+  stay; one request per supplier (`booking.supplier_requests`, `SR-000123`), items in `supplier_request_items`.
+- **Timings** (Pricing > Policy, section operations, pricing group, maker-checker): `supplier_request_answer_hours`
+  (copied onto the request: its due time), `supplier_request_first_reminder_hours`,
+  `supplier_request_reminder_every_hours`, `supplier_request_max_reminders` (24 / 12 / 8 / 6 seeded).
+- **E-mail and reminders** (`app.b2b.supplier_request_mail`): `bk_supplier_request_mail` e-mails the supplier's
+  `reservations` contact (else `contact_email`); outside prod it goes to `STAFF_NOTIFY_EMAIL` with a test note, like
+  purchase orders. No address or a refused message: `mail_status` `no_email` / `failed` and one staff notification
+  (phone the supplier). `bk_supplier_request_tick` (hook `TickSchedule`, only while something is due) sends each
+  reminder (staff notification `supplier_request.reminder` + a reminder e-mail job) and the overdue notice
+  (`supplier_request.overdue`) once at the due time.
+- **Requote**: a request is keyed by (agency, proposal ref, supplier, fingerprint of what it asks, never the price): a
+  new quote that asks a supplier the same reuses its live request; a live request the new quote no longer asks is
+  cancelled `superseded` (staff told when it was already confirmed).
+- **Answers** (B2B desk → "Supplier requests", `b2b_desk.write`): confirmed (supplier reference), confirmed at a new
+  net (reference, amount, currency), declined (`sold_out`, `supplier_unavailable`, `other`); withdraw an open or
+  confirmed request; remind now. Each answer writes `line.supplier_status` to `booking.outbox` for the lines of the
+  newest quote carrying the request, naming that quote (`quote_id`), so the CRM skips an answer about a quote its line
+  no longer holds (a requote superseded the request) (agency feed, contract 1.15).
+- **A new net is not repriced yet**: `confirmed_new_net` stores the supplier's net on the request and the line reads
+  `price_changed`, but pricing does not read it. Staff publish the new rate (a new supplier contract) and the next
+  quote prices it; feeding the confirmed net into the price is the confirm / final-price slice (AA-1358).
+- **Per-line state** (view `v_supplier_request_lines`; quote answer `QuoteLine.supplier_request`): `waiting` (+ due
+  time), `confirmed`, `price_changed`, `declined`, `not_requested`; the confirm gate of AA-1358 reads the same view. No
+  agency personal data in the new tables (partner id only).
+
 ## Agency booking operations (AA-1075, bk-047; S275 study items bk-11..bk-15, bk-18)
 
 - **Staff-entered bookings** (`app.b2b.desk_bookings`, staff `/booking/b2b-desk/entries`, page B2B desk → "Agency
@@ -3049,6 +3090,14 @@ replaced (third branch) and the maker-checker function reading the rule's maker;
 `v_tenant_assortment_v1` (security_barrier, SELECT to `booking` and `cis_app`, mirrored in AA-CIS-Infra `db/owners.yaml`
 consumer grants, expected_from bk-079). The running code never names the new objects. DM-7.1 row in the root.
 
+### `bk-081` (AA-1357 supplier requests — needs `bk-022`, `bk-050`, `bk-065`)
+
+A **contract** file (MIG-4; the code PR raises readiness to bk-081). `supplier_requests` (SR- code sequence, guard
+trigger: asked facts fixed, answered once, declined final; role `booking` SELECT, INSERT, UPDATE), append-only
+`supplier_request_items`, the view `v_supplier_request_lines` (security_barrier), the outbox event
+`line.supplier_status` with `supplier_state` / `supplier_due_at` / `quote_id` (CHECKed, column INSERT grants) and the four supplier
+request timings seeded approved. DM-7.1 rows in the root.
+
 ### `bk-082` (AA-1360: DMC package rates — needs `bk-010`, `bk-023`, `bk-060`)
 
 A **contract** file (MIG-4; the code PR raises readiness to bk-082). `services.service_type` allows `package`: one
@@ -3058,7 +3107,7 @@ per-person service rate, no age band; the package's adult rate is the net per pe
 supply feed leaves package services out: `supply_outbox()` writes no outbox row for one, `v_supply_services` no longer
 lists them (same columns, one WHERE; the view keeps its bk-023 grants and its read-only REVOKE). No new table, no
 personal data. The running code never writes either value, so nothing changes until the code PR. `bk-081`
-belong to other changes and land first.
+(supplier requests) lands first.
 
 ## Out of scope today
 

@@ -96,6 +96,11 @@ POLICY_SEED: dict[str, str] = {
     # AA-1356 (bk-080) seeds the switch off; the scripted default is on, so the unit tests of the (dormant) departure
     # code keep running. A test of the off state scripts it (tests/unit/test_aa1356_fit_only.py).
     "b2b_fixed_departures_offered": "true",
+    # AA-1357 (bk-081): the supplier request timings as seeded.
+    "supplier_request_answer_hours": "24",
+    "supplier_request_first_reminder_hours": "12",
+    "supplier_request_reminder_every_hours": "8",
+    "supplier_request_max_reminders": "6",
 }
 # AA-1356: the parameters retired by PR-33 R1. Their rows stay in booking.pricing_policy; tests script them to show the
 # code ignores them.
