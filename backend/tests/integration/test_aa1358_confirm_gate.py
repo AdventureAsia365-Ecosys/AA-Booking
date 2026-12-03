@@ -6,15 +6,23 @@ The agency's confirm of a hold whose room supplier has not answered is 409 ``sup
 supplier's yes, and the confirm passes (the room then goes to the on-request desk, where accepting it is allowed). An
 administrator may book and accept before the supplier answered, with a reason (the staff desk only). The bk-020 flow
 covers a quote that never asked (staff ask the hold's suppliers).
+
+Review fixes: a room the quote answered available but the hold held on request (its allotment was used up in between)
+blocks the confirm until staff ask its supplier from the hold and the supplier says yes; a supplier booking confirmed
+on the Suppliers tab answers its line even when no supplier request confirmed it (an administrator override).
 """
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+
 import asyncpg
 import httpx
 import pytest
+import pytest_asyncio
 
 from app.db import Database
+from tests.integration import ops
 from tests.integration.test_aa1357_supplier_requests import requests_env  # noqa: F401 — fixture used by name
 from tests.integration.test_bk020_b2b import (  # noqa: F401 — fixtures admin, client, plan are used by name
     ADMIN,
@@ -37,6 +45,17 @@ pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
 Client = tuple[httpx.AsyncClient, LocalCis, LocalM2M, Database]
 REASON = "Supplier confirmed by phone, reference HN-1358"
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def _desk_audit_cleanup(admin: asyncpg.Connection) -> AsyncIterator[None]:  # noqa: F811
+    """The desk's line audit rows these tests write are removed afterwards: test_bk022_b2b reads every
+    ``b2b_line.*`` row of the database (it runs after this file in one process)."""
+    yield
+    async with admin.transaction():
+        owner = await admin.fetchval("SELECT nspowner::regrole::text FROM pg_namespace WHERE nspname = 'booking'")
+        await admin.execute(f'SET LOCAL ROLE "{owner}"')
+        await admin.execute("DELETE FROM booking.audit_logs WHERE action LIKE 'b2b_line.%'")
 
 
 async def test_a_room_waits_for_its_supplier_before_aa_confirms(
@@ -122,3 +141,62 @@ async def test_desk_accept_without_the_suppliers_yes_is_an_administrator_overrid
         ("b2b_hold.supplier_gate_overridden", REASON),
         ("b2b_line.accepted", REASON),
     ]
+
+
+async def test_a_room_held_on_request_after_the_quote_said_available_waits_for_its_supplier(
+    client: Client, admin: asyncpg.Connection, requests_env: dict[str, str]
+) -> None:
+    """Review fix: the quote answered the room ``available`` (an allotment had a room left, simulated by writing the
+    stored answer), the hold re-checks the allotment and holds it ``on_request``. The quote never asked its supplier;
+    the confirm is refused (``not_requested``), staff ask the hold's suppliers, the supplier says yes, the confirm
+    passes."""
+    c, cis, m2m, _ = client
+    sales = _staff(cis, SALES)
+    body = {"proposal_ref": "B3-5", "proposal_version": 1, "currency": "USD", "lines": [_room(requests_env["room"])]}
+    # The quote answered the room "available" (an allotment of the pricing DMC had a room left), so it asked nobody:
+    # simulated by a quote that asks nobody and its stored answer written as available.
+    quote = await _ok(await c.post("/b2b/v1/quotes", json=body, headers=_m2m(m2m)), 201)
+    await admin.execute(
+        "UPDATE booking.b2b_quote_lines SET availability = 'available' WHERE quote_id = $1::uuid", quote["quote_id"]
+    )
+    hold = await _ok(await c.post("/b2b/v1/holds", json=_hold_body(quote, "B3-5"), headers=_m2m(m2m, "b3-5-hold")), 201)
+    assert [x["line_status"] for x in hold["lines"]] == ["on_request"]  # no allotment covers it at the hold
+    url = f"/b2b/v1/holds/{hold['hold_id']}/confirm"
+    confirm = {"price_hash": quote["price_hash"]}
+    refused = _problem(await c.post(url, json=confirm, headers=_m2m(m2m, "b3-5-conf")), 409, "supplier_not_confirmed")
+    assert refused["lines"] == [{"line_ref": "room", "supplier_state": "not_requested", "due_at": None}]
+
+    gate = await _ok(await c.get("/b2b-desk/supplier-gate", headers=sales))
+    [item] = [i for i in gate["items"] if i["hold_id"] == hold["hold_id"]]
+    assert [(x["basis"], x["blocking"], x["requests"]) for x in item["lines"]] == [("supplier", True, [])]
+    asked = await _ok(await c.post(f"/b2b-desk/supplier-gate/{hold['hold_id']}/ask", headers=sales))
+    [request] = asked["lines"][0]["requests"]
+    assert asked["lines"][0]["supplier_state"] == "waiting" and request["supplier_name"] == "Red River DMC"
+    answer = {"outcome": "confirmed", "supplier_ref": "RR-78"}
+    await _ok(await c.post(f"/b2b-desk/supplier-requests/{request['code']}/answer", json=answer, headers=sales))
+    booking = await _ok(await c.post(url, json=confirm, headers=_m2m(m2m, "b3-5-conf")), 201)
+    assert booking["lines"] == [{"line_ref": "room", "status": "on_request"}]
+
+
+async def test_a_supplier_booking_confirm_answers_a_line_no_request_confirmed(
+    client: Client, admin: asyncpg.Connection, requests_env: dict[str, str]
+) -> None:
+    """Review fix: an administrator booked before the supplier answered (override); staff then book the room with the
+    supplier on the Suppliers tab and record its confirmation: the line is accepted (no supplier gate on that path)."""
+    c, cis, m2m, _ = client
+    boss, sales = _staff(cis, ADMIN), _staff(cis, SALES)
+    entry = {"partner_id": requests_env["partner"], "agency_ref": "AG-1358-SB", "currency": "USD",
+             "lines": [_room(requests_env["room"])], "supplier_override_reason": REASON}  # fmt: skip
+    try:
+        booked = await _ok(await c.post("/b2b-desk/entries", json=entry,
+                                        headers={**boss, "Idempotency-Key": "desk-1358-sb"}), 201)  # fmt: skip
+        case_id = booked["trip_case"]["id"]
+        made = await _ok(await c.post(f"/trip-cases/{case_id}/supplier-bookings/generate", headers=sales))
+        [sb] = made["items"]
+        assert sb["b2b_line"] == {"hold_id": booked["hold_id"], "line_ref": "room", "status": "on_request"}
+        await _ok(await c.post(f"/supplier-bookings/{sb['id']}/request", headers=sales))
+        done = await _ok(await c.post(f"/supplier-bookings/{sb['id']}/confirm", json={"confirmation_ref": "RR-SB-1"},
+                                      headers=sales))  # fmt: skip
+        assert done["status"] == "confirmed" and done["b2b_line"]["status"] == "confirmed"
+    finally:
+        await ops.purge_ops(admin)

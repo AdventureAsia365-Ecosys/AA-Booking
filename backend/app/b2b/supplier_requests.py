@@ -57,7 +57,8 @@ DECLINE_CODES = ("sold_out", "supplier_unavailable", "other")
 STATES = ("waiting", "confirmed", "price_changed", "declined", "not_requested")
 SUPERSEDED_TYPE = "supplier_request.superseded"
 
-# The parts of the quote's on-request tour lines (never a line on a fixed departure).
+# The parts of the quote's on-request tour lines (never a line on a fixed departure); $2: lines a hold holds on request
+# although the quote answered them available (AA-1358, :func:`quote_items`).
 PART_ITEMS_SQL = """
 SELECT p.line_no, l.line_ref, p.part_no, p.hotel_room_type_id::text AS room_type_id, p.service_id::text AS service_id,
        p.supplier_id::text AS supplier_id, p.service_date, p.nights, p.quantity, p.pax, p.rooms, p.net_amount,
@@ -68,7 +69,8 @@ JOIN booking.b2b_quote_lines l ON l.quote_id = p.quote_id AND l.line_no = p.line
 LEFT JOIN booking.hotel_room_types rt ON rt.id = p.hotel_room_type_id
 LEFT JOIN booking.hotels h ON h.id = rt.hotel_id
 LEFT JOIN booking.services s ON s.id = p.service_id
-WHERE p.quote_id = $1::uuid AND l.availability = 'on_request' AND l.departure_id IS NULL
+WHERE p.quote_id = $1::uuid AND (l.availability = 'on_request' OR l.line_no = ANY ($2::smallint[]))
+  AND l.departure_id IS NULL
 ORDER BY p.line_no, p.part_no
 """
 # A hotel room or service line asks itself; its supplier is the hotel's or the service's.
@@ -79,8 +81,8 @@ WITH l AS (
            CASE WHEN component_id LIKE 'rt:%' THEN split_part(component_id, ':', 2)::uuid END AS room_type_id,
            CASE WHEN component_id LIKE 'sv:%' THEN split_part(component_id, ':', 2)::uuid END AS service_id
     FROM booking.b2b_quote_lines
-    WHERE quote_id = $1::uuid AND component_kind <> 'trip_plan' AND availability = 'on_request'
-      AND departure_id IS NULL
+    WHERE quote_id = $1::uuid AND component_kind <> 'trip_plan'
+      AND (availability = 'on_request' OR line_no = ANY ($2::smallint[])) AND departure_id IS NULL
 )
 SELECT l.line_no, l.line_ref, rt.id::text AS room_type_id, s.id::text AS service_id,
        coalesce(h.supplier_id, s.supplier_id)::text AS supplier_id, l.service_date, l.nights, l.pax, l.rooms,
@@ -214,10 +216,13 @@ def item_from_line(row: Any) -> plan.Item:
     )
 
 
-async def quote_items(conn: asyncpg.Connection, quote_id: str) -> list[plan.Item]:
-    """Every on-request item of the stored quote, consecutive hotel nights merged."""
-    parts = [item_from_part(r) for r in await conn.fetch(PART_ITEMS_SQL, quote_id)]
-    lines = [item_from_line(r) for r in await conn.fetch(LINE_ITEMS_SQL, quote_id)]
+async def quote_items(conn: asyncpg.Connection, quote_id: str, held: list[int] | None = None) -> list[plan.Item]:
+    """Every on-request item of the stored quote, consecutive hotel nights merged. ``held`` (AA-1358): line numbers a
+    hold holds ``on_request`` although the quote answered them ``available`` (a room whose allotment or free sale no
+    longer covered it at the hold, :mod:`app.b2b.room_hold`): they are asked too."""
+    also = sorted(set(held or ()))
+    parts = [item_from_part(r) for r in await conn.fetch(PART_ITEMS_SQL, quote_id, also)]
+    lines = [item_from_line(r) for r in await conn.fetch(LINE_ITEMS_SQL, quote_id, also)]
     return plan.merge_nights([*parts, *lines])
 
 
@@ -292,12 +297,14 @@ async def open_for_quote(
     quote_id: str,
     actor: str,
     now: datetime | None = None,
+    held: list[int] | None = None,
 ) -> dict[str, dict[str, Any]]:
-    """Ask the suppliers of the stored quote (one transaction) and return :func:`line_states`. Raises
-    :class:`~app.pricing.policy_values.PolicyUnavailable` when a timing has no approved value (no default in code)."""
+    """Ask the suppliers of the stored quote (one transaction) and return :func:`line_states`. ``held``: see
+    :func:`quote_items` (a hold's lines held on request). Raises :class:`~app.pricing.policy_values.PolicyUnavailable`
+    when a timing has no approved value (no default in code)."""
     now = now or datetime.now(UTC)
     policy = await policy_values.require(conn, now.date(), params.ANSWER_HOURS, params.FIRST_REMINDER_HOURS)
-    groups = plan.by_supplier(await quote_items(conn, quote_id))
+    groups = plan.by_supplier(await quote_items(conn, quote_id, held))
     async with conn.transaction():
         kept: list[str] = []
         for supplier_id, items in groups.items():

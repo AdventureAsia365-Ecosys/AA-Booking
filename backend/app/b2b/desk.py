@@ -347,7 +347,8 @@ async def answer_line(
     route answers it 409 ``answer_from_suppliers_tab`` so the two never disagree.
 
     AA-1358 (PR-33 step 3 to 4): accepting a line on the desk needs its supplier's yes (:func:`supplier_gate`); an
-    administrator may accept without it with ``override_reason`` (kept in the audit row)."""
+    administrator may accept without it with ``override_reason`` (kept in the audit row). A supplier booking's confirm
+    (``via_supplier_booking``) is not gated: the supplier confirmed that booking with its own reference."""
     hold = _uuid(hold_id)
     if hold is None:
         raise NotFound("line_not_found", "no such hold")
@@ -384,7 +385,9 @@ async def answer_line(
                 f"supplier booking {booking} covers this line: confirm or decline it on the case's Suppliers tab",
                 supplier_booking=booking,
             )
-    override = await supplier_gate(conn, staff, locked["quote_id"], line, override_reason) if accept else None
+    # A supplier booking the supplier confirmed (its own reference) is the supplier's yes: no gate on that path.
+    gate = accept and not via_supplier_booking
+    override = await supplier_gate(conn, staff, locked["quote_id"], line, override_reason) if gate else None
     await conn.execute(
         "UPDATE booking.b2b_hold_lines SET status = $3, decline_code = $4, answered_at = now(), answered_by = $5"
         " WHERE hold_id = $1::uuid AND line_ref = $2",

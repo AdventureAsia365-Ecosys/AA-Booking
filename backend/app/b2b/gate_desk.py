@@ -4,7 +4,8 @@
   needs a supplier's yes, each line's basis, state and the supplier requests behind it (staff see the supplier
   names; the agency never does). ``blocked`` (default) keeps the holds AA cannot confirm yet.
 - **Ask the suppliers of a hold** (:func:`ask_for_hold`, ``b2b_desk.write``): a hold whose quote never asked (a quote
-  made before the CRM sent ``request_suppliers``) gets its supplier requests now
+  made before the CRM sent ``request_suppliers``, or a room the quote answered available that the hold held on
+  request because its allotment was used up meanwhile) gets its supplier requests now
   (:func:`app.b2b.supplier_requests.open_for_quote`, keyed by the hold's agency and proposal ref, so the agency's
   requote reuses them).
 - **Staff desk bookings** (:mod:`app.b2b.desk_bookings`): :func:`ask_for_entry` asks the suppliers of a booking
@@ -61,6 +62,10 @@ ORDER BY r.code
 """
 
 
+def _on_request(line: Any) -> bool:
+    return line["held_as"] == "on_request" and not line["departure_id"]
+
+
 def _line_out(v: confirm_gate.Verdict, requests: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "line_ref": v.line_ref,
@@ -100,10 +105,18 @@ async def list_holds(conn: asyncpg.Connection, *, blocked: bool = True, limit: i
     return {"items": [i for i in items if not (blocked and i["ready"])]}
 
 
-async def _open(conn: asyncpg.Connection, *, partner_id: str, proposal_ref: str, quote_id: str, actor: str) -> None:
+async def _open(
+    conn: asyncpg.Connection,
+    *,
+    partner_id: str,
+    proposal_ref: str,
+    quote_id: str,
+    actor: str,
+    held: list[int] | None = None,
+) -> None:
     try:
         await supplier_requests.open_for_quote(
-            conn, partner_id=partner_id, proposal_ref=proposal_ref, quote_id=quote_id, actor=actor
+            conn, partner_id=partner_id, proposal_ref=proposal_ref, quote_id=quote_id, actor=actor, held=held
         )
     except policy_values.PolicyUnavailable as exc:
         log.warning("supplier_gate_policy_unavailable error=%s", exc)
@@ -118,8 +131,11 @@ async def ask_for_hold(pool: asyncpg.Pool, staff: Staff, hold_id: str) -> dict[s
             raise NotFound("hold_not_found", "no B2B hold with this id")
         if hold["status"] != "active" or hold["expires_at"] <= datetime.now(UTC):
             raise Conflict("hold_not_active", "the hold is not live; the agency places a new one")
+        # The hold's own on-request lines are asked too: a room the quote answered available may have been held on
+        # request (its allotment was used up before the hold), and the quote alone never asked about it.
+        held = [r["line_no"] for r in await conn.fetch(HELD_SQL, hold_id) if _on_request(r)]
         await _open(conn, partner_id=hold["partner_id"], proposal_ref=hold["proposal_ref"],
-                    quote_id=hold["quote_id"], actor=staff.cis_user_id)  # fmt: skip
+                    quote_id=hold["quote_id"], actor=staff.cis_user_id, held=held)  # fmt: skip
         return await hold_view(conn, hold)
 
 

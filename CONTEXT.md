@@ -2081,7 +2081,10 @@ Decisions in `docs/implementation-notes/AA-1358.md`. No migration.
   of the pricing DMC, or a fixed departure that auto-confirms; no supplier is asked, AA-1357), `supplier` (on request,
   no departure, something Booking can ask: the same planner as AA-1357, `supplier_requests.quote_items`), `departure`
   (on request on an AA fixed departure: AA runs it) or `unaskable` (on request with nothing to ask: a hand-priced
-  tour without parts, a hotel / service without a supplier).
+  tour without parts, a hotel / service without a supplier). Askable is judged on the component, never on the
+  quote's answer: a room the quote answered `available` that the hold held `on_request` (its allotment or free sale
+  no longer covered it at the hold, `app.b2b.room_hold`) is a `supplier` line `not_requested` (blocking) until staff
+  ask its supplier from the hold (`quote_items` / `open_for_quote` take the hold's on-request lines, `held`).
 - **Gate**: `POST /booking/b2b/v1/holds/{id}/confirm` and the staff desk booking refuse while a `supplier` line is not
   `confirmed` / `price_changed` on the hold's quote (`v_supplier_request_lines`): 409 `supplier_not_confirmed`,
   `lines: [{line_ref, supplier_state, due_at}]` (codes, an id, a time; never a supplier name), contract 1.17. A quote
@@ -2094,7 +2097,9 @@ Decisions in `docs/implementation-notes/AA-1358.md`. No migration.
   supplier booking decline would meet an answered line).
 - **On-request desk accept** needs the supplier's yes (a `supplier` line confirmed / `price_changed`) or a line on an AA
   departure; otherwise 409 `supplier_not_confirmed` (`supplier_state`, `nothing_to_ask` for an unaskable line). A line
-  with a live supplier booking still answers from the case's Suppliers tab (its confirmation is the supplier's yes).
+  with a live supplier booking still answers from the case's Suppliers tab, and that path is not gated (the supplier
+  booking's confirmation, with the supplier's own reference, is the supplier's yes; also after an override or a
+  request that was later declined, withdrawn or superseded).
 - **Administrator override** (`supplier_gate.approve`, approve class, never a custom role): accept a desk line, or book
   a staff desk booking (entry or price approval), before the suppliers confirmed, with a reason of 20 to 500
   characters (kept in the audit row `b2b_hold.supplier_gate_overridden` / `b2b_line.accepted`). An overridden line
@@ -2105,7 +2110,7 @@ Decisions in `docs/implementation-notes/AA-1358.md`. No migration.
 - **Holds waiting for suppliers** (`GET /booking/b2b-desk/supplier-gate`, `b2b_desk.read`; B2B desk → "Waiting for
   suppliers"): live holds with a supplier line, each line's basis, state and the requests behind it (codes and
   supplier names, staff only); `POST /supplier-gate/{hold_id}/ask` (`b2b_desk.write`) asks the suppliers of a hold
-  whose quote never asked.
+  whose quote never asked, including the hold's own on-request lines the quote answered available.
 - **Not done here**: the final price from a confirmed new net (slice 3); `cancel_reason = 'quote_expired'` still has
   no producer (an open request outlives its quote until staff withdraw it or a requote supersedes it); a confirm the
   gate refused is not re-sent by Booking (the CRM decides).

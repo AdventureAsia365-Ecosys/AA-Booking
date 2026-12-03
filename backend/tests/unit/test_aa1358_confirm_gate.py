@@ -72,6 +72,19 @@ def test_the_quote_is_planned_only_when_a_line_has_no_request_row() -> None:
     assert conn.sql(ASKABLE) == [] and conn.sql("FROM booking.b2b_quote_line_parts") == []
 
 
+def test_a_room_held_on_request_after_the_quote_said_available_is_a_blocking_supplier_line() -> None:
+    """Review fix: the quote answered the room ``available`` (allotment), the hold held it ``on_request`` (the allotment
+    was used up in between). Its supplier was never asked: the line is judged on its component (a hotel with a
+    supplier), so it is a ``supplier`` line ``not_requested`` that blocks, never ``unaskable``."""
+    conn = ScriptedConn().on(STATES, [])
+    conn.on(ASKABLE, lambda _quote, also: [askable(2, "room")] if 2 in also else [])
+    [verdict] = run(confirm_gate.verdicts(conn, QUOTE, [held(2, "room")]))
+    assert verdict.basis == "supplier" and verdict.blocking
+    assert verdict.out() == {"line_ref": "room", "supplier_state": "not_requested", "due_at": None}
+    assert [a[1] for a in conn.sql(ASKABLE)] == [[2]]  # the held line is planned even though the quote said available
+    assert [a[1] for a in conn.sql("FROM booking.b2b_quote_line_parts p")] == [[2]]
+
+
 def test_refusal_names_the_open_lines_without_a_supplier_name() -> None:
     blocked = [confirm_gate.Verdict(n, f"L{n}", "supplier", "waiting", NOW) for n in range(1, 8)]
     exc = confirm_gate.refusal(blocked)
@@ -172,6 +185,16 @@ def test_desk_accept_needs_the_suppliers_yes() -> None:
     run(desk.answer_line(_answering(supplier="price_changed"), SALES, HOLD, "room", accept=True))
 
 
+def test_a_supplier_booking_confirm_is_not_gated() -> None:
+    """Review fix: the Suppliers tab confirm (the supplier's own reference) answers the line even when no supplier
+    request confirmed it (an administrator override earlier, or a request later declined / withdrawn)."""
+    for supplier in ("declined", "not_requested", None):
+        conn = _answering(supplier=supplier)
+        out = run(desk.answer_line(conn, SALES, HOLD, "room", accept=True, via_supplier_booking=True))
+        assert out["status"] == "confirmed"
+        assert conn.sql(STATES) == []  # the gate never ran
+
+
 def test_desk_accept_override_is_an_administrator_action_with_a_reason() -> None:
     with pytest.raises(Forbidden):
         run(desk.answer_line(_answering(supplier="declined"), SALES, HOLD, "room", accept=True,
@@ -244,7 +267,8 @@ def test_ask_for_hold_asks_the_suppliers_of_its_quote(monkeypatch: pytest.Monkey
             "proposal_ref": "P-1", "status": "active", "expires_at": live})  # fmt: skip
     out = run(gate_desk.ask_for_hold(conn, ADMIN, HOLD))
     assert out["hold_id"] == HOLD
-    assert asked == [{"partner_id": "p-1", "proposal_ref": "P-1", "quote_id": QUOTE, "actor": "a-1"}]
+    # The hold's own on-request line (L2) is asked even when the quote answered it available (review fix).
+    assert asked == [{"partner_id": "p-1", "proposal_ref": "P-1", "quote_id": QUOTE, "actor": "a-1", "held": [2]}]
     with pytest.raises(NotFound):
         run(gate_desk.ask_for_hold(ScriptedConn(), ADMIN, HOLD))
     gone = _gate_conn([])

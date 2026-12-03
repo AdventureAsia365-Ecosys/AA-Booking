@@ -16,11 +16,15 @@ desk booking) while a supplier of it has not said yes. Each line of the held quo
   accept it (allowed now: its supplier said yes) or its supplier booking answers it (AA-682 D13). Confirming it at
   the AA confirm itself would remove that step but break D13 (a later supplier booking decline would meet an answered
   line), so it waits for the slice that retires "Generate" after the confirm.
+  A line the quote answered ``available`` that the hold still held ``on_request`` (a room whose allotment or free
+  sale no longer covered it at the hold) is a ``supplier`` line too: its supplier was never asked, so it blocks
+  (``not_requested``) until staff ask it from the "Waiting for suppliers" tab and the supplier says yes.
 - ``departure``: on request on an AA fixed departure (no supplier request: AA runs the departure); the on-request
   desk answers it after the confirm, as before.
-- ``unaskable``: on request with nothing Booking can ask (a tour priced by hand from a price version has no parts,
-  or a hotel / service without a supplier): it goes to the desk, where accepting it without a supplier confirmation
-  is an administrator action with a written reason (:func:`app.b2b.desk.answer_line`).
+- ``unaskable``: on request with nothing Booking can ask, judged on the component, not on the quote's answer (a tour
+  priced by hand from a price version has no parts, or a hotel / service without a supplier): it goes to the desk,
+  where accepting it without a supplier confirmation is an administrator action with a written reason
+  (:func:`app.b2b.desk.answer_line`).
 
 A blocked confirm is 409 ``supplier_not_confirmed`` with ``lines`` (each open line's ``line_ref``,
 ``supplier_state`` and ``due_at``: codes, an id and a time, never a supplier name), and one audit row
@@ -90,6 +94,11 @@ class Verdict:
         }
 
 
+def _needs_plan(held: Any, states: dict[int, Any]) -> bool:
+    """An on-request line without a departure that has no supplier request row."""
+    return held["held_as"] == "on_request" and not held["departure_id"] and held["line_no"] not in states
+
+
 def _basis(held: Any, states: dict[int, Any], askable: set[int] | None) -> str:
     if held["held_as"] == "available":
         return "contract"
@@ -103,10 +112,13 @@ def _basis(held: Any, states: dict[int, Any], askable: set[int] | None) -> str:
 async def verdicts(conn: asyncpg.Connection, quote_id: str, held: list[Any]) -> list[Verdict]:
     """One :class:`Verdict` per held line (``held``: rows of ``booking.b2b_hold_lines`` with ``line_no``,
     ``line_ref``, ``held_as``, ``departure_id``). The quote's items are planned only when an on-request line without a
-    departure has no supplier request row (to tell "never asked" from "nothing to ask")."""
+    departure has no supplier request row (to tell "never asked" from "nothing to ask"). Whether a line can be asked
+    is decided by its component (a tour's stored parts, a hotel or a service with a supplier), never by the quote's
+    answer: a room the quote answered ``available`` but the hold held ``on_request`` (its allotment was used up in
+    between, :mod:`app.b2b.room_hold`) is a ``supplier`` line its supplier was never asked about (blocking)."""
     states = {r["line_no"]: r for r in await conn.fetch(STATES_SQL, quote_id)}
-    unknown = [h for h in held if h["held_as"] == "on_request" and not h["departure_id"] and h["line_no"] not in states]
-    askable = {i.line_no for i in await supplier_requests.quote_items(conn, quote_id)} if unknown else None
+    unknown = [h["line_no"] for h in held if _needs_plan(h, states)]
+    askable = {i.line_no for i in await supplier_requests.quote_items(conn, quote_id, unknown)} if unknown else None
     out = []
     for h in held:
         row = states.get(h["line_no"])
