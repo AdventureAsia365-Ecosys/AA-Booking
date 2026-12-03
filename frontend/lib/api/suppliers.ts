@@ -303,6 +303,22 @@ export interface RateSheetResult {
   diff?: RateDiff;
   /** AA-1153 part 2: the Inventory sheet's terms (allotment, free sale, on request) the import writes. */
   inventory?: InventoryPreviewRow[];
+  /** AA-1360: one entry per tour of the Package sheet (a DMC's net price of a whole tour). */
+  packages?: RateSheetPackage[];
+}
+
+/** One `packages` entry of a rate-sheet dry run (backend app/supply/rate_sheet_package.preview). */
+export interface RateSheetPackage {
+  tour_key: string;
+  /** the tour's catalog title; null when the catalog could not be read */
+  title?: string | null;
+  /** true when the import creates the DMC's package service for this tour */
+  package_new: boolean;
+  /** the status the package service has (or a new one will get): inactive waits for an approver */
+  package_status: "active" | "inactive" | string;
+  /** another DMC's package this tour uses today, replaced once this one is published and active */
+  replaces_supplier_id: string | null;
+  rates: number;
 }
 
 /** AA-1153 part 2: one Inventory row of a rate sheet as the import will write it. */

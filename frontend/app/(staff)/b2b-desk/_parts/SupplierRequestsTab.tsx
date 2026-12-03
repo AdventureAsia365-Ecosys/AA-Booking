@@ -6,6 +6,8 @@
 // answer here: confirmed with its reference, confirmed at a new net, or declined. Each answer reaches the agency's CRM
 // at once (its line shows "Waiting for supplier" until then). Staff can also send the next reminder now or withdraw a
 // request.
+// S303 live check: the Due column shows the due time in the ops time zone the API sends (`time_zone`, setting
+// b2b_ops_timezone) with its label ("5 Dec 2026, 14:00 GMT+7"), like the CRM, whatever the browser's zone.
 
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -24,7 +26,6 @@ import {
   Button,
   ConfirmDialog,
   DataTable,
-  DateText,
   Input,
   Modal,
   Pill,
@@ -36,7 +37,8 @@ import {
   type BookingTone,
 } from "@/ui";
 import { CurrencySelect } from "@/ui/core/CurrencySelect";
-import { useT } from "@/ui/core/useI18n";
+import { useLang, useT } from "@/ui/core/useI18n";
+import { zonedDateTime } from "@/ui/booking/dates";
 import { MSG } from "./SupplierRequestsTab.messages";
 
 const STATUS_TONE: Record<SupplierRequestStatus, BookingTone> = {
@@ -126,7 +128,19 @@ function ActionsCell({ r, on }: { r: SupplierRequest; on: Actions }) {
   );
 }
 
-function columnsFor(t: T, actions: Actions | null): ColumnDef<SupplierRequest, unknown>[] {
+/** The due time in the ops zone, with the zone's label ("5 Dec 2026, 14:00 GMT+7"). */
+function DueTime({ value, timeZone }: { value: string; timeZone: string | undefined }) {
+  const lang = useLang();
+  const due = zonedDateTime(value, timeZone, lang);
+  if (!due) return <span>—</span>;
+  return (
+    <time suppressHydrationWarning dateTime={due.iso} title={timeZone}>
+      {due.text} <span className="text-muted">{due.zone}</span>
+    </time>
+  );
+}
+
+function columnsFor(t: T, actions: Actions | null, timeZone: string | undefined): ColumnDef<SupplierRequest, unknown>[] {
   const base: ColumnDef<SupplierRequest, unknown>[] = [
     {
       id: "request",
@@ -153,7 +167,7 @@ function columnsFor(t: T, actions: Actions | null): ColumnDef<SupplierRequest, u
       accessorFn: (r) => r.due_at,
       cell: ({ row }) => (
         <span className="flex flex-col gap-1 text-[13px] text-body">
-          <DateText value={row.original.due_at} withTime />
+          <DueTime value={row.original.due_at} timeZone={timeZone} />
           {overdue(row.original) && <Pill tone="danger">{t("Overdue")}</Pill>}
         </span>
       ),
@@ -234,7 +248,7 @@ export function SupplierRequestsTab() {
         searchable={false}
         tableId="b2b-desk-supplier-requests"
         data={list.data?.items ?? []}
-        columns={columnsFor(t, canWrite ? actions : null)}
+        columns={columnsFor(t, canWrite ? actions : null, list.data?.time_zone)}
         getRowId={(r) => r.id}
         loading={list.isLoading}
         error={list.isError ? (list.error as Error).message : null}

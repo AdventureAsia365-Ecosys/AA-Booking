@@ -101,6 +101,73 @@ def test_a_route_with_a_spaced_hyphen_stays_one_line() -> None:
     assert includes.lines(text) == ["Private transfer Hanoi - Halong Bay by car", "Invented cruise * 2 days"]
 
 
+# Invented sample in the style of a hard-wrapped CIS inclusions text (S303 live check, no real tour data).
+WRAPPED = (
+    "Accommodation in twin share rooms at the invented hotels listed or similar\n"
+    "Daily breakfast at the hotel\n"
+    "Private Airport Transfer and\n"
+    "Hotel transfers by air-conditioned car\n"
+    "English speaking guide on the days listed in the itinerary,\n"
+    "provided for a minimum of 4 full paying person. .\n"
+    "Entrance fees to the sites in the programme\n"
+    "and one bottle of water per person per day"
+)
+
+
+def test_hard_wrapped_inclusions_are_joined_into_whole_lines() -> None:
+    assert includes.lines(WRAPPED) == [
+        "Accommodation in twin share rooms at the invented hotels listed or similar",
+        "Daily breakfast at the hotel",
+        "Private Airport Transfer and Hotel transfers by air-conditioned car",
+        "English speaking guide on the days listed in the itinerary, provided for a minimum of 4 full paying person.",
+        "Entrance fees to the sites in the programme and one bottle of water per person per day",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("text", "out"),
+    [
+        # A line that ends a sentence keeps its break, even before a lower-case line.
+        ("Invented cruise on day 2.\nlunch on board", ["Invented cruise on day 2.", "lunch on board"]),
+        ("Hotel nights: \ntwin share", ["Hotel nights:", "twin share"]),
+        # A bullet is never joined to the line before it.
+        ("Transfer and\n- airport pick-up", ["Transfer and", "airport pick-up"]),
+        ("Daily breakfast\n• lunch on day 2", ["Daily breakfast", "lunch on day 2"]),
+        # A capitalised line without a full stop before it is a new item (CIS lists often have no full stops) ...
+        (
+            "Daily breakfast\nA welcome dinner\nPlan A\nDaily water",
+            ["Daily breakfast", "A welcome dinner", "Plan A", "Daily water"],
+        ),
+        # ... unless it starts with and / or / &, or the line before ends with a word that cannot end an item.
+        ("Boat trip\nAnd kayaking\nBikes\n& helmets", ["Boat trip And kayaking", "Bikes & helmets"]),
+        ("Two nights in the\nInvented Lodge", ["Two nights in the Invented Lodge"]),
+        # A list written in lower case without full stops keeps one item per line ...
+        (
+            "Not included:\ninternational flights\nvisa fees\npersonal expenses and tips",
+            ["Not included:", "international flights", "visa fees", "personal expenses and tips"],
+        ),
+        ("breakfast daily\nlunch on day 2", ["breakfast daily", "lunch on day 2"]),
+        # ... a lower-case line carries on only after a comma or when it starts with a connective (lower case only).
+        ("Guide on the days listed,\nprovided on request", ["Guide on the days listed, provided on request"]),
+        ("One bottle of water\nper person per day", ["One bottle of water per person per day"]),
+        ("Hotels\nincluding taxes\nboat tickets", ["Hotels including taxes", "boat tickets"]),
+        ("Private car\nWith driver", ["Private car", "With driver"]),
+        ("Daily breakfast,\nLunch on day 2", ["Daily breakfast,", "Lunch on day 2"]),
+        # Windows line breaks and blank lines; a blank line is a real break.
+        ("Transfers by car\r\nwith driver\r\n\r\nguide fees", ["Transfers by car with driver", "guide fees"]),
+        # A doubled full stop reads as one; an ellipsis and decimals stay.
+        ("Minimum 2 persons. . Water 0.5L...", ["Minimum 2 persons. Water 0.5L..."]),
+    ],
+)
+def test_unwrap_keeps_real_breaks_bullets_and_new_items(text: str, out: list[str]) -> None:
+    assert includes.lines(text) == out
+
+
+def test_unwrapped_text_still_feeds_the_coverage_mentions() -> None:
+    assert includes.unwrap("Accommodation with\nbreakfast and\ndinner") == "Accommodation with breakfast and dinner"
+    assert includes.unwrap(None) == "" and includes.unwrap("") == ""
+
+
 @pytest.mark.parametrize(
     ("text", "said"),
     [

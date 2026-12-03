@@ -115,6 +115,16 @@ body {
 .bk-tabstrip-line {
   box-shadow: inset 0 -1px 0 var(--aa-line);
 }
+/* S303 (AA-1357 live check) — `SavedTabs wrapOnPhone`: below 640 px a strip whose labels do not fit wraps to more
+   lines instead of scrolling its last tabs out of sight (the B2B desk cut "Supplier requests" at 390 px). The kit
+   Tabs set `gap` inline (row and column), so the row gap needs !important; nothing overflows, so the kit's edge fade
+   stays off by itself. */
+@media (max-width: 639px) {
+  .bk-tabstrip-wrap {
+    flex-wrap: wrap;
+    row-gap: 8px !important;
+  }
+}
 
 /* AA-910 — wrap a kit DataTable in `bk-dt-sticky-end` when its last column is the row menu ("⋯"): from 768 px
    (table mode; phones get cards) the last column stays pinned to the right edge of the table's own scroll box, so
@@ -138,6 +148,19 @@ body {
    rounds a literal calc() to 1.33333, which is 1 px off on a long page. */
 [data-kit-kpi] > div:nth-child(3) {
   line-height: var(--text-xs--line-height);
+}
+
+/* S303 (AA-1360 live check) — the kit core KpiTile keeps its label on one line with an ellipsis (an inline style), so a
+   two-column tile row at 390 px cut "Need hotels and services" to "Need hotels and s…". Booking tiles let the label
+   wrap to two lines (then the ellipsis); the full label stays in the label's title. !important: the kit's
+   white-space is inline. */
+[data-kit-kpi] > div:first-child span[title] {
+  white-space: normal !important;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: anywhere;
 }
 
 /* AA-994 S4b — `ConfirmDialog` is the kit core ConfirmModal (ui/core/Modal.tsx), whose message and reason box inherit

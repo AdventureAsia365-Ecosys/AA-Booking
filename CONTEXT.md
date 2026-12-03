@@ -1399,8 +1399,10 @@ package, with no day-by-day hotels and services (`app.catalog.package_rates`):
   of a new DMC replaces the link, audited `trip_plan.package_set`). Package services never reach CIS (bk-082: no
   supply outbox row, not in `v_supply_services`).
 - **Entry.** The rate sheet's `Package` sheet (`Tour key` + the service-sheet columns; `Pax type` accepts "single
-  supplement"): the dry run lists `packages` (new service or not, its status, the DMC whose package it will replace);
-  the import creates the package service (`active` only for a holder of `supplier.activate`, else `inactive`, audited
+  supplement"): the dry run lists `packages` (the tour and its catalog title, new service or not, its status, the DMC
+  whose package it will replace); the import creates the package service, titled "Package: <tour title>" (the tour key
+  without a catalog title; the key added when the DMC already has that title; existing packages keep theirs, S303)
+  (`active` only for a holder of `supplier.activate`, else `inactive`, audited
   `service.created`; an existing package keeps its status, so an import never reactivates one) and its rates in the
   **draft** (`app.supply.rate_sheet_package`). **A draft never changes how a live tour prices**: the import never
   links the package. `package_rates.link_ready` links it (and replaces another DMC's link) only when it is ready
@@ -2038,7 +2040,9 @@ our own code). Staff page `/finance` "Costs & profit" (tabs by permission), the 
   stay; one request per supplier (`booking.supplier_requests`, `SR-000123`), items in `supplier_request_items`.
 - **Timings** (Pricing > Policy, section operations, pricing group, maker-checker): `supplier_request_answer_hours`
   (copied onto the request: its due time), `supplier_request_first_reminder_hours`,
-  `supplier_request_reminder_every_hours`, `supplier_request_max_reminders` (24 / 12 / 8 / 6 seeded).
+  `supplier_request_reminder_every_hours`, `supplier_request_max_reminders` (24 / 12 / 8 / 6 seeded). The desk's list
+  carries the ops time zone (`time_zone`, setting `b2b_ops_timezone`): the Due column shows each due time in that zone
+  with its label ("5 Dec 2026, 14:00 GMT+7", like the CRM), whatever the browser's zone (S303).
 - **E-mail and reminders** (`app.b2b.supplier_request_mail`): `bk_supplier_request_mail` e-mails the supplier's
   `reservations` contact (else `contact_email`); outside prod it goes to `STAFF_NOTIFY_EMAIL` with a test note, like
   purchase orders. No address or a refused message: `mail_status` `no_email` / `failed` and one staff notification

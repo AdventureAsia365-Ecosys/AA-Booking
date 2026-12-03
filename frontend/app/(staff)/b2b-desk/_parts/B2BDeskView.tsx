@@ -146,6 +146,7 @@ export function B2BDeskView() {
       <Section>
         <div className="mb-4">
           <SavedTabs
+            wrapOnPhone
             tabs={[
               { key: "on-request", label: t("On request"), count: s?.on_request.open },
               { key: "departures", label: t("Departures & incidents"), count: s ? s.open_incidents + (s.departures_at_risk ?? 0) : undefined },
