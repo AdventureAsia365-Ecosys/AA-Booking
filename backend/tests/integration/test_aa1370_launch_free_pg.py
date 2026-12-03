@@ -26,8 +26,13 @@ from app.agency_billing import drafts
 from app.catalog import liveness
 from tests.integration import test_bk041_agency_billing_schema as bk041
 from tests.integration.test_aa1037_agency_billing import COLUMNS_SQL, purge
-from tests.integration.test_aa1116_saas_draft_pg import CIS_444_COLUMNS, CIS_498_COLUMNS, _invoices, _partner
-from tests.integration.test_aa1116_saas_draft_pg import _subscription
+from tests.integration.test_aa1116_saas_draft_pg import (
+    CIS_444_COLUMNS,
+    CIS_498_COLUMNS,
+    _invoices,
+    _partner,
+    _subscription,
+)
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
@@ -82,7 +87,8 @@ async def test_launch_free_draft_then_charge_restores_the_list(admin: asyncpg.Co
             free["discounted"]) == (1, 1, 1, 0, 0)  # fmt: skip
     rows = await _invoices(admin, tid)
     assert [(r["line_role"], r["unit_price"], r["amount"]) for r in rows] == [
-        ("subscription", Decimal("0.00"), Decimal("0.00"))]
+        ("subscription", Decimal("0.00"), Decimal("0.00"))
+    ]
     assert rows[0]["description"].endswith("Growth (Content), December 2026: launch, free (list 349.00 USD)")
     assert await _total(admin, tid) == Decimal("0.00")
 
@@ -92,7 +98,9 @@ async def test_launch_free_draft_then_charge_restores_the_list(admin: asyncpg.Co
     charged = await drafts.run_saas(pool, period="2026-12", tenant_id=tid, actor="job:test")
     assert (charged["drafts_updated"], charged["free_tenants"], charged["launch_free"]) == (1, 0, 0)
     assert [(r["line_role"], r["amount"]) for r in await _invoices(admin, tid)] == [
-        ("subscription", Decimal("349.00")), ("adjustment", Decimal("-104.70"))]
+        ("subscription", Decimal("349.00")),
+        ("adjustment", Decimal("-104.70")),
+    ]
     assert await _total(admin, tid) == Decimal("244.30")
 
 

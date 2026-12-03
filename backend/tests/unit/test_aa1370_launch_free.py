@@ -37,7 +37,7 @@ def test_a_launch_free_tenant_is_drafted_at_zero_with_the_list_in_the_text() -> 
 def test_the_reason_picks_the_label() -> None:
     assert drafts.free_reason({"bill_free_reason": "launch"}) == "launch"
     assert drafts.free_reason({"bill_free_reason": "pilot", "is_pilot": True}) == "pilot"
-    assert drafts.free_reason({"bill_free_reason": None, "is_pilot": True}) == "pilot"     # before CIS 520
+    assert drafts.free_reason({"bill_free_reason": None, "is_pilot": True}) == "pilot"  # before CIS 520
     assert drafts.free_reason({}) == "pilot"
     lines, flags = drafts.saas_lines([sub("content", "content.growth", "149", bill_free=True, is_pilot=True,
                                           bill_free_reason="pilot")], NOV)  # fmt: skip
@@ -66,6 +66,6 @@ async def test_the_run_counts_free_tenants() -> None:
 @pytest.mark.asyncio
 async def test_the_reason_is_read_only_when_cis_serves_it() -> None:
     c = saas_conn([sub("content", "content.growth", "149", billing_currency="USD")])
-    c.on(VIEW_READY_FRAGMENT, lambda *a: "bill_free_reason" not in a[-1])   # a CIS before 520
+    c.on(VIEW_READY_FRAGMENT, lambda *a: "bill_free_reason" not in a[-1])  # a CIS before 520
     rows = await cis.subscriptions(c)
     assert rows and rows[0]["bill_free_reason"] is None
