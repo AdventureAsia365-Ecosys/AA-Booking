@@ -45,17 +45,22 @@ pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
 Client = tuple[httpx.AsyncClient, LocalCis, LocalM2M, Database]
 REASON = "Supplier confirmed by phone, reference HN-1358"
+# bk-047 outbox event types (test_aa1075_booking_ops NEW_EVENTS): a staff desk entry writes booking.created_by_aa.
+BK047_EVENTS = ["booking.created_by_aa", "booking.line_reduced", "booking.fee_changed"]
 
 
 @pytest_asyncio.fixture(autouse=True)
 async def _desk_audit_cleanup(admin: asyncpg.Connection) -> AsyncIterator[None]:  # noqa: F811
     """The desk's line audit rows these tests write are removed afterwards: test_bk022_b2b reads every
-    ``b2b_line.*`` row of the database (it runs after this file in one process)."""
+    ``b2b_line.*`` row of the database (it runs after this file in one process). So are the outbox rows of the bk-047
+    event types the desk entries write: test_bk001 / bk013 / bk016 / bk018 re-run every migration, and the older
+    outbox CHECKs (before bk-047) refuse a ``booking.created_by_aa`` row."""
     yield
     async with admin.transaction():
         owner = await admin.fetchval("SELECT nspowner::regrole::text FROM pg_namespace WHERE nspname = 'booking'")
         await admin.execute(f'SET LOCAL ROLE "{owner}"')
         await admin.execute("DELETE FROM booking.audit_logs WHERE action LIKE 'b2b_line.%'")
+        await admin.execute("DELETE FROM booking.outbox WHERE event_type = ANY($1::text[])", BK047_EVENTS)
 
 
 async def test_a_room_waits_for_its_supplier_before_aa_confirms(
