@@ -32,7 +32,8 @@ test("each package row shows the tour title with its key, else the key alone", (
 
 test("the drawer lists the packages, and its intro names the Package sheet in English and Vietnamese", () => {
   const drawer = read("app/(staff)/suppliers/_parts/RateSheetDrawer.tsx");
-  assert.match(drawer, /packageRows\(preview\.packages\)/);
+  assert.match(drawer, /packageRows\(preview\?\.packages\)/);
+  assert.match(drawer, /<Packages preview=\{preview\} \/>/);
   assert.match(drawer, /data-testid="rate-sheet-packages"/);
   const msg = read("app/(staff)/suppliers/_parts/RateSheetDrawer.messages.ts");
   const intro = msg.match(/"(Optional sheets:[^"]*)":/)?.[1] ?? "";

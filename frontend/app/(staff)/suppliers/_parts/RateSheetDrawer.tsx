@@ -87,9 +87,9 @@ const PACKAGE_KIND = {
 } as const satisfies Record<PackageKind, string>;
 
 /** AA-1360: the DMC packages of the Package sheet, one per tour (dry run; nothing is written by a check). */
-function Packages({ preview }: { preview: RateSheetResult }) {
+function Packages({ preview }: { preview: RateSheetResult | null }) {
   const t = useT(MSG);
-  const rows = packageRows(preview.packages);
+  const rows = packageRows(preview?.packages);
   if (!rows.length) return null;
   return (
     <div className="flex flex-col gap-1.5 rounded-md border border-line p-3 text-xs text-body" data-testid="rate-sheet-packages">
@@ -225,7 +225,7 @@ export function RateSheetDrawer({ supplierRef, onClose }: { supplierRef: string;
           {preview.ignored_sheets.length > 0 && <p className="text-muted">{t("Not read:")} {preview.ignored_sheets.join(", ")}</p>}
         </div>
       )}
-      {preview && <Packages preview={preview} />}
+      <Packages preview={preview} />
       <SheetReview preview={preview} />
       {preview?.impact && <Impact impact={preview.impact} />}
     </FormDrawer>
