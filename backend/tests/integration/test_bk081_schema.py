@@ -7,7 +7,8 @@ four policy seeds, grants, and the database rules of supplier requests:
 - one live request per (partner, proposal_ref, supplier, fingerprint);
 - items are append-only for role booking and name one target;
 - the line view: declined > waiting (latest open due) > price_changed > confirmed > not_requested;
-- the outbox takes line.supplier_status with a state (and a due time only while waiting), never without one.
+- the outbox takes line.supplier_status with a state and the quote it belongs to (and a due time only while
+  waiting), never without them.
 
 All names are invented."""
 
@@ -174,7 +175,7 @@ async def test_grants_of_role_booking(admin: asyncpg.Connection) -> None:
     assert await admin.fetchval(privs("booking.supplier_requests")) == ["INSERT", "SELECT", "UPDATE"]
     assert await admin.fetchval(privs("booking.supplier_request_items")) == ["INSERT", "SELECT"]
     assert await admin.fetchval(privs("booking.v_supplier_request_lines")) == ["SELECT"]
-    for column in ("supplier_state", "supplier_due_at"):
+    for column in ("supplier_state", "supplier_due_at", "quote_id"):
         assert await admin.fetchval("SELECT has_column_privilege('booking', 'booking.outbox', $1, 'INSERT')", column)
 
 
@@ -327,17 +328,29 @@ async def test_items_and_the_line_view(admin: asyncpg.Connection, app_conn: asyn
 async def test_outbox_supplier_status(admin: asyncpg.Connection, app_conn: asyncpg.Connection) -> None:
     partner = await _partner(admin)
     insert = (
-        "INSERT INTO booking.outbox (stream, event_type, partner_id, line_ref, supplier_state, supplier_due_at)"
-        " VALUES ('b2b', 'line.supplier_status', $1::uuid, $2, $3, $4)"
+        "INSERT INTO booking.outbox (stream, event_type, partner_id, line_ref, supplier_state, supplier_due_at,"
+        " quote_id) VALUES ('b2b', 'line.supplier_status', $1::uuid, $2, $3, $4, coalesce($5, gen_random_uuid()))"
     )
-    await app_conn.execute(insert, partner, "L1", "waiting", await app_conn.fetchval("SELECT now()"))
-    await app_conn.execute(insert, partner, "L1", "confirmed", None)
+    await app_conn.execute(insert, partner, "L1", "waiting", await app_conn.fetchval("SELECT now()"), None)
+    await app_conn.execute(insert, partner, "L1", "confirmed", None, None)
+    with pytest.raises(ERRORS):  # the quote is required
+        await app_conn.execute(
+            "INSERT INTO booking.outbox (stream, event_type, partner_id, line_ref, supplier_state)"
+            " VALUES ('b2b', 'line.supplier_status', $1::uuid, 'L1', 'confirmed')",
+            partner,
+        )
+    with pytest.raises(ERRORS):  # nor does a quote ride on another event
+        await app_conn.execute(
+            "INSERT INTO booking.outbox (stream, event_type, partner_id, departure_id, quote_id)"
+            " VALUES ('b2b', 'departure.updated', $1::uuid, gen_random_uuid(), gen_random_uuid())",
+            partner,
+        )
     with pytest.raises(ERRORS):  # a state is required
-        await app_conn.execute(insert, partner, "L1", None, None)
+        await app_conn.execute(insert, partner, "L1", None, None, None)
     with pytest.raises(ERRORS):  # a line is required
-        await app_conn.execute(insert, partner, None, "waiting", None)
+        await app_conn.execute(insert, partner, None, "waiting", None, None)
     with pytest.raises(ERRORS):  # a due time only while waiting
-        await app_conn.execute(insert, partner, "L1", "declined", await app_conn.fetchval("SELECT now()"))
+        await app_conn.execute(insert, partner, "L1", "declined", await app_conn.fetchval("SELECT now()"), None)
     with pytest.raises(ERRORS):  # a state never rides on another event
         await app_conn.execute(
             "INSERT INTO booking.outbox (stream, event_type, partner_id, departure_id, supplier_state)"

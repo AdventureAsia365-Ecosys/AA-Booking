@@ -25,7 +25,9 @@
 --      supplier state (waiting | confirmed | price_changed | declined | not_requested) with the latest due time of the
 --      open ones. The B2B quote answer, the event feed and the next slice's confirm gate (AA-1358) read it.
 --   4. booking.outbox: event type line.supplier_status (stream b2b, the agency, line_ref) with the new nullable
---      columns supplier_state and supplier_due_at (codes and a time only, no personal data); CHECKs replaced.
+--      columns supplier_state, supplier_due_at and quote_id (codes, a time and the quote id only, no personal data);
+--      CHECKs replaced. quote_id names the quote the state belongs to, so the agency skips an event about a quote it
+--      has since replaced (a requote that superseded the request).
 --   5. Four pricing policy parameters, version 1 approved (Pricing > Policy, section operations, pricing group):
 --      supplier_request_answer_hours 24, supplier_request_first_reminder_hours 12,
 --      supplier_request_reminder_every_hours 8 (reminders at 12 h, 20 h, 28 h, ...) and
@@ -48,7 +50,7 @@
 -- the guard, the ids (…b81…), the post-check, the registration, the tests that name it and CONTEXT.md
 -- (git grep '081_' and 'bk-081').
 -- Undo (a later bk- file, after the code is reverted): DELETE the outbox rows of type line.supplier_status, restore
--- the bk-048 / bk-047 outbox CHECKs, DROP COLUMN supplier_state / supplier_due_at; DROP VIEW
+-- the bk-048 / bk-047 outbox CHECKs, DROP COLUMN supplier_state / supplier_due_at / quote_id; DROP VIEW
 -- booking.v_supplier_request_lines, DROP TABLE booking.supplier_request_items, booking.supplier_requests and the
 -- sequence; DELETE the seed:bk-081 policy events and versions.
 
@@ -295,12 +297,15 @@ COMMENT ON VIEW booking.v_supplier_request_lines IS
 
 ALTER TABLE booking.outbox
     ADD COLUMN IF NOT EXISTS supplier_state TEXT,
-    ADD COLUMN IF NOT EXISTS supplier_due_at TIMESTAMPTZ;
+    ADD COLUMN IF NOT EXISTS supplier_due_at TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS quote_id UUID;
 
 COMMENT ON COLUMN booking.outbox.supplier_state IS
     'bk-081 (AA-1357): line.supplier_status, the line''s supplier state (waiting, confirmed, price_changed, declined, not_requested).';
 COMMENT ON COLUMN booking.outbox.supplier_due_at IS
     'bk-081 (AA-1357): line.supplier_status, the latest due time of the line''s open supplier requests (waiting only).';
+COMMENT ON COLUMN booking.outbox.quote_id IS
+    'bk-081 (AA-1357): line.supplier_status, the B2B quote the state belongs to (the newest quote that carries the request). No FK: an event outlives the quote it names.';
 
 ALTER TABLE booking.outbox DROP CONSTRAINT IF EXISTS outbox_event_type_chk;
 ALTER TABLE booking.outbox ADD CONSTRAINT outbox_event_type_chk CHECK (event_type IN (
@@ -322,7 +327,8 @@ ALTER TABLE booking.outbox ADD CONSTRAINT outbox_supplier_chk CHECK (
     ((event_type = 'line.supplier_status') = (supplier_state IS NOT NULL))
     AND (supplier_state IS NULL
          OR supplier_state IN ('waiting', 'confirmed', 'price_changed', 'declined', 'not_requested'))
-    AND (supplier_due_at IS NULL OR supplier_state IS NOT DISTINCT FROM 'waiting'));
+    AND (supplier_due_at IS NULL OR supplier_state IS NOT DISTINCT FROM 'waiting')
+    AND ((event_type = 'line.supplier_status') = (quote_id IS NOT NULL)));
 
 -- ── 5. The policy parameters, version 1 ──────────────────────────────────────────────────────────────────────────
 
@@ -364,8 +370,8 @@ REVOKE UPDATE, DELETE, TRUNCATE ON booking.supplier_request_items FROM booking;
 GRANT SELECT ON booking.v_supplier_request_lines TO booking;
 REVOKE INSERT, UPDATE, DELETE ON booking.v_supplier_request_lines FROM booking;
 GRANT EXECUTE ON FUNCTION booking.supplier_requests_guard() TO booking;
--- outbox: column-level INSERT (bk-022) for the two columns line.supplier_status writes.
-GRANT INSERT (supplier_state, supplier_due_at) ON booking.outbox TO booking;
+-- outbox: column-level INSERT (bk-022) for the three columns line.supplier_status writes.
+GRANT INSERT (supplier_state, supplier_due_at, quote_id) ON booking.outbox TO booking;
 
 -- ── 7. Post-check ────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -386,7 +392,7 @@ END
 $$;
 
 INSERT INTO shared.schema_versions (version, applied_at, description)
-VALUES ('bk-081', now(), 'AA-1357: supplier_requests (SR-) + supplier_request_items + v_supplier_request_lines, outbox line.supplier_status (supplier_state, supplier_due_at), four supplier request policy parameters')
+VALUES ('bk-081', now(), 'AA-1357: supplier_requests (SR-) + supplier_request_items + v_supplier_request_lines, outbox line.supplier_status (supplier_state, supplier_due_at, quote_id), four supplier request policy parameters')
 ON CONFLICT (version) DO NOTHING;
 
 COMMIT;
