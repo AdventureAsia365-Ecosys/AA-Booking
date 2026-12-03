@@ -30,8 +30,12 @@ its trial) of every agency from the CIS view ``catalog.v_tenant_billing_v1`` (CI
 - a plan without a price in the currency (Enterprise: contract price) gets a zero line, counted ``price_missing``
   (finance adds the price as an adjustment on the draft);
 - a subscription billed yearly gets a zero line "annual: invoice by hand" (``annual_manual``): no annual drafting;
-- a free pilot (``bill_free``: pilot while CIS ``cis.billing.pilot_free`` is on) is drafted at zero, every line kept
-  with its list price in the text (``pilot_free``);
+- a free tenant (``bill_free``) is drafted at zero, every line kept with its list price in the text: a pilot while CIS
+  ``cis.billing.pilot_free`` is on ("pilot, free", ``pilot_free``), or, AA-1370 launch pricing (CIS 520, contract
+  1.13), any non-internal agency while CIS ``cis.billing.plan_fees_mode`` is ``reference_only`` ("launch, free",
+  ``launch_free``; ``bill_free_reason`` names which; before 520 a free row is a pilot); the run counts the agencies
+  whose every line is free (``free_tenants``). Switching CIS back to ``charge`` makes the next run replace the zero
+  lines of the month's draft with list-price lines (a draft's job lines are always replaced);
 - the CIS quote's discount (contract 1.10, CIS 444: ``discount_pct`` / ``discount_kind`` per row, the founding offer
   or the combo, never both) is taken off the amount each subscription bills (its subscription and extra-seat lines):
   one negative ``adjustment`` line per discounted subscription, right after its lines, carrying the product (a job
@@ -112,6 +116,8 @@ FEE_REASON_LABEL = {
     "other": "other",
 }
 PRODUCT_LABEL = {"content": "Content", "crm": "CRM", "tripplanner": "Trip planner"}
+# AA-1370: the line text of a free tenant by CIS bill_free_reason (contract 1.13), and the flag it counts.
+FREE_LABEL = {"pilot": "pilot, free", "launch": "launch, free"}
 
 
 class DraftFailed(RuntimeError):
@@ -242,12 +248,20 @@ def _subscription_lines(s: dict[str, Any], period_start: date, currency: str, fl
         name += ", agreed price" + (f" until {until.isoformat()}" if until is not None else "")
     lines = _priced_lines(s, name, unit, currency, agreed=agreed is not None)
     if s.get("bill_free"):
-        flags["pilot_free"] += 1
+        reason = free_reason(s)
+        flags[f"{reason}_free"] += 1
         for ln in lines:
             listed = _money_text(ln["quantity"] * ln["unit_price"], currency)
-            ln["description"] = f"{ln['description']}: pilot, free (list {listed})"
+            ln["description"] = f"{ln['description']}: {FREE_LABEL[reason]} (list {listed})"
             ln["unit_price"] = Decimal(0)
     return lines
+
+
+def free_reason(s: dict[str, Any]) -> str:
+    """Why a ``bill_free`` row is free: CIS ``bill_free_reason`` (contract 1.13), else a pilot (before CIS 520 only a
+    pilot is free)."""
+    reason = s.get("bill_free_reason")
+    return str(reason) if reason in FREE_LABEL else "pilot"
 
 
 def _pct_text(pct: Decimal) -> str:
@@ -269,12 +283,13 @@ def saas_lines(subs: list[dict[str, Any]], period_start: date, currency: str = "
                ) -> tuple[list[dict[str, Any]], dict[str, int]]:  # fmt: skip
     """The subscription / extra-seat lines of one agency's live subscriptions in ``currency`` (pure), each followed by
     its discount line when CIS gives the row a ``discount_pct`` (contract 1.10), and the flags counted:
-    ``price_missing``, ``agreed``, ``annual_manual``, ``pilot_free`` and ``discounted`` (subscriptions).
+    ``price_missing``, ``agreed``, ``annual_manual``, ``pilot_free``, ``launch_free`` and ``discounted``
+    (subscriptions).
 
     The discount of a subscription is ``discount_pct`` of what its lines bill, exact; each line takes the rounded
     running total less what the lines before it took (USD cents, VND dong), so the lines add up to the CIS quote's
     rounded discount (the quote sums the exact shares and rounds once)."""
-    flags = {"price_missing": 0, "agreed": 0, "annual_manual": 0, "pilot_free": 0, "discounted": 0}
+    flags = {"price_missing": 0, "agreed": 0, "annual_manual": 0, "pilot_free": 0, "launch_free": 0, "discounted": 0}
     place = PLACES.get(currency, CENT)
     lines: list[dict[str, Any]] = []
     exact_total, taken = Decimal(0), Decimal(0)
@@ -465,6 +480,7 @@ async def _draft_agency_saas(conn: asyncpg.Connection, tid: Any, rows: list[dict
         return {"period_issued": 1, "currency_moved_issued": 1}
     lines, done = saas_lines(rows, period[0], currency)
     done.update(disabled)
+    done["free_tenants"] = int(all(r.get("bill_free") for r in rows))  # AA-1370: the agency owes no software fee
     # A currency changed in CIS before the month was issued: the job lines of the period's draft in the old currency
     # go (never two live software fees for one month).
     for other in await conn.fetch(OTHER_CURRENCY_DRAFTS_SQL, str(tid), period[0], currency):
@@ -498,8 +514,8 @@ async def run_saas(pool: asyncpg.Pool, *, period: str | None, tenant_id: str | N
             continue
         by_tenant[s["tenant_id"]].append(s)
     counts = {**_empty_counts(), "price_missing": 0, "no_partner": 0, "currency_unsupported": 0, "agreed": 0,
-              "annual_manual": 0, "pilot_free": 0, "currency_moved": 0, "currency_moved_issued": 0,
-              "discounted": 0, "currency_not_enabled": 0}  # fmt: skip
+              "annual_manual": 0, "pilot_free": 0, "launch_free": 0, "free_tenants": 0, "currency_moved": 0,
+              "currency_moved_issued": 0, "discounted": 0, "currency_not_enabled": 0}  # fmt: skip
     for tid, rows in by_tenant.items():
         if tid not in partners:
             counts["no_partner"] += 1  # bk_tenant_pull has not projected the tenant yet: next run

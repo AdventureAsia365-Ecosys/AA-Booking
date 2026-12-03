@@ -95,6 +95,13 @@ admin at `/admin/docs?path=docs/architecture/diagrams/README.md`.
   discount of each row (`discount_pct`, `discount_kind`, detected on their own) is drafted as one negative `adjustment`
   line per discounted subscription (the only adjustment with a product, so a re-run replaces it and keeps finance's
   adjustments), rounded on the running total so the draft equals the CIS quote.
+  **Launch pricing** (AA-1370, CIS 520, contract 1.13): while the CIS setting `cis.billing.plan_fees_mode` is
+  `reference_only` (the default) `bill_free` is true for every non-internal agency and the appended `bill_free_reason`
+  (`pilot` | `launch`, detected on its own) says why. A free row drafts a 0.00 line "<plan>: launch, free (list <price>)"
+  ("pilot, free" for a pilot, and for any free row before CIS 520), so the list price stays visible; the run counts add
+  `launch_free` (lines) and `free_tenants` (agencies whose every row is free). A zero-total invoice never makes an
+  agency overdue (`v_tenant_billing_status` counts only a balance > 0), so CIS never suspends for it. Switching the
+  setting back to `charge` makes the next run draft at list price again.
   **Currency rule: USD only** (AA-1191, tech lead S295; CIS 498, contract 1.12): which currencies the platform shows
   and accepts is the CIS setting `cis.billing.enabled_currencies` (CIS Platform › Settings › Enabled currencies,
   default USD only, USD always enabled), read through `catalog.v_billing_currencies_v1` (one row, feature-detected:

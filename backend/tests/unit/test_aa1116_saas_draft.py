@@ -55,7 +55,14 @@ def test_seat_minimum_raises_the_quantity() -> None:
     lines, flags = drafts.saas_lines([sub("crm", "crm.team", "19", price_unit="seat", seats=1, seats_min=3)], NOV)
     assert _shape(lines) == [("subscription", Decimal(3), Decimal(19))]
     assert lines[0]["description"].endswith(", 3 seats")
-    assert flags == {"price_missing": 0, "agreed": 0, "annual_manual": 0, "pilot_free": 0, "discounted": 0}
+    assert flags == {
+        "price_missing": 0,
+        "agreed": 0,
+        "annual_manual": 0,
+        "pilot_free": 0,
+        "launch_free": 0,
+        "discounted": 0,
+    }
     more, _ = drafts.saas_lines([sub("crm", "crm.team", "19", price_unit="seat", seats=5, seats_min=3)], NOV)
     assert _shape(more) == [("subscription", Decimal(5), Decimal(19))]
     none, _ = drafts.saas_lines([sub("crm", "crm.team", "19", price_unit="seat")], NOV)
