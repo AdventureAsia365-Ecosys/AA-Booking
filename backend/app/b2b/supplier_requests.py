@@ -133,9 +133,9 @@ WITH latest AS (
     ORDER BY q.created_at DESC, i.quote_id
     LIMIT 1
 )
-INSERT INTO booking.outbox (stream, event_type, partner_id, line_ref, supplier_state, supplier_due_at)
+INSERT INTO booking.outbox (stream, event_type, partner_id, line_ref, supplier_state, supplier_due_at, quote_id)
 SELECT 'b2b', 'line.supplier_status', q.partner_id, v.line_ref, v.supplier_state,
-       CASE WHEN v.supplier_state = 'waiting' THEN v.due_at END
+       CASE WHEN v.supplier_state = 'waiting' THEN v.due_at END, v.quote_id
 FROM booking.v_supplier_request_lines v
 JOIN latest ON latest.quote_id = v.quote_id
 JOIN booking.b2b_quotes q ON q.id = v.quote_id

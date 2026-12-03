@@ -4896,6 +4896,18 @@
             "title": "Occurred At",
             "type": "string"
           },
+          "quote_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote Id"
+          },
           "supplier_due_at": {
             "anyOf": [
               {

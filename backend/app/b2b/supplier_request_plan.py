@@ -64,18 +64,42 @@ def _same_stay(prev: Item, nxt: Item) -> bool:
     )
 
 
+def _stay_key(item: Item) -> tuple[Any, ...]:
+    """Sorts the nights of one stay next to each other, whatever parts the tour put between them."""
+    rooms = json.dumps(list(item.rooms), sort_keys=True) if item.rooms else ""
+    return (
+        item.line_no,
+        item.room_type_id is None,
+        item.room_type_id or "",
+        item.supplier_id,
+        item.pax,
+        item.quantity,
+        item.currency or "",
+        rooms,
+        item.service_date,
+        item.part_nos,
+    )
+
+
+def _display_key(item: Item) -> tuple[Any, ...]:
+    return (item.line_no, item.service_date, item.part_nos)
+
+
 def merge_nights(items: Iterable[Item]) -> list[Item]:
-    """Consecutive nights of one room type on one line become one stay (``part_nos`` and the net add up)."""
-    ordered = sorted(items, key=lambda x: (x.line_no, x.part_nos[:1] or (0,), x.service_date))
+    """Consecutive nights of one room type on one line become one stay (``part_nos`` and the net add up).
+
+    A tour numbers its parts day by day, so a hotel night sits between that day's transfer, guide or meal parts.
+    The nights are grouped by stay first, merged, and the result goes back to line and date order for display.
+    """
     out: list[Item] = []
-    for item in ordered:
+    for item in sorted(items, key=_stay_key):
         if out and _same_stay(out[-1], item):
             prev = out[-1]
             net = None if prev.net is None or item.net is None else prev.net + item.net
             out[-1] = replace(prev, nights=prev.nights + item.nights, part_nos=prev.part_nos + item.part_nos, net=net)
         else:
             out.append(item)
-    return out
+    return sorted(out, key=_display_key)
 
 
 def by_supplier(items: Iterable[Item]) -> dict[str, list[Item]]:

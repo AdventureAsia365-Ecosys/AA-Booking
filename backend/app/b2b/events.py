@@ -13,7 +13,8 @@ every change committed before it.
 - **No personal data**: ids and codes only, and since 1.8 (AA-1073 rest, bk-048) the ``fee`` of
   ``departure.fee_charged`` (fee id, amount, currency). ``departure.updated`` names the departure only: the agency reads
   the new meeting point and time from ``GET /departures``. 1.15 (AA-1357, bk-081): ``line.supplier_status`` carries the
-  line's supplier state and, while it waits, the due time (``supplier_state``, ``supplier_due_at``).
+  line's supplier state and, while it waits, the due time (``supplier_state``, ``supplier_due_at``), plus the quote
+  the state belongs to (``quote_id``), so the agency skips an event about a quote its line has since replaced.
 """
 
 from __future__ import annotations
@@ -32,7 +33,7 @@ MAX_LIMIT = 500
 FEED_SQL = """
 SELECT event_id::text AS event_id, feed_seq, event_type, occurred_at, hold_id::text AS hold_id,
        booking_id::text AS booking_id, line_ref, departure_id::text AS departure_id, incident_code, decline_code,
-       fee_id::text AS fee_id, amount, currency, supplier_state, supplier_due_at
+       fee_id::text AS fee_id, amount, currency, supplier_state, supplier_due_at, quote_id::text AS quote_id
 FROM booking.outbox
 WHERE stream = 'b2b' AND partner_id = $1::uuid AND feed_seq IS NOT NULL AND feed_seq > $2
 ORDER BY feed_seq
@@ -77,6 +78,7 @@ def event_out(row: Any) -> dict[str, Any]:
         # 1.15 (AA-1357): line.supplier_status only (null on every other event)
         "supplier_state": row.get("supplier_state") if hasattr(row, "get") else None,
         "supplier_due_at": row.get("supplier_due_at") if hasattr(row, "get") else None,
+        "quote_id": row.get("quote_id") if hasattr(row, "get") else None,
     }
 
 

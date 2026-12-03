@@ -1983,7 +1983,11 @@ our own code). Staff page `/finance` "Costs & profit" (tabs by permission), the 
 - **Answers** (B2B desk → "Supplier requests", `b2b_desk.write`): confirmed (supplier reference), confirmed at a new
   net (reference, amount, currency), declined (`sold_out`, `supplier_unavailable`, `other`); withdraw an open or
   confirmed request; remind now. Each answer writes `line.supplier_status` to `booking.outbox` for the lines of the
-  newest quote carrying the request (agency feed, contract 1.15).
+  newest quote carrying the request, naming that quote (`quote_id`), so the CRM skips an answer about a quote its line
+  no longer holds (a requote superseded the request) (agency feed, contract 1.15).
+- **A new net is not repriced yet**: `confirmed_new_net` stores the supplier's net on the request and the line reads
+  `price_changed`, but pricing does not read it. Staff publish the new rate (a new supplier contract) and the next
+  quote prices it; feeding the confirmed net into the price is the confirm / final-price slice (AA-1358).
 - **Per-line state** (view `v_supplier_request_lines`; quote answer `QuoteLine.supplier_request`): `waiting` (+ due
   time), `confirmed`, `price_changed`, `declined`, `not_requested`; the confirm gate of AA-1358 reads the same view. No
   agency personal data in the new tables (partner id only).
@@ -3091,7 +3095,7 @@ consumer grants, expected_from bk-079). The running code never names the new obj
 A **contract** file (MIG-4; the code PR raises readiness to bk-081). `supplier_requests` (SR- code sequence, guard
 trigger: asked facts fixed, answered once, declined final; role `booking` SELECT, INSERT, UPDATE), append-only
 `supplier_request_items`, the view `v_supplier_request_lines` (security_barrier), the outbox event
-`line.supplier_status` with `supplier_state` / `supplier_due_at` (CHECKed, column INSERT grants) and the four supplier
+`line.supplier_status` with `supplier_state` / `supplier_due_at` / `quote_id` (CHECKed, column INSERT grants) and the four supplier
 request timings seeded approved. DM-7.1 rows in the root.
 
 ### `bk-082` (AA-1360: DMC package rates — needs `bk-010`, `bk-023`, `bk-060`)

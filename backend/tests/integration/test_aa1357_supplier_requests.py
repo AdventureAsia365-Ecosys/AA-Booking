@@ -228,6 +228,8 @@ async def test_staff_answers_move_the_line_and_reach_the_agency_feed(
     c, cis, m2m, _ = client
     sales = _staff(cis, SALES)
     await _ask(c, m2m, _lines(requests_env), request_suppliers=True)
+    # a sell-price-only requote reuses the request: the events name the newest quote, the one the agency now holds
+    newest = await _ask(c, m2m, _lines(requests_env), version=2, request_suppliers=True)
     (request,) = await _requests(admin)
     listed = await _ok(await c.get(f"{DESK}?status=open", headers=sales))
     assert [x["code"] for x in listed["items"]] == [request["code"]]
@@ -247,9 +249,9 @@ async def test_staff_answers_move_the_line_and_reach_the_agency_feed(
 
     feed = await _ok(await c.get("/b2b/v1/events", headers=_m2m(m2m)))
     status = [e for e in feed["items"] if e["type"] == "line.supplier_status"]
-    assert {(e["line_ref"], e["supplier_state"], e["supplier_due_at"]) for e in status} == {
-        ("tour", "price_changed", None),
-        ("hotel", "price_changed", None),
+    assert {(e["line_ref"], e["supplier_state"], e["supplier_due_at"], e["quote_id"]) for e in status} == {
+        ("tour", "price_changed", None, newest["quote_id"]),
+        ("hotel", "price_changed", None, newest["quote_id"]),
     }
 
     withdrawn = await _ok(await c.post(f"{DESK}/{request['code']}/withdraw", headers=sales))

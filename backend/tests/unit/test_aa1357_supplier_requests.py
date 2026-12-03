@@ -61,6 +61,22 @@ def test_consecutive_nights_of_one_room_merge_into_one_stay() -> None:
     assert plan.describe(stay) == "Hanoi Emerald - Deluxe: 1 room (1 double), 3 nights from 12 May 2027"
 
 
+def test_a_tour_stay_merges_across_the_day_parts_between_its_nights() -> None:
+    def night(part: int, day: int) -> plan.Item:
+        return _item(part_nos=(part,), service_date=D + timedelta(days=day))
+
+    def transfer(part: int, day: int) -> plan.Item:
+        return _item(room_type_id=None, service_id=SERVICE, rooms=None, label="Transfer", supplier_id=SUP2,
+                     part_nos=(part,), service_date=D + timedelta(days=day))  # fmt: skip
+
+    parts = [night(1, 0), transfer(2, 0), night(3, 1), transfer(4, 1), night(5, 2)]
+    merged = plan.merge_nights(parts)
+    stays = [x for x in merged if x.room_type_id]
+    assert len(stays) == 1 and (stays[0].nights, stays[0].part_nos) == (3, (1, 3, 5))
+    assert [x.part_nos for x in merged] == [(1, 3, 5), (2,), (4,)]  # back in line and date order
+    assert plan.describe(stays[0]).endswith("3 nights from 12 May 2027")
+
+
 def test_a_gap_another_party_or_a_service_does_not_merge() -> None:
     gap = [_item(), _item(part_nos=(2,), service_date=D + timedelta(days=2))]
     party = [_item(), _item(part_nos=(2,), service_date=D + timedelta(days=1), pax=3)]

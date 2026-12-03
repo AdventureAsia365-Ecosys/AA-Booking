@@ -410,6 +410,7 @@ class Event(Strict):
     fee: DepartureFeeCharge | None = None
     supplier_state: SupplierState | None = None
     supplier_due_at: datetime | None = None  # 1.15 (AA-1357): line.supplier_status (state; due time while waiting)
+    quote_id: str | None = Field(default=None, max_length=64)  # 1.15: line.supplier_status, the quote of the state
 
 
 class EventPage(Strict):
