@@ -11,6 +11,7 @@ import "@/app/(staff)/agency-billing/_parts/shared.messages";
 import "@/app/(staff)/agency-billing/invoices/[ref]/page.messages";
 import "@/app/(staff)/b2b-desk/_parts/AgencyBookingsTab.messages";
 import "@/app/(staff)/b2b-desk/_parts/B2BDeskView.messages";
+import "@/app/(staff)/b2b-desk/_parts/SupplierRequestsTab.messages";
 import "@/app/(staff)/b2b-desk/manifest/[id]/_parts/ManifestView.messages";
 import "@/app/(staff)/cases/[code]/AgencyBookingPanel.messages";
 import "@/app/(staff)/cases/[code]/AssignModal.messages";

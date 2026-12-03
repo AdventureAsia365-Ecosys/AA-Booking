@@ -92,6 +92,8 @@ def test_worker_runs_for_the_app_lifetime_when_enabled() -> None:
         "bk_departure_watch",  # AA-1073: guarantee at the minimum, at risk on the decision date
         "bk_allotment_release",  # AA-1073: agency allotments back to sale on their release date
         "bk_contract_expiry_watch",  # AA-1151: supplier contracts ending within the warning window
+        "bk_supplier_request_mail",  # AA-1357: the supplier request e-mail and its reminders
+        "bk_supplier_request_tick",  # AA-1357: reminders and overdue notices while a request is due
     }
     assert list(worker.recurring) == []  # AA-1046: the recurring inquiry pull is retired
     # AA-825 daily retention runs; AA-973 B2B hold expiry when a hold is due; AA-986 L5 the CIS lifecycle outbox pull
@@ -100,6 +102,7 @@ def test_worker_runs_for_the_app_lifetime_when_enabled() -> None:
     assert [type(h).__name__ for h in worker.hooks] == [
         "DailySchedule",
         "ExpirySchedule",
+        "TickSchedule",  # AA-1357: supplier request reminders, while a request is due
         "PullSchedule",
         "TenantPullSchedule",  # AA-1028 R1 slice 2: the CIS tenant account projection
         "EraseSchedule",  # AA-1093 L3: the CIS tenant erasure requests (feature-detected view)

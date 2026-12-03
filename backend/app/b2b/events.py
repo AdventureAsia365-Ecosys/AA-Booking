@@ -12,7 +12,8 @@ every change committed before it.
   once (Linear AA-975 E); consumers dedupe on ``event_id``.
 - **No personal data**: ids and codes only, and since 1.8 (AA-1073 rest, bk-048) the ``fee`` of
   ``departure.fee_charged`` (fee id, amount, currency). ``departure.updated`` names the departure only: the agency reads
-  the new meeting point and time from ``GET /departures``.
+  the new meeting point and time from ``GET /departures``. 1.15 (AA-1357, bk-081): ``line.supplier_status`` carries the
+  line's supplier state and, while it waits, the due time (``supplier_state``, ``supplier_due_at``).
 """
 
 from __future__ import annotations
@@ -31,7 +32,7 @@ MAX_LIMIT = 500
 FEED_SQL = """
 SELECT event_id::text AS event_id, feed_seq, event_type, occurred_at, hold_id::text AS hold_id,
        booking_id::text AS booking_id, line_ref, departure_id::text AS departure_id, incident_code, decline_code,
-       fee_id::text AS fee_id, amount, currency
+       fee_id::text AS fee_id, amount, currency, supplier_state, supplier_due_at
 FROM booking.outbox
 WHERE stream = 'b2b' AND partner_id = $1::uuid AND feed_seq IS NOT NULL AND feed_seq > $2
 ORDER BY feed_seq
@@ -73,6 +74,9 @@ def event_out(row: Any) -> dict[str, Any]:
         "decline_code": row["decline_code"],
         "new_start_time": None,  # departure.time_change has no producer yet (departures carry no start time)
         "fee": fee_out(row),
+        # 1.15 (AA-1357): line.supplier_status only (null on every other event)
+        "supplier_state": row.get("supplier_state") if hasattr(row, "get") else None,
+        "supplier_due_at": row.get("supplier_due_at") if hasattr(row, "get") else None,
     }
 
 

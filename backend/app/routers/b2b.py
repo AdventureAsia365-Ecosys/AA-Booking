@@ -51,6 +51,7 @@ from app.b2b import (
     holds,
     quotes,
     reads,
+    supplier_requests,
     terms,
     vouchers,
 )
@@ -58,6 +59,7 @@ from app.b2b import invoices as agency_invoices
 from app.b2b.access import B2BContext, require_scope
 from app.b2b.components import ask_from_request
 from app.b2b.errors import PREFIX, B2BError
+from app.routers.supplier_requests import SupplierRequestState, SupplierState
 
 router = APIRouter(prefix=PREFIX, tags=["b2b"])
 
@@ -118,6 +120,7 @@ class QuoteRequest(Strict):
     proposal_version: int = Field(ge=1, le=PROPOSAL_VERSION_MAX)
     currency: Currency
     lines: list[QuoteLineRequest] = Field(min_length=1, max_length=200)
+    request_suppliers: bool = False  # 1.15 (AA-1357): the CRM's AA line request asks the suppliers first
 
 
 class HoldRequest(Strict):
@@ -226,6 +229,7 @@ class QuoteLine(Strict):
     # components and supplier rates priced it); provisional = priced from a provisional version, always on request.
     price_version_id: str | None = Field(default=None, max_length=64)
     provisional: bool = False
+    supplier_request: SupplierRequestState | None = None  # 1.15 (AA-1357): null = no supplier asked
 
 
 Pct = Annotated[str, Field(pattern=r"^\d+(\.\d{1,2})?$")]
@@ -364,6 +368,7 @@ EventType = Literal[
     "departure.incident",
     "departure.incident_cleared",
     "departure.time_change",
+    "line.supplier_status",  # 1.15 (AA-1357): the supplier state of a quoted line changed
     # 1.6 (AA-1073): the decision date came with the minimum not met; the caller's allotment went back to sale.
     "departure.at_risk",
     "allotment.released",
@@ -403,6 +408,8 @@ class Event(Strict):
     new_start_time: datetime | None = None
     # 1.8 (AA-1073 rest): the fee of departure.fee_charged; null on every other event.
     fee: DepartureFeeCharge | None = None
+    supplier_state: SupplierState | None = None
+    supplier_due_at: datetime | None = None  # 1.15 (AA-1357): line.supplier_status (state; due time while waiting)
 
 
 class EventPage(Strict):
@@ -681,6 +688,7 @@ async def create_quote(body: QuoteRequest, ctx: CanQuote) -> dict:
         await assortment.require_offered(conn, ctx.partner_id, [(x.line_ref, x.component_id) for x in body.lines])
         named = [(x.line_ref, x.departure_id) for x in body.lines]
         await departures.require_offered(conn, named, datetime.now(UTC).date())
+        await supplier_requests.require_timings(conn) if body.request_suppliers else None
     lines = [
         quotes.AskLine(
             ask=ask_from_request(line),
@@ -689,15 +697,11 @@ async def create_quote(body: QuoteRequest, ctx: CanQuote) -> dict:
         )
         for line in body.lines
     ]
-    return await quotes.create_quote(
-        ctx.pool,
-        partner_id=ctx.partner_id,
-        client_id=ctx.caller.client_id,
-        proposal_ref=body.proposal_ref,
-        proposal_version=body.proposal_version,
-        currency=body.currency,
-        lines=lines,
-    )
+    quote = await quotes.create_quote(
+        ctx.pool, partner_id=ctx.partner_id, client_id=ctx.caller.client_id, proposal_ref=body.proposal_ref,
+        proposal_version=body.proposal_version, currency=body.currency, lines=lines,
+    )  # fmt: skip
+    return await supplier_requests.attach_to_quote(ctx, body.proposal_ref, quote) if body.request_suppliers else quote
 
 
 @router.get("/fx-rates", response_model=FxRates)

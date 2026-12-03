@@ -71,6 +71,8 @@ EVENT_KEYS = {
     "decline_code",
     "new_start_time",
     "fee",  # 1.8 (AA-1073 rest): the fee of departure.fee_charged, null otherwise
+    "supplier_state",  # 1.15 (AA-1357): line.supplier_status only, null otherwise
+    "supplier_due_at",
 }
 
 

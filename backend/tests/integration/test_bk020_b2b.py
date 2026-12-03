@@ -85,6 +85,9 @@ async def _clean(conn: asyncpg.Connection) -> None:
         for table in LOCKED:
             await conn.execute(f"ALTER TABLE {table} ENABLE TRIGGER USER")
         await conn.execute("DELETE FROM booking.trip_cases WHERE channel = 'b2b'")
+        # AA-1357 (bk-081): supplier requests and their items reference quotes, partners and suppliers.
+        await conn.execute("DELETE FROM booking.supplier_request_items")
+        await conn.execute("DELETE FROM booking.supplier_requests")
         await conn.execute("DELETE FROM booking.b2b_quote_lines")
         await conn.execute("DELETE FROM booking.b2b_quotes")
         await conn.execute("DELETE FROM booking.departure_incidents")  # AA-975 (bk-022), references departures

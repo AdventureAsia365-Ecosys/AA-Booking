@@ -1,0 +1,87 @@
+"""The supplier request parameters of the pricing policy registry (AA-1357, bk-081; PR-33 pipeline steps 1 to 3).
+
+Before the agency quotes its client, AA asks every supplier of an on-request line whether it can serve it
+(:mod:`app.b2b.supplier_requests`). How long the supplier has to answer and how often AA reminds it are policy values
+(tech lead S279: every timing is an admin-edited setting, never a code literal), in the existing section
+"operations" of Pricing > Policy, approved by the pricing group (product / contracting) like the other supply
+timings. The S302 gap analysis (question 3) chose the defaults bk-081 seeds: 24 hours to answer, a first reminder
+after 12 hours, then every 8 hours, at most 6 reminders.
+
+- the answer window is copied onto each request when it is sent (``answer_hours``), so a later edit changes the due
+  time of new requests only;
+- the reminder timings are read by the reminder run (:mod:`app.b2b.supplier_request_mail`) every time it schedules
+  the next reminder, so an edit applies to the next reminder of every open request.
+
+:mod:`app.pricing.policy_params` builds a :class:`~app.pricing.policy_params.Param` from each spec here (plain data,
+so this module imports nothing from it).
+"""
+
+from __future__ import annotations
+
+from decimal import Decimal
+from typing import Any
+
+ANSWER_HOURS = "supplier_request_answer_hours"
+FIRST_REMINDER_HOURS = "supplier_request_first_reminder_hours"
+REMINDER_EVERY_HOURS = "supplier_request_reminder_every_hours"
+MAX_REMINDERS = "supplier_request_max_reminders"
+KEYS = (ANSWER_HOURS, FIRST_REMINDER_HOURS, REMINDER_EVERY_HOURS, MAX_REMINDERS)
+
+_SENDER = "app.b2b.supplier_requests"
+_REMINDER = "app.b2b.supplier_request_mail"
+SPECS: tuple[dict[str, Any], ...] = (
+    {
+        "key": ANSWER_HOURS,
+        "type": "integer",
+        "unit": "hours",
+        "question": "PR-33",
+        "group": "pricing",
+        "label": "Supplier request: hours to answer",
+        "help": "How long a supplier has to answer a booking request before it shows as overdue; a change applies "
+        "to requests sent after it.",
+        "used_by": _SENDER,
+        "section": "operations",
+        "minimum": Decimal("1"),
+        "maximum": Decimal("720"),
+    },
+    {
+        "key": FIRST_REMINDER_HOURS,
+        "type": "integer",
+        "unit": "hours",
+        "question": "PR-33",
+        "group": "pricing",
+        "label": "Supplier request: first reminder after (hours)",
+        "help": "Hours after a booking request is sent that the supplier and the staff get the first reminder when "
+        "the supplier has not answered.",
+        "used_by": _SENDER,
+        "section": "operations",
+        "minimum": Decimal("1"),
+        "maximum": Decimal("720"),
+    },
+    {
+        "key": REMINDER_EVERY_HOURS,
+        "type": "integer",
+        "unit": "hours",
+        "question": "PR-33",
+        "group": "pricing",
+        "label": "Supplier request: remind again every (hours)",
+        "help": "Hours between two reminders of a booking request the supplier has still not answered.",
+        "used_by": _REMINDER,
+        "section": "operations",
+        "minimum": Decimal("1"),
+        "maximum": Decimal("168"),
+    },
+    {
+        "key": MAX_REMINDERS,
+        "type": "integer",
+        "unit": None,
+        "question": "PR-33",
+        "group": "pricing",
+        "label": "Supplier request: most reminders",
+        "help": "The most reminders one booking request gets; after the last one the staff follow up by hand.",
+        "used_by": _REMINDER,
+        "section": "operations",
+        "minimum": Decimal("0"),
+        "maximum": Decimal("50"),
+    },
+)

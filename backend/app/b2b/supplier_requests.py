@@ -1,0 +1,544 @@
+"""Supplier requests before the agency quotes (AA-1357, bk-081; Jira PR-33 pipeline steps 1 to 3).
+
+When the CRM sends an AA line request (``POST /booking/b2b/v1/quotes`` with ``request_suppliers: true``), Booking asks
+every supplier of the quote's on-request items whether it can serve them, before any hold is confirmed:
+
+- **What is asked**: the on-request lines that are not on a fixed departure. A tour line asks its stored parts
+  (``booking.b2b_quote_line_parts``), a hotel room or service line asks itself (supplier = the hotel's or the
+  service's supplier). A line answered ``available`` (allotment, free sale) or ``sold_out`` asks nobody; a tour line
+  priced by hand from a price version has no parts and asks nobody yet. :mod:`app.b2b.supplier_request_plan` joins
+  consecutive hotel nights into one stay and makes one request per supplier (``booking.supplier_requests``, code
+  ``SR-000123``), with its items (``booking.supplier_request_items``).
+- **Due time**: ``supplier_request_answer_hours`` (Pricing > Policy, maker-checker) after it is sent; the first
+  reminder ``supplier_request_first_reminder_hours`` after it is sent. The e-mail goes out on the job worker
+  (``bk_supplier_request_mail``) and the reminders and the overdue notice too (``bk_supplier_request_tick``,
+  :mod:`app.b2b.supplier_request_mail`).
+- **Requote**: a request is keyed by (agency, proposal ref, supplier, fingerprint of what it asks).
+  A new quote of the same proposal that asks a supplier the same thing reuses its live request (open or answered:
+  new items point the new quote at it); a live request the new quote no longer asks is cancelled (``superseded``),
+  and staff are told when that request already held a supplier confirmation.
+- **Answers** (staff, B2B desk, ``b2b_desk.write``): confirm with the supplier's reference, confirm at a new net
+  (reference, amount, currency) or decline (``sold_out``, ``supplier_unavailable``, ``other``); staff can also
+  withdraw an open or confirmed request or remind now. Each answer pushes ``line.supplier_status`` to the agency feed
+  (``booking.outbox``) for the lines of the newest quote that carries the request.
+- **Per-line state** (:func:`line_states`, view ``booking.v_supplier_request_lines``): ``waiting`` (with the due time),
+  ``confirmed``, ``price_changed``, ``declined`` or ``not_requested``; the quote answer carries it per line
+  (``supplier_request``), and the confirm gate of AA-1358 reads the same view.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import uuid
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from typing import Any
+
+import asyncpg
+
+from app import audit
+from app.b2b import supplier_request_plan as plan
+from app.b2b.errors import B2BError
+from app.errors import Conflict, Invalid, NotFound
+from app.jobs import queue
+from app.notifications import service as notifications
+from app.pricing import policy_params_supplier_requests as params
+from app.pricing import policy_values
+
+log = logging.getLogger("booking.b2b.supplier_requests")
+
+MAIL_KIND = "bk_supplier_request_mail"
+TICK_KIND = "bk_supplier_request_tick"
+ENTITY = "supplier_request"
+LIVE = ("open", "confirmed", "confirmed_new_net")
+OUTCOMES = ("confirmed", "confirmed_new_net", "declined")
+DECLINE_CODES = ("sold_out", "supplier_unavailable", "other")
+STATES = ("waiting", "confirmed", "price_changed", "declined", "not_requested")
+SUPERSEDED_TYPE = "supplier_request.superseded"
+
+# The parts of the quote's on-request tour lines (never a line on a fixed departure).
+PART_ITEMS_SQL = """
+SELECT p.line_no, l.line_ref, p.part_no, p.hotel_room_type_id::text AS room_type_id, p.service_id::text AS service_id,
+       p.supplier_id::text AS supplier_id, p.service_date, p.nights, p.quantity, p.pax, p.rooms, p.net_amount,
+       p.net_currency::text AS net_currency,
+       coalesce(h.name || ' - ' || rt.name, s.title) AS label
+FROM booking.b2b_quote_line_parts p
+JOIN booking.b2b_quote_lines l ON l.quote_id = p.quote_id AND l.line_no = p.line_no
+LEFT JOIN booking.hotel_room_types rt ON rt.id = p.hotel_room_type_id
+LEFT JOIN booking.hotels h ON h.id = rt.hotel_id
+LEFT JOIN booking.services s ON s.id = p.service_id
+WHERE p.quote_id = $1::uuid AND l.availability = 'on_request' AND l.departure_id IS NULL
+ORDER BY p.line_no, p.part_no
+"""
+# A hotel room or service line asks itself; its supplier is the hotel's or the service's.
+LINE_ITEMS_SQL = """
+WITH l AS (
+    SELECT line_no, line_ref, service_date, coalesce(nights, 1) AS nights, pax_adult + pax_child AS pax, rooms,
+           net_cost_usd,
+           CASE WHEN component_id LIKE 'rt:%' THEN split_part(component_id, ':', 2)::uuid END AS room_type_id,
+           CASE WHEN component_id LIKE 'sv:%' THEN split_part(component_id, ':', 2)::uuid END AS service_id
+    FROM booking.b2b_quote_lines
+    WHERE quote_id = $1::uuid AND component_kind <> 'trip_plan' AND availability = 'on_request'
+      AND departure_id IS NULL
+)
+SELECT l.line_no, l.line_ref, rt.id::text AS room_type_id, s.id::text AS service_id,
+       coalesce(h.supplier_id, s.supplier_id)::text AS supplier_id, l.service_date, l.nights, l.pax, l.rooms,
+       l.net_cost_usd, coalesce(h.name || ' - ' || rt.name, s.title) AS label
+FROM l
+LEFT JOIN booking.hotel_room_types rt ON rt.id = l.room_type_id
+LEFT JOIN booking.hotels h ON h.id = rt.hotel_id
+LEFT JOIN booking.services s ON s.id = l.service_id
+WHERE coalesce(h.supplier_id, s.supplier_id) IS NOT NULL
+ORDER BY l.line_no
+"""
+INSERT_REQUEST_SQL = """
+INSERT INTO booking.supplier_requests
+    (partner_id, proposal_ref, supplier_id, fingerprint, first_quote_id, sent_at, due_at, answer_hours,
+     next_reminder_at, created_by)
+VALUES ($1::uuid, $2, $3::uuid, $4, $5::uuid, $6, $7, $8, $9, $10)
+ON CONFLICT (partner_id, proposal_ref, supplier_id, fingerprint)
+    WHERE status IN ('open', 'confirmed', 'confirmed_new_net') DO NOTHING
+RETURNING id::text, code
+"""
+LIVE_SQL = """
+SELECT id::text, code FROM booking.supplier_requests
+WHERE partner_id = $1::uuid AND proposal_ref = $2 AND supplier_id = $3::uuid AND fingerprint = $4
+  AND status IN ('open', 'confirmed', 'confirmed_new_net')
+FOR UPDATE
+"""
+INSERT_ITEM_SQL = """
+INSERT INTO booking.supplier_request_items
+    (supplier_request_id, quote_id, line_no, line_ref, item_no, part_nos, hotel_room_type_id, service_id,
+     service_date, nights, quantity, pax, rooms, net_amount, net_currency, description)
+VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6::smallint[], $7::uuid, $8::uuid, $9, $10, $11, $12, $13::jsonb, $14, $15,
+        $16)
+"""
+SUPERSEDE_SQL = """
+UPDATE booking.supplier_requests
+SET status = 'cancelled', cancelled_at = $4, cancelled_by = $5, cancel_reason = 'superseded', next_reminder_at = NULL
+WHERE partner_id = $1::uuid AND proposal_ref = $2 AND status IN ('open', 'confirmed', 'confirmed_new_net')
+  AND NOT (id = ANY ($3::uuid[]))
+RETURNING id::text, code, (supplier_ref IS NOT NULL) AS was_confirmed
+"""
+STATES_SQL = """
+SELECT line_ref, supplier_state, due_at FROM booking.v_supplier_request_lines WHERE quote_id = $1::uuid
+"""
+# The newest quote that carries the request, and the state of each of its lines the request asks.
+EMIT_SQL = """
+WITH latest AS (
+    SELECT i.quote_id FROM booking.supplier_request_items i
+    JOIN booking.b2b_quotes q ON q.id = i.quote_id
+    WHERE i.supplier_request_id = $1::uuid
+    ORDER BY q.created_at DESC, i.quote_id
+    LIMIT 1
+)
+INSERT INTO booking.outbox (stream, event_type, partner_id, line_ref, supplier_state, supplier_due_at)
+SELECT 'b2b', 'line.supplier_status', q.partner_id, v.line_ref, v.supplier_state,
+       CASE WHEN v.supplier_state = 'waiting' THEN v.due_at END
+FROM booking.v_supplier_request_lines v
+JOIN latest ON latest.quote_id = v.quote_id
+JOIN booking.b2b_quotes q ON q.id = v.quote_id
+WHERE v.line_ref IN (SELECT i.line_ref FROM booking.supplier_request_items i
+                     WHERE i.supplier_request_id = $1::uuid AND i.quote_id = latest.quote_id)
+RETURNING line_ref
+"""
+FIND_SQL = """
+SELECT r.id::text AS id, r.code, r.partner_id::text AS partner_id, p.agency_name, r.proposal_ref,
+       r.supplier_id::text AS supplier_id, s.company_name AS supplier_name, r.status, r.sent_at, r.due_at,
+       r.answer_hours, r.next_reminder_at, r.reminder_count, r.last_reminded_at, r.overdue_notified_at,
+       r.mail_status, r.redirected, r.mail_error, r.answered_at, r.answered_by, r.supplier_ref, r.new_net_amount,
+       r.new_net_currency::text AS new_net_currency, r.decline_code, r.cancelled_at, r.cancelled_by,
+       r.cancel_reason, r.created_by, r.created_at, r.first_quote_id::text AS first_quote_id
+FROM booking.supplier_requests r
+JOIN booking.suppliers s ON s.id = r.supplier_id
+LEFT JOIN booking.b2b_partners p ON p.id = r.partner_id
+"""
+ITEMS_SQL = """
+SELECT DISTINCT ON (i.item_no) i.quote_id::text AS quote_id, i.line_ref, i.item_no, i.service_date, i.nights,
+       i.quantity, i.pax, i.net_amount, i.net_currency::text AS net_currency, i.description
+FROM booking.supplier_request_items i
+JOIN booking.b2b_quotes q ON q.id = i.quote_id
+WHERE i.supplier_request_id = $1::uuid
+ORDER BY i.item_no, q.created_at DESC
+"""
+
+
+def _rooms(raw: Any) -> tuple[dict[str, Any], ...] | None:
+    value = json.loads(raw) if isinstance(raw, str) else raw
+    if not value:
+        return None
+    return tuple(dict(r) for r in value)
+
+
+def _room_count(rooms: tuple[dict[str, Any], ...] | None) -> int:
+    return sum(int(r.get("count") or 1) for r in rooms) if rooms else 1
+
+
+def item_from_part(row: Any) -> plan.Item:
+    return plan.Item(
+        supplier_id=row["supplier_id"],
+        line_no=row["line_no"],
+        line_ref=row["line_ref"],
+        part_nos=(row["part_no"],),
+        room_type_id=row["room_type_id"],
+        service_id=row["service_id"],
+        service_date=row["service_date"],
+        nights=row["nights"],
+        quantity=row["quantity"],
+        pax=max(1, min(120, row["pax"])),
+        rooms=_rooms(row["rooms"]),
+        net=row["net_amount"],
+        currency=row["net_currency"],
+        label=row["label"] or "Service",
+    )
+
+
+def item_from_line(row: Any) -> plan.Item:
+    rooms = _rooms(row["rooms"]) if row["room_type_id"] else None
+    return plan.Item(
+        supplier_id=row["supplier_id"],
+        line_no=row["line_no"],
+        line_ref=row["line_ref"],
+        part_nos=(),
+        room_type_id=row["room_type_id"],
+        service_id=row["service_id"],
+        service_date=row["service_date"],
+        nights=row["nights"] if row["room_type_id"] else 1,
+        quantity=min(999, _room_count(rooms)) if row["room_type_id"] else 1,
+        pax=max(1, min(120, row["pax"])),
+        rooms=rooms,
+        net=Decimal(row["net_cost_usd"]).quantize(Decimal("0.01")) if row["net_cost_usd"] is not None else None,
+        currency="USD" if row["net_cost_usd"] is not None else None,
+        label=row["label"] or "Service",
+    )
+
+
+async def quote_items(conn: asyncpg.Connection, quote_id: str) -> list[plan.Item]:
+    """Every on-request item of the stored quote, consecutive hotel nights merged."""
+    parts = [item_from_part(r) for r in await conn.fetch(PART_ITEMS_SQL, quote_id)]
+    lines = [item_from_line(r) for r in await conn.fetch(LINE_ITEMS_SQL, quote_id)]
+    return plan.merge_nights([*parts, *lines])
+
+
+def _item_args(request_id: str, quote_id: str, items: list[plan.Item]) -> list[tuple[Any, ...]]:
+    return [
+        (
+            request_id,
+            quote_id,
+            x.line_no,
+            x.line_ref,
+            no,
+            list(x.part_nos),
+            x.room_type_id,
+            x.service_id,
+            x.service_date,
+            x.nights,
+            x.quantity,
+            x.pax,
+            json.dumps(list(x.rooms)) if x.rooms else None,
+            x.net,
+            x.currency,
+            plan.describe(x),
+        )
+        for no, x in enumerate(items, start=1)
+    ]
+
+
+def state_out(row: Any) -> dict[str, Any]:
+    state = row["supplier_state"]
+    return {"state": state, "due_at": row["due_at"] if state == "waiting" else None}
+
+
+async def line_states(conn: asyncpg.Connection, quote_id: str) -> dict[str, dict[str, Any]]:
+    """The supplier state of each line of the quote that asked a supplier (a line absent here asked nobody)."""
+    return {r["line_ref"]: state_out(r) for r in await conn.fetch(STATES_SQL, quote_id)}
+
+
+async def _ensure(
+    conn: asyncpg.Connection, key: tuple[str, str, str, str], quote_id: str, now: datetime, policy: Any, actor: str
+) -> tuple[str, str, bool]:
+    """The live request of ``key`` (agency, proposal ref, supplier, fingerprint), made when there is none."""
+    partner_id, proposal_ref, supplier_id, digest = key
+    row = await conn.fetchrow(LIVE_SQL, partner_id, proposal_ref, supplier_id, digest)
+    if row is not None:
+        return row["id"], row["code"], False
+    hours = policy.integer(params.ANSWER_HOURS)
+    first = policy.integer(params.FIRST_REMINDER_HOURS)
+    row = await conn.fetchrow(
+        INSERT_REQUEST_SQL,
+        partner_id,
+        proposal_ref,
+        supplier_id,
+        digest,
+        quote_id,
+        now,
+        now + timedelta(hours=hours),
+        hours,
+        now + timedelta(hours=first),
+        actor,
+    )
+    if row is None:  # a concurrent quote of the same proposal made it first
+        row = await conn.fetchrow(LIVE_SQL, partner_id, proposal_ref, supplier_id, digest)
+        return row["id"], row["code"], False
+    return row["id"], row["code"], True
+
+
+async def open_for_quote(
+    conn: asyncpg.Connection,
+    *,
+    partner_id: str,
+    proposal_ref: str,
+    quote_id: str,
+    actor: str,
+    now: datetime | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Ask the suppliers of the stored quote (one transaction) and return :func:`line_states`. Raises
+    :class:`~app.pricing.policy_values.PolicyUnavailable` when a timing has no approved value (no default in code)."""
+    now = now or datetime.now(UTC)
+    policy = await policy_values.require(conn, now.date(), params.ANSWER_HOURS, params.FIRST_REMINDER_HOURS)
+    groups = plan.by_supplier(await quote_items(conn, quote_id))
+    async with conn.transaction():
+        kept: list[str] = []
+        for supplier_id, items in groups.items():
+            key = (partner_id, proposal_ref, supplier_id, plan.fingerprint(items))
+            request_id, code, created = await _ensure(conn, key, quote_id, now, policy, actor)
+            kept.append(request_id)
+            await conn.executemany(INSERT_ITEM_SQL, _item_args(request_id, quote_id, items))
+            if created:
+                await queue.enqueue(
+                    conn,
+                    MAIL_KIND,
+                    {"request_id": request_id, "reminder": 0},
+                    idempotency_key=f"{MAIL_KIND}:{request_id}:0",
+                    created_by=actor,
+                )
+                await audit.record(
+                    conn,
+                    actor_type="system",
+                    actor_ref=actor,
+                    action="supplier_request.sent",
+                    entity_type=ENTITY,
+                    entity_id=request_id,
+                    after={"quote_id": quote_id, "items": len(items), "due_hours": policy.integer(params.ANSWER_HOURS)},
+                    entity_label=code,
+                    summary=f"Asked the supplier for {len(items)} item(s) of {proposal_ref}",
+                )
+        await _supersede(conn, partner_id, proposal_ref, kept, now, actor)
+        states = await line_states(conn, quote_id)
+    log.info("supplier_requests_opened quote=%s suppliers=%s", quote_id, len(groups))
+    return states
+
+
+async def _supersede(
+    conn: asyncpg.Connection, partner_id: str, proposal_ref: str, kept: list[str], now: datetime, actor: str
+) -> None:
+    for row in await conn.fetch(SUPERSEDE_SQL, partner_id, proposal_ref, kept, now, actor):
+        await audit.record(
+            conn,
+            actor_type="system",
+            actor_ref=actor,
+            action="supplier_request.superseded",
+            entity_type=ENTITY,
+            entity_id=row["id"],
+            entity_label=row["code"],
+            summary=f"The new quote of {proposal_ref} no longer asks this supplier for the same items",
+        )
+        if row["was_confirmed"]:
+            await notifications.notify_staff(
+                conn,
+                type=SUPERSEDED_TYPE,
+                title=f"{row['code']} was confirmed, then the agency changed the request",
+                message="Tell the supplier its confirmation is no longer needed; the new request is on the B2B desk.",
+                entity_type=ENTITY,
+                entity_id=row["id"],
+                data={"code": row["code"]},
+            )
+
+
+async def emit_status(conn: asyncpg.Connection, request_id: str) -> int:
+    """Push ``line.supplier_status`` for the lines the request asks on its newest quote; returns how many."""
+    return len(await conn.fetch(EMIT_SQL, request_id))
+
+
+def _uuid(value: str) -> str | None:
+    try:
+        return str(uuid.UUID(value))
+    except ValueError:
+        return None
+
+
+async def find(conn: asyncpg.Connection, ref: str, *, lock: bool = False) -> dict[str, Any]:
+    """One request by id or code (``SR-000123``); 404 ``supplier_request_not_found``."""
+    ident = _uuid(ref)
+    where = "WHERE r.id = $1::uuid" if ident else "WHERE r.code = $1"
+    row = await conn.fetchrow(FIND_SQL + where + (" FOR UPDATE OF r" if lock else ""), ident or ref.strip().upper())
+    if row is None:
+        raise NotFound("supplier_request_not_found", f"supplier request {ref} not found")
+    return dict(row)
+
+
+async def detail(conn: asyncpg.Connection, ref: str) -> dict[str, Any]:
+    row = await find(conn, ref)
+    items = [dict(r) for r in await conn.fetch(ITEMS_SQL, row["id"])]
+    return {**row, "items": items}
+
+
+def _answer_values(
+    outcome: str, supplier_ref: str | None, new_net: Decimal | None, currency: str | None, decline_code: str | None
+) -> tuple[str | None, Decimal | None, str | None, str | None]:
+    if outcome not in OUTCOMES:
+        raise Invalid("invalid_supplier_answer", f"outcome is one of {', '.join(OUTCOMES)}")
+    ref = (supplier_ref or "").strip() or None
+    if outcome == "declined":
+        if decline_code not in DECLINE_CODES:
+            raise Invalid("invalid_supplier_answer", f"decline_code is one of {', '.join(DECLINE_CODES)}")
+        return None, None, None, decline_code
+    if ref is None or len(ref) > 100:
+        raise Invalid("invalid_supplier_answer", "a confirmation needs the supplier's reference (1 to 100 characters)")
+    if outcome == "confirmed":
+        return ref, None, None, None
+    if new_net is None or new_net < 0 or not currency or len(currency) != 3 or not currency.isalpha():
+        raise Invalid("invalid_supplier_answer", "a new net needs an amount of 0 or more and a 3-letter currency")
+    return ref, new_net.quantize(Decimal("0.01")), currency.upper(), None
+
+
+async def answer(
+    pool: asyncpg.Pool,
+    staff_ref: str,
+    ref: str,
+    *,
+    outcome: str,
+    supplier_ref: str | None = None,
+    new_net: Decimal | None = None,
+    currency: str | None = None,
+    decline_code: str | None = None,
+) -> dict[str, Any]:
+    """Record the supplier's answer to an open request (409 ``supplier_request_closed`` otherwise)."""
+    sref, net, cur, code = _answer_values(outcome, supplier_ref, new_net, currency, decline_code)
+    async with pool.acquire() as conn, conn.transaction():
+        row = await find(conn, ref, lock=True)
+        if row["status"] != "open":
+            raise Conflict("supplier_request_closed", f"{row['code']} is {row['status']}: it is answered once")
+        await conn.execute(
+            "UPDATE booking.supplier_requests SET status = $2, answered_at = now(), answered_by = $3,"
+            " supplier_ref = $4, new_net_amount = $5, new_net_currency = $6, decline_code = $7,"
+            " next_reminder_at = NULL WHERE id = $1::uuid",
+            row["id"],
+            outcome,
+            staff_ref,
+            sref,
+            net,
+            cur,
+            code,
+        )
+        await audit.record(
+            conn,
+            actor_type="staff",
+            actor_ref=staff_ref,
+            action=f"supplier_request.{outcome}",
+            entity_type=ENTITY,
+            entity_id=row["id"],
+            before={"status": "open"},
+            after={"status": outcome, "supplier_ref": sref, "new_net": str(net) if net is not None else None,
+                   "currency": cur, "decline_code": code},
+            entity_label=row["code"],
+            summary=f"{row['supplier_name']} answered {outcome.replace('_', ' ')}",
+        )  # fmt: skip
+        events = await emit_status(conn, row["id"])
+    log.info("supplier_request_answered code=%s outcome=%s events=%s", row["code"], outcome, events)
+    return {"code": row["code"], "status": outcome, "events": events}
+
+
+async def withdraw(pool: asyncpg.Pool, staff_ref: str, ref: str) -> dict[str, Any]:
+    """Staff withdraw an open or confirmed request (a declined or cancelled one is final)."""
+    async with pool.acquire() as conn, conn.transaction():
+        row = await find(conn, ref, lock=True)
+        if row["status"] not in LIVE:
+            raise Conflict("supplier_request_closed", f"{row['code']} is {row['status']}")
+        await conn.execute(
+            "UPDATE booking.supplier_requests SET status = 'cancelled', cancelled_at = now(), cancelled_by = $2,"
+            " cancel_reason = 'staff_withdrawn', next_reminder_at = NULL WHERE id = $1::uuid",
+            row["id"],
+            staff_ref,
+        )
+        await audit.record(
+            conn,
+            actor_type="staff",
+            actor_ref=staff_ref,
+            action="supplier_request.withdrawn",
+            entity_type=ENTITY,
+            entity_id=row["id"],
+            before={"status": row["status"]},
+            after={"status": "cancelled"},
+            entity_label=row["code"],
+            summary=f"Withdrew the request to {row['supplier_name']}",
+        )
+        events = await emit_status(conn, row["id"])
+    return {"code": row["code"], "status": "cancelled", "events": events}
+
+
+async def remind_now(pool: asyncpg.Pool, staff_ref: str, ref: str) -> dict[str, Any]:
+    """Bring the next reminder of an open request forward to now (the next reminder run sends it)."""
+    async with pool.acquire() as conn, conn.transaction():
+        row = await find(conn, ref, lock=True)
+        if row["status"] != "open":
+            raise Conflict("supplier_request_closed", f"{row['code']} is {row['status']}: nothing to remind")
+        await conn.execute(
+            "UPDATE booking.supplier_requests SET next_reminder_at = now() WHERE id = $1::uuid", row["id"]
+        )
+        await audit.record(
+            conn,
+            actor_type="staff",
+            actor_ref=staff_ref,
+            action="supplier_request.remind_now",
+            entity_type=ENTITY,
+            entity_id=row["id"],
+            entity_label=row["code"],
+            summary="Asked for a reminder now",
+        )
+    return {"code": row["code"], "status": "open"}
+
+
+LIST_STATUS = {
+    "open": "r.status = 'open'",
+    "overdue": "r.status = 'open' AND r.due_at <= now()",
+    "answered": "r.status IN ('confirmed', 'confirmed_new_net', 'declined')",
+    "all": "true",
+}
+
+
+async def list_requests(conn: asyncpg.Connection, *, status: str, limit: int) -> list[dict[str, Any]]:
+    """The requests of the B2B desk tab, due first (``status``: open, overdue, answered, all)."""
+    where = LIST_STATUS.get(status)
+    if where is None:
+        raise Invalid("invalid_status", f"status is one of {', '.join(LIST_STATUS)}")
+    rows = await conn.fetch(
+        FIND_SQL + f" WHERE {where} ORDER BY (r.status = 'open') DESC, r.due_at, r.code LIMIT $1",  # noqa: S608
+        limit,
+    )
+    return [dict(r) for r in rows]
+
+
+async def require_timings(conn: asyncpg.Connection, on: datetime | None = None) -> None:
+    """Before a quote that asks suppliers is priced: both timings it copies need an approved value (503
+    ``unavailable`` otherwise, so no quote is stored that cannot ask its suppliers)."""
+    try:
+        await policy_values.require(conn, (on or datetime.now(UTC)).date(), params.ANSWER_HOURS,
+                                    params.FIRST_REMINDER_HOURS)  # fmt: skip
+    except policy_values.PolicyUnavailable as exc:
+        log.warning("supplier_request_policy_unavailable error=%s", exc)
+        raise B2BError("unavailable", "supplier request timings are not available") from None
+
+
+async def attach_to_quote(ctx: Any, proposal_ref: str, quote: dict[str, Any]) -> dict[str, Any]:
+    """Ask the suppliers of a stored quote (contract ``Quote`` body) for the calling agency (``ctx``: the router's
+    ``B2BContext``) and set each line's ``supplier_request``."""
+    actor = f"m2m:{ctx.caller.client_id}"[:128]
+    async with ctx.pool.acquire() as conn:
+        states = await open_for_quote(
+            conn, partner_id=ctx.partner_id, proposal_ref=proposal_ref, quote_id=quote["quote_id"], actor=actor
+        )
+    for line in quote["lines"]:
+        line["supplier_request"] = states.get(line["line_ref"])
+    return quote
