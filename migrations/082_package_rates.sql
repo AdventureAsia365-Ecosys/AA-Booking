@@ -1,9 +1,9 @@
--- Migration bk-083: AA-1360 (S303; Jira PR-33 pipeline step 0, gap analysis §2.2 slice 4) — the DMC package rate:
+-- Migration bk-082: AA-1360 (S303; Jira PR-33 pipeline step 0, gap analysis §2.2 slice 4) — the DMC package rate:
 -- a ground handler (DMC) prices a whole tour as one package (net per person sharing a twin room, a single supplement,
 -- a child and an infant net, by season and validity), with no day-by-day breakdown into hotels and services.
 --
 -- Owner: AA-Booking (key bk-NNN). AA-CIS-Infra Migration Sync copies it byte for byte to
--- db/migrations/booking/083_package_rates.sql and Migration Apply applies it on Dev as bk_owner once every job table
+-- db/migrations/booking/082_package_rates.sql and Migration Apply applies it on Dev as bk_owner once every job table
 -- is idle (root ADR 0017a). Never run it from a laptop.
 --
 -- Why: 840 of the 893 tours sit at "Add hotels & services" because their DMC sells them as one package. A hand price
@@ -25,7 +25,7 @@
 --      (same columns, one WHERE).
 --
 -- Class: contract (root ADR 0017 d3): replaced CHECKs, a replaced trigger function and a replaced view. Migration-only
--- PR first (MIG-4); the code PR raises readiness to bk-083. The running code never writes a package service or a
+-- PR first (MIG-4); the code PR raises readiness to bk-082. The running code never writes a package service or a
 -- single supplement rate, so nothing changes until the code PR.
 -- DM-6.1: no personal data (codes, nets conf:commercial as before). DM-7.1: no new table.
 -- Locks: ACCESS EXCLUSIVE, briefly, on booking.services and booking.supplier_rates (the replaced CHECKs validate the
@@ -34,7 +34,7 @@
 -- EXISTS, CREATE OR REPLACE FUNCTION / VIEW, ON CONFLICT DO NOTHING.
 -- Number: reserved for AA-1360 by the S303 coordinator (bk-080 on main; bk-081 is AA-1357's). If it moves, renumber:
 -- file name, this header, the guard, the post-check, the registration, the tests that name it and CONTEXT.md
--- (git grep '083_' and 'bk-083').
+-- (git grep '083_' and 'bk-082').
 -- Undo (a later bk- file, after the code is reverted and no package service or single supplement rate is left):
 -- restore the bk-010 services_type_chk and the bk-060 supplier_rates_pax_type_chk, DROP CONSTRAINT services_package_chk,
 -- DROP INDEX services_package_tour_uq, restore the bk-023 supply_outbox() and v_supply_services.
@@ -47,15 +47,15 @@ SET LOCAL statement_timeout = '1min';
 DO $$
 BEGIN
     IF current_user <> 'bk_owner' THEN
-        RAISE EXCEPTION 'bk-083: expected to run as bk_owner (live owner of schema booking), running as %', current_user;
+        RAISE EXCEPTION 'bk-082: expected to run as bk_owner (live owner of schema booking), running as %', current_user;
     END IF;
     IF to_regclass('booking.services') IS NULL OR to_regclass('booking.supplier_rates') IS NULL
        OR to_regclass('booking.v_supply_services') IS NULL THEN
-        RAISE EXCEPTION 'bk-083: needs bk-010 (services, rates), bk-023 (supply feed) and bk-060 (pax types) first';
+        RAISE EXCEPTION 'bk-082: needs bk-010 (services, rates), bk-023 (supply feed) and bk-060 (pax types) first';
     END IF;
     IF EXISTS (SELECT 1 FROM shared.schema_versions
-                WHERE version = 'bk-083' AND description NOT LIKE 'AA-1360:%') THEN
-        RAISE EXCEPTION 'bk-083: the key bk-083 is already held by another migration (not AA-1360): renumber one';
+                WHERE version = 'bk-082' AND description NOT LIKE 'AA-1360:%') THEN
+        RAISE EXCEPTION 'bk-082: the key bk-082 is already held by another migration (not AA-1360): renumber one';
     END IF;
 END $$;
 
@@ -73,9 +73,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS services_package_tour_uq
     ON booking.services (supplier_id, source_id) WHERE service_type = 'package';
 
 COMMENT ON CONSTRAINT services_package_chk ON booking.services IS
-    'bk-083 (AA-1360): a package service is one DMC''s package for one CIS tour (source_id = the tour key), priced per person.';
+    'bk-082 (AA-1360): a package service is one DMC''s package for one CIS tour (source_id = the tour key), priced per person.';
 COMMENT ON INDEX booking.services_package_tour_uq IS
-    'bk-083 (AA-1360): at most one package service per supplier (DMC) and tour.';
+    'bk-082 (AA-1360): at most one package service per supplier (DMC) and tour.';
 
 -- ── 2. The single supplement rate ────────────────────────────────────────────────────────────────────────────────
 
@@ -90,7 +90,7 @@ ALTER TABLE booking.supplier_rates ADD CONSTRAINT supplier_rates_pax_type_chk CH
     AND (pax_type <> 'adult' OR (age_min IS NULL AND age_max IS NULL)));
 
 COMMENT ON COLUMN booking.supplier_rates.pax_type IS
-    'bk-060 (AA-1145, B4): who the rate prices: adult (every rate before bk-060), child or infant (per-person rates only). bk-083 (AA-1360): single_supplement = the extra per traveller in a single room of a per-person service (a DMC package); the package adult rate is the net per person sharing a twin room.';
+    'bk-060 (AA-1145, B4): who the rate prices: adult (every rate before bk-060), child or infant (per-person rates only). bk-082 (AA-1360): single_supplement = the extra per traveller in a single room of a per-person service (a DMC package); the package adult rate is the net per person sharing a twin room.';
 
 -- ── 3. The supply feed to CIS leaves package services out ────────────────────────────────────────────────────────
 
@@ -101,7 +101,7 @@ AS $$
 BEGIN
     IF TG_TABLE_NAME = 'services' THEN  -- nested: a hotels row has no service_type (no short circuit in plpgsql)
         IF NEW.service_type = 'package' THEN
-            RETURN NULL;  -- bk-083: a DMC package is a price anchor, not supply content for CIS
+            RETURN NULL;  -- bk-082: a DMC package is a price anchor, not supply content for CIS
         END IF;
     END IF;
     IF TG_OP = 'INSERT' OR NEW.supply_version <> OLD.supply_version THEN
@@ -115,7 +115,7 @@ BEGIN
 END $$;
 
 COMMENT ON FUNCTION booking.supply_outbox() IS
-    'bk-023 (AA-835): one booking.outbox row (stream supply) per inserted hotel / service and per new supply_version: supply.deactivate while inactive, supply.upsert while active. bk-083 (AA-1360): none for a package service.';
+    'bk-023 (AA-835): one booking.outbox row (stream supply) per inserted hotel / service and per new supply_version: supply.deactivate while inactive, supply.upsert while active. bk-082 (AA-1360): none for a package service.';
 
 CREATE OR REPLACE VIEW booking.v_supply_services WITH (security_barrier = true) AS
 SELECT s.id,
@@ -141,7 +141,7 @@ SELECT s.id,
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON booking.v_supply_services FROM booking;
 
 COMMENT ON VIEW booking.v_supply_services IS
-    'bk-023 (AA-835): supply.service.v1 facts per service (+ id, supply_version; working_title = the internal title, writer input only) and active photos (ids only) as JSON. No supplier, rate, internal note, source ref or audit column. Read by the CIS runtime (cis_app). bk-083 (AA-1360): package services (DMC price anchors) are not listed.';
+    'bk-023 (AA-835): supply.service.v1 facts per service (+ id, supply_version; working_title = the internal title, writer input only) and active photos (ids only) as JSON. No supplier, rate, internal note, source ref or audit column. Read by the CIS runtime (cis_app). bk-082 (AA-1360): package services (DMC price anchors) are not listed.';
 
 -- ── 4. Post-check ────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -150,21 +150,21 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_constraint
                     WHERE conname = 'services_type_chk' AND conrelid = 'booking.services'::regclass
                       AND pg_get_constraintdef(oid) LIKE '%package%') THEN
-        RAISE EXCEPTION 'bk-083: services_type_chk does not allow package';
+        RAISE EXCEPTION 'bk-082: services_type_chk does not allow package';
     END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_constraint
                     WHERE conname = 'supplier_rates_pax_type_chk' AND conrelid = 'booking.supplier_rates'::regclass
                       AND pg_get_constraintdef(oid) LIKE '%single_supplement%') THEN
-        RAISE EXCEPTION 'bk-083: supplier_rates_pax_type_chk does not allow single_supplement';
+        RAISE EXCEPTION 'bk-082: supplier_rates_pax_type_chk does not allow single_supplement';
     END IF;
     IF to_regclass('booking.services_package_tour_uq') IS NULL THEN
-        RAISE EXCEPTION 'bk-083: index services_package_tour_uq is missing';
+        RAISE EXCEPTION 'bk-082: index services_package_tour_uq is missing';
     END IF;
 END
 $$;
 
 INSERT INTO shared.schema_versions (version, applied_at, description)
-VALUES ('bk-083', now(), 'AA-1360: DMC package rates (service type package, single supplement rate, kept out of the CIS supply feed)')
+VALUES ('bk-082', now(), 'AA-1360: DMC package rates (service type package, single supplement rate, kept out of the CIS supply feed)')
 ON CONFLICT (version) DO NOTHING;
 
 COMMIT;

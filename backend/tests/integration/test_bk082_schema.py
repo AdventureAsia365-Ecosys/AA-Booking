@@ -1,4 +1,4 @@
-"""AA-1360 (bk-083) on a real PostgreSQL: registration and re-run no-op; a package service (type package, one CIS tour,
+"""AA-1360 (bk-082) on a real PostgreSQL: registration and re-run no-op; a package service (type package, one CIS tour,
 per person, one per supplier and tour); the single supplement rate (per-person service rate, no age band); package
 services stay out of the CIS supply feed (no outbox row, not in booking.v_supply_services) while other services and
 hotels keep theirs.
@@ -18,9 +18,9 @@ from tests.integration.supply import purge_supply
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
-MIGRATION = Path(__file__).resolve().parents[3] / "migrations" / "083_package_rates.sql"
+MIGRATION = Path(__file__).resolve().parents[3] / "migrations" / "082_package_rates.sql"
 TOUR = "b1360000-0000-4000-8000-0000000000a1"
-SUPPLIER_NAME = "Invented Heron DMC (bk-083)"
+SUPPLIER_NAME = "Invented Heron DMC (bk-082)"
 SERVICE_SQL = (
     "INSERT INTO booking.services (code, supplier_id, service_type, title, unit, source_system, source_id)"
     " VALUES ($1, $2::uuid, $3, $4, $5, $6, $7) RETURNING id::text"
@@ -28,7 +28,7 @@ SERVICE_SQL = (
 RATE_SQL = (
     "INSERT INTO booking.supplier_rates (supplier_contract_id, service_id, valid_from, unit, net_amount, currency,"
     " created_by, pax_type, age_min, age_max) VALUES ($1::uuid, $2::uuid, DATE '2027-01-01', $3, $4, 'USD',"
-    " 'it-bk083', $5, $6, $7) RETURNING id::text"
+    " 'it-bk082', $5, $6, $7) RETURNING id::text"
 )
 
 
@@ -73,13 +73,13 @@ async def _supplier(conn: asyncpg.Connection) -> str:
 
 async def _contract(conn: asyncpg.Connection, supplier: str) -> str:
     await conn.execute(
-        "INSERT INTO booking.staff_users (cis_user_id, role, active, name) VALUES ('it-bk083', 'admin', true,"
-        " 'it-bk083') ON CONFLICT DO NOTHING"
+        "INSERT INTO booking.staff_users (cis_user_id, role, active, name) VALUES ('it-bk082', 'admin', true,"
+        " 'it-bk082') ON CONFLICT DO NOTHING"
     )
     return str(
         await conn.fetchval(
             "INSERT INTO booking.supplier_contracts (supplier_id, title, valid_from, currency, created_by)"
-            " VALUES ($1::uuid, 'Package rates 2027', DATE '2027-01-01', 'USD', 'it-bk083') RETURNING id::text",
+            " VALUES ($1::uuid, 'Package rates 2027', DATE '2027-01-01', 'USD', 'it-bk082') RETURNING id::text",
             supplier,
         )
     )
@@ -93,7 +93,7 @@ async def test_registered_once_and_rerun_is_a_no_op(admin: asyncpg.Connection) -
     finally:
         await admin.execute("RESET ROLE")
     assert await admin.fetchval("SELECT count(*) FROM pg_catalog.pg_constraint") == before
-    assert await admin.fetchval("SELECT count(*) FROM shared.schema_versions WHERE version = 'bk-083'") == 1
+    assert await admin.fetchval("SELECT count(*) FROM shared.schema_versions WHERE version = 'bk-082'") == 1
 
 
 async def test_package_service_shape(admin: asyncpg.Connection) -> None:
