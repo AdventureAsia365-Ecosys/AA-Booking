@@ -237,7 +237,28 @@ def _gate_conn(states: list[dict[str, Any]]) -> ScriptedConn:
     conn.on(STATES, states)
     request = {"line_ref": "L2", "code": "SR-000009", "status": "open", "due_at": NOW, "supplier_name": "Red River DMC"}
     conn.on("FROM booking.supplier_request_items i JOIN booking.supplier_requests r", [request])
+    conn.on("SELECT line_no, line_ref, component_id, component_kind, service_date, nights FROM booking.b2b_quote_lines",
+            QUOTE_LINES)  # fmt: skip
+    conn.on("FROM booking.trip_plans p", [{"id": PLAN, "source_id": "TOUR-7", "days": 2}])
+    conn.on("FROM catalog.v_tour WHERE source_id = ANY($1::text[])", catalog_tour)
+    conn.on("FROM booking.hotel_room_types t", [{"id": ROOM, "title": "Lotus Hotel · Deluxe"}])
     return conn
+
+
+PLAN = "9d000000-0000-4000-8000-000000000001"
+ROOM = "9e000000-0000-4000-8000-000000000001"
+START = NOW.date() + timedelta(days=30)
+QUOTE_LINES = [
+    {"line_no": 1, "line_ref": "L1", "component_id": f"tp:{PLAN}", "component_kind": "trip_plan",
+     "service_date": START, "nights": None},
+    {"line_no": 2, "line_ref": "L2", "component_id": f"rt:{ROOM}", "component_kind": "hotel_room",
+     "service_date": START + timedelta(days=4), "nights": 2},
+]  # fmt: skip
+
+
+def catalog_tour(keys: list[str]) -> list[dict[str, Any]]:
+    """catalog.v_tour: the tour's title (PLAN_TITLES_SQL) and its duration (TOUR_DAYS_SQL)."""
+    return [{"source_id": k, "title": "Hanoi Old Quarter Walk", "duration_days": 3} for k in keys]
 
 
 def test_list_holds_shows_the_blocked_lines_with_their_requests() -> None:
@@ -251,6 +272,49 @@ def test_list_holds_shows_the_blocked_lines_with_their_requests() -> None:
     assert len(run(gate_desk.list_holds(_gate_conn([state(2, "confirmed")]), blocked=False))["items"]) == 1
     with pytest.raises(Invalid):
         run(gate_desk.list_holds(ScriptedConn(), limit=0))
+
+
+def test_each_line_and_hold_carry_the_names_staff_read_not_ids() -> None:
+    """S303 polish: the tab shows the tour / hotel name and the dates, never a line id as the only label."""
+    [item] = run(gate_desk.list_holds(_gate_conn([state(2, "waiting", NOW)])))["items"]
+    tour, room = item["lines"]
+    assert (tour["title"], tour["service_date"], tour["nights"], tour["days"]) == (
+        "Hanoi Old Quarter Walk", START, None, 3)  # fmt: skip
+    assert (room["title"], room["service_date"], room["nights"], room["days"]) == (
+        "Lotus Hotel · Deluxe", START + timedelta(days=4), 2, None)  # fmt: skip
+    # The hold reads as its tour, from the first day to the room's last night.
+    assert (item["title"], item["start_date"], item["end_date"]) == (
+        "Hanoi Old Quarter Walk", START, START + timedelta(days=5))  # fmt: skip
+
+
+def test_the_staff_response_model_carries_the_labels() -> None:
+    from app.routers.supplier_gate import GateList
+
+    out = GateList.model_validate(run(gate_desk.list_holds(_gate_conn([state(2, "waiting", NOW)])))).model_dump(
+        mode="json"
+    )
+    [item] = out["items"]
+    assert item["title"] == "Hanoi Old Quarter Walk" and item["start_date"] == START.isoformat()
+    assert [x["title"] for x in item["lines"]] == ["Hanoi Old Quarter Walk", "Lotus Hotel · Deluxe"]
+
+
+def test_labels_fall_back_to_the_kind_and_never_fail_on_the_catalog() -> None:
+    conn = _gate_conn([state(2, "waiting", NOW)])
+    conn.on("FROM catalog.v_tour WHERE source_id = ANY($1::text[])", TimeoutError("catalog down"))
+    conn.on("FROM booking.hotel_room_types t", [])
+    per_line, hold = run(gate_desk.labels(conn, QUOTE))
+    assert per_line[1]["title"] == "Trip plan TOUR-7" and per_line[2]["title"] == "Hotel room"
+    assert hold["title"] == "Trip plan TOUR-7"
+    empty = ScriptedConn()
+    assert run(gate_desk.labels(empty, QUOTE)) == ({}, {"title": None, "start_date": None, "end_date": None})
+
+
+def test_a_held_line_without_its_quote_line_has_no_label() -> None:
+    conn = _gate_conn([state(2, "waiting", NOW)])
+    conn.on("SELECT line_no, line_ref, component_id, component_kind, service_date, nights FROM booking.b2b_quote_lines",
+            QUOTE_LINES[:1])  # fmt: skip
+    [item] = run(gate_desk.list_holds(conn))["items"]
+    assert {k: item["lines"][1][k] for k in ("title", "service_date", "nights", "days")} == gate_desk.NO_LABEL
 
 
 def test_ask_for_hold_asks_the_suppliers_of_its_quote(monkeypatch: pytest.MonkeyPatch) -> None:

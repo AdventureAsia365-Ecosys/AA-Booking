@@ -26,6 +26,7 @@ from tests.integration import ops
 from tests.integration.test_aa1357_supplier_requests import requests_env  # noqa: F401 — fixture used by name
 from tests.integration.test_bk020_b2b import (  # noqa: F401 — fixtures admin, client, plan are used by name
     ADMIN,
+    DAY1,
     SALES,
     _hold_body,
     _m2m,
@@ -92,6 +93,10 @@ async def test_a_room_waits_for_its_supplier_before_aa_confirms(
     gate = await _ok(await c.get("/b2b-desk/supplier-gate", headers=sales))
     [item] = [i for i in gate["items"] if i["hold_id"] == hold["hold_id"]]
     assert item["ready"] is False and item["lines"][0]["basis"] == "supplier"
+    # S303 polish: the line and the hold read as the hotel room and its dates, not as ids.
+    assert item["lines"][0]["title"] == "Hanoi Emerald · Deluxe" and item["title"] == "Hanoi Emerald · Deluxe"
+    assert item["lines"][0]["service_date"] == item["start_date"] == DAY1 and item["lines"][0]["days"] is None
+    assert item["end_date"] == DAY1
     [request] = item["lines"][0]["requests"]
     assert request["supplier_name"] == "Red River DMC" and request["status"] == "open"
     answer = {"outcome": "confirmed", "supplier_ref": "RR-77"}

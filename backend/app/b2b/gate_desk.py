@@ -2,7 +2,10 @@
 
 - **Holds waiting for suppliers** (:func:`list_holds`, ``b2b_desk.read``): the agencies' live holds with a line that
   needs a supplier's yes, each line's basis, state and the supplier requests behind it (staff see the supplier
-  names; the agency never does). ``blocked`` (default) keeps the holds AA cannot confirm yet.
+  names; the agency never does). ``blocked`` (default) keeps the holds AA cannot confirm yet. Each line carries the
+  name staff read on the case (:func:`app.b2b.holds.line_titles`: the CIS tour title, "hotel · room type" or the
+  service title), its service date, nights or tour days, and the hold its title and travel dates (:func:`labels`),
+  so the tab never prints a line id or the agency's raw reference as the only label.
 - **Ask the suppliers of a hold** (:func:`ask_for_hold`, ``b2b_desk.write``): a hold whose quote never asked (a quote
   made before the CRM sent ``request_suppliers``, or a room the quote answered available that the hold held on
   request because its allotment was used up meanwhile) gets its supplier requests now
@@ -23,7 +26,7 @@ from typing import Any
 import asyncpg
 
 from app.auth.staff import Staff
-from app.b2b import confirm_gate, quotes, supplier_requests
+from app.b2b import confirm_gate, holds, plan_span, quotes, supplier_requests
 from app.b2b.errors import B2BError
 from app.errors import Conflict, Invalid, NotFound, Unavailable
 from app.pricing import policy_values
@@ -60,15 +63,59 @@ JOIN booking.suppliers s ON s.id = r.supplier_id
 WHERE i.quote_id = $1::uuid
 ORDER BY r.code
 """
+# The quote lines' labels only (no price or net column): what the line is and when.
+QUOTE_LINES_SQL = """
+SELECT line_no, line_ref, component_id, component_kind, service_date, nights
+FROM booking.b2b_quote_lines WHERE quote_id = $1::uuid ORDER BY line_no
+"""
 
 
 def _on_request(line: Any) -> bool:
     return line["held_as"] == "on_request" and not line["departure_id"]
 
 
-def _line_out(v: confirm_gate.Verdict, requests: list[dict[str, Any]]) -> dict[str, Any]:
+async def labels(conn: asyncpg.Connection, quote_id: str) -> tuple[dict[int, dict[str, Any]], dict[str, Any]]:
+    """({line_no: the line's title, service date, nights, tour days}, the hold's title and travel dates) of a quote.
+
+    The title is :func:`app.b2b.holds.line_titles` (the trip case's item names; a name that cannot be read falls back
+    to the kind). The hold's title is its first tour line's, else its first line's; its dates run from the first
+    service date to the trip's last day (:func:`app.b2b.plan_span.trip_end`, as the confirmation shows)."""
+    lines = await conn.fetch(QUOTE_LINES_SQL, quote_id)
+    plan_of = {r["line_no"]: plan_span.plan_id_of(r["component_id"]) for r in lines}
+    days, source = await plan_span.plan_days(conn, sorted({p for p in plan_of.values() if p}))
+    titles = await holds.line_titles(conn, lines, source) if lines else {}
+    per_line = {
+        r["line_no"]: {
+            "title": titles.get(r["line_no"]),
+            "service_date": r["service_date"],
+            "nights": r["nights"],
+            "days": plan_span.line_span(r, days) if plan_of[r["line_no"]] else None,
+        }
+        for r in lines
+    }
+    return per_line, _hold_label(lines, titles, plan_of, days)
+
+
+def _hold_label(
+    lines: list[Any], titles: dict[int, str], plan_of: dict[int, str | None], days: dict[str, int]
+) -> dict[str, Any]:
+    """The hold's title (its first tour line's, else its first line's) and travel dates."""
+    first = ([r for r in lines if plan_of[r["line_no"]]] or list(lines))[:1]
+    dated = [r["service_date"] for r in lines if r["service_date"]]
+    return {
+        "title": titles.get(first[0]["line_no"]) if first else None,
+        "start_date": min(dated) if dated else None,
+        "end_date": plan_span.trip_end(lines, days),
+    }
+
+
+NO_LABEL: dict[str, Any] = {"title": None, "service_date": None, "nights": None, "days": None}
+
+
+def _line_out(v: confirm_gate.Verdict, requests: list[dict[str, Any]], label: dict[str, Any]) -> dict[str, Any]:
     return {
         "line_ref": v.line_ref,
+        **label,
         "basis": v.basis,
         "supplier_state": v.state,
         "due_at": v.due_at if v.state == "waiting" else None,
@@ -85,13 +132,15 @@ async def hold_view(conn: asyncpg.Connection, hold: Any) -> dict[str, Any]:
         by_line.setdefault(r["line_ref"], []).append(
             {"code": r["code"], "status": r["status"], "due_at": r["due_at"], "supplier_name": r["supplier_name"]}
         )
-    lines = [_line_out(v, by_line.get(v.line_ref, [])) for v in found]
+    per_line, span = await labels(conn, hold["quote_id"])
+    lines = [_line_out(v, by_line.get(v.line_ref, []), per_line.get(v.line_no, NO_LABEL)) for v in found]
     return {
         "hold_id": hold["id"],
         "quote_id": hold["quote_id"],
         "partner_id": hold["partner_id"],
         "agency_name": hold.get("agency_name"),
         "proposal_ref": hold["proposal_ref"],
+        **span,
         "expires_at": hold["expires_at"],
         "ready": not any(line["blocking"] for line in lines),
         "lines": lines,

@@ -7,9 +7,14 @@
 //
 // AA confirms an agency booking only once every supplier of it confirmed (Jira PR-33 step 3 to 4); until then the
 // agency's confirm is refused with the open lines.
+//
+// Labels (S303 polish): a line's `title` is what it is (the CIS tour title, "hotel · room type" or the service title,
+// as the trip case shows it), with its `service_date` and `nights` (rooms, services) or `days` (a tour); a hold's
+// `title` is its first tour line's (else its first line's), with `start_date` / `end_date`. `line_ref` and
+// `proposal_ref` are the agency's own keys (a CRM id): secondary text only (lib/gateLabels.ts shortRef).
 
 import { bkGet, bkSend } from "./client";
-import type { IsoDateTime } from "./types";
+import type { IsoDate, IsoDateTime } from "./types";
 import type { SupplierRequestStatus } from "./supplierRequests";
 
 export type GateBasis = "contract" | "supplier" | "departure" | "unaskable";
@@ -24,6 +29,10 @@ export interface GateRequest {
 
 export interface GateLine {
   line_ref: string;
+  title: string | null;
+  service_date: IsoDate | null;
+  nights: number | null;
+  days: number | null;
   basis: GateBasis;
   supplier_state: GateState | null;
   due_at: IsoDateTime | null;
@@ -37,6 +46,9 @@ export interface GateHold {
   partner_id: string;
   agency_name: string | null;
   proposal_ref: string;
+  title: string | null;
+  start_date: IsoDate | null;
+  end_date: IsoDate | null;
   expires_at: IsoDateTime;
   ready: boolean;
   lines: GateLine[];

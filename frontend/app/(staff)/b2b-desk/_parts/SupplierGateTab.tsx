@@ -5,10 +5,16 @@
 // confirms). This tab lists the agencies' live holds that AA cannot confirm yet, line by line: why each line waits
 // (the supplier has not answered, declined, or was never asked) and the supplier requests behind it. A hold whose
 // quote never asked its suppliers can ask them from here; the answers are recorded on the Supplier requests tab.
+//
+// S303 polish: a hold reads as its tour (or first hotel / service) and travel dates, each line as its title, date and
+// nights or days; the agency's own keys (a CRM id) are a short secondary reference with the full key in the tooltip
+// (lib/gateLabels.ts). On a phone the status pill and the lines take the full card width (no label beside them), so
+// "1 line waits for suppliers" is never clipped at the card's edge.
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { ApiError } from "@/lib/api/client";
+import { lineLength, shortRef, waitingLines } from "@/lib/gateLabels";
 import { supplierGateApi, type GateBasis, type GateHold, type GateLine, type GateState } from "@/lib/api/supplierGate";
 import { Button, DataTable, DateText, Pill, SegmentedControl, useCan, useToast, useUrlFilters, type BookingTone } from "@/ui";
 import { useT } from "@/ui/core/useI18n";
@@ -54,30 +60,61 @@ export function linePill(t: T, l: GateLine): { tone: BookingTone; label: string 
   return { tone: STATE_TONE[state], label: stateLabels(t)[state] };
 }
 
-function LineRow({ line }: { line: GateLine }) {
-  const t = useT(MSG);
-  const pill = linePill(t, line);
+function DateSpan({ start, end }: { start: string | null; end: string | null }) {
+  if (!start) return null;
   return (
-    <li className="flex flex-wrap items-center gap-2 text-[13px] text-body">
-      <span className="font-medium text-ink">{t("Line {0}", line.line_ref)}</span>
-      <Pill tone={pill.tone}>{pill.label}</Pill>
+    <span>
+      <DateText value={start} />
+      {end && end !== start && (
+        <>
+          {" – "}
+          <DateText value={end} />
+        </>
+      )}
+    </span>
+  );
+}
+
+function LineFacts({ line }: { line: GateLine }) {
+  const t = useT(MSG);
+  const length = lineLength(line);
+  return (
+    <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
+      {line.service_date && <DateText value={line.service_date} />}
+      {length && <span>{length.unit === "nights" ? t("{0} nights", length.n) : t("{0} days", length.n)}</span>}
       {line.due_at && (
-        <span className="text-xs text-muted">
+        <span>
           {t("due")} <DateText value={line.due_at} withTime />
         </span>
       )}
       {line.requests.map((r) => (
-        <span key={r.code} className="text-xs text-muted" title={r.supplier_name}>
+        <span key={r.code} title={r.supplier_name}>
           {r.code} · {r.supplier_name}
         </span>
       ))}
+    </span>
+  );
+}
+
+function LineRow({ line }: { line: GateLine }) {
+  const t = useT(MSG);
+  const pill = linePill(t, line);
+  return (
+    <li className="flex min-w-0 flex-col gap-1 text-left text-[13px] text-body" data-testid="supplier-gate-line">
+      <span className="flex flex-wrap items-center gap-2">
+        <span className="min-w-0 font-medium text-ink [overflow-wrap:anywhere]" title={line.line_ref}>
+          {line.title ?? t("Line {0}", shortRef(line.line_ref))}
+        </span>
+        <Pill tone={pill.tone}>{pill.label}</Pill>
+      </span>
+      <LineFacts line={line} />
     </li>
   );
 }
 
 function LinesCell({ hold }: { hold: GateHold }) {
   return (
-    <ul className="flex flex-col gap-1">
+    <ul className="flex w-full min-w-0 flex-col gap-2">
       {hold.lines.map((l) => (
         <LineRow key={l.line_ref} line={l} />
       ))}
@@ -87,17 +124,25 @@ function LinesCell({ hold }: { hold: GateHold }) {
 
 function StatusCell({ hold }: { hold: GateHold }) {
   const t = useT(MSG);
-  const open = hold.lines.filter((l) => l.blocking).length;
   if (hold.ready) return <Pill tone="success">{t("Ready for AA to confirm")}</Pill>;
-  return <Pill tone="warning">{t("{0} line(s) wait for suppliers", open)}</Pill>;
+  return <Pill tone="warning">{t("{0} lines wait for suppliers", waitingLines(hold.lines))}</Pill>;
 }
 
-function AgencyCell({ hold }: { hold: GateHold }) {
+function HoldCell({ hold }: { hold: GateHold }) {
   const t = useT(MSG);
+  const agency = hold.agency_name ?? t("Agency");
   return (
-    <span className="flex flex-col">
-      <span className="text-[13.5px] font-medium text-ink">{hold.agency_name ?? t("Agency")}</span>
-      <span className="text-xs text-muted">{t("Agency reference {0}", hold.proposal_ref)}</span>
+    <span className="flex min-w-0 flex-col gap-0.5" data-testid="supplier-gate-hold">
+      <span className="text-[13.5px] font-medium text-ink [overflow-wrap:anywhere]">{hold.title ?? agency}</span>
+      {hold.title && <span className="text-xs text-body">{agency}</span>}
+      {hold.start_date && (
+        <span className="text-xs text-body">
+          <DateSpan start={hold.start_date} end={hold.end_date} />
+        </span>
+      )}
+      <span className="text-xs text-muted" title={hold.proposal_ref}>
+        {t("Ref {0}", shortRef(hold.proposal_ref))}
+      </span>
     </span>
   );
 }
@@ -111,9 +156,9 @@ function columnsFor(t: T, ask: ((h: GateHold) => void) | null, busy: boolean): C
   const base: ColumnDef<GateHold, unknown>[] = [
     {
       id: "agency",
-      header: t("Agency"),
-      accessorFn: (h) => h.agency_name ?? "",
-      cell: ({ row }) => <AgencyCell hold={row.original} />,
+      header: t("Booking"),
+      accessorFn: (h) => h.title ?? h.agency_name ?? "",
+      cell: ({ row }) => <HoldCell hold={row.original} />,
     },
     {
       id: "expires",
@@ -121,8 +166,21 @@ function columnsFor(t: T, ask: ((h: GateHold) => void) | null, busy: boolean): C
       accessorFn: (h) => h.expires_at,
       cell: ({ row }) => <DateText value={row.original.expires_at} withTime />,
     },
-    { id: "status", header: t("AA confirmation"), cell: ({ row }) => <StatusCell hold={row.original} /> },
-    { id: "lines", header: t("Lines"), enableSorting: false, cell: ({ row }) => <LinesCell hold={row.original} /> },
+    // On a phone card these two take the full width without their label (meta.hideLabelOnCard): a label beside the
+    // pill pushed "1 line waits for suppliers" past the card's right edge at 390 px.
+    {
+      id: "status",
+      header: t("AA confirmation"),
+      meta: { hideLabelOnCard: true },
+      cell: ({ row }) => <StatusCell hold={row.original} />,
+    },
+    {
+      id: "lines",
+      header: t("Lines"),
+      enableSorting: false,
+      meta: { hideLabelOnCard: true },
+      cell: ({ row }) => <LinesCell hold={row.original} />,
+    },
   ];
   if (!ask) return base;
   const action: ColumnDef<GateHold, unknown> = {
@@ -149,7 +207,7 @@ export function SupplierGateTab() {
   const list = useQuery({ queryKey: ["b2b-desk", "supplier-gate", blocked], queryFn: () => supplierGateApi.list(blocked) });
   const ask = useMutation({
     mutationFn: (h: GateHold) => supplierGateApi.ask(h.hold_id),
-    onSuccess: (h) => toast.success(t("Suppliers asked for {0}; record their answers on the Supplier requests tab", h.proposal_ref)),
+    onSuccess: (h) => toast.success(t("Suppliers asked for {0}; record their answers on the Supplier requests tab", h.title ?? shortRef(h.proposal_ref))),
     onError: (e) => toast.error(errorText(e)),
     onSettled: () => qc.invalidateQueries({ queryKey: ["b2b-desk"] }),
   });
