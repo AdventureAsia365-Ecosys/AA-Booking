@@ -1120,6 +1120,18 @@ function workbenchItem(r: ReadinessItem, i: number): WorkbenchItem {
     price: { ok: priced, kind: r.computed_rows ? ("rates" as const) : r.hand_rows ? ("hand" as const) : provisional ? ("provisional" as const) : null },
     sellable: { ok: r.sellable },
     departures: { ok: i % 2 === 0, count: i % 2 === 0 ? 4 + i : 0, next: i % 2 === 0 ? "2026-12-01" : null },
+    // AA-1369: every fifth tour's CIS inclusions disagree with its priced nights and meals (long reason, both ways).
+    inclusions:
+      i % 5 === 2
+        ? {
+            ok: false,
+            compared: true,
+            reasons: [
+              { code: "inclusion_not_priced" as const, item: "dinner" as const, reason: "The CIS inclusions mention dinner, but no priced hotel night includes dinner (HB, FB or AI) and no dinner service is priced" },
+              { code: "priced_not_included" as const, item: "hotel" as const, reason: "A hotel is priced (4 hotel nights), but the CIS inclusions do not mention it" },
+            ],
+          }
+        : { ok: true, compared: r.components > 0, reasons: [] },
   };
   return {
     ...r,
@@ -1224,7 +1236,7 @@ const WORKBENCH: Workbench = {
   summary: {
     ...READINESS.summary,
     by_next_step: { not_served: 0, add_components: 731, fix_inactive: 4, load_rates: 96, approve_fx: 8, approve_rule: 0, recompute: 2, make_sellable: 30, done: 21 },
-    by_missing: { components: 731, rates: 827, fx: 8, rule: 0, price: 839, sellable: 860, departures: 870 },
+    by_missing: { components: 731, rates: 827, fx: 8, rule: 0, price: 839, sellable: 860, departures: 870, inclusions: 12 },
     provisional: 240,
   },
   items: WORKBENCH_ITEMS,

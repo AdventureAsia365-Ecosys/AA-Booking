@@ -163,7 +163,9 @@ def test_child_policy_takes_the_board_first_then_any_board() -> None:
     assert hotel_children.child_policy(rows, 14, "HB") is None
 
 
-def _room_conn(board: str, *, policy: list[dict[str, Any]], meal_service: bool = False) -> ScriptedConn:
+def _room_conn(
+    board: str, *, policy: list[dict[str, Any]], meal_service: bool = False, meal_title: str | None = None
+) -> ScriptedConn:
     def rates_answer(*args: Any) -> list[dict[str, Any]]:
         out = []
         for n, room in enumerate(args[0], start=1):
@@ -193,7 +195,8 @@ def _room_conn(board: str, *, policy: list[dict[str, Any]], meal_service: bool =
     )
     if meal_service:
         conn.on("FROM booking.services WHERE id = ANY",
-                [{"id": MEAL, "status": "active", "service_type": "meal", "supplier_id": "sup-m"}])  # fmt: skip
+                [{"id": MEAL, "status": "active", "service_type": "meal", "supplier_id": "sup-m",
+                  "title": meal_title}])  # fmt: skip
     conn.on("WITH ORDINALITY", rates_answer)
     conn.on("FROM booking.hotel_child_policies", policy)
     return conn
@@ -229,6 +232,21 @@ async def test_half_board_with_a_meal_service_that_night_warns_of_a_double_dinne
     }
     plain, _ = await components.price_lines(_room_conn("BB", policy=[], meal_service=True), [_ask(), meal])
     assert plain.board is None  # BB, no board asked: nothing to say
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("title", "warns"),
+    [("Lunch at a farm", False), ("Breakfast on the boat", False), ("Riverside dinner", True), ("Cooking class", True)],
+)
+async def test_only_a_dinner_meal_service_on_a_half_board_night_warns(title: str, warns: bool) -> None:
+    """AA-1369: HB already holds breakfast and dinner; a lunch or breakfast service that day is not a second dinner.
+    A title that names no meal may be a dinner, so it still warns."""
+    conn = _room_conn("HB", policy=[], meal_service=True, meal_title=title)
+    meal = components.LineAsk("M", f"sv:{MEAL}", DAY, None, 2, 0, 0)
+    room, _ = await components.price_lines(conn, [_ask(meal_plan="HB"), meal])
+    assert room.board is not None and room.board["meal_plan"] == "HB"
+    assert ("warnings" in room.board) is warns
 
 
 def test_the_board_and_ages_are_hashed_only_when_sent() -> None:

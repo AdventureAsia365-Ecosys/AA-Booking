@@ -15,6 +15,10 @@ provisional price.
 - ``sellable``: the commercial switch;
 - ``departures``: upcoming fixed departures (not cancelled, after today). Optional: a tailor-made tour has none, so it
   never decides the next step, but it can be filtered on.
+- ``inclusions`` (AA-1369): the CIS inclusions and exclusions agree with the hotel nights (and their board) and the meal
+  services that price the plan (:func:`app.b2b.includes.coverage`, both ways); ``reasons`` lists each disagreement in
+  plain words ("inclusions not priced" and the reverse). A warning: it never decides the next step and never changes
+  a price; ``compared`` false = nothing to compare (no components, no CIS inclusions text, the catalog unread).
 
 **Next step** (``next_step``, the first that applies): ``not_served`` (AA-1128: the tour is not in ``catalog.v_tour``
 now, paused or retired in CIS or gone: nothing in Booking can make it sellable, so no setup step and no link to the
@@ -55,7 +59,7 @@ import asyncpg
 
 from app import audit
 from app.auth.staff import Staff
-from app.b2b import hand_price
+from app.b2b import hand_price, includes
 from app.catalog import cost_sheet, price_readiness, trip_plan_prices
 from app.catalog.destinations import CATALOG_ERRORS
 from app.errors import Invalid
@@ -91,7 +95,7 @@ STEP_OF_REASON = {
     price_readiness.MISSING_FX: APPROVE_FX,
     cost_sheet.NO_RULE: APPROVE_RULE,
 }
-CHECKS: tuple[str, ...] = ("components", "rates", "fx", "rule", "price", "sellable", "departures")
+CHECKS: tuple[str, ...] = ("components", "rates", "fx", "rule", "price", "sellable", "departures", "inclusions")
 
 ACTIONS: tuple[str, ...] = ("make_sellable", "make_not_sellable", "apply_provisional", "clear_provisional", "recompute")
 
@@ -181,8 +185,21 @@ def next_step(row: Mapping[str, Any], *, hand: bool = False, has_rule: bool = Tr
     return DONE
 
 
-def checks(row: Mapping[str, Any], extra: Extra, *, has_rule: bool) -> dict[str, dict[str, Any]]:
-    """The seven checks of a readiness row (see the module doc)."""
+def inclusions_check(tour: includes.Tour | None) -> dict[str, Any]:
+    """AA-1369: the CIS inclusions against the priced nights and meals (:func:`app.b2b.includes.coverage`): ``ok``
+    false with the ``reasons`` when they disagree; ``compared`` false when there was nothing to compare (no components,
+    no CIS inclusions text, the catalog unread, or a read that skips the check)."""
+    if tour is None:
+        return {"ok": True, "compared": False, "reasons": []}
+    found = includes.coverage(tour)
+    compared = tour.catalog and tour.basis.source != includes.SOURCE_NONE and bool(tour.inclusions.strip())
+    return {"ok": not found, "compared": compared, "reasons": found}
+
+
+def checks(
+    row: Mapping[str, Any], extra: Extra, *, has_rule: bool, tour: includes.Tour | None = None
+) -> dict[str, dict[str, Any]]:
+    """The eight checks of a readiness row (see the module doc)."""
     total = int(row["components"])
     unrated = len(row["components_without_rate"])
     if row["computed_rows"]:
@@ -210,6 +227,7 @@ def checks(row: Mapping[str, Any], extra: Extra, *, has_rule: bool) -> dict[str,
             "count": extra.departures,
             "next": extra.next_departure,
         },
+        "inclusions": inclusions_check(tour),
     }
 
 
@@ -217,9 +235,11 @@ def missing(row_checks: Mapping[str, Mapping[str, Any]]) -> list[str]:
     return [name for name in CHECKS if not row_checks[name]["ok"]]
 
 
-def workbench_row(row: Mapping[str, Any], extra: Extra, *, has_rule: bool) -> dict[str, Any]:
+def workbench_row(
+    row: Mapping[str, Any], extra: Extra, *, has_rule: bool, tour: includes.Tour | None = None
+) -> dict[str, Any]:
     """One readiness row with the workbench's checks, next step, reference and provisional price."""
-    row_checks = checks(row, extra, has_rule=has_rule)
+    row_checks = checks(row, extra, has_rule=has_rule, tour=tour)
     return {
         **row,
         "checks": row_checks,
@@ -296,14 +316,25 @@ async def extras(conn: asyncpg.Connection, on: date, plan_ids: Sequence[str] | N
     return {r["plan_id"]: _extra(r) for r in await conn.fetch(EXTRA_SQL, on, ids)}
 
 
-async def rows(conn: asyncpg.Connection, on: date) -> tuple[list[dict[str, Any]], price_readiness.Facts]:
-    """Every plan as a workbench row (readiness classification + the workbench facts)."""
+async def rows(
+    conn: asyncpg.Connection, on: date, *, inclusions: bool = False
+) -> tuple[list[dict[str, Any]], price_readiness.Facts]:
+    """Every plan as a workbench row (readiness classification + the workbench facts). ``inclusions`` (AA-1369, the
+    page's read): also compare each plan's CIS inclusions with its priced nights and meals (two set reads); the My
+    work card leaves it off (it counts next steps only)."""
     facts = await price_readiness.load(conn, on)
     classified = await price_readiness.resolve(conn, facts, facts.rated)
     plan_of = {p.source_id: p.plan_id for p in facts.plans}
     more = await extras(conn, on)
     has_rule = bool(facts.pricing.rules)
-    out = [workbench_row(r, more.get(plan_of[r["tour_key"]], Extra()), has_rule=has_rule) for r in classified]
+    keys = {p.plan_id: p.source_id for p in facts.plans}
+    tours = await includes.for_plans(conn, keys, facts.pricing.board) if inclusions else {}
+    out = [
+        workbench_row(
+            r, more.get(plan_of[r["tour_key"]], Extra()), has_rule=has_rule, tour=tours.get(plan_of[r["tour_key"]])
+        )
+        for r in classified
+    ]
     return out, facts
 
 
@@ -321,7 +352,7 @@ async def build(
     """The workbench: the summary of every plan and the plans that match the filters. AA-1260 (Price readiness folded
     into Price setup): each row also carries the can-operate check (``operable``), filtered by ``operable`` and counted
     in ``summary.by_operable``, as the readiness report does."""
-    all_rows, facts = await rows(conn, on)
+    all_rows, facts = await rows(conn, on, inclusions=True)
     by_operable = await price_readiness.attach_operable(conn, facts, all_rows)
     return {
         "today": on,

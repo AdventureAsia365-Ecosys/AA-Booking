@@ -38,7 +38,7 @@ import asyncpg
 
 from app import audit
 from app.auth.staff import Staff
-from app.b2b import departures
+from app.b2b import departures, includes
 from app.b2b.components import PREFIX_PLAN, PREFIX_ROOM, PREFIX_SERVICE, parse_component
 from app.catalog.destinations import CATALOG_ERRORS
 from app.errors import Conflict, Invalid, NotFound
@@ -149,7 +149,8 @@ p.id::text AS partner_id, p.agency_name, p.tenant_id::text AS tenant_id,
 q.component_id, q.component_kind, q.service_date, q.nights, q.pax_adult, q.pax_child, q.pax_infant,
 d.start_date AS departure_start, rs.id::text AS rate_supplier_id, rs.company_name AS rate_supplier,
 (SELECT sb.code FROM booking.supplier_bookings sb WHERE sb.b2b_hold_id = l.hold_id AND sb.b2b_line_ref = l.line_ref
-   AND sb.status IN ('pending', 'requested', 'confirmed')) AS supplier_booking
+   AND sb.status IN ('pending', 'requested', 'confirmed')) AS supplier_booking,
+q.price_note -> 'board' -> 'warnings' AS board_warnings
 """
 LINE_FROM = """
 FROM booking.b2b_hold_lines l
@@ -274,6 +275,8 @@ def line_out(row: Any, labels: dict[str, dict[str, Any]], now: datetime, due_soo
         ),
         # AA-682 D13: a live supplier booking answers this line from the case's Suppliers tab.
         "supplier_booking": row.get("supplier_booking"),
+        # AA-1369: the line's double_dinner warnings as quoted (staff check with the supplier; never a price change).
+        "warnings": includes.stored_warnings(row.get("board_warnings")),
     }
 
 

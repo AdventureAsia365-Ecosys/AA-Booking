@@ -59,6 +59,7 @@ from app.b2b import invoices as agency_invoices
 from app.b2b.access import B2BContext, require_scope
 from app.b2b.components import ask_from_request
 from app.b2b.errors import PREFIX, B2BError
+from app.routers.b2b_includes import LineWarning
 from app.routers.supplier_requests import SupplierRequestState, SupplierState
 
 router = APIRouter(prefix=PREFIX, tags=["b2b"])
@@ -225,11 +226,10 @@ class QuoteLine(Strict):
     unit: Literal["per_person", "per_group", "per_room_night", "per_line"]
     availability: Literal["available", "on_request", "sold_out"]
     departure_id: str | None = Field(default=None, max_length=64)
-    # 1.9 (AA-1189 D3): the published price list version a tour without components was priced from (null when the
-    # components and supplier rates priced it); provisional = priced from a provisional version, always on request.
-    price_version_id: str | None = Field(default=None, max_length=64)
-    provisional: bool = False
+    price_version_id: str | None = Field(default=None, max_length=64)  # 1.9: the hand price version (AA-1189 D3)
+    provisional: bool = False  # 1.9: priced from a provisional version, always on request
     supplier_request: SupplierRequestState | None = None  # 1.15 (AA-1357): null = no supplier asked
+    warnings: list[LineWarning] = Field(default_factory=list, max_length=60)  # 1.16 (AA-1369): double_dinner
 
 
 Pct = Annotated[str, Field(pattern=r"^\d+(\.\d{1,2})?$")]

@@ -12,7 +12,9 @@ One document per confirmed B2B booking (a confirmed hold and its trip case), for
   title, AA-1013), the service date, nights, pax counts by age band, the room set-up, the line status and the
   supplier confirmation refs of the confirmed supplier bookings that cover it (AA-682);
 - the cancellation policy locked on the booking (its tiers: what a cancel costs, by days before departure);
-- the issuer: the legal entity of the default billing entity (bk-041), else nothing.
+- the issuer: the legal entity of the default billing entity (bk-041), else nothing;
+- staff only (AA-1369; not in the contract body): ``line_warnings``, each line's ``double_dinner`` warnings as quoted
+  (a night on HB / FB / AI with a meal service the same day; a warning, the price is unchanged).
 
 **No traveller names** (none are ever in Booking for a B2B booking: pax are counts) and **no prices**: the agency
 sells at its own price, and the document may be passed on to its client.
@@ -34,7 +36,7 @@ from typing import Any
 import asyncpg
 from fastapi.responses import HTMLResponse
 
-from app.b2b import cancellation, plan_span
+from app.b2b import cancellation, includes, plan_span
 
 BOOKING_SQL = """
 SELECT h.id::text AS hold_id, h.quote_id::text AS quote_id, h.proposal_ref, h.proposal_version, h.confirmed_at,
@@ -52,7 +54,7 @@ LINES_SQL = """
 SELECT ql.line_no, ql.line_ref, ql.component_id, ql.component_kind, ql.service_date, ql.nights,
        ql.pax_adult - coalesce(r.adults, 0) AS pax_adult, ql.pax_child - coalesce(r.children, 0) AS pax_child,
        ql.pax_infant - coalesce(r.infants, 0) AS pax_infant, ql.rooms::text AS rooms, hl.status AS line_status,
-       it.title
+       it.title, ql.price_note -> 'board' -> 'warnings' AS board_warnings
 FROM booking.b2b_quote_lines ql
 JOIN booking.b2b_hold_lines hl ON hl.hold_id = $2::uuid AND hl.line_ref = ql.line_ref
 LEFT JOIN booking.trip_case_versions v ON v.trip_case_id = $3::uuid AND v.version_number = 1
@@ -189,6 +191,8 @@ async def load(conn: asyncpg.Connection, ref: str, *, partner_id: str | None, no
         "cancellation_policy": cancellation.policy_out(policy, basis=cancellation.BASIS_LOCKED),
         # Staff and the HTML file name the agency; the JSON contract answers the agency itself, so it leaves it out.
         "_agency_name": booking["agency_name"],
+        # AA-1369 (staff only): each line's double_dinner warnings as quoted (the price is unchanged).
+        "_line_warnings": {r["line_ref"]: w for r in lines if (w := includes.stored_warnings(r.get("board_warnings")))},
     }
 
 

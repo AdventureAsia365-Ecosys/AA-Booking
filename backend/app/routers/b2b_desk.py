@@ -198,7 +198,8 @@ async def get_booking_confirmation(
         raise NotFound("booking_not_found", "no confirmed B2B booking with this id or code")
     if format == "html":
         return confirmation.html_response(doc)
-    return {**confirmation.public(doc), "agency_name": doc["_agency_name"]}
+    # AA-1369: staff also see each line's double_dinner warnings (by line_ref; never in the agency's answer).
+    return {**confirmation.public(doc), "agency_name": doc["_agency_name"], "line_warnings": doc["_line_warnings"]}
 
 
 # ── AA-1075: staff-entered agency bookings ───────────────────────────────────

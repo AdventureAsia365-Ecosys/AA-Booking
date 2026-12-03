@@ -87,7 +87,7 @@ GeoStatus = Literal["active", "inactive"]
 ReadinessStatus = Literal[
     "priced", "hand_priced", "missing_rates", "missing_fx", "no_rule", "no_components", "inactive_component"
 ]
-WorkbenchCheck = Literal["components", "rates", "fx", "rule", "price", "sellable", "departures"]
+WorkbenchCheck = Literal["components", "rates", "fx", "rule", "price", "sellable", "departures", "inclusions"]
 WorkbenchStep = Literal[
     "not_served",
     "add_components",

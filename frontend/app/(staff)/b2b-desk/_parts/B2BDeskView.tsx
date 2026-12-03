@@ -16,6 +16,8 @@
 // second person) and the departure date links to the departure board drawer.
 // AA-1357 (bk-081): tab "Supplier requests" (SupplierRequestsTab.tsx): the booking requests e-mailed to suppliers before
 // an agency quotes, with their due time; staff record each supplier's answer, remind now or withdraw.
+// AA-1369: an on-request line whose hotel night is on half board / full board / all inclusive while a dinner or meal
+// service is priced the same day shows "Possible double dinner" (check with the supplier; the price is as quoted).
 
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -62,6 +64,7 @@ import { useBookingFormat } from "@/ui/local/useBookingFormat";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
 import { MSG } from "./B2BDeskView.messages";
+import { warningRows } from "@/ui/booking/doubleDinner";
 
 const SLA_META: Record<Sla, { label: string; tone: BookingTone; help: string }> = {
   overdue: { label: "Overdue", tone: "danger", help: "Past the 1 business day answer deadline" },
@@ -236,6 +239,7 @@ function OnRequestTab() {
             >
               {t("{0}{1} · line {2}", tx(KIND_LABEL[l.component.kind]) ?? l.component.kind, l.component.supplier ? ` · ${l.component.supplier.name}` : "", l.line_ref)}
             </span>
+            <DoubleDinnerPill l={l} />
           </span>
         );
       },
@@ -403,6 +407,21 @@ function AcceptConfirm({ line, busy, onClose, onConfirm }: {
       busy={busy}
       testId="confirm-accept-line"
     />
+  );
+}
+
+/** AA-1369: "Possible double dinner" on a line whose hotel night is on HB / FB / AI while a dinner or meal service is
+ *  also priced that day (the dates in the tooltip); a warning only, the price is as quoted. */
+function DoubleDinnerPill({ l }: { l: OnRequestLine }) {
+  const t = useT(MSG);
+  const { formatDay } = useBookingFormat();
+  const rows = warningRows({ [l.line_ref]: l.warnings ?? [] });
+  if (!rows.length) return null;
+  const help = t("Hotel night on {0} and a dinner or meal service the same day: check with the supplier which dinner the travellers get. The price is as quoted.", rows.map(([, w]) => `${formatDay(w.date)} ${w.meal_plan}`).join(", "));
+  return (
+    <span className="mt-1" data-testid="desk-double-dinner">
+      <Pill tone="warning" title={help}>{t("Possible double dinner")}</Pill>
+    </span>
   );
 }
 

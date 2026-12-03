@@ -15,6 +15,7 @@
 
 import { bkGet, bkSend } from "./client";
 import type { IsoDate, IsoDateTime } from "./types";
+import type { LineWarning } from "@/ui/booking/doubleDinner";
 
 const enc = encodeURIComponent;
 
@@ -67,6 +68,8 @@ export interface OnRequestLine {
   departure: { id: string; start_date: IsoDate } | null;
   /** AA-682 D13: a live supplier booking covers this line; it is answered from the case's Suppliers tab. */
   supplier_booking?: string | null;
+  /** AA-1369: the line's double-dinner warnings as quoted (a warning only; the price is as quoted). */
+  warnings?: LineWarning[];
 }
 
 export interface OnRequestPage {

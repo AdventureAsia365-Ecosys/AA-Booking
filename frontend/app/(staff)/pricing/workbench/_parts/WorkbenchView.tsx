@@ -12,12 +12,13 @@
 // AA-1260: Price readiness is folded in (/pricing/readiness redirects here): the step rail above the table filters it
 // by next step (the counts of every plan), each row shows its can-operate check with the administrator's "Allow sale"
 // (OperableCell.tsx, filter "Can operate") and the components without a rate under its rates check, and "Download
-// CSV" is the readiness staff CSV of the filtered list.
+// CSV" is the readiness staff CSV of the filtered list. AA-1369: the eighth check "Inclusions priced" compares the CIS
+// inclusions with the priced hotel nights and meals (a warning with its reasons; filter "What is missing").
 
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { Check, Download, FileUp, Minus, X } from "lucide-react";
+import { AlertTriangle, Check, Download, FileUp, Minus, X } from "lucide-react";
 import { READINESS_STATUSES, priceReadinessApi, type UnratedComponent } from "@/lib/api/priceReadiness";
 import { OPERABLE_STATUSES } from "@/lib/api/operability";
 import { priceVersionsApi } from "@/lib/api/priceVersions";
@@ -25,6 +26,7 @@ import {
   NEXT_STEPS,
   WORKBENCH_CHECKS,
   priceWorkbenchApi,
+  type InclusionReason,
   type WorkbenchAction,
   type WorkbenchCheck,
   type Workbench,
@@ -94,11 +96,7 @@ function Checks({ row }: { row: WorkbenchItem }) {
       </span>
       {open.map((name) => (
         <span key={name} className="flex min-w-0 items-start gap-1">
-          {name === "departures" ? (
-            <Minus size={13} className="mt-px shrink-0 text-muted" aria-hidden="true" />
-          ) : (
-            <X size={13} className="mt-px shrink-0 text-danger" aria-hidden="true" />
-          )}
+          <CheckIcon name={name} />
           <span className={`min-w-0 break-words ${name === "departures" ? "text-muted" : "text-ink"}`}>
             {t(`check_${name}` as MessageKey) as string}
             {detail[name] ? ` · ${detail[name]}` : ""}
@@ -106,6 +104,34 @@ function Checks({ row }: { row: WorkbenchItem }) {
         </span>
       ))}
       {!c.rates.ok && <Unrated items={row.components_without_rate} />}
+      {!c.inclusions.ok && <InclusionReasons items={c.inclusions.reasons} />}
+    </span>
+  );
+}
+
+/** The mark of an open check: departures are optional (a dash), the inclusions check is a warning (AA-1369), the
+ *  others block (a cross). */
+function CheckIcon({ name }: { name: WorkbenchCheck }) {
+  if (name === "departures") return <Minus size={13} className="mt-px shrink-0 text-muted" aria-hidden="true" />;
+  if (name === "inclusions") return <AlertTriangle size={13} className="mt-px shrink-0 text-warning" aria-hidden="true" />;
+  return <X size={13} className="mt-px shrink-0 text-danger" aria-hidden="true" />;
+}
+
+/** AA-1369: why the CIS inclusions and the priced nights and meals disagree ("Inclusions not priced: CIS lists
+ *  dinner, nothing prices it" and the reverse), worded from each reason's code and item. */
+function InclusionReasons({ items }: { items: InclusionReason[] }) {
+  const t = useT(M);
+  if (!items.length) return null;
+  const text = (r: InclusionReason) =>
+    t(`incl_${r.code}` as MessageKey, t(`inclItem_${r.item}` as MessageKey) as string) as string;
+  return (
+    <span className="flex min-w-0 flex-col pl-[17px] text-muted" data-testid="workbench-inclusions">
+      {items.slice(0, UNRATED_SHOWN).map((r) => (
+        <span key={`${r.code}-${r.item}`} className="break-words" title={r.reason}>
+          {text(r)}
+        </span>
+      ))}
+      {items.length > UNRATED_SHOWN && <span>{t("unratedMore", items.length - UNRATED_SHOWN)}</span>}
     </span>
   );
 }

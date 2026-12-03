@@ -5853,6 +5853,33 @@
         "title": "HotelFields",
         "type": "object"
       },
+      "HotelNights": {
+        "additionalProperties": false,
+        "properties": {
+          "meal_plan": {
+            "enum": [
+              "RO",
+              "BB",
+              "HB",
+              "FB",
+              "AI"
+            ],
+            "title": "Meal Plan",
+            "type": "string"
+          },
+          "nights": {
+            "minimum": 1.0,
+            "title": "Nights",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "meal_plan",
+          "nights"
+        ],
+        "title": "HotelNights",
+        "type": "object"
+      },
       "IncidentIn": {
         "additionalProperties": false,
         "properties": {
@@ -6314,6 +6341,40 @@
         "title": "LineReduction",
         "type": "object"
       },
+      "LineWarning": {
+        "additionalProperties": false,
+        "description": "1.16 (AA-1369). ``double_dinner``: a hotel night on HB / FB / AI whose day also holds a priced meal service (or\nanother meal line of the quote on that date), so the traveller may get two dinners. A warning only: the price is\nthe rates' and stays as quoted.",
+        "properties": {
+          "code": {
+            "const": "double_dinner",
+            "title": "Code",
+            "type": "string"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "meal_plan": {
+            "enum": [
+              "RO",
+              "BB",
+              "HB",
+              "FB",
+              "AI"
+            ],
+            "title": "Meal Plan",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "date",
+          "meal_plan"
+        ],
+        "title": "LineWarning",
+        "type": "object"
+      },
       "Link": {
         "additionalProperties": false,
         "properties": {
@@ -6340,6 +6401,37 @@
           "url"
         ],
         "title": "Link",
+        "type": "object"
+      },
+      "MealServices": {
+        "additionalProperties": false,
+        "properties": {
+          "breakfast": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Breakfast",
+            "type": "integer"
+          },
+          "dinner": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Dinner",
+            "type": "integer"
+          },
+          "lunch": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Lunch",
+            "type": "integer"
+          },
+          "other": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Other",
+            "type": "integer"
+          }
+        },
+        "title": "MealServices",
         "type": "object"
       },
       "MediaPatch": {
@@ -9927,6 +10019,14 @@
             ],
             "title": "Unit",
             "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/LineWarning"
+            },
+            "maxItems": 60,
+            "title": "Warnings",
+            "type": "array"
           }
         },
         "required": [
@@ -13082,6 +13182,16 @@
             ],
             "title": "Duration Days"
           },
+          "includes": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TourIncludes"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "infant_price": {
             "anyOf": [
               {
@@ -13886,6 +13996,65 @@
           }
         },
         "title": "TierPatch",
+        "type": "object"
+      },
+      "TourIncludes": {
+        "additionalProperties": false,
+        "description": "1.16 (AA-1369). What the tour's price includes: the hotel nights per board and the meal services its components\nprice (``source`` ``components``; ``none`` for a tour priced without components: only the CIS lines), a one-line\n``summary`` (\"4 nights BB, 2 dinners\"; null without nights and meals) and the CIS inclusions and exclusions lines.\nThe tour's content in CIS stays the reference for the itinerary.",
+        "properties": {
+          "exclusions": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 30,
+            "title": "Exclusions",
+            "type": "array"
+          },
+          "hotel_nights": {
+            "items": {
+              "$ref": "#/components/schemas/HotelNights"
+            },
+            "maxItems": 5,
+            "title": "Hotel Nights",
+            "type": "array"
+          },
+          "inclusions": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 30,
+            "title": "Inclusions",
+            "type": "array"
+          },
+          "meal_services": {
+            "$ref": "#/components/schemas/MealServices"
+          },
+          "source": {
+            "enum": [
+              "components",
+              "none"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          }
+        },
+        "required": [
+          "source",
+          "meal_services"
+        ],
+        "title": "TourIncludes",
         "type": "object"
       },
       "TourKey": {
@@ -22536,7 +22705,8 @@
                     "rule",
                     "price",
                     "sellable",
-                    "departures"
+                    "departures",
+                    "inclusions"
                   ],
                   "type": "string"
                 },
@@ -23325,7 +23495,8 @@
                     "rule",
                     "price",
                     "sellable",
-                    "departures"
+                    "departures",
+                    "inclusions"
                   ],
                   "type": "string"
                 },
