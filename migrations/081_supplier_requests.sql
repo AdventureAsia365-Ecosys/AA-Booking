@@ -322,7 +322,7 @@ ALTER TABLE booking.outbox ADD CONSTRAINT outbox_supplier_chk CHECK (
     ((event_type = 'line.supplier_status') = (supplier_state IS NOT NULL))
     AND (supplier_state IS NULL
          OR supplier_state IN ('waiting', 'confirmed', 'price_changed', 'declined', 'not_requested'))
-    AND (supplier_due_at IS NULL OR supplier_state = 'waiting'));
+    AND (supplier_due_at IS NULL OR supplier_state IS NOT DISTINCT FROM 'waiting'));
 
 -- ── 5. The policy parameters, version 1 ──────────────────────────────────────────────────────────────────────────
 

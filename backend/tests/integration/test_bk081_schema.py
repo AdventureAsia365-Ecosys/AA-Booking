@@ -344,3 +344,14 @@ async def test_outbox_supplier_status(admin: asyncpg.Connection, app_conn: async
             " VALUES ('b2b', 'departure.updated', $1::uuid, gen_random_uuid(), 'waiting')",
             partner,
         )
+    await app_conn.execute(  # the control: the same departure event without supplier columns is fine
+        "INSERT INTO booking.outbox (stream, event_type, partner_id, departure_id)"
+        " VALUES ('b2b', 'departure.updated', $1::uuid, gen_random_uuid())",
+        partner,
+    )
+    with pytest.raises(ERRORS):  # nor a due time (no state: the CHECK must not pass on NULL)
+        await app_conn.execute(
+            "INSERT INTO booking.outbox (stream, event_type, partner_id, departure_id, supplier_due_at)"
+            " VALUES ('b2b', 'departure.updated', $1::uuid, gen_random_uuid(), now())",
+            partner,
+        )
