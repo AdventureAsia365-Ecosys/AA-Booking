@@ -3042,6 +3042,17 @@ replaced (third branch) and the maker-checker function reading the rule's maker;
 `v_tenant_assortment_v1` (security_barrier, SELECT to `booking` and `cis_app`, mirrored in AA-CIS-Infra `db/owners.yaml`
 consumer grants, expected_from bk-079). The running code never names the new objects. DM-7.1 row in the root.
 
+### `bk-083` (AA-1360: DMC package rates — needs `bk-010`, `bk-023`, `bk-060`)
+
+A **contract** file (MIG-4; the code PR raises readiness to bk-083). `services.service_type` allows `package`: one
+DMC's package for one CIS tour (`services_package_chk`: `source_system` cis, `source_id` = the tour key, unit person;
+`services_package_tour_uq`: one per supplier and tour). `supplier_rates.pax_type` allows `single_supplement` (a
+per-person service rate, no age band; the package's adult rate is the net per person sharing a twin room). The CIS
+supply feed leaves package services out: `supply_outbox()` writes no outbox row for one, `v_supply_services` no longer
+lists them (same columns, one WHERE; the view keeps its bk-023 grants and its read-only REVOKE). No new table, no
+personal data. The running code never writes either value, so nothing changes until the code PR. `bk-081` / `bk-082`
+belong to other changes and land first.
+
 ## Out of scope today
 
 A payment provider (money is marked by hand, AA-682 D6), tax lines / the legal VAT e-invoice on the B2C invoices
