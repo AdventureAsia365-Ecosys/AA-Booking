@@ -8,14 +8,16 @@ twin room, the default; ``single supplement`` = the extra per traveller in a sin
 with ``Age min`` / ``Age max``), ``Net`` (or ``Published`` + ``Commission %``), ``Notes``.
 
 - A row's tour must be a trip plan of the catalog (``unknown_tour`` otherwise); the contract's supplier is the DMC.
-- A dry run lists every package (``packages``: the tour, whether its package service is new, its status (a new one:
-  the status it will get), and the DMC package it will replace when the tour has another DMC's); a new package
-  service gets a preview id there, never stored.
+- A dry run lists every package (``packages``: the tour key and its catalog title (``title``, null when the catalog
+  cannot be read), whether its package service is new, its status (a new one: the status it will get), and the DMC
+  package it will replace when the tour has another DMC's); a new package service gets a preview id there, never
+  stored.
 - The import creates the DMC's package service for each tour when missing (:func:`app.catalog.package_rates.
-  ensure_service`: ``active`` only for a holder of ``supplier.activate``, audited ``service.created``; an existing one
-  keeps its status) and writes the rates like any other row of the draft. It never links the package to the tour,
-  so a draft never changes how a live tour prices: the link (and the replacement of another DMC's) happens when a
-  second person publishes the contract, or when an approver activates the package service, whichever comes last
+  ensure_service`: titled "Package: <tour title>" (the key when the title is unknown), ``active`` only for a holder of
+  ``supplier.activate``, audited ``service.created``; an existing one keeps its status and its title) and writes
+  the rates like any other row of the draft. It never links the package to the tour, so a draft never changes how a
+  live tour prices: the link (and the replacement of another DMC's) happens when a second person publishes the
+  contract, or when an approver activates the package service, whichever comes last
   (:func:`app.catalog.package_rates.link_ready`); the tour then moves to priced at the next recompute.
 """
 
@@ -25,6 +27,7 @@ from typing import Any
 
 import asyncpg
 
+from app.audit_names import tour_titles
 from app.auth.staff import Staff
 from app.catalog import package_rates
 
@@ -57,12 +60,15 @@ async def targets(conn: asyncpg.Connection, supplier_id: str, keys: set[str]) ->
     if not keys:
         return {}
     out: dict[str, dict[str, Any]] = {}
-    for r in await conn.fetch(TOURS_SQL, supplier_id, sorted(keys)):
+    rows = await conn.fetch(TOURS_SQL, supplier_id, sorted(keys))
+    titles = await tour_titles(conn, [r["source_id"] for r in rows])  # savepointed: no catalog = no title
+    for r in rows:
         out[r["key"]] = {
             "service_id": r["service_id"] or package_rates.package_service_id(supplier_id, r["source_id"]),
             "unit": "person",
             "plan_id": r["plan_id"],
             "tour_key": r["source_id"],
+            "tour_title": titles.get(r["source_id"]),
             "package_new": r["service_id"] is None,
             "package_status": r["service_status"],
             "replaces_supplier_id": r["linked_supplier_id"]
@@ -89,6 +95,7 @@ def preview(matched: list[dict[str, Any]], new_status: str) -> list[dict[str, An
         if rate.get("sheet") == SHEET and rate["tour_key"] not in seen:
             seen[rate["tour_key"]] = {
                 "tour_key": rate["tour_key"],
+                "title": rate.get("tour_title"),
                 "package_new": rate["package_new"],
                 "package_status": rate.get("package_status") or new_status,
                 "replaces_supplier_id": rate["replaces_supplier_id"],
@@ -110,6 +117,6 @@ async def write(
             continue
         if rate["tour_key"] not in done:
             done[rate["tour_key"]] = await package_rates.ensure_service(
-                conn, staff, supplier=supplier, tour_key=rate["tour_key"], title=None
+                conn, staff, supplier=supplier, tour_key=rate["tour_key"], title=rate.get("tour_title")
             )
         rate["service_id"] = done[rate["tour_key"]]

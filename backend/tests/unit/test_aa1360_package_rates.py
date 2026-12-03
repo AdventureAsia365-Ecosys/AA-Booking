@@ -10,6 +10,7 @@ from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any
 
+import asyncpg
 import pytest
 from openpyxl import load_workbook
 
@@ -66,7 +67,31 @@ def test_effective_reads_rows_too() -> None:
 def test_a_preview_id_is_stable_per_dmc_and_tour() -> None:
     a = package_rates.package_service_id("s1", "T-1")
     assert a == package_rates.package_service_id("s1", "T-1") != package_rates.package_service_id("s2", "T-1")
-    assert package_rates.package_title("T-1", " Lake ") == "Package T-1 · Lake"
+
+
+def test_a_new_package_is_named_after_its_tour_title_else_its_key() -> None:
+    assert package_rates.package_title("T-1", " Invented Lake Loop ") == "Package: Invented Lake Loop"
+    assert package_rates.package_title("T-1", None) == package_rates.package_title("T-1", "  ") == "Package: T-1"
+    assert package_rates.package_title("T-1", "Lake", with_key=True) == "Package: Lake (T-1)"
+    long = package_rates.package_title("T-1", "x" * 400, with_key=True)
+    assert len(long) == package_rates.TITLE_MAX and long.endswith("x (T-1)")
+
+
+class _TitleConn:
+    def __init__(self, taken: set[str]):
+        self.taken = taken
+
+    async def fetchval(self, sql: str, supplier_id: str, title: str) -> int | None:
+        assert "lower(btrim(title))" in sql and supplier_id == "dmc"
+        return 1 if title.lower() in self.taken else None
+
+
+@pytest.mark.asyncio
+async def test_a_title_the_dmc_already_uses_gets_the_tour_key() -> None:
+    free = await package_rates.free_title(_TitleConn(set()), "dmc", "T-2", "Lake")  # type: ignore[arg-type]
+    assert free == "Package: Lake"
+    taken = await package_rates.free_title(_TitleConn({"package: lake"}), "dmc", "T-2", "Lake")  # type: ignore[arg-type]
+    assert taken == "Package: Lake (T-2)"
 
 
 # ── The package line ────────────────────────────────────────────────────────
@@ -194,12 +219,51 @@ def test_the_dry_run_lists_one_package_per_tour() -> None:
          "replaces_supplier_id": "other"},
         {"sheet": "Guide", "service_id": "g"},
     ]  # fmt: skip
+    matched[0]["tour_title"] = matched[1]["tour_title"] = "Invented Lake Loop"
     assert rate_sheet_package.preview(matched, "active") == [
-        {"tour_key": "T-1", "package_new": True, "package_status": "active", "replaces_supplier_id": None,
-         "rates": 2},
-        {"tour_key": "T-2", "package_new": False, "package_status": "inactive", "replaces_supplier_id": "other",
-         "rates": 1},
+        {"tour_key": "T-1", "title": "Invented Lake Loop", "package_new": True, "package_status": "active",
+         "replaces_supplier_id": None, "rates": 2},
+        {"tour_key": "T-2", "title": None, "package_new": False, "package_status": "inactive",
+         "replaces_supplier_id": "other", "rates": 1},
     ]  # fmt: skip
+
+
+class _TourConn:
+    """Answers targets(): the trip plans of the sheet's keys, then the catalog titles (in a savepoint)."""
+
+    def __init__(self, titles_fail: bool = False):
+        self.titles_fail = titles_fail
+
+    def transaction(self) -> Any:
+        class _Tx:
+            async def __aenter__(self) -> None:
+                return None
+
+            async def __aexit__(self, *exc: Any) -> bool:
+                return False
+
+        return _Tx()
+
+    async def fetch(self, sql: str, *args: Any) -> list[dict[str, Any]]:
+        if "catalog.v_tour" in sql:
+            if self.titles_fail:
+                raise asyncpg.UndefinedTableError("catalog.v_tour")
+            return [{"source_id": "T-1", "title": "Invented Lake Loop"}]
+        return [
+            {"key": "T-1", "plan_id": "p1", "source_id": "T-1", "service_id": None, "service_status": None,
+             "linked_supplier_id": None},
+            {"key": "T-2", "plan_id": "p2", "source_id": "T-2", "service_id": "s2", "service_status": "active",
+             "linked_supplier_id": "dmc"},
+        ]  # fmt: skip
+
+
+@pytest.mark.asyncio
+async def test_the_package_targets_carry_the_catalog_title_when_it_can_be_read() -> None:
+    found = await rate_sheet_package.targets(_TourConn(), "dmc", {"T-1", "T-2"})  # type: ignore[arg-type]
+    assert (found["T-1"]["tour_title"], found["T-2"]["tour_title"]) == ("Invented Lake Loop", None)
+    assert found["T-1"]["package_new"] and not found["T-2"]["package_new"]
+    blind = await rate_sheet_package.targets(_TourConn(titles_fail=True), "dmc", {"T-1"})  # type: ignore[arg-type]
+    assert blind["T-1"]["tour_title"] is None
 
 
 # ── A draft never links: the package links when ready (active + a published adult rate) ──

@@ -63,6 +63,12 @@ FIND_SQL = """
 SELECT id::text AS id, status FROM booking.services
 WHERE supplier_id = $1::uuid AND service_type = 'package' AND source_id = $2
 """
+# A package title the DMC already uses (services_supplier_title_place_uq: supplier, type, lower(btrim(title)), place).
+TITLE_TAKEN_SQL = """
+SELECT 1 FROM booking.services
+WHERE supplier_id = $1::uuid AND service_type = 'package' AND lower(btrim(title)) = lower(btrim($2))
+  AND destination_id IS NULL
+"""
 INSERT_SQL = """
 INSERT INTO booking.services (supplier_id, service_type, title, unit, source_system, source_id, status, created_by,
                               updated_by)
@@ -140,10 +146,24 @@ async def priced_by_package(conn: asyncpg.Connection, plan_ids: Sequence[str], o
     }
 
 
-def package_title(tour_key: str, tour_title: str | None) -> str:
-    """The package service's internal title (unique per DMC: it names the tour key)."""
-    text = f"Package {tour_key}" + (f" · {tour_title.strip()}" if tour_title and tour_title.strip() else "")
-    return text[:TITLE_MAX]
+def package_title(tour_key: str, tour_title: str | None, *, with_key: bool = False) -> str:
+    """A new package service's title, as staff read it in the supplier's services and the rates: "Package: <tour
+    title>", the tour key when the title is unknown (S303 live check). ``with_key`` adds the key in brackets, for a
+    DMC that already has a package of that title (two tours with one title: the title is unique per DMC). An existing
+    package keeps its title (no rename, no migration)."""
+    title = (tour_title or "").strip()
+    if not title:
+        return f"Package: {tour_key}"[:TITLE_MAX]
+    suffix = f" ({tour_key})" if with_key else ""
+    return f"Package: {title[: TITLE_MAX - len('Package: ') - len(suffix)]}{suffix}"
+
+
+async def free_title(conn: asyncpg.Connection, supplier_id: str, tour_key: str, tour_title: str | None) -> str:
+    """:func:`package_title`, with the key added when the DMC already uses the plain title."""
+    name = package_title(tour_key, tour_title)
+    if await conn.fetchval(TITLE_TAKEN_SQL, supplier_id, name):
+        return package_title(tour_key, tour_title, with_key=True)
+    return name
 
 
 def package_service_id(supplier_id: str, tour_key: str) -> str:
@@ -162,7 +182,7 @@ async def ensure_service(
     if found is not None:
         return str(found["id"])
     status = new_status(staff, supplier)
-    name = package_title(tour_key, title)
+    name = await free_title(conn, supplier["id"], tour_key, title)
     row = await conn.fetchrow(INSERT_SQL, supplier["id"], name, tour_key, staff.cis_user_id, status)
     await audit.record(
         conn,
