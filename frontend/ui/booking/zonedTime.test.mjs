@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { zonedDateTime } from "./zonedTime.ts";
+import { zonedDateTime } from "./dates.ts";
 
 const DUE = "2026-12-05T07:00:00Z";
 

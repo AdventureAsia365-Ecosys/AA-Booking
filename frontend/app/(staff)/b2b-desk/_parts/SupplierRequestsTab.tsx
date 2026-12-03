@@ -38,7 +38,7 @@ import {
 } from "@/ui";
 import { CurrencySelect } from "@/ui/core/CurrencySelect";
 import { useLang, useT } from "@/ui/core/useI18n";
-import { zonedDateTime } from "@/ui/booking/zonedTime";
+import { zonedDateTime } from "@/ui/booking/dates";
 import { MSG } from "./SupplierRequestsTab.messages";
 
 const STATUS_TONE: Record<SupplierRequestStatus, BookingTone> = {
