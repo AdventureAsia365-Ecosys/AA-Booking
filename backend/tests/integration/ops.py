@@ -54,6 +54,10 @@ async def purge_ops(conn: asyncpg.Connection) -> None:
         await purge_billing(conn)
         await purge_bills(conn)
         await conn.execute("DELETE FROM booking.ops_files")
+        if await conn.fetchval("SELECT to_regclass('booking.supplier_requests')") is not None:  # bk-081 on
+            # AA-1357: supplier requests name the test suppliers and quotes (FKs); append-only for the app role.
+            await conn.execute("DELETE FROM booking.supplier_request_items")
+            await conn.execute("DELETE FROM booking.supplier_requests")
         await conn.execute("DELETE FROM booking.supplier_bookings")
         await conn.execute("DELETE FROM booking.audit_logs WHERE entity_type IN ('supplier_booking', 'ops_file')")
         for table in LOCKED:
