@@ -32,7 +32,8 @@ _HOTEL_CODE = """coalesce(nullif(upper(btrim(
     (SELECT l.supplier_hotel_code FROM booking.hotel_supplier_links l
       WHERE l.hotel_id = h.id AND l.supplier_id = $2::uuid AND l.status = 'active'))), ''), upper(h.code))"""
 RATES_SQL = f"""
-SELECT {_HOTEL_CODE} AS hotel_code, t.name AS room_type, upper(s.code) AS service_code, s.service_type,
+SELECT {_HOTEL_CODE} AS hotel_code, t.name AS room_type, s.service_type,
+       CASE WHEN s.service_type = 'package' THEN s.source_id ELSE upper(s.code) END AS service_code,
        r.season, r.valid_from, r.valid_to, r.meal_plan, r.pax_min, r.pax_max, r.net_amount, r.notes, r.pax_type,
        r.age_min, r.age_max, r.published_amount, r.commission_pct
 FROM booking.supplier_rates r

@@ -1,0 +1,115 @@
+"""The ``Package`` sheet of a supplier rate sheet (AA-1360, bk-082; :mod:`app.catalog.package_rates`): a DMC's net
+price of a whole tour, per person, with no day-by-day breakdown.
+
+Columns (row 1, matched by name, any order; the other optional columns of every service sheet apply): ``Tour key``
+(the tour's catalog key, as on the price workbook; required), ``Season``, ``Valid from``, ``Valid to``, ``Pax min`` /
+``Pax max`` (a group-size band when the DMC prices by it), ``Pax type`` (``adult`` = the net per person sharing a
+twin room, the default; ``single supplement`` = the extra per traveller in a single room; ``child`` / ``infant``
+with ``Age min`` / ``Age max``), ``Net`` (or ``Published`` + ``Commission %``), ``Notes``.
+
+- A row's tour must be a trip plan of the catalog (``unknown_tour`` otherwise); the contract's supplier is the DMC.
+- A dry run lists every package (``packages``: the tour, whether its package service is new, its status (a new one:
+  the status it will get), and the DMC package it will replace when the tour has another DMC's); a new package
+  service gets a preview id there, never stored.
+- The import creates the DMC's package service for each tour when missing (:func:`app.catalog.package_rates.
+  ensure_service`: ``active`` only for a holder of ``supplier.activate``, audited ``service.created``; an existing one
+  keeps its status) and writes the rates like any other row of the draft. It never links the package to the tour,
+  so a draft never changes how a live tour prices: the link (and the replacement of another DMC's) happens when a
+  second person publishes the contract, or when an approver activates the package service, whichever comes last
+  (:func:`app.catalog.package_rates.link_ready`); the tour then moves to priced at the next recompute.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import asyncpg
+
+from app.auth.staff import Staff
+from app.catalog import package_rates
+
+SHEET = "Package"
+KEY_COLUMN = "Tour key"
+SINGLE_LABELS = {"single supplement", "single_supplement", "single"}
+
+# The catalog's trip plans for the sheet's tour keys (case ignored), with this DMC's package service and the
+# package component the tour has today (any DMC).
+TOURS_SQL = """
+SELECT upper(p.source_id) AS key, p.id::text AS plan_id, p.source_id,
+       s.id::text AS service_id, s.status AS service_status,
+       (SELECT os.supplier_id::text FROM booking.trip_plan_components c
+          JOIN booking.services os ON os.id = c.service_id AND os.service_type = 'package'
+         WHERE c.trip_plan_id = p.id ORDER BY c.created_at LIMIT 1) AS linked_supplier_id
+FROM booking.trip_plans p
+LEFT JOIN booking.services s
+       ON s.supplier_id = $1::uuid AND s.service_type = 'package' AND s.source_id = p.source_id
+WHERE p.source_system = 'cis' AND upper(p.source_id) = ANY($2::text[])
+"""
+
+
+def pax_type(text: str) -> str | None:
+    """The stored pax type of a ``Pax type`` cell's text (lower case), or None when it is not a single supplement."""
+    return package_rates.SINGLE_SUPPLEMENT if text in SINGLE_LABELS else None
+
+
+async def targets(conn: asyncpg.Connection, supplier_id: str, keys: set[str]) -> dict[str, dict[str, Any]]:
+    """``{tour key (upper case): target}`` of the tours the sheet names that are trip plans of the catalog."""
+    if not keys:
+        return {}
+    out: dict[str, dict[str, Any]] = {}
+    for r in await conn.fetch(TOURS_SQL, supplier_id, sorted(keys)):
+        out[r["key"]] = {
+            "service_id": r["service_id"] or package_rates.package_service_id(supplier_id, r["source_id"]),
+            "unit": "person",
+            "plan_id": r["plan_id"],
+            "tour_key": r["source_id"],
+            "package_new": r["service_id"] is None,
+            "package_status": r["service_status"],
+            "replaces_supplier_id": r["linked_supplier_id"]
+            if r["linked_supplier_id"] not in (None, supplier_id)
+            else None,
+        }
+    return out
+
+
+def target(found: dict[str, dict[str, Any]], key: str | None) -> tuple[dict[str, Any], tuple[str, str, str] | None]:
+    """The package of a ``Package`` row, or why not (column, code, message)."""
+    hit = found.get(key or "")
+    if hit is None:
+        return {}, (KEY_COLUMN, "unknown_tour", f"no tour {key} in the catalog (use the tour key of Price setup)")
+    return dict(hit), None
+
+
+def preview(matched: list[dict[str, Any]], new_status: str) -> list[dict[str, Any]]:
+    """One entry per tour of the sheet's ``Package`` rows (a dry run's ``packages``); ``new_status`` = the status a
+    new package service would get (:func:`app.catalog.package_rates.new_status`). An ``inactive`` package links to its
+    tour only after an approver activates it."""
+    seen: dict[str, dict[str, Any]] = {}
+    for rate in matched:
+        if rate.get("sheet") == SHEET and rate["tour_key"] not in seen:
+            seen[rate["tour_key"]] = {
+                "tour_key": rate["tour_key"],
+                "package_new": rate["package_new"],
+                "package_status": rate.get("package_status") or new_status,
+                "replaces_supplier_id": rate["replaces_supplier_id"],
+                "rates": 0,
+            }
+        if rate.get("sheet") == SHEET:
+            seen[rate["tour_key"]]["rates"] += 1
+    return list(seen.values())
+
+
+async def write(
+    conn: asyncpg.Connection, staff: Staff, supplier: dict[str, Any], matched: list[dict[str, Any]]
+) -> None:
+    """Create or reuse each tour's package service and point the tour's rows at it (call inside the import's
+    transaction, before the rates are written). Never links it to the tour (that waits for the publish)."""
+    done: dict[str, str] = {}
+    for rate in matched:
+        if rate.get("sheet") != SHEET:
+            continue
+        if rate["tour_key"] not in done:
+            done[rate["tour_key"]] = await package_rates.ensure_service(
+                conn, staff, supplier=supplier, tour_key=rate["tour_key"], title=None
+            )
+        rate["service_id"] = done[rate["tour_key"]]

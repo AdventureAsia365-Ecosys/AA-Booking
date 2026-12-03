@@ -169,7 +169,7 @@ class RateFields(BaseModel):
     net_amount: Money | None = None
     notes: str | None = Field(default=None, max_length=2000)
     # AA-1145 (bk-060, B4): who a per-person rate prices, and a child / infant rate's age band.
-    pax_type: Literal["adult", "child", "infant"] | None = None
+    pax_type: Literal["adult", "child", "infant", "single_supplement"] | None = None
     age_min: Age | None = None
     age_max: Age | None = None
     # B7: the two source numbers of a commissionable price; the net is derived from them (published x (1 - pct)).
@@ -565,7 +565,9 @@ async def rate_in_force(
     hotel_room_type_id: UUID | None = None,
     service_id: UUID | None = None,
     pax: Annotated[int | None, Query(ge=1, le=999)] = None,
-    pax_type: Annotated[Literal["adult", "child", "infant"], Query(description="bk-060: whose rate")] = "adult",
+    pax_type: Annotated[
+        Literal["adult", "child", "infant", "single_supplement"], Query(description="bk-060: whose rate")
+    ] = "adult",
 ) -> dict[str, Any]:
     """The rate a version item would take as its default net (``rate`` is null when none is in force)."""
     async with pool.acquire() as conn:

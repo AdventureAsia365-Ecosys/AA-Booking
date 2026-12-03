@@ -109,9 +109,9 @@ from app.b2b.components import (
     RoomAsk,
     component_id,
     default_board_b2b,
-    price_lines,
 )
 from app.b2b.errors import B2BError
+from app.b2b.package_quote import price_lines
 from app.catalog import cost_sheet, liveness
 from app.catalog.destinations import CATALOG_ERRORS
 from app.pricing import engine, repository, seasons

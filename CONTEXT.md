@@ -346,6 +346,11 @@ backend/
                            window x pax band, priced by the rules in force, hand rows kept) + RecomputeSchedule;
                            AA-1175: the bands = the pricing policy price_pax_bands in force on the recompute day
                            (app/pricing/pax_bands.py); its job SQL in cost_sheet_sql.py
+  app/catalog/package_rates.py  AA-1360 (bk-082): DMC package rates (a package service per DMC and tour, the package
+                           or the components price a tour, never both: effective(); link_ready); package_sheet.py:
+                           the cost sheet of a package tour; app/b2b/package_quote.py: the quote entry point
+                           (price_lines) and a package line's nets and sell price; app/supply/rate_sheet_package.py:
+                           the rate sheet's Package sheet
   app/catalog/price_history.py  AA-1029 (bk-039): dated price history (close open rows, insert the new set; as_of)
   app/catalog/price_versions.py  AA-1091 (bk-054): price list versions (draft / submit with frozen diff + impact /
                            approve / reject / withdraw + preview, maker-checker; workbook import drafts)
@@ -1194,7 +1199,8 @@ blocked); the components drawer of Price setup shows the check and the "No hotel
 `no_hotel_nights_reason` and in the audit row). **Decision (AA-1149 review):** contracting staff (`trip_plan.write`),
 not only the administrator, may lift rule N1 this way, with no expiry, unlike the sale exception; the required reason
 and the audit row are the control. Moving the route to `operable_exception.approve` is the tech lead's call. `trip_plans.supplier_id` is shown as "Operations contact" and is never
-used for pricing (each hotel and service has its own supplier).
+used for pricing (each hotel and service has its own supplier; a DMC package's supplier is the DMC whose contract
+prices it, AA-1360).
 
 **Price setup workbench (AA-1091)** — everything the customer-service team needs to make tours sellable, on one
 staff page (Pricing → Price setup, `/pricing/workbench`; admin, sales, contracting read, admin and contracting edit).
@@ -1379,6 +1385,46 @@ function), `app/pricing/seasons_admin.py`, pages Pricing → **Seasons** and Pri
   `peak = false`), the cost sheet keeps the old rule (a computed row is peak when a 2-traveller rate's season label
   says "peak"; `season_code` `peak` / `low`), and a hand row keeps the peak flag it was written with. The first
   approved range of the plan's calendar switches the plan to the calendar.
+
+**DMC package rate (AA-1360, bk-082; PR-33 pipeline step 0)** — a ground handler (DMC) prices a whole tour as one
+package, with no day-by-day hotels and services (`app.catalog.package_rates`):
+
+- **Model.** A package is a service of the DMC (`service_type` `package`, one per DMC and tour: `source_id` = the tour
+  key, priced per person). Its rates are ordinary supplier rates in the DMC's contract (seasons, validity, the
+  maker-checker publish, the rate-in-force rule): `adult` = the net per person **sharing a twin room**,
+  `single_supplement` = the extra per traveller in a single room, `child` / `infant` (with age bands) as on any
+  per-person service. The tour holds it as one component on day 1; a tour has at most one package (a ready package
+  of a new DMC replaces the link, audited `trip_plan.package_set`). Package services never reach CIS (bk-082: no
+  supply outbox row, not in `v_supply_services`).
+- **Entry.** The rate sheet's `Package` sheet (`Tour key` + the service-sheet columns; `Pax type` accepts "single
+  supplement"): the dry run lists `packages` (new service or not, its status, the DMC whose package it will replace);
+  the import creates the package service (`active` only for a holder of `supplier.activate`, else `inactive`, audited
+  `service.created`; an existing package keeps its status, so an import never reactivates one) and its rates in the
+  **draft** (`app.supply.rate_sheet_package`). **A draft never changes how a live tour prices**: the import never
+  links the package. `package_rates.link_ready` links it (and replaces another DMC's link) only when it is ready
+  (active and with a published adult rate in today..+365), checked when a second person publishes the contract
+  (`suppliers.service._move`) and when an approver activates the package service (`records.set_status`). The template
+  and the contract export carry the sheet. The component editor and the price workbook's Components sheet never list,
+  replace or remove the package; the generic service editor refuses to change a package's type, unit, tour key or
+  title (422 `package_managed_by_rate_sheet`; status and notes stay editable); the B2B products feed lists a package
+  tour as `tp:` only. A single supplement rate is refused on any service that is not a package, on create, on PATCH
+  and in the rate sheet (422 `single_supplement_package`).
+- **Precedence: never counted together.** `package_rates.effective`: the package alone prices a tour whose only
+  component it is; with other components too, the package prices the tour while it has a published adult rate in
+  today..+365 (the readiness horizon), else the other components do, and the unused set counts nowhere. The cost
+  sheet, the readiness report, the can-operate check (a package-only tour skips N1) and the quote decide through that
+  one function. A quote date the package has no rate for is refused (422); there is no fallback to components.
+- **Cost sheet** (`app.catalog.package_sheet`): windows from the package's rate validity (every pax type) and the
+  season calendar; adult net per band; the single supplement as the row's single net; the DMC's child / infant nets
+  (else the rule's child % and infant flat, as every computed row). Reasons as the component cost sheet.
+- **Quote** (`app.b2b.package_quote.price_lines`, the entry point of `POST /quotes`, the staff desk and the tariff):
+  adults x adult net + travellers in a single room (the rooms asked, else one when the party is odd) x single
+  supplement + children x child net + infants x infant net; a child / infant without a DMC rate takes the rule's
+  `child_pct` / `infant_flat_usd`, never the rule on top of a DMC rate. No adult rate, or singles without a
+  supplement, = 422. The line is **one part** routed to the DMC (the package service, the rate's supplier) and one
+  supply ask, so supplier requests (AA-1357) and the availability engine see one item.
+- **Workbench KPI.** "Need hotels and services" shows the rail's `add_components` count (was the missing-check count,
+  which also held not-served and hand-priced plans: the 890 vs 889 gap).
 
 ## Agency price tiers (AA-1030, bk-043; root ADR 0019 b15)
 
@@ -3122,7 +3168,8 @@ of AA-682 are written but `booking.customer.v1` serves payments only; critic not
 only e-mail today is the staff new inquiry e-mail, AA-811), Booking-side SES bounce/complaint suppression, a catalog
 sync of content (D4: live reads instead; the only catalog outbox consumer is the tour lifecycle pull, AA-986; the
 AA-1029 bridge copies catalog keys and the reference price text only), catalog titles on trip case legs (Q11),
-supply facts from a rate sheet (the import only prices existing hotels / services), the tax table (ADR 0005 d10),
+supply facts from a rate sheet (the import only prices existing hotels / services; the one exception is the
+price-anchor service of a DMC package, AA-1360), the tax table (ADR 0005 d10),
 contract document upload, supplier hard delete,
 editing or withdrawing a pending pricing rule / FX row (append-only: enter a new row with another date), any use of
 `shared.job`, the `trip_case.status_changed` back-channel, CIS grant migrations, the frontend's custom domain (the ECS

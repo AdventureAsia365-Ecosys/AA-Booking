@@ -77,8 +77,9 @@ EDITABLE = (
     "published_amount",
     "commission_pct",
 )
-PAX_TYPES = ("adult", "child", "infant")
+PAX_TYPES = ("adult", "child", "infant", "single_supplement")
 ADULT = "adult"
+SINGLE_SUPPLEMENT = "single_supplement"  # AA-1360 (bk-082): a DMC package's extra per traveller in a single room
 AGE_MAX = 17  # technical-constant: the bk-060 CHECK bound (a child or infant is under 18)
 CENT = Decimal("0.01")
 HUNDRED = Decimal("100")
@@ -503,14 +504,18 @@ def _check(merged: dict[str, Any], contract: dict[str, Any]) -> None:
 
 
 def _check_pax_type(merged: dict[str, Any]) -> None:
-    """bk-060: child / infant rates are per person; an age band only on them, inside 0..17, max >= min."""
+    """bk-060: child / infant rates are per person; an age band only on them, inside 0..17, max >= min. AA-1360
+    (bk-082): a single supplement prices a DMC package only (the caller passes the service's ``service_type``; a
+    missing type is refused), no band."""
     pax_type = merged.get("pax_type") or ADULT
     if pax_type not in PAX_TYPES:
         raise Invalid("unknown_pax_type", f"pax type must be one of {', '.join(PAX_TYPES)}")
     if pax_type != ADULT and merged.get("unit") != "person":
-        raise Invalid("pax_type_per_person", "a child or infant rate prices a per-person service")
+        raise Invalid("pax_type_per_person", "a child, infant or single supplement rate prices a per-person service")
+    if pax_type == SINGLE_SUPPLEMENT and merged.get("service_type") != "package":
+        raise Invalid("single_supplement_package", "a single supplement prices a DMC package (the Package sheet)")
     age_min, age_max = merged.get("age_min"), merged.get("age_max")
-    if pax_type == ADULT and (age_min is not None or age_max is not None):
+    if pax_type in (ADULT, SINGLE_SUPPLEMENT) and (age_min is not None or age_max is not None):
         raise Invalid("age_band_adult", "an age band belongs to a child or infant rate")
     for age in (age_min, age_max):
         if age is not None and (isinstance(age, bool) or not isinstance(age, int) or not 0 <= age <= AGE_MAX):
@@ -560,7 +565,8 @@ async def create_rate(conn: asyncpg.Connection, staff: Staff, contract_id: str, 
     if room_type_id:
         # bk-069 (T8): a room type of any hotel linked (active) to the contract's supplier.
         target = await conn.fetchrow(
-            "SELECT coalesce(l.supplier_id, h.supplier_id)::text AS supplier_id, 'room_night' AS unit"
+            "SELECT coalesce(l.supplier_id, h.supplier_id)::text AS supplier_id, 'room_night' AS unit,"
+            " NULL::text AS service_type"
             " FROM booking.hotel_room_types t JOIN booking.hotels h ON h.id = t.hotel_id"
             " LEFT JOIN booking.hotel_supplier_links l ON l.hotel_id = h.id AND l.supplier_id = $2::uuid"
             " AND l.status = 'active' WHERE t.id = $1::uuid",
@@ -569,7 +575,8 @@ async def create_rate(conn: asyncpg.Connection, staff: Staff, contract_id: str, 
         )
     else:
         target = await conn.fetchrow(
-            "SELECT s.supplier_id::text AS supplier_id, s.unit FROM booking.services s WHERE s.id = $1::uuid",
+            "SELECT s.supplier_id::text AS supplier_id, s.unit, s.service_type FROM booking.services s"
+            " WHERE s.id = $1::uuid",
             str(service_id),
         )
     if target is None:
@@ -587,7 +594,8 @@ async def create_rate(conn: asyncpg.Connection, staff: Staff, contract_id: str, 
     values.setdefault("valid_from", contract["valid_from"])
     if "valid_to" not in values:
         values["valid_to"] = contract["valid_to"]
-    _check({**values, "hotel_room_type_id": room_type_id, "unit": target["unit"]}, contract)
+    _check({**values, "hotel_room_type_id": room_type_id, "unit": target["unit"],
+            "service_type": target.get("service_type")}, contract)  # fmt: skip
     columns = list(values)
     marks = ", ".join(f"${i + 7}" for i in range(len(columns)))
     try:
@@ -642,7 +650,12 @@ async def update_rate(conn: asyncpg.Connection, staff: Staff, rate_id: str, chan
     changed = {k: v for k, v in values.items() if k in DECIMAL_FIELDS or current.get(k) != v}
     if not changed:
         return {**current, "changed": []}
-    _check({**current, **changed}, contract)
+    service_type = (
+        await conn.fetchval("SELECT service_type FROM booking.services WHERE id = $1::uuid", current["service_id"])
+        if current.get("service_id")
+        else None
+    )  # AA-1360: a single supplement only on a DMC package (get_rate does not carry the type)
+    _check({**current, **changed, "service_type": service_type}, contract)
     sets = ", ".join(f"{column} = ${i + 2}" for i, column in enumerate(changed))
     try:
         await conn.execute(

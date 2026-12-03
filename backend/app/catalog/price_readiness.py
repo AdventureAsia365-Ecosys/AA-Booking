@@ -23,6 +23,10 @@ still valid, and the from price (``booking.v_from_prices``: the b2b RRP for 2).
    ``priced`` with ``pending_recompute`` (the job stores them on its next run), none = ``missing_rates`` with a note
    (the rates do not cover one common start date or pax band).
 
+**DMC packages** (AA-1360, bk-082): a plan is judged on the components that price it, its package or its other
+components, never both (:func:`app.catalog.package_rates.effective`, the cost sheet's rule); ``components`` still
+counts every component, ``components_without_rate`` lists only the pricing set (kind ``package`` for the package).
+
 ``reason`` is the cost sheet's reason today whatever the status (None = nothing stops the cost sheet), so a priced plan
 whose rule just ended shows it before the next recompute removes its rows.
 
@@ -53,7 +57,7 @@ from typing import Any
 import asyncpg
 
 from app.b2b.tariff import FORMULA_START
-from app.catalog import cost_sheet, liveness, operability
+from app.catalog import cost_sheet, liveness, operability, package_rates
 from app.catalog.destinations import CATALOG_ERRORS
 from app.catalog.rate_horizon import HORIZON_DAYS, horizon, rated_items  # noqa: F401 — HORIZON_DAYS re-exported
 from app.pricing import engine
@@ -133,7 +137,7 @@ COMPONENTS_SQL = """
 SELECT c.trip_plan_id::text AS plan_id, c.day_no, c.hotel_room_type_id::text AS room_type_id,
        c.service_id::text AS service_id, coalesce(rt.status, s.status) AS status,
        coalesce(h.status, 'active') AS hotel_status, h.code AS hotel_code, rt.name AS room_type,
-       s.code AS service_code, su.code AS supplier_code
+       s.code AS service_code, su.code AS supplier_code, s.service_type
 FROM booking.trip_plan_components c
 LEFT JOIN booking.hotel_room_types rt ON rt.id = c.hotel_room_type_id
 LEFT JOIN booking.hotels h ON h.id = rt.hotel_id
@@ -162,6 +166,7 @@ class Component:
     room_type: str | None = None
     service_code: str | None = None
     supplier_code: str | None = None
+    service_type: str | None = None  # AA-1360: "package" = the tour's DMC package (app.catalog.package_rates)
 
     @property
     def item(self) -> str:
@@ -178,7 +183,7 @@ class Component:
             }
         return {
             "day_no": self.day_no,
-            "kind": "service",
+            "kind": "package" if package_rates.is_package(self.service_type) else "service",
             "code": self.service_code,
             "room_type": None,
             "supplier_code": self.supplier_code,
@@ -224,11 +229,12 @@ def blocker(
     """The cost sheet's reason for the plan today (None = nothing stops it), the components without a rate in the
     horizon and the cost currencies without an approved FX rate."""
     fx = set(fx)
-    active = all(c.active for c in plan.components)
-    unrated = tuple(c for c in plan.components if c.item not in rated)
-    unready = [c for c in plan.components if c.item in rated and not fx_ready(rated[c.item], fx)]
+    pricing = package_rates.effective(plan.components, rated)  # AA-1360: the package or the components, never both
+    active = all(c.active for c in pricing)
+    unrated = tuple(c for c in pricing if c.item not in rated)
+    unready = [c for c in pricing if c.item in rated and not fx_ready(rated[c.item], fx)]
     missing_fx = tuple(sorted({cur for c in unready for cur in rated[c.item]} - {engine.BASE_CURRENCY}))
-    reason = cost_sheet.blocking_reason(len(plan.components), active, has_rule)
+    reason = cost_sheet.blocking_reason(len(pricing), active, has_rule)
     if reason is None and unrated:
         reason = MISSING_RATES
     if reason is None and unready:
@@ -390,6 +396,7 @@ async def load(conn: asyncpg.Connection, on: date, plan_ids: Sequence[str] | Non
                     room_type=c["room_type"],
                     service_code=c["service_code"],
                     supplier_code=c["supplier_code"],
+                    service_type=c["service_type"],
                 )
             )
             if c["room_type_id"]:

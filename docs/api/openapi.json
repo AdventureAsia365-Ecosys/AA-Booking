@@ -7821,7 +7821,8 @@
                 "enum": [
                   "adult",
                   "child",
-                  "infant"
+                  "infant",
+                  "single_supplement"
                 ],
                 "type": "string"
               },
@@ -10597,7 +10598,8 @@
                 "enum": [
                   "adult",
                   "child",
-                  "infant"
+                  "infant",
+                  "single_supplement"
                 ],
                 "type": "string"
               },
@@ -36063,7 +36065,8 @@
               "enum": [
                 "adult",
                 "child",
-                "infant"
+                "infant",
+                "single_supplement"
               ],
               "title": "Pax Type",
               "type": "string"

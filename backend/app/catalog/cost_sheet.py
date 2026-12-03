@@ -657,6 +657,10 @@ async def compute(
     conn: asyncpg.Connection, plan_id: str, pricing: Pricing, calendar: seasons.Calendar | None = None
 ) -> tuple[list[dict[str, Any]], dict]:
     """The computed rows of one plan and why some are missing (no DB write)."""
+    from app.catalog import package_sheet  # noqa: PLC0415 — AA-1360: package_sheet reads this module (a cycle)
+
+    if (package := await package_sheet.compute(conn, plan_id, pricing, calendar)) is not None:
+        return package  # the tour's DMC package prices it, never with its other components
     info: dict[str, Any] = {"windows": 0, "unpriced_cells": 0, "refused": 0, "reason": None}
     parts, active = await _parts(conn, plan_id)
     if reason := blocking_reason(len(parts), active, pricing.can_price):

@@ -4,12 +4,14 @@
 // is in supply.messages.ts.
 import type { RateUnit, ServiceType, ServiceUnit } from "@/lib/api/supply";
 
-export const SERVICE_TYPE_LABEL: Record<ServiceType, string> = {
+// "package": a DMC's price for a whole tour (set from a rate sheet's Package sheet, never created on the service form).
+export const SERVICE_TYPE_LABEL: Record<ServiceType | "package", string> = {
   activity: "Activity",
   transfer: "Transfer",
   guide: "Guide",
   entrance: "Entrance",
   meal: "Meal",
+  package: "DMC package",
 };
 
 export const UNIT_LABEL: Record<RateUnit, string> = {

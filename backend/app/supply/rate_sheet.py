@@ -12,6 +12,10 @@ Template (:func:`template`; ``GET /booking/rate-sheets/template``):
   Season, Valid from, Valid to, Pax min, Pax max, Net, Notes). Row 1 holds the headers (matched by name, any order),
   data from row 2, empty rows skipped. A ``Currency`` column, when present, must equal the contract's. The unit comes
   from the room type (per room night) or the service (its pricing unit); a service must be of the sheet's type.
+- AA-1360 (bk-082): sheet ``Package`` (``Tour key`` instead of Service code, the same other columns; ``Pax type``
+  also ``single supplement``): a DMC's net price of a whole tour (:mod:`app.supply.rate_sheet_package`); the import
+  creates the DMC's package service (the contract's publish links it to the tour). A single supplement on another
+  sheet is refused.
 - other sheets (instructions) are ignored and reported.
 - AA-1145 (bk-060): optional columns on every rate sheet: ``Published`` + ``Commission %`` (B7: a commissionable
   supplier price; the net is derived as published x (100 - commission %) / 100, half-up to the cent, and both source
@@ -70,15 +74,24 @@ from openpyxl import Workbook, load_workbook
 
 from app.auth.staff import Staff
 from app.b2b.tariff import FORMULA_START
-from app.catalog import cost_sheet, price_readiness
+from app.catalog import cost_sheet, package_rates, price_readiness
 from app.errors import Invalid
 from app.pricing import policy_values
 from app.pricing.policy_params_hotels import SHEET_MAX_ROWS
 from app.suppliers import service as suppliers
-from app.supply import rate_checks, rate_review, rate_sheet_inventory, rate_sheet_match, rates, restrictions
+from app.supply import (
+    rate_checks,
+    rate_review,
+    rate_sheet_inventory,
+    rate_sheet_match,
+    rate_sheet_package,
+    rates,
+    restrictions,
+)
 from app.supply.rate_sheet_cells import (  # noqa: F401 — re-exported: activity_import reads the cell helpers here
     AGE_MAX,
     PAX_TYPES,
+    SINGLE_SUPPLEMENT,
     Budget,
     Problem,
     _age,
@@ -108,6 +121,7 @@ SERVICE_SHEETS = {
     "Entrance": "entrance",
     "Activity": "activity",
     "Meal": "meal",
+    rate_sheet_package.SHEET: "package",  # AA-1360 (bk-082): a DMC's net price of a whole tour
 }
 CONTRACT_FIELDS = {
     "title": "title",
@@ -148,7 +162,15 @@ SERVICE_COLUMNS = (
     "Commission %",
 )
 # A rate row needs a Net or the Published + Commission % pair (B7); the columns themselves are optional.
-REQUIRED = {HOTEL_SHEET: ("Hotel code", "Room type"), "service": ("Service code",)}
+REQUIRED = {
+    HOTEL_SHEET: ("Hotel code", "Room type"),
+    rate_sheet_package.SHEET: (rate_sheet_package.KEY_COLUMN,),
+    "service": ("Service code",),
+}
+# The column naming a row's item: the hotel, the tour of a DMC package (AA-1360), else the service.
+ID_COLUMN = {HOTEL_SHEET: "Hotel code", rate_sheet_package.SHEET: rate_sheet_package.KEY_COLUMN}
+PACKAGE_COLUMNS = (rate_sheet_package.KEY_COLUMN, *SERVICE_COLUMNS[1:])
+SHEET_COLUMNS = {rate_sheet_package.SHEET: PACKAGE_COLUMNS}
 MAX_ERRORS = 200
 
 
@@ -236,7 +258,7 @@ def _rows(ws: Any, sheet: str, problems: list[Problem], budget: Budget) -> list[
     if header is None:
         return []
     columns = {_key(h): i for i, h in enumerate(header) if h is not None}
-    required = REQUIRED[HOTEL_SHEET] if sheet == HOTEL_SHEET else REQUIRED["service"]
+    required = REQUIRED.get(sheet, REQUIRED["service"])
     missing = [c for c in required if _key(c) not in columns]
     if missing:
         problems.append(
@@ -258,7 +280,7 @@ def _rows(ws: Any, sheet: str, problems: list[Problem], budget: Budget) -> list[
             rate.hotel_code = (_text(cell(row, "Hotel code")) or "").upper() or None
             rate.room_type = _text(cell(row, "Room type"))
         else:
-            rate.service_code = (_text(cell(row, "Service code")) or "").upper() or None
+            rate.service_code = (_text(cell(row, ID_COLUMN.get(sheet, "Service code"))) or "").upper() or None
         for label, name, conv in (
             ("Season", "season", _text),
             ("Valid from", "valid_from", _date),
@@ -285,7 +307,7 @@ def _rows(ws: Any, sheet: str, problems: list[Problem], budget: Budget) -> list[
             if value is not None:
                 rate.values[name] = value
         for label, have in (
-            ("Hotel code" if sheet == HOTEL_SHEET else "Service code", rate.hotel_code or rate.service_code),
+            (ID_COLUMN.get(sheet, "Service code"), rate.hotel_code or rate.service_code),
             ("Room type", rate.room_type if sheet == HOTEL_SHEET else True),
             (
                 "Net",
@@ -484,13 +506,15 @@ FROM booking.services s WHERE s.supplier_id = $1::uuid
 async def _match(conn: asyncpg.Connection, supplier_id: str, sheet: Sheet) -> list[dict[str, Any]]:
     rooms = await rate_sheet_match.load(conn, supplier_id)
     services = {r["code"]: r for r in await conn.fetch(SERVICES_SQL, supplier_id)}
+    keys = {r.service_code for r in sheet.rows if r.sheet == rate_sheet_package.SHEET and r.service_code}
+    packages = await rate_sheet_package.targets(conn, supplier_id, keys)  # AA-1360: the tours of the Package sheet
     currency = sheet.contract.get("currency")
     out: list[dict[str, Any]] = []
     for rate in sheet.rows:
         if rate.sheet == HOTEL_SHEET:
             target, why = rooms.target(rate.hotel_code, rate.room_type)  # AA-1153: linked hotels, aliases
         else:
-            target, why = _service_target(services, rate)
+            target, why = _service_target(services, rate, packages)
         row_currency = rate.values.pop("currency", None)
         if why is None and row_currency and currency and row_currency.upper() != currency:
             why = ("Currency", "currency_mismatch", f"the contract is in {currency}; this row says {row_currency}")
@@ -501,8 +525,15 @@ async def _match(conn: asyncpg.Connection, supplier_id: str, sheet: Sheet) -> li
     return out
 
 
-def _service_target(services: dict[str, Any], rate: RateRow) -> tuple[dict[str, Any], tuple[str, str, str] | None]:
-    """The service of a service-sheet row, or why not (column, code, message)."""
+def _service_target(
+    services: dict[str, Any], rate: RateRow, packages: dict[str, dict[str, Any]]
+) -> tuple[dict[str, Any], tuple[str, str, str] | None]:
+    """The service of a service-sheet row (AA-1360: the tour's DMC package on the Package sheet), or why not (column,
+    code, message)."""
+    if rate.sheet == rate_sheet_package.SHEET:
+        return rate_sheet_package.target(packages, rate.service_code)
+    if rate.values.get("pax_type") == SINGLE_SUPPLEMENT:
+        return {}, ("Pax type", "single_supplement_package", "a single supplement belongs on the Package sheet")
     found = services.get(rate.service_code or "")
     if found is None:
         return {}, ("Service code", "unknown_item", f"no service {rate.service_code} of this supplier")
@@ -518,6 +549,7 @@ def _preview(rate: dict[str, Any]) -> dict[str, Any]:
     keys = (
         "sheet",
         "row",
+        "tour_key",
         "hotel_room_type_id",
         "service_id",
         "unit",
@@ -603,6 +635,7 @@ async def import_sheet(
         "diff": diff,
         "ignored_sheets": sheet.ignored_sheets,
         "inventory": inventory,
+        "packages": rate_sheet_package.preview(matched, package_rates.new_status(staff, supplier)),
     }
     if dry_run:
         # A child or infant rate never prices a trip plan component (bk-060): the impact counts adult rates only.
@@ -613,6 +646,7 @@ async def import_sheet(
         conn, staff, supplier["id"], {k: v for k, v in sheet.contract.items() if v is not None}
     )
     await rate_review.write_parts(conn, staff, contract["id"], sheet.seasons, children, sheet.ignored_sheets)
+    await rate_sheet_package.write(conn, staff, supplier, matched)  # AA-1360: package services (linked at publish)
     for rate in matched:
         data_row = {k: v for k, v in rate.items() if k not in ("sheet", "row", "unit")}
         try:
@@ -693,7 +727,7 @@ def build_workbook(
         _append(hotel, list(row))
     for name in SERVICE_SHEETS:
         sheet = wb.create_sheet(name)
-        sheet.append(list(SERVICE_COLUMNS))
+        sheet.append(list(SHEET_COLUMNS.get(name, SERVICE_COLUMNS)))
         for row in (service_rows or {}).get(name, []):
             _append(sheet, list(row))
     for title, columns, extra in (
