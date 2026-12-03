@@ -5,6 +5,8 @@
 // the publish dialog of a draft (ContractPublishReview), where an imported draft with warnings needs the publisher to
 // tick "I checked these warnings". S291: the diff also lists the Inventory terms (allotment, free sale, on request),
 // with a warning pill when a term sells less than before (an allotment cut, released sooner, on request).
+// S303 (AA-1360): the diff says that publishing never removes or expires the previous contract (the publish only sets
+// this draft's status; expiring is its own action in the Contracts table).
 
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -52,9 +54,14 @@ export function RateDiffSummary({ diff }: { diff: RateDiff }) {
     <div className="flex flex-col gap-1 rounded-md border border-line p-3 text-xs text-body" data-testid="rate-diff">
       <p className="font-medium text-ink">
         {diff.previous_contract
-          ? t("Against {0}: {1} added, {2} changed, {3} removed", tx(diff.previous_contract.title), diff.added.length, diff.changed.length, diff.removed.length)
+          ? t("Against {0}: {1} added, {2} changed, {3} not in this draft", tx(diff.previous_contract.title), diff.added.length, diff.changed.length, diff.removed.length)
           : t("No previous contract of this supplier: every rate is new ({0}).", diff.added.length)}
       </p>
+      {diff.previous_contract && (
+        <p className="text-muted" data-testid="rate-diff-keeps-previous">
+          {t("Publishing this draft does not remove or expire {0}: it stays in force until its end date, or until someone expires it in the Contracts table.", tx(diff.previous_contract.title))}
+        </p>
+      )}
       {diff.changed.length > 0 && (
         <ul className="flex flex-col gap-0.5 text-muted">
           {diff.changed.slice(0, LISTED).map((r, i) => (
@@ -68,7 +75,7 @@ export function RateDiffSummary({ diff }: { diff: RateDiff }) {
       )}
       {diff.removed.length > 0 && (
         <p className="text-muted">
-          {t("Not in this contract any more:")} {diff.removed.slice(0, LISTED).map((r) => tx(row(r))).join("; ")}
+          {t("Not in this draft (the previous contract keeps them):")} {diff.removed.slice(0, LISTED).map((r) => tx(row(r))).join("; ")}
         </p>
       )}
       {diff.inventory && <InventoryDiffSummary inventory={diff.inventory} />}

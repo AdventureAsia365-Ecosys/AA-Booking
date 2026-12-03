@@ -8,19 +8,21 @@
 // every component once the draft is published, and how many would move to priced (Pricing → Price readiness).
 // AA-1153: optional Seasons and Hotel children sheets; hotels are matched by the supplier's own code for them too; the
 // Check lists the business checks (errors stop the import) and the diff against the supplier's previous contract.
+// AA-1360 (S303): the Check lists the Package sheet's DMC packages (tour, new / replaces / existing, approval, rates).
 
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Download, FileSpreadsheet } from "lucide-react";
 import { ApiError } from "@/lib/api/client";
 import { suppliersApi, type RateSheetImpact, type RateSheetProblem, type RateSheetResult } from "@/lib/api/suppliers";
-import { Button, FormDrawer, LinkButton, PriceReadinessBadge, useToast } from "@/ui";
+import { Button, FormDrawer, LinkButton, Pill, PriceReadinessBadge, useToast } from "@/ui";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
 import { useBookingFormat } from "@/ui/local/useBookingFormat";
 import { MSG } from "./RateSheetDrawer.messages";
 import { InventoryPreview } from "./InventoryTerms";
 import { SheetReview } from "./RateReview";
+import { packageRows, type PackageKind } from "./packagePreview";
 
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const MAX_IMPACT_LISTED = 12;
@@ -74,6 +76,42 @@ function Impact({ impact }: { impact: RateSheetImpact }) {
       </ul>
       {impact.plans.length > MAX_IMPACT_LISTED && <p className="text-muted">{t("… and {0} more", impact.plans.length - MAX_IMPACT_LISTED)}</p>}
       {impact.truncated && <p className="text-muted">{t("Only the first {0} plans were checked.", impact.plans.length)}</p>}
+    </div>
+  );
+}
+
+const PACKAGE_KIND = {
+  new: "New package",
+  replaces: "Replaces another DMC's package once published",
+  existing: "New rates for the existing package",
+} as const satisfies Record<PackageKind, string>;
+
+/** AA-1360: the DMC packages of the Package sheet, one per tour (dry run; nothing is written by a check). */
+function Packages({ preview }: { preview: RateSheetResult }) {
+  const t = useT(MSG);
+  const rows = packageRows(preview.packages);
+  if (!rows.length) return null;
+  return (
+    <div className="flex flex-col gap-1.5 rounded-md border border-line p-3 text-xs text-body" data-testid="rate-sheet-packages">
+      <p className="font-medium text-ink">{t("Packages ({0})", rows.length)}</p>
+      <ul className="flex flex-col gap-1.5">
+        {rows.map((p) => (
+          <li key={p.key} className="flex min-w-0 flex-col gap-0.5">
+            <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+              <span className="min-w-0 break-words font-medium text-ink">{p.label}</span>
+              {p.keyNote && <span className="break-all text-muted">{p.keyNote}</span>}
+              {p.waitsForApproval && (
+                <Pill tone="warning" dot={false}>
+                  {t("Inactive until approved")}
+                </Pill>
+              )}
+            </span>
+            <span className="text-muted">
+              {t(PACKAGE_KIND[p.kind])} · {t("{0} rate(s)", p.rates)}
+            </span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -138,7 +176,7 @@ export function RateSheetDrawer({ supplierRef, onClose }: { supplierRef: string;
     >
       <p className="text-[13px] text-muted">
         {t("One sheet per service type (Hotel, Transport, Guide, Entrance, Activity, Meal) and a Contract sheet. Items are matched by their hotel code and room type, or their service code. The import creates a draft contract; a second person publishes it.")}{" "}
-        {t("Optional sheets: Seasons, Hotel children and Inventory (allotment, free sale, on request). To change a contract, download it from the Rates tab (Excel), edit it and import it here.")}
+        {t("Optional sheets: Seasons, Hotel children, Inventory (allotment, free sale, on request) and Package (a DMC's net price of a whole tour, by tour key). To change a contract, download it from the Rates tab (Excel), edit it and import it here.")}
       </p>
       <LinkButton className="self-start" onClick={downloadTemplate}>
         <Download size={14} /> {t("Download the template")}
@@ -187,6 +225,7 @@ export function RateSheetDrawer({ supplierRef, onClose }: { supplierRef: string;
           {preview.ignored_sheets.length > 0 && <p className="text-muted">{t("Not read:")} {preview.ignored_sheets.join(", ")}</p>}
         </div>
       )}
+      {preview && <Packages preview={preview} />}
       <SheetReview preview={preview} />
       {preview?.impact && <Impact impact={preview.impact} />}
     </FormDrawer>
