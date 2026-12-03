@@ -2110,7 +2110,12 @@ Decisions in `docs/implementation-notes/AA-1358.md`. No migration.
 - **Holds waiting for suppliers** (`GET /booking/b2b-desk/supplier-gate`, `b2b_desk.read`; B2B desk → "Waiting for
   suppliers"): live holds with a supplier line, each line's basis, state and the requests behind it (codes and
   supplier names, staff only); `POST /supplier-gate/{hold_id}/ask` (`b2b_desk.write`) asks the suppliers of a hold
-  whose quote never asked, including the hold's own on-request lines the quote answered available.
+  whose quote never asked, including the hold's own on-request lines the quote answered available. Labels: each line
+  carries `title` (`holds.line_titles`: the CIS tour title, "hotel · room type" or the service title, as the trip case
+  shows it), `service_date`, `nights` (rooms, services) or `days` (a tour); each hold `title` (its first tour line's,
+  else its first line's), `start_date` and `end_date` (`plan_span.trip_end`). The tab leads with these; `line_ref` and
+  `proposal_ref` (the agency's CRM keys) show only as a short reference ("crm-line · 72ed25fd", full key in the
+  tooltip). The waiting count is a plural message ("1 line waits / 2 lines wait for suppliers", Vietnamese too).
 - **Not done here**: the final price from a confirmed new net (slice 3); `cancel_reason = 'quote_expired'` still has
   no producer (an open request outlives its quote until staff withdraw it or a requote supersedes it); a confirm the
   gate refused is not re-sent by Booking (the CRM decides).

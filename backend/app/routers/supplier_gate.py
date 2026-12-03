@@ -4,19 +4,23 @@ AA confirms an agency booking only once every supplier of it confirmed (Jira PR-
 :mod:`app.b2b.confirm_gate`). Staff see which live holds wait and why (:mod:`app.b2b.gate_desk`):
 
 - ``GET /supplier-gate?blocked=true|false`` (``b2b_desk.read``): live holds with a line that needs a supplier's yes,
-  each line's basis (contract, supplier, departure, unaskable), state and the supplier requests behind it.
+  each line's basis (contract, supplier, departure, unaskable), state and the supplier requests behind it. Labels
+  (S303 polish): each line's ``title`` (the CIS tour title, "hotel · room type" or the service title, as the trip
+  case shows it), ``service_date``, ``nights`` (rooms, services) or ``days`` (a tour), and the hold's ``title`` (its
+  first tour line's, else its first line's), ``start_date`` and ``end_date``. ``line_ref`` and ``proposal_ref`` stay
+  the agency's own keys (a CRM id), for a secondary reference only.
 - ``POST /supplier-gate/{hold_id}/ask`` (``b2b_desk.write``): ask the suppliers of a hold whose quote never asked.
 """
 
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Any, Literal
 
 import asyncpg
 from fastapi import APIRouter, Depends, Path, Query
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth.staff import Staff, get_pool, require
 from app.b2b import gate_desk
@@ -41,6 +45,10 @@ class GateRequest(Strict):
 
 class GateLine(Strict):
     line_ref: str
+    title: str | None = Field(description="What the line is: the tour title, 'hotel · room type' or the service title")
+    service_date: date | None
+    nights: int | None = Field(description="Nights of a room or service line; null for a tour")
+    days: int | None = Field(description="Days a tour line covers (the catalog duration); null for other lines")
     basis: Literal["contract", "supplier", "departure", "unaskable"]
     supplier_state: Literal["waiting", "confirmed", "price_changed", "declined", "not_requested"] | None
     due_at: datetime | None
@@ -54,6 +62,9 @@ class GateHold(Strict):
     partner_id: str
     agency_name: str | None
     proposal_ref: str
+    title: str | None = Field(description="The hold's first tour line title, else its first line title")
+    start_date: date | None
+    end_date: date | None = Field(description="The trip's last day (tour days, room nights)")
     expires_at: datetime
     ready: bool
     lines: list[GateLine]

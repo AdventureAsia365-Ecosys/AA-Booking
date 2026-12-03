@@ -5537,6 +5537,19 @@
             ],
             "title": "Agency Name"
           },
+          "end_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The trip's last day (tour days, room nights)",
+            "title": "End Date"
+          },
           "expires_at": {
             "format": "date-time",
             "title": "Expires At",
@@ -5568,6 +5581,30 @@
           "ready": {
             "title": "Ready",
             "type": "boolean"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The hold's first tour line title, else its first line title",
+            "title": "Title"
           }
         },
         "required": [
@@ -5576,6 +5613,9 @@
           "partner_id",
           "agency_name",
           "proposal_ref",
+          "title",
+          "start_date",
+          "end_date",
           "expires_at",
           "ready",
           "lines"
@@ -5600,6 +5640,18 @@
             "title": "Blocking",
             "type": "boolean"
           },
+          "days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Days a tour line covers (the catalog duration); null for other lines",
+            "title": "Days"
+          },
           "due_at": {
             "anyOf": [
               {
@@ -5616,12 +5668,36 @@
             "title": "Line Ref",
             "type": "string"
           },
+          "nights": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nights of a room or service line; null for a tour",
+            "title": "Nights"
+          },
           "requests": {
             "items": {
               "$ref": "#/components/schemas/GateRequest"
             },
             "title": "Requests",
             "type": "array"
+          },
+          "service_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Date"
           },
           "supplier_state": {
             "anyOf": [
@@ -5640,10 +5716,26 @@
               }
             ],
             "title": "Supplier State"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the line is: the tour title, 'hotel · room type' or the service title",
+            "title": "Title"
           }
         },
         "required": [
           "line_ref",
+          "title",
+          "service_date",
+          "nights",
+          "days",
           "basis",
           "supplier_state",
           "due_at",

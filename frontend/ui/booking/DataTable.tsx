@@ -48,6 +48,8 @@ declare module "@tanstack/react-table" {
   interface ColumnMeta<TData extends RowData, TValue> {
     /** Compact density (768-1199 px): this column leaves the table and shows in the row's details drawer. */
     compact?: "drawer";
+    /** Phone card mode (< 768 px): the cell takes the card's full width without its label (kit core DataTable). */
+    hideLabelOnCard?: boolean;
   }
 }
 
