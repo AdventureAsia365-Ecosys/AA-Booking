@@ -14,6 +14,7 @@ import "@/app/(staff)/b2b-desk/_parts/B2BDeskView.messages";
 import "@/app/(staff)/b2b-desk/_parts/SupplierRequestsTab.messages";
 import "@/app/(staff)/b2b-desk/manifest/[id]/_parts/ManifestView.messages";
 import "@/app/(staff)/cases/[code]/AgencyBookingPanel.messages";
+import "@/app/(staff)/cases/[code]/DoubleDinnerNote.messages";
 import "@/app/(staff)/cases/[code]/AssignModal.messages";
 import "@/app/(staff)/cases/[code]/ChecksTab.messages";
 import "@/app/(staff)/cases/[code]/CostVsBilled.messages";

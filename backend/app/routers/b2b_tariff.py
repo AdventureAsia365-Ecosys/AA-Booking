@@ -1,6 +1,7 @@
 """``GET /booking/b2b/v1/tariff`` (booking.b2b.v1 1.4, AA-1030 G3; twin share, availability per row and coverage 1.12,
-AA-1188): the calling agency's own price per tour, season and pax band, as JSON or ``?format=csv`` (``app.b2b.tariff``).
-Split out of ``app.routers.b2b`` (its models and route), like ``app.routers.b2b_addons``; same prefix, scope and tag.
+AA-1188; what the price includes 1.16, AA-1369): the calling agency's own price per tour, season and pax band, as JSON
+or ``?format=csv`` (``app.b2b.tariff``). Split out of ``app.routers.b2b`` (its models and route), like
+``app.routers.b2b_addons``; same prefix, scope and tag.
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ from app.b2b import tariff
 from app.b2b.access import B2BContext, require_scope
 from app.b2b.errors import PREFIX
 from app.routers.b2b import Currency, FxLock, Money, Strict, TourKey
+from app.routers.b2b_includes import TourIncludes
 
 router = APIRouter(prefix=PREFIX, tags=["b2b"])
 
@@ -56,6 +58,8 @@ class TariffItem(Strict):
     price_version_id: str | None = Field(default=None, max_length=64)
     provisional: bool = False
     departure_adjusted: bool = False
+    # 1.16 (AA-1369): what the tour's price includes (hotel nights per board, meal services, the CIS lines).
+    includes: TourIncludes | None = None
 
 
 class Tariff(Strict):

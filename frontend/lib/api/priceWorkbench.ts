@@ -16,7 +16,7 @@ import type { OperableStatus } from "./operability";
 import type { MealPlan } from "./supply";
 import type { DecimalString, IsoDate } from "./types";
 
-export const WORKBENCH_CHECKS = ["components", "rates", "fx", "rule", "price", "sellable", "departures"] as const;
+export const WORKBENCH_CHECKS = ["components", "rates", "fx", "rule", "price", "sellable", "departures", "inclusions"] as const;
 export type WorkbenchCheck = (typeof WORKBENCH_CHECKS)[number];
 
 export const NEXT_STEPS = [
@@ -49,6 +49,16 @@ export interface WorkbenchChecks {
   price: { ok: boolean; kind: "rates" | "hand" | "provisional" | null };
   sellable: { ok: boolean };
   departures: { ok: boolean; count: number; next: IsoDate | null };
+  /** AA-1369: the CIS inclusions against the priced nights and meals (a warning; never the next step). */
+  inclusions: { ok: boolean; compared: boolean; reasons: InclusionReason[] };
+}
+
+/** AA-1369: one disagreement between the CIS inclusions / exclusions and what prices the tour (`reason` is the API's
+ *  English sentence; the page words it from `code` and `item`). */
+export interface InclusionReason {
+  code: "inclusion_not_priced" | "priced_not_included" | "excluded_but_priced";
+  item: "hotel" | "breakfast" | "lunch" | "dinner" | "other" | "meals";
+  reason: string;
 }
 
 export interface WorkbenchItem extends ReadinessItem {

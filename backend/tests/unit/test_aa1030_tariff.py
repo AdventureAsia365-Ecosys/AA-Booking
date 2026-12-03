@@ -6,13 +6,14 @@ from __future__ import annotations
 
 import csv
 import io
+from contextlib import asynccontextmanager
 from datetime import date, timedelta
 from decimal import Decimal as D
 from typing import Any
 
 import pytest
 
-from app.b2b import agency_pricing, assortment, hand_price, quotes, tariff
+from app.b2b import agency_pricing, assortment, hand_price, includes, quotes, tariff
 from app.b2b.components import MAX_RATE_LOOKUPS, PLAN_COMPONENTS_SQL, LineAsk, LineCost, PartCost, RoomAsk
 from app.b2b.errors import B2BError
 from app.catalog import cost_sheet, liveness
@@ -59,6 +60,10 @@ def _row(plan: str, source_id: str, pax_min: int, pax_max: int | None, **extra: 
 class Conn:
     """The matrix rows, and (optional) plan components and rate spans for the cuts at rate changes."""
 
+    @asynccontextmanager
+    async def transaction(self) -> Any:  # AA-1369: the CIS text read runs in its own savepoint
+        yield self
+
     def __init__(
         self,
         rows: list[dict[str, Any]],
@@ -67,8 +72,12 @@ class Conn:
         fx: dict[str, D] | None = None,
         hand: list[dict[str, Any]] = (),
         unsellable: set[str] = frozenset(),
+        tour_parts: list[dict[str, Any]] = (),
+        texts: list[dict[str, Any]] = (),
     ) -> None:
         self.rows = rows
+        self.tour_parts = list(tour_parts)  # AA-1369: app.b2b.includes.COMPONENTS_SQL rows (nights and meals)
+        self.texts = list(texts)  # AA-1369: the CIS inclusions / exclusions (app.b2b.includes.TEXT_SQL)
         self.hand = list(hand)  # AA-1189 D3: the version rows of hand-priced plans (app.b2b.hand_price.ROWS_SQL)
         self.unsellable = set(unsellable)
         self.parts = parts or []
@@ -98,6 +107,10 @@ class Conn:
             return [r for r in self.hand if r["plan_id"] in args[0]]
         if sql == assortment.IN_FORCE_SQL:  # AA-1189 D2: no rule (every tour); see test_aa1189_assortment
             return []
+        if sql == includes.COMPONENTS_SQL:
+            return [p for p in self.tour_parts if p["plan_id"] in args[0]]
+        if sql == includes.TEXT_SQL:
+            return [t for t in self.texts if t["source_id"] in args[0]]
         assert sql == tariff.ROWS_SQL
         self.asked.append(args)
         return self.rows[: args[2]]
@@ -350,7 +363,7 @@ def test_the_csv_has_one_line_per_row_and_neutralises_formulas() -> None:
     assert rows[0] == list(tariff.CSV_COLUMNS)
     assert rows[1] == ["tour-a", "'=HYPERLINK(1)", "Invented Land", "3", "'-Green", "2027-01-01", "2027-03-31", "11",
                        "", "11", "USD", "100.00", "1100.00", "0.0300", "", "", "70.00", "0.00", "", "on_request",
-                       "true"]  # fmt: skip
+                       "true", "", "", ""]  # fmt: skip
     assert text.endswith("\r\n")
     view = tariff.agency_view(
         {"currency": "USD", "priced_on": ON, "basis": tariff.BASIS, "tier_code": "standard", "fx": {},
@@ -531,8 +544,8 @@ async def test_a_single_room_without_a_rate_empties_only_the_supplement(
     assert item["price"] == {"amount": "200.00", "currency": "USD"} and item["single_supplement_per_person"] is None
     assert out["unpriced"] == []
     lines = list(csv.reader(io.StringIO(tariff.to_csv(out))))
-    assert lines[0][-5:-2] == ["child_price_per_person", "infant_price", "single_supplement_per_person"]
-    assert lines[1][-5:] == ["100.00", "0.00", "", "available", "false"]
+    assert lines[0][-8:-5] == ["child_price_per_person", "infant_price", "single_supplement_per_person"]
+    assert lines[1][-8:-3] == ["100.00", "0.00", "", "available", "false"]
 
 
 # ── AA-1188 (1.12, S295 decision D5): twin share, availability per row, season label, coverage ──────────

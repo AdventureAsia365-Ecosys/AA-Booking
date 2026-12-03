@@ -64,7 +64,8 @@
 - **Board basis and hotel children** (AA-1153, bk-069, :mod:`app.b2b.components`): a line may ask a board
   (``meal_plan``: RO, BB, HB, FB, AI; default BB, or the tour night's) and give the children's ages (``child_ages``);
   both are hashed only when sent, so a request without them hashes as before. ``price_note.board`` keeps the board and
-  its ``double_dinner`` warnings, ``price_note.child_room`` how the children beyond the room mix were priced.
+  its ``double_dinner`` warnings (1.16, AA-1369: also each answer line's ``warnings``; the price is the rates'),
+  ``price_note.child_room`` how the children beyond the room mix were priced.
 - **Hand price versions** (AA-1189 D3, contract 1.9, :mod:`app.b2b.hand_price`): a tour without components is priced
   from its published b2b version row (``price_version_id``, ``provisional``, hashed; no operability check).
 - **Stored append-only** (``b2b_quotes`` + ``b2b_quote_lines``): the net behind each line is kept as ``net_cost_usd``
@@ -87,6 +88,7 @@ from app.b2b import (
     components,
     departures,
     hand_price,
+    includes,
     package_quote,
     price_adjustments,
     quote_parts,
@@ -782,6 +784,7 @@ async def quote_in(
                 "departure_id": p["departure_id"],
                 "price_version_id": p["price_version_id"],  # 1.9 (AA-1189 D3): null when priced from components
                 "provisional": p["provisional"],
+                "warnings": includes.line_warnings(p["price_note"]),  # 1.16 (AA-1369): double_dinner (never the price)
             }
             for p in priced
         ],

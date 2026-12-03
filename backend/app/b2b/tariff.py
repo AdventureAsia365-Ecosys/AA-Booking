@@ -78,6 +78,12 @@
   early-booking discount (null when the rule has none). The quote is always the final price.
 - **Coverage** (1.12): ``tours_priced`` counts the tours with at least one priced row, ``catalog_tours`` the tours AA
   serves in its catalog (``catalog.v_tour``, null for a one-tour read), so a CRM can say "Priced tours N of M".
+- **What the price includes** (1.16, AA-1369; the business owner's answer of 2026-12-02: an AA tour price includes its
+  hotels and meals): each row's ``includes`` (:func:`app.b2b.includes.attach`): the hotel nights per
+  board and the meal services the components price ("4 nights BB, 2 dinners"; the board of a night without one is the
+  policy's default board the quote asks), and the CIS inclusions and exclusions lines, read live from
+  ``catalog.v_tour``. A hand-priced tour carries the CIS lines only (``source`` ``none``, ``summary`` null). The CSV has
+  the same as ``includes``, ``cis_inclusions`` and ``cis_exclusions`` (lines joined with " | "), the last columns.
 - **Never** a net cost, a supplier rate or a margin (the agency's own discount and the public RRP only).
 
 Read by staff (``GET /booking/pricing/partner-tariffs/{partner_id}``, ``pricing.read``, ``app.routers.
@@ -99,7 +105,7 @@ from typing import Any
 
 import asyncpg
 
-from app.b2b import assortment, departures, hand_price, quotes
+from app.b2b import assortment, departures, hand_price, includes, quotes
 from app.b2b.components import (
     MAX_RATE_LOOKUPS,
     PLAN_COMPONENTS_SQL,
@@ -177,6 +183,9 @@ CSV_COLUMNS: tuple[str, ...] = (
     "single_supplement_per_person",
     "availability",  # 1.12 (AA-1188): available | on_request
     "departure_adjusted",  # 1.12: true when a departure inside the row's dates has a price adjustment
+    "includes",  # 1.16 (AA-1369): what the price includes ("4 nights BB, 2 dinners"; empty without components)
+    "cis_inclusions",  # 1.16: the CIS inclusions lines, joined with " | "
+    "cis_exclusions",  # 1.16: the CIS exclusions lines, joined with " | "
 )
 # Spreadsheet formula injection (OWASP CSV injection): a text cell starting with one of these is prefixed with "'".
 FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
@@ -459,7 +468,10 @@ async def build(
             cells.append(cell)
     # AA-1075: the same cells with every traveller in a single room (a refusal there only empties the supplement).
     singles = [replace(cell, no=cell.no + len(cells), singles=True) for cell in cells]
-    costs = await _costs(conn, [*cells, *singles], await default_board_b2b(conn, on)) if cells else {}
+    board = await default_board_b2b(conn, on) if cells else None
+    costs = await _costs(conn, [*cells, *singles], board) if board else {}
+    # AA-1369 (1.16): what each tour's price includes, read once per plan (the components' nights and meals, CIS text).
+    tours = await includes.for_plans(conn, {r["plan_id"]: r["source_id"] for r in rows}, board)
     basis = await quotes.price_basis(
         conn,
         partner_id=partner_id,
@@ -482,7 +494,7 @@ async def build(
         items.append((cell.row_no, found))
     _add_hand(basis, hand_cells, versions, calendars, adjusted, items, refused)
     unpriced.extend(_joined(refused, ("reason",)))
-    joined = _joined(items, SAME_PRICE)
+    joined = includes.attach(_joined(items, SAME_PRICE), rows, tours)
     early = basis.rule.early_days if basis.rule.early_days and basis.rule.early_discount_pts else None
     return {
         "currency": currency,
@@ -771,6 +783,7 @@ def to_csv(tariff: dict[str, Any]) -> str:
                 (item.get("single_supplement_per_person") or {}).get("amount"),
                 item.get("availability"),
                 "true" if item.get("departure_adjusted") else "false",
+                *includes.csv_cells(item.get("includes")),
             )
         )
     return out.getvalue()
