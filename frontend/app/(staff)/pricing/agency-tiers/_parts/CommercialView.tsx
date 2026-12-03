@@ -6,12 +6,13 @@
 // tours, the tours left out and why, the tariff rows it gets). A rule starts Pending and changes nothing until another
 // staff member approves it (the API refuses the maker: 403 own_row; the business owner may approve her own, flagged, while
 // the D4 switches allow it). The same rules filter the agency's Content studio (CIS reads them) and its CRM.
-// Opened as ?partner=<Booking partner id> (Agencies tab) or ?tenant=<CIS tenant id> (CIS Tenant 360 link).
+// Opened as ?partner=<Booking partner id> (Agencies tab) or ?tenant=<CIS tenant id> (CIS Tenant 360 link). An id that
+// matches no B2B partner opens the not-found state (S300 audit): no panel and no write button.
 
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { Plus, SearchX } from "lucide-react";
 import { ApiError } from "@/lib/api/client";
 import {
   agencyPricingApi,
@@ -34,6 +35,7 @@ import {
   Pill,
   Section,
   Select,
+  Skeleton,
   useCan,
   useToast,
   useUrlFilters,
@@ -41,6 +43,7 @@ import {
   type ColumnDef,
 } from "@/ui";
 import { FormField, errorFor, inputCls } from "../../../_parts/FormField";
+import { QueryError } from "@/app/(staff)/cases/_parts/QueryError";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
 import { MSG } from "./CommercialView.messages";
@@ -88,44 +91,107 @@ function Tile({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
-/** Which agency the page is about: ?partner=<id>, else ?tenant=<CIS tenant id> (the Tenant 360 link). */
-function usePartner(): { partnerId: string; partner: PartnerTerms | null; asked: boolean } {
+/** Which agency the page is about: ?partner=<id>, else ?tenant=<CIS tenant id> (the Tenant 360 link). The panel shows
+ * only once the partner list has loaded and one partner matches; an id that matches none is "unknown" (not found). */
+type PartnerLookup =
+  | { state: "none" }
+  | { state: "loading" }
+  | { state: "error"; error: unknown; retry: () => void }
+  | { state: "unknown" }
+  | { state: "found"; partner: PartnerTerms };
+
+function usePartner(): PartnerLookup {
   const { get } = useUrlFilters();
   const byId = get("partner");
   const byTenant = get("tenant");
-  const terms = useQuery({ queryKey: ["agency-pricing", "terms"], queryFn: () => agencyPricingApi.partnerTerms(), enabled: Boolean(byId || byTenant) });
+  const asked = Boolean(byId || byTenant);
+  const terms = useQuery({ queryKey: ["agency-pricing", "terms"], queryFn: () => agencyPricingApi.partnerTerms(), enabled: asked });
   const partner = useMemo(
     () => terms.data?.items.find((p) => (byId ? p.id === byId : p.tenant_id === byTenant)) ?? null,
     [terms.data, byId, byTenant],
   );
-  return { partnerId: byId || partner?.id || "", partner, asked: Boolean(byId || byTenant) };
+  if (!asked) return { state: "none" };
+  if (terms.isError) return { state: "error", error: terms.error, retry: () => void terms.refetch() };
+  if (!terms.data) return { state: "loading" };
+  return partner ? { state: "found", partner } : { state: "unknown" };
+}
+
+/** AA-1189 (S300): the standard Booking "not found" state of a detail page (like an unknown supplier or trip case):
+ * no panel, no write button, a way back to the agency list. */
+function AgencyNotFound() {
+  const tr = useT(MSG);
+  return (
+    <PageFrame width="full">
+      <div data-testid="commercial-not-found">
+        <EmptyState
+          icon={<SearchX size={30} />}
+          title={tr("Agency not found")}
+          description={tr("The link may be wrong, or this agency is not a B2B partner in Booking.")}
+          action={
+            <Link href="/pricing/agency-tiers?tab=agencies" className={`text-[13px] ${LINK}`}>
+              {tr("Back to agencies")}
+            </Link>
+          }
+        />
+      </div>
+    </PageFrame>
+  );
+}
+
+function PickAnAgency() {
+  const tr = useT(MSG);
+  return (
+    <PageFrame title={tr("Commercial terms")}>
+      <EmptyState
+        title={tr("Pick an agency")}
+        description={tr("Open the Commercial panel from the Agencies tab of Agency tiers.")}
+        action={
+          <Link href="/pricing/agency-tiers?tab=agencies" className={`text-[13px] ${LINK}`}>
+            {tr("Go to Agencies")}
+          </Link>
+        }
+      />
+    </PageFrame>
+  );
+}
+
+function CommercialLoading() {
+  const tr = useT(MSG);
+  return (
+    <PageFrame title={tr("Commercial terms")}>
+      <div className="flex flex-col gap-3" aria-busy="true" data-testid="commercial-loading">
+        <Skeleton w="40%" h={18} />
+        <Skeleton h={72} />
+        <Skeleton h={160} />
+      </div>
+    </PageFrame>
+  );
 }
 
 export function CommercialView() {
   const tr = useT(MSG);
-  const canWrite = useCan("pricing.write");
-  const { partnerId, partner, asked } = usePartner();
-  const [drawer, setDrawer] = useState(false);
-
-  if (!partnerId) {
+  const lookup = usePartner();
+  if (lookup.state === "none") return <PickAnAgency />;
+  if (lookup.state === "loading") return <CommercialLoading />;
+  if (lookup.state === "unknown") return <AgencyNotFound />;
+  if (lookup.state === "error") {
     return (
       <PageFrame title={tr("Commercial terms")}>
-        <EmptyState
-          title={tr("Pick an agency")}
-          description={asked ? tr("No B2B partner matches this link.") : tr("Open the Commercial panel from the Agencies tab of Agency tiers.")}
-          action={
-            <Link href="/pricing/agency-tiers?tab=agencies" className={`text-[13px] ${LINK}`}>
-              {tr("Go to Agencies")}
-            </Link>
-          }
-        />
+        <QueryError error={lookup.error} onRetry={lookup.retry} what={tr("the agencies")} />
       </PageFrame>
     );
   }
+  return <CommercialPanel partner={lookup.partner} />;
+}
 
+function CommercialPanel({ partner }: { partner: PartnerTerms }) {
+  const tr = useT(MSG);
+  const canWrite = useCan("pricing.write");
+  const [drawer, setDrawer] = useState(false);
+  const partnerId = partner.id;
   return (
     <PageFrame
-      title={partner ? tr("Commercial: {0}", partner.agency_name) : tr("Commercial terms")}
+      title={tr("Commercial: {0}", partner.agency_name)}
       description={tr("The agency's tier, contract rate cards and assortment (which AA tours it sees and sells), with a preview of what it will see. Every change needs a second person.")}
       actions={
         canWrite ? (
@@ -143,16 +209,16 @@ export function CommercialView() {
   );
 }
 
-function PriceTerms({ partnerId, partner }: { partnerId: string; partner: PartnerTerms | null }) {
+function PriceTerms({ partnerId, partner }: { partnerId: string; partner: PartnerTerms }) {
   const tr = useT(MSG);
   const cards = useQuery({ queryKey: ["agency-pricing", "cards", partnerId], queryFn: () => agencyPricingApi.rateCards(partnerId) });
   const live = (cards.data?.items ?? []).filter((c) => c.status === "in_force" || c.status === "pending").length;
   return (
     <Section title={tr("Price terms")} description={tr("What is taken off this agency's agency price today.")}>
       <div className="grid grid-cols-1 gap-3 text-[13px] md:grid-cols-3" data-testid="commercial-terms">
-        <Tile label={tr("Tier")}>{partner ? `${partner.tier_label} (${pct(partner.tier_discount)})` : "—"}</Tile>
+        <Tile label={tr("Tier")}>{`${partner.tier_label} (${pct(partner.tier_discount)})`}</Tile>
         <Tile label={tr("Contract rate cards")}>{live ? tr("{0} in force or pending", live) : tr("None")}</Tile>
-        <Tile label={tr("Off the agency price")}>{partner ? pct(partner.effective_discount) : "—"}</Tile>
+        <Tile label={tr("Off the agency price")}>{pct(partner.effective_discount)}</Tile>
       </div>
       <div className="mt-2 flex flex-wrap gap-4 text-[13px]">
         <Link href="/pricing/agency-tiers?tab=cards" className={LINK}>

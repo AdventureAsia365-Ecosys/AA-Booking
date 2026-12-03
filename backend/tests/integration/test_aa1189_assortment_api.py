@@ -217,3 +217,21 @@ async def test_denying_a_country_takes_its_tours_out_of_catalog_tariff_and_quote
     }
     rows = await _ok(await c.get(RULES, params={"partner_id": partner}, headers=boss))
     assert {r["status"] for r in rows["items"]} == {"in_force", "superseded", "pending"}
+
+
+async def test_reads_of_an_unknown_agency_are_not_found(
+    client: tuple[httpx.AsyncClient, LocalCis, LocalM2M],  # noqa: F811
+) -> None:
+    """S300 audit: the two lists filtered on an agency id that is no B2B partner answer 404 ``partner_not_found``
+    (they answered an empty list, read by the Commercial panel as "every tour"), like the preview and the tariff."""
+    c, cis, _ = client
+    boss = _staff(cis, ADMIN)
+    unknown = "7d9f8b00-0000-4000-8000-0000000d2f99"
+    for path, params in (
+        (RULES, {"partner_id": unknown}),
+        ("/pricing/partner-rate-cards", {"partner_id": unknown}),
+        (f"{RULES}/{unknown}/preview", {}),
+        (f"/pricing/partner-tariffs/{unknown}", {}),
+    ):
+        res = await c.get(path, params=params, headers=boss)
+        assert (res.status_code, res.json()["detail"]) == (404, "partner_not_found"), path

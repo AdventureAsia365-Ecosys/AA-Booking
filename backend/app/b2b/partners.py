@@ -52,6 +52,13 @@ async def get_partner(conn: asyncpg.Connection, partner_id: str, *, lock: bool =
     return dict(row)
 
 
+async def require_exists(conn: asyncpg.Connection, partner_id: str) -> None:
+    """404 ``partner_not_found`` unless a B2B partner row has this id (a read filtered on an unknown agency answers
+    not found, like its preview and tariff, instead of an empty list; AA-1189 S300)."""
+    if await conn.fetchval("SELECT 1 FROM booking.b2b_partners WHERE id = $1::uuid", partner_id) is None:
+        raise NotFound("partner_not_found", "no B2B partner with this id")
+
+
 def _clean(data: dict[str, Any]) -> dict[str, Any]:
     out = dict(data)
     for key in ("agency_name", "credit_terms_ref", "m2m_client_id"):

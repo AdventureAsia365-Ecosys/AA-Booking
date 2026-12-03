@@ -29819,6 +29819,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "partner_not_found: no B2B partner with this id"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -29914,6 +29917,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "partner_not_found: no B2B partner with this id"
           },
           "422": {
             "content": {
@@ -30033,6 +30039,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "partner_not_found: no B2B partner with this id"
           },
           "422": {
             "content": {
@@ -30221,6 +30230,9 @@
               "text/csv": {}
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "partner_not_found: no B2B partner with this id"
           },
           "422": {
             "content": {

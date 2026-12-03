@@ -20,6 +20,8 @@
 //   POST  /booking/pricing/partner-assortment                  new pending rule                         (pricing.write)
 //   POST  /booking/pricing/partner-assortment/{id}/approve     approve (403 own_row, 409 superseded)    (pricing.approve)
 //   GET   /booking/pricing/partner-assortment/{partner_id}/preview  what the agency sees (offered N of M) (pricing.read)
+// The reads of one agency (the two lists with ?partner_id=, the tariff, the preview) answer 404 partner_not_found for an
+// id that is no B2B partner (S300 audit), never an empty list.
 
 import { ApiError, BFF_BASE, bkGet, bkSend, buildQuery } from "./client";
 import type { PolicyPerson } from "./pricingPolicy";

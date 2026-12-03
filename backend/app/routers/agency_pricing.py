@@ -18,6 +18,8 @@ AA-1189 D2 (bk-079): ``/booking/pricing/partner-assortment`` (GET list ``?partne
 ``/{id}/approve``) manages the per-agency assortment rules with the same maker-checker (``app.b2b.assortment``), and
 ``GET /booking/pricing/partner-assortment/{partner_id}/preview`` says what the agency sees under the rules in force
 (offered N of M catalog tours, the tours left out and why): the "Commercial" panel of the agency in Booking admin.
+The reads of one agency (the two lists with ``?partner_id=``, the preview, the tariff) answer 404 ``partner_not_found``
+for an id that is no B2B partner (AA-1189, S300), never an empty list.
 """
 
 from __future__ import annotations
@@ -42,6 +44,10 @@ CanPrice = Annotated[Staff, Depends(require("pricing.read"))]
 CanWritePricing = Annotated[Staff, Depends(require("pricing.write"))]
 CanApprovePricing = Annotated[Staff, Depends(require("pricing.approve"))]  # AA-1155 T4.1
 Pool = Annotated[asyncpg.Pool, Depends(get_pool)]
+# AA-1189 (S300): every read of one agency answers 404 ``partner_not_found`` for an id that is no B2B partner.
+PARTNER_NOT_FOUND: dict[int | str, dict[str, Any]] = {
+    404: {"description": "partner_not_found: no B2B partner with this id"}
+}
 
 TierCode = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{1,31}$")]
 Discount = Annotated[Decimal, Field(ge=0, lt=Decimal("0.5"), max_digits=5, decimal_places=4, allow_inf_nan=False)]
@@ -160,7 +166,7 @@ async def approve_tier_discount(row_id: uuid.UUID, staff: CanApprovePricing, poo
 # ── Contract rate cards ──────────────────────────────────────────────────────
 
 
-@router.get("/partner-rate-cards")
+@router.get("/partner-rate-cards", responses=PARTNER_NOT_FOUND)
 async def list_rate_cards(
     staff: CanPrice,
     pool: Pool,
@@ -192,7 +198,7 @@ async def approve_rate_card(row_id: uuid.UUID, staff: CanApprovePricing, pool: P
 # ── Assortment (AA-1189 D2) ──────────────────────────────────────────────────
 
 
-@router.get("/partner-assortment")
+@router.get("/partner-assortment", responses=PARTNER_NOT_FOUND)
 async def list_assortment_rules(
     staff: CanPrice,
     pool: Pool,
@@ -220,7 +226,7 @@ async def approve_assortment_rule(row_id: uuid.UUID, staff: CanApprovePricing, p
         return await assortment.approve_rule(conn, staff, str(row_id))
 
 
-@router.get("/partner-assortment/{partner_id}/preview")
+@router.get("/partner-assortment/{partner_id}/preview", responses=PARTNER_NOT_FOUND)
 async def preview_assortment(partner_id: uuid.UUID, _: CanPrice, pool: Pool) -> dict[str, Any]:
     async with pool.acquire() as conn:
         return await assortment.preview(conn, str(partner_id))
@@ -255,7 +261,7 @@ WHERE p.id = $1::uuid
 
 @router.get(
     "/partner-tariffs/{partner_id}",
-    responses={200: {"content": {"application/json": {}, "text/csv": {}}}},
+    responses={200: {"content": {"application/json": {}, "text/csv": {}}}, **PARTNER_NOT_FOUND},
 )
 async def get_partner_tariff(
     partner_id: uuid.UUID,
