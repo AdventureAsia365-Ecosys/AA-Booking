@@ -139,7 +139,7 @@ async def test_allotment_of_two_rooms_with_seven_release_days(
     assert await _availability(c, m2m, "ALLOT-2+1", two) == ["available", "on_request"]
 
     # An agency books 2 rooms: held available, confirmed at once (no on-request desk line).
-    booked = await _book(c, m2m, "ALLOT-BOOK", [_line(room, 2)])
+    booked = await _book(c, m2m, "ALLOT-BOOK", [_line(room, 2)], admin)
     assert [line["status"] for line in booked["lines"]] == ["confirmed"]
     # One more room on those nights is now on request; the staff check of DMC B says why.
     assert await _availability(c, m2m, "ALLOT-4", [_line(room, 1)]) == ["on_request"]
@@ -166,7 +166,7 @@ async def test_desk_names_the_dmc_whose_rate_priced_the_line(
 ) -> None:
     c, cis, m2m, _ = client
     await _allotment_contract(c, cis, admin, lodge)
-    booked = await _book(c, m2m, "ALLOT-DESK", [_line(lodge["room"], 3)])  # 3 rooms > allotment: on request
+    booked = await _book(c, m2m, "ALLOT-DESK", [_line(lodge["room"], 3)], admin)  # 3 rooms > allotment: on request
     assert [line["status"] for line in booked["lines"]] == ["on_request"]
     listing = await _ok(await c.get("/b2b-desk/on-request", headers=_staff(cis, SALES)))
     [item] = [i for i in listing["items"] if i["hold_id"] == booked["hold_id"]]

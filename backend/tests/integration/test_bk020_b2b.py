@@ -85,9 +85,14 @@ async def _clean(conn: asyncpg.Connection) -> None:
         for table in LOCKED:
             await conn.execute(f"ALTER TABLE {table} ENABLE TRIGGER USER")
         await conn.execute("DELETE FROM booking.trip_cases WHERE channel = 'b2b'")
-        # AA-1357 (bk-081): supplier requests and their items reference quotes, partners and suppliers.
+        # AA-1357 (bk-081): supplier requests and their items reference quotes, partners and suppliers; their events,
+        # notifications and jobs go too (AA-1358: the confirm flow asks and answers one; a re-run of an older file
+        # would refuse a line.supplier_status row).
         await conn.execute("DELETE FROM booking.supplier_request_items")
         await conn.execute("DELETE FROM booking.supplier_requests")
+        await conn.execute("DELETE FROM booking.outbox WHERE event_type = 'line.supplier_status'")
+        await conn.execute("DELETE FROM booking.notifications WHERE type LIKE 'supplier_request.%'")
+        await conn.execute("DELETE FROM booking.job WHERE kind LIKE 'bk_supplier_request_%'")
         await conn.execute("DELETE FROM booking.b2b_quote_lines")
         await conn.execute("DELETE FROM booking.b2b_quotes")
         await conn.execute("DELETE FROM booking.departure_incidents")  # AA-975 (bk-022), references departures
@@ -255,6 +260,22 @@ async def _quote(c: httpx.AsyncClient, m2m: LocalM2M, ref: str, lines: list[dict
     return await c.post("/b2b/v1/quotes", json=body, headers=_m2m(m2m))
 
 
+async def _suppliers_yes(admin: asyncpg.Connection, hold_id: str) -> int:
+    """AA-1358: every open supplier request of a hold's quote answered "confirmed" (as staff record it, without the
+    agency event: other test modules re-run older outbox CHECKs); returns how many. AA confirms only then."""
+    async with admin.transaction():
+        owner = await admin.fetchval("SELECT nspowner::regrole::text FROM pg_namespace WHERE nspname = 'booking'")
+        await admin.execute(f'SET LOCAL ROLE "{owner}"')
+        rows = await admin.fetch(
+            "UPDATE booking.supplier_requests r SET status = 'confirmed', answered_at = now(), answered_by = 'it-1358',"
+            " supplier_ref = 'REF-' || r.code, next_reminder_at = NULL"
+            " WHERE r.status = 'open' AND r.id IN (SELECT i.supplier_request_id FROM booking.supplier_request_items i"
+            " JOIN booking.b2b_holds h ON h.quote_id = i.quote_id WHERE h.id = $1::uuid) RETURNING r.id",
+            hold_id,
+        )
+    return len(rows)
+
+
 def _hold_body(quote: dict[str, Any], ref: str, version: int = 1) -> dict[str, Any]:
     return {
         "quote_id": quote["quote_id"],
@@ -388,6 +409,14 @@ async def test_departures_quote_hold_confirm(
     )
     bad_hash = {**confirm, "price_hash": "1" * 64}
     _problem(await c.post(url, json=bad_hash, headers=_m2m(m2m, "conf-key-1")), 409, "price_changed")
+    # AA-1358: the room (no departure) needs its supplier's yes; this quote never asked, so the confirm is refused with
+    # the open line. Staff ask the hold's suppliers, record the answer, and the confirm passes (the room goes to the
+    # on-request desk as before).
+    gate = _problem(await c.post(url, json=confirm, headers=_m2m(m2m, "conf-key-0")), 409, "supplier_not_confirmed")
+    assert gate["lines"] == [{"line_ref": "room", "supplier_state": "not_requested", "due_at": None}]
+    asked = await _ok(await c.post(f"/b2b-desk/supplier-gate/{hold['hold_id']}/ask", headers=boss))
+    assert [len(ln["requests"]) for ln in asked["lines"]] == [0, 1]
+    assert await _suppliers_yes(admin, hold["hold_id"]) == 1
     booking = await _ok(await c.post(url, json=confirm, headers=_m2m(m2m, "conf-key-1")), 201)
     assert booking["hold_id"] == hold["hold_id"] and booking["trip_case_code"].startswith("TC-")
     assert booking["lines"] == [
@@ -503,6 +532,7 @@ async def test_departures_quote_hold_confirm(
         "departure.created",
         "departure.created",
         "b2b_hold.placed",
+        "b2b_hold.confirm_refused",
         "b2b_hold.confirmed",
         "departure.updated",
     ]

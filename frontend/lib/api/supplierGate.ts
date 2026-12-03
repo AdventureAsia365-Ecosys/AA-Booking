@@ -1,0 +1,48 @@
+// lib/api/supplierGate.ts
+// AA-1358 — typed calls for the holds that wait for their suppliers (backend routers/supplier_gate.py,
+// app/b2b/gate_desk.py). Read b2b_desk.read, write b2b_desk.write.
+//
+//   GET  /booking/b2b-desk/supplier-gate?blocked=true|false   live agency holds with a line that needs a supplier's yes
+//   POST /booking/b2b-desk/supplier-gate/{hold_id}/ask        ask the suppliers of a hold whose quote never asked
+//
+// AA confirms an agency booking only once every supplier of it confirmed (Jira PR-33 step 3 to 4); until then the
+// agency's confirm is refused with the open lines.
+
+import { bkGet, bkSend } from "./client";
+import type { IsoDateTime } from "./types";
+import type { SupplierRequestStatus } from "./supplierRequests";
+
+export type GateBasis = "contract" | "supplier" | "departure" | "unaskable";
+export type GateState = "waiting" | "confirmed" | "price_changed" | "declined" | "not_requested";
+
+export interface GateRequest {
+  code: string;
+  status: SupplierRequestStatus;
+  due_at: IsoDateTime;
+  supplier_name: string;
+}
+
+export interface GateLine {
+  line_ref: string;
+  basis: GateBasis;
+  supplier_state: GateState | null;
+  due_at: IsoDateTime | null;
+  blocking: boolean;
+  requests: GateRequest[];
+}
+
+export interface GateHold {
+  hold_id: string;
+  quote_id: string;
+  partner_id: string;
+  agency_name: string | null;
+  proposal_ref: string;
+  expires_at: IsoDateTime;
+  ready: boolean;
+  lines: GateLine[];
+}
+
+export const supplierGateApi = {
+  list: (blocked: boolean) => bkGet<{ items: GateHold[] }>("b2b-desk/supplier-gate", { blocked: String(blocked) }),
+  ask: (holdId: string) => bkSend<GateHold>(`b2b-desk/supplier-gate/${encodeURIComponent(holdId)}/ask`),
+};

@@ -235,8 +235,9 @@ async def test_attach_sets_each_line_state() -> None:
 # ── staff answers ────────────────────────────────────────────────────────────────────────────────────────────────
 
 
-def _found(status: str = "open") -> ScriptedConn:
-    row = {"id": REQ, "code": "SR-000007", "status": status, "supplier_name": "Red River DMC"}
+def _found(status: str = "open", reminders: int = 0) -> ScriptedConn:
+    row = {"id": REQ, "code": "SR-000007", "status": status, "supplier_name": "Red River DMC",
+           "reminder_count": reminders}  # fmt: skip
     return ScriptedConn().on("FROM booking.supplier_requests r JOIN booking.suppliers s", row)
 
 
@@ -278,6 +279,12 @@ async def test_withdraw_and_remind_now() -> None:
     assert conn.sql("SET next_reminder_at = now()") == [(REQ,)]
     with pytest.raises(Conflict):
         await sr.remind_now(_found("cancelled"), "staff-1", REQ)
+    # AA-1358: past the policy's maximum (6 in the seed) "remind now" says so instead of doing nothing.
+    capped = _found(reminders=6)
+    with pytest.raises(Conflict) as exc:
+        await sr.remind_now(capped, "staff-1", REQ)
+    assert exc.value.code == "reminder_limit" and exc.value.extra == {"reminder_count": 6, "max_reminders": 6}
+    assert capped.sql("SET next_reminder_at = now()") == []
 
 
 @pytest.mark.asyncio

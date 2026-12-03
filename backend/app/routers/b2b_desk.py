@@ -5,7 +5,8 @@ outcome as events on ``GET /booking/b2b/v1/events``.
 
 - ``GET /summary``: open / overdue / due-soon on-request lines and open incidents (page header, dashboard).
 - ``GET /on-request?state=open|answered|all``: lines of confirmed B2B bookings held on request, with the SLA badge.
-- ``POST /on-request/{hold_id}/lines/{line_ref}/accept`` and ``…/decline`` (``decline_code``).
+- ``POST /on-request/{hold_id}/lines/{line_ref}/accept`` (AA-1358: only with the supplier's confirmation, or an
+  administrator's ``override_reason``) and ``…/decline`` (``decline_code``).
 - ``GET /departures?from&to``: departures with seats, the agencies on them and the open incident.
 - ``GET /departures/{id}/incidents``, ``POST /departures/{id}/incidents`` (``incident_code``) = "Flag incident on
   departure"; ``POST /incidents/{id}/clear``.
@@ -18,7 +19,9 @@ AA-1075 (bk-047):
 
 - ``GET /agencies``, ``GET /entries``, ``POST /entries`` (``b2b_desk.book``, ``Idempotency-Key``): bookings staff
   enter for an agency (``app.b2b.desk_bookings``); ``POST /entries/{id}/approve`` / ``reject`` (``b2b_desk.approve``,
-  never the person who entered it) for a price below the floor.
+  never the person who entered it) for a price below the floor. AA-1358: ``POST /entries/ask-suppliers``
+  (``b2b_desk.book``) asks the suppliers first; ``supplier_override_reason`` (administrator) books before they
+  confirmed.
 - ``POST /bookings/{ref}/cancel`` (``b2b_desk.book``, ``?dry_run``, ``Idempotency-Key``), ``GET
   /bookings/{ref}/cancellation``, ``POST /bookings/{ref}/cancellation/override`` (``b2b_desk.book``) and ``…/approve``
   / ``…/reject`` (``b2b_desk.approve``), ``POST /bookings/{ref}/lines/{line_ref}/reduce`` and ``GET
@@ -116,10 +119,21 @@ async def get_on_request(
         return await desk.list_on_request(conn, state=state, limit=limit, offset=offset)
 
 
+class AcceptIn(BaseModel):
+    """AA-1358: an administrator's reason to accept a line without its supplier's confirmation (optional)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    override_reason: str | None = Field(default=None, max_length=500)
+
+
 @router.post("/on-request/{hold_id}/lines/{line_ref}/accept")
-async def accept_line(hold_id: Annotated[uuid.UUID, Path()], line_ref: LineRef, staff: CanWrite, pool: Pool) -> dict:
+async def accept_line(
+    hold_id: Annotated[uuid.UUID, Path()], line_ref: LineRef, staff: CanWrite, pool: Pool, body: AcceptIn | None = None
+) -> dict:
+    reason = body.override_reason if body else None
     async with pool.acquire() as conn, conn.transaction():
-        return await desk.answer_line(conn, staff, str(hold_id), line_ref, accept=True)
+        return await desk.answer_line(conn, staff, str(hold_id), line_ref, accept=True, override_reason=reason)
 
 
 @router.post("/on-request/{hold_id}/lines/{line_ref}/decline")
@@ -214,6 +228,25 @@ class EntryIn(BaseModel):
     lines: list[QuoteLineRequest] = Field(min_length=1, max_length=50)
     override_total: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
     override_reason: str | None = Field(default=None, max_length=500)
+    # AA-1358: an administrator's reason to book before every supplier confirmed (20 to 500 characters).
+    supplier_override_reason: str | None = Field(default=None, max_length=500)
+
+
+class AskSuppliersIn(BaseModel):
+    """AA-1358: the booking staff are about to enter, to ask its suppliers first (no hold, no booking)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    partner_id: uuid.UUID
+    agency_ref: str = Field(min_length=1, max_length=64)
+    currency: str = Field(pattern=r"^[A-Z]{3}$")
+    lines: list[QuoteLineRequest] = Field(min_length=1, max_length=50)
+
+
+class ApproveIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    supplier_override_reason: str | None = Field(default=None, max_length=500)
 
 
 def _ask_lines(lines: list[QuoteLineRequest]) -> list[quotes.AskLine]:
@@ -273,6 +306,20 @@ async def post_entry(body: EntryIn, staff: CanBook, pool: Pool, key: IdemKey) ->
         idempotency_key=key,
         override_total=body.override_total,
         override_reason=body.override_reason,
+        supplier_override_reason=body.supplier_override_reason,
+    )
+
+
+@router.post("/entries/ask-suppliers")
+async def post_entry_ask_suppliers(body: AskSuppliersIn, staff: CanBook, pool: Pool) -> dict[str, Any]:
+    """AA-1358: ask the suppliers of a booking before it is entered (``app.b2b.desk_bookings.ask_suppliers``)."""
+    return await desk_bookings.ask_suppliers(
+        pool,
+        staff,
+        partner_id=str(body.partner_id),
+        agency_ref=body.agency_ref,
+        currency=body.currency,
+        lines=_ask_lines(body.lines),
     )
 
 
@@ -283,8 +330,11 @@ async def get_entry(entry_id: Annotated[uuid.UUID, Path()], staff: CanRead, pool
 
 
 @router.post("/entries/{entry_id}/approve")
-async def approve_entry(entry_id: Annotated[uuid.UUID, Path()], staff: CanApprove, pool: Pool) -> dict[str, Any]:
-    return await desk_bookings.approve(pool, staff, str(entry_id))
+async def approve_entry(
+    entry_id: Annotated[uuid.UUID, Path()], staff: CanApprove, pool: Pool, body: ApproveIn | None = None
+) -> dict[str, Any]:
+    reason = body.supplier_override_reason if body else None
+    return await desk_bookings.approve(pool, staff, str(entry_id), supplier_override_reason=reason)
 
 
 @router.post("/entries/{entry_id}/reject")

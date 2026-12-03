@@ -1,9 +1,6 @@
-"""AA-973 hold / departure services with a scripted connection: placing (replay, proposal-version guard, hash, quote
-validity, sold out, expiry cap, unique-violation retry), read / release, confirm into a B2B trip case (lines, items,
-costs, approval), the re-check under the departure locks, the staff departure rules, the B2B departure listing and
-the expiry job. The SQL itself (locks, counts, constraints) runs against Postgres in
-tests/integration/test_bk020_b2b.py.
-"""
+"""AA-973 hold / departure services, scripted: place (replay, version guard, hash, validity, sold out, expiry cap,
+retry), read / release, confirm into a B2B trip case, the re-check under the departure locks, staff departure rules,
+the B2B departure listing and the expiry job. The SQL runs against Postgres in tests/integration/test_bk020_b2b.py."""
 
 from __future__ import annotations
 
@@ -44,6 +41,7 @@ HOLD_BY_KEY = "h.idempotency_key = $2"
 HOLD_BY_VERSION = "h.status IN ('active', 'confirmed') FOR UPDATE"
 HOLD_BY_ID = "FROM booking.b2b_holds h WHERE h.id = $1::uuid"
 HOLD_FIND = "WHERE h.id = $1::uuid AND h.partner_id"
+ASK = "coalesce(h.supplier_id, s.supplier_id)"  # AA-1358: the lines Booking can ask a supplier about (none here)
 
 
 def quote_row(**kw: Any) -> dict[str, Any]:
@@ -435,6 +433,7 @@ def confirm_conn(hold: dict[str, Any] | None = None, **over: Any) -> ScriptedCon
     conn.on("FROM booking.b2b_quote_lines", over.get("lines", quote_lines()))
     conn.on("FROM booking.departures d WHERE d.id = ANY", [over.get("dep", dep_row())])
     conn.on("SELECT clock_timestamp()", over.get("clock", NOW))
+    conn.on("FROM booking.v_supplier_request_lines", over.get("supplier_states", [])).on(ASK, over.get("askable", []))
     conn.on("FROM booking.b2b_hold_lines l", [{"departure_id": DEP, "held": over.get("others", 0), "sold": 0}])
     conn.on("FROM booking.trip_plans p", [{"id": PLAN, "source_id": "BT-7D", "days": 3}])
     conn.on("INSERT INTO booking.trip_cases", {"id": CASE, "code": "TC-000042"})
@@ -495,7 +494,7 @@ async def test_confirm_opens_a_b2b_case_with_an_approved_version() -> None:
     assert [(c[1], c[3]) for c in costs] == [(D("800.01"), "r-1"), (D("200.00"), None), (D("10.00"), None)]
     assert "2 supplier rates" in costs[0][2] and "0 supplier rates" in costs[2][2]
     assert conn.sql("SET is_approved = true")[0][1] == f"Approved by the B2B confirm of hold {HOLD}"
-    assert conn.sql("UPDATE booking.b2b_hold_lines SET status = 'confirmed'") == [(HOLD,)]
+    assert conn.sql("UPDATE booking.b2b_hold_lines SET status = 'confirmed'") == [(HOLD, ["L1"])]  # AA-1358
     # No approved cancellation policy in this scripted DB: none is locked (a cancel then resolves it, AA-974).
     assert conn.sql("SET status = 'confirmed', confirmed_at") == [(HOLD, CASE, "DEP-1", None)]
     actions = [a[3] for a in conn.sql("INSERT INTO booking.audit_logs")]

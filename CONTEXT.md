@@ -390,6 +390,10 @@ backend/
                            hotel nights, one group per supplier, fingerprint); supplier_request_mail.py (bk_supplier_request_mail,
                            bk_supplier_request_tick + TickSchedule: e-mail, reminders, overdue notice)
   app/routers/supplier_requests.py  AA-1357: /booking/b2b-desk/supplier-requests (list, detail, answer, withdraw, remind)
+  app/b2b/confirm_gate.py  AA-1358: the supplier gate of the AA confirmation (basis + state per held line, 409
+                           supplier_not_confirmed, the refusal audit, the administrator override); gate_desk.py the
+                           staff side (holds waiting for suppliers, ask a hold's suppliers, the desk booking's supplier step)
+  app/routers/supplier_gate.py  AA-1358: /booking/b2b-desk/supplier-gate (list, ask)
   app/routers/pricing.py   POST /booking/pricing/quote-preview (pricing.read); GET/POST /booking/pricing/rules,
                            /booking/pricing/fx-rates and /booking/pricing/cancellation-policies (AA-974), POST
                            …/{id}/approve|reject|withdraw (reads pricing.read, writes and withdraw pricing.write, approve and reject
@@ -1031,8 +1035,10 @@ marker; `docs/adr/0002-three-person-approval-rules.md`; implementation notes `do
   was sold, the CIS tour title of a trip plan line from `catalog.v_tour`, "hotel · room type" or the service title,
   falling back to the kind; the version title is the first trip plan line's tour; the agency proposal ref / version
   and each line ref go to the version / item notes), sets the hold `confirmed`, then
-  the hold lines `available` → `confirmed` (so their `line.confirmed` events name the booking); `on_request` lines go
-  to the B2B desk with their answer deadline (AA-975, below). Expired / released → 410
+  the lines confirmed on evidence (AA-1358: held from AA's contracted space, or every supplier of the line confirmed;
+  their `line.confirmed` events name the booking); the other `on_request` lines go to the B2B desk with their answer
+  deadline (AA-975, below). **Supplier gate** (AA-1358, section below): while a supplier line is open the confirm is
+  409 `supplier_not_confirmed` with the open `lines`. Expired / released → 410
   `hold_expired`; wrong hash → 409; a departure cancelled since the hold → 422 `sold_out`; a replay returns the same
   booking. `booking_id` = the trip case id. Staff trip-case reads LEFT JOIN customers, so B2B cases show with no
   customer (`channel`, `party_tenant_id` and, AA-1128, `party_agency_name` from `booking.b2b_partners` in the case body; list filter `source=crm`). A B2B case is owned by the
@@ -2059,10 +2065,55 @@ our own code). Staff page `/finance` "Costs & profit" (tabs by permission), the 
   no longer holds (a requote superseded the request) (agency feed, contract 1.15).
 - **A new net is not repriced yet**: `confirmed_new_net` stores the supplier's net on the request and the line reads
   `price_changed`, but pricing does not read it. Staff publish the new rate (a new supplier contract) and the next
-  quote prices it; feeding the confirmed net into the price is the confirm / final-price slice (AA-1358).
+  quote prices it; feeding the confirmed net into the price is the final-price slice (PR-33 slice 3). The confirm gate
+  (AA-1358) lets a `price_changed` line pass: the supplier did confirm, and blocking it would deadlock.
+- **Remind now** past `supplier_request_max_reminders` is 409 `reminder_limit` (AA-1358; it used to answer "goes out
+  within a minute" and send nothing).
 - **Per-line state** (view `v_supplier_request_lines`; quote answer `QuoteLine.supplier_request`): `waiting` (+ due
   time), `confirmed`, `price_changed`, `declined`, `not_requested`; the confirm gate of AA-1358 reads the same view. No
   agency personal data in the new tables (partner id only).
+
+## AA confirms only once the suppliers confirmed (AA-1358; Jira PR-33 pipeline step 3 to 4)
+
+Decisions in `docs/implementation-notes/AA-1358.md`. No migration.
+
+- **Basis of each held line** (`app.b2b.confirm_gate`): `contract` (held `available`: an allotment or free-sale term
+  of the pricing DMC, or a fixed departure that auto-confirms; no supplier is asked, AA-1357), `supplier` (on request,
+  no departure, something Booking can ask: the same planner as AA-1357, `supplier_requests.quote_items`), `departure`
+  (on request on an AA fixed departure: AA runs it) or `unaskable` (on request with nothing to ask: a hand-priced
+  tour without parts, a hotel / service without a supplier). Askable is judged on the component, never on the
+  quote's answer: a room the quote answered `available` that the hold held `on_request` (its allotment or free sale
+  no longer covered it at the hold, `app.b2b.room_hold`) is a `supplier` line `not_requested` (blocking) until staff
+  ask its supplier from the hold (`quote_items` / `open_for_quote` take the hold's on-request lines, `held`).
+- **Gate**: `POST /booking/b2b/v1/holds/{id}/confirm` and the staff desk booking refuse while a `supplier` line is not
+  `confirmed` / `price_changed` on the hold's quote (`v_supplier_request_lines`): 409 `supplier_not_confirmed`,
+  `lines: [{line_ref, supplier_state, due_at}]` (codes, an id, a time; never a supplier name), contract 1.17. A quote
+  that never asked (no request row) reads `not_requested`. Nothing is written except one audit row
+  `b2b_hold.confirm_refused`, in its own transaction after the rollback.
+- **A passing confirm** makes `confirmed` the contract lines only (named one by one; the blanket flip of every
+  `available` line is gone); every on-request line goes to the on-request desk as before, where accepting a supplier
+  line is allowed now that its suppliers said yes (or its supplier booking answers it, AA-682 D13). Confirming
+  supplier lines at the confirm itself waits for the slice that retires "Generate" after the confirm (a later
+  supplier booking decline would meet an answered line).
+- **On-request desk accept** needs the supplier's yes (a `supplier` line confirmed / `price_changed`) or a line on an AA
+  departure; otherwise 409 `supplier_not_confirmed` (`supplier_state`, `nothing_to_ask` for an unaskable line). A line
+  with a live supplier booking still answers from the case's Suppliers tab, and that path is not gated (the supplier
+  booking's confirmation, with the supplier's own reference, is the supplier's yes; also after an override or a
+  request that was later declined, withdrawn or superseded).
+- **Administrator override** (`supplier_gate.approve`, approve class, never a custom role): accept a desk line, or book
+  a staff desk booking (entry or price approval), before the suppliers confirmed, with a reason of 20 to 500
+  characters (kept in the audit row `b2b_hold.supplier_gate_overridden` / `b2b_line.accepted`). An overridden line
+  stays `on_request` on the desk; its supplier requests carry on. The agency API has no override.
+- **Staff desk booking** (`app.b2b.desk_bookings`): "Ask suppliers first" (`POST /booking/b2b-desk/entries/ask-suppliers`,
+  `b2b_desk.book`) quotes the agency reference and asks its suppliers (no hold); the entry with the same agency
+  reference links its quote to those requests (`gate_desk.link_entry`), so it books once they confirmed.
+- **Holds waiting for suppliers** (`GET /booking/b2b-desk/supplier-gate`, `b2b_desk.read`; B2B desk → "Waiting for
+  suppliers"): live holds with a supplier line, each line's basis, state and the requests behind it (codes and
+  supplier names, staff only); `POST /supplier-gate/{hold_id}/ask` (`b2b_desk.write`) asks the suppliers of a hold
+  whose quote never asked, including the hold's own on-request lines the quote answered available.
+- **Not done here**: the final price from a confirmed new net (slice 3); `cancel_reason = 'quote_expired'` still has
+  no producer (an open request outlives its quote until staff withdraw it or a requote supersedes it); a confirm the
+  gate refused is not re-sent by Booking (the CRM decides).
 
 ## Agency booking operations (AA-1075, bk-047; S275 study items bk-11..bk-15, bk-18)
 

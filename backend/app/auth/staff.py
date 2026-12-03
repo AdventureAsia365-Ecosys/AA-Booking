@@ -197,6 +197,9 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # supplier not active) for a while, with a reason. Administrator only; an approve-class name, so a custom role
     # can never hold it (custom_roles.APPROVE_SUFFIX and the bk-062 CHECK).
     "operable_exception.approve": frozenset({"admin"}),
+    # AA-1358 (PR-33 step 3 to 4): book a B2B booking, or accept an on-request line, before its suppliers confirmed,
+    # with a written reason. Administrator only; approve class, so a custom role can never hold it.
+    "supplier_gate.approve": frozenset({"admin"}),
     # Booking state of CIS countries and destinations (bk-029, AA-996): status, area, notes. Admin only (UI spec §3).
     "catalog.admin": frozenset({"admin"}),
     "staff.admin": frozenset({"admin"}),

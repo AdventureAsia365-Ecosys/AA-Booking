@@ -19,6 +19,7 @@ import {
   OCCUPANCY_LABEL,
   actionKey,
   agencyOpsApi,
+  type AskSuppliersBody,
   type DeskEntry,
   type EntryLine,
   type EntryStatus,
@@ -54,6 +55,8 @@ import { defaultRoomsLabel, deskLines } from "@/ui/booking/deskEntry";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
 import { MSG } from "./AgencyBookingsTab.messages";
+import { EntrySupplierStep } from "./EntrySupplierStep";
+import { overrideText } from "./SupplierOverrideField";
 import { useCurrencyLists } from "@/ui/booking/currencies";
 import { CurrencySelect } from "@/ui/core/CurrencySelect";
 import { defaultCurrency } from "@/ui/core/currency";
@@ -294,17 +297,13 @@ function NewBookingDrawer({ onClose, onDone }: { onClose: () => void; onDone: (e
     () => (deps.data?.items ?? []).filter((d) => d.status !== "cancelled"),
     [deps.data],
   );
+  // AA-1358: the supplier step (ask first, or an administrator's reason to book before they confirm).
+  const [supplierReason, setSupplierReason] = useState("");
+  const drawer: DrawerLines = { plan, departure, upcoming, serviceDate, adult, child, infant, rooms, extras };
+  const askBody = (): AskSuppliersBody => ({ partner_id: partner, agency_ref: agencyRef.trim(), currency, lines: entryLines(drawer) });
   const save = useMutation({
     mutationFn: () => {
-      const dep = upcoming.find((d) => d.id === departure);
-      const lines: EntryLine[] = deskLines({
-        planId: plan?.plan_id ?? "",
-        departureId: dep?.id ?? null,
-        start: dep?.start_date ?? serviceDate,
-        pax: { adult: Number(adult) || 0, child: Number(child) || 0, infant: Number(infant) || 0 },
-        rooms,
-        extras: extras.map((x) => ({ kind: x.option.kind, id: x.option.id, date: x.date, nights: x.nights })),
-      });
+      const lines: EntryLine[] = entryLines(drawer);
       return agencyOpsApi.enter(
         {
           partner_id: partner,
@@ -313,6 +312,7 @@ function NewBookingDrawer({ onClose, onDone }: { onClose: () => void; onDone: (e
           lines,
           override_total: override.trim() || null,
           override_reason: override.trim() ? reason.trim() || null : null,
+          supplier_override_reason: overrideText(supplierReason),
         },
         key,
       );
@@ -401,12 +401,39 @@ function NewBookingDrawer({ onClose, onDone }: { onClose: () => void; onDone: (e
             <Textarea value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} />
           </Field>
         )}
+        <EntrySupplierStep ready={!!ready} body={askBody} reason={supplierReason} onReason={setSupplierReason} />
       </div>
     </FormDrawer>
   );
 }
 
 /** One extra line of a staff booking: a hotel room or a service from supply, for the tour's travellers. */
+/** What the drawer's lines are built from (AA-1358: one builder for the entry and the supplier step). */
+interface DrawerLines {
+  plan: TripPlanListItem | null;
+  departure: string;
+  upcoming: { id: string; start_date: string }[];
+  serviceDate: string;
+  adult: string;
+  child: string;
+  infant: string;
+  rooms: RoomMix[];
+  extras: Extra[];
+}
+
+/** The entry's lines: the tour (on its departure or start date) and the extras (pure). */
+function entryLines(d: DrawerLines): EntryLine[] {
+  const dep = d.upcoming.find((x) => x.id === d.departure);
+  return deskLines({
+    planId: d.plan?.plan_id ?? "",
+    departureId: dep?.id ?? null,
+    start: dep?.start_date ?? d.serviceDate,
+    pax: { adult: Number(d.adult) || 0, child: Number(d.child) || 0, infant: Number(d.infant) || 0 },
+    rooms: d.rooms,
+    extras: d.extras.map((x) => ({ kind: x.option.kind, id: x.option.id, date: x.date, nights: x.nights })),
+  });
+}
+
 interface Extra {
   key: string;
   option: SupplyOption;

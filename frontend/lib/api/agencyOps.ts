@@ -5,6 +5,7 @@
 //   GET  /booking/b2b-desk/agencies                                      active agencies (b2b_desk.book)
 //   GET  /booking/b2b-desk/entries?status&limit&offset · POST (Idempotency-Key)  staff-entered agency bookings
 //   POST /booking/b2b-desk/entries/{id}/approve | /reject                 a price below the floor (b2b_desk.approve)
+//   POST /booking/b2b-desk/entries/ask-suppliers                          AA-1358: ask the suppliers before entering
 //   POST /booking/b2b-desk/bookings/{ref}/cancel?dry_run (Idempotency-Key) · GET …/cancellation
 //   POST /booking/b2b-desk/bookings/{ref}/cancellation/override | /approve {fee_override_pct seen} | /reject
 //   POST /booking/b2b-desk/bookings/{ref}/lines/{line_ref}/reduce?dry_run · GET …/reductions
@@ -115,6 +116,17 @@ export interface NewEntry {
   lines: EntryLine[];
   override_total?: string | null;
   override_reason?: string | null;
+  /** AA-1358: an administrator's reason (20-500 characters) to book before every supplier confirmed. */
+  supplier_override_reason?: string | null;
+}
+
+/** AA-1358: the booking to ask the suppliers of, before it is entered (no hold, no booking). */
+export type AskSuppliersBody = Pick<NewEntry, "partner_id" | "agency_ref" | "currency" | "lines">;
+export type SupplierLineState = "waiting" | "confirmed" | "price_changed" | "declined" | "not_requested";
+export interface AskSuppliersAnswer {
+  agency_ref: string;
+  quote_id: string;
+  lines: { line_ref: string; supplier_request: { state: SupplierLineState; due_at: string | null } | null }[];
 }
 
 export const CANCEL_REASONS = ["client_cancelled", "agency_cancelled", "departure_cancelled", "other"] as const;
@@ -260,7 +272,11 @@ export const agencyOpsApi = {
   agencies: () => bkGet<{ items: Agency[] }>("b2b-desk/agencies"),
   entries: (q: { status?: EntryStatus; limit?: number; offset?: number }) => bkGet<EntryPage>("b2b-desk/entries", q),
   enter: (body: NewEntry, key: string) => bkSend<DeskEntry>("b2b-desk/entries", { body, idempotencyKey: key }),
-  approveEntry: (id: string) => bkSend<DeskEntry>(`b2b-desk/entries/${enc(id)}/approve`),
+  askSuppliers: (body: AskSuppliersBody) => bkSend<AskSuppliersAnswer>("b2b-desk/entries/ask-suppliers", { body }),
+  approveEntry: (id: string, supplierOverrideReason?: string | null) =>
+    bkSend<DeskEntry>(`b2b-desk/entries/${enc(id)}/approve`, {
+      body: supplierOverrideReason ? { supplier_override_reason: supplierOverrideReason } : undefined,
+    }),
   rejectEntry: (id: string) => bkSend<DeskEntry>(`b2b-desk/entries/${enc(id)}/reject`),
 
   cancel: (

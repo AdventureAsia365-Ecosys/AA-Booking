@@ -54,6 +54,7 @@
       "supplier_bank.approve",
       "supplier_bank.read",
       "supplier_bank.write",
+      "supplier_gate.approve",
       "supply.read",
       "supply.write",
       "terms_clause.approve",

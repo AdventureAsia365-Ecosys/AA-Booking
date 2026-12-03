@@ -44,6 +44,7 @@ from tests.integration.test_bk020_b2b import (  # noqa: F401 — fixtures admin,
     _problem,
     _quote,
     _staff,
+    _suppliers_yes,
     admin,
     client,
     plan,
@@ -103,10 +104,22 @@ async def _feed(c: httpx.AsyncClient, m2m: LocalM2M, after: str | None = None, *
     return await _ok(await c.get(url, headers={**_m2m(m2m), **h}))
 
 
-async def _book(c: httpx.AsyncClient, m2m: LocalM2M, ref: str, lines: list[dict[str, Any]]) -> dict[str, Any]:
-    quote = await _ok(await _quote(c, m2m, ref, lines), 201)
+async def _book(
+    c: httpx.AsyncClient,
+    m2m: LocalM2M,
+    ref: str,
+    lines: list[dict[str, Any]],
+    admin: asyncpg.Connection | None = None,
+) -> dict[str, Any]:
+    """Quote, hold and confirm. AA-1358: with ``admin`` the quote asks its suppliers and each says yes before the
+    confirm (AA confirms only then); without it a line that needs a supplier makes the confirm 409."""
+    body = {"proposal_ref": ref, "proposal_version": 1, "currency": "USD", "lines": lines,
+            "request_suppliers": admin is not None}  # fmt: skip
+    quote = await _ok(await c.post("/b2b/v1/quotes", json=body, headers=_m2m(m2m)), 201)
     placed = await c.post("/b2b/v1/holds", json=_hold_body(quote, ref), headers=_m2m(m2m, f"{ref}-hold-key"))
     hold = await _ok(placed, 201)
+    if admin is not None:
+        await _suppliers_yes(admin, hold["hold_id"])
     url = f"/b2b/v1/holds/{hold['hold_id']}/confirm"
     body = {"price_hash": quote["price_hash"]}
     return await _ok(await c.post(url, json=body, headers=_m2m(m2m, f"{ref}-confirm-key")), 201)
@@ -131,7 +144,8 @@ async def test_feed_desk_and_incident_end_to_end(
     assert start == {"items": [], "next_cursor": "bk1.0"}
 
     # Confirm: the tour line on an auto-confirm departure is confirmed at once, the room (no departure) goes on request.
-    booking = await _book(c, m2m, "B3-1", [_plan_line("tour", desk["plan"], dep1["id"]), _room(desk["room"])])
+    lines = [_plan_line("tour", desk["plan"], dep1["id"]), _room(desk["room"])]
+    booking = await _book(c, m2m, "B3-1", lines, admin)
     assert {line["line_ref"]: line["status"] for line in booking["lines"]} == {
         "tour": "confirmed",
         "room": "on_request",
@@ -291,7 +305,7 @@ async def test_feed_desk_and_incident_end_to_end(
 
 async def test_accept_confirms_the_line(client: Client, admin: asyncpg.Connection, desk: dict[str, str]) -> None:
     c, cis, m2m, _ = client
-    booking = await _book(c, m2m, "B3-3", [_room(desk["room"])])
+    booking = await _book(c, m2m, "B3-3", [_room(desk["room"])], admin)
     url = f"/b2b-desk/on-request/{booking['hold_id']}/lines/room/accept"
     accepted = await _ok(await c.post(url, headers=_staff(cis, SALES)))
     assert accepted["status"] == "confirmed" and accepted["decline_code"] is None
