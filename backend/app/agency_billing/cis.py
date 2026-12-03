@@ -15,7 +15,12 @@ Booking ``saas_currency``).
 
 Contract 1.10 (CIS 443-444) appends the CIS quote's discount of each row (:data:`DISCOUNT_COLUMNS`): ``discount_pct``
 (the share of the row's amount, 0-100) and ``discount_kind`` (``founding`` | ``combo``). Detected on their own too
-(:data:`DISCOUNT_VIEW`): before 444 the rows carry them as ``None`` and the draft has no discount line."""
+(:data:`DISCOUNT_VIEW`): before 444 the rows carry them as ``None`` and the draft has no discount line.
+
+Contract 1.13 (CIS 520, AA-1370 launch pricing) widens ``bill_free`` (also every non-internal tenant while the CIS
+setting ``cis.billing.plan_fees_mode`` is ``reference_only``) and appends ``bill_free_reason`` (``pilot`` | ``launch``
+| ``None``, :data:`REASON_COLUMNS`), detected on its own (:data:`REASON_VIEW`): before 520 it is ``None`` and a free
+row is a pilot."""
 
 from __future__ import annotations
 
@@ -60,10 +65,14 @@ TERMS_COLUMNS = (
 )
 # CIS 444 (AA-1116, contract 1.10): the quote discount of the row.
 DISCOUNT_COLUMNS = ("discount_pct", "discount_kind")
+# CIS 520 (AA-1370, contract 1.13): why the row is free (pilot | launch).
+REASON_COLUMNS = ("bill_free_reason",)
 VIEW = liveness.View("catalog", "v_tenant_billing_v1", COLUMNS)
 TERMS_VIEW = liveness.View("catalog", "v_tenant_billing_v1", COLUMNS + TERMS_COLUMNS)
 DISCOUNT_VIEW = liveness.View("catalog", "v_tenant_billing_v1", COLUMNS + TERMS_COLUMNS + DISCOUNT_COLUMNS)
-OPTIONAL_COLUMNS = TERMS_COLUMNS + DISCOUNT_COLUMNS
+REASON_VIEW = liveness.View("catalog", "v_tenant_billing_v1",
+                            COLUMNS + TERMS_COLUMNS + DISCOUNT_COLUMNS + REASON_COLUMNS)  # fmt: skip
+OPTIONAL_COLUMNS = TERMS_COLUMNS + DISCOUNT_COLUMNS + REASON_COLUMNS
 SELECT = ", ".join(COLUMNS)
 LIVE_SUBSCRIPTION = ("active", "past_due")
 BILL_TO_FIELDS = ("legal_entity_name", "tax_id", "billing_email", "billing_address", "billing_country")
@@ -75,12 +84,13 @@ async def ready(conn: asyncpg.Connection) -> bool:
 
 async def subscriptions(conn: asyncpg.Connection, tenant_ids: list[Any] | None = None) -> list[dict[str, Any]]:
     """Live subscription rows (``active`` / ``past_due``) of every tenant, or of ``tenant_ids``; every row carries
-    :data:`TERMS_COLUMNS` (``None`` before CIS 438) and :data:`DISCOUNT_COLUMNS` (``None`` before CIS 444)."""
+    :data:`TERMS_COLUMNS` (``None`` before CIS 438), :data:`DISCOUNT_COLUMNS` (``None`` before CIS 444) and
+    :data:`REASON_COLUMNS` (``None`` before CIS 520)."""
     columns = COLUMNS
-    if await liveness.view_ready(conn, TERMS_VIEW):
-        columns += TERMS_COLUMNS
-        if await liveness.view_ready(conn, DISCOUNT_VIEW):
-            columns += DISCOUNT_COLUMNS
+    for view, extra in ((TERMS_VIEW, TERMS_COLUMNS), (DISCOUNT_VIEW, DISCOUNT_COLUMNS), (REASON_VIEW, REASON_COLUMNS)):
+        if not await liveness.view_ready(conn, view):
+            break
+        columns += extra
     sql = f"SELECT {', '.join(columns)} FROM {VIEW.qualified} WHERE subscription_status = ANY($1::text[])"  # noqa: S608
     args: list[Any] = [list(LIVE_SUBSCRIPTION)]
     if tenant_ids is not None:
