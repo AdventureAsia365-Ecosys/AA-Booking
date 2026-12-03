@@ -461,6 +461,7 @@ COMPONENT_KEYS_SQL = """
 SELECT trip_plan_id::text AS plan_id, day_no, hotel_room_type_id::text AS hotel_room_type_id,
        service_id::text AS service_id, meal_plan
 FROM booking.trip_plan_components WHERE trip_plan_id = ANY($1::uuid[])
+  AND NOT EXISTS (SELECT 1 FROM booking.services s WHERE s.id = service_id AND s.service_type = 'package')
 """
 
 
@@ -816,7 +817,7 @@ JOIN booking.trip_plans p ON p.id = c.trip_plan_id
 LEFT JOIN booking.hotel_room_types rt ON rt.id = c.hotel_room_type_id
 LEFT JOIN booking.hotels h ON h.id = rt.hotel_id
 LEFT JOIN booking.services s ON s.id = c.service_id
-WHERE p.source_system = 'cis' AND p.source_id = ANY($1::text[])
+WHERE p.source_system = 'cis' AND p.source_id = ANY($1::text[]) AND s.service_type IS DISTINCT FROM 'package'
 ORDER BY p.source_id, c.day_no, h.code NULLS LAST, s.code
 """
 TEMPLATE_PRICES_SQL = """

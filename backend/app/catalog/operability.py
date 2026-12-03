@@ -20,6 +20,9 @@ spans of its items and its live sale exception, and gives findings:
   ``transfer`` service. Key ``N4:day:<d>``.
 - **N5** (warns): the tour has a guide on some days but not on every day. Key ``N5:guide``.
 - A plan without a component: ``N2:none`` (blocks; the quote refuses it too).
+- AA-1360 (bk-082): a tour with a DMC package is checked on the components that price it
+  (:func:`app.catalog.package_rates.effective`): its package alone (N2 and N3 on the package; no N1, the package
+  holds the nights), or its other components alone.
 
 **Days** = the larger of the catalog length (``catalog.v_tour.duration_days``), the highest component day and 1, the
 rule of :mod:`app.b2b.plan_span`.
@@ -41,7 +44,7 @@ by :data:`BATCH`), whatever the number of plans.
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -49,7 +52,7 @@ import asyncpg
 
 from app.b2b import plan_span
 from app.b2b.errors import B2BError
-from app.catalog import cost_sheet
+from app.catalog import cost_sheet, package_rates
 from app.catalog.rate_horizon import HORIZON_DAYS, horizon, rated_items
 
 BLOCK = "block"
@@ -268,7 +271,11 @@ def _n5(plan: PlanFacts) -> list[Finding]:
 
 
 def findings(plan: PlanFacts, rated: Mapping[str, Any]) -> list[Finding]:
-    return [*_n1(plan), *_n2(plan, rated), *_n3(plan), *_n4(plan), *_n5(plan)]
+    """AA-1360: the components that price the tour (its DMC package or the others, never both) are checked; a tour
+    priced by its package alone needs no hotel night (the package holds them)."""
+    plan = replace(plan, components=package_rates.effective(plan.components, rated))
+    nights = [] if package_rates.package_only(plan.components) else _n1(plan)
+    return [*nights, *_n2(plan, rated), *_n3(plan), *_n4(plan), *_n5(plan)]
 
 
 def evaluate(plan: PlanFacts, rated: Mapping[str, Any], now: datetime) -> Verdict:

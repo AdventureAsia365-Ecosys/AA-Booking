@@ -29,7 +29,8 @@ export type ReadinessStatus = (typeof READINESS_STATUSES)[number];
 
 export interface UnratedComponent {
   day_no: number;
-  kind: "hotel" | "service";
+  /** "package" = the tour's DMC package (one per tour, priced per person; set from a rate sheet's Package sheet). */
+  kind: "hotel" | "service" | "package";
   /** HTL- or SVC- code. */
   code: string | null;
   room_type: string | null;

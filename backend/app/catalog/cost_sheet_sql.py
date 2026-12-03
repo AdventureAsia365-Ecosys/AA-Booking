@@ -1,6 +1,7 @@
 """The SQL of the cost sheet's job inputs (split out of :mod:`app.catalog.cost_sheet`, file size limit; AA-1175): a
 plan's components, the plans a run recomputes and the watermark that queues a run. ``cost_sheet`` re-exports them."""
 
+# AA-1360: a DMC package component never prices with the others (app.catalog.package_sheet prices the tours it wins).
 COMPONENTS_SQL = """
 SELECT c.day_no, c.hotel_room_type_id::text AS room_type_id, c.service_id::text AS service_id, rt.max_occupancy,
        c.meal_plan,
@@ -9,7 +10,7 @@ FROM booking.trip_plan_components c
 LEFT JOIN booking.hotel_room_types rt ON rt.id = c.hotel_room_type_id
 LEFT JOIN booking.hotels h ON h.id = rt.hotel_id
 LEFT JOIN booking.services s ON s.id = c.service_id
-WHERE c.trip_plan_id = $1::uuid
+WHERE c.trip_plan_id = $1::uuid AND s.service_type IS DISTINCT FROM 'package'
 ORDER BY c.day_no, coalesce(c.hotel_room_type_id, c.service_id)
 """
 PLANS_SQL = """

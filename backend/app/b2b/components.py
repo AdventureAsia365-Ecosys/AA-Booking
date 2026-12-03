@@ -167,6 +167,7 @@ class LineCost:
     child_room: dict[str, Any] | None = None  # AA-1153: children beyond the room mix and how they were priced
     supply: list[SupplyAsk] = field(default_factory=list)  # the availability engine's asks (bk-060)
     parts: list[PartCost] = field(default_factory=list)  # AA-1149: the components of a tp: line (bk-065)
+    package: Any = None  # AA-1360: app.b2b.package_quote.PackageNets of a tour line its DMC package prices
 
     def notes(self, supply_note: Any) -> dict[str, Any]:
         """The price-note parts this cost brings (stop-sale dates, B4 child basis, AA-1153 board and hotel children);
@@ -187,10 +188,12 @@ def board_hash(line: dict[str, Any]) -> dict[str, Any]:
 
 
 PLANS_SQL = "SELECT id::text AS id, sellable FROM booking.trip_plans WHERE id = ANY($1::uuid[])"
+# AA-1360: a DMC package component never prices with the others (app.b2b.package_quote prices the tours it wins).
 PLAN_COMPONENTS_SQL = """
 SELECT trip_plan_id::text AS trip_plan_id, day_no, hotel_room_type_id::text AS room_type_id,
        service_id::text AS service_id, meal_plan
 FROM booking.trip_plan_components WHERE trip_plan_id = ANY($1::uuid[])
+  AND NOT EXISTS (SELECT 1 FROM booking.services s WHERE s.id = service_id AND s.service_type = 'package')
 ORDER BY trip_plan_id, day_no, coalesce(hotel_room_type_id, service_id)
 """
 ROOMS_SQL = """
@@ -742,9 +745,11 @@ async def components_by_plan(conn: asyncpg.Connection, plan_ids: list[str]) -> d
     out: dict[str, list[dict[str, Any]]] = {pid: [] for pid in plan_ids}
     if not plan_ids:
         return out
+    listed: set[str] = set()
     for row in await conn.fetch(LIST_COMPONENTS_SQL, plan_ids):
-        out[row["trip_plan_id"]].append(component_out(row))
-    for pid, parts in out.items():
-        if parts:
-            parts.insert(0, plan_component(pid))
+        listed.add(row["trip_plan_id"])
+        if row["service_type"] != "package":  # AA-1360: a DMC package is sold as the whole tour (tp:), never alone
+            out[row["trip_plan_id"]].append(component_out(row))
+    for pid in listed:
+        out[pid].insert(0, plan_component(pid))
     return out

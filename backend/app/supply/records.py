@@ -162,6 +162,9 @@ SERVICE = Kind(
 )
 
 KINDS = {"hotel": HOTEL, "service": SERVICE}
+PACKAGE = "package"  # AA-1360 (bk-082): a DMC package service (app.catalog.package_rates)
+# What the rate sheet owns on a package service: the generic editor refuses to change them (status and notes stay).
+PACKAGE_MANAGED = ("service_type", "unit", "source_id", "title")
 
 COMMON_COLUMNS = """
     r.id::text AS id, r.code, r.supplier_id::text AS supplier_id, sp.code AS supplier_code,
@@ -514,6 +517,7 @@ async def update_record(
     changed = {k: v for k, v in values.items() if current[k] != v}
     if not changed:
         return {**current, "changed": []}
+    _check_package_edit(kind, current, changed)
     merged = {**current, **changed}
     _check_geo(merged)
     if "service_type" in changed:
@@ -559,6 +563,14 @@ async def update_record(
     return {**(await get_record(conn, kind, current["id"])), "changed": sorted(changed)}
 
 
+def _check_package_edit(kind: Kind, current: dict[str, Any], changed: dict[str, Any]) -> None:
+    """AA-1360 (bk-082): a DMC package's type, unit, tour key and title are the rate sheet's (its tour key links it to
+    the tour it prices); status and notes stay editable here."""
+    managed = sorted(set(changed) & set(PACKAGE_MANAGED))
+    if kind is SERVICE and current.get("service_type") == PACKAGE and managed:
+        raise Invalid("package_managed_by_rate_sheet", f"a DMC package's {', '.join(managed)} is set by the rate sheet")
+
+
 async def _duplicate(
     conn: asyncpg.Connection, kind: Kind, ident: str, merged: dict[str, Any], changed: dict[str, Any], reason: Any
 ) -> dict[str, Any] | None:
@@ -600,6 +612,11 @@ async def set_status(
         entity_label=label(kind, current),
         summary=("Deactivated" if target == "inactive" else "Activated") + (f": {note}" if note else ""),
     )
+    if kind is SERVICE and target == "active" and current.get("service_type") == PACKAGE:
+        # AA-1360 (bk-082): an approved DMC package with a published rate becomes its tour's price source now.
+        from app.catalog import package_rates  # noqa: PLC0415 — package_rates imports the supply modules
+
+        await package_rates.link_ready(conn, staff, current["id"])
     return {**(await get_record(conn, kind, current["id"])), "changed": ["status"]}
 
 

@@ -367,7 +367,9 @@ function Workbench() {
           hintTone="success"
           hint={summary ? t("kpiReadyHint", summary.by_status.priced + summary.by_status.hand_priced) : undefined}
         />
-        <KpiTile label={t("kpiComponents")} value={summary?.by_missing.components} />
+        {/* The rail's "Add hotels & services" count: plans whose next step is components (not every plan missing the
+            check, which also holds tours no longer served and hand-priced tours). */}
+        <KpiTile label={t("kpiComponents")} value={summary?.by_next_step.add_components} />
         <KpiTile label={t("kpiRates")} value={summary?.by_next_step.load_rates} hintTone="warning" />
         <KpiTile label={t("kpiProvisional")} value={summary?.provisional} hint={t("kpiProvisionalHint")} />
       </div>

@@ -23,6 +23,12 @@ from app.errors import Invalid, NotFound
 from app.supply.rates import MEAL_PLANS
 
 MAX_COMPONENTS = 200
+# AA-1360 (bk-082): the tour's DMC package component is set by the rate sheet (app.catalog.package_rates), never listed,
+# replaced or removed here.
+NOT_PACKAGE = (
+    "WHERE c.trip_plan_id = $1::uuid AND NOT EXISTS (SELECT 1 FROM booking.services s WHERE s.id = c.service_id"
+    " AND s.service_type = 'package')"
+)
 
 LIST_SQL = """
 SELECT c.day_no, c.hotel_room_type_id::text AS room_type_id, c.service_id::text AS service_id, c.meal_plan,
@@ -32,7 +38,7 @@ FROM booking.trip_plan_components c
 LEFT JOIN booking.hotel_room_types rt ON rt.id = c.hotel_room_type_id
 LEFT JOIN booking.hotels h ON h.id = rt.hotel_id
 LEFT JOIN booking.services s ON s.id = c.service_id
-WHERE c.trip_plan_id = $1::uuid
+WHERE c.trip_plan_id = $1::uuid AND s.service_type IS DISTINCT FROM 'package'
 ORDER BY c.day_no, coalesce(c.hotel_room_type_id, c.service_id)
 """
 
@@ -98,7 +104,9 @@ async def _check_items(conn: asyncpg.Connection, items: list[dict[str, Any]]) ->
     ok_services = {
         r["id"]
         for r in await conn.fetch(
-            "SELECT id::text AS id FROM booking.services WHERE id = ANY($1::uuid[]) AND status = 'active'", services
+            "SELECT id::text AS id FROM booking.services WHERE id = ANY($1::uuid[]) AND status = 'active'"
+            " AND service_type <> 'package'",
+            services,
         )
     }
     bad = [f"room type {r}" for r in rooms if r not in ok_rooms]
@@ -135,14 +143,14 @@ async def replace_components(
     before = sorted(
         _state(dict(r))
         for r in await conn.fetch(
-            "SELECT day_no, hotel_room_type_id::text AS hotel_room_type_id, service_id::text AS service_id, meal_plan"
-            " FROM booking.trip_plan_components WHERE trip_plan_id = $1::uuid",
+            "SELECT c.day_no, c.hotel_room_type_id::text AS hotel_room_type_id, c.service_id::text AS service_id,"  # noqa: S608
+            f" c.meal_plan FROM booking.trip_plan_components c {NOT_PACKAGE}",
             plan_id,
         )
     )
     after = sorted(_state(i) for i in norm)
     if before != after:
-        await conn.execute("DELETE FROM booking.trip_plan_components WHERE trip_plan_id = $1::uuid", plan_id)
+        await conn.execute(f"DELETE FROM booking.trip_plan_components c {NOT_PACKAGE}", plan_id)  # noqa: S608
         await conn.executemany(
             "INSERT INTO booking.trip_plan_components"
             " (trip_plan_id, day_no, hotel_room_type_id, service_id, created_by, meal_plan)"

@@ -87,12 +87,13 @@ from app.b2b import (
     components,
     departures,
     hand_price,
+    package_quote,
     price_adjustments,
     quote_parts,
     quote_store,
     served,
 )
-from app.b2b.components import PREFIX_PLAN, PREFIX_SERVICE, LineAsk, LineCost, parse_component, price_lines
+from app.b2b.components import PREFIX_PLAN, PREFIX_SERVICE, LineAsk, LineCost, parse_component
 from app.b2b.errors import B2BError
 from app.b2b.quote_hash import (  # noqa: F401 — re-exported: callers and tests read them from this module
     HASH_VERSION,
@@ -419,6 +420,9 @@ def _rule_sell(
         pts = basis.rule.early_discount_pts or engine.ZERO
         margin = max(margin - pts, engine.ZERO)
         note["early_booking"] = {"days": int(basis.rule.early_days or 0), "pts": decimal_text(pts)}
+    if plan_id and cost.package is not None:  # AA-1360: the DMC's nets per traveller, never the rule's child % on top
+        sell_usd, net_usd = package_quote.sell_usd(cost.package, pax, margin, basis.rule, basis.rates)
+        return engine.from_usd(sell_usd, basis.rates.get(basis.currency)), net_usd
     net_usd = sum((engine.to_usd(amount, cur, basis.rates) for amount, cur in cost.costs), start=engine.ZERO)
     sell_usd = engine.sell_price_usd(net_usd, margin, basis.rule.rule.card_fee_pct)
     sell_usd, extra_net = pax_sell_usd(sell_usd, basis.rule, margin, pax if plan_id else None)
@@ -439,8 +443,11 @@ def floor_price(
     margin to floor: its floor is the version's price itself (no agency discount)."""
     if hand is not None:
         return round_line(hand_price.sell(basis, hand, pax or (1, 0, 0), singles), basis.currency)
-    net_usd = sum((engine.to_usd(amount, cur, basis.rates) for amount, cur in cost.costs), start=engine.ZERO)
     floor = basis.rule.rule.floor_margin
+    if plan_id and cost.package is not None:  # AA-1360
+        sell_usd, _ = package_quote.sell_usd(cost.package, pax, floor, basis.rule, basis.rates)
+        return round_line(engine.from_usd(sell_usd, basis.rates.get(basis.currency)), basis.currency)
+    net_usd = sum((engine.to_usd(amount, cur, basis.rates) for amount, cur in cost.costs), start=engine.ZERO)
     sell_usd = engine.sell_price_usd(net_usd, floor, basis.rule.rule.card_fee_pct)
     sell_usd, _ = pax_sell_usd(sell_usd, basis.rule, floor, pax if plan_id else None)
     return round_line(engine.from_usd(sell_usd, basis.rates.get(basis.currency)), basis.currency)
@@ -516,7 +523,7 @@ async def _line_costs(
     """The components' costs of every line (same order); a line priced from a version has none (no supply asks)."""
     live = [line.ask for line in lines if line.ask.line_ref not in hand]
     costs = iter(
-        await price_lines(
+        await package_quote.price_lines(
             conn,
             live,
             child_pct_by_type=policy.child_price_pct_by_service_type,

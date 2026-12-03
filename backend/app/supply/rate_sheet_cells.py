@@ -21,6 +21,8 @@ from typing import Any
 from app.errors import Invalid
 
 PAX_TYPES = ("adult", "child", "infant")
+SINGLE_SUPPLEMENT = "single_supplement"  # AA-1360 (bk-082): the extra per traveller in a single room of a package
+SINGLE_LABELS = ("single supplement", SINGLE_SUPPLEMENT, "single")
 AGE_MAX = 17  # technical-constant: the bk-060 CHECK bound (a child or infant is under 18)
 EXAMPLE_MARK = re.compile(r"^EXAMPLE\b")  # upper case only: "Example Lodge" is a real name, not a marker
 # Characters a cell may carry that no name or note needs: C0 / C1 controls, zero-width space, bidi overrides, BOM.
@@ -148,8 +150,10 @@ def _pax_type(value: Any) -> str | None:
     text = (_text(value) or "").lower()
     if not text:
         return None
+    if text in SINGLE_LABELS:
+        return SINGLE_SUPPLEMENT
     if text not in PAX_TYPES:
-        raise ValueError(f"one of {', '.join(PAX_TYPES)} is expected")
+        raise ValueError(f"one of {', '.join(PAX_TYPES)}, single supplement is expected")
     return text
 
 

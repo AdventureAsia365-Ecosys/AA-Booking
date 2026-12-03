@@ -1,14 +1,13 @@
 """Suppliers and supplier contracts (bk-008, AA-822; UI spec §6.3, module spec 08; ADR 0005 decisions 1, 2, 8).
 
 Suppliers
-    The master record of a company Booking buys from. All commercial. Addressed by UUID or ``SUP-000123``.
-    Never deleted: ``deactivate`` / ``activate`` only, and deactivate is refused (409 ``supplier_has_contracts``)
-    while a published contract is in force or upcoming. AA-1158 (R5, bk-064): every new supplier starts
-    ``pending``, whoever creates it; a second person with ``supplier.activate`` activates it (``activated_by`` /
-    ``activated_at``), never one of its makers (403 ``maker_checker`` + bk-064 CHECK): its creator and everyone who
-    changed its data while it was not live (``writers``: pending or inactive, kept by the bk-064 trigger), except
-    the business owner, flagged ``owner_self_approved`` (:mod:`app.auth.self_approval`). Deactivating a pending
-    supplier rejects it.
+    The master record of a company Booking buys from. All commercial. Addressed by UUID or ``SUP-000123``. Never
+    deleted: ``deactivate`` / ``activate`` only, and deactivate is refused (409 ``supplier_has_contracts``) while a
+    published contract is in force or upcoming. AA-1158 (R5, bk-064): every new supplier starts ``pending``, whoever
+    creates it; a second person with ``supplier.activate`` activates it (``activated_by`` / ``activated_at``), never one
+    of its makers (403 ``maker_checker`` + bk-064 CHECK): its creator and everyone who changed its data while it was not
+    live (``writers``: pending or inactive, kept by the bk-064 trigger), except the business owner, flagged
+    ``owner_self_approved`` (:mod:`app.auth.self_approval`). Deactivating a pending supplier rejects it.
     ``destination_id`` is a CIS place checked against ``catalog.v_destination`` (``app.catalog``); when it maps to an
     ISO country the supplier's ``country_code`` must agree (it is filled in when empty).
 
@@ -18,7 +17,7 @@ Contracts
     one in ``writers``, every staff key that wrote the draft, kept by the bk-064 trigger; the business owner may
     publish her own draft, flagged) → ``expired``.
     New terms are a new contract (ADR 0005 d2 "never overwrite"). The DB enforces the same rules (bk-008 CHECK and
-    lock trigger); the API answers first with 403 / 409.
+    lock trigger); the API answers first with 403 / 409. A publish links its ready DMC packages (AA-1360).
 
 ``phase`` (computed, UTC day): draft | upcoming | in_force | ended | expired. Every write adds one audit row.
 """
@@ -628,8 +627,7 @@ def _check_validity(valid_from: date, valid_to: date | None) -> None:
 
 
 def writers(contract: dict[str, Any]) -> list[str]:
-    """Every staff key that wrote the draft (bk-064 trigger; a contract published before bk-064 has none stored, so
-    its last writer stands in)."""
+    """Every staff key that wrote a draft (bk-064; before bk-064 none is stored: the last writer stands in)."""
     stored = list(contract.get("writers") or [])
     return stored or [w for w in (contract.get("updated_by"), contract.get("created_by")) if w]
 
@@ -795,4 +793,8 @@ async def _move(
         + f" contract {current['title']}"
         + (" (business-owner self-approval)" if flagged else ""),
     )
+    if status == "published":  # AA-1360: a ready DMC package of this contract now prices its tour (never a draft)
+        from app.catalog import package_rates  # noqa: PLC0415 — circular: package_rates imports the supply modules
+
+        await package_rates.link_contract(conn, staff, current["id"])
     return {**(await get_contract(conn, current["id"])), "changed": ["status"]}
