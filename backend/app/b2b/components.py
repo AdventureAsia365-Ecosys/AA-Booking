@@ -28,8 +28,10 @@ night and occupancy of one room type on one line (an ``rt:`` line, or the nights
 is priced by the DMC of its first night's first room; a unit another DMC was cheaper for is asked again pinned to that
 DMC, and a unit that DMC has no rate for refuses the line (never a mix of two DMCs' nets on one booking). A tour part
 names the supplier of the rate that priced it (the booking goes to that DMC). A night on HB / FB / AI whose day also
-holds a ``meal`` service (a tour component of that day, or another ``sv:`` meal line of the quote on one of the line's
-nights) is flagged ``LineCost.board`` ``double_dinner`` (a warning; the price is the rates'). **Children beyond the
+holds a dinner ``meal`` service (a tour component of that day, or another ``sv:`` meal line of the quote on one of the
+line's nights; the kind is read from the service's Booking title, ``app.b2b.includes.meal_kind``: a breakfast or lunch
+service never warns, a title that names no meal does) is flagged ``LineCost.board`` ``double_dinner`` (a warning; the
+price is the rates'). **Children beyond the
 room mix** (bk-069 ``hotel_child_policies``): when the rooms asked hold fewer travellers than the party, each extra
 child (the oldest first, by ``LineAsk.child_ages``; no age = the band reaching the oldest age) pays the DMC's hotel
 child price per night for its age band, board (exact board first, then any board) and **basis**: ``sharing`` while
@@ -50,7 +52,8 @@ every rate with one batched query (``rates_in_force_many``), and a quote needing
 rate lookups is refused before any is run (422 ``invalid``).
 
 A line with no rate in force (or an inactive item) is refused with 422 ``invalid`` naming the line; nothing is ever
-priced at a guessed or zero net. Only ids, statuses, units and net amounts are read here: no content (O7).
+priced at a guessed or zero net. Only ids, statuses, units, net amounts and a service's Booking title (to tell a dinner
+from a lunch, AA-1369) are read here: no CIS content (O7).
 """
 
 from __future__ import annotations
@@ -67,6 +70,7 @@ import asyncpg
 
 from app.b2b.errors import B2BError
 from app.b2b.hotel_children import child_bases, extra_children, room_child_costs
+from app.b2b.includes import meal_kind
 from app.pricing import policy_values
 from app.supply import addon_rules, child_price
 from app.supply import rates as supply_rates
@@ -203,7 +207,7 @@ FROM booking.hotel_room_types rt JOIN booking.hotels h ON h.id = rt.hotel_id
 WHERE rt.id = ANY($1::uuid[])
 """
 SERVICES_SQL = (
-    "SELECT id::text AS id, status, service_type, supplier_id::text AS supplier_id FROM booking.services"
+    "SELECT id::text AS id, status, service_type, supplier_id::text AS supplier_id, title FROM booking.services"
     " WHERE id = ANY($1::uuid[])"
 )
 
@@ -459,6 +463,14 @@ async def default_board_b2b(conn: asyncpg.Connection, on: date | None = None) ->
 
 
 DINNER_BOARDS = frozenset({"HB", "FB", "AI"})
+DINNER_KINDS = frozenset({"dinner", "other"})  # a meal service whose title names no meal may be a dinner
+
+
+def _is_dinner(service: Mapping[str, Any] | None) -> bool:
+    """AA-1369: a ``meal`` service that may be a dinner (its title says dinner / supper, or names no meal)."""
+    if not service or service.get("service_type") != "meal":
+        return False
+    return meal_kind(service.get("title")) in DINNER_KINDS
 
 
 def _board_notes(
@@ -471,11 +483,12 @@ def _board_notes(
     services: Mapping[str, Any],
 ) -> None:
     """AA-1153 (T9): the board of each line with room nights and a ``double_dinner`` warning per night on HB / FB /
-    AI whose day also holds a meal service (a tour component of that day, or another sv: meal line on that date)."""
+    AI whose day also holds a dinner meal service (a tour component of that day, or another sv: meal line on that
+    date; AA-1369: a breakfast or lunch service does not warn)."""
     meal_dates = {
         asks[n].service_date
         for n, (prefix, ident) in enumerate(parsed)
-        if prefix == PREFIX_SERVICE and services.get(ident, {}).get("service_type") == "meal"
+        if prefix == PREFIX_SERVICE and _is_dinner(services.get(ident))
     }
     for no, (prefix, ident) in enumerate(parsed):
         boards = {}
@@ -488,7 +501,7 @@ def _board_notes(
             {
                 int(c["day_no"])
                 for c in parts.get(ident, [])
-                if c["service_id"] and services.get(c["service_id"], {}).get("service_type") == "meal"
+                if c["service_id"] and _is_dinner(services.get(c["service_id"]))
             }
             if prefix == PREFIX_PLAN
             else set()

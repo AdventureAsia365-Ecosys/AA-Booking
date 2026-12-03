@@ -14,7 +14,7 @@ from typing import Any
 import asyncpg
 import pytest
 
-from app.b2b import confirmation, includes, tariff
+from app.b2b import includes, tariff
 from app.b2b.components import LineCost
 from app.catalog import cost_sheet, price_readiness
 from app.catalog import price_workbench as pw
@@ -94,6 +94,36 @@ def test_cis_text_is_split_into_bounded_lines() -> None:
     out = includes.lines(many)
     assert len(out) == includes.MAX_LINES and all(len(line) == includes.MAX_LINE_CHARS for line in out)
     assert includes.lines(None) == [] and includes.lines("  \n ") == []
+
+
+def test_a_route_with_a_spaced_hyphen_stays_one_line() -> None:
+    text = "- Private transfer Hanoi - Halong Bay by car\n* Invented cruise * 2 days"
+    assert includes.lines(text) == ["Private transfer Hanoi - Halong Bay by car", "Invented cruise * 2 days"]
+
+
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        ("Mineral water 0.5L per day", set()),
+        ("Drinking water (1.5 l) on the bus", set()),
+        ("1L water per person", set()),
+        ("Meals: 3B, 2L, 1D", {"breakfast", "lunch", "dinner", "meals"}),
+        ("4B/2L/3D", {"breakfast", "lunch", "dinner"}),
+        ("2l and 3d", set()),  # lower case is not a meal count
+        ("Accommodation on half-board basis", {"hotel", "breakfast", "dinner"}),
+        ("Full-board on the cruise", {"breakfast", "lunch", "dinner"}),
+        ("Half board", {"breakfast", "dinner"}),
+    ],
+)
+def test_mentions_read_meal_counts_and_board_spellings_without_bottle_sizes(text: str, said: set[str]) -> None:
+    assert includes.mentions(text) == said
+
+
+def test_half_board_spelled_with_a_hyphen_matches_priced_half_board_nights() -> None:
+    tour = _tour([_room(1, "HB"), _room(2, "HB")], "Accommodation on half-board basis")
+    assert includes.coverage(tour) == []
+    water = _tour([_room(1)], "Hotel, daily breakfast, mineral water 0.5L per day")
+    assert includes.coverage(water) == []  # the bottle size is not a lunch
 
 
 @pytest.mark.parametrize(
@@ -285,7 +315,7 @@ def test_the_warning_never_changes_the_cost_of_the_line() -> None:
     assert includes.line_warnings(flagged.notes(None)) == warn and includes.line_warnings(plain.notes(None)) == []
 
 
-def test_the_staff_confirmation_reads_the_stored_warnings() -> None:
+def test_the_stored_warnings_read_for_the_confirmation_and_the_desk() -> None:
     stored = json.dumps([{"code": "double_dinner", "date": "2027-01-02", "meal_plan": "FB"}])
-    assert confirmation._warnings(stored) == [{"code": "double_dinner", "date": "2027-01-02", "meal_plan": "FB"}]
-    assert confirmation._warnings(None) == []
+    assert includes.stored_warnings(stored) == [{"code": "double_dinner", "date": "2027-01-02", "meal_plan": "FB"}]
+    assert includes.stored_warnings(None) == []

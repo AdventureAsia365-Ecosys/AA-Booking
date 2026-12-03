@@ -1,5 +1,6 @@
 // ui/booking/doubleDinner.ts — AA-1369: the double-dinner warnings of an agency booking's lines as quoted (staff-only
-// `line_warnings` of GET /booking/b2b-desk/bookings/{code}/confirmation), as rows for the case's notice.
+// `line_warnings` of GET /booking/b2b-desk/bookings/{code}/confirmation, and `warnings` of each GET
+// /booking/b2b-desk/on-request row), as rows for the case's notice and the B2B desk's On request tab.
 
 export interface LineWarning {
   code: "double_dinner";

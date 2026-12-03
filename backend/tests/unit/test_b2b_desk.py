@@ -218,6 +218,18 @@ def test_list_on_request_labels_every_component_kind() -> None:
     }
     assert by_ref["odd"]["component"]["label"] is None and by_ref["room"]["sla"] == "on_time"
     assert by_ref["room"]["pax"] == {"adult": 2, "child": 0, "infant": 0}
+    assert by_ref["room"]["warnings"] == []  # no stored board warnings
+
+
+def test_on_request_rows_carry_the_lines_double_dinner_warnings() -> None:
+    """AA-1369: the queue row shows the quote line's stored double_dinner warnings (JSON text from asyncpg); an
+    unknown warning code is left out."""
+    warn = {"code": "double_dinner", "date": "2027-03-01", "meal_plan": "HB"}
+    stored = '[{"code": "double_dinner", "date": "2027-03-01", "meal_plan": "HB"}, {"code": "later_kind"}]'
+    rows = [line_row(component_id=f"tp:{PLAN}", component_kind="trip_plan", board_warnings=stored)]
+    conn = _labelled(ScriptedConn().on("SELECT count(*)", 1).on("ORDER BY l.answer_due_at", rows))
+    [item] = run(desk.list_on_request(conn, now=NOW))["items"]
+    assert item["warnings"] == [warn]
 
 
 def test_list_on_request_states_pages_and_catalog_outage() -> None:

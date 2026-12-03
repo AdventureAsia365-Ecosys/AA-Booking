@@ -192,14 +192,8 @@ async def load(conn: asyncpg.Connection, ref: str, *, partner_id: str | None, no
         # Staff and the HTML file name the agency; the JSON contract answers the agency itself, so it leaves it out.
         "_agency_name": booking["agency_name"],
         # AA-1369 (staff only): each line's double_dinner warnings as quoted (the price is unchanged).
-        "_line_warnings": {r["line_ref"]: w for r in lines if (w := _warnings(r.get("board_warnings")))},
+        "_line_warnings": {r["line_ref"]: w for r in lines if (w := includes.stored_warnings(r.get("board_warnings")))},
     }
-
-
-def _warnings(raw: Any) -> list[dict[str, Any]]:
-    """The stored ``price_note.board.warnings`` (JSON text from asyncpg) as :func:`app.b2b.includes.line_warnings`."""
-    found = json.loads(raw) if isinstance(raw, str) else raw
-    return includes.line_warnings({"board": {"warnings": found or []}})
 
 
 async def _trip_end(conn: asyncpg.Connection, booking: Any, lines: list[Any]) -> Any:

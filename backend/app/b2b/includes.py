@@ -14,8 +14,8 @@ carries the CIS lines only.
 **The block** (:func:`block`, ``booking.b2b.v1`` 1.16 ``TariffItem.includes``): ``summary`` ("4 nights BB, 2
 dinners"; null without nights and meals), ``hotel_nights`` per board in order of the first night, ``meal_services``
 counted by kind, and the CIS ``inclusions`` and ``exclusions`` lines (``catalog.v_tour`` text split at line breaks,
-bullets and semicolons; at most :data:`MAX_LINES` lines of :data:`MAX_LINE_CHARS`). Read live from CIS, never copied
-into a Booking table (O7).
+bullet characters and semicolons; at most :data:`MAX_LINES` lines of :data:`MAX_LINE_CHARS`). Read live from CIS,
+never copied into a Booking table (O7).
 
 **The check** (:func:`coverage`, the price workbench's ``inclusions`` check): with a basis from components and CIS
 inclusions text, the reasons the two disagree, both ways: the CIS inclusions mention a hotel, breakfast, lunch, dinner
@@ -24,11 +24,15 @@ inclusions do not mention (``priced_not_included``); a meal the CIS exclusions l
 (``excluded_but_priced``). A board covers its meals (BB breakfast, HB breakfast and dinner, FB and AI all three). A
 warning only: it never changes a price or a step.
 
-Vocabulary only (words, never a threshold): the mention patterns below are matched case-insensitively on whole words.
+Vocabulary only (words, never a threshold): the mention words below are matched case-insensitively on whole words
+("half board" and "half-board" alike); a meal count ("3B", "2L", "1D") only in capitals with no space, never a
+decimal or a bottle size ("0.5L", "1L water"). CIS text is split into lines at line breaks, bullets and semicolons,
+never at a spaced hyphen (a route "Hanoi - Halong Bay" stays one line).
 """
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -57,18 +61,33 @@ INCLUSION_NOT_PRICED = "inclusion_not_priced"
 PRICED_NOT_INCLUDED = "priced_not_included"
 EXCLUDED_BUT_PRICED = "excluded_but_priced"
 
-_SPLIT = re.compile(r"[\r\n;•·]+|\s[-*]\s")
+# Never a spaced hyphen: "Hanoi - Halong Bay" is one line (a leading "- " is a bullet, _BULLET strips it).
+_SPLIT = re.compile(r"[\r\n;•·]+")
 _BULLET = re.compile(r"^[\s\-*•·–—>]+")
-_MENTIONS: dict[str, re.Pattern[str]] = {
-    "hotel": re.compile(
-        r"\b(hotels?|accommodations?|lodges?|resorts?|homestays?|guest ?houses?|hostels?|twin share|"
-        r"twin sharing|rooms?|overnights?)\b",
-        re.IGNORECASE,
+
+
+def _words(pattern: str) -> re.Pattern[str]:
+    return re.compile(rf"\b({pattern})\b", re.IGNORECASE)
+
+
+def _meal_count(letter: str) -> re.Pattern[str]:
+    """A meal count such as "3B" / "2L" / "1D" (case-sensitive, no space, never a decimal such as "0.5L" or a size
+    followed by water or bottle such as "1L water")."""
+    return re.compile(rf"(?<![\d.,])\b\d{{1,2}}{letter}\b(?![^;,\n]{{0,20}}\b(?:[Ww]ater|[Bb]ottles?)\b)")
+
+
+_BOARD_WORDS = r"half[- ]board|full[- ]board|all[- ]inclusive"
+_MENTIONS: dict[str, tuple[re.Pattern[str], ...]] = {
+    "hotel": (
+        _words(
+            r"hotels?|accommodations?|lodges?|resorts?|homestays?|guest ?houses?|hostels?|twin share|twin sharing|"
+            r"rooms?|overnights?"
+        ),
     ),
-    "breakfast": re.compile(r"\b(breakfasts?|half board|full board|all[- ]inclusive)\b|\b\d+\s*B\b", re.IGNORECASE),
-    "lunch": re.compile(r"\b(lunch(es)?|full board|all[- ]inclusive)\b|\b\d+\s*L\b", re.IGNORECASE),
-    "dinner": re.compile(r"\b(dinners?|suppers?|half board|full board|all[- ]inclusive)\b|\b\d+\s*D\b", re.IGNORECASE),
-    "meals": re.compile(r"\bmeals?\b", re.IGNORECASE),
+    "breakfast": (_words(rf"breakfasts?|{_BOARD_WORDS}"), _meal_count("B")),
+    "lunch": (_words(r"lunch(es)?|full[- ]board|all[- ]inclusive"), _meal_count("L")),
+    "dinner": (_words(rf"dinners?|suppers?|{_BOARD_WORDS}"), _meal_count("D")),
+    "meals": (_words(r"meals?"),),
 }
 _MEAL_TITLE: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("breakfast", re.compile(r"\bbreakfast", re.IGNORECASE)),
@@ -192,7 +211,7 @@ def block(tour: Tour) -> dict[str, Any]:
 
 def mentions(text: str | None) -> set[str]:
     """What a CIS text mentions: ``hotel``, ``breakfast``, ``lunch``, ``dinner``, ``meals`` (generic)."""
-    return {name for name, pattern in _MENTIONS.items() if pattern.search(text or "")}
+    return {name for name, patterns in _MENTIONS.items() if any(p.search(text or "") for p in patterns)}
 
 
 def priced(basis: Basis) -> dict[str, list[str]]:
@@ -263,6 +282,13 @@ def line_warnings(price_note: Mapping[str, Any] | None) -> list[dict[str, Any]]:
     ``app.b2b.components``) for its answer line and the staff views; never a price."""
     board = (price_note or {}).get("board") or {}
     return [dict(w) for w in board.get("warnings") or [] if w.get("code") == "double_dinner"]
+
+
+def stored_warnings(raw: Any) -> list[dict[str, Any]]:
+    """A stored ``b2b_quote_lines.price_note -> 'board' -> 'warnings'`` (JSON text from asyncpg, or already parsed)
+    as :func:`line_warnings` (the case's confirmation and the B2B desk's on-request rows)."""
+    found = json.loads(raw) if isinstance(raw, str) else raw
+    return line_warnings({"board": {"warnings": found or []}})
 
 
 # ── Database part ────────────────────────────────────────────────────────────

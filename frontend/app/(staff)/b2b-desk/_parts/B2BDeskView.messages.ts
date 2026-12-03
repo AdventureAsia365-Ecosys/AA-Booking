@@ -105,6 +105,9 @@ export const MSG = phrasebook(
     "Something went wrong": "Something went wrong",
     "Scheduled": "Scheduled",
     "Guaranteed": "Guaranteed",
+    "Possible double dinner": "Possible double dinner",
+    "Hotel night on {0} and a dinner or meal service the same day: check with the supplier which dinner the travellers get. The price is as quoted.": (...a: unknown[]) =>
+      `Hotel night on ${a[0]} and a dinner or meal service the same day: check with the supplier which dinner the travellers get. The price is as quoted.`,
   },
   {
     "B2B desk": "Bàn B2B",
@@ -205,6 +208,9 @@ export const MSG = phrasebook(
     "Something went wrong": "Đã có lỗi xảy ra",
     "Scheduled": "Đã lên lịch",
     "Guaranteed": "Đã đảm bảo",
+    "Possible double dinner": "Có thể trùng bữa tối",
+    "Hotel night on {0} and a dinner or meal service the same day: check with the supplier which dinner the travellers get. The price is as quoted.": (...a: unknown[]) =>
+      `Đêm khách sạn ${a[0]} và trong ngày còn tính thêm một bữa tối hoặc dịch vụ ăn: hỏi nhà cung cấp xem khách dùng bữa tối nào. Giá giữ nguyên như đã báo.`,
   },
   ),
 );

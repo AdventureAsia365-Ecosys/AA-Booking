@@ -2,7 +2,8 @@
 
 - the agency's quote answer line carries the ``double_dinner`` warning (contract 1.16 ``QuoteLine.warnings``) and the
   price is the rates' (the same as without the warning: the dinner service and the room night, nothing taken off);
-- the staff booking confirmation lists it under ``line_warnings``; the agency's confirmation never does;
+- the staff booking confirmation lists it under ``line_warnings`` and the B2B desk's on-request row under ``warnings``;
+  the agency's confirmation never does;
 - the agency tariff row says what the price includes ("1 night HB, 1 dinner", the CIS lines) and the CSV the same;
 - the price workbench flags the tour's CIS inclusions both ways (lunch listed, not priced; dinner priced, not listed).
 Invented supplier, hotel, services and tour.
@@ -46,6 +47,7 @@ pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
 Client = tuple[httpx.AsyncClient, LocalCis, LocalM2M, Database]
 WARNING = {"code": "double_dinner", "date": DAY1, "meal_plan": "HB"}
+OF_QUOTE = "hold_id = (SELECT id FROM booking.b2b_holds WHERE quote_id = $1::uuid)"
 
 
 async def _dinner(admin: asyncpg.Connection) -> str:  # noqa: F811
@@ -121,6 +123,24 @@ async def test_a_half_board_night_with_a_dinner_service(
         await c.get(f"/b2b/v1/bookings/{booked['booking']['booking_id']}/confirmation", headers=_m2m(m2m))
     )
     assert "line_warnings" not in agency_doc
+
+    # The B2B desk's on-request queue shows it on the line too (staff check with the supplier before answering). The
+    # line is put on request for this check only, then set back (other tests read the open queue).
+    quote_id = booked["quote"]["quote_id"]
+    was = await admin.fetchrow(f"SELECT held_as, status FROM booking.b2b_hold_lines WHERE {OF_QUOTE}", quote_id)  # noqa: S608
+    await admin.execute(
+        f"UPDATE booking.b2b_hold_lines SET held_as = 'on_request', status = 'on_request' WHERE {OF_QUOTE}",  # noqa: S608
+        quote_id,
+    )
+    try:
+        queue = await _ok(await c.get("/b2b-desk/on-request", params={"state": "all"}, headers=maker))
+        (queued,) = [i for i in queue["items"] if i["trip_case"]["code"] == code]
+        assert queued["warnings"] == [WARNING]
+    finally:
+        await admin.execute(
+            f"UPDATE booking.b2b_hold_lines SET held_as = $2, status = $3 WHERE {OF_QUOTE}",  # noqa: S608
+            quote_id, was["held_as"], was["status"],
+        )  # fmt: skip
 
     # The tariff: what the price includes, on every row, and in the CSV.
     await _ok(await c.post(f"/catalog/trip-plans/{SOURCE_ID}/prices/recompute", headers=maker))

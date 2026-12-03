@@ -1499,12 +1499,15 @@ its hotels and meals and is a reference for the buyer)** (`app.b2b.includes`): e
 `summary` ("4 nights BB, 2 dinners"), `hotel_nights` per board (a room component on day n is night n, on its
 `trip_plan_components.meal_plan`, else the policy's default board the quote asks), `meal_services` by kind (a `meal`
 service's kind from its title) and the CIS `inclusions` / `exclusions` lines read live from `catalog.v_tour` (split
-into lines, bounded; never copied, O7). `source` `components`, or `none` for a hand-priced tour (CIS lines only). The
+at line breaks, bullet characters and semicolons, never at a spaced hyphen such as "Hanoi - Halong Bay"; bounded;
+never copied, O7). `source` `components`, or `none` for a hand-priced tour (CIS lines only). The
 CSV adds `includes`, `cis_inclusions`, `cis_exclusions` as its last columns. The **basis** (`includes.Basis`: nights
 with a board, meals) is the one seam: a DMC package rate can feed it later without changing the block or the check. The
 price workbench's `inclusions` check (`includes.coverage`) compares the same basis with the CIS text both ways:
 `inclusion_not_priced` (CIS mentions a hotel, breakfast, lunch, dinner or meals nothing priced covers),
-`priced_not_included`, `excluded_but_priced`; the page words them in English or Vietnamese.
+`priced_not_included`, `excluded_but_priced`; the page words them in English or Vietnamese. Mention words match
+whole words case-insensitively ("half board" and "half-board" alike); a meal count ("3B", "2L", "1D") only in capitals
+with no space, never a decimal or a bottle size ("0.5L", "1L water").
 
 ## Agency assortment (AA-1189 D2, bk-079; S295 pricing decision D2, root ADR 0019 b15 amended S299)
 
@@ -1840,11 +1843,13 @@ DMCs, each under its own AA supplier contract. Part 2 (bk-072): allotment / free
   (`booking.b2b.v1` 1.10 `meal_plan`), else the tour night (`trip_plan_components.meal_plan`, set with the components),
   else the policy default (Pricing > Policy, section hotels; the quote reads it on its day, staff paths today); the cost
   sheet reads the tour night's board.
-  A night on HB / FB / AI whose day also holds a `meal` service (a tour component of that day, or another `sv:` meal
-  line of the quote) gets `price_note.board.warnings` `double_dinner` (a warning; the price is the rates'). AA-1369
-  (contract 1.16): the agency sees it on the quote answer line (`QuoteLine.warnings`) and staff on the case's Agency
-  booking section ("Possible double dinner", from the staff-only `line_warnings` of
-  `GET /booking/b2b-desk/bookings/{ref}/confirmation`); the price is never changed by it.
+  A night on HB / FB / AI whose day also holds a dinner `meal` service (a tour component of that day, or another `sv:`
+  meal line of the quote; AA-1369: the kind from the service's title, so a breakfast or lunch service never warns and
+  a title naming no meal does) gets `price_note.board.warnings` `double_dinner` (a warning; the price is the rates').
+  AA-1369 (contract 1.16): the agency sees it on the quote answer line (`QuoteLine.warnings`); staff on the case's
+  Agency booking section ("Possible double dinner", from the staff-only `line_warnings` of
+  `GET /booking/b2b-desk/bookings/{ref}/confirmation`) and on the B2B desk's On request row (`warnings` of
+  `GET /booking/b2b-desk/on-request`, a "Possible double dinner" pill); the price is never changed by it.
 - **Hotel child prices** (`booking.hotel_child_policies`, per contract and hotel: age band, sharing / extra bed,
   optional board, net per night; one row per contract, hotel, board, basis and band start): a room line charges them for
   the children its room mix does not hold (rooms given explicitly; the oldest children first by `child_ages`, an
