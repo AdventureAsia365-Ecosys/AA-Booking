@@ -1,18 +1,16 @@
-"""AA-1359 (bk-083) on a real PostgreSQL, as role ``booking`` where the app writes: registration and re-run no-op, the
-policy seed, grants, and the database rules of final quotes:
+"""AA-1359 (bk-083) on a real PostgreSQL, as role ``booking`` where the app writes: registration and re-run no-op,
+grants, and the database rules of final quotes (business owner decision D4b = C: every final price applies at once):
 
-- a final quote starts applied or awaiting_acceptance; only awaiting_acceptance moves (to accepted or declined, once,
-  with its time and actor); what it priced is fixed; a rise is ``higher``, anything else ``lower``; one waits per hold;
+- a final quote is ``applied``; its direction matches its two totals (higher, lower, unchanged); one per hold and
+  provisional quote; append-only (no UPDATE, no DELETE for role ``booking``);
 - the outbox takes hold.final_quote with its hold, final quote and status, never without them;
-- a supplier request may be cancelled ``agency_declined``.
+- nothing else changed: no pricing policy row, the supplier request cancel reasons stay bk-081's.
 
 All names are invented."""
 
 from __future__ import annotations
 
-import json
 from collections.abc import AsyncIterator
-from datetime import date
 from pathlib import Path
 
 import asyncpg
@@ -26,12 +24,6 @@ pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 MIGRATION = Path(__file__).resolve().parents[3] / "migrations" / "083_final_quotes.sql"
 TENANT = "e2000000-0000-4000-8000-000000001359"
 CLIENT = "it1359schema"
-SEEDED = (
-    "SELECT p.param_key, p.version_no, p.value::text AS value, p.unit, p.effective_from, e.actor AS approved_by"
-    " FROM booking.pricing_policy p"
-    " JOIN booking.pricing_policy_events e ON e.policy_id = p.id AND e.event = 'approved'"
-    " WHERE p.created_by = 'seed:bk-083' ORDER BY p.param_key"
-)
 ERRORS = (asyncpg.CheckViolationError, asyncpg.UniqueViolationError, asyncpg.InsufficientPrivilegeError)
 
 
@@ -103,8 +95,8 @@ async def _setup(admin: asyncpg.Connection) -> dict[str, str]:
 async def _final(conn: asyncpg.Connection, env: dict[str, str], final: str, total: str, direction: str, status: str):
     return await conn.fetchval(
         "INSERT INTO booking.b2b_final_quotes (hold_id, partner_id, provisional_quote_id, final_quote_id, currency,"
-        " provisional_total, final_total, direction, accept_increase_pct, status, created_by)"
-        " VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'USD', 500, $5::numeric, $6, 0, $7, 'it-1359')"
+        " provisional_total, final_total, direction, status, created_by)"
+        " VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'USD', 500, $5::numeric, $6, $7, 'it-1359')"
         " RETURNING id::text",
         env["hold"],
         env["partner"],
@@ -117,13 +109,11 @@ async def _final(conn: asyncpg.Connection, env: dict[str, str], final: str, tota
 
 
 async def test_registered_once_and_rerun_is_a_no_op(admin: asyncpg.Connection) -> None:
-    before = [tuple(r) for r in await admin.fetch(SEEDED)]
     await admin.execute("SET ROLE bk_owner")
     try:
         await admin.execute(MIGRATION.read_text(encoding="utf-8"))
     finally:
         await admin.execute("RESET ROLE")
-    assert [tuple(r) for r in await admin.fetch(SEEDED)] == before
     assert await admin.fetchval("SELECT count(*) FROM shared.schema_versions WHERE version = 'bk-083'") == 1
 
 
@@ -133,12 +123,13 @@ async def test_contract_file_without_a_directive() -> None:
     assert "-- migrate:" not in text
 
 
-async def test_policy_seeded_and_approved_by_another_actor(admin: asyncpg.Connection) -> None:
-    rows = await admin.fetch(SEEDED)
-    assert [(r["param_key"], json.loads(r["value"]), r["unit"], r["version_no"]) for r in rows] == [
-        ("final_quote_accept_increase_pct", "0", "%", 1)
-    ]
-    assert rows[0]["effective_from"] == date(2026, 1, 1) and rows[0]["approved_by"] != "seed:bk-083"
+async def test_no_policy_row_and_no_new_cancel_reason(admin: asyncpg.Connection) -> None:
+    """D4b = C: no acceptance threshold to seed, no decline to cancel supplier requests for."""
+    assert await admin.fetchval("SELECT count(*) FROM booking.pricing_policy WHERE created_by = 'seed:bk-083'") == 0
+    definition = await admin.fetchval(
+        "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'supplier_requests_cancel_chk'"
+    )
+    assert "staff_withdrawn" in definition and "agency_declined" not in definition
 
 
 async def test_grants_of_role_booking(admin: asyncpg.Connection) -> None:
@@ -146,38 +137,27 @@ async def test_grants_of_role_booking(admin: asyncpg.Connection) -> None:
         "SELECT array_agg(p ORDER BY p) FROM unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE']) p"
         " WHERE has_table_privilege('booking', 'booking.b2b_final_quotes', p)"
     )
-    assert await admin.fetchval(privs) == ["INSERT", "SELECT", "UPDATE"]
+    assert await admin.fetchval(privs) == ["INSERT", "SELECT"]
     assert await admin.fetchval("SELECT has_column_privilege('booking', 'booking.outbox', 'final_status', 'INSERT')")
 
 
-async def test_life_of_a_final_quote(admin: asyncpg.Connection, app_conn: asyncpg.Connection) -> None:
+async def test_rules_of_a_final_quote(admin: asyncpg.Connection, app_conn: asyncpg.Connection) -> None:
     env = await _setup(admin)
     for total, direction, status in (
         ("600", "lower", "applied"),  # a rise is higher
         ("400", "higher", "applied"),  # a drop is lower
-        ("400", "lower", "accepted"),  # starts applied or awaiting
-        ("400", "lower", "awaiting_acceptance"),  # only a rise waits
+        ("500", "lower", "applied"),  # the same total is unchanged
+        ("600", "higher", "awaiting_acceptance"),  # applied is the only status (D4b = C)
     ):
         with pytest.raises(ERRORS):
             await _final(app_conn, env, env["q2"], total, direction, status)
     with pytest.raises(ERRORS):  # the final quote is another quote
-        await _final(app_conn, env, env["q1"], "600", "higher", "awaiting_acceptance")
-    row = await _final(app_conn, env, env["q2"], "600", "higher", "awaiting_acceptance")
+        await _final(app_conn, env, env["q1"], "600", "higher", "applied")
+    row = await _final(app_conn, env, env["q2"], "600", "higher", "applied")
     with pytest.raises(ERRORS):  # one row per hold and provisional quote
-        await _final(app_conn, env, env["q3"], "600", "higher", "awaiting_acceptance")
-    with pytest.raises(ERRORS):  # what it priced is fixed
+        await _final(app_conn, env, env["q3"], "400", "lower", "applied")
+    with pytest.raises(asyncpg.InsufficientPrivilegeError):  # append-only
         await app_conn.execute("UPDATE booking.b2b_final_quotes SET final_total = 700 WHERE id = $1::uuid", row)
-    with pytest.raises(ERRORS):  # a decision needs its time and actor
-        await app_conn.execute("UPDATE booking.b2b_final_quotes SET status = 'accepted' WHERE id = $1::uuid", row)
-    await app_conn.execute(
-        "UPDATE booking.b2b_final_quotes SET status = 'accepted', decided_at = now(), decided_by = 'm2m:it'"
-        " WHERE id = $1::uuid",
-        row,
-    )
-    with pytest.raises(ERRORS):  # decided once
-        await app_conn.execute(
-            "UPDATE booking.b2b_final_quotes SET status = 'declined', decided_by = 'm2m:other' WHERE id = $1::uuid", row
-        )
     with pytest.raises(asyncpg.InsufficientPrivilegeError):
         await app_conn.execute("DELETE FROM booking.b2b_final_quotes WHERE id = $1::uuid", row)
 
@@ -190,9 +170,9 @@ async def test_the_outbox_takes_hold_final_quote_with_its_parts(
         "INSERT INTO booking.outbox (stream, event_type, partner_id, hold_id, quote_id, final_status)"
         " VALUES ('b2b', 'hold.final_quote', $1::uuid, $2::uuid, $3::uuid, $4)"
     )
-    await app_conn.execute(insert, env["partner"], env["hold"], env["q2"], "awaiting_acceptance")
+    await app_conn.execute(insert, env["partner"], env["hold"], env["q2"], "applied")
     for hold, quote, status in ((None, env["q2"], "applied"), (env["hold"], None, "applied"),
-                                (env["hold"], env["q2"], None), (env["hold"], env["q2"], "maybe")):  # fmt: skip
+                                (env["hold"], env["q2"], None), (env["hold"], env["q2"], "awaiting_acceptance")):  # fmt: skip
         with pytest.raises(ERRORS):
             await app_conn.execute(insert, env["partner"], hold, quote, status)
     with pytest.raises(ERRORS):  # final_status belongs to hold.final_quote only
@@ -202,10 +182,3 @@ async def test_the_outbox_takes_hold_final_quote_with_its_parts(
             env["partner"],
             env["hold"],
         )
-
-
-async def test_a_supplier_request_may_be_cancelled_agency_declined(admin: asyncpg.Connection) -> None:
-    definition = await admin.fetchval(
-        "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'supplier_requests_cancel_chk'"
-    )
-    assert "agency_declined" in definition and "staff_withdrawn" in definition

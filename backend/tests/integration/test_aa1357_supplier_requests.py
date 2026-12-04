@@ -74,9 +74,7 @@ async def requests_env(
             await admin.execute(
                 "DELETE FROM booking.outbox WHERE event_type IN ('line.supplier_status', 'hold.final_quote')"
             )
-            await admin.execute(
-                "DELETE FROM booking.notifications WHERE type LIKE 'supplier_request.%' OR type LIKE 'final_quote.%'"
-            )
+            await admin.execute("DELETE FROM booking.notifications WHERE type LIKE 'supplier_request.%'")
             await admin.execute("DELETE FROM booking.b2b_final_quotes")
             await admin.execute("DELETE FROM booking.job WHERE kind = ANY ($1::text[])", list(KINDS))
             await admin.execute("DELETE FROM booking.supplier_request_items")
