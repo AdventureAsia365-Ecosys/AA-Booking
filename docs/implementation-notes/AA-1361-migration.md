@@ -40,3 +40,8 @@ Migration-only PR of the MIG-4 chain (lane l2-deposit-invoices, S304). The code 
 
 - Number 084: the parallel lane (AA-1359) holds bk-083; this file is applied after it in the same wave batch.
 - Until the code PR, running code never writes `source_hold_id`, so the new index holds exactly the old rows.
+- Review fix (S304): main tops out at 082 while bk-083 is still on the AA-1359 lane's branch, so the unit guard
+  `test_migration_numbers_are_unique_and_contiguous` failed on the 083 gap. 83 is now in `RESERVED_ON_OTHER_BRANCHES`
+  (harmless once bk-083 lands; drop the entry in a later tidy). The CI Migration preflight still wants main max + 1,
+  so this PR ships as batch booking 083-084: after the bk-083 migration PR merges, main is merged in (preflight then
+  sees 084 = 083 + 1), never with the out-of-order label. Checked locally on a tree of bk-083 + these commits.
