@@ -648,6 +648,8 @@ async def confirm_hold(
 ) -> dict[str, Any]:
     """Confirm an active hold (contract ``Booking`` body). Idempotent on the hold itself: a confirmed hold returns its
     booking whatever ``Idempotency-Key`` the retry carries (the key is kept in the audit row)."""
+    async with pool.acquire() as conn, conn.transaction():
+        await _settle_before_confirm(conn, caller, hold_id)
     gate = confirm_gate.audit_refusal(pool, hold_id, caller.actor_type, caller.actor)  # AA-1358: after the rollback
     async with gate, pool.acquire() as conn, conn.transaction():
         out, code = await confirm_in(
@@ -655,6 +657,18 @@ async def confirm_hold(
         )
     log.info("b2b_hold_confirmed hold=%s trip_case=%s partner=%s", out["hold_id"], code, caller.partner_id)
     return out
+
+
+async def _settle_before_confirm(conn: asyncpg.Connection, caller: Caller, hold_id: str) -> None:
+    """AA-1359 backstop: price the hold again from its suppliers' confirmed nets before the agency confirms it. A
+    supplier answer prices it at once, but the suppliers can also become "all confirmed" another way (staff withdraw
+    the last open request, a request is cancelled): the confirm must never book at the provisional price then. Its own
+    transaction, so the final quote stays when the confirm is then refused (409 ``price_changed`` with the final hash,
+    or ``final_quote_not_accepted`` until the agency accepts it). The staff desk (``confirm_in`` direct) books its
+    keyed quote and is not re-priced."""
+    hold = await _find(conn, caller, hold_id, lock=True)
+    if hold["stored_status"] != "confirmed" and hold["status"] == "active":
+        await final_quote.settle_hold(conn, hold["id"], caller.actor)
 
 
 async def confirm_in(

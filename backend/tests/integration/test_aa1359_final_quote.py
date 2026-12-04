@@ -183,3 +183,93 @@ async def test_a_hold_placed_after_the_answer_is_priced_again_at_once(
     [item] = [i for i in gate["items"] if i["hold_id"] == hold["hold_id"]]
     assert item["ready"] is False and item["final_quote"]["status"] == "awaiting_acceptance"
     assert Decimal(item["final_quote"]["final_total"]) > Decimal(item["final_quote"]["provisional_total"])
+
+
+async def _second_open_request(admin: asyncpg.Connection, quote_id: str) -> str:
+    """A second supplier request on the same room line, still open (another supplier asked for the same night): a copy
+    of the line's request with its own fingerprint, inserted as the schema owner. Returns its code."""
+    async with admin.transaction():
+        owner = await admin.fetchval("SELECT nspowner::regrole::text FROM pg_namespace WHERE nspname = 'booking'")
+        await admin.execute(f'SET LOCAL ROLE "{owner}"')
+        first = await admin.fetchval(
+            "SELECT r.id FROM booking.supplier_requests r JOIN booking.supplier_request_items i"
+            " ON i.supplier_request_id = r.id WHERE i.quote_id = $1::uuid",
+            quote_id,
+        )
+        second = await admin.fetchrow(
+            "INSERT INTO booking.supplier_requests (partner_id, proposal_ref, supplier_id, fingerprint, first_quote_id,"
+            " due_at, answer_hours, created_by)"
+            " SELECT partner_id, proposal_ref, supplier_id, repeat('b', 64), first_quote_id, due_at, answer_hours,"
+            " 'test:aa1359' FROM booking.supplier_requests WHERE id = $1 RETURNING id, code",
+            first,
+        )
+        await admin.execute(
+            "INSERT INTO booking.supplier_request_items (supplier_request_id, quote_id, line_no, line_ref, item_no,"
+            " part_nos, hotel_room_type_id, service_id, service_date, nights, quantity, pax, rooms, description)"
+            " SELECT $2, quote_id, line_no, line_ref, item_no, '{}', hotel_room_type_id, service_id, service_date,"
+            " nights, quantity, pax, rooms, description FROM booking.supplier_request_items"
+            " WHERE supplier_request_id = $1",
+            first,
+            second["id"],
+        )
+    return second["code"]
+
+
+async def test_a_withdrawn_last_request_prices_the_hold_again(
+    client: Client, admin: asyncpg.Connection, requests_env: dict[str, str]
+) -> None:
+    """Two suppliers asked for one line: A confirms a higher net while B is still open (no final quote yet); staff
+    then withdraw B. The withdraw prices the hold again, so the agency must accept before AA confirms."""
+    c, cis, m2m, _ = client
+    quote, hold = await _quote_and_hold(c, m2m, requests_env, "R3-WD")
+    second = await _second_open_request(admin, quote["quote_id"])
+    answered = await _answer_new_net(c, cis, await _request_code_of(admin, quote["quote_id"], second), "1500000.00")
+    assert answered["final_quotes"] == 0  # B is still open: the line still waits
+    withdrawn = await c.post(f"/b2b-desk/supplier-requests/{second}/withdraw", headers=_staff(cis, SALES))
+    assert (await _ok(withdrawn))["status"] == "cancelled"
+    url = f"/b2b/v1/holds/{hold['hold_id']}"
+    held = await _ok(await c.get(url, headers=_m2m(m2m)))
+    assert held["final_quote"]["status"] == "awaiting_acceptance" and held["final_quote"]["direction"] == "higher"
+    refused = await c.post(f"{url}/confirm", json={"price_hash": quote["price_hash"]}, headers=_m2m(m2m, "r3-wd-c"))
+    _problem(refused, 409, "final_quote_not_accepted")
+
+
+async def test_the_confirm_prices_the_hold_when_nothing_else_did(
+    client: Client, admin: asyncpg.Connection, requests_env: dict[str, str]
+) -> None:
+    """The backstop: B is cancelled without any settle (a superseded request), so the hold was never priced again.
+    The agency's confirm at the provisional price is refused, and the final quote it made stays for the agency."""
+    c, cis, m2m, _ = client
+    quote, hold = await _quote_and_hold(c, m2m, requests_env, "R3-BS")
+    second = await _second_open_request(admin, quote["quote_id"])
+    await _answer_new_net(c, cis, await _request_code_of(admin, quote["quote_id"], second), "1500000.00")
+    async with admin.transaction():
+        owner = await admin.fetchval("SELECT nspowner::regrole::text FROM pg_namespace WHERE nspname = 'booking'")
+        await admin.execute(f'SET LOCAL ROLE "{owner}"')
+        await admin.execute(
+            "UPDATE booking.supplier_requests SET status = 'cancelled', cancelled_at = now(), cancelled_by = 'test',"
+            " cancel_reason = 'superseded', next_reminder_at = NULL WHERE code = $1",
+            second,
+        )
+    url = f"/b2b/v1/holds/{hold['hold_id']}"
+    assert (await _ok(await c.get(url, headers=_m2m(m2m))))["final_quote"] is None  # nothing priced it yet
+    refused = await c.post(f"{url}/confirm", json={"price_hash": quote["price_hash"]}, headers=_m2m(m2m, "r3-bs-c"))
+    final_hash = _problem(refused, 409, "final_quote_not_accepted")["price_hash"]
+    held = await _ok(await c.get(url, headers=_m2m(m2m)))
+    assert held["final_quote"]["status"] == "awaiting_acceptance" and held["final_quote"]["price_hash"] == final_hash
+    accepted = await c.post(f"{url}/final-quote/accept", json={"price_hash": final_hash}, headers=_m2m(m2m))
+    assert (await _ok(accepted))["price_hash"] == final_hash
+    booked = await c.post(f"{url}/confirm", json={"price_hash": final_hash}, headers=_m2m(m2m, "r3-bs-c"))
+    await _ok(booked, 201)
+    assert await admin.fetchval("SELECT count(*) FROM booking.b2b_final_quotes WHERE hold_id = $1::uuid",
+                                hold["hold_id"]) == 1  # fmt: skip
+
+
+async def _request_code_of(admin: asyncpg.Connection, quote_id: str, other: str) -> str:
+    """The line's first request (the one the quote asked), not ``other``."""
+    return await admin.fetchval(
+        "SELECT r.code FROM booking.supplier_requests r JOIN booking.supplier_request_items i"
+        " ON i.supplier_request_id = r.id WHERE i.quote_id = $1::uuid AND r.code <> $2",
+        quote_id,
+        other,
+    )

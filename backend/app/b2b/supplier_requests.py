@@ -499,7 +499,19 @@ async def withdraw(pool: asyncpg.Pool, staff_ref: str, ref: str) -> dict[str, An
             summary=f"Withdrew the request to {row['supplier_name']}",
         )
         events = await emit_status(conn, row["id"])
+        await _settle_after_withdraw(conn, row, staff_ref)
     return {"code": row["code"], "status": "cancelled", "events": events}
+
+
+async def _settle_after_withdraw(conn: asyncpg.Connection, row: dict[str, Any], staff_ref: str) -> None:
+    """AA-1359: withdrawing the last open request can leave every other supplier confirmed, one at a new net: price
+    the holds again now. Best effort (a savepoint): the withdraw stands when the final quote cannot be priced, and the
+    agency's confirm prices the hold again anyway (``app.b2b.holds._settle_before_confirm``)."""
+    try:
+        async with conn.transaction():
+            await _settle(conn, row["id"], staff_ref)
+    except Unavailable as exc:
+        log.warning("supplier_request_withdraw_final_quote_skipped code=%s error=%s", row["code"], exc.message)
 
 
 async def remind_now(pool: asyncpg.Pool, staff_ref: str, ref: str) -> dict[str, Any]:
