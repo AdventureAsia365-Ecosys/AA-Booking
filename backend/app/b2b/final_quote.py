@@ -89,12 +89,14 @@ FROM booking.b2b_quote_lines WHERE quote_id = $1::uuid ORDER BY line_no
 # The items of the quote whose request the supplier confirmed at a new net.
 ITEMS_SQL = """
 SELECT i.line_no, i.item_no, i.net_amount, i.net_currency::text AS net_currency, r.id::text AS request_id,
-       r.new_net_amount, r.new_net_currency::text AS new_net_currency
+       r.new_net_amount, r.new_net_currency::text AS new_net_currency, r.answered_at
 FROM booking.supplier_request_items i
 JOIN booking.supplier_requests r ON r.id = i.supplier_request_id
 WHERE i.quote_id = $1::uuid AND r.status = 'confirmed_new_net'
 ORDER BY i.line_no, r.id, i.item_no
 """
+# When the hold's quote is itself a final quote: when it was made (its supplier answers are already in its prices).
+MADE_AT_SQL = "SELECT created_at FROM booking.b2b_final_quotes WHERE final_quote_id = $1::uuid"
 FINAL_SQL = """
 SELECT ff.id::text AS id, ff.hold_id::text AS hold_id, ff.provisional_quote_id::text AS provisional_quote_id,
        ff.final_quote_id::text AS final_quote_id, ff.currency::text AS currency, ff.provisional_total, ff.final_total,
@@ -200,6 +202,16 @@ def line_deltas(items: list[Item], new_net_usd: dict[str, Decimal]) -> dict[int,
     return dict(out)
 
 
+def answered_since(rows: list[Any], made_at: datetime | None) -> list[Any]:
+    """The new-net rows a final quote does not hold yet: all of them for a provisional quote (``made_at`` None), else
+    only the requests answered after the final quote was made. A final quote's request items are copies whose nets
+    were scaled and rounded per item, so pricing it again from the answers it already holds would add their rounding
+    residue (or, for a request priced at zero, the whole new net) a second time."""
+    if made_at is None:
+        return list(rows)
+    return [r for r in rows if r["answered_at"] is not None and r["answered_at"] > made_at]
+
+
 def request_ratios(items: list[Item], new_net_usd: dict[str, Decimal]) -> dict[str, Decimal]:
     """{request id: new net / priced net} for the requests priced above zero (their parts and items scale by it)."""
     old: dict[str, Decimal] = defaultdict(lambda: engine.ZERO)
@@ -292,7 +304,9 @@ async def settle_for_request(conn: asyncpg.Connection, request_id: str, actor: s
 async def settle_hold(conn: asyncpg.Connection, hold_id: str, actor: str, now: datetime | None = None) -> str | None:
     """Make the hold's final quote when its suppliers all said yes and one gave a new net that changes a price.
     Returns the final quote's status, or None when there is nothing to do (not ready, no new net, the price stays,
-    or the hold's quote already has its final quote)."""
+    or the hold's quote already has its final quote). A hold that already holds a final quote is priced again only
+    from a supplier answer given after that final quote was made (:func:`answered_since`): the backstop before every
+    confirm, a confirm retried after a 409 and a later withdraw find nothing new and leave the price as reported."""
     hold = await conn.fetchrow(HOLD_SQL, hold_id)
     if hold is None or hold["live_status"] != "active":
         return None
@@ -303,7 +317,8 @@ async def settle_hold(conn: asyncpg.Connection, hold_id: str, actor: str, now: d
     )
     if done or not await ready(conn, hold):
         return None
-    rows = await conn.fetch(ITEMS_SQL, hold["quote_id"])
+    made_at = await conn.fetchval(MADE_AT_SQL, hold["quote_id"])
+    rows = answered_since(await conn.fetch(ITEMS_SQL, hold["quote_id"]), made_at)
     if not rows:
         return None
     quote = await conn.fetchrow(QUOTE_SQL, hold["quote_id"])

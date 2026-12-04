@@ -249,3 +249,69 @@ async def _request_code_of(admin: asyncpg.Connection, quote_id: str, other: str)
         quote_id,
         other,
     )
+
+
+async def _as_owner(admin: asyncpg.Connection, sql: str, *args: Any) -> None:
+    async with admin.transaction():
+        owner = await admin.fetchval("SELECT nspowner::regrole::text FROM pg_namespace WHERE nspname = 'booking'")
+        await admin.execute(f'SET LOCAL ROLE "{owner}"')
+        await admin.execute(sql, *args)
+
+
+async def _priced_once(c: httpx.AsyncClient, m2m: LocalM2M, admin: asyncpg.Connection, hold: dict, final_total: Decimal,
+                       booking_id: str) -> None:  # fmt: skip
+    """Exactly one final quote, one hold.final_quote event, the hold still at that final price and the booking at it."""
+    assert await admin.fetchval("SELECT count(*) FROM booking.b2b_final_quotes WHERE hold_id = $1::uuid",
+                                hold["hold_id"]) == 1  # fmt: skip
+    events = await admin.fetchval(
+        "SELECT count(*) FROM booking.outbox WHERE event_type = 'hold.final_quote' AND hold_id = $1::uuid",
+        hold["hold_id"],
+    )
+    assert events == 1
+    held = await _ok(await c.get(f"/b2b/v1/holds/{hold['hold_id']}", headers=_m2m(m2m)))
+    assert Decimal(held["final_quote"]["total_b2b_price"]["amount"]) == final_total == _price(held)
+    total = await admin.fetchval(
+        "SELECT v.total_price FROM booking.trip_case_versions v WHERE v.trip_case_id = $1::uuid", booking_id
+    )
+    assert Decimal(total) == final_total
+
+
+async def test_a_final_quote_is_never_priced_again_from_its_own_copied_nets(
+    client: Client, admin: asyncpg.Connection, requests_env: dict[str, str]
+) -> None:
+    """Review finding: the copied request items of the final quote are scaled and rounded per item, so with several
+    items their sum can miss the supplier's new net by a cent. The confirm backstop must not take that cent for a new
+    supplier answer and price the hold a second time (the agency is booked at the final price AA reported)."""
+    c, cis, m2m, _ = client
+    quote, hold = await _quote_and_hold(c, m2m, requests_env, "R3-ONCE")
+    await _answer_new_net(c, cis, await _request_code(admin, quote["quote_id"]), "1234567.00")
+    url = f"/b2b/v1/holds/{hold['hold_id']}"
+    held = await _ok(await c.get(url, headers=_m2m(m2m)))
+    final_total = Decimal(held["final_quote"]["total_b2b_price"]["amount"])
+    # The rounding residue of a multi-item request, made explicit on the final quote's copied item.
+    await _as_owner(admin, "UPDATE booking.supplier_request_items SET net_amount = net_amount - 0.01"
+                           " WHERE quote_id = $1::uuid", held["final_quote"]["quote_id"])  # fmt: skip
+    booked = await c.post(f"{url}/confirm", json={"price_hash": quote["price_hash"]}, headers=_m2m(m2m, "r3-once-cf"))
+    booking = await _ok(booked, 201)
+    await _priced_once(c, m2m, admin, hold, final_total, booking["booking_id"])
+
+
+async def test_a_request_priced_at_zero_is_priced_again_only_once(
+    client: Client, admin: asyncpg.Connection, requests_env: dict[str, str]
+) -> None:
+    """Review finding: a request whose items carry no net keeps no net on the final quote's copies, so pricing the
+    final quote again would add the whole new net a second time. A refused confirm and then a good one leave one final
+    quote and book at its total."""
+    c, cis, m2m, _ = client
+    quote, hold = await _quote_and_hold(c, m2m, requests_env, "R3-ZERO")
+    await _as_owner(admin, "UPDATE booking.supplier_request_items SET net_amount = NULL, net_currency = NULL"
+                           " WHERE quote_id = $1::uuid", quote["quote_id"])  # fmt: skip
+    await _answer_new_net(c, cis, await _request_code(admin, quote["quote_id"]), "500000.00")
+    url = f"/b2b/v1/holds/{hold['hold_id']}"
+    held = await _ok(await c.get(url, headers=_m2m(m2m)))
+    final_total = Decimal(held["final_quote"]["total_b2b_price"]["amount"])
+    refused = await c.post(f"{url}/confirm", json={"price_hash": "e" * 64}, headers=_m2m(m2m, "r3-zero-refused"))
+    _problem(refused, 409, "price_changed")
+    booked = await c.post(f"{url}/confirm", json={"price_hash": held["price_hash"]}, headers=_m2m(m2m, "r3-zero-cf"))
+    booking = await _ok(booked, 201)
+    await _priced_once(c, m2m, admin, hold, final_total, booking["booking_id"])

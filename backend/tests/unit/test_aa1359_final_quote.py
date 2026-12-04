@@ -5,12 +5,14 @@
   quote's margin and card fee on the change;
 - the direction is lower, higher or unchanged; every direction applies at once (business owner decision D4b = C), so
   there is no acceptance threshold, no refusal and no Pricing > Policy parameter for it;
+- a hold already at its final quote is priced again only from a supplier answer given after that final quote;
 - the final hash is deterministic and differs from any other price;
 - the hold answer's final quote carries each line's final and provisional price, never a net or a margin.
 """
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal as D
 
 import pytest
@@ -35,6 +37,23 @@ def test_a_request_priced_at_zero_is_shared_by_item_count() -> None:
     items = [fq.Item(1, "r1", D("0")), fq.Item(3, "r1", D("0"))]
     assert fq.line_deltas(items, {"r1": D("40")}) == {1: D("20"), 3: D("20")}
     assert fq.request_ratios(items, {"r1": D("40")}) == {}
+
+
+MADE = datetime(2026, 1, 10, 9, 0, tzinfo=UTC)
+
+
+def test_a_provisional_quote_takes_every_answer() -> None:
+    rows = [{"request_id": "r1", "answered_at": MADE}, {"request_id": "r2", "answered_at": MADE}]
+    assert fq.answered_since(rows, None) == rows
+
+
+def test_a_final_quote_takes_only_answers_given_after_it() -> None:
+    """The answers a final quote already holds (same transaction or before) never price it again; a later one does."""
+    before = {"request_id": "r1", "answered_at": MADE - timedelta(hours=2)}
+    same = {"request_id": "r2", "answered_at": MADE}
+    later = {"request_id": "r3", "answered_at": MADE + timedelta(seconds=1)}
+    assert fq.answered_since([before, same, later], MADE) == [later]
+    assert fq.answered_since([before, same], MADE) == []
 
 
 def test_request_ratios_scale_parts_and_items() -> None:
