@@ -3240,6 +3240,14 @@ lists them (same columns, one WHERE; the view keeps its bk-023 grants and its re
 personal data. The running code never writes either value, so nothing changes until the code PR. `bk-081`
 (supplier requests) lands first.
 
+### `bk-083` (AA-1359: the final quote from confirmed supplier nets — needs `bk-020`, `bk-081`)
+
+A **contract** file (MIG-4; the code PR raises readiness to bk-083). `b2b_final_quotes` (guard trigger: starts
+`applied` / `awaiting_acceptance`, only `awaiting_acceptance` moves, once, to `accepted` / `declined`; facts fixed; one
+waiting per hold; role `booking` SELECT, INSERT, UPDATE), outbox `hold.final_quote` with `final_status` (CHECKs
+replaced; `quote_id` also on this type), supplier request cancel reason `agency_declined`, and the policy
+`final_quote_accept_increase_pct` seeded 0 % approved. DM-7.1 row in the root. No personal data.
+
 ## Out of scope today
 
 A payment provider (money is marked by hand, AA-682 D6), tax lines / the legal VAT e-invoice on the B2C invoices
