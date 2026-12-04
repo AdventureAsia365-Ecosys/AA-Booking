@@ -14,19 +14,21 @@ prices the quote again: the **final quote**, a new ``booking.b2b_quotes`` row wi
   on the quote's pricing day, else today's) is shared over the lines of the request by their share of its priced net
   (by item count when the request was priced at zero). The quote's parts and request items are copied onto the final
   quote, their nets scaled by the request's ratio, so the supplier bookings made after the confirm carry the new nets.
-- **Lower or equal applies at once**: the hold is re-pointed at the final quote (``b2b_holds.quote_id``); its answer
-  (``GET /holds/{id}``) then carries the final ``price_hash`` and line prices, and a confirm presenting the
-  provisional hash is 409 ``price_changed`` (with the final hash).
-- **Higher needs the agency again**: above ``final_quote_accept_increase_pct`` of the provisional total (Pricing >
-  Policy, seeded 0: any increase) the final quote is ``awaiting_acceptance``. The confirm is 409
-  ``final_quote_not_accepted`` until the agency accepts it (``POST /holds/{id}/final-quote/accept`` with its hash:
-  the hold is re-pointed at it) or declines it (``POST /holds/{id}/final-quote/decline``: the hold is released at no
-  charge, the live supplier requests of the agency request are cancelled ``agency_declined`` and staff are told to
-  thank the suppliers). Nothing was booked yet, so a decline costs the agency nothing.
+- **Every final price applies at once, lower or higher** (business owner meeting of 04/12/2026, decision D4b = option
+  C: "when the DMC changes its price, apply it at once and report it to the agency, both when it rises and when it
+  falls"). The hold is re-pointed at the final quote (``b2b_holds.quote_id``); its answer (``GET /holds/{id}``) then
+  carries the final ``price_hash`` and line prices, and ``final_quote`` reports the change (direction, both totals,
+  each line's final and provisional price). There is no acceptance step: in the EU / UK package travel sense the
+  agency is the organiser and informs its traveller; AA reports every change to the agency.
+- **The confirm books at the final price**: a confirm presenting the hash of a provisional quote a final quote of the
+  hold replaced is taken as the hold's current quote (:func:`replaced_hashes`), so the agency is never sent back for
+  a price it does not decide.
 - **When**: after a supplier answer (:func:`settle_for_request`, the B2B desk's answer transaction) for every live
-  hold whose quote carries the request, and when the agency places a hold on a quote whose suppliers already answered
-  (:func:`settle_hold`, ``app.b2b.holds``). Each emits ``hold.final_quote`` (``quote_id`` = the final quote,
-  ``final_status``) to the agency's feed. A staff desk booking (AA-1075) books its keyed quote and is not re-priced.
+  hold whose quote carries the request, when the agency places a hold on a quote whose suppliers already answered
+  (:func:`settle_hold`, ``app.b2b.holds``), after staff withdraw a request, and just before an agency confirm (the
+  backstop). Each emits ``hold.final_quote`` (``quote_id`` = the final quote, ``final_status`` applied) to the agency's
+  feed, which the CRM shows next to the AA line and rings its bell for. A staff desk booking (AA-1075) books its keyed
+  quote and is not re-priced.
 - **Never to the agency**: a net, a margin or a supplier. The final quote answer carries prices and the hash only.
 """
 
@@ -46,20 +48,15 @@ import asyncpg
 from app import audit
 from app.b2b import agency_pricing, confirm_gate, quotes
 from app.b2b.errors import B2BError
-from app.notifications import service as notifications
-from app.pricing import engine, policy_values, repository
+from app.pricing import engine, repository
 
 log = logging.getLogger(__name__)
 
-ACCEPT_INCREASE_PCT = "final_quote_accept_increase_pct"
 EVENT = "hold.final_quote"
-APPLIED, AWAITING, ACCEPTED, DECLINED = "applied", "awaiting_acceptance", "accepted", "declined"
-STATUSES = (APPLIED, AWAITING, ACCEPTED, DECLINED)
-LOWER, HIGHER = "lower", "higher"
+APPLIED = "applied"  # D4b = C: every final price applies at once (the only status)
+STATUSES = (APPLIED,)
+LOWER, HIGHER, UNCHANGED = "lower", "higher", "unchanged"
 HASH_VERSION = "booking.b2b.v1/final/1"
-NOT_ACCEPTED = "final_quote_not_accepted"
-NOT_PENDING = "final_quote_not_pending"
-DECLINED_TYPE = "final_quote.declined"
 NET_PLACES = Decimal("0.0001")
 
 HOLD_SQL = """
@@ -101,7 +98,7 @@ ORDER BY i.line_no, r.id, i.item_no
 FINAL_SQL = """
 SELECT ff.id::text AS id, ff.hold_id::text AS hold_id, ff.provisional_quote_id::text AS provisional_quote_id,
        ff.final_quote_id::text AS final_quote_id, ff.currency::text AS currency, ff.provisional_total, ff.final_total,
-       ff.direction, ff.status, ff.accept_increase_pct, ff.decided_at, ff.created_at,
+       ff.direction, ff.status, ff.created_at,
        fq.price_hash::text AS final_hash
 FROM booking.b2b_final_quotes ff JOIN booking.b2b_quotes fq ON fq.id = ff.final_quote_id
 """
@@ -160,8 +157,8 @@ WHERE i.quote_id = $1::uuid
 INSERT_FINAL_SQL = """
 INSERT INTO booking.b2b_final_quotes
     (hold_id, partner_id, provisional_quote_id, final_quote_id, currency, provisional_total, final_total, direction,
-     accept_increase_pct, status, created_by)
-VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7, $8, $9, $10, $11)
+     status, created_by)
+VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7, $8, $9, $10)
 RETURNING id::text
 """
 EVENT_SQL = """
@@ -169,13 +166,9 @@ INSERT INTO booking.outbox (stream, event_type, partner_id, hold_id, quote_id, f
 VALUES ('b2b', 'hold.final_quote', $1::uuid, $2::uuid, $3::uuid, $4)
 """
 REPOINT_SQL = "UPDATE booking.b2b_holds SET quote_id = $2::uuid WHERE id = $1::uuid"
-DECLINE_REQUESTS_SQL = """
-UPDATE booking.supplier_requests
-SET status = 'cancelled', cancelled_at = now(), cancelled_by = $3, cancel_reason = 'agency_declined',
-    next_reminder_at = NULL
-WHERE partner_id = $1::uuid AND proposal_ref = $2 AND status IN ('open', 'confirmed', 'confirmed_new_net')
-  AND id IN (SELECT i.supplier_request_id FROM booking.supplier_request_items i WHERE i.quote_id = ANY($4::uuid[]))
-RETURNING id::text, code
+# The line prices of a quote (the final one, and the provisional one the agency saw before), by line_ref.
+QUOTE_PRICES_SQL = """
+SELECT line_ref, b2b_price FROM booking.b2b_quote_lines WHERE quote_id = $1::uuid ORDER BY line_no
 """
 
 
@@ -241,14 +234,13 @@ def final_line_price(
     return quotes.round_line(max(raw, engine.ZERO), basis.currency), new_net.quantize(NET_PLACES, ROUND_HALF_UP)
 
 
-def judge(provisional: Decimal, final: Decimal, accept_increase_pct: Decimal) -> tuple[str, str]:
-    """``(direction, status)``: lower or equal applies; higher applies only within ``accept_increase_pct`` % of the
-    provisional total (0 = any increase waits for the agency)."""
-    if final <= provisional:
-        return LOWER, APPLIED
-    if provisional > 0 and (final - provisional) * 100 <= provisional * accept_increase_pct:
-        return HIGHER, APPLIED
-    return HIGHER, AWAITING
+def direction(provisional: Decimal, final: Decimal) -> str:
+    """Which way the total moved (bk-083 CHECKs the same rule). Every direction applies at once (D4b = C)."""
+    if final > provisional:
+        return HIGHER
+    if final < provisional:
+        return LOWER
+    return UNCHANGED
 
 
 def final_hash(provisional_hash: str, currency: str, lines: list[tuple[str, Decimal]], total: Decimal) -> str:
@@ -360,13 +352,7 @@ async def _store(
     provisional = Decimal(quote["total_b2b_price"])
     total = sum((price for _, price, _ in priced), start=engine.ZERO)
     digest = final_hash(quote["price_hash"], quote["currency"], [(line["line_ref"], p) for line, p, _ in priced], total)
-    try:
-        policy = await policy_values.require(conn, now.date(), ACCEPT_INCREASE_PCT)
-        accept_pct = policy.decimal(ACCEPT_INCREASE_PCT)
-    except policy_values.PolicyUnavailable as exc:  # no default in code (S279): AA-side data missing
-        log.warning("b2b_final_quote_policy_unavailable error=%s", exc)
-        raise B2BError("unavailable", f"{ACCEPT_INCREASE_PCT} is not set (Pricing > Policy)") from None
-    direction, status = judge(provisional, total, accept_pct)
+    moved = direction(provisional, total)
     final_id = await conn.fetchval(INSERT_QUOTE_SQL, quote["id"], total, digest, hold["expires_at"], now)
     await conn.execute(
         INSERT_LINES_SQL,
@@ -395,30 +381,27 @@ async def _store(
         quote["currency"],
         provisional,
         total,
-        direction,
-        accept_pct,
-        status,
+        moved,
+        APPLIED,
         actor[:128],
     )
-    if status == APPLIED:
-        await conn.execute(REPOINT_SQL, hold["id"], final_id)
-    await conn.execute(EVENT_SQL, hold["partner_id"], hold["id"], final_id, status)
+    await conn.execute(REPOINT_SQL, hold["id"], final_id)  # D4b = C: it applies at once, up or down
+    await conn.execute(EVENT_SQL, hold["partner_id"], hold["id"], final_id, APPLIED)
     await audit.record(
         conn,
         actor_type="system",
         actor_ref=actor[:128],
-        action=f"b2b_hold.final_quote_{status}",
+        action=f"b2b_hold.final_quote_{APPLIED}",
         entity_type="b2b_hold",
         entity_id=hold["id"],
         before={"quote_id": quote["id"], "total": str(provisional)},
-        after={"quote_id": final_id, "total": str(total), "direction": direction, "final_quote": row_id,
-               "accept_increase_pct": str(accept_pct)},
+        after={"quote_id": final_id, "total": str(total), "direction": moved, "final_quote": row_id},
         entity_label=f"hold {hold['id'][:8]}",
-        summary=f"Final quote from the suppliers' confirmed nets: {provisional} -> {total} {quote['currency']}"
-        f" ({status.replace('_', ' ')})",
+        summary=f"Final quote from the suppliers' confirmed nets applied: {provisional} -> {total} {quote['currency']}"
+        f" ({moved}; the agency is told)",
     )  # fmt: skip
-    log.info("b2b_final_quote hold=%s final=%s direction=%s status=%s", hold["id"], final_id, direction, status)
-    return status
+    log.info("b2b_final_quote hold=%s final=%s direction=%s", hold["id"], final_id, moved)
+    return APPLIED
 
 
 # ── Read ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -431,22 +414,14 @@ async def latest(conn: asyncpg.Connection, hold_id: str) -> Any:
     )
 
 
-async def awaiting(conn: asyncpg.Connection, hold_id: str, *, lock: bool = False) -> Any:
-    """The hold's final quote waiting for the agency, or None."""
-    sql = FINAL_SQL + " WHERE ff.hold_id = $1::uuid AND ff.status = 'awaiting_acceptance'"
-    return await conn.fetchrow(sql + (" FOR UPDATE OF ff" if lock else ""), hold_id)
-
-
 async def hold_part(conn: asyncpg.Connection, hold_id: str) -> dict[str, Any] | None:
     """The contract ``FinalQuote`` of a hold answer (1.18): null when Booking never priced the hold again."""
     row = await latest(conn, hold_id)
     if row is None:
         return None
     currency = row["currency"]
-    prices = await conn.fetch(
-        "SELECT line_ref, b2b_price FROM booking.b2b_quote_lines WHERE quote_id = $1::uuid ORDER BY line_no",
-        row["final_quote_id"],
-    )
+    prices = await conn.fetch(QUOTE_PRICES_SQL, row["final_quote_id"])
+    before = {p["line_ref"]: p["b2b_price"] for p in await conn.fetch(QUOTE_PRICES_SQL, row["provisional_quote_id"])}
     return {
         "status": row["status"],
         "direction": row["direction"],
@@ -455,11 +430,15 @@ async def hold_part(conn: asyncpg.Connection, hold_id: str) -> dict[str, Any] | 
         "price_hash": row["final_hash"],
         "provisional_total": quotes.money(Decimal(row["provisional_total"]), currency),
         "total_b2b_price": quotes.money(Decimal(row["final_total"]), currency),
-        "lines": [
-            {"line_ref": p["line_ref"], "b2b_price": quotes.money(Decimal(p["b2b_price"]), currency)} for p in prices
-        ],  # fmt: skip
-        "decided_at": row["decided_at"].isoformat() if row["decided_at"] else None,
+        "lines": [_line_out(p["line_ref"], p["b2b_price"], before.get(p["line_ref"]), currency) for p in prices],
     }
+
+
+def _line_out(ref: str, price: Any, provisional: Any, currency: str) -> dict[str, Any]:
+    out: dict[str, Any] = {"line_ref": ref, "b2b_price": quotes.money(Decimal(price), currency)}
+    if provisional is not None:
+        out["provisional_b2b_price"] = quotes.money(Decimal(provisional), currency)
+    return out
 
 
 def staff_part(row: Any) -> dict[str, Any] | None:
@@ -483,112 +462,12 @@ async def provisional_of(conn: asyncpg.Connection, hold_id: str) -> set[str]:
     return {r["id"] for r in rows}
 
 
-def refusal(row: Any) -> B2BError:
-    """409 ``final_quote_not_accepted``: the confirm waits for the agency to accept the higher final price."""
-    return B2BError(
-        NOT_ACCEPTED,
-        f"AA's final price is {row['final_total']} {row['currency']} (the provisional price was"
-        f" {row['provisional_total']}); accept it (POST /holds/{{hold_id}}/final-quote/accept) or decline it before"
-        " confirming",
-        price_hash=row["final_hash"],
+async def replaced_hashes(conn: asyncpg.Connection, hold_id: str) -> set[str]:
+    """The hashes of every provisional quote a final quote of the hold replaced: a confirm presenting one books at the
+    hold's final quote (D4b = C: the change applied at once, the agency was told; it never has to accept it)."""
+    rows = await conn.fetch(
+        "SELECT q.price_hash::text AS price_hash FROM booking.b2b_final_quotes ff"
+        " JOIN booking.b2b_quotes q ON q.id = ff.provisional_quote_id WHERE ff.hold_id = $1::uuid",
+        hold_id,
     )
-
-
-# ── The agency decides ───────────────────────────────────────────────────────────────────────────────────────────
-
-
-async def accept(pool: asyncpg.Pool, caller: Any, hold_id: str, *, price_hash: str) -> str:
-    """The agency accepts the higher final price: the hold books at the final quote. A repeat of an accepted one is
-    answered again. Returns the hold id (the router answers the hold)."""
-    async with pool.acquire() as conn, conn.transaction():
-        hold = await _own_hold(conn, caller, hold_id)
-        row = await awaiting(conn, hold["id"], lock=True)
-        if row is None:
-            done = await latest(conn, hold["id"])
-            if done is not None and done["status"] == ACCEPTED and done["final_hash"] == price_hash:
-                return hold["id"]
-            raise B2BError(NOT_PENDING, "the hold has no final quote waiting for the agency")
-        _live(hold)
-        if row["final_hash"] != price_hash:
-            raise B2BError("price_changed", "price_hash is not the final quote's", price_hash=row["final_hash"])
-        await _decide(conn, caller, hold, row, ACCEPTED)
-        await conn.execute(REPOINT_SQL, hold["id"], row["final_quote_id"])
-    return hold["id"]
-
-
-async def decline(pool: asyncpg.Pool, caller: Any, hold_id: str) -> str:
-    """The agency declines the higher final price: the hold is released at no charge (nothing was booked), the live
-    supplier requests of the agency request are cancelled ``agency_declined`` and staff are told. A repeat of a
-    declined one is answered again."""
-    async with pool.acquire() as conn, conn.transaction():
-        hold = await _own_hold(conn, caller, hold_id)
-        row = await awaiting(conn, hold["id"], lock=True)
-        if row is None:
-            done = await latest(conn, hold["id"])
-            if done is not None and done["status"] == DECLINED:
-                return hold["id"]
-            raise B2BError(NOT_PENDING, "the hold has no final quote waiting for the agency")
-        _live(hold)
-        await _decide(conn, caller, hold, row, DECLINED)
-        await conn.execute(
-            "UPDATE booking.b2b_holds SET status = 'released', released_at = now() WHERE id = $1::uuid", hold["id"]
-        )
-        cancelled = await conn.fetch(
-            DECLINE_REQUESTS_SQL,
-            hold["partner_id"],
-            hold["proposal_ref"],
-            caller.actor[:128],
-            [row["provisional_quote_id"], row["final_quote_id"]],
-        )
-        if cancelled:
-            codes = ", ".join(r["code"] for r in cancelled)
-            await notifications.notify_staff(
-                conn,
-                type=DECLINED_TYPE,
-                title=f"The agency declined AA's final price: tell {len(cancelled)} supplier(s)",
-                message=f"Thank the suppliers of {codes}: their confirmation is no longer needed.",
-                entity_type="b2b_hold",
-                entity_id=hold["id"],
-                data={"codes": [r["code"] for r in cancelled]},
-            )
-    return hold["id"]
-
-
-async def _own_hold(conn: asyncpg.Connection, caller: Any, hold_id: str) -> Any:
-    try:
-        hold = await conn.fetchrow(HOLD_SQL + " AND fh.partner_id = $2::uuid FOR UPDATE", hold_id, caller.partner_id)
-    except asyncpg.DataError:
-        hold = None
-    if hold is None:
-        raise B2BError("not_found", "hold not found")
-    return hold
-
-
-def _live(hold: Any) -> None:
-    if hold["status"] == "confirmed":
-        raise B2BError("invalid", "the hold is confirmed")
-    if hold["live_status"] != "active":
-        raise B2BError("hold_expired", f"the hold is {hold['live_status']}; place a new hold")
-
-
-async def _decide(conn: asyncpg.Connection, caller: Any, hold: Any, row: Any, status: str) -> None:
-    await conn.execute(
-        "UPDATE booking.b2b_final_quotes SET status = $2, decided_at = now(), decided_by = $3 WHERE id = $1::uuid",
-        row["id"],
-        status,
-        caller.actor[:128],
-    )
-    await conn.execute(EVENT_SQL, hold["partner_id"], hold["id"], row["final_quote_id"], status)
-    await audit.record(
-        conn,
-        actor_type=caller.actor_type,
-        actor_ref=caller.actor,
-        action=f"b2b_hold.final_quote_{status}",
-        entity_type="b2b_hold",
-        entity_id=hold["id"],
-        before={"status": AWAITING},
-        after={"status": status, "quote_id": row["final_quote_id"], "total": str(row["final_total"])},
-        entity_label=f"hold {hold['id'][:8]}",
-        summary=f"The agency {status} AA's final price {row['final_total']} {row['currency']}",
-    )
-    log.info("b2b_final_quote_%s hold=%s final=%s", status, hold["id"], row["final_quote_id"])
+    return {r["price_hash"] for r in rows}

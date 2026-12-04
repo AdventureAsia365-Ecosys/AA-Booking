@@ -38,11 +38,11 @@
 - **Supplier gate** (AA-1358, PR-33 step 3 to 4, :mod:`app.b2b.confirm_gate`): a line without its suppliers' yes
   makes the confirm 409 ``supplier_not_confirmed`` (the open ``lines``, one audit row, nothing else written).
 - **Final quote** (AA-1359, PR-33 R3, :mod:`app.b2b.final_quote`): once every supplier said yes and one gave a new
-  net, Booking prices the hold's quote again (same margin). A lower price re-points the hold at the final quote at
-  once (its answer then carries the final hash); a higher one waits for the agency: the confirm is 409
-  ``final_quote_not_accepted`` until ``POST /holds/{id}/final-quote/accept`` (or the decline releases the hold at no
-  charge). A hold placed on a quote whose suppliers already answered is priced again at the place. Every ``Hold``
-  answer carries ``final_quote`` (1.18; null when the hold was never priced again).
+  net, Booking prices the hold's quote again (same margin) and re-points the hold at the final quote at once, lower
+  or higher (business owner decision D4b = C; the agency is told by the event ``hold.final_quote``). A confirm
+  presenting the provisional hash books at the final quote. A hold placed on a quote whose suppliers already answered
+  is priced again at the place. Every ``Hold`` answer carries ``final_quote`` (1.18; null when the hold was never
+  priced again).
 
 No personal data anywhere: seats and pax are counts, the proposal ref and deposit ref are opaque CRM ids.
 """
@@ -298,8 +298,10 @@ async def _quote(conn: asyncpg.Connection, caller: Caller, quote_id: str) -> Any
     return row
 
 
-def _same_hash(quote: Any, price_hash: str) -> None:
-    if quote["price_hash"] != price_hash:
+def _same_hash(quote: Any, price_hash: str, replaced: frozenset[str] | set[str] = frozenset()) -> None:
+    """409 ``price_changed`` unless ``price_hash`` is the quote's (or, on a confirm, AA-1359: the hash of a provisional
+    quote a final quote of the hold replaced)."""
+    if quote["price_hash"] != price_hash and price_hash not in replaced:
         raise B2BError(
             "price_changed",
             "price_hash is not the quote's; re-quote or present the quote's hash",
@@ -663,9 +665,8 @@ async def _settle_before_confirm(conn: asyncpg.Connection, caller: Caller, hold_
     """AA-1359 backstop: price the hold again from its suppliers' confirmed nets before the agency confirms it. A
     supplier answer prices it at once, but the suppliers can also become "all confirmed" another way (staff withdraw
     the last open request, a request is cancelled): the confirm must never book at the provisional price then. Its own
-    transaction, so the final quote stays when the confirm is then refused (409 ``price_changed`` with the final hash,
-    or ``final_quote_not_accepted`` until the agency accepts it). The staff desk (``confirm_in`` direct) books its
-    keyed quote and is not re-priced."""
+    transaction, so the final quote (applied at once, D4b = C) stays when the confirm is refused for another reason.
+    The staff desk (``confirm_in`` direct) books its keyed quote and is not re-priced."""
     hold = await _find(conn, caller, hold_id, lock=True)
     if hold["stored_status"] != "confirmed" and hold["status"] == "active":
         await final_quote.settle_hold(conn, hold["id"], caller.actor)
@@ -685,9 +686,9 @@ async def confirm_in(
     Returns the contract ``Booking`` body and the trip case code. ``supplier_override``: see ``confirm_gate``."""
     hold = await _find(conn, caller, hold_id, lock=True)
     quote = await _quote(conn, caller, hold["quote_id"])
-    if hold["stored_status"] != "confirmed" and (pending := await final_quote.awaiting(conn, hold["id"])):
-        raise final_quote.refusal(pending)  # AA-1359: a higher final price waits for the agency's acceptance
-    _same_hash(quote, price_hash)
+    # AA-1359 (D4b = C): the provisional hash of a hold priced again still confirms, at the final quote it holds.
+    replaced = await final_quote.replaced_hashes(conn, hold["id"]) if quote["price_hash"] != price_hash else set()
+    _same_hash(quote, price_hash, replaced)
     if hold["stored_status"] == "confirmed":
         out = await _booking_out(conn, hold)
         return out, out["trip_case_code"]

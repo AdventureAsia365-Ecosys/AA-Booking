@@ -12,20 +12,13 @@
 // "1 line waits for suppliers" is never clipped at the card's edge.
 //
 // AA-1359: when the suppliers' confirmed nets changed the price, the status shows the final price (provisional →
-// final); a higher one waits for the agency's acceptance before AA confirms ("Waiting for the agency").
+// final). It applied at once, lower or higher, and the agency was told (business owner decision D4b = C).
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { ApiError } from "@/lib/api/client";
 import { lineLength, shortRef, waitingLines } from "@/lib/gateLabels";
-import {
-  supplierGateApi,
-  type GateBasis,
-  type GateFinalQuote,
-  type GateHold,
-  type GateLine,
-  type GateState,
-} from "@/lib/api/supplierGate";
+import { supplierGateApi, type GateBasis, type GateHold, type GateLine, type GateState } from "@/lib/api/supplierGate";
 import { Button, DataTable, DateText, Pill, SegmentedControl, useCan, useToast, useUrlFilters, type BookingTone } from "@/ui";
 import { useT } from "@/ui/core/useI18n";
 import { MSG } from "./SupplierGateTab.messages";
@@ -137,25 +130,16 @@ export function finalPriceText(t: T, hold: GateHold): string | null {
   const f = hold.final_quote;
   if (!f) return null;
   const prices = `${f.provisional_total} → ${f.final_total} ${f.currency}`; // amounts and a code: no words to translate
-  const status: Record<GateFinalQuote["status"], string> = {
-    applied: t("Final price applied"),
-    awaiting_acceptance: t("Agency to accept the higher final price"),
-    accepted: t("Agency accepted the final price"),
-    declined: t("Agency declined the final price"),
-  };
-  return `${status[f.status]}: ${prices}`;
+  return `${t("Final price applied, agency told")}: ${prices}`;
 }
 
 function StatusCell({ hold }: { hold: GateHold }) {
   const t = useT(MSG);
-  const waiting = waitingLines(hold.lines);
   const price = finalPriceText(t, hold);
   const pill = hold.ready ? (
     <Pill tone="success">{t("Ready for AA to confirm")}</Pill>
-  ) : waiting > 0 ? (
-    <Pill tone="warning">{t("{0} lines wait for suppliers", waiting)}</Pill>
   ) : (
-    <Pill tone="warning">{t("Waiting for the agency")}</Pill>
+    <Pill tone="warning">{t("{0} lines wait for suppliers", waitingLines(hold.lines))}</Pill>
   );
   return (
     <span className="flex min-w-0 flex-col gap-1">

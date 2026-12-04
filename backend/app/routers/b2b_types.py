@@ -3,7 +3,6 @@ the strict base, ``Money`` and (1.18, AA-1359) the final quote of a hold."""
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -21,29 +20,26 @@ class Money(Strict):
     currency: Currency
 
 
-class AcceptFinalRequest(Strict):
-    """1.18 (AA-1359): the final quote's hash, as the hold answer's ``final_quote.price_hash`` gave it."""
-
-    price_hash: PriceHash
-
-
-FinalStatus = Literal["applied", "awaiting_acceptance", "accepted", "declined"]
+# 1.18 (AA-1359): every final price applies at once (business owner decision D4b = C), so applied is the only status.
+FinalStatus = Literal["applied"]
 
 
 class FinalQuoteLine(Strict):
     line_ref: str = Field(max_length=64)
     b2b_price: Money
+    # The line's price before (the provisional quote's); absent for a line the provisional quote did not price.
+    provisional_b2b_price: Money | None = None
 
 
 class FinalQuote(Strict):
-    """1.18 (AA-1359, PR-33 R3): the hold's quote priced again from its suppliers' confirmed nets (same margin)."""
+    """1.18 (AA-1359, PR-33 R3): the hold's quote priced again from its suppliers' confirmed nets (same margin),
+    applied at once whichever way it moved; the agency is told."""
 
     status: FinalStatus
-    direction: Literal["lower", "higher"]
+    direction: Literal["lower", "higher", "unchanged"]
     provisional_quote_id: str = Field(max_length=64)
     quote_id: str = Field(max_length=64)
     price_hash: str = Field(pattern=r"^[a-f0-9]{64}$")
     provisional_total: Money
     total_b2b_price: Money
     lines: list[FinalQuoteLine]
-    decided_at: datetime | None = None

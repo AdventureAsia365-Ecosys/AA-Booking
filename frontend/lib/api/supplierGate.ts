@@ -14,7 +14,7 @@
 // `proposal_ref` are the agency's own keys (a CRM id): secondary text only (lib/gateLabels.ts shortRef).
 //
 // AA-1359: `final_quote` is the hold's final quote from the suppliers' confirmed nets (null when the price never
-// changed); a higher one waits for the agency (`awaiting_acceptance`, `ready` false) before AA can confirm.
+// changed); it applies at once, lower or higher (business owner decision D4b = C), and the agency is told.
 
 import { bkGet, bkSend } from "./client";
 import type { IsoDate, IsoDateTime } from "./types";
@@ -45,8 +45,8 @@ export interface GateLine {
 
 /** AA-1359: the hold's quote priced again from its suppliers' confirmed nets (same margin; staff see both totals). */
 export interface GateFinalQuote {
-  status: "applied" | "awaiting_acceptance" | "accepted" | "declined";
-  direction: "lower" | "higher";
+  status: "applied";
+  direction: "lower" | "higher" | "unchanged";
   currency: string;
   provisional_total: string;
   final_total: string;

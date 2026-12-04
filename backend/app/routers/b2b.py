@@ -22,8 +22,8 @@ partial cancellation ``POST /bookings/{booking_id}/lines/{line_ref}/reduce`` (``
 ``GET /terms?source_id=`` and the events ``booking.created_by_aa``, ``booking.line_reduced``, ``booking.fee_changed``.
 AA-1073 rest (contract 1.8): ``Departure.meeting_point`` / ``meeting_time``, the events ``departure.updated`` (the
 meeting point or time changed) and ``departure.fee_charged`` (``Event.fee``: id, amount, currency).
-AA-1359 (contract 1.18, bk-083): ``Hold.final_quote`` and the event ``hold.final_quote``; the two routes live in
-``app.routers.b2b_final``.
+AA-1359 (contract 1.18, bk-083): ``Hold.final_quote`` (applied at once, lower or higher) and the event
+``hold.final_quote``.
 AA-1189 D2 (contract 1.13, bk-079): the agency's assortment (``app.b2b.assortment``): ``GET /assortment`` answers its
 rules; ``GET /products``, ``GET /tariff``, ``GET /price-parity`` and ``GET /departures`` leave out (or 404) a tour it is
 not offered, and ``POST /quotes``, ``POST /holds`` and ``POST /holds/{hold_id}/confirm`` refuse such a ``tp:`` line with
@@ -363,7 +363,7 @@ EventType = Literal[
     "departure.incident_cleared",
     "departure.time_change",
     "line.supplier_status",  # 1.15 (AA-1357): the supplier state of a quoted line changed
-    "hold.final_quote",  # 1.18 (AA-1359): the hold's final quote (quote_id) was made or decided (final_status)
+    "hold.final_quote",  # 1.18 (AA-1359): the hold's final quote (quote_id) was made and applied (final_status)
     # 1.6 (AA-1073): the decision date came with the minimum not met; the caller's allotment went back to sale.
     "departure.at_risk",
     "allotment.released",

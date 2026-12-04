@@ -464,8 +464,8 @@ async def answer(
 
 async def _settle(conn: asyncpg.Connection, request_id: str, staff_ref: str) -> int:
     """AA-1359: the final quote of every live hold this answer completes (:mod:`app.b2b.final_quote`); a final quote
-    that cannot be priced (no approved FX rate for the new net's currency, the policy value missing) refuses the
-    answer (503), so staff fix the data and record it again instead of booking at a stale price."""
+    that cannot be priced (no approved FX rate for the new net's currency) refuses the answer (503), so staff fix the
+    data and record it again instead of booking at a stale price."""
     from app.b2b import final_quote  # noqa: PLC0415 — final_quote reads confirm_gate, which reads this module
 
     try:

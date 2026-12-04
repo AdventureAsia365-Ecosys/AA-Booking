@@ -143,8 +143,7 @@ async def hold_view(conn: asyncpg.Connection, hold: Any) -> dict[str, Any]:
         "proposal_ref": hold["proposal_ref"],
         **span,
         "expires_at": hold["expires_at"],
-        "ready": not any(line["blocking"] for line in lines)
-        and not (final is not None and final["status"] == final_quote.AWAITING),
+        "ready": not any(line["blocking"] for line in lines),
         "lines": lines,
         "final_quote": final,
     }

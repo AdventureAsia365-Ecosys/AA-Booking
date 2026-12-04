@@ -67,7 +67,6 @@ from app.routers import (
     b2b,
     b2b_addons,
     b2b_desk,
-    b2b_final,
     b2b_partners,
     b2b_tariff,
     catalog,
@@ -275,7 +274,6 @@ def create_app(
     app.include_router(ops.router)
     app.include_router(b2b.router)
     app.include_router(b2b_addons.router)  # AA-1152: GET /booking/b2b/v1/add-ons (contract 1.11)
-    app.include_router(b2b_final.router)  # AA-1359: the final-quote accept / decline (contract 1.18)
     app.include_router(b2b_tariff.router)  # AA-1030 / AA-1188: GET /booking/b2b/v1/tariff (contract 1.4, 1.12)
     app.include_router(b2b_partners.router)
     app.include_router(supplier_requests.router)  # AA-1357: supplier requests on the B2B desk (bk-081)

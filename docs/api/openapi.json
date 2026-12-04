@@ -1,22 +1,6 @@
 {
   "components": {
     "schemas": {
-      "AcceptFinalRequest": {
-        "additionalProperties": false,
-        "description": "1.18 (AA-1359): the final quote's hash, as the hold answer's ``final_quote.price_hash`` gave it.",
-        "properties": {
-          "price_hash": {
-            "pattern": "^[a-f0-9]{64}$",
-            "title": "Price Hash",
-            "type": "string"
-          }
-        },
-        "required": [
-          "price_hash"
-        ],
-        "title": "AcceptFinalRequest",
-        "type": "object"
-      },
       "AcceptIn": {
         "additionalProperties": false,
         "description": "AA-1358: an administrator's reason to accept a line without its supplier's confirmation (optional).",
@@ -4951,12 +4935,7 @@
           "final_status": {
             "anyOf": [
               {
-                "enum": [
-                  "applied",
-                  "awaiting_acceptance",
-                  "accepted",
-                  "declined"
-                ],
+                "const": "applied",
                 "type": "string"
               },
               {
@@ -5371,24 +5350,13 @@
       },
       "FinalQuote": {
         "additionalProperties": false,
-        "description": "1.18 (AA-1359, PR-33 R3): the hold's quote priced again from its suppliers' confirmed nets (same margin).",
+        "description": "1.18 (AA-1359, PR-33 R3): the hold's quote priced again from its suppliers' confirmed nets (same margin),\napplied at once whichever way it moved; the agency is told.",
         "properties": {
-          "decided_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Decided At"
-          },
           "direction": {
             "enum": [
               "lower",
-              "higher"
+              "higher",
+              "unchanged"
             ],
             "title": "Direction",
             "type": "string"
@@ -5419,12 +5387,7 @@
             "type": "string"
           },
           "status": {
-            "enum": [
-              "applied",
-              "awaiting_acceptance",
-              "accepted",
-              "declined"
-            ],
+            "const": "applied",
             "title": "Status",
             "type": "string"
           },
@@ -5455,6 +5418,16 @@
             "maxLength": 64,
             "title": "Line Ref",
             "type": "string"
+          },
+          "provisional_b2b_price": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -5669,7 +5642,8 @@
           "direction": {
             "enum": [
               "lower",
-              "higher"
+              "higher",
+              "unchanged"
             ],
             "title": "Direction",
             "type": "string"
@@ -5683,12 +5657,7 @@
             "type": "string"
           },
           "status": {
-            "enum": [
-              "applied",
-              "awaiting_acceptance",
-              "accepted",
-              "declined"
-            ],
+            "const": "applied",
             "title": "Status",
             "type": "string"
           }
@@ -5769,7 +5738,7 @@
             "type": "string"
           },
           "ready": {
-            "description": "Every supplier said yes and no higher final price waits for the agency",
+            "description": "Every supplier said yes",
             "title": "Ready",
             "type": "boolean"
           },
@@ -21390,152 +21359,6 @@
           }
         ],
         "summary": "Extend Hold",
-        "tags": [
-          "b2b"
-        ]
-      }
-    },
-    "/booking/b2b/v1/holds/{hold_id}/final-quote/accept": {
-      "post": {
-        "description": "1.18 (AA-1359): the agency accepts AA's higher final price; the hold then books at it.",
-        "operationId": "accept_final_quote_booking_b2b_v1_holds__hold_id__final_quote_accept_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "hold_id",
-            "required": true,
-            "schema": {
-              "maxLength": 64,
-              "minLength": 1,
-              "title": "Hold Id",
-              "type": "string"
-            }
-          },
-          {
-            "description": "The calling agency's CIS tenant id (uuid)",
-            "in": "header",
-            "name": "X-AA-Tenant-Id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "The calling agency's CIS tenant id (uuid)",
-              "title": "X-Aa-Tenant-Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AcceptFinalRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Hold"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "m2m": []
-          }
-        ],
-        "summary": "Accept Final Quote",
-        "tags": [
-          "b2b"
-        ]
-      }
-    },
-    "/booking/b2b/v1/holds/{hold_id}/final-quote/decline": {
-      "post": {
-        "description": "1.18 (AA-1359): the agency declines AA's higher final price; the hold is released at no charge.",
-        "operationId": "decline_final_quote_booking_b2b_v1_holds__hold_id__final_quote_decline_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "hold_id",
-            "required": true,
-            "schema": {
-              "maxLength": 64,
-              "minLength": 1,
-              "title": "Hold Id",
-              "type": "string"
-            }
-          },
-          {
-            "description": "The calling agency's CIS tenant id (uuid)",
-            "in": "header",
-            "name": "X-AA-Tenant-Id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "The calling agency's CIS tenant id (uuid)",
-              "title": "X-Aa-Tenant-Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Hold"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "m2m": []
-          }
-        ],
-        "summary": "Decline Final Quote",
         "tags": [
           "b2b"
         ]

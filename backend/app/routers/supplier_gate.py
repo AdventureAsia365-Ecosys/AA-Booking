@@ -59,8 +59,8 @@ class GateLine(Strict):
 class GateFinalQuote(Strict):
     """AA-1359: the hold's quote priced again from its suppliers' confirmed nets (staff only: both totals)."""
 
-    status: Literal["applied", "awaiting_acceptance", "accepted", "declined"]
-    direction: Literal["lower", "higher"]
+    status: Literal["applied"]
+    direction: Literal["lower", "higher", "unchanged"]
     currency: str
     provisional_total: str
     final_total: str
@@ -76,7 +76,7 @@ class GateHold(Strict):
     start_date: date | None
     end_date: date | None = Field(description="The trip's last day (tour days, room nights)")
     expires_at: datetime
-    ready: bool = Field(description="Every supplier said yes and no higher final price waits for the agency")
+    ready: bool = Field(description="Every supplier said yes")
     lines: list[GateLine]
     final_quote: GateFinalQuote | None = None
 

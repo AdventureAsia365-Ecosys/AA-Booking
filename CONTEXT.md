@@ -2130,27 +2130,26 @@ Decisions in `docs/implementation-notes/AA-1359.md`; code `app/b2b/final_quote.p
   held quote has confirmed and one confirmed at a new net, Booking makes the **final quote**: a new `b2b_quotes` row
   (lines, parts with the request's nets scaled, the request items copied), its own `price_hash`
   (`booking.b2b.v1/final/1`: the provisional hash, each final line price, the total), and a
-  `booking.b2b_final_quotes` row (hold, provisional and final quote, both totals, direction, status, the policy value
-  used).
+  `booking.b2b_final_quotes` row (hold, provisional and final quote, both totals, direction lower / higher /
+  unchanged, status `applied`; append-only).
 - **Same margin**: each line keeps its own price-to-net ratio (`price x new net / old net`, rounded up like a quote
   line; the quote's FX lock, margin, discount and child share stay). A request's net change (its new total - its
   items' priced nets, in USD at the rates in force on the quote's `priced_on`, else today's) is shared over its lines
   by priced net. No FX rate for the new net's currency refuses the staff answer (503 `final_quote_unavailable`).
-- **Lower or equal applies at once** (`applied`): the hold is re-pointed at the final quote (`b2b_holds.quote_id`), so
-  its answer, the confirm, the trip case total and costs, the cancellation fee and the vouchers follow it; a confirm
-  with the provisional hash is 409 `price_changed` (with the final hash). A replay of `POST /holds` naming the
+- **Every final price applies at once, lower or higher** (business owner meeting 04/12/2026, decision D4b = C: apply
+  the DMC's change at once and report it to the agency, up or down; no acceptance step): the hold is re-pointed at the
+  final quote (`b2b_holds.quote_id`), so its answer, the confirm, the trip case total and costs, the cancellation fee
+  and the vouchers follow it. A confirm presenting the provisional hash still books, at the final quote
+  (`final_quote.replaced_hashes`); any other stale hash is 409 `price_changed`. A replay of `POST /holds` naming the
   provisional quote answers the same hold.
-- **Higher waits for the agency** (`awaiting_acceptance`) above `final_quote_accept_increase_pct` (Pricing > Policy,
-  section quotes, seeded 0: any increase): the confirm is 409 `final_quote_not_accepted` (final hash in the body);
-  `POST /holds/{id}/final-quote/accept` (scope `hold`, the final hash) re-points the hold (`accepted`);
-  `POST /holds/{id}/final-quote/decline` releases the hold at no charge (`declined`), cancels the agency request's
-  live supplier requests `agency_declined` and notifies staff (`final_quote.declined`, thank the suppliers).
-- **When**: in the staff answer's transaction for every live hold whose quote carries the request, and when the
-  agency places a hold on a quote whose suppliers already answered. A staff desk booking is not re-priced.
-- **Agency view**: every `Hold` answer carries `final_quote` (status, direction, provisional quote id, final quote id,
-  hash, both totals, line prices; null when never priced again); event `hold.final_quote` (`quote_id`,
-  `final_status`). Never a net, margin or supplier. Staff: "Waiting for suppliers" shows provisional → final and
-  "Waiting for the agency".
+- **When**: in the staff answer's transaction for every live hold whose quote carries the request, when the agency
+  places a hold on a quote whose suppliers already answered, after staff withdraw a request (best effort), and as a
+  backstop just before every agency confirm (its own transaction). A staff desk booking is not re-priced.
+- **Agency view**: every `Hold` answer carries `final_quote` (status `applied`, direction, provisional quote id, final
+  quote id, hash, both totals, each line's final and provisional price; null when never priced again); event
+  `hold.final_quote` (`quote_id`, `final_status`), which the CRM shows on the AA line and rings its bell for. Never a
+  net, margin or supplier. Staff: "Waiting for suppliers" shows "Final price applied, agency told: provisional →
+  final".
 
 ## Agency booking operations (AA-1075, bk-047; S275 study items bk-11..bk-15, bk-18)
 

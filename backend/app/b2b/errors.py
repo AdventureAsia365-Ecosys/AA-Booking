@@ -33,8 +33,6 @@ STATUS: dict[str, int] = {
     "price_not_published": 409,  # 1.9 (AA-1189 D3): a hand-priced tour has no published price for the line
     "not_offered": 409,  # 1.13 (AA-1189 D2): the tour is outside the agency's assortment (country or tour rule)
     "supplier_not_confirmed": 409,  # 1.17 (AA-1358): a supplier of the booking has not confirmed yet (lines listed)
-    "final_quote_not_accepted": 409,  # 1.18 (AA-1359): AA's final price is higher; the agency accepts it first
-    "final_quote_not_pending": 409,  # 1.18 (AA-1359): no final quote of the hold waits for the agency
     "hold_expired": 410,
     "invalid": 422,
     "sold_out": 422,

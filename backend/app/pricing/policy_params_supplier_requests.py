@@ -11,9 +11,6 @@ after 12 hours, then every 8 hours, at most 6 reminders.
   time of new requests only;
 - the reminder timings are read by the reminder run (:mod:`app.b2b.supplier_request_mail`) every time it schedules
   the next reminder, so an edit applies to the next reminder of every open request.
-- AA-1359 (bk-083, PR-33 R3): ``final_quote_accept_increase_pct`` (section quotes, seeded 0 = any increase): a final
-  quote from the suppliers' confirmed nets more than this percentage above the provisional total waits for the
-  agency's acceptance (:mod:`app.b2b.final_quote`); the value used is kept on the final quote.
 
 :mod:`app.pricing.policy_params` builds a :class:`~app.pricing.policy_params.Param` from each spec here (plain data,
 so this module imports nothing from it).
@@ -28,13 +25,10 @@ ANSWER_HOURS = "supplier_request_answer_hours"
 FIRST_REMINDER_HOURS = "supplier_request_first_reminder_hours"
 REMINDER_EVERY_HOURS = "supplier_request_reminder_every_hours"
 MAX_REMINDERS = "supplier_request_max_reminders"
-# AA-1359 (bk-083, PR-33 R3): how far a final quote may rise above the provisional one before the agency accepts it.
-FINAL_ACCEPT_INCREASE_PCT = "final_quote_accept_increase_pct"
-KEYS = (ANSWER_HOURS, FIRST_REMINDER_HOURS, REMINDER_EVERY_HOURS, MAX_REMINDERS)  # the four timings
+KEYS = (ANSWER_HOURS, FIRST_REMINDER_HOURS, REMINDER_EVERY_HOURS, MAX_REMINDERS)
 
 _SENDER = "app.b2b.supplier_requests"
 _REMINDER = "app.b2b.supplier_request_mail"
-_FINAL = "app.b2b.final_quote"
 SPECS: tuple[dict[str, Any], ...] = (
     {
         "key": ANSWER_HOURS,
@@ -89,19 +83,5 @@ SPECS: tuple[dict[str, Any], ...] = (
         "section": "operations",
         "minimum": Decimal("0"),
         "maximum": Decimal("50"),
-    },
-    {
-        "key": FINAL_ACCEPT_INCREASE_PCT,
-        "type": "decimal",
-        "unit": "%",
-        "question": "PR-33",
-        "group": "pricing",
-        "label": "Final quote: rise the agency must accept (above %)",
-        "help": "When the suppliers' confirmed nets raise AA's price by more than this percentage of the first quote, "
-        "the agency accepts the final price before AA confirms; 0 means any increase.",
-        "used_by": _FINAL,
-        "section": "quotes",
-        "minimum": Decimal("0"),
-        "maximum": Decimal("100"),
     },
 )
