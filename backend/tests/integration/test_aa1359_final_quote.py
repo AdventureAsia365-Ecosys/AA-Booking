@@ -230,7 +230,9 @@ async def test_a_withdrawn_last_request_prices_the_hold_again(
     url = f"/b2b/v1/holds/{hold['hold_id']}"
     held = await _ok(await c.get(url, headers=_m2m(m2m)))
     assert held["final_quote"]["status"] == "awaiting_acceptance" and held["final_quote"]["direction"] == "higher"
-    refused = await c.post(f"{url}/confirm", json={"price_hash": quote["price_hash"]}, headers=_m2m(m2m, "r3-wd-c"))
+    refused = await c.post(
+        f"{url}/confirm", json={"price_hash": quote["price_hash"]}, headers=_m2m(m2m, "r3-wd-confirm")
+    )
     _problem(refused, 409, "final_quote_not_accepted")
 
 
@@ -253,13 +255,15 @@ async def test_the_confirm_prices_the_hold_when_nothing_else_did(
         )
     url = f"/b2b/v1/holds/{hold['hold_id']}"
     assert (await _ok(await c.get(url, headers=_m2m(m2m))))["final_quote"] is None  # nothing priced it yet
-    refused = await c.post(f"{url}/confirm", json={"price_hash": quote["price_hash"]}, headers=_m2m(m2m, "r3-bs-c"))
+    refused = await c.post(
+        f"{url}/confirm", json={"price_hash": quote["price_hash"]}, headers=_m2m(m2m, "r3-bs-confirm")
+    )
     final_hash = _problem(refused, 409, "final_quote_not_accepted")["price_hash"]
     held = await _ok(await c.get(url, headers=_m2m(m2m)))
     assert held["final_quote"]["status"] == "awaiting_acceptance" and held["final_quote"]["price_hash"] == final_hash
     accepted = await c.post(f"{url}/final-quote/accept", json={"price_hash": final_hash}, headers=_m2m(m2m))
     assert (await _ok(accepted))["price_hash"] == final_hash
-    booked = await c.post(f"{url}/confirm", json={"price_hash": final_hash}, headers=_m2m(m2m, "r3-bs-c"))
+    booked = await c.post(f"{url}/confirm", json={"price_hash": final_hash}, headers=_m2m(m2m, "r3-bs-confirm"))
     await _ok(booked, 201)
     assert await admin.fetchval("SELECT count(*) FROM booking.b2b_final_quotes WHERE hold_id = $1::uuid",
                                 hold["hold_id"]) == 1  # fmt: skip
