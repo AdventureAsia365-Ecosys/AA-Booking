@@ -68,6 +68,36 @@ export interface AgencyInvoice {
   booking_code: string | null;
   booking_id: string | null;
   booking_role: "deposit" | "balance" | "full" | null;
+  // AA-1361 decision D4c: the payment terms a per-booking invoice was computed with and who set them (staff only).
+  terms_basis: TermsBasis | null;
+}
+
+/** AA-1361 (decision D4c): the supplier contract that set one payment value of a booking. */
+export interface TermsSetBy {
+  contract_id: string;
+  supplier: string;
+  contract: string;
+}
+
+/** The payment terms an agency booking is billed on (agency_invoice.terms_basis, GET b2b-desk/bookings/{ref}/
+ * payment-terms): the strictest terms of the supplier contracts that priced it, the AA default for a value none sets.
+ * Supplier names are commercial: staff pages only. */
+export interface TermsBasis {
+  source: "dmc" | "aa_default" | "mixed";
+  label: string;
+  deposit_pct: string;
+  deposit_due_on: IsoDate;
+  balance_days_before_departure: number;
+  balance_due_on: IsoDate | null;
+  deposit_pct_set_by: TermsSetBy | null;
+  deposit_due_set_by: TermsSetBy | null;
+  balance_set_by: TermsSetBy | null;
+}
+
+/** The suppliers whose contracts set the deposit (its % or its due day) or the balance date; [] = the AA default. */
+export function termsSuppliers(b: TermsBasis, part: "deposit" | "balance"): string[] {
+  const by = part === "deposit" ? [b.deposit_pct_set_by, b.deposit_due_set_by] : [b.balance_set_by];
+  return [...new Set(by.filter((x): x is TermsSetBy => x !== null).map((x) => x.supplier))].sort();
 }
 
 export interface AgencyInvoiceLine {
@@ -342,7 +372,6 @@ export const agencyBillingApi = {
   confirmation: (caseRef: string) => download(`b2b-desk/bookings/${enc(caseRef)}/confirmation`, {}),
 };
 
-/** "2026-11-01" -> "November 2026" (vi: "tháng 11 năm 2026"; the invoice period is a calendar month). */
 /** What an invoice covers, in English: its role and booking ("Deposit · TC-000123") for a per-booking invoice
  * (AA-1361), else null (the caller shows the month, periodLabel). The role label goes through the page's tx. */
 export function bookingScope(
@@ -363,6 +392,7 @@ export function invoiceScope(
   return bookingScope(inv, tx) ?? periodLabel(inv.period_start, lang);
 }
 
+/** "2026-11-01" -> "November 2026" (vi: "tháng 11 năm 2026"; the invoice period is a calendar month). */
 export function periodLabel(start: string, lang: "en" | "vi" = "en"): string {
   const [y, m] = start.split("-").map(Number);
   if (!y || !m) return start;

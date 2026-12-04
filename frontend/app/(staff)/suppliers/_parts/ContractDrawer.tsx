@@ -3,6 +3,8 @@
 // decision 2). A contract holds a supplier's terms for a period: validity (open-ended when "valid to" is empty), the
 // supplier currency (rates under it convert with the AA-810 FX rates), payment terms and cancellation policy. A new
 // contract is a draft; only drafts are edited. Publishing is a separate step by a second person (maker-checker).
+// AA-1361 (decision D4c): the structured payment terms (deposit %, deposit due days, balance or credit days) are edited
+// here too (ContractPaymentTerms.tsx); the agency invoices of the bookings this contract prices follow them.
 
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -14,6 +16,9 @@ import { textareaCls } from "@/app/(staff)/cases/_parts/fields";
 import { supplierError } from "./shared";
 import { useT } from "@/ui/core/useI18n";
 import { MSG } from "./ContractDrawer.messages";
+import { PaymentTermsFields, usePaymentTerms } from "./ContractPaymentTerms";
+import { payProblem, termsBody } from "@/lib/contractPaymentTerms";
+import { MSG as PAY_MSG } from "./ContractPaymentTerms.messages";
 
 export function ContractDrawer({
   supplierRef,
@@ -26,6 +31,8 @@ export function ContractDrawer({
   onClose: () => void;
 }) {
   const t = useT(MSG);
+  const tp = useT(PAY_MSG);
+  const pay = usePaymentTerms(contract?.id);
   const qc = useQueryClient();
   const toast = useToast();
   const [form, setForm] = useState({
@@ -40,14 +47,21 @@ export function ContractDrawer({
   });
   const [localError, setLocalError] = useState<string | null>(null);
   const set = (k: keyof typeof form) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
-  const dirty = contract
-    ? Object.entries(form).some(([k, v]) => v !== ((contract as unknown as Record<string, string | null>)[k] ?? ""))
-    : Object.values(form).some((v) => v.trim() !== "");
+  const dirty =
+    pay.dirty ||
+    (contract
+      ? Object.entries(form).some(([k, v]) => v !== ((contract as unknown as Record<string, string | null>)[k] ?? ""))
+      : Object.values(form).some((v) => v.trim() !== ""));
 
   const save = useMutation({
-    mutationFn: (body: ContractBody) =>
-      contract ? suppliersApi.updateContract(contract.id, body) : suppliersApi.createContract(supplierRef, body),
+    mutationFn: async (body: ContractBody) => {
+      const k = contract ? await suppliersApi.updateContract(contract.id, body) : await suppliersApi.createContract(supplierRef, body);
+      // The terms PUT replaces every structured field: the tiers and child % read with the form go back unchanged.
+      if (pay.dirty) await suppliersApi.putContractTerms(k.id, termsBody(pay.read, pay.form));
+      return k;
+    },
     onSuccess: (k) => {
+      qc.invalidateQueries({ queryKey: ["contract-terms"] });
       qc.invalidateQueries({ queryKey: ["supplier"] });
       qc.invalidateQueries({ queryKey: ["suppliers"] });
       toast.success(contract ? t("Draft {0} saved.", k.title) : t("Contract {0} saved as a draft. A second person publishes it.", k.title));
@@ -61,6 +75,8 @@ export function ContractDrawer({
     if (!form.valid_from) return setLocalError(t("Pick the first day the contract is valid."));
     if (form.valid_to && form.valid_to < form.valid_from) return setLocalError(t("“Valid to” is on or after “valid from”."));
     if (!/^[A-Z]{3}$/.test(currency)) return setLocalError(t("Currency is a 3-letter ISO code, e.g. VND, THB, USD."));
+    const payError = payProblem(pay.form);
+    if (payError) return setLocalError(tp(payError));
     setLocalError(null);
     const clean = (v: string) => v.trim() || null;
     save.mutate({
@@ -83,7 +99,7 @@ export function ContractDrawer({
       title={contract ? t("Edit draft contract") : t("New contract")}
       submitLabel={contract ? t("Save draft") : t("Save as draft")}
       onSubmit={submit}
-      busy={save.isPending}
+      busy={save.isPending || !pay.ready}
       dirty={dirty}
       error={localError ?? (fe.length ? null : supplierError(save.error))}
       fieldErrors={fe}
@@ -117,6 +133,7 @@ export function ContractDrawer({
       <FormField label={t("Payment terms")} hint={t("Deposit, balance due, method.")} error={errorFor(fe, "payment_terms")}>
         <Textarea className={textareaCls} maxLength={2000} value={form.payment_terms} onChange={(e) => set("payment_terms")(e.target.value)} placeholder={t("e.g. 30% deposit on booking, balance 30 days before arrival")} />
       </FormField>
+      <PaymentTermsFields form={pay.form} set={pay.set} fe={fe} />
       <FormField label={t("Cancellation policy")} error={errorFor(fe, "cancellation_policy")}>
         <Textarea className={textareaCls} maxLength={5000} value={form.cancellation_policy} onChange={(e) => set("cancellation_policy")(e.target.value)} placeholder={t("e.g. free until 30 days, 50% until 7 days, then 100%")} />
       </FormField>

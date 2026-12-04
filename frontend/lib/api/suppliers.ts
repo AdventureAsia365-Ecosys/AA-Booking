@@ -183,6 +183,18 @@ export interface SupplierBody {
 }
 
 export type ContractStatus = "draft" | "published" | "expired";
+
+/** AA-1145 (bk-060) structured terms of one supplier contract (GET / PUT contracts/{id}/terms; PUT replaces them all,
+ * so a form that edits a few fields sends the others back as read). AA-1361 (decision D4c): the payment fields also set
+ * the agency's deposit and balance dates of the bookings this contract prices. Percentages 0-100, days 0-365. */
+export interface ContractTerms {
+  cancellation_tiers: { min_days: number; fee_pct: string }[] | null;
+  deposit_pct: string | null;
+  deposit_due_days: number | null;
+  balance_due_days_before: number | null;
+  credit_days_after: number | null;
+  child_pct: string | null;
+}
 /** Computed on the UTC day: published contracts are upcoming, in force or ended. */
 export type ContractPhase = "draft" | "upcoming" | "in_force" | "ended" | "expired";
 
@@ -468,6 +480,9 @@ export const suppliersApi = {
   createContract: (ref: string, body: ContractBody) => bkSend<SupplierContract>(`suppliers/${enc(ref)}/contracts`, { body }),
   updateContract: (id: string, body: ContractBody | { status: "published" | "expired"; acknowledge_checks?: boolean }) =>
     bkSend<Changed<SupplierContract>>(`contracts/${enc(id)}`, { method: "PATCH", body }),
+  contractTerms: (id: string) => bkGet<{ contract_id: string; contract_status: ContractStatus; terms: ContractTerms }>(`contracts/${enc(id)}/terms`),
+  putContractTerms: (id: string, body: ContractTerms) =>
+    bkSend<{ contract_id: string; terms: ContractTerms }>(`contracts/${enc(id)}/terms`, { method: "PUT", body }),
   places: (q: { q?: string; country?: string; limit?: number }) => bkGet<{ items: CatalogPlace[] }>("catalog/destinations", q),
   rateSheetTemplate,
   contractRateSheet,
