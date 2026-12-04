@@ -5,9 +5,8 @@
   the next AAS- number with the CIS bill-to snapshot; the e-invoice number is recorded once; finance A records a
   payment (Idempotency-Key replay), A approving is 403 ``maker_checker``, finance B approves -> paid, and the billing
   status shows the paid-through day;
-- settlement: a confirmed B2B hold far from departure gives a deposit (30 % from the default terms), a re-run nothing,
-  the month of the balance date the balance; a hold close to departure is billed in full; void with a waiting payment
-  is 409, after the rejection it voids and the next run drafts the lines again;
+- settlement: fees only since AA-1361 (a confirmed booking's deposit / balance / full are per-booking invoices,
+  tests/integration/test_aa1361_booking_invoices.py);
 - configuration: terms validation, an agency override, a country tax rule applied at issue;
 - permissions: sales reads no agency billing.
 
@@ -303,7 +302,10 @@ async def test_saas_price_missing_and_extra_seats(admin: asyncpg.Connection, poo
     ]
 
 
-async def test_settlement_terms_and_void(client: Client, admin: asyncpg.Connection, pool: asyncpg.Pool) -> None:
+async def test_settlement_draft_keeps_fees_only(client: Client, admin: asyncpg.Connection, pool: asyncpg.Pool) -> None:
+    """AA-1361 (bk-084): a confirmed booking's deposit, balance and full invoices are per-booking invoices
+    (tests/integration/test_aa1361_booking_invoices.py, with the issue, payment and void flow); the monthly settlement
+    draft bills nothing for a booking that is not cancelled."""
     c, cis = client
     await _entity(c, cis)
     tid, pid = await _partner(admin, "Marigold Bay")
@@ -311,43 +313,10 @@ async def test_settlement_terms_and_void(client: Client, admin: asyncpg.Connecti
                 departs=date(2026, 12, 20), tag="far")  # fmt: skip
     await _hold(admin, pid, tid, total="400.00", confirmed=datetime(2026, 9, 25, 8, tzinfo=UTC),
                 departs=date(2026, 10, 15), tag="near")  # fmt: skip
-
-    sep = await drafts.run_settlement(pool, period="2026-09", tenant_id=tid, actor="job:test")
-    assert (sep["invoices_created"], sep["lines_added"]) == (1, 2)
-    assert [(r["line_role"], r["amount"]) for r in await _lines(admin, tid, "settlement")] == [
-        ("deposit", Decimal("300.00")),
-        ("full", Decimal("400.00")),
-    ]
-    again = await drafts.run_settlement(pool, period="2026-09", tenant_id=tid, actor="job:test")
-    assert again["lines_added"] == 0
-    assert (await drafts.run_settlement(pool, period="2026-10", tenant_id=tid, actor="job:test"))["lines_added"] == 0
-    nov = await drafts.run_settlement(pool, period="2026-11", tenant_id=tid, actor="job:test")  # balance due 11-20
-    assert nov["lines_added"] == 1
-    assert (await _lines(admin, tid, "settlement"))[-1]["line_role"] == "balance"
-    assert (await _lines(admin, tid, "settlement"))[-1]["amount"] == Decimal("700.00")
-
-    sep_inv = await admin.fetchval(
-        "SELECT id::text FROM booking.agency_invoice WHERE party_tenant_id = $1::uuid AND period_start = '2026-09-01'",
-        tid,
-    )
-    issued = await _ok(await c.post(f"/agency-invoices/{sep_inv}/issue", json={"due_date": date.today().isoformat()},
-                                    headers=_as(cis, FIN_A)))  # fmt: skip
-    assert issued["number"].startswith("AAT-") and Decimal(issued["total"]) == Decimal("700.00")
-    _err(await c.post(f"/agency-invoices/{sep_inv}/payments", json={"amount": "800.00", "method": "cash",
-         "received_on": date.today().isoformat(), "document_ref": "receipt 9"},
-         headers=_as(cis, FIN_A, "pay-it1037-over")), 409, "amount_exceeds_balance")  # fmt: skip
-    waiting = await _ok(await c.post(f"/agency-invoices/{sep_inv}/payments", json={"amount": "100.00",
-                        "method": "cash", "received_on": date.today().isoformat(), "document_ref": "receipt 10"},
-                        headers=_as(cis, FIN_A, "pay-it1037-2")), 201)  # fmt: skip
-    _err(await c.post(f"/agency-invoices/{sep_inv}/void", json={"reason": "wrong departure"},
-                      headers=_as(cis, FIN_A)), 409, "payments_waiting")  # fmt: skip
-    await _ok(await c.post(f"/agency-payments/{waiting['id']}/reject", json={"reason": "not on the statement"},
-                           headers=_as(cis, FIN_B)))  # fmt: skip
-    voided = await _ok(await c.post(f"/agency-invoices/{sep_inv}/void", json={"reason": "wrong departure"},
-                                    headers=_as(cis, FIN_A)))  # fmt: skip
-    assert voided["status"] == "void" and all(ln["voided"] for ln in voided["lines"])
-    redo = await drafts.run_settlement(pool, period="2026-09", tenant_id=tid, actor="job:test")
-    assert (redo["invoices_created"], redo["lines_added"]) == (1, 2)
+    for period in ("2026-09", "2026-10", "2026-11", "2026-12"):
+        out = await drafts.run_settlement(pool, period=period, tenant_id=tid, actor="job:test")
+        assert (out["agencies"], out["invoices_created"], out["lines_added"]) == (0, 0, 0)
+    assert await _lines(admin, tid, "settlement") == []
 
 
 async def test_configuration(client: Client, admin: asyncpg.Connection, pool: asyncpg.Pool) -> None:

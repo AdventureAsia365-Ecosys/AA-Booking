@@ -87,6 +87,7 @@ def test_worker_runs_for_the_app_lifetime_when_enabled() -> None:
         "bk_saas_invoice_draft",  # AA-1037 R4: the agency software fee drafts
         "bk_settlement_draft",  # AA-1037 R4: the agency tour settlement drafts
         "bk_agency_invoice_reminders",  # AA-1037 G4: overdue agency invoice reminders
+        "bk_booking_invoices",  # AA-1361: per-booking deposit / balance invoices
         "bk_departure_cost_recompute",  # AA-1074: departure shared costs re-priced by sold seats
         "bk_supplier_order_send",  # AA-1074: purchase orders e-mailed to suppliers
         "bk_departure_watch",  # AA-1073: guarantee at the minimum, at risk on the decision date
@@ -110,6 +111,7 @@ def test_worker_runs_for_the_app_lifetime_when_enabled() -> None:
         "RecomputeSchedule",  # AA-1029 R4: the cost sheet, one run per watermark of its inputs
         "DraftSchedule",  # AA-1037 R4: the agency invoice drafts, once a day
         "ReminderSchedule",  # AA-1037 G4: the overdue agency invoice reminders, once a day
+        "BookingInvoiceSchedule",  # AA-1361: the per-booking balance invoices and catch-up, once a day
         "RecomputeSchedule",  # AA-1074: departure shared costs, one run per sold-seats watermark
         "DepartureDailySchedule",  # AA-1073: the departure watch and the allotment release, once a day
         "ExpiryDailySchedule",  # AA-1151: the supplier contract expiry announcement, once a day

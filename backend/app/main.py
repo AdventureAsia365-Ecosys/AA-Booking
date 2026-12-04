@@ -36,6 +36,7 @@ from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 
 from app import b2c
+from app.agency_billing import booking_invoices
 from app.agency_billing import drafts as agency_drafts
 from app.agency_billing import reminders as agency_reminders
 from app.auth import identity_config, m2m
@@ -156,6 +157,8 @@ def create_app(
                 **agency_drafts.HANDLERS,
                 # AA-1037 G4: overdue agency invoice reminders (once per invoice per step, bk-044).
                 agency_reminders.KIND: agency_reminders.build_handler(settings),
+                # AA-1361 (bk-084): per-booking deposit / balance invoices, issued on confirm and before the balance.
+                **booking_invoices.HANDLERS,
                 # AA-1074 (bk-045): departure shared costs re-priced by sold seats; purchase orders e-mailed.
                 **finance_costs.HANDLERS,
                 finance_orders.KIND: finance_orders.build_handler(settings),
@@ -187,6 +190,8 @@ def create_app(
                     agency_drafts.DraftSchedule(),
                     # AA-1037 G4: daily, the overdue agency invoice reminders.
                     agency_reminders.ReminderSchedule(),
+                    # AA-1361: daily, the balance invoices whose day came and any booking a confirm run missed.
+                    booking_invoices.BookingInvoiceSchedule(),
                     # AA-1074: re-price departure costs when the sold seats (or a rate) move.
                     finance_costs.RecomputeSchedule(),
                     # AA-1073: daily, the departure watch and the allotment release.

@@ -145,30 +145,17 @@ def roles(lines: list[dict[str, Any]]) -> list[tuple[str, Decimal]]:
     return [(ln["line_role"], ln["unit_price"]) for ln in lines]
 
 
-def test_settlement_deposit_then_balance() -> None:
-    oct1, nov1, dec1 = date(2026, 10, 1), date(2026, 11, 1), date(2026, 12, 1)
-    assert roles(drafts.settlement_lines(hold(), {}, TERMS, oct1)) == [("deposit", Decimal("300.00"))]
-    assert drafts.settlement_lines(hold(), {"deposit": Decimal(300)}, TERMS, nov1) == []  # balance due 11-20
-    assert roles(drafts.settlement_lines(hold(), {"deposit": Decimal(300)}, TERMS, dec1)) == [
-        ("balance", Decimal("700.00"))]  # fmt: skip
-    assert drafts.settlement_lines(hold(), {"deposit": Decimal(300), "balance": Decimal(700)}, TERMS, dec1) == []
-    line = drafts.settlement_lines(hold(), {}, TERMS, oct1)[0]
-    assert line["description"] == "Deposit: TC-000101 (PR-9), departs 2026-12-20"
+def test_settlement_draft_keeps_fees_only() -> None:
+    """AA-1361 (bk-084): deposit, balance and full are per-booking invoices now (app.agency_billing.booking_invoices,
+    tests/unit/test_aa1361_booking_invoices.py); the monthly draft bills nothing for a booking that is not cancelled."""
+    for day in (date(2026, 10, 1), date(2026, 12, 1), date(2027, 1, 1)):
+        assert drafts.settlement_lines(hold(), {}, TERMS, day) == []
+        assert drafts.settlement_lines(hold(departure=None), {}, TERMS, day) == []
+        assert drafts.settlement_lines(hold(), {"deposit": Decimal(300)}, TERMS, day) == []
+        assert drafts.settlement_lines(hold(), {"balance": Decimal(700)}, TERMS, day) == []
 
 
-def test_settlement_full_late_unknown_and_not_yet() -> None:
-    oct1 = date(2026, 10, 1)
-    assert roles(drafts.settlement_lines(hold(departure=date(2026, 10, 5)), {}, TERMS, oct1)) == [
-        ("full", Decimal("1000.00"))]  # fmt: skip
-    assert roles(drafts.settlement_lines(hold(departure=None), {}, TERMS, oct1)) == [("full", Decimal("1000.00"))]
-    assert drafts.settlement_lines(hold(confirmed_on=date(2026, 10, 2)), {}, TERMS, oct1) == []
-    assert drafts.settlement_lines(hold(), {"full": Decimal(1000)}, TERMS, date(2027, 1, 1)) == []
-    zero = {**TERMS, "deposit_pct": Decimal(0)}
-    assert drafts.settlement_lines(hold(), {}, zero, oct1) == []
-    assert roles(drafts.settlement_lines(hold(), {}, zero, date(2026, 12, 1))) == [("full", Decimal("1000.00"))]
-
-
-def test_settlement_cancellation_and_voided_deposit() -> None:
+def test_settlement_cancellation() -> None:
     dec1 = date(2026, 12, 1)
     cancelled = hold(cancelled_on=date(2026, 10, 3), fee=Decimal("200.00"))
     assert roles(drafts.settlement_lines(cancelled, {"deposit": Decimal(300)}, TERMS, dec1)) == [
@@ -176,8 +163,9 @@ def test_settlement_cancellation_and_voided_deposit() -> None:
     assert roles(drafts.settlement_lines(cancelled, {}, TERMS, dec1)) == [("cancellation_fee", Decimal("200.00"))]
     assert drafts.settlement_lines(cancelled, {"cancellation_fee": Decimal(200)}, TERMS, dec1) == []
     assert drafts.settlement_lines(hold(cancelled_on=date(2026, 10, 3), fee=Decimal(0)), {}, TERMS, dec1) == []
-    assert roles(drafts.settlement_lines(hold(), {"balance": Decimal(700)}, TERMS, dec1)) == [
-        ("deposit", Decimal("300.00"))]  # fmt: skip
+    assert drafts.settlement_lines(cancelled, {}, TERMS, date(2026, 10, 3)) == []  # cancelled after the period end
+    line = drafts.settlement_lines(cancelled, {}, TERMS, dec1)[0]
+    assert line["description"] == "Cancellation fee: TC-000101 (PR-9), departs 2026-12-20"
 
 
 # ── Schedule and staff runs ──────────────────────────────────────────────────
@@ -250,7 +238,7 @@ async def test_run_settlement_and_handlers() -> None:
     c.on("FROM booking.b2b_holds h", [{"hold_id": "h1", "tenant_id": T1, "trip_case_code": "TC-1",
                                        "proposal_ref": "PR-1", "currency": "USD", "total_b2b_price": Decimal(400),
                                        "confirmed_on": date(2026, 9, 3), "departure": date(2026, 9, 30),
-                                       "cancelled_on": None, "fee_amount": None}])  # fmt: skip
+                                       "cancelled_on": date(2026, 9, 12), "fee_amount": Decimal(100)}])  # fmt: skip
     c.on("GROUP BY source_hold_id, line_role", [])
     job = Job(id="j1", kind=drafts.SETTLEMENT_KIND, payload={"period": "2026-09"}, attempt=1, max_attempts=3)
     out = await drafts.HANDLERS[drafts.SETTLEMENT_KIND](c, job)
@@ -258,7 +246,9 @@ async def test_run_settlement_and_handlers() -> None:
     liveness.reset_cache()
     job = Job(id="j2", kind=drafts.SAAS_KIND, payload={"period": "2026-11"}, attempt=1, max_attempts=3)
     assert (await drafts.HANDLERS[drafts.SAAS_KIND](saas_conn(), job))["outcome"] == "ok"
-    assert (await drafts.recent_runs(ScriptedConn([("FROM booking.job", [{"id": "j"}])]))) == [{"id": "j"}]
+    runs = ScriptedConn([("FROM booking.job", [{"id": "j"}])])
+    assert (await drafts.recent_runs(runs)) == [{"id": "j"}]
+    assert runs.sql("FROM booking.job")[0][0] == ["bk_saas_invoice_draft", "bk_settlement_draft", "bk_booking_invoices"]
 
 
 # ── Config ───────────────────────────────────────────────────────────────────

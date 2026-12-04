@@ -85,16 +85,22 @@ async def answer_policy(conn: asyncpg.Connection) -> tuple[int, str]:
     """(business days, time zone) of the on-request SLA: the policy parameter in force today (PolicyUnavailable when
     it has none) and the ops time zone setting, which falls back to Asia/Ho_Chi_Minh on a bad value."""
     days = (await policy_values.require(conn, await policy_values.today_utc(conn), DAYS_KEY)).integer(DAYS_KEY)
+    return days, await ops_timezone(conn)
+
+
+async def ops_timezone(conn: asyncpg.Connection) -> str:
+    """The ops time zone setting (``b2b_ops_timezone``), Asia/Ho_Chi_Minh on a bad value (AA-1361: also the zone of
+    the agency deposit due day, :mod:`app.agency_billing.booking_invoices`)."""
     tz = await _setting(conn, TZ_SETTING)
     if not isinstance(tz, str) or not tz or len(tz) > 64:
-        return days, DEFAULT_TZ
+        return DEFAULT_TZ
     try:
         async with conn.transaction():  # a savepoint: an unknown zone must not abort the confirm
             await conn.fetchval("SELECT now() AT TIME ZONE $1", tz)
     except asyncpg.PostgresError:
         log.warning("b2b_ops_timezone_invalid value=%r", tz[:64])
-        return days, DEFAULT_TZ
-    return days, tz
+        return DEFAULT_TZ
+    return tz
 
 
 def sla_state(status: str, due: datetime | None, now: datetime, due_soon_hours: int) -> str:

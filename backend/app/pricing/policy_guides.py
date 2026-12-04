@@ -598,6 +598,24 @@ GUIDES: dict[str, dict[str, dict[str, str]]] = {
             "Giá trị ban đầu 3 ngày trước hạn.",
         ),
     ),
+    "agency_deposit_due_business_days": _g(
+        (
+            "The business days (Monday to Friday, operations time zone) after AA confirms a booking on which the "
+            "agency's deposit invoice is due. The invoice itself is issued on the confirmation day.",
+            "More days: agencies have longer to pay the deposit, and AA pays its suppliers' deposits later.",
+            "Fewer days: the deposit arrives sooner, with less time for the agency to collect from its client.",
+            "Change it when agencies regularly pay deposits late, or the supplier deposit dates need the money sooner.",
+            "Starting value 3 business days after the confirmation.",
+        ),
+        (
+            "Số ngày làm việc (thứ Hai tới thứ Sáu, theo múi giờ vận hành) sau khi AA xác nhận booking mà hoá đơn cọc "
+            "của đại lý đến hạn. Hoá đơn được phát hành ngay trong ngày xác nhận.",
+            "Nhiều ngày hơn: đại lý có thêm thời gian trả cọc, và AA trả cọc nhà cung cấp muộn hơn.",
+            "Ít ngày hơn: tiền cọc về sớm hơn, đại lý có ít thời gian hơn để thu của khách.",
+            "Đổi khi đại lý thường trả cọc trễ, hoặc hạn cọc nhà cung cấp cần tiền sớm hơn.",
+            "Giá trị ban đầu 3 ngày làm việc sau khi xác nhận.",
+        ),
+    ),
     "agency_reminder_steps_days": _g(
         (
             "The days after the due date on which an unpaid agency invoice is reminded by e-mail, one e-mail per step.",

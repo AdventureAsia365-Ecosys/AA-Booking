@@ -63,6 +63,11 @@ export interface AgencyInvoice {
   bill_to: Record<string, string | null> | null;
   source: "job" | "staff";
   created_at: IsoDateTime;
+  // AA-1361 (bk-084): a per-booking settlement invoice names its booking (hold, trip case) and its one line's role.
+  source_hold_id: string | null;
+  booking_code: string | null;
+  booking_id: string | null;
+  booking_role: "deposit" | "balance" | "full" | null;
 }
 
 export interface AgencyInvoiceLine {
@@ -338,6 +343,17 @@ export const agencyBillingApi = {
 };
 
 /** "2026-11-01" -> "November 2026" (vi: "tháng 11 năm 2026"; the invoice period is a calendar month). */
+/** What an invoice covers, in English: its role and booking ("Deposit · TC-000123") for a per-booking invoice
+ * (AA-1361), else null (the caller shows the month, periodLabel). The role label goes through the page's tx. */
+export function bookingScope(
+  inv: Pick<AgencyInvoice, "source_hold_id" | "booking_code" | "booking_role">,
+  tx: (s: string) => string,
+): string | null {
+  if (!inv.source_hold_id) return null;
+  const role = inv.booking_role ? tx(LINE_ROLE_LABEL[inv.booking_role] ?? inv.booking_role) : null;
+  return [role, inv.booking_code].filter(Boolean).join(" · ") || null;
+}
+
 export function periodLabel(start: string, lang: "en" | "vi" = "en"): string {
   const [y, m] = start.split("-").map(Number);
   if (!y || !m) return start;

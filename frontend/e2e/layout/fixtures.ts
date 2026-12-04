@@ -1957,6 +1957,16 @@ function agencyInvoice(i: number): AgencyInvoice {
     bill_to: { legal_entity_name: agency.agency_name, agency_name: agency.agency_name, tax_id: "DEMO-TAX-0420", billing_country: agency.country },
     source: i % 7 === 6 ? "staff" : "job",
     created_at: EARLIER,
+    // AA-1361: every other settlement row is a per-booking invoice (its role and an invented booking code show in
+    // the Period column instead of the month).
+    ...(settlement && i % 4 === 1
+      ? {
+          source_hold_id: abId("c", i),
+          booking_code: `TC-00${pad(400 + i, 4)}`,
+          booking_id: abId("d", i),
+          booking_role: (["deposit", "balance", "full"] as const)[i % 3],
+        }
+      : { source_hold_id: null, booking_code: null, booking_id: null, booking_role: null }),
   };
 }
 const AB_ENTITY_NAME = "Example Issuer Trading and Travel Services Company Limited";

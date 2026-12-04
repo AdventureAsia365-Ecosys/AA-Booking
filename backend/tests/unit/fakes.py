@@ -101,6 +101,8 @@ POLICY_SEED: dict[str, str] = {
     "supplier_request_first_reminder_hours": "12",
     "supplier_request_reminder_every_hours": "8",
     "supplier_request_max_reminders": "6",
+    # AA-1361 (bk-084): the agency deposit due days as seeded.
+    "agency_deposit_due_business_days": "3",
 }
 # AA-1356: the parameters retired by PR-33 R1. Their rows stay in booking.pricing_policy; tests script them to show the
 # code ignores them.

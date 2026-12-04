@@ -16,6 +16,7 @@ import {
   KIND_LABEL,
   LINE_ROLE_LABEL,
   agencyBillingApi,
+  bookingScope,
   periodLabel,
   type AgencyInvoiceDetail,
   type AgencyInvoiceLine,
@@ -134,7 +135,7 @@ function InvoiceView({ inv }: { inv: AgencyInvoiceDetail }) {
   return (
     <PageFrame
       title={tx(title)}
-      description={`${inv.agency_name} · ${tx(KIND_LABEL[inv.invoice_kind])} · ${periodLabel(inv.period_start, lang)}`}
+      description={`${inv.agency_name} · ${tx(KIND_LABEL[inv.invoice_kind])} · ${bookingScope(inv, tx) ?? periodLabel(inv.period_start, lang)}`}
       breadcrumbs={[{ label: t("Settlement"), href: "/agency-billing" }, { label: tx(title) }]}
       actions={
         canWrite ? (

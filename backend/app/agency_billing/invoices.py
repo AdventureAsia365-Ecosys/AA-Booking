@@ -1,5 +1,9 @@
 """Agency invoices (bk-041 / bk-042; root ADR 0019 d9, b14 / b17).
 
+AA-1361 (bk-084): a **per-booking** settlement invoice (``source_hold_id`` set; its deposit, balance or full line,
+``booking_role``) is written and issued by ``bk_booking_invoices`` (:mod:`app.agency_billing.booking_invoices`); the
+rows carry the booking's trip case code and id (``booking_code``, ``booking_id``) for the staff pages.
+
 Life: ``draft`` (written by the draft jobs or edited by finance: adjustment lines, a note) -> ``issued`` (a person
 issues it: the next gap-free number of its series, the issuer and bill-to snapshots, the tax rule in force, the due
 date) -> ``paid`` (the database marks it once approved payments cover the total, bk-042 ``agency_payment_settle``) or
@@ -47,11 +51,18 @@ INVOICE_COLUMNS = """
     coalesce(m.approved, 0) AS paid, coalesce(m.waiting, 0) AS waiting,
     CASE WHEN i.status = 'issued' THEN i.total - coalesce(m.approved, 0) ELSE 0 END AS balance,
     CASE WHEN i.status = 'issued' AND i.due_date < current_date AND i.total - coalesce(m.approved, 0) > 0
-         THEN current_date - i.due_date ELSE 0 END AS overdue_days
+         THEN current_date - i.due_date ELSE 0 END AS overdue_days,
+    i.source_hold_id::text AS source_hold_id, btc.code AS booking_code, bh.trip_case_id::text AS booking_id,
+    CASE WHEN i.source_hold_id IS NOT NULL THEN (
+        SELECT bl.line_role FROM booking.agency_invoice_line bl
+         WHERE bl.invoice_id = i.id AND bl.source_hold_id = i.source_hold_id ORDER BY bl.line_no LIMIT 1) END
+        AS booking_role
 """
 INVOICE_FROM = """
   FROM booking.agency_invoice i
   JOIN booking.b2b_partners p ON p.tenant_id = i.party_tenant_id
+  LEFT JOIN booking.b2b_holds bh ON bh.id = i.source_hold_id
+  LEFT JOIN booking.trip_cases btc ON btc.id = bh.trip_case_id
   LEFT JOIN LATERAL (
       SELECT sum(amount) FILTER (WHERE status = 'approved') AS approved,
              sum(amount) FILTER (WHERE status = 'recorded') AS waiting
@@ -142,7 +153,8 @@ def invoice_filter(
     if q:
         like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         where.append(
-            f"(i.number ILIKE {arg(like)} OR p.agency_name ILIKE ${len(args)} OR i.e_invoice_no ILIKE ${len(args)})"
+            f"(i.number ILIKE {arg(like)} OR p.agency_name ILIKE ${len(args)} OR i.e_invoice_no ILIKE ${len(args)}"
+            f" OR btc.code ILIKE ${len(args)})"
         )
     return " AND ".join(where), args
 

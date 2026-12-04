@@ -53,6 +53,7 @@ from typing import Any
 import asyncpg
 
 from app import audit
+from app.agency_billing import booking_invoices
 from app.b2b import cancellation, confirm_gate, departures, desk, plan_span, quotes, room_hold, served
 from app.b2b.components import PREFIX_PLAN, PREFIX_ROOM, PREFIX_SERVICE, parse_component
 from app.b2b.errors import B2BError
@@ -754,6 +755,8 @@ async def confirm_in(
         entity_label=code,
         summary=f"B2B hold confirmed as {code}",
     )
+    # AA-1361 (PR-33 step 4): the deposit invoice is issued as soon as the confirm commits (a run for this hold).
+    await booking_invoices.enqueue_for_hold(conn, hold["id"])
     confirmed = await conn.fetchrow(HOLD_SQL + " WHERE h.id = $1::uuid", hold["id"])
     out = await _booking_out(conn, confirmed)
     return out, code
