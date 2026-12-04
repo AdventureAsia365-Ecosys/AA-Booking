@@ -22,8 +22,8 @@ partial cancellation ``POST /bookings/{booking_id}/lines/{line_ref}/reduce`` (``
 ``GET /terms?source_id=`` and the events ``booking.created_by_aa``, ``booking.line_reduced``, ``booking.fee_changed``.
 AA-1073 rest (contract 1.8): ``Departure.meeting_point`` / ``meeting_time``, the events ``departure.updated`` (the
 meeting point or time changed) and ``departure.fee_charged`` (``Event.fee``: id, amount, currency).
-AA-1359 (contract 1.18, bk-083): ``Hold.final_quote``, ``POST /holds/{hold_id}/final-quote/accept`` and ``/decline``
-and the event ``hold.final_quote`` (``app.b2b.final_quote``).
+AA-1359 (contract 1.18, bk-083): ``Hold.final_quote`` and the event ``hold.final_quote``; the two routes live in
+``app.routers.b2b_final``.
 AA-1189 D2 (contract 1.13, bk-079): the agency's assortment (``app.b2b.assortment``): ``GET /assortment`` answers its
 rules; ``GET /products``, ``GET /tariff``, ``GET /price-parity`` and ``GET /departures`` leave out (or 404) a tour it is
 not offered, and ``POST /quotes``, ``POST /holds`` and ``POST /holds/{hold_id}/confirm`` refuse such a ``tp:`` line with
@@ -40,7 +40,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header, Path, Query, Response
 from fastapi.responses import HTMLResponse
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import Field, model_validator
 
 from app.auth.m2m import SCOPE_BOOK, SCOPE_HOLD, SCOPE_QUOTE, SCOPE_READ
 from app.b2b import (
@@ -50,7 +50,6 @@ from app.b2b import (
     confirmation,
     departures,
     events,
-    final_quote,
     holds,
     quotes,
     reads,
@@ -63,6 +62,7 @@ from app.b2b.access import B2BContext, require_scope
 from app.b2b.components import ask_from_request
 from app.b2b.errors import PREFIX, B2BError
 from app.routers.b2b_includes import LineWarning
+from app.routers.b2b_types import Currency, FinalQuote, FinalStatus, Money, PriceHash, Strict  # noqa: F401
 from app.routers.supplier_requests import SupplierRequestState, SupplierState
 
 router = APIRouter(prefix=PREFIX, tags=["b2b"])
@@ -73,16 +73,10 @@ CanHold = Annotated[B2BContext, Depends(require_scope(SCOPE_HOLD))]
 CanBook = Annotated[B2BContext, Depends(require_scope(SCOPE_BOOK))]
 IdempotencyKey = Annotated[str, Header(alias="Idempotency-Key", min_length=8, max_length=200)]
 HoldId = Annotated[str, Path(min_length=1, max_length=64)]
-PriceHash = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
 # proposal_version is an INTEGER column (bk-019 / bk-020): a larger value is a 422 Problem, not a 500 from asyncpg.
 PROPOSAL_VERSION_MAX = 2_147_483_647
 
-Currency = Annotated[str, Field(pattern=r"^[A-Z]{3}$")]
 Kind = Literal["trip_plan", "hotel_room", "transfer", "guide", "activity", "entrance", "meal"]
-
-
-class Strict(BaseModel):
-    model_config = ConfigDict(extra="forbid")
 
 
 # ── Request models ───────────────────────────────────────────────────────────
@@ -147,18 +141,7 @@ class ConfirmRequest(Strict):
     deposit_ref: str | None = Field(default=None, min_length=1, max_length=64)
 
 
-class AcceptFinalRequest(Strict):
-    """1.18 (AA-1359): the final quote's hash, as the hold answer's ``final_quote.price_hash`` gave it."""
-
-    price_hash: PriceHash
-
-
 # ── Response models (contract booking.b2b.v1 components.schemas) ─────────────
-
-
-class Money(Strict):
-    amount: str = Field(pattern=r"^-?\d+(\.\d{1,2})?$")
-    currency: Currency
 
 
 class TourKey(Strict):
@@ -322,28 +305,6 @@ class HoldLine(Strict):
     line_status: Literal["available", "on_request"]
     # 1.2 (AA-952): the line's price in the held quote (the CRM's AA line net).
     b2b_price: Money | None = None
-
-
-FinalStatus = Literal["applied", "awaiting_acceptance", "accepted", "declined"]
-
-
-class FinalQuoteLine(Strict):
-    line_ref: str = Field(max_length=64)
-    b2b_price: Money
-
-
-class FinalQuote(Strict):
-    """1.18 (AA-1359, PR-33 R3): the hold's quote priced again from its suppliers' confirmed nets (same margin)."""
-
-    status: FinalStatus
-    direction: Literal["lower", "higher"]
-    provisional_quote_id: str = Field(max_length=64)
-    quote_id: str = Field(max_length=64)
-    price_hash: str = Field(pattern=r"^[a-f0-9]{64}$")
-    provisional_total: Money
-    total_b2b_price: Money
-    lines: list[FinalQuoteLine]
-    decided_at: datetime | None = None
 
 
 class Hold(Strict):
@@ -825,22 +786,6 @@ async def confirm_hold(hold_id: HoldId, body: ConfirmRequest, ctx: CanBook, idem
         deposit_ref=body.deposit_ref,
         idempotency_key=idempotency_key,
     )
-
-
-@router.post("/holds/{hold_id}/final-quote/accept", response_model=Hold)
-async def accept_final_quote(hold_id: HoldId, body: AcceptFinalRequest, ctx: CanHold) -> dict:
-    """1.18 (AA-1359): the agency accepts AA's higher final price; the hold then books at it."""
-    caller = _caller(ctx)
-    accepted = await final_quote.accept(ctx.pool, caller, hold_id, price_hash=body.price_hash)
-    return await holds.get_hold(ctx.pool, caller, accepted)
-
-
-@router.post("/holds/{hold_id}/final-quote/decline", response_model=Hold)
-async def decline_final_quote(hold_id: HoldId, ctx: CanHold) -> dict:
-    """1.18 (AA-1359): the agency declines AA's higher final price; the hold is released at no charge."""
-    caller = _caller(ctx)
-    declined = await final_quote.decline(ctx.pool, caller, hold_id)
-    return await holds.get_hold(ctx.pool, caller, declined)
 
 
 @router.post("/holds/{hold_id}/extend", response_model=Hold)

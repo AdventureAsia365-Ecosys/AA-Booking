@@ -51,7 +51,7 @@
           },
           "final_quotes": {
             "default": 0,
-            "description": "Holds this answer priced again from the confirmed nets (AA-1359)",
+            "description": "Holds this answer priced again from the confirmed nets",
             "title": "Final Quotes",
             "type": "integer"
           },

@@ -44,7 +44,8 @@ async def _quote_and_hold(c: httpx.AsyncClient, m2m: LocalM2M, env: dict[str, st
             "request_suppliers": True}  # fmt: skip
     quote = await _ok(await c.post("/b2b/v1/quotes", json=body, headers=_m2m(m2m)), 201)
     assert quote["lines"][0]["supplier_request"]["state"] == "waiting"
-    hold = await _ok(await c.post("/b2b/v1/holds", json=_hold_body(quote, ref), headers=_m2m(m2m, f"{ref}-hold-key")), 201)
+    placed = await c.post("/b2b/v1/holds", json=_hold_body(quote, ref), headers=_m2m(m2m, f"{ref}-hold-key"))
+    hold = await _ok(placed, 201)
     assert hold["final_quote"] is None
     return quote, hold
 
@@ -160,8 +161,8 @@ async def test_a_declined_final_price_releases_the_hold_at_no_charge(
     assert (request["status"], request["cancel_reason"]) == ("cancelled", "agency_declined")
     told = await admin.fetchval("SELECT count(*) FROM booking.notifications WHERE type = 'final_quote.declined'")
     assert told == 1
-    _problem(await c.post(f"{url}/confirm", json={"price_hash": quote["price_hash"]}, headers=_m2m(m2m, "r3-no-confirm")),
-             410, "hold_expired")  # fmt: skip
+    gone = await c.post(f"{url}/confirm", json={"price_hash": quote["price_hash"]}, headers=_m2m(m2m, "r3-no-confirm"))
+    _problem(gone, 410, "hold_expired")
     assert await admin.fetchval("SELECT count(*) FROM booking.trip_cases WHERE source_id = 'R3-NO'") == 0
 
 

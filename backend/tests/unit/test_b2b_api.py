@@ -1,5 +1,4 @@
 """AA-972: booking.b2b.v1 routes with a scripted connection — auth chain, Problem errors, pricing, hash, naming.
-
 Real SQL (bk-019, rates in force, append-only grants) is covered by tests/integration/test_bk019_b2b.py.
 """
 
@@ -588,8 +587,7 @@ def test_b2b_responses_never_carry_net_cost_or_margin() -> None:
         "/booking/b2b/v1/bookings/{booking_id}/lines/{line_ref}/reduce",  # 1.7 (AA-1075)
         "/booking/b2b/v1/add-ons",  # 1.11 (AA-1152)
         "/booking/b2b/v1/assortment",  # 1.13 (AA-1189 D2)
-        "/booking/b2b/v1/holds/{hold_id}/final-quote/accept",  # 1.18 (AA-1359)
-        "/booking/b2b/v1/holds/{hold_id}/final-quote/decline",  # 1.18 (AA-1359)
+        *(f"/booking/b2b/v1/holds/{{hold_id}}/final-quote/{x}" for x in ("accept", "decline")),  # 1.18 (AA-1359)
     }
     refs: set[str] = set()
     for op in (op for path in b2b_paths.values() for op in path.values()):

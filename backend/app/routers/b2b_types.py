@@ -1,0 +1,49 @@
+"""The shared models of the ``booking.b2b.v1`` routers (split out of :mod:`app.routers.b2b`, file size limit):
+the strict base, ``Money`` and (1.18, AA-1359) the final quote of a hold."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+Currency = Annotated[str, Field(pattern=r"^[A-Z]{3}$")]
+PriceHash = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
+
+
+class Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class Money(Strict):
+    amount: str = Field(pattern=r"^-?\d+(\.\d{1,2})?$")
+    currency: Currency
+
+
+class AcceptFinalRequest(Strict):
+    """1.18 (AA-1359): the final quote's hash, as the hold answer's ``final_quote.price_hash`` gave it."""
+
+    price_hash: PriceHash
+
+
+FinalStatus = Literal["applied", "awaiting_acceptance", "accepted", "declined"]
+
+
+class FinalQuoteLine(Strict):
+    line_ref: str = Field(max_length=64)
+    b2b_price: Money
+
+
+class FinalQuote(Strict):
+    """1.18 (AA-1359, PR-33 R3): the hold's quote priced again from its suppliers' confirmed nets (same margin)."""
+
+    status: FinalStatus
+    direction: Literal["lower", "higher"]
+    provisional_quote_id: str = Field(max_length=64)
+    quote_id: str = Field(max_length=64)
+    price_hash: str = Field(pattern=r"^[a-f0-9]{64}$")
+    provisional_total: Money
+    total_b2b_price: Money
+    lines: list[FinalQuoteLine]
+    decided_at: datetime | None = None
