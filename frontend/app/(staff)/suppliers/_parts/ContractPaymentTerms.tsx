@@ -22,8 +22,11 @@ import { MSG } from "./ContractPaymentTerms.messages";
 
 type FieldErrors = Parameters<typeof errorFor>[0];
 
+export type PaymentTerms = ReturnType<typeof usePaymentTerms>;
+
 /** The payment form of a contract (a new contract starts empty): the values, a setter, whether it changed. */
-export function usePaymentTerms(contractId: string | undefined) {
+export function usePaymentTerms(contract: { id: string } | undefined) {
+  const contractId = contract?.id;
   const q = useQuery({
     queryKey: ["contract-terms", contractId],
     queryFn: () => suppliersApi.contractTerms(contractId as string),
@@ -38,8 +41,12 @@ export function usePaymentTerms(contractId: string | undefined) {
   return { form, set, dirty, read, ready: !contractId || q.isSuccess };
 }
 
-export function PaymentTermsFields({ form, set, fe }: { form: PayForm; set: (k: keyof PayForm) => (v: string) => void; fe: FieldErrors }) {
+/** The four fields; while the stored terms load, a note instead (typing before they arrive would send the tiers and
+ * child % back empty). */
+export function PaymentTermsFields({ pay, fe }: { pay: Pick<PaymentTerms, "form" | "set" | "ready">; fe: FieldErrors }) {
   const t = useT(MSG);
+  const { form, set } = pay;
+  if (!pay.ready) return <p className="text-[13px] text-muted">{t("Loading the payment terms…")}</p>;
   return (
     <div className="flex flex-col gap-2" data-testid="contract-payment-terms">
       <p className="text-[13px] text-muted">

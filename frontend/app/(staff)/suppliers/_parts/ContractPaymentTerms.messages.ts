@@ -8,6 +8,7 @@ export const MSG = phrasebook(
   defineMessages(
   {
     "When this contract prices a booking, the agency's deposit and balance dates follow these fields (the strictest when several suppliers). Empty: the AA default.": "When this contract prices a booking, the agency's deposit and balance dates follow these fields (the strictest when several suppliers). Empty: the AA default.",
+    "Loading the payment terms…": "Loading the payment terms…",
     "Deposit %": "Deposit %",
     "Deposit due (days after the supplier confirms)": "Deposit due (days after the supplier confirms)",
     "Balance due (days before the service)": "Balance due (days before the service)",
@@ -19,6 +20,7 @@ export const MSG = phrasebook(
   },
   {
     "When this contract prices a booking, the agency's deposit and balance dates follow these fields (the strictest when several suppliers). Empty: the AA default.": "Khi hợp đồng này tính giá một booking, hạn cọc và hạn phần còn lại của đại lý theo các ô này (lấy điều khoản chặt nhất khi có nhiều nhà cung cấp). Để trống: theo mặc định của AA.",
+    "Loading the payment terms…": "Đang tải điều khoản thanh toán…",
     "Deposit %": "Cọc %",
     "Deposit due (days after the supplier confirms)": "Hạn cọc (số ngày sau khi nhà cung cấp xác nhận)",
     "Balance due (days before the service)": "Hạn phần còn lại (số ngày trước dịch vụ)",

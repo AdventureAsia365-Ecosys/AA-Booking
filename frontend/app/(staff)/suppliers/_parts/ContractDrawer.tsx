@@ -16,9 +16,49 @@ import { textareaCls } from "@/app/(staff)/cases/_parts/fields";
 import { supplierError } from "./shared";
 import { useT } from "@/ui/core/useI18n";
 import { MSG } from "./ContractDrawer.messages";
-import { PaymentTermsFields, usePaymentTerms } from "./ContractPaymentTerms";
-import { payProblem, termsBody } from "@/lib/contractPaymentTerms";
+import { PaymentTermsFields, usePaymentTerms, type PaymentTerms } from "./ContractPaymentTerms";
+import { payProblem, termsBody, type PayForm } from "@/lib/contractPaymentTerms";
 import { MSG as PAY_MSG } from "./ContractPaymentTerms.messages";
+
+interface ContractForm {
+  title: string;
+  valid_from: string;
+  valid_to: string;
+}
+
+/** The first thing to fix before saving (the contract fields, then the payment terms), in the UI language. */
+function useFirstProblem(): (form: ContractForm, currency: string, payf: PayForm) => string | null {
+  const t = useT(MSG);
+  const tp = useT(PAY_MSG);
+  return (form, currency, payf) => {
+    if (!form.title.trim()) return t("Give the contract a title, for example “2027 rates”.");
+    if (!form.valid_from) return t("Pick the first day the contract is valid.");
+    if (form.valid_to && form.valid_to < form.valid_from) return t("“Valid to” is on or after “valid from”.");
+    if (!/^[A-Z]{3}$/.test(currency)) return t("Currency is a 3-letter ISO code, e.g. VND, THB, USD.");
+    const pay = payProblem(payf);
+    return pay ? tp(pay) : null;
+  };
+}
+
+/** Whether the contract form differs from the draft (a new contract: anything typed), or its payment terms changed. */
+function formDirty(form: Record<string, string>, contract: SupplierContract | undefined, payDirty: boolean): boolean {
+  if (payDirty) return true;
+  if (!contract) return Object.values(form).some((v) => v.trim() !== "");
+  return Object.entries(form).some(([k, v]) => v !== ((contract as unknown as Record<string, string | null>)[k] ?? ""));
+}
+
+/** Save the contract, then its payment terms when they changed (AA-1361). The terms PUT replaces every structured
+ * field: the cancellation tiers and child % read with the form go back unchanged. */
+async function saveContract(
+  supplierRef: string,
+  contract: SupplierContract | undefined,
+  body: ContractBody,
+  pay: Pick<PaymentTerms, "dirty" | "read" | "form">,
+): Promise<SupplierContract> {
+  const k = contract ? await suppliersApi.updateContract(contract.id, body) : await suppliersApi.createContract(supplierRef, body);
+  if (pay.dirty) await suppliersApi.putContractTerms(k.id, termsBody(pay.read, pay.form));
+  return k;
+}
 
 export function ContractDrawer({
   supplierRef,
@@ -31,8 +71,8 @@ export function ContractDrawer({
   onClose: () => void;
 }) {
   const t = useT(MSG);
-  const tp = useT(PAY_MSG);
-  const pay = usePaymentTerms(contract?.id);
+  const firstProblem = useFirstProblem();
+  const pay = usePaymentTerms(contract);
   const qc = useQueryClient();
   const toast = useToast();
   const [form, setForm] = useState({
@@ -47,19 +87,10 @@ export function ContractDrawer({
   });
   const [localError, setLocalError] = useState<string | null>(null);
   const set = (k: keyof typeof form) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
-  const dirty =
-    pay.dirty ||
-    (contract
-      ? Object.entries(form).some(([k, v]) => v !== ((contract as unknown as Record<string, string | null>)[k] ?? ""))
-      : Object.values(form).some((v) => v.trim() !== ""));
+  const dirty = formDirty(form, contract, pay.dirty);
 
   const save = useMutation({
-    mutationFn: async (body: ContractBody) => {
-      const k = contract ? await suppliersApi.updateContract(contract.id, body) : await suppliersApi.createContract(supplierRef, body);
-      // The terms PUT replaces every structured field: the tiers and child % read with the form go back unchanged.
-      if (pay.dirty) await suppliersApi.putContractTerms(k.id, termsBody(pay.read, pay.form));
-      return k;
-    },
+    mutationFn: (body: ContractBody) => saveContract(supplierRef, contract, body, pay),
     onSuccess: (k) => {
       qc.invalidateQueries({ queryKey: ["contract-terms"] });
       qc.invalidateQueries({ queryKey: ["supplier"] });
@@ -71,12 +102,8 @@ export function ContractDrawer({
 
   function submit() {
     const currency = form.currency.trim().toUpperCase();
-    if (!form.title.trim()) return setLocalError(t("Give the contract a title, for example “2027 rates”."));
-    if (!form.valid_from) return setLocalError(t("Pick the first day the contract is valid."));
-    if (form.valid_to && form.valid_to < form.valid_from) return setLocalError(t("“Valid to” is on or after “valid from”."));
-    if (!/^[A-Z]{3}$/.test(currency)) return setLocalError(t("Currency is a 3-letter ISO code, e.g. VND, THB, USD."));
-    const payError = payProblem(pay.form);
-    if (payError) return setLocalError(tp(payError));
+    const problem = firstProblem(form, currency, pay.form);
+    if (problem) return setLocalError(problem);
     setLocalError(null);
     const clean = (v: string) => v.trim() || null;
     save.mutate({
@@ -99,7 +126,7 @@ export function ContractDrawer({
       title={contract ? t("Edit draft contract") : t("New contract")}
       submitLabel={contract ? t("Save draft") : t("Save as draft")}
       onSubmit={submit}
-      busy={save.isPending || !pay.ready}
+      busy={save.isPending}
       dirty={dirty}
       error={localError ?? (fe.length ? null : supplierError(save.error))}
       fieldErrors={fe}
@@ -133,7 +160,7 @@ export function ContractDrawer({
       <FormField label={t("Payment terms")} hint={t("Deposit, balance due, method.")} error={errorFor(fe, "payment_terms")}>
         <Textarea className={textareaCls} maxLength={2000} value={form.payment_terms} onChange={(e) => set("payment_terms")(e.target.value)} placeholder={t("e.g. 30% deposit on booking, balance 30 days before arrival")} />
       </FormField>
-      <PaymentTermsFields form={pay.form} set={pay.set} fe={fe} />
+      <PaymentTermsFields pay={pay} fe={fe} />
       <FormField label={t("Cancellation policy")} error={errorFor(fe, "cancellation_policy")}>
         <Textarea className={textareaCls} maxLength={5000} value={form.cancellation_policy} onChange={(e) => set("cancellation_policy")(e.target.value)} placeholder={t("e.g. free until 30 days, 50% until 7 days, then 100%")} />
       </FormField>
