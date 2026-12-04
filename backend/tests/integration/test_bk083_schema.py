@@ -49,7 +49,8 @@ async def _purge(admin: asyncpg.Connection) -> None:
 @pytest_asyncio.fixture
 async def admin(migrated_admin_dsn: str) -> AsyncIterator[asyncpg.Connection]:
     conn = await asyncpg.connect(migrated_admin_dsn)
-    await apply_migrations(conn, only=[81, 83])  # an older file's re-run (bk-022, bk-048) may have reset the CHECKs
+    # bk-081 and bk-083: an older file's re-run (bk-022, bk-048) may have reset the outbox CHECKs
+    await apply_migrations(conn, only=[81, 83])
     await _purge(conn)
     try:
         yield conn
