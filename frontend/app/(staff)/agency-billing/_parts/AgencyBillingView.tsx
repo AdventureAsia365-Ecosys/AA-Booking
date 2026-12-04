@@ -21,9 +21,8 @@ import {
   AGENCY_PAYMENT_METHOD_LABEL,
   KIND_LABEL,
   agencyBillingApi,
-  bookingScope,
+  invoiceScope,
   overdueText,
-  periodLabel,
   saveBlob,
   type ExportWhat,
   type AgencyInvoice,
@@ -166,7 +165,7 @@ export function AgencyBillingView() {
 function PeriodText({ inv }: { inv: AgencyInvoice }) {
   const lang = useLang();
   const tx = useTx();
-  return <span className="whitespace-nowrap">{bookingScope(inv, tx) ?? periodLabel(inv.period_start, lang)}</span>;
+  return <span className="whitespace-nowrap">{invoiceScope(inv, tx, lang)}</span>;
 }
 
 const INVOICE_COLUMNS: ColumnDef<AgencyInvoice, unknown>[] = [

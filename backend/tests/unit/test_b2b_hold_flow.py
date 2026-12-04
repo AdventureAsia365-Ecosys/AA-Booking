@@ -532,17 +532,6 @@ async def test_confirm_of_a_confirmed_hold_returns_its_booking() -> None:
     out = await confirm(conn, idempotency_key="another-key")
     assert out["booking_id"] == CASE and out["trip_case_code"] == "TC-000042"
     assert not conn.sql("INSERT INTO booking.trip_cases")
-    assert not conn.sql("INSERT INTO booking.job")  # AA-1361: a replay queues no second invoice run
-
-
-@pytest.mark.asyncio
-async def test_confirm_queues_the_booking_invoice_run_in_its_transaction() -> None:
-    """AA-1361 (PR-33 step 4): the deposit invoice run for this hold is queued with the confirm (key per hold)."""
-    conn = confirm_conn()
-    await confirm(conn)
-    [args] = conn.sql("INSERT INTO booking.job")
-    assert args[0] == "bk_booking_invoices" and f'"hold_id": "{HOLD}"' in args[1]
-    assert args[2] == f"bk_booking_invoices:confirm:{HOLD}"
 
 
 @pytest.mark.asyncio

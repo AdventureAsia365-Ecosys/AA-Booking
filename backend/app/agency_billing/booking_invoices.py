@@ -58,15 +58,15 @@ from app.b2b import desk
 from app.errors import Conflict, Invalid
 from app.jobs import queue
 from app.jobs.queue import Job
-from app.pricing import policy_values
+from app.pricing import policy_params_agency_billing, policy_values
 
 log = logging.getLogger(__name__)
 
 KIND = "bk_booking_invoices"
 SCHEDULER = "system:agency_billing"
 ACTOR = "system:agency_billing"
-MAX_ATTEMPTS = 3
-DUE_DAYS_KEY = "agency_deposit_due_business_days"
+MAX_ATTEMPTS = 3  # technical-constant: job runner retries of a failed run (the job template), not a policy
+DUE_DAYS_KEY = policy_params_agency_billing.DEPOSIT_DUE_BUSINESS_DAYS
 ROLES = ("deposit", "balance", "full")
 CENT = Decimal("0.01")
 _ONE_DAY = timedelta(days=1)

@@ -45,6 +45,7 @@ from typing import Any
 
 from app.pricing import (
     pax_bands,
+    policy_params_agency_billing,  # AA-1361 (bk-084): per-booking agency invoices (joins the bk-081 line below)
     policy_params_hotels,
     policy_params_ops,
     policy_params_security,
@@ -581,22 +582,6 @@ PARAMS: dict[str, Param] = {
             minimum=_d("1"),
             maximum=_d("365"),
         ),
-        # AA-1361 (bk-084; PR-33 decision A): the deposit invoice issued on confirm is due this many business days
-        # later. The bound 10 is the one SQL booking.b2b_answer_due applies to a business-day count.
-        Param(
-            "agency_deposit_due_business_days",
-            INTEGER,
-            "business days",
-            "PR-33",
-            FINANCE,
-            "Deposit due after confirmation",
-            "Business days (Mon-Fri, operations time zone) after AA confirms a booking that the agency's deposit "
-            "invoice is due; a change applies to invoices issued after it.",
-            "app.agency_billing.booking_invoices",
-            section="agency_billing",
-            minimum=_d("0"),
-            maximum=_d("10"),
-        ),
         Param(
             "rounding_increment_by_currency",
             AMOUNT_MAP,
@@ -683,7 +668,7 @@ PARAMS: dict[str, Param] = {
         # AA-1158 security, AA-1171 ops, AA-1175 the group-size bands (pax_bands.py)
         *(Param(**spec) for spec in (*policy_params_security.SPECS, *policy_params_ops.SPECS, *pax_bands.SPECS)),
         *(Param(**spec) for spec in policy_params_hotels.SPECS),  # AA-1153 (bk-069): hotel contracting
-        *(Param(**spec) for spec in policy_params_supplier_requests.SPECS),  # AA-1357 (bk-081): supplier requests
+        *(Param(**spec) for spec in (*policy_params_supplier_requests.SPECS, *policy_params_agency_billing.SPECS)),
     )
 }
 

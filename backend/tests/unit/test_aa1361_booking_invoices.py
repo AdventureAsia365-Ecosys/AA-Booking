@@ -19,6 +19,8 @@ from app.jobs.kinds import EXPECTED_SECONDS
 from app.jobs.queue import Job
 from app.pricing import policy_params
 from tests.unit.fakes import POLICY_SEED, ScriptedConn
+from tests.unit.test_b2b_hold_flow import CASE, confirm, confirm_conn, hold_row
+from tests.unit.test_b2b_hold_flow import HOLD as CONFIRMED_HOLD
 
 T1 = uuid.UUID("00000000-0000-4000-8000-000000000a61")
 HOLD = "61000000-0000-4000-8000-000000000001"
@@ -227,3 +229,16 @@ async def test_confirm_queues_one_run_per_hold_and_the_schedule_one_per_day() ->
     assert await hook(c) == "job-2"
     assert await hook(c) is None
     assert [a[2] for a in c.sql("INSERT INTO booking.job")] == [f"{bi.KIND}:2027-03-01"]
+
+
+@pytest.mark.asyncio
+async def test_the_confirm_queues_the_run_in_its_transaction_and_a_replay_does_not() -> None:
+    """PR-33 step 4: the deposit invoice run for this hold is queued with the confirm (key per hold)."""
+    conn = confirm_conn()
+    await confirm(conn)
+    [args] = conn.sql("INSERT INTO booking.job")
+    assert args[0] == bi.KIND and f'"hold_id": "{CONFIRMED_HOLD}"' in args[1]
+    assert args[2] == f"{bi.KIND}:confirm:{CONFIRMED_HOLD}"
+    replay = confirm_conn(hold_row(status="confirmed", trip_case_id=CASE))
+    await confirm(replay, idempotency_key="another-key")
+    assert not replay.sql("INSERT INTO booking.job")

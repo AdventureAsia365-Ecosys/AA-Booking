@@ -354,6 +354,15 @@ export function bookingScope(
   return [role, inv.booking_code].filter(Boolean).join(" · ") || null;
 }
 
+/** What an invoice covers, for a list cell or a subtitle: bookingScope for a per-booking invoice, else the month. */
+export function invoiceScope(
+  inv: Pick<AgencyInvoice, "source_hold_id" | "booking_code" | "booking_role" | "period_start">,
+  tx: (s: string) => string,
+  lang: "en" | "vi" = "en",
+): string {
+  return bookingScope(inv, tx) ?? periodLabel(inv.period_start, lang);
+}
+
 export function periodLabel(start: string, lang: "en" | "vi" = "en"): string {
   const [y, m] = start.split("-").map(Number);
   if (!y || !m) return start;
