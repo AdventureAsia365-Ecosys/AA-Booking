@@ -242,3 +242,52 @@ async def test_the_confirm_queues_the_run_in_its_transaction_and_a_replay_does_n
     replay = confirm_conn(hold_row(status="confirmed", trip_case_id=CASE))
     await confirm(replay, idempotency_key="another-key")
     assert not replay.sql("INSERT INTO booking.job")
+
+
+# ── Cancelled booking ────────────────────────────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_a_cancel_voids_the_unpaid_booking_invoices(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The reviewer case: a booking cancelled in the free window must not keep an open deposit invoice (reminders,
+    credit stop). Issued + unpaid -> void, a draft -> deleted, one with a payment -> kept for finance."""
+    done: list[tuple[str, str, str]] = []
+
+    async def void(_conn: Any, ref: str, reason: str, actor: str) -> dict[str, Any]:
+        if ref == "inv-paid":
+            raise Conflict("invoice_has_payments", "an invoice with an approved payment is not voided")
+        done.append(("void", ref, actor))
+        assert reason == bi.CANCEL_VOID_REASON and len(reason) <= 500
+        return {}
+
+    async def delete_draft(_conn: Any, ref: str, actor: str) -> None:
+        done.append(("delete", ref, actor))
+
+    monkeypatch.setattr(invoices, "void", void)
+    monkeypatch.setattr(invoices, "delete_draft", delete_draft)
+    rows = [{"id": "inv-dep", "status": "issued"}, {"id": "inv-paid", "status": "issued"},
+            {"id": "inv-draft", "status": "draft"}]  # fmt: skip
+    conn = ScriptedConn().on("FROM booking.agency_invoice WHERE source_hold_id", rows)
+    out = await bi.release_cancelled(conn, HOLD)  # type: ignore[arg-type]
+    assert out == {"voided": 1, "deleted": 1, "kept": 1}
+    assert done == [("void", "inv-dep", bi.ACTOR), ("delete", "inv-draft", bi.ACTOR)]
+    assert conn.sql("status IN ('draft', 'issued')") == [(HOLD,)]
+    assert await bi.release_cancelled(ScriptedConn(), HOLD) == {"voided": 0, "deleted": 0, "kept": 0}  # type: ignore[arg-type]
+
+
+@pytest.mark.asyncio
+async def test_the_cancel_releases_the_booking_invoices_in_its_transaction(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.unit.test_b2b_commercial import HOLD as CANCEL_HOLD
+    from tests.unit.test_b2b_commercial import cancel, cancel_conn
+
+    seen: list[str] = []
+
+    async def release(_conn: Any, hold_id: str) -> dict[str, int]:
+        seen.append(hold_id)
+        return {"voided": 1, "deleted": 0, "kept": 0}
+
+    monkeypatch.setattr(bi, "release_cancelled", release)
+    await cancel(cancel_conn(), dry_run=True)
+    assert seen == []  # a preview changes nothing
+    await cancel(cancel_conn())
+    assert seen == [CANCEL_HOLD]

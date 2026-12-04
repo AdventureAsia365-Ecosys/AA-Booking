@@ -9,7 +9,9 @@ end to end on per-booking invoices.
 - the monthly settlement draft of this month bills none of them (fees only); the staff list finds them by the
   booking's code with their role;
 - void the balance invoice: the next run writes the balance again as a draft (never a second automatic issue), which
-  finance issues.
+  finance issues;
+- cancel bookings: an unpaid deposit invoice is voided by the cancel (free window: nothing left to remind or to stop
+  credit on; inside the fee window: the monthly draft bills the whole fee), a partly paid one stays for finance.
 
 Dates are relative to the database day (the job reads ``current_date``). Names are invented."""
 
@@ -22,8 +24,8 @@ import asyncpg
 import pytest
 
 from app.agency_billing import booking_invoices as bi
-from app.agency_billing import drafts
-from app.b2b import desk
+from app.agency_billing import drafts, reminders
+from app.b2b import cancellation, desk
 from tests.integration import test_aa1037_agency_billing as base
 from tests.integration.test_aa1037_agency_billing import FIN_A, Client, _as, _entity, _err, _hold, _ok, _partner
 
@@ -133,3 +135,63 @@ async def test_a_booking_found_late_and_a_voided_balance(
                                     json={"due_date": (today + timedelta(days=10)).isoformat()},
                                     headers=_as(cis, FIN_A)))  # fmt: skip
     assert issued["status"] == "issued" and issued["booking_role"] == "balance"
+
+
+async def _cancel(admin: asyncpg.Connection, pool: asyncpg.Pool, pid: str, hold: str) -> dict[str, object]:
+    case = await admin.fetchval("SELECT trip_case_id::text FROM booking.b2b_holds WHERE id = $1::uuid", hold)
+    return await cancellation.cancel_booking(pool, partner_id=pid, client_id=base.CLIENT, booking_id=case,
+                                             reason_code="client_cancelled", dry_run=False,
+                                             idempotency_key=f"cancel-it1361-{hold[:8]}")  # fmt: skip
+
+
+MONTHLY_SQL = """
+SELECT l.source_hold_id::text AS hold, l.line_role, l.amount FROM booking.agency_invoice_line l
+  JOIN booking.agency_invoice i ON i.id = l.invoice_id
+ WHERE i.party_tenant_id = $1::uuid AND i.source_hold_id IS NULL AND NOT l.voided ORDER BY l.amount
+"""
+
+
+async def test_a_cancelled_booking_keeps_no_open_booking_invoice(
+    client: Client, admin: asyncpg.Connection, pool: asyncpg.Pool
+) -> None:
+    c, cis = client
+    await _entity(c, cis)
+    tid, pid = await _partner(admin, "Cobalt Reach")
+    now = await admin.fetchval("SELECT now()")
+    today = await admin.fetchval("SELECT current_date")
+    free = await _hold(admin, pid, tid, total="1000.00", confirmed=now, departs=today + timedelta(days=120), tag="free")
+    feed = await _hold(admin, pid, tid, total="1000.00", confirmed=now, departs=today + timedelta(days=50), tag="fee")
+    paid = await _hold(admin, pid, tid, total="1000.00", confirmed=now, departs=today + timedelta(days=40), tag="paid")
+    for hold in (free, feed, paid):
+        await bi.run(pool, hold_id=hold, actor="job:it1361")
+    [part] = await _invoices(admin, paid)
+    assert (part["line_role"], part["status"]) == ("full", "issued")
+    pay = await _ok(await c.post(f"/agency-invoices/{part['id']}/payments", json={"amount": "100.00",
+                    "method": "cash", "received_on": today.isoformat(), "document_ref": "receipt 62"},
+                    headers=_as(cis, FIN_A, "pay-it1361-part")), 201)  # fmt: skip
+    await _ok(await c.post(f"/agency-payments/{pay['id']}/approve", headers=_as(cis, base.FIN_B)))
+
+    # the free window (120 days out, fee 0): the deposit invoice is voided by the cancel, by the system
+    assert (await _cancel(admin, pool, pid, free))["fee"]["amount"] == "0.00"
+    [dep] = await _invoices(admin, free)
+    assert (dep["line_role"], dep["status"]) == ("deposit", "void")
+    voided = await admin.fetchrow("SELECT voided_by, void_reason FROM booking.agency_invoice WHERE id = $1::uuid",
+                                  dep["id"])  # fmt: skip
+    assert (voided["voided_by"], voided["void_reason"]) == (bi.ACTOR, bi.CANCEL_VOID_REASON)
+    # inside the fee window (50 days out, 25 %): the deposit is voided too, the monthly draft bills the whole fee
+    assert (await _cancel(admin, pool, pid, feed))["fee"]["amount"] == "250.00"
+    assert [r["status"] for r in await _invoices(admin, feed)] == ["void"]
+    # partly paid: finance decides, the invoice stays issued and the fee line nets what it billed
+    assert (await _cancel(admin, pool, pid, paid))["fee"]["amount"] == "250.00"
+    assert [r["status"] for r in await _invoices(admin, paid)] == ["issued"]
+
+    # nothing more is written for a cancelled booking, and no reminder ever picks up a voided invoice
+    assert (await bi.run(pool, hold_id=free, actor="job:it1361"))["bookings"] == 0
+    overdue = {r["id"] for r in await admin.fetch(reminders.OVERDUE_SQL, today + timedelta(days=400), 1000)}
+    assert dep["id"] not in overdue and part["id"] in overdue
+    month = await drafts.run_settlement(pool, period=today.strftime("%Y-%m"), tenant_id=tid, actor="job:it1361")
+    assert month["lines_added"] == 2
+    assert [(r["hold"], r["line_role"], r["amount"]) for r in await admin.fetch(MONTHLY_SQL, tid)] == [
+        (paid, "cancellation_fee", Decimal("-750.00")),
+        (feed, "cancellation_fee", Decimal("250.00")),
+    ]

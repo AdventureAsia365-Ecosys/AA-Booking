@@ -16,9 +16,15 @@ and the hold it bills on the invoice (``agency_invoice.source_hold_id``):
   agency never pays a part sooner than two invoices would have asked;
 - a 0 % deposit: nothing at confirmation, one full invoice when the balance invoice would be issued.
 
-Every due date lies between the issue day and the day before departure. A cancelled booking gets nothing more here:
-its cancellation fee (the fee less what was billed, a credit when negative) stays on the monthly settlement draft
-(:mod:`app.agency_billing.drafts`, which now keeps fees only). Overdue invoices follow the reminder run
+Every due date lies between the issue day and the day before departure.
+
+**Cancelled booking.** The cancel (:func:`app.b2b.cancellation.cancel_in`, under the hold lock, in its transaction)
+calls :func:`release_cancelled`: each unpaid per-booking invoice of the hold is voided (issued, no approved payment and
+none waiting; actor ``system:agency_billing``, fixed reason) and a per-booking draft is deleted, so no reminder or
+credit stop runs on a booking that no longer exists. An invoice with an approved or a waiting payment stays as it is
+for finance. The cancellation fee (the fee less what is still billed on live lines, a credit when negative) stays on
+the monthly settlement draft (:mod:`app.agency_billing.drafts`, which now keeps fees only): after the void it bills
+the whole fee. Overdue invoices follow the reminder run
 (:mod:`app.agency_billing.reminders`): e-mails at ``agency_reminder_steps_days`` and the credit stop at
 ``suspend_after_days`` (new holds paused); nothing here or there ever cancels a booking (decision A).
 
@@ -178,6 +184,13 @@ SELECT h.id::text AS hold_id, p.tenant_id, tc.code AS trip_case_code, h.proposal
 """
 LOCK_SQL = "SELECT status FROM booking.b2b_holds WHERE id = $1::uuid FOR UPDATE"
 CANCELLED_SQL = "SELECT EXISTS (SELECT 1 FROM booking.b2b_cancellations WHERE hold_id = $1::uuid)"
+# The open per-booking invoices of a hold (a monthly invoice has no source_hold_id and is never touched here).
+OPEN_FOR_HOLD_SQL = """
+SELECT id::text AS id, status FROM booking.agency_invoice
+ WHERE source_hold_id = $1::uuid AND status IN ('draft', 'issued')
+ ORDER BY created_at, id
+"""
+CANCEL_VOID_REASON = "Booking cancelled: the unpaid booking invoice no longer applies (any fee is billed monthly)"
 BILLED_SQL = """
 SELECT line_role, sum(amount) AS amount FROM booking.agency_invoice_line
  WHERE source_hold_id = $1::uuid AND NOT voided AND line_role = ANY($2::text[])
@@ -316,6 +329,27 @@ async def handle(pool: asyncpg.Pool, job: Job) -> dict[str, Any]:
 
 
 HANDLERS = {KIND: handle}
+
+
+async def release_cancelled(conn: asyncpg.Connection, hold_id: str) -> dict[str, int]:
+    """The cancel of a booking, in its transaction (the hold is locked, its cancellation row written): void each unpaid
+    issued per-booking invoice of the hold and delete each per-booking draft. One with an approved or a waiting payment
+    is ``kept`` (``invoices.void`` refuses it in its own savepoint; finance decides, the monthly fee line nets it)."""
+    out = {"voided": 0, "deleted": 0, "kept": 0}
+    for row in await conn.fetch(OPEN_FOR_HOLD_SQL, hold_id):
+        try:
+            if row["status"] == "draft":
+                await invoices.delete_draft(conn, row["id"], ACTOR)
+                out["deleted"] += 1
+            else:
+                await invoices.void(conn, row["id"], CANCEL_VOID_REASON, ACTOR)
+                out["voided"] += 1
+        except Conflict as exc:
+            out["kept"] += 1
+            log.info("bk_booking_invoices kept invoice=%s of cancelled hold=%s (%s)", row["id"], hold_id, exc.code)
+    if any(out.values()):
+        log.info("bk_booking_invoices cancelled hold=%s %s", hold_id, out)
+    return out
 
 
 async def enqueue_for_hold(conn: asyncpg.Connection, hold_id: str) -> str | None:
