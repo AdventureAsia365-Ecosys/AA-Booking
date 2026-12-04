@@ -103,13 +103,8 @@ class Resolved:
     @property
     def label(self) -> str:
         """ "DMC terms: <suppliers>", "AA default", or both parts when mixed (English: logs and exports)."""
-        if self.source == "aa_default":
-            return AA_DEFAULT
-        dmc = f"DMC terms: {', '.join(self.suppliers())}"
-        if self.source == "dmc":
-            return dmc
         deposit_dmc = self.deposit_pct_by is not None or self.deposit_due_by is not None
-        return f"{dmc} (deposit); {AA_DEFAULT} (balance)" if deposit_dmc else f"{AA_DEFAULT} (deposit); {dmc} (balance)"
+        return _label(self.source, self.suppliers(), deposit_dmc=deposit_dmc)
 
     def apply(self, terms: Mapping[str, Any]) -> dict[str, Any]:
         """The agency terms with the deposit % and balance days of this result (the invoice rules read the rest)."""
@@ -133,6 +128,32 @@ class Resolved:
             "deposit_due_set_by": self.deposit_due_by.source() if self.deposit_due_by else None,
             "balance_set_by": self.balance_by.source() if self.balance_by else None,
         }
+
+
+def _label(source: str, suppliers: list[str], *, deposit_dmc: bool) -> str:
+    """The label of :attr:`Resolved.label`; no supplier names = "DMC terms" alone (:func:`without_suppliers`)."""
+    if source == "aa_default":
+        return AA_DEFAULT
+    dmc = f"DMC terms: {', '.join(suppliers)}" if suppliers else "DMC terms"
+    if source == "dmc":
+        return dmc
+    return f"{dmc} (deposit); {AA_DEFAULT} (balance)" if deposit_dmc else f"{AA_DEFAULT} (deposit); {dmc} (balance)"
+
+
+SET_BY_KEYS = ("deposit_pct_set_by", "deposit_due_set_by", "balance_set_by")
+
+
+def without_suppliers(basis: Mapping[str, Any]) -> dict[str, Any]:
+    """A terms basis (:meth:`Resolved.basis`, ``agency_invoice.terms_basis``) for a reader without ``supply.read``: the
+    values and which of them a supplier contract set stay; the supplier names, contract titles and ids (commercial)
+    become null and the label says "DMC terms" without names."""
+    out = dict(basis)
+    for key in SET_BY_KEYS:
+        if out.get(key) is not None:
+            out[key] = {"contract_id": None, "supplier": None, "contract": None}
+    deposit_dmc = out.get("deposit_pct_set_by") is not None or out.get("deposit_due_set_by") is not None
+    out["label"] = _label(str(out.get("source")), [], deposit_dmc=deposit_dmc)
+    return out
 
 
 def _pick(contracts: Iterable[ContractTerms], key: Any) -> ContractTerms | None:

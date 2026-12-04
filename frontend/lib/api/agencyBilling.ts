@@ -72,11 +72,12 @@ export interface AgencyInvoice {
   terms_basis: TermsBasis | null;
 }
 
-/** AA-1361 (decision D4c): the supplier contract that set one payment value of a booking. */
+/** AA-1361 (decision D4c): the supplier contract that set one payment value of a booking. The API leaves the three
+ * fields null for a reader without supply.read: a contract set the value, its supplier is not shown. */
 export interface TermsSetBy {
-  contract_id: string;
-  supplier: string;
-  contract: string;
+  contract_id: string | null;
+  supplier: string | null;
+  contract: string | null;
 }
 
 /** The payment terms an agency booking is billed on (agency_invoice.terms_basis, GET b2b-desk/bookings/{ref}/
@@ -94,10 +95,14 @@ export interface TermsBasis {
   balance_set_by: TermsSetBy | null;
 }
 
-/** The suppliers whose contracts set the deposit (its % or its due day) or the balance date; [] = the AA default. */
-export function termsSuppliers(b: TermsBasis, part: "deposit" | "balance"): string[] {
-  const by = part === "deposit" ? [b.deposit_pct_set_by, b.deposit_due_set_by] : [b.balance_set_by];
-  return [...new Set(by.filter((x): x is TermsSetBy => x !== null).map((x) => x.supplier))].sort();
+/** Who set the deposit (its % or its due day) or the balance date: `dmc` false = the AA default; `suppliers` = the
+ * names of the contracts' suppliers ([] when a contract set it but this reader may not see supplier names). */
+export function termsSuppliers(b: TermsBasis, part: "deposit" | "balance"): { dmc: boolean; suppliers: string[] } {
+  const by = (part === "deposit" ? [b.deposit_pct_set_by, b.deposit_due_set_by] : [b.balance_set_by]).filter(
+    (x): x is TermsSetBy => x !== null,
+  );
+  const names = by.map((x) => x.supplier).filter((x): x is string => !!x);
+  return { dmc: by.length > 0, suppliers: [...new Set(names)].sort() };
 }
 
 export interface AgencyInvoiceLine {

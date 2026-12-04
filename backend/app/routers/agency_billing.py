@@ -37,7 +37,17 @@ import asyncpg
 from fastapi import APIRouter, Depends, Header, Path, Query, Response
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.agency_billing import clauses, config, currencies, drafts, entity_changes, export, invoices, payments
+from app.agency_billing import (
+    booking_terms,
+    clauses,
+    config,
+    currencies,
+    drafts,
+    entity_changes,
+    export,
+    invoices,
+    payments,
+)
 from app.auth import self_approval
 from app.auth.staff import Staff, get_pool, require
 from app.errors import Forbidden
@@ -60,6 +70,16 @@ PositiveMoney = Annotated[Decimal, Field(gt=0, max_digits=14, decimal_places=2)]
 Code = Annotated[str, Field(pattern=r"^[A-Z][A-Z0-9_-]{1,31}$")]
 Country = Annotated[str, Field(pattern=r"^[A-Z]{2}$")]
 Text = Annotated[str, Field(min_length=1, max_length=2000)]
+
+
+def _terms_for(staff: Staff, inv: dict[str, Any]) -> dict[str, Any]:
+    """AA-1361: a per-booking invoice's ``terms_basis`` names the supplier contracts that set its terms (commercial);
+    a reader without ``supply.read`` (a custom role) gets the values with the names left out."""
+    if inv.get("terms_basis") and not staff.can("supply.read"):
+        return {**inv, "terms_basis": booking_terms.without_suppliers(inv["terms_basis"])}
+    return inv
+
+
 Reason = Annotated[str, Field(min_length=1, max_length=500)]
 Kind = Literal["saas", "settlement"]
 Period = Annotated[str, Field(pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")]
@@ -217,7 +237,7 @@ class TermsClauseApproveIn(BaseModel):
 
 @router.get("/agency-invoices")
 async def list_agency_invoices(
-    _: CanRead,
+    staff: CanRead,
     pool: Pool,
     kind: Annotated[Kind | None, Query()] = None,
     status: Annotated[Literal["draft", "issued", "paid", "void", "overdue", "waiting", "all"] | None, Query()] = None,
@@ -227,7 +247,7 @@ async def list_agency_invoices(
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> dict[str, Any]:
     async with pool.acquire() as conn:
-        return await invoices.list_invoices(
+        page = await invoices.list_invoices(
             conn,
             kind=kind,
             status=status,
@@ -236,6 +256,8 @@ async def list_agency_invoices(
             limit=limit,
             offset=offset,
         )
+    page["items"] = [_terms_for(staff, i) for i in page["items"]]
+    return page
 
 
 @router.get("/agency-invoices/summary")
@@ -245,9 +267,9 @@ async def agency_invoice_summary(_: CanRead, pool: Pool) -> dict[str, Any]:
 
 
 @router.get("/agency-invoices/{ref}")
-async def get_agency_invoice(ref: Ref, _: CanRead, pool: Pool) -> dict[str, Any]:
+async def get_agency_invoice(ref: Ref, staff: CanRead, pool: Pool) -> dict[str, Any]:
     async with pool.acquire() as conn:
-        return await invoices.get(conn, ref)
+        return _terms_for(staff, await invoices.get(conn, ref))
 
 
 @router.patch("/agency-invoices/{ref}")

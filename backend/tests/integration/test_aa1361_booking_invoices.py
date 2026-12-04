@@ -31,6 +31,7 @@ import pytest
 from app.agency_billing import booking_invoices as bi
 from app.agency_billing import drafts, reminders
 from app.b2b import cancellation, desk
+from tests.integration import ops
 from tests.integration import test_aa1037_agency_billing as base
 from tests.integration.test_aa1037_agency_billing import FIN_A, Client, _as, _entity, _err, _hold, _ok, _partner
 
@@ -205,6 +206,7 @@ async def test_a_cancelled_booking_keeps_no_open_booking_invoice(
 # ── Decision D4c: the terms of the supplier contracts that priced the booking ───────────────────────────────────────
 
 SUPPLIER = "it-1361 supplier"
+ADMIN = "it-1361-admin"
 
 
 async def _priced_by(admin: asyncpg.Connection, quote: str, today: object) -> tuple[str, str]:
@@ -327,8 +329,14 @@ async def test_the_deposit_and_the_balance_follow_the_strictest_dmc_terms(
             " WHERE h.id = $1::uuid",
             hold,
         )
+        # sales open the booking page (b2b_desk.read) but agency invoices are finance data (agency_billing.read)
         page = await _ok(await c.get(f"/b2b-desk/bookings/{code}/payment-terms", headers=_as(cis, base.SALES)))
         assert page["terms"]["source"] == "dmc" and page["terms"]["deposit_pct"] == "40.00"
+        assert page["terms"]["invoices"] == []
+        assert page["terms"]["deposit_pct_set_by"]["contract_id"] == a  # sales hold supply.read
+        await ops.staff(admin, (ADMIN, "admin"))
+        as_admin = {"Authorization": f"Bearer {cis.token(sub=ADMIN, cis_role='reviewer')}"}
+        page = await _ok(await c.get(f"/b2b-desk/bookings/{code}/payment-terms", headers=as_admin))
         assert [(i["role"], i["status"], i["total"]) for i in page["terms"]["invoices"]] == [
             ("deposit", "issued", "400.00")
         ]

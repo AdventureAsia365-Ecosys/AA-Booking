@@ -376,10 +376,14 @@ async def handle(pool: asyncpg.Pool, job: Job) -> dict[str, Any]:
 HANDLERS = {KIND: handle}
 
 
-async def hold_terms(conn: asyncpg.Connection, hold_id: str) -> dict[str, Any] | None:
+async def hold_terms(
+    conn: asyncpg.Connection, hold_id: str, *, with_invoices: bool, with_suppliers: bool
+) -> dict[str, Any] | None:
     """Staff, the booking page: the terms the booking's invoices follow (:meth:`booking_terms.Resolved.basis`: values,
     "DMC terms: <supplier>" or "AA default" per value) and its per-booking invoices. None when AA never confirmed it or
-    no billing terms are set."""
+    no billing terms are set. The page is open to ``b2b_desk.read``, so the caller passes what this reader may see:
+    the invoices only with ``agency_billing.read`` (else ``[]``, never queried) and the supplier names, contract
+    titles and ids only with ``supply.read`` (else :func:`booking_terms.without_suppliers`)."""
     days, tz = await due_policy(conn)
     row = await conn.fetchrow(HOLD_SQL, hold_id, days, tz)
     if row is None:
@@ -388,11 +392,12 @@ async def hold_terms(conn: asyncpg.Connection, hold_id: str) -> dict[str, Any] |
         b, _, resolved = await booking_terms_of(conn, _booking(row))
     except Conflict:
         return None
+    basis = resolved.basis(b.departure)
+    rows = await conn.fetch(HOLD_INVOICES_SQL, hold_id) if with_invoices else []
     return {
-        **resolved.basis(b.departure),
+        **(basis if with_suppliers else booking_terms.without_suppliers(basis)),
         "invoices": [
-            {**dict(r), "total": format(Decimal(r["total"]), "f"), "currency": str(r["currency"]).strip()}
-            for r in await conn.fetch(HOLD_INVOICES_SQL, hold_id)
+            {**dict(r), "total": format(Decimal(r["total"]), "f"), "currency": str(r["currency"]).strip()} for r in rows
         ],
     }
 

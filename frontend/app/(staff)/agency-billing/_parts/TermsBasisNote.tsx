@@ -3,7 +3,8 @@
 // follows the DMC and AA applies it again to the agency): which terms an agency booking is billed on and who set them.
 // Two lines: the deposit (% and due day) and the balance (due day, days before departure), each "DMC terms: <supplier>"
 // when a supplier contract that priced the booking set it, else "AA default" (the agency's terms and Pricing > Policy).
-// Shown on a per-booking invoice and on the booking's Agency booking section. Staff only: supplier names are commercial.
+// Shown on a per-booking invoice and on the booking's Agency booking section. Staff only: supplier names are commercial
+// (the API sends them only to supply.read; without it the note says "DMC terms" alone).
 
 import type { TermsBasis } from "@/lib/api/agencyBilling";
 import { termsSuppliers } from "@/lib/api/agencyBilling";
@@ -11,10 +12,11 @@ import { useT } from "@/ui/core/useI18n";
 import { useBookingFormat } from "@/ui/local/useBookingFormat";
 import { MSG } from "./TermsBasisNote.messages";
 
-/** "DMC terms: A, B" or "AA default" for one part of the terms. */
-function useSourceText(): (suppliers: string[]) => string {
+/** "DMC terms: A, B", "DMC terms" (names hidden from this reader) or "AA default" for one part of the terms. */
+function useSourceText(): (by: { dmc: boolean; suppliers: string[] }) => string {
   const t = useT(MSG);
-  return (suppliers) => (suppliers.length ? t("DMC terms: {0}", suppliers.join(", ")) : t("AA default"));
+  return ({ dmc, suppliers }) =>
+    !dmc ? t("AA default") : suppliers.length ? t("DMC terms: {0}", suppliers.join(", ")) : t("DMC terms");
 }
 
 export function TermsBasisNote({ basis, className = "" }: { basis: TermsBasis | null | undefined; className?: string }) {

@@ -2,7 +2,8 @@
 // app/(staff)/cases/[code]/BookingTermsNote.tsx — AA-1361 (decision D4c): in the case's Agency booking section, the
 // payment terms the booking's agency invoices follow (deposit % and due day, balance date; "DMC terms: <supplier>" or
 // "AA default", GET /booking/b2b-desk/bookings/{code}/payment-terms) and its per-booking invoices with a link to each
-// (finance pages). Nothing before AA confirmed the booking or without billing terms.
+// (finance pages; the list only for agency_billing.read, which the API also enforces). Nothing before AA confirmed the
+// booking or without billing terms.
 
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
@@ -31,13 +32,13 @@ export function BookingTermsNote({ code }: { code: string }) {
   return (
     <div className="mb-4">
       <TermsBasisNote basis={terms} />
-      {terms.invoices.length > 0 && (
+      {canSeeInvoices && terms.invoices.length > 0 && (
         <ul className="mt-2 flex flex-col gap-0.5 text-[13px] text-body" data-testid="booking-invoices">
           {terms.invoices.map((inv) => {
             const label = `${tx(LINE_ROLE_LABEL[inv.role ?? ""] ?? t("Invoice"))} ${inv.number ?? t("(draft)")}`;
             return (
               <li key={inv.id}>
-                {canSeeInvoices ? <Link className="text-accent underline" href={`/agency-billing/invoices/${encodeURIComponent(inv.id)}`}>{label}</Link> : label}
+                <Link className="text-accent underline" href={`/agency-billing/invoices/${encodeURIComponent(inv.id)}`}>{label}</Link>
                 <span className="text-muted">
                   {" · "}
                   {formatMoney(inv.total, inv.currency)}

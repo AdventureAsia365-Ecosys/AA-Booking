@@ -8,6 +8,7 @@ export const MSG = phrasebook(
   {
     "Payment terms": "Payment terms",
     "DMC terms: {0}": (...a: unknown[]) => `DMC terms: ${a[0]}`,
+    "DMC terms": "DMC terms",
     "AA default": "AA default",
     "Deposit {0} %, due {1}": (...a: unknown[]) => `Deposit ${a[0]} %, due ${a[1]}`,
     "Balance due {0} ({1} days before departure)": (...a: unknown[]) => `Balance due ${a[0]} (${a[1]} days before departure)`,
@@ -16,6 +17,7 @@ export const MSG = phrasebook(
   {
     "Payment terms": "Điều khoản thanh toán",
     "DMC terms: {0}": (...a: unknown[]) => `Theo điều khoản DMC: ${a[0]}`,
+    "DMC terms": "Theo điều khoản DMC",
     "AA default": "Mặc định của AA",
     "Deposit {0} %, due {1}": (...a: unknown[]) => `Cọc ${a[0]} %, hạn ${a[1]}`,
     "Balance due {0} ({1} days before departure)": (...a: unknown[]) => `Phần còn lại hạn ${a[0]} (${a[1]} ngày trước ngày đi)`,

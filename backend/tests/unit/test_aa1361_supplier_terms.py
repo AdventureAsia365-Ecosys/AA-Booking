@@ -7,6 +7,7 @@ tests/integration/test_aa1361_booking_invoices.py. Names are invented."""
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -154,15 +155,16 @@ async def test_hold_terms_shows_the_source_and_the_invoices() -> None:
     c.on("WHERE i.source_hold_id", [{"id": INV, "number": "AAT-2027-000001", "status": "issued",
                                      "due_date": date(2027, 3, 11), "total": Decimal("400.00"), "currency": "USD ",
                                      "role": "deposit"}])  # fmt: skip
-    out = await bi.hold_terms(c, HOLD)  # type: ignore[arg-type]
+    out = await bi.hold_terms(c, HOLD, with_invoices=True, with_suppliers=True)  # type: ignore[arg-type]
     assert out is not None and out["label"] == "DMC terms: Lantern Bay Journeys"
     assert out["deposit_due_on"] == "2027-03-11" and out["balance_due_on"] == "2027-05-11"
     assert out["invoices"] == [{"id": INV, "number": "AAT-2027-000001", "status": "issued",
                                 "due_date": date(2027, 3, 11), "total": "400.00", "currency": "USD",
                                 "role": "deposit"}]  # fmt: skip
-    assert await bi.hold_terms(run_conn(rows=[]).on("h.confirmed_at IS NOT NULL", None), HOLD) is None  # type: ignore[arg-type]
+    unconfirmed = run_conn(rows=[]).on("h.confirmed_at IS NOT NULL", None)
+    assert await bi.hold_terms(unconfirmed, HOLD, with_invoices=True, with_suppliers=True) is None  # type: ignore[arg-type]
     no_terms = run_conn().on("h.confirmed_at IS NOT NULL", row()).on("FROM booking.billing_terms", None)
-    assert await bi.hold_terms(no_terms, HOLD) is None  # type: ignore[arg-type]
+    assert await bi.hold_terms(no_terms, HOLD, with_invoices=True, with_suppliers=True) is None  # type: ignore[arg-type]
 
 
 def test_the_staff_booking_route() -> None:
@@ -176,3 +178,94 @@ def test_the_staff_booking_route() -> None:
     assert body["terms"]["source"] == "dmc" and body["terms"]["invoices"] == []
     missing = client(SALES, run_conn().on("FROM booking.trip_cases c", None))
     assert missing.get("/booking/b2b-desk/bookings/TC-000362/payment-terms").status_code == 404
+
+
+# ── Who reads what (review S304: b2b_desk.read opens the booking page, not the agency invoices or supplier names) ──
+
+
+def test_without_suppliers_keeps_the_values_and_hides_who_set_them() -> None:
+    full = resolve(A, B).basis(DEPARTURE)
+    out = bt.without_suppliers(full)
+    assert {k: out[k] for k in ("source", "deposit_pct", "deposit_due_on", "balance_due_on")} == {
+        k: full[k] for k in ("source", "deposit_pct", "deposit_due_on", "balance_due_on")
+    }
+    hidden = {"contract_id": None, "supplier": None, "contract": None}
+    assert [out[k] for k in bt.SET_BY_KEYS] == [hidden, hidden, hidden]
+    assert out["label"] == "DMC terms" and "Lantern" not in json.dumps(out) and "Copperleaf" not in json.dumps(out)
+    assert full["deposit_pct_set_by"]["supplier"] == "Lantern Bay Journeys"  # the input is not changed
+
+
+def test_without_suppliers_mixed_and_default_labels() -> None:
+    deposit_only = bt.Resolved(Decimal("0.4"), date(2027, 3, 11), 30, A, A, None).basis(DEPARTURE)
+    assert bt.without_suppliers(deposit_only)["label"] == "DMC terms (deposit); AA default (balance)"
+    balance_only = bt.Resolved(Decimal("0.3"), DEPOSIT_DUE, 45, None, None, B).basis(DEPARTURE)
+    assert bt.without_suppliers(balance_only)["label"] == "AA default (deposit); DMC terms (balance)"
+    default = resolve().basis(DEPARTURE)
+    assert bt.without_suppliers(default) == default
+
+
+@pytest.mark.asyncio
+async def test_hold_terms_without_invoice_or_supply_rights() -> None:
+    c = run_conn().on("FROM booking.supplier_contract_terms", [contract_row(A)]).on("h.confirmed_at IS NOT NULL", row())
+    c.on("WHERE i.source_hold_id", [{"id": INV, "number": "AAT-2027-000001", "status": "issued",
+                                     "due_date": date(2027, 3, 11), "total": Decimal("400.00"), "currency": "USD",
+                                     "role": "deposit"}])  # fmt: skip
+    out = await bi.hold_terms(c, HOLD, with_invoices=False, with_suppliers=False)  # type: ignore[arg-type]
+    assert out is not None and out["invoices"] == [] and not c.sql("WHERE i.source_hold_id")
+    assert out["label"] == "DMC terms" and out["deposit_pct_set_by"] == {
+        "contract_id": None, "supplier": None, "contract": None}  # fmt: skip
+
+
+def _booking_conn() -> Any:
+    c = run_conn().on("FROM booking.supplier_contract_terms", [contract_row(A)]).on("h.confirmed_at IS NOT NULL", row())
+    c.on("WHERE i.source_hold_id", [{"id": INV, "number": "AAT-2027-000001", "status": "issued",
+                                     "due_date": date(2027, 3, 11), "total": Decimal("400.00"), "currency": "USD",
+                                     "role": "deposit"}])  # fmt: skip
+    booking = {"trip_case_id": "c-1", "code": "TC-000361", "status": "confirmed", "hold_id": HOLD,
+               "partner_id": "p-1", "m2m_client_id": "m", "agency_name": "a"}  # fmt: skip
+    c.on("FROM booking.trip_cases c", booking)
+    return c
+
+
+@pytest.mark.parametrize(
+    ("who", "invoices_shown", "names_shown"),
+    [("admin", True, True), ("sales", False, True), ("preview_admin", False, True), ("desk_only", False, False)],
+)
+def test_the_booking_route_gives_each_reader_what_it_may_see(who: str, invoices_shown: bool, names_shown: bool) -> None:
+    from tests.unit.test_aa1037_agency_billing import SALES, client
+
+    admin = replace(SALES, cis_user_id="adm-1", name="Admin One", role="admin")
+    staff = {
+        "admin": admin,
+        "sales": SALES,
+        "preview_admin": replace(admin, preview=True),
+        "desk_only": replace(SALES, custom_permissions=frozenset({"b2b_desk.read"}), role_label="Desk reader"),
+    }[who]
+    body = client(staff, _booking_conn()).get("/booking/b2b-desk/bookings/TC-000361/payment-terms").json()
+    terms = body["terms"]
+    assert [i["number"] for i in terms["invoices"]] == (["AAT-2027-000001"] if invoices_shown else [])
+    assert (terms["deposit_pct_set_by"]["supplier"] == "Lantern Bay Journeys") is names_shown
+    assert terms["deposit_pct"] == "40.00"
+
+
+def test_the_invoice_routes_hide_supplier_names_without_supply_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.unit.test_aa1037_agency_billing import FIN, client
+
+    basis = resolve(A).basis(DEPARTURE)
+
+    async def get(_conn: Any, ref: str) -> dict[str, Any]:
+        return {"id": ref, "terms_basis": basis}
+
+    async def list_invoices(_conn: Any, **_: Any) -> dict[str, Any]:
+        return {"items": [{"id": INV, "terms_basis": basis}, {"id": "m", "terms_basis": None}], "total": 2}
+
+    monkeypatch.setattr(invoices, "get", get)
+    monkeypatch.setattr(invoices, "list_invoices", list_invoices)
+    billing_only = replace(FIN, custom_permissions=frozenset({"agency_billing.read"}), role_label="Billing reader")
+    for staff, name in ((FIN, "Lantern Bay Journeys"), (billing_only, None)):
+        c = client(staff, run_conn())
+        one = c.get(f"/booking/agency-invoices/{INV}").json()
+        page = c.get("/booking/agency-invoices").json()
+        assert one["terms_basis"]["deposit_pct_set_by"]["supplier"] == name
+        assert page["items"][0]["terms_basis"]["deposit_pct_set_by"]["supplier"] == name
+        assert page["items"][1]["terms_basis"] is None
