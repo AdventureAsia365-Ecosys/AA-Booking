@@ -116,6 +116,7 @@ class ActionOut(Strict):
     code: str
     status: Status
     events: int = 0
+    final_quotes: int = Field(default=0, description="Holds this answer priced again from the confirmed nets (AA-1359)")
 
 
 @router.get("", response_model=RequestList)

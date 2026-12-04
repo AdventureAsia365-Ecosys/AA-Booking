@@ -37,6 +37,12 @@
   and the ``on_request`` lines opened on the on-request desk with their answer deadline (AA-975, ``app.b2b.desk``).
 - **Supplier gate** (AA-1358, PR-33 step 3 to 4, :mod:`app.b2b.confirm_gate`): a line without its suppliers' yes
   makes the confirm 409 ``supplier_not_confirmed`` (the open ``lines``, one audit row, nothing else written).
+- **Final quote** (AA-1359, PR-33 R3, :mod:`app.b2b.final_quote`): once every supplier said yes and one gave a new
+  net, Booking prices the hold's quote again (same margin). A lower price re-points the hold at the final quote at
+  once (its answer then carries the final hash); a higher one waits for the agency: the confirm is 409
+  ``final_quote_not_accepted`` until ``POST /holds/{id}/final-quote/accept`` (or the decline releases the hold at no
+  charge). A hold placed on a quote whose suppliers already answered is priced again at the place. Every ``Hold``
+  answer carries ``final_quote`` (1.18; null when the hold was never priced again).
 
 No personal data anywhere: seats and pax are counts, the proposal ref and deposit ref are opaque CRM ids.
 """
@@ -53,7 +59,17 @@ from typing import Any
 import asyncpg
 
 from app import audit
-from app.b2b import cancellation, confirm_gate, departures, desk, plan_span, quotes, room_hold, served
+from app.b2b import (
+    cancellation,
+    confirm_gate,
+    departures,
+    desk,
+    final_quote,
+    plan_span,
+    quotes,
+    room_hold,
+    served,
+)
 from app.b2b.components import PREFIX_PLAN, PREFIX_ROOM, PREFIX_SERVICE, parse_component
 from app.b2b.errors import B2BError
 from app.pricing import engine, policy_values
@@ -263,6 +279,7 @@ async def _hold_out(conn: asyncpg.Connection, hold: Any) -> dict[str, Any]:
         "extended_count": int(hold["extended_count"]),
         "lines": [{"line_ref": r["line_ref"], "line_status": r["held_as"]} for r in lines],
         "cancellation_policy": await _hold_policy(conn, hold, quote_lines),
+        "final_quote": await final_quote.hold_part(conn, hold["id"]),  # 1.18 (AA-1359)
     }
     if quote is None:
         return out
@@ -387,6 +404,7 @@ async def create_hold(
                     proposal_version=proposal_version,
                     idempotency_key=idempotency_key,
                     now=now or datetime.now(UTC),
+                    settle=True,
                 )
         except asyncpg.UniqueViolationError:
             # A concurrent request with the same key or for the same proposal version won the insert: the second pass
@@ -430,15 +448,14 @@ async def _create(
     proposal_version: int,
     idempotency_key: str,
     now: datetime,
+    settle: bool = False,
 ) -> dict[str, Any]:
     replay = await conn.fetchrow(
         HOLD_SQL + " WHERE h.partner_id = $1::uuid AND h.idempotency_key = $2", caller.partner_id, idempotency_key
     )
     if replay is not None:
-        if (replay["quote_id"], replay["proposal_ref"], replay["proposal_version"]) != (
-            _id(quote_id),
-            proposal_ref,
-            proposal_version,
+        if (replay["proposal_ref"], replay["proposal_version"]) != (proposal_ref, proposal_version) or not (
+            await _holds_quote(conn, replay, _id(quote_id))
         ):
             raise B2BError("invalid", "this Idempotency-Key was already used for another request")
         return await _hold_out(conn, replay)
@@ -467,7 +484,7 @@ async def _create(
         proposal_version,
     )
     if current is not None:
-        if current["quote_id"] != quote["id"]:
+        if not await _holds_quote(conn, current, quote["id"]):
             raise B2BError(
                 "invalid",
                 f"hold {current['id']} already holds this proposal version ({current['stored_status']});"
@@ -546,7 +563,17 @@ async def _create(
         summary=f"B2B hold of {len(lines)} lines until {expires_at.isoformat(timespec='minutes')}",
     )
     log.info("b2b_hold_placed hold=%s partner=%s lines=%s", hold_id, caller.partner_id, len(lines))
+    if settle:
+        # AA-1359: the quote's suppliers may already have answered (at a new net): price the hold again now.
+        await final_quote.settle_hold(conn, hold_id, caller.actor, now)
     return await _hold_out(conn, await conn.fetchrow(HOLD_SQL + " WHERE h.id = $1::uuid", hold_id))
+
+
+async def _holds_quote(conn: asyncpg.Connection, hold: Any, quote_id: str | None) -> bool:
+    """The hold holds ``quote_id``: its own quote, or (AA-1359) the provisional quote its final quote replaced."""
+    if quote_id is None:
+        return False
+    return hold["quote_id"] == quote_id or quote_id in await final_quote.provisional_of(conn, hold["id"])
 
 
 # ── Read / release ───────────────────────────────────────────────────────────
@@ -706,6 +733,8 @@ async def confirm_in(
     Returns the contract ``Booking`` body and the trip case code. ``supplier_override``: see ``confirm_gate``."""
     hold = await _find(conn, caller, hold_id, lock=True)
     quote = await _quote(conn, caller, hold["quote_id"])
+    if hold["stored_status"] != "confirmed" and (pending := await final_quote.awaiting(conn, hold["id"])):
+        raise final_quote.refusal(pending)  # AA-1359: a higher final price waits for the agency's acceptance
     _same_hash(quote, price_hash)
     if hold["stored_status"] == "confirmed":
         out = await _booking_out(conn, hold)

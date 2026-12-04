@@ -1,6 +1,22 @@
 {
   "components": {
     "schemas": {
+      "AcceptFinalRequest": {
+        "additionalProperties": false,
+        "description": "1.18 (AA-1359): the final quote's hash, as the hold answer's ``final_quote.price_hash`` gave it.",
+        "properties": {
+          "price_hash": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Price Hash",
+            "type": "string"
+          }
+        },
+        "required": [
+          "price_hash"
+        ],
+        "title": "AcceptFinalRequest",
+        "type": "object"
+      },
       "AcceptIn": {
         "additionalProperties": false,
         "description": "AA-1358: an administrator's reason to accept a line without its supplier's confirmation (optional).",
@@ -31,6 +47,12 @@
           "events": {
             "default": 0,
             "title": "Events",
+            "type": "integer"
+          },
+          "final_quotes": {
+            "default": 0,
+            "description": "Holds this answer priced again from the confirmed nets (AA-1359)",
+            "title": "Final Quotes",
             "type": "integer"
           },
           "status": {
@@ -4926,6 +4948,23 @@
               }
             ]
           },
+          "final_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "applied",
+                  "awaiting_acceptance",
+                  "accepted",
+                  "declined"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Final Status"
+          },
           "hold_id": {
             "anyOf": [
               {
@@ -5041,6 +5080,7 @@
               "departure.incident_cleared",
               "departure.time_change",
               "line.supplier_status",
+              "hold.final_quote",
               "departure.at_risk",
               "allotment.released",
               "booking.created_by_aa",
@@ -5329,6 +5369,101 @@
         "title": "FeeIn",
         "type": "object"
       },
+      "FinalQuote": {
+        "additionalProperties": false,
+        "description": "1.18 (AA-1359, PR-33 R3): the hold's quote priced again from its suppliers' confirmed nets (same margin).",
+        "properties": {
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "direction": {
+            "enum": [
+              "lower",
+              "higher"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/FinalQuoteLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "price_hash": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Price Hash",
+            "type": "string"
+          },
+          "provisional_quote_id": {
+            "maxLength": 64,
+            "title": "Provisional Quote Id",
+            "type": "string"
+          },
+          "provisional_total": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "quote_id": {
+            "maxLength": 64,
+            "title": "Quote Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "applied",
+              "awaiting_acceptance",
+              "accepted",
+              "declined"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "total_b2b_price": {
+            "$ref": "#/components/schemas/Money"
+          }
+        },
+        "required": [
+          "status",
+          "direction",
+          "provisional_quote_id",
+          "quote_id",
+          "price_hash",
+          "provisional_total",
+          "total_b2b_price",
+          "lines"
+        ],
+        "title": "FinalQuote",
+        "type": "object"
+      },
+      "FinalQuoteLine": {
+        "additionalProperties": false,
+        "properties": {
+          "b2b_price": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "line_ref": {
+            "maxLength": 64,
+            "title": "Line Ref",
+            "type": "string"
+          }
+        },
+        "required": [
+          "line_ref",
+          "b2b_price"
+        ],
+        "title": "FinalQuoteLine",
+        "type": "object"
+      },
       "FxLock": {
         "additionalProperties": false,
         "properties": {
@@ -5523,6 +5658,51 @@
         "title": "FxRates",
         "type": "object"
       },
+      "GateFinalQuote": {
+        "additionalProperties": false,
+        "description": "AA-1359: the hold's quote priced again from its suppliers' confirmed nets (staff only: both totals).",
+        "properties": {
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "direction": {
+            "enum": [
+              "lower",
+              "higher"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "final_total": {
+            "title": "Final Total",
+            "type": "string"
+          },
+          "provisional_total": {
+            "title": "Provisional Total",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "applied",
+              "awaiting_acceptance",
+              "accepted",
+              "declined"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "direction",
+          "currency",
+          "provisional_total",
+          "final_total"
+        ],
+        "title": "GateFinalQuote",
+        "type": "object"
+      },
       "GateHold": {
         "additionalProperties": false,
         "properties": {
@@ -5555,6 +5735,16 @@
             "title": "Expires At",
             "type": "string"
           },
+          "final_quote": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GateFinalQuote"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "hold_id": {
             "title": "Hold Id",
             "type": "string"
@@ -5579,6 +5769,7 @@
             "type": "string"
           },
           "ready": {
+            "description": "Every supplier said yes and no higher final price waits for the agency",
             "title": "Ready",
             "type": "boolean"
           },
@@ -5875,6 +6066,16 @@
             "minimum": 0.0,
             "title": "Extended Count",
             "type": "integer"
+          },
+          "final_quote": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FinalQuote"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "fx": {
             "anyOf": [
@@ -21189,6 +21390,152 @@
           }
         ],
         "summary": "Extend Hold",
+        "tags": [
+          "b2b"
+        ]
+      }
+    },
+    "/booking/b2b/v1/holds/{hold_id}/final-quote/accept": {
+      "post": {
+        "description": "1.18 (AA-1359): the agency accepts AA's higher final price; the hold then books at it.",
+        "operationId": "accept_final_quote_booking_b2b_v1_holds__hold_id__final_quote_accept_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "hold_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Hold Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The calling agency's CIS tenant id (uuid)",
+            "in": "header",
+            "name": "X-AA-Tenant-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The calling agency's CIS tenant id (uuid)",
+              "title": "X-Aa-Tenant-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptFinalRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hold"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "m2m": []
+          }
+        ],
+        "summary": "Accept Final Quote",
+        "tags": [
+          "b2b"
+        ]
+      }
+    },
+    "/booking/b2b/v1/holds/{hold_id}/final-quote/decline": {
+      "post": {
+        "description": "1.18 (AA-1359): the agency declines AA's higher final price; the hold is released at no charge.",
+        "operationId": "decline_final_quote_booking_b2b_v1_holds__hold_id__final_quote_decline_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "hold_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Hold Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The calling agency's CIS tenant id (uuid)",
+            "in": "header",
+            "name": "X-AA-Tenant-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The calling agency's CIS tenant id (uuid)",
+              "title": "X-Aa-Tenant-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hold"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "m2m": []
+          }
+        ],
+        "summary": "Decline Final Quote",
         "tags": [
           "b2b"
         ]

@@ -57,11 +57,12 @@ KINDS = (sr.MAIL_KIND, sr.TICK_KIND)
 async def requests_env(
     migrated_admin_dsn: str, admin: asyncpg.Connection, plan: dict[str, str]
 ) -> AsyncIterator[dict[str, str]]:
-    """Put bk-081 back first (tests of bk-022 / bk-048 re-run those files, which put back the older outbox CHECKs);
-    afterwards delete the outbox rows of line.supplier_status (a later re-run of an older file would refuse them)."""
+    """Put bk-081 and bk-083 back first (tests of bk-022 / bk-048 re-run those files, which put back the older outbox
+    CHECKs); afterwards delete the outbox rows of line.supplier_status and hold.final_quote and the final quotes
+    (AA-1359) (a later re-run of an older file would refuse them; a final quote row holds its hold)."""
     conn = await asyncpg.connect(migrated_admin_dsn)
     try:
-        await apply_migrations(conn, only=[81])
+        await apply_migrations(conn, only=[81, 83])
     finally:
         await conn.close()
     try:
@@ -70,8 +71,13 @@ async def requests_env(
         async with admin.transaction():
             owner = await admin.fetchval("SELECT nspowner::regrole::text FROM pg_namespace WHERE nspname = 'booking'")
             await admin.execute(f'SET LOCAL ROLE "{owner}"')
-            await admin.execute("DELETE FROM booking.outbox WHERE event_type = 'line.supplier_status'")
-            await admin.execute("DELETE FROM booking.notifications WHERE type LIKE 'supplier_request.%'")
+            await admin.execute(
+                "DELETE FROM booking.outbox WHERE event_type IN ('line.supplier_status', 'hold.final_quote')"
+            )
+            await admin.execute(
+                "DELETE FROM booking.notifications WHERE type LIKE 'supplier_request.%' OR type LIKE 'final_quote.%'"
+            )
+            await admin.execute("DELETE FROM booking.b2b_final_quotes")
             await admin.execute("DELETE FROM booking.job WHERE kind = ANY ($1::text[])", list(KINDS))
             await admin.execute("DELETE FROM booking.supplier_request_items")
             await admin.execute("DELETE FROM booking.supplier_requests")
@@ -241,7 +247,7 @@ async def test_staff_answers_move_the_line_and_reach_the_agency_feed(
     body = {"outcome": "confirmed_new_net", "supplier_ref": "RR-77", "new_net_amount": "1100000.00",
             "new_net_currency": "vnd"}  # fmt: skip
     answered = await _ok(await c.post(url, json=body, headers=sales))
-    assert answered == {"code": request["code"], "status": "confirmed_new_net", "events": 2}
+    assert answered == {"code": request["code"], "status": "confirmed_new_net", "events": 2, "final_quotes": 0}
     again = await c.post(url, json={"outcome": "declined", "decline_code": "sold_out"}, headers=sales)
     _refused(again, 409, "supplier_request_closed")
     row = await admin.fetchrow("SELECT new_net_amount, new_net_currency, answered_by FROM booking.supplier_requests")

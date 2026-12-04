@@ -86,4 +86,26 @@ SUPPLIER_REQUEST_GUIDES: dict[str, dict[str, dict[str, str]]] = {
             "Giá trị ban đầu 6 lần nhắc.",
         ),
     ),
+    "final_quote_accept_increase_pct": _g(
+        (
+            "How far the final price may rise above the first quote before the agency must accept it again. When every "
+            "supplier confirmed and one confirmed at a new net, AA prices the quote again with the same margin; a "
+            "lower price applies at once, a rise above this percentage waits for the agency, which may decline at no "
+            "charge.",
+            "Small rises apply without asking the agency; AA's price can move up a little without the agency's yes.",
+            "More final prices go back to the agency for acceptance; 0 asks for every rise.",
+            "Keep it at 0 while agencies are new to final prices; raise it a little once they agree small rises "
+            "need no new acceptance.",
+            "Starting value 0 % (any rise needs the agency's acceptance).",
+        ),
+        (
+            "Giá cuối được tăng bao nhiêu so với báo giá đầu trước khi đại lý phải chấp nhận lại. Khi mọi nhà cung "
+            "cấp đã xác nhận và có nhà cung cấp xác nhận với giá net mới, AA tính lại báo giá với cùng mức lời; giá "
+            "giảm áp dụng ngay, giá tăng quá tỷ lệ này chờ đại lý, đại lý có thể từ chối mà không mất phí.",
+            "Mức tăng nhỏ áp dụng không cần hỏi đại lý; giá AA có thể tăng nhẹ mà không cần đại lý đồng ý.",
+            "Nhiều giá cuối phải gửi lại đại lý để chấp nhận hơn; 0 là hỏi với mọi mức tăng.",
+            "Giữ 0 khi đại lý còn mới với giá cuối; tăng nhẹ khi đại lý đồng ý mức tăng nhỏ không cần chấp nhận lại.",
+            "Giá trị ban đầu 0 % (mọi mức tăng cần đại lý chấp nhận).",
+        ),
+    ),
 }

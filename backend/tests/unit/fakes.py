@@ -101,6 +101,7 @@ POLICY_SEED: dict[str, str] = {
     "supplier_request_first_reminder_hours": "12",
     "supplier_request_reminder_every_hours": "8",
     "supplier_request_max_reminders": "6",
+    "final_quote_accept_increase_pct": '"0"',  # AA-1359 (bk-083)
 }
 # AA-1356: the parameters retired by PR-33 R1. Their rows stay in booking.pricing_policy; tests script them to show the
 # code ignores them.

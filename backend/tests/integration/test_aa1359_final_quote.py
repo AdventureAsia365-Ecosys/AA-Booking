@@ -1,0 +1,184 @@
+"""AA-1359 (bk-083, Jira PR-33 rule R3): the final quote from the suppliers' confirmed nets, end to end as role
+``booking`` on PostgreSQL (the AA-973 fixtures and the AA-1357 supplier request environment). All names are invented.
+
+The issue's Done-when on the API path the CRM uses: a held room whose supplier confirms a higher net produces a final
+quote with a new hash; AA's confirm is refused until the agency accepts it, then books at the final price. Also: a
+lower net applies at once (the hold answers the final hash), a decline releases the hold at no charge and cancels the
+supplier request, and a hold placed after the supplier answered is priced again at the place.
+"""
+
+from __future__ import annotations
+
+from decimal import ROUND_CEILING, Decimal
+from typing import Any
+
+import asyncpg
+import httpx
+import pytest
+
+from app.db import Database
+from tests.integration.test_aa1357_supplier_requests import requests_env  # noqa: F401 — fixture used by name
+from tests.integration.test_bk020_b2b import (  # noqa: F401 — fixtures admin, client, plan are used by name
+    SALES,
+    _hold_body,
+    _m2m,
+    _ok,
+    _problem,
+    _staff,
+    admin,
+    client,
+    plan,
+)
+from tests.integration.test_bk022_b2b import _feed, _room
+from tests.staff_tokens import LocalCis, LocalM2M
+
+FIXTURES = (admin, client, plan, requests_env)  # the AA-973 and AA-1357 fixtures, used by name below
+
+pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
+
+Client = tuple[httpx.AsyncClient, LocalCis, LocalM2M, Database]
+
+
+async def _quote_and_hold(c: httpx.AsyncClient, m2m: LocalM2M, env: dict[str, str], ref: str) -> tuple[dict, dict]:
+    body = {"proposal_ref": ref, "proposal_version": 1, "currency": "USD", "lines": [_room(env["room"])],
+            "request_suppliers": True}  # fmt: skip
+    quote = await _ok(await c.post("/b2b/v1/quotes", json=body, headers=_m2m(m2m)), 201)
+    assert quote["lines"][0]["supplier_request"]["state"] == "waiting"
+    hold = await _ok(await c.post("/b2b/v1/holds", json=_hold_body(quote, ref), headers=_m2m(m2m, f"{ref}-hold-key")), 201)
+    assert hold["final_quote"] is None
+    return quote, hold
+
+
+async def _request_code(admin: asyncpg.Connection, quote_id: str) -> str:
+    return await admin.fetchval(
+        "SELECT r.code FROM booking.supplier_requests r JOIN booking.supplier_request_items i"
+        " ON i.supplier_request_id = r.id WHERE i.quote_id = $1::uuid",
+        quote_id,
+    )
+
+
+async def _answer_new_net(c: httpx.AsyncClient, cis: LocalCis, code: str, amount: str) -> dict[str, Any]:
+    body = {"outcome": "confirmed_new_net", "supplier_ref": "RR-1359", "new_net_amount": amount,
+            "new_net_currency": "VND"}  # fmt: skip
+    return await _ok(await c.post(f"/b2b-desk/supplier-requests/{code}/answer", json=body, headers=_staff(cis, SALES)))
+
+
+def _price(hold: dict[str, Any]) -> Decimal:
+    return Decimal(hold["lines"][0]["b2b_price"]["amount"])
+
+
+async def test_a_higher_net_needs_the_agency_before_aa_confirms(
+    client: Client, admin: asyncpg.Connection, requests_env: dict[str, str]
+) -> None:
+    c, cis, m2m, _ = client
+    quote, hold = await _quote_and_hold(c, m2m, requests_env, "R3-UP")
+    provisional = Decimal(quote["total_b2b_price"]["amount"])
+    code = await _request_code(admin, quote["quote_id"])
+    # The room was priced at 1,000,000 VND a night; the supplier confirms 1,500,000 (+50 %).
+    answered = await _answer_new_net(c, cis, code, "1500000.00")
+    assert answered["final_quotes"] == 1
+
+    url = f"/b2b/v1/holds/{hold['hold_id']}"
+    held = await _ok(await c.get(url, headers=_m2m(m2m)))
+    final = held["final_quote"]
+    assert final["status"] == "awaiting_acceptance" and final["direction"] == "higher"
+    assert final["provisional_quote_id"] == quote["quote_id"] and final["quote_id"] != quote["quote_id"]
+    assert final["price_hash"] != quote["price_hash"]
+    final_total = Decimal(final["total_b2b_price"]["amount"])
+    assert final_total == (provisional * Decimal("1.5")).quantize(Decimal("0.01"), ROUND_CEILING)  # rounded up
+    assert held["price_hash"] == quote["price_hash"]  # the hold still holds the provisional quote
+    assert "net" not in str(final).replace("_b2b", "")  # never a net to the agency
+
+    confirm_url = f"{url}/confirm"
+    refused = _problem(
+        await c.post(confirm_url, json={"price_hash": quote["price_hash"]}, headers=_m2m(m2m, "r3-up-confirm")),
+        409,
+        "final_quote_not_accepted",
+    )
+    assert refused["price_hash"] == final["price_hash"]
+    wrong = await c.post(f"{url}/final-quote/accept", json={"price_hash": quote["price_hash"]}, headers=_m2m(m2m))
+    _problem(wrong, 409, "price_changed")
+
+    accepted = await _ok(
+        await c.post(f"{url}/final-quote/accept", json={"price_hash": final["price_hash"]}, headers=_m2m(m2m))
+    )
+    assert accepted["final_quote"]["status"] == "accepted" and accepted["final_quote"]["decided_at"]
+    assert accepted["price_hash"] == final["price_hash"] and _price(accepted) == final_total
+    again = await c.post(f"{url}/final-quote/accept", json={"price_hash": final["price_hash"]}, headers=_m2m(m2m))
+    assert (await _ok(again))["final_quote"]["status"] == "accepted"  # a repeat answers the hold again
+
+    booking = await _ok(
+        await c.post(confirm_url, json={"price_hash": final["price_hash"]}, headers=_m2m(m2m, "r3-up-confirm")), 201
+    )
+    total = await admin.fetchval(
+        "SELECT v.total_price FROM booking.trip_case_versions v WHERE v.trip_case_id = $1::uuid",
+        booking["booking_id"],
+    )
+    assert Decimal(total) == final_total
+    feed = await _feed(c, m2m)
+    finals = [(e["final_status"], e["quote_id"]) for e in feed["items"] if e["type"] == "hold.final_quote"]
+    assert finals == [("awaiting_acceptance", final["quote_id"]), ("accepted", final["quote_id"])]
+
+
+async def test_a_lower_net_applies_at_once(
+    client: Client, admin: asyncpg.Connection, requests_env: dict[str, str]
+) -> None:
+    c, cis, m2m, _ = client
+    quote, hold = await _quote_and_hold(c, m2m, requests_env, "R3-DOWN")
+    await _answer_new_net(c, cis, await _request_code(admin, quote["quote_id"]), "800000.00")
+    url = f"/b2b/v1/holds/{hold['hold_id']}"
+    held = await _ok(await c.get(url, headers=_m2m(m2m)))
+    assert held["final_quote"]["status"] == "applied" and held["final_quote"]["direction"] == "lower"
+    assert held["price_hash"] == held["final_quote"]["price_hash"] != quote["price_hash"]
+    assert _price(held) < Decimal(quote["total_b2b_price"]["amount"])
+    stale = await c.post(f"{url}/confirm", json={"price_hash": quote["price_hash"]}, headers=_m2m(m2m, "r3-dn-confirm"))
+    assert _problem(stale, 409, "price_changed")["price_hash"] == held["price_hash"]
+    _problem(await c.post(f"{url}/final-quote/decline", headers=_m2m(m2m)), 409, "final_quote_not_pending")
+    # A replay of the place answers the same hold (it now holds the final quote of that provisional quote).
+    replay = await c.post("/b2b/v1/holds", json=_hold_body(quote, "R3-DOWN"), headers=_m2m(m2m, "R3-DOWN-hold-key"))
+    assert (await _ok(replay, 201))["hold_id"] == hold["hold_id"]
+    booked = await c.post(f"{url}/confirm", json={"price_hash": held["price_hash"]}, headers=_m2m(m2m, "r3-dn-confirm"))
+    await _ok(booked, 201)
+    # The supplier booking later made from the sold parts carries the confirmed net (the line's net follows it).
+    net = await admin.fetchval(
+        "SELECT net_cost_usd FROM booking.b2b_quote_lines WHERE quote_id = $1::uuid", held["final_quote"]["quote_id"]
+    )
+    assert Decimal(net) == Decimal("32.0000")  # 800,000 VND at 25,000 VND / USD
+
+
+async def test_a_declined_final_price_releases_the_hold_at_no_charge(
+    client: Client, admin: asyncpg.Connection, requests_env: dict[str, str]
+) -> None:
+    c, cis, m2m, _ = client
+    quote, hold = await _quote_and_hold(c, m2m, requests_env, "R3-NO")
+    code = await _request_code(admin, quote["quote_id"])
+    await _answer_new_net(c, cis, code, "1200000.00")
+    url = f"/b2b/v1/holds/{hold['hold_id']}"
+    declined = await _ok(await c.post(f"{url}/final-quote/decline", headers=_m2m(m2m)))
+    assert declined["status"] == "released" and declined["final_quote"]["status"] == "declined"
+    request = await admin.fetchrow("SELECT status, cancel_reason FROM booking.supplier_requests WHERE code = $1", code)
+    assert (request["status"], request["cancel_reason"]) == ("cancelled", "agency_declined")
+    told = await admin.fetchval("SELECT count(*) FROM booking.notifications WHERE type = 'final_quote.declined'")
+    assert told == 1
+    _problem(await c.post(f"{url}/confirm", json={"price_hash": quote["price_hash"]}, headers=_m2m(m2m, "r3-no-confirm")),
+             410, "hold_expired")  # fmt: skip
+    assert await admin.fetchval("SELECT count(*) FROM booking.trip_cases WHERE source_id = 'R3-NO'") == 0
+
+
+async def test_a_hold_placed_after_the_answer_is_priced_again_at_once(
+    client: Client, admin: asyncpg.Connection, requests_env: dict[str, str]
+) -> None:
+    c, cis, m2m, _ = client
+    body = {"proposal_ref": "R3-LATE", "proposal_version": 1, "currency": "USD", "lines": [_room(requests_env["room"])],
+            "request_suppliers": True}  # fmt: skip
+    quote = await _ok(await c.post("/b2b/v1/quotes", json=body, headers=_m2m(m2m)), 201)
+    answered = await _answer_new_net(c, cis, await _request_code(admin, quote["quote_id"]), "1100000.00")
+    assert answered["final_quotes"] == 0  # no hold yet: nothing to price again
+    hold = await _ok(
+        await c.post("/b2b/v1/holds", json=_hold_body(quote, "R3-LATE"), headers=_m2m(m2m, "R3-LATE-hold-key")), 201
+    )
+    assert hold["final_quote"]["status"] == "awaiting_acceptance"
+    gate = await _ok(await c.get("/b2b-desk/supplier-gate?blocked=false", headers=_staff(cis, SALES)))
+    [item] = [i for i in gate["items"] if i["hold_id"] == hold["hold_id"]]
+    assert item["ready"] is False and item["final_quote"]["status"] == "awaiting_acceptance"
+    assert Decimal(item["final_quote"]["final_total"]) > Decimal(item["final_quote"]["provisional_total"])

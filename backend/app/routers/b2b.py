@@ -22,6 +22,8 @@ partial cancellation ``POST /bookings/{booking_id}/lines/{line_ref}/reduce`` (``
 ``GET /terms?source_id=`` and the events ``booking.created_by_aa``, ``booking.line_reduced``, ``booking.fee_changed``.
 AA-1073 rest (contract 1.8): ``Departure.meeting_point`` / ``meeting_time``, the events ``departure.updated`` (the
 meeting point or time changed) and ``departure.fee_charged`` (``Event.fee``: id, amount, currency).
+AA-1359 (contract 1.18, bk-083): ``Hold.final_quote``, ``POST /holds/{hold_id}/final-quote/accept`` and ``/decline``
+and the event ``hold.final_quote`` (``app.b2b.final_quote``).
 AA-1189 D2 (contract 1.13, bk-079): the agency's assortment (``app.b2b.assortment``): ``GET /assortment`` answers its
 rules; ``GET /products``, ``GET /tariff``, ``GET /price-parity`` and ``GET /departures`` leave out (or 404) a tour it is
 not offered, and ``POST /quotes``, ``POST /holds`` and ``POST /holds/{hold_id}/confirm`` refuse such a ``tp:`` line with
@@ -48,6 +50,7 @@ from app.b2b import (
     confirmation,
     departures,
     events,
+    final_quote,
     holds,
     quotes,
     reads,
@@ -142,6 +145,12 @@ class CancelRequest(Strict):
 class ConfirmRequest(Strict):
     price_hash: PriceHash
     deposit_ref: str | None = Field(default=None, min_length=1, max_length=64)
+
+
+class AcceptFinalRequest(Strict):
+    """1.18 (AA-1359): the final quote's hash, as the hold answer's ``final_quote.price_hash`` gave it."""
+
+    price_hash: PriceHash
 
 
 # ── Response models (contract booking.b2b.v1 components.schemas) ─────────────
@@ -315,6 +324,28 @@ class HoldLine(Strict):
     b2b_price: Money | None = None
 
 
+FinalStatus = Literal["applied", "awaiting_acceptance", "accepted", "declined"]
+
+
+class FinalQuoteLine(Strict):
+    line_ref: str = Field(max_length=64)
+    b2b_price: Money
+
+
+class FinalQuote(Strict):
+    """1.18 (AA-1359, PR-33 R3): the hold's quote priced again from its suppliers' confirmed nets (same margin)."""
+
+    status: FinalStatus
+    direction: Literal["lower", "higher"]
+    provisional_quote_id: str = Field(max_length=64)
+    quote_id: str = Field(max_length=64)
+    price_hash: str = Field(pattern=r"^[a-f0-9]{64}$")
+    provisional_total: Money
+    total_b2b_price: Money
+    lines: list[FinalQuoteLine]
+    decided_at: datetime | None = None
+
+
 class Hold(Strict):
     hold_id: str = Field(max_length=64)
     quote_id: str = Field(max_length=64)
@@ -328,6 +359,8 @@ class Hold(Strict):
     fx: FxLock | None = None
     # 1.3 (AA-1037 G1): locked on a confirmed hold, else the one in force today.
     cancellation_policy: CancellationPolicy | None = None
+    # 1.18 (AA-1359): the final quote from the suppliers' confirmed nets; null when the hold was never priced again.
+    final_quote: FinalQuote | None = None
 
 
 class BookingLine(Strict):
@@ -369,6 +402,7 @@ EventType = Literal[
     "departure.incident_cleared",
     "departure.time_change",
     "line.supplier_status",  # 1.15 (AA-1357): the supplier state of a quoted line changed
+    "hold.final_quote",  # 1.18 (AA-1359): the hold's final quote (quote_id) was made or decided (final_status)
     # 1.6 (AA-1073): the decision date came with the minimum not met; the caller's allotment went back to sale.
     "departure.at_risk",
     "allotment.released",
@@ -411,6 +445,7 @@ class Event(Strict):
     supplier_state: SupplierState | None = None
     supplier_due_at: datetime | None = None  # 1.15 (AA-1357): line.supplier_status (state; due time while waiting)
     quote_id: str | None = Field(default=None, max_length=64)  # 1.15: line.supplier_status, the quote of the state
+    final_status: FinalStatus | None = None  # 1.18 (AA-1359): hold.final_quote (quote_id = the final quote)
 
 
 class EventPage(Strict):
@@ -790,6 +825,22 @@ async def confirm_hold(hold_id: HoldId, body: ConfirmRequest, ctx: CanBook, idem
         deposit_ref=body.deposit_ref,
         idempotency_key=idempotency_key,
     )
+
+
+@router.post("/holds/{hold_id}/final-quote/accept", response_model=Hold)
+async def accept_final_quote(hold_id: HoldId, body: AcceptFinalRequest, ctx: CanHold) -> dict:
+    """1.18 (AA-1359): the agency accepts AA's higher final price; the hold then books at it."""
+    caller = _caller(ctx)
+    accepted = await final_quote.accept(ctx.pool, caller, hold_id, price_hash=body.price_hash)
+    return await holds.get_hold(ctx.pool, caller, accepted)
+
+
+@router.post("/holds/{hold_id}/final-quote/decline", response_model=Hold)
+async def decline_final_quote(hold_id: HoldId, ctx: CanHold) -> dict:
+    """1.18 (AA-1359): the agency declines AA's higher final price; the hold is released at no charge."""
+    caller = _caller(ctx)
+    declined = await final_quote.decline(ctx.pool, caller, hold_id)
+    return await holds.get_hold(ctx.pool, caller, declined)
 
 
 @router.post("/holds/{hold_id}/extend", response_model=Hold)

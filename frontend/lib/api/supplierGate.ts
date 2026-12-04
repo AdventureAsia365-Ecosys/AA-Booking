@@ -12,6 +12,9 @@
 // as the trip case shows it), with its `service_date` and `nights` (rooms, services) or `days` (a tour); a hold's
 // `title` is its first tour line's (else its first line's), with `start_date` / `end_date`. `line_ref` and
 // `proposal_ref` are the agency's own keys (a CRM id): secondary text only (lib/gateLabels.ts shortRef).
+//
+// AA-1359: `final_quote` is the hold's final quote from the suppliers' confirmed nets (null when the price never
+// changed); a higher one waits for the agency (`awaiting_acceptance`, `ready` false) before AA can confirm.
 
 import { bkGet, bkSend } from "./client";
 import type { IsoDate, IsoDateTime } from "./types";
@@ -40,6 +43,15 @@ export interface GateLine {
   requests: GateRequest[];
 }
 
+/** AA-1359: the hold's quote priced again from its suppliers' confirmed nets (same margin; staff see both totals). */
+export interface GateFinalQuote {
+  status: "applied" | "awaiting_acceptance" | "accepted" | "declined";
+  direction: "lower" | "higher";
+  currency: string;
+  provisional_total: string;
+  final_total: string;
+}
+
 export interface GateHold {
   hold_id: string;
   quote_id: string;
@@ -52,6 +64,7 @@ export interface GateHold {
   expires_at: IsoDateTime;
   ready: boolean;
   lines: GateLine[];
+  final_quote?: GateFinalQuote | null;
 }
 
 export const supplierGateApi = {

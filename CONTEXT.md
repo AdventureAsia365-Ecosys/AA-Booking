@@ -2066,10 +2066,9 @@ our own code). Staff page `/finance` "Costs & profit" (tabs by permission), the 
   confirmed request; remind now. Each answer writes `line.supplier_status` to `booking.outbox` for the lines of the
   newest quote carrying the request, naming that quote (`quote_id`), so the CRM skips an answer about a quote its line
   no longer holds (a requote superseded the request) (agency feed, contract 1.15).
-- **A new net is not repriced yet**: `confirmed_new_net` stores the supplier's net on the request and the line reads
-  `price_changed`, but pricing does not read it. Staff publish the new rate (a new supplier contract) and the next
-  quote prices it; feeding the confirmed net into the price is the final-price slice (PR-33 slice 3). The confirm gate
-  (AA-1358) lets a `price_changed` line pass: the supplier did confirm, and blocking it would deadlock.
+- **A new net makes the final quote** (AA-1359, section below): `confirmed_new_net` stores the supplier's total net for
+  the request's items; once every supplier of a held quote said yes, Booking prices it again from the confirmed nets
+  (same margin). The confirm gate (AA-1358) lets a `price_changed` line pass; the final quote decides the price.
 - **Remind now** past `supplier_request_max_reminders` is 409 `reminder_limit` (AA-1358; it used to answer "goes out
   within a minute" and send nothing).
 - **Per-line state** (view `v_supplier_request_lines`; quote answer `QuoteLine.supplier_request`): `waiting` (+ due
@@ -2119,9 +2118,39 @@ Decisions in `docs/implementation-notes/AA-1358.md`. No migration.
   else its first line's), `start_date` and `end_date` (`plan_span.trip_end`). The tab leads with these; `line_ref` and
   `proposal_ref` (the agency's CRM keys) show only as a short reference ("crm-line · 72ed25fd", full key in the
   tooltip). The waiting count is a plural message ("1 line waits / 2 lines wait for suppliers", Vietnamese too).
-- **Not done here**: the final price from a confirmed new net (slice 3); `cancel_reason = 'quote_expired'` still has
+- **Not done here**: `cancel_reason = 'quote_expired'` still has
   no producer (an open request outlives its quote until staff withdraw it or a requote supersedes it); a confirm the
   gate refused is not re-sent by Booking (the CRM decides).
+
+## The final quote from the suppliers' confirmed nets (AA-1359, bk-083; Jira PR-33 rule R3, step 3 to 4)
+
+Decisions in `docs/implementation-notes/AA-1359.md`; code `app/b2b/final_quote.py`; contract `booking.b2b.v1` 1.18.
+
+- **Provisional, then final**: a quote is provisional (AA's stored contract rates). When every supplier line of a
+  held quote has confirmed and one confirmed at a new net, Booking makes the **final quote**: a new `b2b_quotes` row
+  (lines, parts with the request's nets scaled, the request items copied), its own `price_hash`
+  (`booking.b2b.v1/final/1`: the provisional hash, each final line price, the total), and a
+  `booking.b2b_final_quotes` row (hold, provisional and final quote, both totals, direction, status, the policy value
+  used).
+- **Same margin**: each line keeps its own price-to-net ratio (`price x new net / old net`, rounded up like a quote
+  line; the quote's FX lock, margin, discount and child share stay). A request's net change (its new total - its
+  items' priced nets, in USD at the rates in force on the quote's `priced_on`, else today's) is shared over its lines
+  by priced net. No FX rate for the new net's currency refuses the staff answer (503 `final_quote_unavailable`).
+- **Lower or equal applies at once** (`applied`): the hold is re-pointed at the final quote (`b2b_holds.quote_id`), so
+  its answer, the confirm, the trip case total and costs, the cancellation fee and the vouchers follow it; a confirm
+  with the provisional hash is 409 `price_changed` (with the final hash). A replay of `POST /holds` naming the
+  provisional quote answers the same hold.
+- **Higher waits for the agency** (`awaiting_acceptance`) above `final_quote_accept_increase_pct` (Pricing > Policy,
+  section quotes, seeded 0: any increase): the confirm is 409 `final_quote_not_accepted` (final hash in the body);
+  `POST /holds/{id}/final-quote/accept` (scope `hold`, the final hash) re-points the hold (`accepted`);
+  `POST /holds/{id}/final-quote/decline` releases the hold at no charge (`declined`), cancels the agency request's
+  live supplier requests `agency_declined` and notifies staff (`final_quote.declined`, thank the suppliers).
+- **When**: in the staff answer's transaction for every live hold whose quote carries the request, and when the
+  agency places a hold on a quote whose suppliers already answered. A staff desk booking is not re-priced.
+- **Agency view**: every `Hold` answer carries `final_quote` (status, direction, provisional quote id, final quote id,
+  hash, both totals, line prices; null when never priced again); event `hold.final_quote` (`quote_id`,
+  `final_status`). Never a net, margin or supplier. Staff: "Waiting for suppliers" shows provisional → final and
+  "Waiting for the agency".
 
 ## Agency booking operations (AA-1075, bk-047; S275 study items bk-11..bk-15, bk-18)
 
