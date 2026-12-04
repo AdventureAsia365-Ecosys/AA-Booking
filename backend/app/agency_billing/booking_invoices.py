@@ -1,16 +1,21 @@
 """Per-booking agency invoices (AA-1361, bk-084; Jira PR-33 pipeline steps 4, 5 and 7, business owner decision D4c
-default A): ``bk_booking_invoices``.
+of 04/12/2026: the deposit deadline follows the DMC, and AA applies it again to the agency): ``bk_booking_invoices``.
 
 Every confirmed B2B booking (``b2b_holds.status = confirmed``, AA-1358: AA confirms once every supplier line is
 confirmed) gets its own tour settlement invoices, issued by the job (no person, no monthly wait), each with one line
 and the hold it bills on the invoice (``agency_invoice.source_hold_id``):
 
-- **deposit** when AA confirms: the B2B total x the deposit % of the agency's terms (agency + tour > tour > agency >
-  default, :func:`app.agency_billing.config.plan_terms`), due ``agency_deposit_due_business_days`` business days
-  (Mon-Fri, the ops time zone, SQL ``booking.b2b_answer_due``) after the confirmation (pricing policy, Pricing > Policy,
-  finance; seeded 3);
+**Whose terms (D4c).** The deposit %, the deposit due day and the balance days come from the supplier contracts that
+priced the booking (:mod:`app.agency_billing.booking_terms`: the strictest when several, each value with the contract
+that set it); a value no contract sets is the **AA default**: the deposit % and balance days of the agency's terms
+(agency + tour > tour > agency > default, :func:`app.agency_billing.config.plan_terms`) and the deposit due
+``agency_deposit_due_business_days`` business days (Mon-Fri, the ops time zone, SQL ``booking.b2b_answer_due``) after
+the confirmation (pricing policy, Pricing > Policy, finance; seeded 3). Each invoice keeps what it used
+(``agency_invoice.terms_basis``, staff only); :func:`hold_terms` shows the same for the booking page.
+
+- **deposit** when AA confirms: the B2B total x the deposit %, due on the deposit due day;
 - **balance** = the total less the deposit, issued ``settlement_due_days`` (the terms' invoice due days) before the
-  balance date (departure - ``balance_days_before_departure``) and due on the balance date;
+  balance date (departure - the balance days) and due on the balance date;
 - **full** (one invoice for the total) for a late booking: the balance invoice would already be issued on the
   confirmation day (or the departure is unknown). Due on the later of the deposit due day and the balance date, so the
   agency never pays a part sooner than two invoices would have asked;
@@ -26,7 +31,7 @@ for finance. The cancellation fee (the fee less what is still billed on live lin
 the monthly settlement draft (:mod:`app.agency_billing.drafts`, which now keeps fees only): after the void it bills
 the whole fee. Overdue invoices follow the reminder run
 (:mod:`app.agency_billing.reminders`): e-mails at ``agency_reminder_steps_days`` and the credit stop at
-``suspend_after_days`` (new holds paused); nothing here or there ever cancels a booking (decision A).
+``suspend_after_days`` (new holds paused); nothing here or there ever cancels a booking (decision D4c).
 
 **Once per (hold, role).** The line index ``agency_invoice_line_hold_uq`` (one live line per hold and role) and the
 invoice key ``booking:<hold>:<role>`` (``agency_invoice_idempotency_uq``) keep a booking from being billed twice; the
@@ -48,17 +53,18 @@ exempt (seconds).
 
 from __future__ import annotations
 
+import json
 import logging
 from collections import defaultdict
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 import asyncpg
 
-from app.agency_billing import config, invoices
+from app.agency_billing import booking_terms, config, invoices
 from app.agency_billing.drafts import ROLE_LABEL, insert_lines
 from app.b2b import desk
 from app.errors import Conflict, Invalid
@@ -94,6 +100,9 @@ class Booking:
     departure: date | None
     deposit_due: date
     plan_id: str | None = None
+    confirmed_local: date | None = (
+        None  # the confirmation day in the ops time zone (supplier deposit days count from it)
+    )
 
 
 @dataclass(frozen=True)
@@ -158,11 +167,11 @@ def line_for(b: Booking, nxt: Next) -> dict[str, Any]:
     }
 
 
-# The confirmed bookings not cancelled that may still need an invoice (no live full line, not both deposit and balance
-# billed), with the deposit due day: n business days after the confirmation in the ops time zone.
-BOOKINGS_SQL = """
+# A booking with its AA default deposit due day: n business days after the confirmation in the ops time zone.
+BOOKING_FROM = """
 SELECT h.id::text AS hold_id, p.tenant_id, tc.code AS trip_case_code, h.proposal_ref, q.currency, q.total_b2b_price,
        (h.confirmed_at AT TIME ZONE 'UTC')::date AS confirmed_on,
+       (h.confirmed_at AT TIME ZONE $3)::date AS confirmed_local,
        coalesce(tc.start_date, (SELECT min(ql.service_date) FROM booking.b2b_quote_lines ql WHERE ql.quote_id = q.id))
            AS departure,
        (booking.b2b_answer_due(h.confirmed_at, $2, $3) AT TIME ZONE $3)::date AS deposit_due,
@@ -173,6 +182,12 @@ SELECT h.id::text AS hold_id, p.tenant_id, tc.code AS trip_case_code, h.proposal
   JOIN booking.b2b_partners p ON p.id = h.partner_id
   JOIN booking.b2b_quotes q ON q.id = h.quote_id
   LEFT JOIN booking.trip_cases tc ON tc.id = h.trip_case_id
+"""
+# The confirmed bookings not cancelled that may still need an invoice (no live full line, not both deposit and balance
+# billed).
+BOOKINGS_SQL = (
+    BOOKING_FROM  # noqa: S608 — two module constants, no input
+    + """
  WHERE h.status = 'confirmed'
    AND NOT EXISTS (SELECT 1 FROM booking.b2b_cancellations c WHERE c.hold_id = h.id)
    AND ($1::uuid IS NULL OR h.id = $1::uuid)
@@ -181,6 +196,18 @@ SELECT h.id::text AS hold_id, p.tenant_id, tc.code AS trip_case_code, h.proposal
    AND (SELECT count(DISTINCT l.line_role) FROM booking.agency_invoice_line l
          WHERE l.source_hold_id = h.id AND NOT l.voided AND l.line_role IN ('deposit', 'balance')) < 2
  ORDER BY h.confirmed_at, h.id
+"""
+)
+# One booking AA confirmed (any status since), for the booking page ($2 / $3 as above).
+HOLD_SQL = BOOKING_FROM + " WHERE h.id = $1::uuid AND h.confirmed_at IS NOT NULL"
+# The per-booking invoices of a hold (staff: the booking page lists them beside the terms).
+HOLD_INVOICES_SQL = """
+SELECT i.id::text AS id, i.number, i.status, i.due_date, i.total, i.currency,
+       (SELECT l.line_role FROM booking.agency_invoice_line l WHERE l.invoice_id = i.id ORDER BY l.line_no LIMIT 1)
+           AS role
+  FROM booking.agency_invoice i
+ WHERE i.source_hold_id = $1::uuid
+ ORDER BY i.created_at, i.id
 """
 LOCK_SQL = "SELECT status FROM booking.b2b_holds WHERE id = $1::uuid FOR UPDATE"
 CANCELLED_SQL = "SELECT EXISTS (SELECT 1 FROM booking.b2b_cancellations WHERE hold_id = $1::uuid)"
@@ -202,8 +229,8 @@ SELECT EXISTS (SELECT 1 FROM booking.agency_invoice
 """
 INSERT_SQL = """
 INSERT INTO booking.agency_invoice (party_tenant_id, invoice_kind, period_start, period_end, currency, tax_rule_id,
-                                    tax_rate, source, created_by, idempotency_key, source_hold_id)
-VALUES ($1::uuid, 'settlement', $2, $3, $4, $5::uuid, $6, 'job', $7, $8, $9::uuid) RETURNING id::text
+                                    tax_rate, source, created_by, idempotency_key, source_hold_id, terms_basis)
+VALUES ($1::uuid, 'settlement', $2, $3, $4, $5::uuid, $6, 'job', $7, $8, $9::uuid, $10::jsonb) RETURNING id::text
 """
 
 
@@ -220,6 +247,7 @@ def _booking(row: Any) -> Booking:
         departure=row["departure"],
         deposit_due=row["deposit_due"],
         plan_id=row["plan_id"],
+        confirmed_local=row.get("confirmed_local"),
     )
 
 
@@ -231,14 +259,29 @@ async def due_policy(conn: asyncpg.Connection) -> tuple[int, str]:
     return days, await desk.ops_timezone(conn)
 
 
+async def booking_terms_of(
+    conn: asyncpg.Connection, b: Booking
+) -> tuple[Booking, dict[str, Any], booking_terms.Resolved]:
+    """The booking with its deposit due day, the terms its invoices follow (supplier terms laid over the agency's)
+    and which source set each value (D4c). 409 ``no_terms`` without the default billing terms."""
+    terms = await config.plan_terms(conn, b.tenant_id, b.plan_id)
+    if terms is None:
+        raise Conflict("no_terms", "set the default billing terms first")
+    resolved = booking_terms.resolve(
+        await booking_terms.for_hold(conn, b.hold_id),
+        confirmed_on=b.confirmed_local or b.confirmed_on,
+        agency_terms=terms,
+        aa_deposit_due=b.deposit_due,
+    )
+    return replace(b, deposit_due=resolved.deposit_due), resolved.apply(terms), resolved
+
+
 async def _write(conn: asyncpg.Connection, b: Booking, today: date, actor: str) -> str | None:
     """One booking in the caller's transaction: lock the hold, read what is billed, write (and issue) the invoice it
     needs. Returns ``issued`` / ``drafted`` or None when nothing is due."""
     if await conn.fetchval(LOCK_SQL, b.hold_id) != "confirmed" or await conn.fetchval(CANCELLED_SQL, b.hold_id):
         return None
-    terms = await config.plan_terms(conn, b.tenant_id, b.plan_id)
-    if terms is None:
-        raise Conflict("no_terms", "set the default billing terms first")
+    b, terms, resolved = await booking_terms_of(conn, b)
     billed = {r["line_role"]: Decimal(r["amount"]) for r in await conn.fetch(BILLED_SQL, b.hold_id, list(ROLES))}
     nxt = next_invoice(b, billed, terms, today)
     if nxt is None:
@@ -258,6 +301,7 @@ async def _write(conn: asyncpg.Connection, b: Booking, today: date, actor: str) 
         actor,
         key,
         b.hold_id,
+        json.dumps(resolved.basis(b.departure)),
     )
     await insert_lines(conn, invoice_id, "settlement", [line_for(b, nxt)], actor)
     await invoices.recompute(conn, invoice_id)
@@ -265,7 +309,8 @@ async def _write(conn: asyncpg.Connection, b: Booking, today: date, actor: str) 
         log.info("bk_booking_invoices drafted hold=%s role=%s (an earlier invoice was voided)", b.hold_id, nxt.role)
         return "drafted"
     await invoices.issue(conn, invoice_id, ACTOR, due_date=nxt.due_date)
-    log.info("bk_booking_invoices issued hold=%s role=%s due=%s", b.hold_id, nxt.role, nxt.due_date)
+    log.info("bk_booking_invoices issued hold=%s role=%s due=%s terms=%s", b.hold_id, nxt.role, nxt.due_date,
+             resolved.source)  # fmt: skip
     return "issued"
 
 
@@ -329,6 +374,27 @@ async def handle(pool: asyncpg.Pool, job: Job) -> dict[str, Any]:
 
 
 HANDLERS = {KIND: handle}
+
+
+async def hold_terms(conn: asyncpg.Connection, hold_id: str) -> dict[str, Any] | None:
+    """Staff, the booking page: the terms the booking's invoices follow (:meth:`booking_terms.Resolved.basis`: values,
+    "DMC terms: <supplier>" or "AA default" per value) and its per-booking invoices. None when AA never confirmed it or
+    no billing terms are set."""
+    days, tz = await due_policy(conn)
+    row = await conn.fetchrow(HOLD_SQL, hold_id, days, tz)
+    if row is None:
+        return None
+    try:
+        b, _, resolved = await booking_terms_of(conn, _booking(row))
+    except Conflict:
+        return None
+    return {
+        **resolved.basis(b.departure),
+        "invoices": [
+            {**dict(r), "total": format(Decimal(r["total"]), "f"), "currency": str(r["currency"]).strip()}
+            for r in await conn.fetch(HOLD_INVOICES_SQL, hold_id)
+        ],
+    }
 
 
 async def release_cancelled(conn: asyncpg.Connection, hold_id: str) -> dict[str, int]:

@@ -1,7 +1,8 @@
 """AA-1361 (bk-084) on a real PostgreSQL: registration and re-run no-op; ``agency_invoice.source_hold_id`` names a
 settlement invoice's booking only; one live invoice per (agency, kind, period, currency) holds for the monthly invoices
-only (two per-booking invoices of one agency on one day are fine); ``agency_deposit_due_business_days`` has an approved
-version 1 of 3.
+only (two per-booking invoices of one agency on one day are fine); ``agency_invoice.terms_basis`` (decision D4c) is a
+JSON object on per-booking invoices only, tagged ``conf:commercial``; ``agency_deposit_due_business_days`` has an
+approved version 1 of 3.
 
 All names are invented."""
 
@@ -115,3 +116,22 @@ async def test_per_booking_invoices_stand_apart_from_the_monthly_rule(admin: asy
         await admin.fetchval(INVOICE_SQL, tid, "settlement", day, nxt, f"booking:{hold}:deposit", hold)
     with pytest.raises(asyncpg.CheckViolationError):  # a software fee invoice never names a booking
         await admin.fetchval(INVOICE_SQL, tid, "saas", day, nxt, f"saas:{tid}:{hold}", hold)
+
+
+async def test_terms_basis_is_a_per_booking_object_tagged_commercial(admin: asyncpg.Connection) -> None:
+    """Decision D4c: the terms a per-booking invoice used (and who set them) sit on that invoice only."""
+    tid, hold = await _hold(admin)
+    day, nxt = date(2027, 2, 1), date(2027, 2, 2)
+    sql = INVOICE_SQL.replace("source_hold_id)", "source_hold_id, terms_basis)").replace(
+        "$6::uuid)", "$6::uuid, $7::jsonb)"
+    )
+    basis = '{"source": "aa_default", "label": "AA default"}'
+    await admin.fetchval(sql, tid, "settlement", day, nxt, f"booking:{hold}:deposit", hold, basis)
+    with pytest.raises(asyncpg.CheckViolationError):  # a monthly invoice has no booking terms
+        await admin.fetchval(sql, tid, "settlement", day, nxt, f"settlement:{tid}:2027-02-01:USD", None, basis)
+    with pytest.raises(asyncpg.CheckViolationError):  # an object, never a bare value
+        await admin.fetchval(sql, tid, "settlement", day, nxt, f"booking:{hold}:balance", hold, '"AA default"')
+    comment = await admin.fetchval("SELECT col_description('booking.agency_invoice'::regclass, attnum)"
+                                   " FROM pg_attribute WHERE attrelid = 'booking.agency_invoice'::regclass"
+                                   " AND attname = 'terms_basis'")  # fmt: skip
+    assert comment.startswith("conf:commercial;")

@@ -56,7 +56,8 @@ INVOICE_COLUMNS = """
     CASE WHEN i.source_hold_id IS NOT NULL THEN (
         SELECT bl.line_role FROM booking.agency_invoice_line bl
          WHERE bl.invoice_id = i.id AND bl.source_hold_id = i.source_hold_id ORDER BY bl.line_no LIMIT 1) END
-        AS booking_role
+        AS booking_role,
+    i.terms_basis
 """
 INVOICE_FROM = """
   FROM booking.agency_invoice i
@@ -114,7 +115,7 @@ def _uuid(value: str) -> str | None:
 
 def _out(row: Any) -> dict[str, Any]:
     d = dict(row)
-    for k in ("issuer", "bill_to"):
+    for k in ("issuer", "bill_to", "terms_basis"):
         if isinstance(d.get(k), str):
             d[k] = json.loads(d[k])
     if isinstance(d.get("party_tenant_id"), uuid.UUID):

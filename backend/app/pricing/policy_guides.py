@@ -601,7 +601,8 @@ GUIDES: dict[str, dict[str, dict[str, str]]] = {
     "agency_deposit_due_business_days": _g(
         (
             "The business days (Monday to Friday, operations time zone) after AA confirms a booking on which the "
-            "agency's deposit invoice is due. The invoice itself is issued on the confirmation day.",
+            "agency's deposit invoice is due, when no supplier contract that priced the booking sets its own deposit "
+            "(those follow the supplier's terms). The invoice itself is issued on the confirmation day.",
             "More days: agencies have longer to pay the deposit, and AA pays its suppliers' deposits later.",
             "Fewer days: the deposit arrives sooner, with less time for the agency to collect from its client.",
             "Change it when agencies regularly pay deposits late, or the supplier deposit dates need the money sooner.",
@@ -609,7 +610,8 @@ GUIDES: dict[str, dict[str, dict[str, str]]] = {
         ),
         (
             "Số ngày làm việc (thứ Hai tới thứ Sáu, theo múi giờ vận hành) sau khi AA xác nhận booking mà hoá đơn cọc "
-            "của đại lý đến hạn. Hoá đơn được phát hành ngay trong ngày xác nhận.",
+            "của đại lý đến hạn, khi không hợp đồng nhà cung cấp nào của booking tự đặt điều khoản cọc (khi có thì "
+            "theo điều khoản nhà cung cấp). Hoá đơn được phát hành ngay trong ngày xác nhận.",
             "Nhiều ngày hơn: đại lý có thêm thời gian trả cọc, và AA trả cọc nhà cung cấp muộn hơn.",
             "Ít ngày hơn: tiền cọc về sớm hơn, đại lý có ít thời gian hơn để thu của khách.",
             "Đổi khi đại lý thường trả cọc trễ, hoặc hạn cọc nhà cung cấp cần tiền sớm hơn.",

@@ -5,6 +5,7 @@ flows on PostgreSQL: tests/integration/test_aa1361_booking_invoices.py. Names ar
 
 from __future__ import annotations
 
+import json
 import uuid
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -152,7 +153,12 @@ async def test_run_issues_the_deposit_invoice(monkeypatch: pytest.MonkeyPatch) -
     assert issued == [(INV, bi.ACTOR, DEPOSIT_DUE)]
     [args] = c.sql("INSERT INTO booking.agency_invoice (")
     assert args[:4] == (str(T1), CONFIRMED, date(2027, 6, 2), "USD")
-    assert args[6:] == ("job:j1", f"booking:{HOLD}:deposit", HOLD)
+    assert args[6:9] == ("job:j1", f"booking:{HOLD}:deposit", HOLD)
+    # no supplier contract sets terms: the AA default, kept on the invoice (decision D4c, staff only)
+    assert json.loads(args[9]) == {
+        "source": "aa_default", "label": "AA default", "deposit_pct": "30.00", "deposit_due_on": "2027-03-04",
+        "balance_days_before_departure": 30, "balance_due_on": "2027-05-02", "deposit_pct_set_by": None,
+        "deposit_due_set_by": None, "balance_set_by": None}  # fmt: skip
     [line] = c.sql("INSERT INTO booking.agency_invoice_line")
     assert line[3] == "deposit" and line[6] == HOLD and line[10] == Decimal("300.00")
     # the hold filter and the policy reach the booking read
