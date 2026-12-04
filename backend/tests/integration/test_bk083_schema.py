@@ -171,8 +171,13 @@ async def test_the_outbox_takes_hold_final_quote_with_its_parts(
         " VALUES ('b2b', 'hold.final_quote', $1::uuid, $2::uuid, $3::uuid, $4)"
     )
     await app_conn.execute(insert, env["partner"], env["hold"], env["q2"], "applied")
-    for hold, quote, status in ((None, env["q2"], "applied"), (env["hold"], None, "applied"),
-                                (env["hold"], env["q2"], None), (env["hold"], env["q2"], "awaiting_acceptance")):  # fmt: skip
+    refused = (
+        (None, env["q2"], "applied"),
+        (env["hold"], None, "applied"),
+        (env["hold"], env["q2"], None),
+        (env["hold"], env["q2"], "awaiting_acceptance"),
+    )
+    for hold, quote, status in refused:
         with pytest.raises(ERRORS):
             await app_conn.execute(insert, env["partner"], hold, quote, status)
     with pytest.raises(ERRORS):  # final_status belongs to hold.final_quote only
