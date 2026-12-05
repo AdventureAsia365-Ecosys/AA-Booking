@@ -59,6 +59,7 @@ from typing import Any
 import asyncpg
 
 from app import audit
+from app.agency_billing import booking_invoices
 from app.b2b import (
     cancellation,
     confirm_gate,
@@ -719,23 +720,13 @@ async def confirm_in(
     except policy_values.PolicyUnavailable as exc:  # the on-request SLA (S279 L3): AA-side data missing
         log.warning("b2b_desk_policy_unavailable error=%s", exc)
         raise B2BError("unavailable", "on-request policy is not available") from None
-    await audit.record(
-        conn,
-        actor_type=caller.actor_type,
-        actor_ref=caller.actor,
-        action="b2b_hold.confirmed",
-        entity_type="b2b_hold",
-        entity_id=hold["id"],
-        before={"status": "active"},
-        after={
-            "status": "confirmed",
-            "trip_case_id": case_id,
-            "deposit_ref": deposit_ref,
-            "idempotency_key": idempotency_key,
-        },
-        entity_label=code,
-        summary=f"B2B hold confirmed as {code}",
-    )
+    await audit.record(conn, actor_type=caller.actor_type, actor_ref=caller.actor, action="b2b_hold.confirmed",
+                       entity_type="b2b_hold", entity_id=hold["id"], before={"status": "active"},
+                       after={"status": "confirmed", "trip_case_id": case_id, "deposit_ref": deposit_ref,
+                              "idempotency_key": idempotency_key},
+                       entity_label=code, summary=f"B2B hold confirmed as {code}")  # fmt: skip
+    # AA-1361 (PR-33 step 4): the deposit invoice is issued as soon as the confirm commits (a run for this hold).
+    await booking_invoices.enqueue_for_hold(conn, hold["id"])
     confirmed = await conn.fetchrow(HOLD_SQL + " WHERE h.id = $1::uuid", hold["id"])
     out = await _booking_out(conn, confirmed)
     return out, code

@@ -63,6 +63,46 @@ export interface AgencyInvoice {
   bill_to: Record<string, string | null> | null;
   source: "job" | "staff";
   created_at: IsoDateTime;
+  // AA-1361 (bk-084): a per-booking settlement invoice names its booking (hold, trip case) and its one line's role.
+  source_hold_id: string | null;
+  booking_code: string | null;
+  booking_id: string | null;
+  booking_role: "deposit" | "balance" | "full" | null;
+  // AA-1361 decision D4c: the payment terms a per-booking invoice was computed with and who set them (staff only).
+  terms_basis: TermsBasis | null;
+}
+
+/** AA-1361 (decision D4c): the supplier contract that set one payment value of a booking. The API leaves the three
+ * fields null for a reader without supply.read: a contract set the value, its supplier is not shown. */
+export interface TermsSetBy {
+  contract_id: string | null;
+  supplier: string | null;
+  contract: string | null;
+}
+
+/** The payment terms an agency booking is billed on (agency_invoice.terms_basis, GET b2b-desk/bookings/{ref}/
+ * payment-terms): the strictest terms of the supplier contracts that priced it, the AA default for a value none sets.
+ * Supplier names are commercial: staff pages only. */
+export interface TermsBasis {
+  source: "dmc" | "aa_default" | "mixed";
+  label: string;
+  deposit_pct: string;
+  deposit_due_on: IsoDate;
+  balance_days_before_departure: number;
+  balance_due_on: IsoDate | null;
+  deposit_pct_set_by: TermsSetBy | null;
+  deposit_due_set_by: TermsSetBy | null;
+  balance_set_by: TermsSetBy | null;
+}
+
+/** Who set the deposit (its % or its due day) or the balance date: `dmc` false = the AA default; `suppliers` = the
+ * names of the contracts' suppliers ([] when a contract set it but this reader may not see supplier names). */
+export function termsSuppliers(b: TermsBasis, part: "deposit" | "balance"): { dmc: boolean; suppliers: string[] } {
+  const by = (part === "deposit" ? [b.deposit_pct_set_by, b.deposit_due_set_by] : [b.balance_set_by]).filter(
+    (x): x is TermsSetBy => x !== null,
+  );
+  const names = by.map((x) => x.supplier).filter((x): x is string => !!x);
+  return { dmc: by.length > 0, suppliers: [...new Set(names)].sort() };
 }
 
 export interface AgencyInvoiceLine {
@@ -336,6 +376,26 @@ export const agencyBillingApi = {
   // AA-1037 extras G2: the booking confirmation of a B2B booking (the HTML file the agency gets).
   confirmation: (caseRef: string) => download(`b2b-desk/bookings/${enc(caseRef)}/confirmation`, {}),
 };
+
+/** What an invoice covers, in English: its role and booking ("Deposit · TC-000123") for a per-booking invoice
+ * (AA-1361), else null (the caller shows the month, periodLabel). The role label goes through the page's tx. */
+export function bookingScope(
+  inv: Pick<AgencyInvoice, "source_hold_id" | "booking_code" | "booking_role">,
+  tx: (s: string) => string,
+): string | null {
+  if (!inv.source_hold_id) return null;
+  const role = inv.booking_role ? tx(LINE_ROLE_LABEL[inv.booking_role] ?? inv.booking_role) : null;
+  return [role, inv.booking_code].filter(Boolean).join(" · ") || null;
+}
+
+/** What an invoice covers, for a list cell or a subtitle: bookingScope for a per-booking invoice, else the month. */
+export function invoiceScope(
+  inv: Pick<AgencyInvoice, "source_hold_id" | "booking_code" | "booking_role" | "period_start">,
+  tx: (s: string) => string,
+  lang: "en" | "vi" = "en",
+): string {
+  return bookingScope(inv, tx) ?? periodLabel(inv.period_start, lang);
+}
 
 /** "2026-11-01" -> "November 2026" (vi: "tháng 11 năm 2026"; the invoice period is a calendar month). */
 export function periodLabel(start: string, lang: "en" | "vi" = "en"): string {

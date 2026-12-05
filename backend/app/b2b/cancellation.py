@@ -43,6 +43,7 @@ from typing import Any
 import asyncpg
 
 from app import audit
+from app.agency_billing import booking_invoices
 from app.auth.staff import Staff
 from app.b2b import final_quote
 from app.b2b.components import PREFIX_PLAN, parse_component
@@ -460,6 +461,9 @@ async def cancel_in(
     cascade = await supplier_bookings.on_case_cancelled(
         conn, case_id=ident, case_code=booking["code"], cause=f"agency cancel ({reason_code})"
     )
+    # AA-1361: the unpaid per-booking deposit / balance / full invoices of the booking are voided (no reminder or
+    # credit stop on a cancelled booking); the monthly draft then bills the whole cancellation fee.
+    await booking_invoices.release_cancelled(conn, booking["hold_id"])
     await audit.record(
         conn,
         actor_type="staff" if entered_by else "system",

@@ -16,7 +16,7 @@ import {
   KIND_LABEL,
   LINE_ROLE_LABEL,
   agencyBillingApi,
-  periodLabel,
+  invoiceScope,
   type AgencyInvoiceDetail,
   type AgencyInvoiceLine,
   type AgencyPayment,
@@ -42,6 +42,7 @@ import {
   useToast,
 } from "@/ui";
 import { InvoiceStatusPill, PaymentStatusPill, errorText, newKey } from "../../_parts/shared";
+import { TermsBasisNote } from "../../_parts/TermsBasisNote";
 import { useLang, useT } from "@/ui/core/useI18n";
 import { Phrase } from "@/ui/local/Phrase";
 import { useTx } from "@/ui/local/useTx";
@@ -134,7 +135,7 @@ function InvoiceView({ inv }: { inv: AgencyInvoiceDetail }) {
   return (
     <PageFrame
       title={tx(title)}
-      description={`${inv.agency_name} · ${tx(KIND_LABEL[inv.invoice_kind])} · ${periodLabel(inv.period_start, lang)}`}
+      description={`${inv.agency_name} · ${tx(KIND_LABEL[inv.invoice_kind])} · ${invoiceScope(inv, tx, lang)}`}
       breadcrumbs={[{ label: t("Settlement"), href: "/agency-billing" }, { label: tx(title) }]}
       actions={
         canWrite ? (
@@ -163,6 +164,7 @@ function InvoiceView({ inv }: { inv: AgencyInvoiceDetail }) {
             {t("Bill to: {0}{1}{2}", inv.bill_to.legal_entity_name ?? inv.bill_to.agency_name ?? "", inv.bill_to.tax_id ? `, tax ID ${inv.bill_to.tax_id}` : "", inv.bill_to.billing_country ? `, ${inv.bill_to.billing_country}` : "")}
           </p>
         )}
+        <TermsBasisNote basis={inv.terms_basis} className="mt-3" />
         {inv.footer_wording && <p className="mt-2 text-[12px] text-muted">{inv.footer_wording}</p>}
         {inv.void_reason && <p className="mt-2 text-[13px]">{t("Voided: {0}", inv.void_reason)}</p>}
         {draft && canWrite && (

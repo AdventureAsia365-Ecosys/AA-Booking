@@ -98,6 +98,7 @@ REQUIRED_SCHEMA_VERSIONS: tuple[str, ...] = (
     "bk-081",  # AA-1357: supplier_requests + items + v_supplier_request_lines, line.supplier_status, 4 timings; MIG-4
     "bk-082",  # AA-1360: DMC package rates (service type package, single supplement rate, out of the CIS feed); MIG-4
     "bk-083",  # AA-1359: b2b_final_quotes (applied at once), outbox hold.final_quote (final_status); MIG-4
+    "bk-084",  # AA-1361: agency_invoice.source_hold_id (per-booking invoices), agency_deposit_due_business_days; MIG-4
 )
 REQUIRED_SCHEMA_VERSION = max(REQUIRED_SCHEMA_VERSIONS)
 

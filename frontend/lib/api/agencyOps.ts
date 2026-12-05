@@ -18,6 +18,21 @@
 
 import { ApiError, BFF_BASE, bkGet, bkSend } from "./client";
 import type { IsoDate, IsoDateTime } from "./types";
+import type { AgencyInvoiceStatus, TermsBasis } from "./agencyBilling";
+
+/** AA-1361: one per-booking agency invoice of a booking (staff). */
+export interface BookingInvoiceRow {
+  id: string;
+  number: string | null;
+  status: AgencyInvoiceStatus;
+  due_date: IsoDate | null;
+  total: string;
+  currency: string;
+  role: "deposit" | "balance" | "full" | null;
+}
+
+/** AA-1361 decision D4c: the terms a confirmed agency booking is billed on, and its per-booking invoices. */
+export type BookingPaymentTerms = TermsBasis & { invoices: BookingInvoiceRow[] };
 
 const enc = encodeURIComponent;
 
@@ -286,6 +301,8 @@ export const agencyOpsApi = {
     dryRun: boolean,
   ) => bkSend<CancelResult>(`b2b-desk/bookings/${enc(ref)}/cancel${dryRun ? "?dry_run=true" : ""}`, { body, idempotencyKey: key }),
   cancellation: (ref: string) => bkGet<{ cancellation: Cancellation | null }>(`b2b-desk/bookings/${enc(ref)}/cancellation`),
+  // AA-1361 decision D4c: the terms the booking's agency invoices follow and its per-booking invoices.
+  paymentTerms: (ref: string) => bkGet<{ terms: BookingPaymentTerms | null }>(`b2b-desk/bookings/${enc(ref)}/payment-terms`),
   requestOverride: (ref: string, body: { fee_override_pct: string; waive_reason: string }) =>
     bkSend<Cancellation>(`b2b-desk/bookings/${enc(ref)}/cancellation/override`, { body }),
   // The approver sends the lower fee % they saw; a value asked again in between is refused (409 override_changed).

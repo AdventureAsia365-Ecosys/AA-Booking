@@ -84,6 +84,7 @@ import type {
   Page as AgencyBillingPage,
   Summary as AgencyBillingSummary,
   TaxRule,
+  TermsBasis,
   TermsClause,
 } from "../../lib/api/agencyBilling";
 import staffMeJson from "./staff-me.json";
@@ -1916,6 +1917,21 @@ const AB_STATUSES: AgencyInvoiceStatus[] = ["issued", "issued", "draft", "paid",
 const abId = (prefix: string, i: number) => `${prefix}0000000-ab10-4037-8000-f1c7e0a${String(i).padStart(5, "0")}`;
 
 /** One agency invoice: even rows the software fee (USD), odd rows the tour settlement (VND, wider). */
+/** AA-1361 decision D4c: the terms of a per-booking invoice, from an invented supplier contract or the AA default. */
+function abTermsBasis(i: number): TermsBasis {
+  const dmc = i % 2 === 1 ? { contract_id: abId("e", i), supplier: "Lantern Bay Journeys", contract: "2027 rates" } : null;
+  return {
+    source: dmc ? "mixed" : "aa_default",
+    label: dmc ? "DMC terms: Lantern Bay Journeys (deposit); AA default (balance)" : "AA default",
+    deposit_pct: dmc ? "40.00" : "30.00",
+    deposit_due_on: "2027-03-08",
+    balance_days_before_departure: 30,
+    balance_due_on: "2027-05-02",
+    deposit_pct_set_by: dmc,
+    deposit_due_set_by: dmc,
+    balance_set_by: null,
+  };
+}
 function agencyInvoice(i: number): AgencyInvoice {
   const settlement = i % 2 === 1;
   const kind: InvoiceKind = settlement ? "settlement" : "saas";
@@ -1957,6 +1973,17 @@ function agencyInvoice(i: number): AgencyInvoice {
     bill_to: { legal_entity_name: agency.agency_name, agency_name: agency.agency_name, tax_id: "DEMO-TAX-0420", billing_country: agency.country },
     source: i % 7 === 6 ? "staff" : "job",
     created_at: EARLIER,
+    // AA-1361: every other settlement row is a per-booking invoice (its role and an invented booking code show in
+    // the Period column instead of the month).
+    ...(settlement && i % 4 === 1
+      ? {
+          source_hold_id: abId("c", i),
+          booking_code: `TC-00${pad(400 + i, 4)}`,
+          booking_id: abId("d", i),
+          booking_role: (["deposit", "balance", "full"] as const)[i % 3],
+          terms_basis: abTermsBasis(i),
+        }
+      : { source_hold_id: null, booking_code: null, booking_id: null, booking_role: null, terms_basis: null }),
   };
 }
 const AB_ENTITY_NAME = "Example Issuer Trading and Travel Services Company Limited";

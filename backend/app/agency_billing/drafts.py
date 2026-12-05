@@ -50,20 +50,13 @@ its trial) of every agency from the CIS view ``catalog.v_tenant_billing_v1`` (CI
 On a draft the job's own subscription, extra-seat and discount lines are replaced (a plan change shows), finance's
 adjustments stay.
 
-**Settlement** (:func:`run_settlement`): every confirmed B2B hold (``b2b_holds.status = confirmed``), its quote total
-and currency (``b2b_quotes``), its departure (the trip case ``start_date``, else the first quote line date) and its
-cancellation (``b2b_cancellations``) and partial cancellations (``b2b_line_reductions``, AA-1075: their refundable part
-leaves the total, their fee stays and joins a later cancellation fee), against the agency's terms (override, else
-default; a tour's own deposit % and balance days win, AA-1075 bk-18: agency + tour > tour > agency > default; read when
-drafting):
+**Settlement** (:func:`run_settlement`): fees only since AA-1361 (bk-084; the deposit, balance and full lines of a
+booking are its own invoices, issued by ``bk_booking_invoices``, :mod:`app.agency_billing.booking_invoices`). Every
+cancelled confirmed B2B hold (``b2b_cancellations``, its quote total and currency from ``b2b_quotes``, its partial
+cancellations ``b2b_line_reductions``, AA-1075: their fee joins a later cancellation fee):
 
-- first billing, when the confirmation is before the period end: ``full`` (the B2B total) when the balance date
-  (departure - ``balance_days_before_departure``) is before the period end or the departure is unknown, else
-  ``deposit`` = the total x ``deposit_pct`` (none when 0 %);
-- ``balance`` = the total less the billed deposit once the balance date is before the period end (a deposit voided
-  after its balance was billed is billed again as the total less that balance);
 - a cancelled booking (cancelled before the period end): one ``cancellation_fee`` line = the fee less what was billed
-  (a credit when negative), and nothing else after it.
+  on any invoice, monthly or per booking (a credit when negative), and nothing else after it.
 
 - an approved departure fee (AA-1073 rest, bk-048 ``departure_fees``, approved before the period end): one
   ``departure_fee`` line (seats x price per seat, in the fee's currency) naming the fee (``source_fee_id``; one live
@@ -327,38 +320,24 @@ class Hold:
 
 def settlement_lines(hold: Hold, billed: dict[str, Decimal], terms: dict[str, Any], period_end: date
                      ) -> list[dict[str, Any]]:  # fmt: skip
-    """New lines for one hold (pure). ``billed`` = role -> amount already on live (not voided) lines."""
+    """New lines for one hold (pure). ``billed`` = role -> amount already on live (not voided) lines.
+
+    AA-1361 (bk-084): the deposit, balance and full lines are per-booking invoices now
+    (:mod:`app.agency_billing.booking_invoices`); the monthly draft keeps the cancellation fee of a booking cancelled
+    before the period end (the fee less what was billed, a credit when negative). ``terms`` stays in the signature for
+    the callers (the per-tour terms are still read once per agency)."""
+    del terms
     billed_total = sum(billed.values(), Decimal(0))
     ref = hold.trip_case_code or hold.proposal_ref
     dep = f", departs {hold.departure.isoformat()}" if hold.departure else ""
-
-    def line(role: str, amount: Decimal) -> dict[str, Any]:
-        return {"line_role": role, "source_hold_id": hold.hold_id, "quantity": Decimal(1), "unit_price": amount,
-                "description": f"{ROLE_LABEL[role]}: {ref} ({hold.proposal_ref}){dep}"[:300]}  # fmt: skip
-
-    if hold.cancelled_on is not None and hold.cancelled_on < period_end:
-        if "cancellation_fee" in billed:
-            return []
-        amount = (hold.fee or Decimal(0)) - billed_total
-        return [line("cancellation_fee", amount)] if amount != 0 else []
-    if hold.confirmed_on >= period_end or "full" in billed:
+    if hold.cancelled_on is None or hold.cancelled_on >= period_end or "cancellation_fee" in billed:
         return []
-    balance_on = (
-        hold.departure - timedelta(days=int(terms["balance_days_before_departure"])) if hold.departure else None
-    )
-    balance_due = balance_on is None or balance_on < period_end
-    if "deposit" not in billed and "balance" not in billed:
-        if balance_due:
-            return [line("full", hold.total)]
-        deposit = (hold.total * Decimal(terms["deposit_pct"])).quantize(CENT, rounding=ROUND_HALF_UP)
-        return [line("deposit", deposit)] if deposit > 0 else []
-    if "deposit" not in billed:  # the deposit invoice was voided after the balance was billed: bill the rest again
-        rest = hold.total - billed["balance"]
-        return [line("deposit", rest)] if rest > 0 else []
-    if "balance" not in billed and balance_due:
-        rest = hold.total - billed["deposit"]
-        return [line("balance", rest)] if rest > 0 else []
-    return []
+    amount = (hold.fee or Decimal(0)) - billed_total
+    if amount == 0:
+        return []
+    return [{"line_role": "cancellation_fee", "source_hold_id": hold.hold_id, "quantity": Decimal(1),
+             "unit_price": amount,
+             "description": f"{ROLE_LABEL['cancellation_fee']}: {ref} ({hold.proposal_ref}){dep}"[:300]}]  # fmt: skip
 
 
 # ── Writing ──────────────────────────────────────────────────────────────────
@@ -373,7 +352,7 @@ async def _live_invoice(conn: asyncpg.Connection, tenant_id: Any, kind: str, per
     return await conn.fetchrow(
         "SELECT id::text AS id, status FROM booking.agency_invoice"
         " WHERE party_tenant_id = $1::uuid AND invoice_kind = $2"
-        " AND period_start = $3 AND currency = $4 AND status <> 'void' FOR UPDATE",
+        " AND period_start = $3 AND currency = $4 AND status <> 'void' AND source_hold_id IS NULL FOR UPDATE",
         str(tenant_id),
         kind,
         period_start,
@@ -406,7 +385,7 @@ async def _draft_for(conn: asyncpg.Connection, tenant_id: Any, kind: str, period
     return invoice_id, True
 
 
-async def _insert_lines(conn: asyncpg.Connection, invoice_id: str, kind: str, lines: list[dict[str, Any]], actor: str
+async def insert_lines(conn: asyncpg.Connection, invoice_id: str, kind: str, lines: list[dict[str, Any]], actor: str
                         ) -> int:  # fmt: skip
     n = await conn.fetchval(
         "SELECT coalesce(max(line_no), 0) FROM booking.agency_invoice_line WHERE invoice_id = $1::uuid", invoice_id
@@ -492,7 +471,7 @@ async def _draft_agency_saas(conn: asyncpg.Connection, tid: Any, rows: list[dict
         return {"period_issued": 1, "currency_moved": done.get("currency_moved", 0)}
     if not created:
         await conn.execute(DELETE_JOB_LINES_SQL, invoice_id, list(JOB_LINE_ROLES))
-    done["lines_added"] = await _insert_lines(conn, invoice_id, "saas", lines, actor)
+    done["lines_added"] = await insert_lines(conn, invoice_id, "saas", lines, actor)
     await invoices.recompute(conn, invoice_id)
     done["invoices_created" if created else "drafts_updated"] = 1
     return done
@@ -550,7 +529,7 @@ SELECT h.id::text AS hold_id, p.tenant_id, tc.code AS trip_case_code, h.proposal
       SELECT sum(x.refundable_amount) AS refunded, sum(x.fee_amount) AS fees
         FROM booking.b2b_line_reductions x WHERE x.hold_id = h.id AND x.created_at < $1
   ) r ON true
- WHERE h.status = 'confirmed' AND h.confirmed_at < $1
+ WHERE h.status = 'confirmed' AND h.confirmed_at < $1 AND c.hold_id IS NOT NULL
    AND ($2::uuid IS NULL OR p.tenant_id = $2::uuid)
  ORDER BY p.tenant_id, h.confirmed_at, h.id
 """
@@ -652,7 +631,7 @@ async def run_settlement(pool: asyncpg.Pool, *, period: str | None, tenant_id: s
                     if invoice_id is None:
                         done["period_issued"] += 1
                         continue
-                    done["lines_added"] += await _insert_lines(conn, invoice_id, "settlement", lines, actor)
+                    done["lines_added"] += await insert_lines(conn, invoice_id, "settlement", lines, actor)
                     await invoices.recompute(conn, invoice_id)
                     done["invoices_created" if created else "drafts_updated"] += 1
             for k, v in done.items():
@@ -710,8 +689,13 @@ SELECT id::text AS id, kind, status, payload, result, error, attempt, created_by
 """
 
 
+# AA-1361: the per-booking invoice runs show beside the drafts (app.agency_billing.booking_invoices.KIND; named here,
+# not imported: that module builds on this one).
+RUN_KINDS = (*KINDS, "bk_booking_invoices")
+
+
 async def recent_runs(conn: asyncpg.Connection, limit: int = 20) -> list[dict[str, Any]]:
-    return [dict(r) for r in await conn.fetch(RUNS_SQL, list(KINDS), limit)]
+    return [dict(r) for r in await conn.fetch(RUNS_SQL, list(RUN_KINDS), limit)]
 
 
 class DraftSchedule:

@@ -21,8 +21,8 @@ import {
   AGENCY_PAYMENT_METHOD_LABEL,
   KIND_LABEL,
   agencyBillingApi,
+  invoiceScope,
   overdueText,
-  periodLabel,
   saveBlob,
   type ExportWhat,
   type AgencyInvoice,
@@ -160,10 +160,12 @@ export function AgencyBillingView() {
 
 // ── Invoices ─────────────────────────────────────────────────────────────────
 
-/** The invoice period ("November 2026") in the UI language, for the module-level columns. */
-function PeriodText({ start }: { start: string }) {
+/** The invoice period ("November 2026") in the UI language, for the module-level columns; a per-booking invoice
+ * (AA-1361) shows its role and booking instead ("Deposit · TC-000123"). */
+function PeriodText({ inv }: { inv: AgencyInvoice }) {
   const lang = useLang();
-  return <span className="whitespace-nowrap">{periodLabel(start, lang)}</span>;
+  const tx = useTx();
+  return <span className="whitespace-nowrap">{invoiceScope(inv, tx, lang)}</span>;
 }
 
 const INVOICE_COLUMNS: ColumnDef<AgencyInvoice, unknown>[] = [
@@ -178,7 +180,7 @@ const INVOICE_COLUMNS: ColumnDef<AgencyInvoice, unknown>[] = [
   },
   { id: "agency", header: "Agency", cell: ({ row }) => row.original.agency_name },
   { id: "kind", header: "Kind", cell: ({ row }) => <Phrase text={KIND_LABEL[row.original.invoice_kind]} /> },
-  { id: "period", header: "Period", cell: ({ row }) => <PeriodText start={row.original.period_start} /> },
+  { id: "period", header: "Period", cell: ({ row }) => <PeriodText inv={row.original} /> },
   {
     id: "total",
     header: "Total",

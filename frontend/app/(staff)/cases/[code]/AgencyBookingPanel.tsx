@@ -34,6 +34,7 @@ import { useT } from "@/ui/core/useI18n";
 import { useBookingFormat } from "@/ui/local/useBookingFormat";
 import { useTx } from "@/ui/local/useTx";
 import { MSG } from "./AgencyBookingPanel.messages";
+import { BookingTermsNote } from "./BookingTermsNote";
 import { DoubleDinnerNote } from "./DoubleDinnerNote";
 
 interface ConfirmationLine {
@@ -141,6 +142,7 @@ export function AgencyBookingPanel({ c }: { c: TripCaseDetail }) {
       }
     >
       <DoubleDinnerNote code={c.code} />
+      <BookingTermsNote code={c.code} />
       {x ? (
         <CancellationCard x={x} canAsk={canBook} onAsk={() => setDrawer("override")} decide={decide} />
       ) : (

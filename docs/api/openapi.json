@@ -17705,6 +17705,59 @@
         ]
       }
     },
+    "/booking/b2b-desk/bookings/{ref}/payment-terms": {
+      "get": {
+        "operationId": "get_payment_terms_booking_b2b_desk_bookings__ref__payment_terms_get",
+        "parameters": [
+          {
+            "description": "trip case id or code",
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "description": "trip case id or code",
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Payment Terms Booking B2B Desk Bookings  Ref  Payment Terms Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Payment Terms",
+        "tags": [
+          "b2b"
+        ]
+      }
+    },
     "/booking/b2b-desk/bookings/{ref}/reductions": {
       "get": {
         "operationId": "get_reductions_booking_b2b_desk_bookings__ref__reductions_get",

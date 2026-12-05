@@ -27,6 +27,10 @@ AA-1075 (bk-047):
   / ``…/reject`` (``b2b_desk.approve``), ``POST /bookings/{ref}/lines/{line_ref}/reduce`` and ``GET
   /bookings/{ref}/reductions`` (``app.b2b.amendments``).
 - ``GET /bookings/{ref}/vouchers`` (HTML by default, ``format=json``; ``app.b2b.vouchers``).
+- ``GET /bookings/{ref}/payment-terms`` (AA-1361, decision D4c): the deposit % and due day and the balance date the
+  booking's agency invoices follow, which source set each one ("DMC terms: <supplier>" or "AA default") and its
+  per-booking invoices (``app.agency_billing.booking_invoices.hold_terms``; ``terms`` null before AA confirmed). The
+  invoices only for ``agency_billing.read`` (else ``[]``), the supplier names / contracts only for ``supply.read``.
 - ``GET /departures/{id}/manifest`` (``ops.read``; JSON or ``format=html``; ``app.b2b.manifest``).
 
 AA-1073 rest (bk-048):
@@ -54,6 +58,7 @@ import asyncpg
 from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.agency_billing import booking_invoices
 from app.auth.staff import Staff, current_staff, get_pool, require
 from app.b2b import (
     amendments,
@@ -446,6 +451,20 @@ async def reduce_for_agency(
 async def get_reductions(ref: BookingRef, _: CanRead, pool: Pool) -> dict[str, Any]:
     async with pool.acquire() as conn:
         return {"items": await amendments.list_reductions(conn, ref)}
+
+
+@router.get("/bookings/{ref}/payment-terms")
+async def get_payment_terms(ref: BookingRef, staff: CanRead, pool: Pool) -> dict[str, Any]:
+    # b2b_desk.read opens the page; the agency invoices need agency_billing.read, the supplier names supply.read
+    async with pool.acquire() as conn:
+        booking = await amendments.staff_booking(conn, ref)
+        terms = await booking_invoices.hold_terms(
+            conn,
+            str(booking["hold_id"]),
+            with_invoices=staff.can("agency_billing.read"),
+            with_suppliers=staff.can("supply.read"),
+        )
+        return {"terms": terms}
 
 
 # ── AA-1075: vouchers and the departure manifest ─────────────────────────────

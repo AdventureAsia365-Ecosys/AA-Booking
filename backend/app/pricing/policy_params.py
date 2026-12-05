@@ -45,6 +45,7 @@ from typing import Any
 
 from app.pricing import (
     pax_bands,
+    policy_params_agency_billing,  # AA-1361 (bk-084): per-booking agency invoices (joins the bk-081 line below)
     policy_params_hotels,
     policy_params_ops,
     policy_params_security,
@@ -667,7 +668,7 @@ PARAMS: dict[str, Param] = {
         # AA-1158 security, AA-1171 ops, AA-1175 the group-size bands (pax_bands.py)
         *(Param(**spec) for spec in (*policy_params_security.SPECS, *policy_params_ops.SPECS, *pax_bands.SPECS)),
         *(Param(**spec) for spec in policy_params_hotels.SPECS),  # AA-1153 (bk-069): hotel contracting
-        *(Param(**spec) for spec in policy_params_supplier_requests.SPECS),  # AA-1357 (bk-081): supplier requests
+        *(Param(**spec) for spec in (*policy_params_supplier_requests.SPECS, *policy_params_agency_billing.SPECS)),
     )
 }
 
