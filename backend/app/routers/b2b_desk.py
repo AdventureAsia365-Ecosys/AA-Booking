@@ -69,6 +69,7 @@ from app.b2b import (
     departure_watch,
     desk,
     desk_bookings,
+    desk_counts,
     manifest,
     price_adjustments,
     quotes,
@@ -107,9 +108,11 @@ class IncidentIn(BaseModel):
 
 
 @router.get("/summary")
-async def get_summary(_: CanRead, pool: Pool) -> dict[str, Any]:
+async def get_summary(_: CanRead, pool: Pool, include_test: bool = False) -> dict[str, Any]:
+    """Every tile and tab badge of the desk, each from its list's own query (``include_test``: synthetic agencies and
+    superseded supplier requests too; hidden by default)."""
     async with pool.acquire() as conn:
-        return await desk.summary(conn)
+        return await desk_counts.summary(conn, include_test=include_test)
 
 
 @router.get("/on-request")
@@ -119,9 +122,10 @@ async def get_on_request(
     state: Literal["open", "answered", "all"] = "open",
     limit: Annotated[int, Query(ge=1, le=desk.MAX_PAGE)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
+    include_test: bool = False,
 ) -> dict[str, Any]:
     async with pool.acquire() as conn:
-        return await desk.list_on_request(conn, state=state, limit=limit, offset=offset)
+        return await desk.list_on_request(conn, state=state, limit=limit, offset=offset, include_test=include_test)
 
 
 class AcceptIn(BaseModel):
@@ -294,9 +298,12 @@ async def get_entries(
     status: Literal["awaiting_approval", "booked", "rejected", "lapsed"] | None = None,
     limit: Annotated[int, Query(ge=1, le=desk_bookings.MAX_PAGE)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
+    include_test: bool = False,
 ) -> dict[str, Any]:
     async with pool.acquire() as conn:
-        return await desk_bookings.list_bookings(conn, staff, status=status, limit=limit, offset=offset)
+        return await desk_bookings.list_bookings(
+            conn, staff, status=status, limit=limit, offset=offset, include_test=include_test
+        )
 
 
 @router.post("/entries", status_code=201)

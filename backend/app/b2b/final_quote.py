@@ -368,6 +368,44 @@ async def ready(conn: asyncpg.Connection, hold: Any) -> bool:
     return not confirm_gate.open_lines(found)
 
 
+async def price_quote(
+    conn: asyncpg.Connection, quote_id: str, rows: list[Any]
+) -> tuple[Any, list[tuple[Any, Decimal, Decimal]], list[Item], dict[str, Decimal]]:
+    """Price a stored quote again from new-net rows (rows of :data:`ITEMS_SQL` already filtered by
+    :func:`answered_since` and :func:`repriceable`): ``(quote row, [(line, final price, final net USD)], items, new
+    net USD per request)``. Writes nothing: :func:`settle_hold` stores the result, and the B2B desk's answer preview
+    (:mod:`app.b2b.answer_preview`) shows it before staff save the supplier's answer, so both read one rule."""
+    quote = await conn.fetchrow(QUOTE_SQL, quote_id)
+    rates = await _rates(
+        conn,
+        {r["net_currency"] for r in rows if r["net_currency"]} | {r["new_net_currency"] for r in rows},
+        quote["priced_on"],
+    )
+    items = [
+        Item(r["line_no"], r["request_id"],
+             engine.to_usd(Decimal(r["net_amount"]), r["net_currency"], rates) if r["net_amount"] is not None
+             else engine.ZERO)
+        for r in rows
+    ]  # fmt: skip
+    new_net = {r["request_id"]: engine.to_usd(Decimal(r["new_net_amount"]), r["new_net_currency"], rates) for r in rows}
+    deltas = line_deltas(items, new_net)
+    basis = QuoteBasis(
+        currency=quote["currency"],
+        rate=None
+        if quote["currency"] == engine.BASE_CURRENCY
+        else engine.FxRate(quote["currency"], Decimal(quote["fx_rate_per_usd"]), Decimal(quote["fx_buffer_pct"])),
+        margin=Decimal(quote["margin_applied"]),
+        card_fee_pct=Decimal(quote["card_fee_pct"]),
+    )
+    lines = await conn.fetch(LINES_SQL, quote_id)
+    priced = [
+        (line, *final_line_price(Decimal(line["b2b_price"]), Decimal(line["net_cost_usd"]),
+                                 deltas.get(line["line_no"], engine.ZERO), Decimal(line["agency_discount_pct"]), basis))
+        for line in lines
+    ]  # fmt: skip
+    return quote, priced, items, new_net
+
+
 async def settle_for_request(conn: asyncpg.Connection, request_id: str, actor: str) -> int:
     """After a supplier answer: the final quote of every live hold whose quote carries the request. Returns how many
     final quotes were made."""
@@ -415,34 +453,7 @@ async def settle_hold(
         )
     if not rows:
         return None
-    quote = await conn.fetchrow(QUOTE_SQL, hold["quote_id"])
-    rates = await _rates(
-        conn,
-        {r["net_currency"] for r in rows if r["net_currency"]} | {r["new_net_currency"] for r in rows},
-        quote["priced_on"],
-    )
-    items = [
-        Item(r["line_no"], r["request_id"],
-             engine.to_usd(Decimal(r["net_amount"]), r["net_currency"], rates) if r["net_amount"] is not None
-             else engine.ZERO)
-        for r in rows
-    ]  # fmt: skip
-    new_net = {r["request_id"]: engine.to_usd(Decimal(r["new_net_amount"]), r["new_net_currency"], rates) for r in rows}
-    deltas = line_deltas(items, new_net)
-    basis = QuoteBasis(
-        currency=quote["currency"],
-        rate=None
-        if quote["currency"] == engine.BASE_CURRENCY
-        else engine.FxRate(quote["currency"], Decimal(quote["fx_rate_per_usd"]), Decimal(quote["fx_buffer_pct"])),
-        margin=Decimal(quote["margin_applied"]),
-        card_fee_pct=Decimal(quote["card_fee_pct"]),
-    )
-    lines = await conn.fetch(LINES_SQL, hold["quote_id"])
-    priced = [
-        (line, *final_line_price(Decimal(line["b2b_price"]), Decimal(line["net_cost_usd"]),
-                                 deltas.get(line["line_no"], engine.ZERO), Decimal(line["agency_discount_pct"]), basis))
-        for line in lines
-    ]  # fmt: skip
+    quote, priced, items, new_net = await price_quote(conn, hold["quote_id"], rows)
     if all(price == Decimal(line["b2b_price"]) for line, price, _ in priced):
         log.info("b2b_final_quote_unchanged hold=%s quote=%s", hold["id"], hold["quote_id"])
         return None

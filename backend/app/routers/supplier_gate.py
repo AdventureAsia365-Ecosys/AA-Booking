@@ -93,9 +93,10 @@ async def list_gate(
     pool: Pool,
     blocked: bool = True,
     limit: Annotated[int, Query(ge=1, le=gate_desk.MAX_HOLDS)] = 50,
+    include_test: bool = False,
 ) -> dict[str, Any]:
     async with pool.acquire() as conn:
-        return await gate_desk.list_holds(conn, blocked=blocked, limit=limit)
+        return await gate_desk.list_holds(conn, blocked=blocked, limit=limit, include_test=include_test)
 
 
 @router.post("/{hold_id}/ask", response_model=GateHold)

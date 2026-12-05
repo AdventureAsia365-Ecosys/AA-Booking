@@ -38,7 +38,7 @@ import asyncpg
 
 from app import audit
 from app.auth.staff import Staff
-from app.b2b import confirm_gate, departures, includes
+from app.b2b import auto_accept, confirm_gate, departures, desk_filters, includes
 from app.b2b.components import PREFIX_PLAN, PREFIX_ROOM, PREFIX_SERVICE, parse_component
 from app.catalog.destinations import CATALOG_ERRORS
 from app.errors import Conflict, Invalid, NotFound
@@ -263,6 +263,8 @@ def line_out(row: Any, labels: dict[str, dict[str, Any]], now: datetime, due_soo
             {"id": row["answered_by"], "name": row["answered_by_name"]} if row["answered_by"] is not None else None
         ),
         "decline_code": row["decline_code"],
+        # Desk UX: accepted by the system on the suppliers' confirmation (tech lead decision 2, 05/12/2026).
+        "auto_accepted": row["answered_by"] == auto_accept.ACTOR,
         "trip_case": {"id": row["trip_case_id"], "code": row["trip_case_code"]},
         "proposal_ref": row["proposal_ref"],
         "partner": {"id": row["partner_id"], "agency_name": row["agency_name"], "tenant_id": row["tenant_id"]},
@@ -287,14 +289,20 @@ def line_out(row: Any, labels: dict[str, dict[str, Any]], now: datetime, due_soo
 
 
 async def list_on_request(
-    conn: asyncpg.Connection, *, state: str = "open", limit: int = 50, offset: int = 0, now: datetime | None = None
+    conn: asyncpg.Connection,
+    *,
+    state: str = "open",
+    limit: int = 50,
+    offset: int = 0,
+    now: datetime | None = None,
+    include_test: bool = False,
 ) -> dict[str, Any]:
     if state not in STATES:
         raise Invalid("invalid_state", f"state must be one of {', '.join(STATES)}")
     if not 1 <= limit <= MAX_PAGE or offset < 0:
         raise Invalid("invalid_page", f"limit is 1..{MAX_PAGE} and offset >= 0")
     now = now or datetime.now(UTC)
-    where = STATE_WHERE[state]
+    where = f"{STATE_WHERE[state]} AND {await desk_filters.agency_filter(conn, 'p', include_test)}"
     total = await conn.fetchval(f"SELECT count(*) {LINE_FROM} WHERE {where}")  # noqa: S608 — constant fragments
     rows = await conn.fetch(
         f"SELECT {LINE_COLUMNS} {LINE_FROM} WHERE {where} ORDER BY {STATE_ORDER[state]} LIMIT $1 OFFSET $2",  # noqa: S608
@@ -313,12 +321,13 @@ async def list_on_request(
 
 
 async def on_request_queue(conn: asyncpg.Connection, *, state: str = "open") -> dict[str, Any]:
-    """AA-1159 My work: how many lines the On request tab lists for ``state`` (its WHERE, :data:`STATE_WHERE`) and when
-    the oldest of their bookings was confirmed."""
+    """AA-1159 My work: how many lines the On request tab lists for ``state`` (its WHERE, :data:`STATE_WHERE`, and
+    like the tab's default, no test agency) and when the oldest of their bookings was confirmed."""
     if state not in STATES:
         raise Invalid("invalid_state", f"state must be one of {', '.join(STATES)}")
+    where = f"{STATE_WHERE[state]} AND {await desk_filters.agency_filter(conn, 'p', False)}"
     row = await conn.fetchrow(
-        f"SELECT count(*)::int AS count, min(h.confirmed_at) AS oldest_at {LINE_FROM} WHERE {STATE_WHERE[state]}"  # noqa: S608
+        f"SELECT count(*)::int AS count, min(h.confirmed_at) AS oldest_at {LINE_FROM} WHERE {where}"  # noqa: S608
     )
     return {**dict(row), "earliest_due": None}
 
@@ -457,6 +466,7 @@ SELECT count(*) FILTER (WHERE l.status = 'on_request')::int AS open,
            AS due_soon
 FROM booking.b2b_hold_lines l
 JOIN booking.b2b_holds h ON h.id = l.hold_id AND h.status = 'confirmed'
+JOIN booking.b2b_partners p ON p.id = h.partner_id
 WHERE l.held_as = 'on_request'
 """
 
@@ -471,10 +481,13 @@ WHERE d.status = 'scheduled' AND d.at_risk_at IS NOT NULL AND d.min_to_operate >
 """
 
 
-async def summary(conn: asyncpg.Connection, *, now: datetime | None = None) -> dict[str, Any]:
+async def summary(
+    conn: asyncpg.Connection, *, now: datetime | None = None, include_test: bool = False
+) -> dict[str, Any]:
     now = now or datetime.now(UTC)
     soon = await _due_soon_hours(conn, now)
-    row = await conn.fetchrow(SUMMARY_SQL, now, now + timedelta(hours=soon))
+    agency = await desk_filters.agency_filter(conn, "p", include_test)
+    row = await conn.fetchrow(f"{SUMMARY_SQL} AND {agency}", now, now + timedelta(hours=soon))
     incidents = await conn.fetchval("SELECT count(*)::int FROM booking.departure_incidents WHERE cleared_at IS NULL")
     at_risk = await conn.fetchval(AT_RISK_SQL)
     return {

@@ -9,6 +9,15 @@ Read ``b2b_desk.read``, write ``b2b_desk.write`` (staff tokens only; :mod:`app.b
   reference, amount and currency, ``declined`` + ``decline_code``); pushes ``line.supplier_status`` to the agency.
 - ``POST /supplier-requests/{ref}/withdraw`` and ``…/remind``: withdraw an open or confirmed request; send the next
   reminder at the next reminder run.
+
+B2B desk UX (phase 1, :mod:`app.b2b.supplier_request_desk`, :mod:`app.b2b.answer_preview`):
+
+- The list rows say what is asked (first item, more items, dates, room nights, party size, supplier price), the list
+  carries ``counts`` per state filter, and ``include_test=false`` (default) leaves out synthetic agencies and
+  superseded requests.
+- ``POST /supplier-requests/{ref}/preview``: the price the agency would see if the answer were saved (final-quote
+  pricing, nothing written).
+- ``POST /supplier-requests/remind``: remind several requests at once, each checked again; a result per request.
 """
 
 from __future__ import annotations
@@ -22,6 +31,8 @@ from fastapi import APIRouter, Depends, Path, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth.staff import Staff, get_pool, require
+from app.b2b import answer_preview
+from app.b2b import supplier_request_desk as desk_requests
 from app.b2b import supplier_requests as sr
 from app.ops import lifecycle
 
@@ -98,10 +109,32 @@ class RequestDetail(RequestOut):
     items: list[ItemOut]
 
 
+class RequestRow(RequestOut):
+    """A list row: the request and what it asks (the newest quote's items, summarised)."""
+
+    item_count: int = Field(description="Items the request asks")
+    first_item: str | None = Field(description="The first item's description (hotel and room, service or tour)")
+    start_date: date | None = Field(description="The first service date")
+    end_date: date | None = Field(description="Checkout after the last room night; null without a room item")
+    nights: int | None = Field(description="Room nights asked; null without a room item")
+    party_size: int | None = Field(description="The largest group of an item")
+    net_total: Decimal | None = Field(description="The supplier price as priced, when every item has one currency")
+    net_currency: str | None
+    test_data: bool = Field(description="The agency is a synthetic (test) agency")
+
+
+class RequestCounts(Strict):
+    open: int
+    overdue: int
+    answered: int
+    all: int
+
+
 class RequestList(Strict):
-    items: list[RequestOut]
+    items: list[RequestRow]
     # The IANA zone the desk shows the due times in (``b2b_ops_timezone``; Asia/Ho_Chi_Minh on a bad value).
     time_zone: str
+    counts: RequestCounts = Field(description="How many rows each state filter lists (same test-data filter)")
 
 
 class AnswerIn(Strict):
@@ -118,6 +151,52 @@ class ActionOut(Strict):
     events: int = 0
     # AA-1359: how many holds this answer priced again from the suppliers' confirmed nets (the final quote)
     final_quotes: int = Field(default=0, description="Holds this answer priced again from the confirmed nets")
+    auto_accepted: int = Field(default=0, description="On-request lines of confirmed bookings this answer accepted")
+
+
+class PreviewIn(Strict):
+    """The answer as staff are typing it: a new net (amount and currency) or none for a confirmation as asked."""
+
+    new_net_amount: Decimal | None = Field(default=None, ge=0, max_digits=16, decimal_places=2)
+    new_net_currency: str | None = Field(default=None, pattern=r"^[A-Za-z]{3}$")
+
+
+class PreviewQuote(Strict):
+    hold_id: str | None = Field(description="The live hold priced again; null when the agency has not held yet")
+    quote_id: str
+    currency: str
+    current_total: str
+    new_total: str
+    change: str
+    change_pct: str | None
+    direction: Literal["lower", "higher", "unchanged"]
+    waits_for_others: bool = Field(description="Another supplier of the quote still has to answer")
+    kept: Literal["unpriced_tour"] | None = Field(description="Why the price stays although a new net was given")
+
+
+class PreviewOut(Strict):
+    code: str
+    quotes: list[PreviewQuote]
+
+
+class RemindManyIn(Strict):
+    refs: list[Annotated[str, Field(min_length=1, max_length=64)]] = Field(
+        min_length=1, max_length=desk_requests.BULK_MAX
+    )
+
+
+class RemindResult(Strict):
+    ref: str
+    code: str | None
+    outcome: Literal["reminded", "skipped"]
+    reason: Literal["closed", "reminder_limit", "not_found", "unavailable"] | None
+    message: str | None
+
+
+class RemindManyOut(Strict):
+    reminded: int
+    skipped: int
+    results: list[RemindResult]
 
 
 @router.get("", response_model=RequestList)
@@ -126,16 +205,32 @@ async def list_requests(
     pool: Pool,
     status: Literal["open", "overdue", "answered", "all"] = "open",
     limit: Annotated[int, Query(ge=1, le=500)] = 200,
+    include_test: bool = False,
 ) -> dict[str, Any]:
     async with pool.acquire() as conn:
-        items = await sr.list_requests(conn, status=status, limit=limit)
-        return {"items": items, "time_zone": await lifecycle.ops_timezone(conn)}
+        items = await desk_requests.list_requests(conn, status=status, limit=limit, include_test=include_test)
+        return {
+            "items": items,
+            "time_zone": await lifecycle.ops_timezone(conn),
+            "counts": await desk_requests.counts(conn, include_test=include_test),
+        }
+
+
+@router.post("/remind", response_model=RemindManyOut)
+async def remind_many(body: RemindManyIn, staff: CanWrite, pool: Pool) -> dict[str, Any]:
+    return await desk_requests.remind_many(pool, staff.cis_user_id, body.refs)
 
 
 @router.get("/{ref}", response_model=RequestDetail)
 async def get_request(ref: Ref, _: CanRead, pool: Pool) -> dict[str, Any]:
     async with pool.acquire() as conn:
         return await sr.detail(conn, ref)
+
+
+@router.post("/{ref}/preview", response_model=PreviewOut)
+async def preview_answer(ref: Ref, body: PreviewIn, _: CanRead, pool: Pool) -> dict[str, Any]:
+    async with pool.acquire() as conn:
+        return await answer_preview.preview(conn, ref, new_net=body.new_net_amount, currency=body.new_net_currency)
 
 
 @router.post("/{ref}/answer", response_model=ActionOut)

@@ -61,6 +61,7 @@ import asyncpg
 from app import audit
 from app.agency_billing import booking_invoices
 from app.b2b import (
+    auto_accept,
     cancellation,
     confirm_gate,
     departures,
@@ -714,6 +715,8 @@ async def confirm_in(
         policy.id if policy is not None else None,
     )
     await confirm_gate.confirm_lines(conn, hold["id"], found)  # AA-1358: contract space only; on-request: the desk
+    # Desk UX (tech lead decision 2, 05/12/2026): a line whose suppliers all said yes is accepted now, not by hand.
+    await auto_accept.accept_confirmed_lines(conn, hold["id"], cause="agency_confirm")
     # AA-975: on-request lines go to the desk with their answer deadline (1 business day, ops time zone).
     try:
         await desk.open_requests(conn, hold_id=hold["id"], case_id=case_id, case_code=code)
