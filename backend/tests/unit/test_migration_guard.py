@@ -39,6 +39,7 @@ def test_every_migration_passes_the_guard(path: Path) -> None:
 RESERVED_ON_OTHER_BRANCHES: dict[int, str] = {
     16: "AA-680 bk-016 staff Cognito identity (feat/aa680-cognito-staff)",
     43: "AA-1030 bk-043 partner price tiers (feat/aa-1030-agency-price-tiers)",
+    83: "AA-1359 bk-083 final quotes (feat/aa-1359-final-quotes-migration; same S304 wave, merges before bk-084)",
 }
 
 
