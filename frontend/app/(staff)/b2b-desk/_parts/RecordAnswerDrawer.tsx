@@ -160,17 +160,35 @@ function PreviewLine({ q }: { q: AnswerPreviewQuote }) {
   );
 }
 
-function Preview({ request, d }: { request: SupplierRequestRow; d: Draft }) {
+function PreviewBody({ quotes }: { quotes: AnswerPreviewQuote[] }) {
   const t = useT(MSG);
+  if (quotes.length === 0) return <p className="text-xs text-muted">{t("No quote holds this request now: no agency price changes.")}</p>;
+  return (
+    <ul className="flex flex-col gap-2">
+      {quotes.map((q) => (
+        <PreviewLine key={q.quote_id} q={q} />
+      ))}
+    </ul>
+  );
+}
+
+/** The preview's query: none for a decline or a new price not typed yet (pure inputs, one query key per answer). */
+function usePreview(request: SupplierRequestRow, d: Draft) {
   const newPrice = d.outcome === "confirmed_new_net";
   const valid = !newPrice || AMOUNT.test(d.net.trim());
-  const body = newPrice ? { new_net_amount: d.net.trim(), new_net_currency: d.currency } : {};
+  const query = newPrice ? { new_net_amount: d.net.trim(), new_net_currency: d.currency } : {};
   const preview = useQuery({
-    queryKey: ["b2b-desk", "answer-preview", request.code, d.outcome, body],
-    queryFn: () => supplierRequestsApi.preview(request.code, body),
+    queryKey: ["b2b-desk", "answer-preview", request.code, d.outcome, query],
+    queryFn: () => supplierRequestsApi.preview(request.code, query),
     enabled: d.outcome !== "declined" && valid,
     retry: false,
   });
+  return { valid, preview };
+}
+
+function Preview({ request, d }: { request: SupplierRequestRow; d: Draft }) {
+  const t = useT(MSG);
+  const { valid, preview } = usePreview(request, d);
   if (d.outcome === "declined") return null;
   return (
     <section aria-label={t("Price preview")} className="rounded-lg border border-line bg-bg px-3 py-3" data-testid="answer-preview">
@@ -178,16 +196,7 @@ function Preview({ request, d }: { request: SupplierRequestRow; d: Draft }) {
       {!valid && <p className="text-xs text-muted">{t("Type the new supplier price to see what the agency will pay.")}</p>}
       {valid && preview.isLoading && <p className="text-xs text-muted">{t("Working out the price…")}</p>}
       {preview.isError && <p className="text-xs text-danger">{errorText(preview.error)}</p>}
-      {preview.data && preview.data.quotes.length === 0 && (
-        <p className="text-xs text-muted">{t("No quote holds this request now: no agency price changes.")}</p>
-      )}
-      {preview.data && preview.data.quotes.length > 0 && (
-        <ul className="flex flex-col gap-2">
-          {preview.data.quotes.map((q) => (
-            <PreviewLine key={q.quote_id} q={q} />
-          ))}
-        </ul>
-      )}
+      {preview.data && <PreviewBody quotes={preview.data.quotes} />}
     </section>
   );
 }

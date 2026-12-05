@@ -22,7 +22,7 @@
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
-import { AlarmClock, CircleAlert, ClipboardCheck, Hourglass, RefreshCw, Siren, TriangleAlert } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { ApiError } from "@/lib/api/client";
 import { departuresApi, minimumLabel } from "@/lib/api/departures";
 import {
@@ -45,7 +45,6 @@ import {
   ConfirmDialog,
   DataTable,
   DateText,
-  KpiTile,
   Modal,
   PageFrame,
   Pill,
@@ -60,6 +59,7 @@ import {
 import { SavedTabs } from "../../_parts/SavedTabs";
 import { ChargeFeeModal } from "../../departures/_parts/ChargeFeeModal";
 import { AgencyBookingsTab } from "./AgencyBookingsTab";
+import { DepartureTiles, DueSoonTile, OnRequestTile, SupplierTiles, deskTabs } from "./DeskHeader";
 import { SupplierRequestsTab } from "./SupplierRequestsTab";
 import { SupplierGateTab } from "./SupplierGateTab";
 import { SupplierOverrideField, overrideText } from "./SupplierOverrideField";
@@ -128,64 +128,14 @@ export function B2BDeskView() {
       }
     >
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-6">
-        <KpiTile
-          label={t("On request")}
-          value={s?.on_request.open}
-          icon={<ClipboardCheck size={16} />}
-          hint={s ? (s.on_request.overdue ? t("{0} overdue", s.on_request.overdue) : t("Waiting for an answer")) : undefined}
-          hintTone={s?.on_request.overdue ? "danger" : "neutral"}
-        />
-        <KpiTile
-          label={t("Waiting for supplier")}
-          value={s?.supplier_requests?.open}
-          icon={<Hourglass size={16} />}
-          hint={t("Supplier requests open")}
-          hintTone="neutral"
-          testId="desk-tile-supplier-waiting"
-        />
-        <KpiTile
-          label={t("Supplier overdue")}
-          value={s?.supplier_requests?.overdue}
-          icon={<CircleAlert size={16} />}
-          hint={s ? (s.supplier_requests?.overdue ? t("Past the answer time") : t("None")) : undefined}
-          hintTone={s?.supplier_requests?.overdue ? "danger" : "neutral"}
-          testId="desk-tile-supplier-overdue"
-        />
-        <KpiTile
-          label={t("Due soon")}
-          value={s?.on_request.due_soon}
-          icon={<AlarmClock size={16} />}
-          hint={s ? t("Within {0} h", s.due_soon_hours) : undefined}
-          hintTone={s?.on_request.due_soon ? "warning" : "neutral"}
-        />
-        <KpiTile
-          label={t("Open incidents")}
-          value={s?.open_incidents}
-          icon={<Siren size={16} />}
-          hint={s ? (s.open_incidents ? t("Agencies were told") : t("None")) : undefined}
-          hintTone={s?.open_incidents ? "warning" : "neutral"}
-        />
-        <KpiTile
-          label={t("Departures at risk")}
-          value={s?.departures_at_risk}
-          icon={<TriangleAlert size={16} />}
-          hint={s ? (s.departures_at_risk ? t("Short of the minimum") : t("None")) : undefined}
-          hintTone={s?.departures_at_risk ? "warning" : "neutral"}
-        />
+        <OnRequestTile s={s} />
+        <SupplierTiles s={s} />
+        <DueSoonTile s={s} />
+        <DepartureTiles s={s} />
       </div>
       <Section>
         <div className="mb-4">
-          <SavedTabs
-            wrapOnPhone
-            tabs={[
-              { key: "on-request", label: t("On request"), count: s?.on_request.open },
-              { key: "departures", label: t("Departures & incidents"), count: s ? s.open_incidents + (s.departures_at_risk ?? 0) : undefined },
-              { key: "agency-bookings", label: t("Agency bookings"), count: s?.agency_bookings?.awaiting_approval },
-              // Desk UX: each badge is the default list's own count (the summary reads the list's query).
-              { key: "supplier-requests", label: t("Supplier requests"), count: s?.supplier_requests?.open },
-              { key: "supplier-gate", label: t("Waiting for suppliers"), count: s?.supplier_gate?.waiting },
-            ]}
-          />
+          <SavedTabs wrapOnPhone tabs={deskTabs(t, s)} />
         </div>
         <DeskTab tab={tab} />
       </Section>

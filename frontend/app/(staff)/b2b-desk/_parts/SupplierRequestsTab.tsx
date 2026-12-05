@@ -24,6 +24,7 @@ import {
   supplierRequestsApi,
   type RemindMany,
   type SupplierRequestFilter,
+  type SupplierRequestList,
   type SupplierRequestRow,
 } from "@/lib/api/supplierRequests";
 import {
@@ -166,6 +167,17 @@ function WithdrawConfirm({ request, busy, onClose, onConfirm }: {
   );
 }
 
+/** The state chips with their counts (the same numbers as the desk header). */
+function stateOptions(t: T, counts: SupplierRequestList["counts"] | undefined) {
+  const chip = (label: string, n: number | undefined) => (n === undefined ? label : `${label} (${n})`);
+  return [
+    { value: "open", label: chip(t("Waiting for supplier"), counts?.open) },
+    { value: "overdue", label: chip(t("Supplier overdue"), counts?.overdue) },
+    { value: "answered", label: chip(t("Answered"), counts?.answered) },
+    { value: "all", label: chip(t("All"), counts?.all) },
+  ];
+}
+
 function useRequestActions(refresh: () => void) {
   const t = useTabT();
   const toast = useToast();
@@ -190,6 +202,39 @@ function useRequestActions(refresh: () => void) {
   return { remind, remindMany, withdraw };
 }
 
+function TabDialogs({ rows, timeZone, answering, setAnswering, withdrawing, setWithdrawing, withdraw, refresh }: {
+  rows: SupplierRequestRow[];
+  timeZone: string | undefined;
+  answering: SupplierRequestRow | null;
+  setAnswering: (r: SupplierRequestRow | null) => void;
+  withdrawing: SupplierRequestRow | null;
+  setWithdrawing: (r: SupplierRequestRow | null) => void;
+  withdraw: ReturnType<typeof useRequestActions>["withdraw"];
+  refresh: () => void;
+}) {
+  const now = useNow();
+  return (
+    <>
+      <RecordAnswerDrawer
+        request={answering}
+        next={answering && now ? nextOverdue(rows, answering.code, now) : null}
+        timeZone={timeZone}
+        onClose={() => setAnswering(null)}
+        onSaved={(openNext) => {
+          refresh();
+          setAnswering(openNext);
+        }}
+      />
+      <WithdrawConfirm
+        request={withdrawing}
+        busy={withdraw.isPending}
+        onClose={() => setWithdrawing(null)}
+        onConfirm={(r) => withdraw.mutate(r, { onSettled: () => setWithdrawing(null) })}
+      />
+    </>
+  );
+}
+
 export function SupplierRequestsTab() {
   const t = useTabT();
   const { get, set } = useUrlFilters();
@@ -206,10 +251,7 @@ export function SupplierRequestsTab() {
   const refresh = () => qc.invalidateQueries({ queryKey: ["b2b-desk"] });
   const { remind, remindMany, withdraw } = useRequestActions(refresh);
   const rows = list.data?.items ?? [];
-  const now = useNow();
-  const counts = list.data?.counts;
   const actions: Actions = { answer: setAnswering, remind: remind.mutate, withdraw: setWithdrawing };
-  const chip = (label: string, n: number | undefined) => (n === undefined ? label : `${label} (${n})`);
 
   return (
     <>
@@ -218,12 +260,7 @@ export function SupplierRequestsTab() {
         size="sm"
         label={t("Request state")}
         className="mb-3"
-        options={[
-          { value: "open", label: chip(t("Waiting for supplier"), counts?.open) },
-          { value: "overdue", label: chip(t("Supplier overdue"), counts?.overdue) },
-          { value: "answered", label: chip(t("Answered"), counts?.answered) },
-          { value: "all", label: chip(t("All"), counts?.all) },
-        ]}
+        options={stateOptions(t, list.data?.counts)}
         value={status}
         onChange={(k) => set("requests", k === "open" ? null : k)}
       />
@@ -254,21 +291,15 @@ export function SupplierRequestsTab() {
       <p className="mt-3 text-xs text-muted">
         {t("The time to answer and the reminders follow Pricing > Policy (Supplier request timings).")}
       </p>
-      <RecordAnswerDrawer
-        request={answering}
-        next={answering && now ? nextOverdue(rows, answering.code, now) : null}
+      <TabDialogs
+        rows={rows}
         timeZone={list.data?.time_zone}
-        onClose={() => setAnswering(null)}
-        onSaved={(openNext) => {
-          refresh();
-          setAnswering(openNext);
-        }}
-      />
-      <WithdrawConfirm
-        request={withdrawing}
-        busy={withdraw.isPending}
-        onClose={() => setWithdrawing(null)}
-        onConfirm={(r) => withdraw.mutate(r, { onSettled: () => setWithdrawing(null) })}
+        answering={answering}
+        setAnswering={setAnswering}
+        withdrawing={withdrawing}
+        setWithdrawing={setWithdrawing}
+        withdraw={withdraw}
+        refresh={refresh}
       />
     </>
   );
