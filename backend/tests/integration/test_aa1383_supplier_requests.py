@@ -314,7 +314,9 @@ async def test_the_dev_cadence_proof_script_passes_against_the_real_reminder_run
     c, cis, m2m = client
     await _ask(c, m2m, await _hand_priced_tour(c, cis, admin, env["dmc"]))
     # the request of this quote is not due yet: the reminder run below touches only the three backdated ones
-    await admin.execute(f"CREATE TABLE IF NOT EXISTS catalog.v_tenant_account_v1 ({TENANT_ACCOUNT_COLUMNS})")
+    # Another test may have left its own stand-in with older columns (no is_synthetic): replace it.
+    await admin.execute("DROP TABLE IF EXISTS catalog.v_tenant_account_v1")
+    await admin.execute(f"CREATE TABLE catalog.v_tenant_account_v1 ({TENANT_ACCOUNT_COLUMNS})")
     await admin.execute("GRANT SELECT ON catalog.v_tenant_account_v1 TO booking")
     await admin.execute("INSERT INTO catalog.v_tenant_account_v1 (tenant_id, is_synthetic) VALUES ($1, true)", TENANT)
     await admin.execute(
