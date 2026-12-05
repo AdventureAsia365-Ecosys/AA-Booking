@@ -6,7 +6,9 @@
 - the guard: no traveller identity reaches a supplier (the item fields, the e-mail view, the e-mail text and the job
   payload carry the group size, ages bands, dates and services only, never what the agency typed);
 - the cadence: reminders at the first and second policy hours, never at or after the due time, then the overdue alert;
-  every value is a Pricing > Policy parameter.
+  every value is a Pricing > Policy parameter;
+- the price (review finding): a tour priced by hand with no supplier cost on file never re-prices the agency when its
+  DMC confirms at a new net (that net is the tour's first net, already inside the hand sell price).
 
 Names, places and references are invented.
 """
@@ -23,6 +25,7 @@ from typing import Any
 import pytest
 
 from app import mailer
+from app.b2b import final_quote as fq
 from app.b2b import supplier_request_mail as srm
 from app.b2b import supplier_request_plan as plan
 from app.b2b import supplier_requests as sr
@@ -239,3 +242,61 @@ async def test_no_first_reminder_when_it_would_not_fall_before_the_due_time() ->
     await sr.open_for_quote(conn, partner_id="p", proposal_ref="ref", quote_id="q1", actor="a", now=NOW)
     (insert,) = conn.sql("INSERT INTO booking.supplier_requests")
     assert insert[8] is None
+
+
+# ── the price: an unpriced hand tour never re-prices the agency ──────────────────────────────────────────────────
+
+HOLD = "66666666-6666-4666-8666-666666661383"
+QUOTE = "77777777-7777-4777-8777-777777771383"
+REQ2 = "88888888-8888-4888-8888-888888881383"
+USD_BASIS = fq.QuoteBasis(currency="USD", rate=None, margin=Decimal("0.20"), card_fee_pct=Decimal("0"))
+
+
+def _new_net_row(request_id: str, line_no: int, net: str | None, plan_id: str | None, new_net: str) -> dict[str, Any]:
+    return {"line_no": line_no, "item_no": 1, "net_amount": Decimal(net) if net else None,
+            "net_currency": "USD" if net else None, "request_id": request_id, "new_net_amount": Decimal(new_net),
+            "new_net_currency": "USD", "answered_at": NOW, "trip_plan_id": plan_id}  # fmt: skip
+
+
+def test_a_request_holding_an_unpriced_hand_tour_is_left_out_whole() -> None:
+    """The DMC's one new net covers the tour and its other items: it cannot be split, so the request is left out; a
+    hand tour priced with a net, and every other request, still re-price."""
+    unpriced_tour = _new_net_row(REQ, 1, None, PLAN, "1300")
+    same_dmc_hotel = {**_new_net_row(REQ, 2, "100", None, "1300"), "item_no": 2}
+    priced_tour = _new_net_row(REQ2, 3, "812.50", PLAN2, "900")
+    rows = [unpriced_tour, same_dmc_hotel, priced_tour]
+    assert fq.unpriced_tour_requests(rows) == {REQ}
+    assert fq.repriceable(rows) == [priced_tour]
+    assert fq.repriceable([priced_tour]) == [priced_tour]
+
+
+def test_without_the_guard_the_zero_net_rule_would_add_the_dmcs_whole_net_on_top() -> None:
+    """Why the request is left out: the zero-net line rule adds the margin-loaded change to the hand price, which
+    already covers the DMC's cost (1,500 + 1,200 x 1.2 = 2,940 for a tour the agency was quoted 1,500)."""
+    price, _ = fq.final_line_price(Decimal("1500"), Decimal("0"), Decimal("1200"), Decimal("0"), USD_BASIS)
+    assert price >= Decimal("2900")
+
+
+@pytest.mark.asyncio
+async def test_a_dmc_confirming_an_unpriced_hand_tour_at_a_new_net_keeps_the_agency_price(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Hand price 1,500 USD, no supplier cost on file, the DMC confirms a 1,200 USD net: no final quote, the hold
+    keeps the price the agency held (and so no free-cancel right either)."""
+
+    async def all_said_yes(*_: Any) -> bool:
+        return True
+
+    monkeypatch.setattr(fq, "ready", all_said_yes)
+    hold = {"id": HOLD, "partner_id": "p", "quote_id": QUOTE, "status": "active", "live_status": "active",
+            "expires_at": NOW + timedelta(days=2), "proposal_ref": "ref"}  # fmt: skip
+    conn = ScriptedConn().on("FROM booking.b2b_holds fh WHERE fh.id", hold)
+    tour = _new_net_row(REQ, 1, None, PLAN, "1200")
+    conn.on("WHERE i.quote_id = $1::uuid AND r.status = 'confirmed_new_net'", [tour])
+    line = {"line_no": 1, "line_ref": "L1", "b2b_price": Decimal("1500"), "net_cost_usd": Decimal("0"),
+            "agency_discount_pct": Decimal("0")}  # fmt: skip
+    conn.on("FROM booking.b2b_quote_lines WHERE quote_id", [line])
+    assert await fq.settle_hold(conn, HOLD, "staff:desk", NOW) is None
+    assert not conn.sql("INSERT INTO booking.b2b_quotes")
+    assert not conn.sql("UPDATE booking.b2b_holds SET quote_id")
+    assert not conn.sql("INSERT INTO booking.b2b_final_quotes")

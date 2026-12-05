@@ -2157,6 +2157,11 @@ Decisions in `docs/implementation-notes/AA-1359.md`; code `app/b2b/final_quote.p
   line; the quote's FX lock, margin, discount and child share stay). A request's net change (its new total - its
   items' priced nets, in USD at the rates in force on the quote's `priced_on`, else today's) is shared over its lines
   by priced net. No FX rate for the new net's currency refuses the staff answer (503 `final_quote_unavailable`).
+- **A tour priced by hand with no supplier cost on file never re-prices** (AA-1383): its request item has no net, so
+  its DMC's net is the tour's first one, already inside the hand sell price (not a change). A request holding such an
+  item is left out of the final quote whole (`final_quote.repriceable`; its one new net cannot be split from the DMC's
+  other items); the net stays on the request (`new_net_amount`) for supplier billing. A hand price with a net reprices
+  like any line (same margin).
 - **Every final price applies at once, lower or higher** (business owner meeting 04/12/2026, decision D4b = C: apply
   the DMC's change at once and report it to the agency, up or down; no acceptance step): the hold is re-pointed at the
   final quote (`b2b_holds.quote_id`), so its answer, the confirm, the trip case total and costs, the cancellation fee

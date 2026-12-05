@@ -9,6 +9,8 @@ role ``booking``. Reuses the AA-1189 hand price fixtures (a tour with only a pub
 3. The same tour without a DMC asks nobody and tells the staff once (``supplier_request.no_supplier``).
 4. The cadence: the reminder run reminds at hour 12 and hour 20 and flags the request overdue at hour 24 (the seeded
    Pricing > Policy values), then sends nothing more.
+5. The price (review finding): the agency holds the hand-priced tour, its DMC confirms at a new net although the tour
+   had no supplier cost on file; no final quote is made, the hold keeps the price the agency held, AA confirms at it.
 
 Names, places and amounts are invented."""
 
@@ -39,6 +41,7 @@ from tests.integration.test_bk019_b2b import (  # noqa: F401 — fixtures used b
     ADMIN,
     CHECKER,
     MAKER,
+    SALES,
     _ok,
     _staff,
     admin,
@@ -67,6 +70,10 @@ async def _purge(conn: asyncpg.Connection) -> None:
         await conn.execute("DELETE FROM booking.outbox WHERE event_type = 'line.supplier_status'")
         await conn.execute("DELETE FROM booking.notifications WHERE type LIKE 'supplier_request.%'")
         await conn.execute("DELETE FROM booking.job WHERE kind = ANY ($1::text[])", [sr.MAIL_KIND, sr.TICK_KIND])
+        await conn.execute("DELETE FROM booking.outbox WHERE event_type = 'hold.final_quote'")
+        await conn.execute("DELETE FROM booking.b2b_final_quotes")
+        await conn.execute("DELETE FROM booking.b2b_hold_lines")
+        await conn.execute("DELETE FROM booking.b2b_holds")
         await conn.execute("DELETE FROM booking.supplier_request_items")
         await conn.execute("DELETE FROM booking.supplier_requests")
         await conn.execute("DELETE FROM booking.b2b_quote_lines")
@@ -107,8 +114,9 @@ async def env(admin: asyncpg.Connection, migrated_admin_dsn: str, migrated_booki
         await _purge(admin)
 
 
-def _m2m(m2m: LocalM2M) -> dict[str, str]:
-    return {"Authorization": f"Bearer {m2m.token()}", "X-AA-Tenant-Id": TENANT}
+def _m2m(m2m: LocalM2M, key: str | None = None) -> dict[str, str]:
+    headers = {"Authorization": f"Bearer {m2m.token()}", "X-AA-Tenant-Id": TENANT}
+    return headers if key is None else {**headers, "Idempotency-Key": key}
 
 
 async def _hand_priced_tour(
@@ -211,6 +219,35 @@ async def test_a_hand_priced_tour_without_a_dmc_tells_the_staff(
     assert not [ref for ref in TRAVELLER if ref in str(notes[0]["data"])]
     await _ask(c, m2m, plan_id, version=2)  # a new quote of the line: told again for that quote only
     assert await admin.fetchval("SELECT count(*) FROM booking.notifications WHERE type = $1", sr.NO_SUPPLIER_TYPE) == 2
+
+
+async def test_a_dmc_net_for_an_unpriced_hand_tour_never_re_prices_the_agency(
+    client: Client,  # noqa: F811
+    admin: asyncpg.Connection,  # noqa: F811
+    env: dict[str, Any],
+) -> None:
+    """The tour is priced by hand (1,500 USD for three travellers) with no supplier cost on file; the DMC confirms at a
+    1,200 USD net. That net is the tour's first one, already inside the hand price: no final quote, the agency keeps
+    the price it held (no margin-loaded jump, no free-cancel right), and the DMC's net stays on the request."""
+    c, cis, m2m = client
+    quote = await _ask(c, m2m, await _hand_priced_tour(c, cis, admin, env["dmc"]))
+    [line] = quote["lines"]
+    price = line["b2b_price"]["amount"]
+    hold_body = {"quote_id": quote["quote_id"], "price_hash": quote["price_hash"], "proposal_ref": f"{NAME} {PHONE}",
+                 "proposal_version": 1}  # fmt: skip
+    hold = await _ok(await c.post("/b2b/v1/holds", json=hold_body, headers=_m2m(m2m, "it-1383-hold")), 201)
+    code = await admin.fetchval("SELECT code FROM booking.supplier_requests")
+    body = {"outcome": "confirmed_new_net", "supplier_ref": "LOTUS-77", "new_net_amount": "1200.00",
+            "new_net_currency": "USD"}  # fmt: skip
+    answer = await _ok(await c.post(f"/b2b-desk/supplier-requests/{code}/answer", json=body,
+                                    headers=_staff(cis, SALES)))  # fmt: skip
+    assert (answer["status"], answer["final_quotes"]) == ("confirmed_new_net", 0)
+    held = await _ok(await c.get(f"/b2b/v1/holds/{hold['hold_id']}", headers=_m2m(m2m)))
+    assert held["final_quote"] is None and held["price_hash"] == quote["price_hash"]
+    assert held["lines"][0]["b2b_price"]["amount"] == price
+    assert await admin.fetchval("SELECT count(*) FROM booking.b2b_final_quotes") == 0
+    kept = await admin.fetchrow("SELECT new_net_amount, new_net_currency FROM booking.supplier_requests")
+    assert (str(kept["new_net_amount"]), kept["new_net_currency"]) == ("1200.00", "USD")
 
 
 async def test_reminded_at_hours_12_and_20_then_flagged_overdue(

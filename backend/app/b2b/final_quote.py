@@ -9,6 +9,11 @@ prices the quote again: the **final quote**, a new ``booking.b2b_quotes`` row wi
   final line price is ``price x new net / old net`` (rounded up like a quote line, :func:`app.b2b.quotes.round_line`).
   The agency discount, the season uplift and the child share already in the line price stay in it. A line priced
   with a zero net (never asked in practice) takes the quote's margin and card fee on the net change instead.
+- **A tour priced by hand with no supplier cost on file** (AA-1383): its request item has no net, so the DMC's answer
+  is its first net for the tour, not a change to it. Its hand sell price already covers the DMC's cost: a request
+  holding such an item never re-prices the agency (:func:`repriceable`). The DMC's net stays on the request
+  (``supplier_requests.new_net_amount``) for supplier billing; a request mixing it with priced items of the same DMC
+  is left out whole (its one new net cannot be split between the tour and the rest).
 - **The new net** of a request is the supplier's total for every item it was asked (the B2B desk records it as one
   amount and a currency). The change (new net - the items' nets as priced, both in USD at the approved rates in force
   on the quote's pricing day, else today's) is shared over the lines of the request by their share of its priced net
@@ -101,7 +106,8 @@ FROM booking.b2b_quote_lines WHERE quote_id = $1::uuid ORDER BY line_no
 # The items of the quote whose request the supplier confirmed at a new net.
 ITEMS_SQL = """
 SELECT i.line_no, i.item_no, i.net_amount, i.net_currency::text AS net_currency, r.id::text AS request_id,
-       r.new_net_amount, r.new_net_currency::text AS new_net_currency, r.answered_at
+       r.new_net_amount, r.new_net_currency::text AS new_net_currency, r.answered_at,
+       i.trip_plan_id::text AS trip_plan_id
 FROM booking.supplier_request_items i
 JOIN booking.supplier_requests r ON r.id = i.supplier_request_id
 WHERE i.quote_id = $1::uuid AND r.status = 'confirmed_new_net'
@@ -237,6 +243,19 @@ def answered_since(rows: list[Any], made_at: datetime | None) -> list[Any]:
     if made_at is None:
         return list(rows)
     return [r for r in rows if r["answered_at"] is not None and r["answered_at"] > made_at]
+
+
+def unpriced_tour_requests(rows: list[Any]) -> set[str]:
+    """AA-1383: the requests holding a tour priced by hand with no supplier cost on file (a ``trip_plan_id`` item
+    with no net). The DMC's new net there is the tour's first net, already inside the hand sell price."""
+    return {r["request_id"] for r in rows if r["trip_plan_id"] is not None and r["net_amount"] is None}
+
+
+def repriceable(rows: list[Any]) -> list[Any]:
+    """The new-net rows that may re-price the quote: every request but those of :func:`unpriced_tour_requests`
+    (taken whole: one new net for the request cannot be split between the unpriced tour and its other items)."""
+    skip = unpriced_tour_requests(rows)
+    return [r for r in rows if r["request_id"] not in skip]
 
 
 def request_ratios(items: list[Item], new_net_usd: dict[str, Decimal]) -> dict[str, Decimal]:
@@ -385,7 +404,15 @@ async def settle_hold(
     if done or not await ready(conn, hold):
         return None
     made_at = await conn.fetchval(MADE_AT_SQL, hold["quote_id"])
-    rows = answered_since(await conn.fetch(ITEMS_SQL, hold["quote_id"]), made_at)
+    answered = answered_since(await conn.fetch(ITEMS_SQL, hold["quote_id"]), made_at)
+    rows = repriceable(answered)
+    if len(rows) < len(answered):
+        log.info(
+            "b2b_final_quote_unpriced_tour_kept hold=%s quote=%s requests=%s",
+            hold["id"],
+            hold["quote_id"],
+            len(unpriced_tour_requests(answered)),
+        )
     if not rows:
         return None
     quote = await conn.fetchrow(QUOTE_SQL, hold["quote_id"])
