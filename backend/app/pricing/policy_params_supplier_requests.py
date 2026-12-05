@@ -11,6 +11,10 @@ after 12 hours, then every 8 hours, at most 6 reminders.
   time of new requests only;
 - the reminder timings are read by the reminder run (:mod:`app.b2b.supplier_request_mail`) every time it schedules
   the next reminder, so an edit applies to the next reminder of every open request.
+- AA-1359 (bk-083, PR-33 R3, D4b = C legal guard, S305): ``final_quote_free_cancel_increase_pct`` (section quotes,
+  approved by the administrator, seeded 8): a final quote made while the agency's hold was live that raises the total
+  by more than this percentage over the total the agency held at gives the agency a right to cancel at no charge
+  (:mod:`app.b2b.final_quote`); the value used is kept on the final quote row.
 
 :mod:`app.pricing.policy_params` builds a :class:`~app.pricing.policy_params.Param` from each spec here (plain data,
 so this module imports nothing from it).
@@ -25,10 +29,13 @@ ANSWER_HOURS = "supplier_request_answer_hours"
 FIRST_REMINDER_HOURS = "supplier_request_first_reminder_hours"
 REMINDER_EVERY_HOURS = "supplier_request_reminder_every_hours"
 MAX_REMINDERS = "supplier_request_max_reminders"
-KEYS = (ANSWER_HOURS, FIRST_REMINDER_HOURS, REMINDER_EVERY_HOURS, MAX_REMINDERS)
+KEYS = (ANSWER_HOURS, FIRST_REMINDER_HOURS, REMINDER_EVERY_HOURS, MAX_REMINDERS)  # the four timings
+# AA-1359 (bk-083): the rise after the hold beyond which the agency may cancel at no charge (legal guard of D4b = C).
+FREE_CANCEL_INCREASE_PCT = "final_quote_free_cancel_increase_pct"
 
 _SENDER = "app.b2b.supplier_requests"
 _REMINDER = "app.b2b.supplier_request_mail"
+_FINAL = "app.b2b.final_quote"
 SPECS: tuple[dict[str, Any], ...] = (
     {
         "key": ANSWER_HOURS,
@@ -83,5 +90,22 @@ SPECS: tuple[dict[str, Any], ...] = (
         "section": "operations",
         "minimum": Decimal("0"),
         "maximum": Decimal("50"),
+    },
+    {
+        "key": FREE_CANCEL_INCREASE_PCT,
+        "type": "decimal",
+        "unit": "%",
+        "question": "PR-33",
+        "group": "admin",
+        "label": "Final quote: rise after the hold that allows a free cancel (above %)",
+        "help": "When the suppliers' confirmed nets raise AA's price after the agency placed its hold by more than "
+        "this percentage of the price it held at, the agency may cancel the booking at no charge (8 is the legal "
+        "maximum).",
+        "used_by": _FINAL,
+        "section": "quotes",
+        "minimum": Decimal("0"),
+        # EU PTD / UK PTR: a rise above 8 % lets the traveller withdraw at no charge. Counsel may lower the figure per
+        # market, never raise it (legal register, root ADR 0023), like surcharge_free_cancel_pct.
+        "maximum": Decimal("8"),
     },
 )

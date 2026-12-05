@@ -22,6 +22,8 @@ partial cancellation ``POST /bookings/{booking_id}/lines/{line_ref}/reduce`` (``
 ``GET /terms?source_id=`` and the events ``booking.created_by_aa``, ``booking.line_reduced``, ``booking.fee_changed``.
 AA-1073 rest (contract 1.8): ``Departure.meeting_point`` / ``meeting_time``, the events ``departure.updated`` (the
 meeting point or time changed) and ``departure.fee_charged`` (``Event.fee``: id, amount, currency).
+AA-1359 (contract 1.18, bk-083): ``Hold.final_quote`` (applied at once, lower or higher) and the event
+``hold.final_quote``.
 AA-1189 D2 (contract 1.13, bk-079): the agency's assortment (``app.b2b.assortment``): ``GET /assortment`` answers its
 rules; ``GET /products``, ``GET /tariff``, ``GET /price-parity`` and ``GET /departures`` leave out (or 404) a tour it is
 not offered, and ``POST /quotes``, ``POST /holds`` and ``POST /holds/{hold_id}/confirm`` refuse such a ``tp:`` line with
@@ -38,7 +40,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header, Path, Query, Response
 from fastapi.responses import HTMLResponse
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import Field, model_validator
 
 from app.auth.m2m import SCOPE_BOOK, SCOPE_HOLD, SCOPE_QUOTE, SCOPE_READ
 from app.b2b import (
@@ -60,6 +62,7 @@ from app.b2b.access import B2BContext, require_scope
 from app.b2b.components import ask_from_request
 from app.b2b.errors import PREFIX, B2BError
 from app.routers.b2b_includes import LineWarning
+from app.routers.b2b_types import Currency, FinalQuote, FinalStatus, Money, PriceHash, Strict  # noqa: F401
 from app.routers.supplier_requests import SupplierRequestState, SupplierState
 
 router = APIRouter(prefix=PREFIX, tags=["b2b"])
@@ -70,16 +73,10 @@ CanHold = Annotated[B2BContext, Depends(require_scope(SCOPE_HOLD))]
 CanBook = Annotated[B2BContext, Depends(require_scope(SCOPE_BOOK))]
 IdempotencyKey = Annotated[str, Header(alias="Idempotency-Key", min_length=8, max_length=200)]
 HoldId = Annotated[str, Path(min_length=1, max_length=64)]
-PriceHash = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
 # proposal_version is an INTEGER column (bk-019 / bk-020): a larger value is a 422 Problem, not a 500 from asyncpg.
 PROPOSAL_VERSION_MAX = 2_147_483_647
 
-Currency = Annotated[str, Field(pattern=r"^[A-Z]{3}$")]
 Kind = Literal["trip_plan", "hotel_room", "transfer", "guide", "activity", "entrance", "meal"]
-
-
-class Strict(BaseModel):
-    model_config = ConfigDict(extra="forbid")
 
 
 # ── Request models ───────────────────────────────────────────────────────────
@@ -145,11 +142,6 @@ class ConfirmRequest(Strict):
 
 
 # ── Response models (contract booking.b2b.v1 components.schemas) ─────────────
-
-
-class Money(Strict):
-    amount: str = Field(pattern=r"^-?\d+(\.\d{1,2})?$")
-    currency: Currency
 
 
 class TourKey(Strict):
@@ -328,6 +320,8 @@ class Hold(Strict):
     fx: FxLock | None = None
     # 1.3 (AA-1037 G1): locked on a confirmed hold, else the one in force today.
     cancellation_policy: CancellationPolicy | None = None
+    # 1.18 (AA-1359): the final quote from the suppliers' confirmed nets; null when the hold was never priced again.
+    final_quote: FinalQuote | None = None
 
 
 class BookingLine(Strict):
@@ -346,6 +340,9 @@ class FeeBasis(Strict):
     policy_id: str = Field(max_length=64)
     days_before_departure: int
     fee_pct: str = Field(pattern=r"^\d+(\.\d{1,2})?$")
+    # 1.18 (AA-1359 legal guard): True when no fee is charged because AA's final price rose after the hold above the
+    # policy (Hold.final_quote.free_cancel): the agency may cancel at no charge.
+    free_cancel: bool = False
 
 
 class CancellationResult(Strict):
@@ -369,6 +366,7 @@ EventType = Literal[
     "departure.incident_cleared",
     "departure.time_change",
     "line.supplier_status",  # 1.15 (AA-1357): the supplier state of a quoted line changed
+    "hold.final_quote",  # 1.18 (AA-1359): the hold's final quote (quote_id) was made and applied (final_status)
     # 1.6 (AA-1073): the decision date came with the minimum not met; the caller's allotment went back to sale.
     "departure.at_risk",
     "allotment.released",
@@ -411,6 +409,7 @@ class Event(Strict):
     supplier_state: SupplierState | None = None
     supplier_due_at: datetime | None = None  # 1.15 (AA-1357): line.supplier_status (state; due time while waiting)
     quote_id: str | None = Field(default=None, max_length=64)  # 1.15: line.supplier_status, the quote of the state
+    final_status: FinalStatus | None = None  # 1.18 (AA-1359): hold.final_quote (quote_id = the final quote)
 
 
 class EventPage(Strict):

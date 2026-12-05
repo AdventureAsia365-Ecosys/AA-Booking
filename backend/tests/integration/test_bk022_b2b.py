@@ -75,6 +75,7 @@ EVENT_KEYS = {
     "supplier_state",  # 1.15 (AA-1357): line.supplier_status only, null otherwise
     "supplier_due_at",
     "quote_id",  # 1.15 (AA-1357): line.supplier_status only, the quote the state belongs to
+    "final_status",  # 1.18 (AA-1359): hold.final_quote only
 }
 
 

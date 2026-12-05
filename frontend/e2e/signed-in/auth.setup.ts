@@ -5,7 +5,8 @@
 // session to STATE_FILE (gitignored, a live refresh token) for the `signed-in` specs.
 //
 // Runs with trace, video and screenshots OFF (playwright.config.ts): the code page must never be captured.
-// Needs AWS credentials that can read the mailbox: locally AWS_PROFILE=aa365-admin (MFA session) and AWS_REGION=us-west-1.
+// Needs AWS credentials that can read the mailbox: locally AWS_PROFILE=aa365-sso (Identity Center session; aa365-admin
+// with MFA is the fallback) and AWS_REGION=us-west-1.
 // BOOKING_E2E_REUSE_STATE=1 keeps a saved session that still answers GET staff/me 200 (a rerun asks no new code).
 import fs from "node:fs";
 import path from "node:path";

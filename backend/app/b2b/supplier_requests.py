@@ -21,6 +21,8 @@ every supplier of the quote's on-request items whether it can serve them, before
   (reference, amount, currency) or decline (``sold_out``, ``supplier_unavailable``, ``other``); staff can also
   withdraw an open or confirmed request or remind now. Each answer pushes ``line.supplier_status`` to the agency feed
   (``booking.outbox``) for the lines of the newest quote that carries the request.
+- **Final quote** (AA-1359): a confirmed answer that completes the suppliers of a live hold prices its quote again
+  from the confirmed nets (:mod:`app.b2b.final_quote`); the answer says how many final quotes it made.
 - **Per-line state** (:func:`line_states`, view ``booking.v_supplier_request_lines``): ``waiting`` (with the due time),
   ``confirmed``, ``price_changed``, ``declined`` or ``not_requested``; the quote answer carries it per line
   (``supplier_request``), and the confirm gate of AA-1358 reads the same view.
@@ -453,8 +455,23 @@ async def answer(
             summary=f"{row['supplier_name']} answered {outcome.replace('_', ' ')}",
         )  # fmt: skip
         events = await emit_status(conn, row["id"])
-    log.info("supplier_request_answered code=%s outcome=%s events=%s", row["code"], outcome, events)
-    return {"code": row["code"], "status": outcome, "events": events}
+        finals = 0
+        if outcome != "declined":
+            finals = await _settle(conn, row["id"], staff_ref)
+    log.info("supplier_request_answered code=%s outcome=%s events=%s finals=%s", row["code"], outcome, events, finals)
+    return {"code": row["code"], "status": outcome, "events": events, "final_quotes": finals}
+
+
+async def _settle(conn: asyncpg.Connection, request_id: str, staff_ref: str) -> int:
+    """AA-1359: the final quote of every live hold this answer completes (:mod:`app.b2b.final_quote`); a final quote
+    that cannot be priced (no approved FX rate for the new net's currency) refuses the answer (503), so staff fix the
+    data and record it again instead of booking at a stale price."""
+    from app.b2b import final_quote  # noqa: PLC0415 — final_quote reads confirm_gate, which reads this module
+
+    try:
+        return await final_quote.settle_for_request(conn, request_id, staff_ref)
+    except B2BError as exc:
+        raise Unavailable("final_quote_unavailable", exc.message) from None
 
 
 async def withdraw(pool: asyncpg.Pool, staff_ref: str, ref: str) -> dict[str, Any]:
@@ -482,7 +499,19 @@ async def withdraw(pool: asyncpg.Pool, staff_ref: str, ref: str) -> dict[str, An
             summary=f"Withdrew the request to {row['supplier_name']}",
         )
         events = await emit_status(conn, row["id"])
+        await _settle_after_withdraw(conn, row, staff_ref)
     return {"code": row["code"], "status": "cancelled", "events": events}
+
+
+async def _settle_after_withdraw(conn: asyncpg.Connection, row: dict[str, Any], staff_ref: str) -> None:
+    """AA-1359: withdrawing the last open request can leave every other supplier confirmed, one at a new net: price
+    the holds again now. Best effort (a savepoint): the withdraw stands when the final quote cannot be priced, and the
+    agency's confirm prices the hold again anyway (``app.b2b.holds._settle_before_confirm``)."""
+    try:
+        async with conn.transaction():
+            await _settle(conn, row["id"], staff_ref)
+    except Unavailable as exc:
+        log.warning("supplier_request_withdraw_final_quote_skipped code=%s error=%s", row["code"], exc.message)
 
 
 async def remind_now(pool: asyncpg.Pool, staff_ref: str, ref: str) -> dict[str, Any]:

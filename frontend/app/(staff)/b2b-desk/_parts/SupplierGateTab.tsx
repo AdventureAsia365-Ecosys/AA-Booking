@@ -10,6 +10,10 @@
 // nights or days; the agency's own keys (a CRM id) are a short secondary reference with the full key in the tooltip
 // (lib/gateLabels.ts). On a phone the status pill and the lines take the full card width (no label beside them), so
 // "1 line waits for suppliers" is never clipped at the card's edge.
+//
+// AA-1359: when the suppliers' confirmed nets changed the price, the status shows the final price (provisional →
+// final). It applied at once, lower or higher, and the agency was told (business owner decision D4b = C). A rise after
+// the hold above the Pricing > Policy value adds "the agency may cancel at no charge" (the legal guard).
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -122,10 +126,33 @@ function LinesCell({ hold }: { hold: GateHold }) {
   );
 }
 
+/** AA-1359: the final price line under the status, when the suppliers' confirmed nets changed the price (pure). */
+export function finalPriceText(t: T, hold: GateHold): string | null {
+  const f = hold.final_quote;
+  if (!f) return null;
+  const prices = `${f.provisional_total} → ${f.final_total} ${f.currency}`; // amounts and a code: no words to translate
+  const line = `${t("Final price applied, agency told")}: ${prices}`;
+  return f.free_cancel ? `${line}. ${t("The agency may cancel at no charge")}` : line;
+}
+
 function StatusCell({ hold }: { hold: GateHold }) {
   const t = useT(MSG);
-  if (hold.ready) return <Pill tone="success">{t("Ready for AA to confirm")}</Pill>;
-  return <Pill tone="warning">{t("{0} lines wait for suppliers", waitingLines(hold.lines))}</Pill>;
+  const price = finalPriceText(t, hold);
+  const pill = hold.ready ? (
+    <Pill tone="success">{t("Ready for AA to confirm")}</Pill>
+  ) : (
+    <Pill tone="warning">{t("{0} lines wait for suppliers", waitingLines(hold.lines))}</Pill>
+  );
+  return (
+    <span className="flex min-w-0 flex-col gap-1">
+      {pill}
+      {price && (
+        <span className="text-xs text-body" data-testid="supplier-gate-final-price">
+          {price}
+        </span>
+      )}
+    </span>
+  );
 }
 
 function HoldCell({ hold }: { hold: GateHold }) {
