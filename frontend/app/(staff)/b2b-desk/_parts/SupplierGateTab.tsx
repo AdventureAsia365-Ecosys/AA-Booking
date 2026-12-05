@@ -140,7 +140,7 @@ function StatusCell({ hold }: { hold: GateHold }) {
   const price = finalPriceText(t, hold);
   // Desk UX: nothing is left for AA once every supplier said yes; the agency confirms in its CRM before the hold ends.
   const pill = hold.ready ? (
-    <span className="flex flex-col gap-0.5" data-testid="supplier-gate-agency">
+    <span className="flex flex-col items-start gap-0.5" data-testid="supplier-gate-agency">
       <Pill tone="info">{t("Waiting for the agency")}</Pill>
       <span className="text-xs text-muted">
         {t("The agency confirms in its CRM; the hold ends")} <DateText value={hold.expires_at} withTime />

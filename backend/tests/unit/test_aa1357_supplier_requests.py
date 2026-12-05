@@ -20,9 +20,9 @@ from typing import Any
 import pytest
 
 from app import mailer
+from app.b2b import supplier_request_desk as desk_requests
 from app.b2b import supplier_request_mail as srm
 from app.b2b import supplier_request_plan as plan
-from app.b2b import supplier_request_desk as desk_requests
 from app.b2b import supplier_requests as sr
 from app.b2b.errors import B2BError
 from app.errors import Conflict, Invalid, NotFound

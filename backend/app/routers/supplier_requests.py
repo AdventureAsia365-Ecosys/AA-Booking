@@ -15,8 +15,8 @@ B2B desk UX (phase 1, :mod:`app.b2b.supplier_request_desk`, :mod:`app.b2b.answer
 - The list rows say what is asked (first item, more items, dates, room nights, party size, supplier price), the list
   carries ``counts`` per state filter, and ``include_test=false`` (default) leaves out synthetic agencies and
   superseded requests.
-- ``POST /supplier-requests/{ref}/preview``: the price the agency would see if the answer were saved (final-quote
-  pricing, nothing written).
+- ``GET /supplier-requests/{ref}/preview`` (``new_net_amount``, ``new_net_currency``): the price the agency would see
+  if the answer were saved (final-quote pricing, nothing written).
 - ``POST /supplier-requests/remind``: remind several requests at once, each checked again; a result per request.
 """
 
@@ -227,10 +227,11 @@ async def get_request(ref: Ref, _: CanRead, pool: Pool) -> dict[str, Any]:
         return await sr.detail(conn, ref)
 
 
-@router.post("/{ref}/preview", response_model=PreviewOut)
-async def preview_answer(ref: Ref, body: PreviewIn, _: CanRead, pool: Pool) -> dict[str, Any]:
+@router.get("/{ref}/preview", response_model=PreviewOut)
+async def preview_answer(ref: Ref, _: CanRead, pool: Pool, q: Annotated[PreviewIn, Query()]) -> dict[str, Any]:
+    """A read: nothing is written (a GET, so the read-only E2E staff user may open the drawer too)."""
     async with pool.acquire() as conn:
-        return await answer_preview.preview(conn, ref, new_net=body.new_net_amount, currency=body.new_net_currency)
+        return await answer_preview.preview(conn, ref, new_net=q.new_net_amount, currency=q.new_net_currency)
 
 
 @router.post("/{ref}/answer", response_model=ActionOut)

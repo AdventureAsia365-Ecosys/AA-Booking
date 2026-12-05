@@ -374,9 +374,10 @@ def test_supplier_request_routes(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(desk_requests, "remind_many", reminded)
     sales = staff_client(SALES)
     base = "/booking/b2b-desk/supplier-requests"
-    ok = sales.post(f"{base}/SR-000009/preview", json={"new_net_amount": "120.50", "new_net_currency": "USD"})
+    ok = sales.get(f"{base}/SR-000009/preview", params={"new_net_amount": "120.50", "new_net_currency": "USD"})
     assert ok.status_code == 200 and ok.json() == {"code": "SR-000009", "quotes": []}
-    assert sales.post(f"{base}/SR-000009/preview", json={"new_net_amount": "-1"}).status_code == 422
+    assert sales.get(f"{base}/SR-000009/preview", params={"new_net_amount": "-1"}).status_code == 422
+    assert sales.get(f"{base}/SR-000009/preview").status_code == 200  # confirmed as asked
     out = sales.post(f"{base}/remind", json={"refs": ["SR-1", "SR-2"]})
     assert out.status_code == 200 and out.json()["reminded"] == 2
     assert sales.post(f"{base}/remind", json={"refs": []}).status_code == 422

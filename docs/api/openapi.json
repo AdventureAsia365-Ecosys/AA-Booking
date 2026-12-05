@@ -24,6 +24,12 @@
       "ActionOut": {
         "additionalProperties": false,
         "properties": {
+          "auto_accepted": {
+            "default": 0,
+            "description": "On-request lines of confirmed bookings this answer accepted",
+            "title": "Auto Accepted",
+            "type": "integer"
+          },
           "code": {
             "title": "Code",
             "type": "string"
@@ -9929,6 +9935,117 @@
         "title": "Preferences",
         "type": "object"
       },
+      "PreviewOut": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "quotes": {
+            "items": {
+              "$ref": "#/components/schemas/PreviewQuote"
+            },
+            "title": "Quotes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "code",
+          "quotes"
+        ],
+        "title": "PreviewOut",
+        "type": "object"
+      },
+      "PreviewQuote": {
+        "additionalProperties": false,
+        "properties": {
+          "change": {
+            "title": "Change",
+            "type": "string"
+          },
+          "change_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Pct"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "current_total": {
+            "title": "Current Total",
+            "type": "string"
+          },
+          "direction": {
+            "enum": [
+              "lower",
+              "higher",
+              "unchanged"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "hold_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The live hold priced again; null when the agency has not held yet",
+            "title": "Hold Id"
+          },
+          "kept": {
+            "anyOf": [
+              {
+                "const": "unpriced_tour",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the price stays although a new net was given",
+            "title": "Kept"
+          },
+          "new_total": {
+            "title": "New Total",
+            "type": "string"
+          },
+          "quote_id": {
+            "title": "Quote Id",
+            "type": "string"
+          },
+          "waits_for_others": {
+            "description": "Another supplier of the quote still has to answer",
+            "title": "Waits For Others",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "hold_id",
+          "quote_id",
+          "currency",
+          "current_total",
+          "new_total",
+          "change",
+          "change_pct",
+          "direction",
+          "waits_for_others",
+          "kept"
+        ],
+        "title": "PreviewQuote",
+        "type": "object"
+      },
       "PriceAdjustmentIn": {
         "additionalProperties": false,
         "properties": {
@@ -11739,6 +11856,148 @@
         "title": "RegistryThreshold",
         "type": "object"
       },
+      "RemindManyIn": {
+        "additionalProperties": false,
+        "properties": {
+          "refs": {
+            "items": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Refs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "refs"
+        ],
+        "title": "RemindManyIn",
+        "type": "object"
+      },
+      "RemindManyOut": {
+        "additionalProperties": false,
+        "properties": {
+          "reminded": {
+            "title": "Reminded",
+            "type": "integer"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/RemindResult"
+            },
+            "title": "Results",
+            "type": "array"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "reminded",
+          "skipped",
+          "results"
+        ],
+        "title": "RemindManyOut",
+        "type": "object"
+      },
+      "RemindResult": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "outcome": {
+            "enum": [
+              "reminded",
+              "skipped"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "closed",
+                  "reminder_limit",
+                  "not_found",
+                  "unavailable"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref",
+          "code",
+          "outcome",
+          "reason",
+          "message"
+        ],
+        "title": "RemindResult",
+        "type": "object"
+      },
+      "RequestCounts": {
+        "additionalProperties": false,
+        "properties": {
+          "all": {
+            "title": "All",
+            "type": "integer"
+          },
+          "answered": {
+            "title": "Answered",
+            "type": "integer"
+          },
+          "open": {
+            "title": "Open",
+            "type": "integer"
+          },
+          "overdue": {
+            "title": "Overdue",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "open",
+          "overdue",
+          "answered",
+          "all"
+        ],
+        "title": "RequestCounts",
+        "type": "object"
+      },
       "RequestDetail": {
         "additionalProperties": false,
         "properties": {
@@ -12029,9 +12288,13 @@
       "RequestList": {
         "additionalProperties": false,
         "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/RequestCounts",
+            "description": "How many rows each state filter lists (same test-data filter)"
+          },
           "items": {
             "items": {
-              "$ref": "#/components/schemas/RequestOut"
+              "$ref": "#/components/schemas/RequestRow"
             },
             "title": "Items",
             "type": "array"
@@ -12043,13 +12306,15 @@
         },
         "required": [
           "items",
-          "time_zone"
+          "time_zone",
+          "counts"
         ],
         "title": "RequestList",
         "type": "object"
       },
-      "RequestOut": {
+      "RequestRow": {
         "additionalProperties": false,
+        "description": "A list row: the request and what it asks (the newest quote's items, summarised).",
         "properties": {
           "agency_name": {
             "anyOf": [
@@ -12152,6 +12417,31 @@
             "title": "Due At",
             "type": "string"
           },
+          "end_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Checkout after the last room night; null without a room item",
+            "title": "End Date"
+          },
+          "first_item": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The first item's description (hotel and room, service or tour)",
+            "title": "First Item"
+          },
           "first_quote_id": {
             "title": "First Quote Id",
             "type": "string"
@@ -12159,6 +12449,11 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "item_count": {
+            "description": "Items the request asks",
+            "title": "Item Count",
+            "type": "integer"
           },
           "last_reminded_at": {
             "anyOf": [
@@ -12192,6 +12487,30 @@
             ],
             "title": "Mail Status",
             "type": "string"
+          },
+          "net_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Currency"
+          },
+          "net_total": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The supplier price as priced, when every item has one currency",
+            "title": "Net Total"
           },
           "new_net_amount": {
             "anyOf": [
@@ -12228,6 +12547,18 @@
             ],
             "title": "Next Reminder At"
           },
+          "nights": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Room nights asked; null without a room item",
+            "title": "Nights"
+          },
           "overdue_notified_at": {
             "anyOf": [
               {
@@ -12243,6 +12574,18 @@
           "partner_id": {
             "title": "Partner Id",
             "type": "string"
+          },
+          "party_size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The largest group of an item",
+            "title": "Party Size"
           },
           "proposal_ref": {
             "title": "Proposal Ref",
@@ -12260,6 +12603,19 @@
             "format": "date-time",
             "title": "Sent At",
             "type": "string"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The first service date",
+            "title": "Start Date"
           },
           "status": {
             "enum": [
@@ -12290,6 +12646,11 @@
               }
             ],
             "title": "Supplier Ref"
+          },
+          "test_data": {
+            "description": "The agency is a synthetic (test) agency",
+            "title": "Test Data",
+            "type": "boolean"
           }
         },
         "required": [
@@ -12322,9 +12683,18 @@
           "cancel_reason",
           "created_by",
           "created_at",
-          "first_quote_id"
+          "first_quote_id",
+          "item_count",
+          "first_item",
+          "start_date",
+          "end_date",
+          "nights",
+          "party_size",
+          "net_total",
+          "net_currency",
+          "test_data"
         ],
-        "title": "RequestOut",
+        "title": "RequestRow",
         "type": "object"
       },
       "RevokeIn": {
@@ -19000,6 +19370,16 @@
               "title": "Offset",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "include_test",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Test",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -19403,6 +19783,16 @@
               "title": "Offset",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "include_test",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Test",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -19692,7 +20082,20 @@
     },
     "/booking/b2b-desk/summary": {
       "get": {
+        "description": "Every tile and tab badge of the desk, each from its list's own query (``include_test``: synthetic agencies and\nsuperseded supplier requests too; hidden by default).",
         "operationId": "get_summary_booking_b2b_desk_summary_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "include_test",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Test",
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -19705,6 +20108,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "security": [
@@ -19742,6 +20155,16 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_test",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Test",
+              "type": "boolean"
             }
           }
         ],
@@ -19857,6 +20280,16 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "include_test",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Test",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -19887,6 +20320,52 @@
           }
         ],
         "summary": "List Requests",
+        "tags": [
+          "b2b"
+        ]
+      }
+    },
+    "/booking/b2b-desk/supplier-requests/remind": {
+      "post": {
+        "operationId": "remind_many_booking_b2b_desk_supplier_requests_remind_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemindManyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemindManyOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Remind Many",
         "tags": [
           "b2b"
         ]
@@ -19995,6 +20474,94 @@
           }
         ],
         "summary": "Answer Request",
+        "tags": [
+          "b2b"
+        ]
+      }
+    },
+    "/booking/b2b-desk/supplier-requests/{ref}/preview": {
+      "get": {
+        "description": "A read: nothing is written (a GET, so the read-only E2E staff user may open the drawer too).",
+        "operationId": "preview_answer_booking_b2b_desk_supplier_requests__ref__preview_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Ref",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "new_net_amount",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0.0,
+                  "type": "number"
+                },
+                {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,14}|(?=[\\d.]{1,17}0*$)\\d{0,14}\\.\\d{0,2}0*$)",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "New Net Amount"
+            }
+          },
+          {
+            "in": "query",
+            "name": "new_net_currency",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[A-Za-z]{3}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "New Net Currency"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Preview Answer",
         "tags": [
           "b2b"
         ]

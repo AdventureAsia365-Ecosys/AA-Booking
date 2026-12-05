@@ -6,8 +6,8 @@
 //   GET  /booking/b2b-desk/supplier-requests/{ref}                              one request with its items
 //   POST /booking/b2b-desk/supplier-requests/{ref}/answer                       confirmed | confirmed_new_net | declined
 //   POST /booking/b2b-desk/supplier-requests/{ref}/withdraw | /remind
-//   POST /booking/b2b-desk/supplier-requests/{ref}/preview                      B2B desk UX: the price the agency
-//                                                                               would see (nothing written)
+//   GET  /booking/b2b-desk/supplier-requests/{ref}/preview?new_net_amount&new_net_currency  B2B desk UX: the
+//                                                                               price the agency would see (a read)
 //   POST /booking/b2b-desk/supplier-requests/remind {refs}                      B2B desk UX: remind several, a
 //                                                                               result per request
 // B2B desk UX (phase 1): list rows say what is asked, the list carries counts per state filter, and include_test=false
@@ -165,7 +165,7 @@ export const supplierRequestsApi = {
   withdraw: (ref: string) => bkSend<SupplierRequestAction>(`b2b-desk/supplier-requests/${enc(ref)}/withdraw`),
   remind: (ref: string) => bkSend<SupplierRequestAction>(`b2b-desk/supplier-requests/${enc(ref)}/remind`),
   /** Nothing is written: the final-quote pricing with this answer, as if saved. No new price = confirmed as asked. */
-  preview: (ref: string, body: { new_net_amount?: string; new_net_currency?: string }) =>
-    bkSend<AnswerPreview>(`b2b-desk/supplier-requests/${enc(ref)}/preview`, { body }),
+  preview: (ref: string, q: { new_net_amount?: string; new_net_currency?: string }) =>
+    bkGet<AnswerPreview>(`b2b-desk/supplier-requests/${enc(ref)}/preview`, q),
   remindMany: (refs: string[]) => bkSend<RemindMany>("b2b-desk/supplier-requests/remind", { body: { refs } }),
 };

@@ -141,11 +141,11 @@ async def test_the_preview_is_the_price_the_answer_applies(
     quote, hold = await _quote_and_hold(c, m2m, requests_env, "UX-PREVIEW")
     code = await _request_code(admin, quote["quote_id"])
     body = {"new_net_amount": "1500000.00", "new_net_currency": "VND"}
-    preview = await _ok(await c.post(f"{DESK}/{code}/preview", json=body, headers=sales))
+    preview = await _ok(await c.get(f"{DESK}/{code}/preview", params=body, headers=sales))
     [shown] = preview["quotes"]
     assert shown["hold_id"] == hold["hold_id"] and shown["direction"] == "higher"
     assert Decimal(shown["current_total"]) == Decimal(quote["total_b2b_price"]["amount"])
-    as_asked = await _ok(await c.post(f"{DESK}/{code}/preview", json={}, headers=sales))
+    as_asked = await _ok(await c.get(f"{DESK}/{code}/preview", headers=sales))
     assert as_asked["quotes"][0]["new_total"] == as_asked["quotes"][0]["current_total"]
     assert await admin.fetchval("SELECT count(*) FROM booking.b2b_final_quotes") == 0  # a dry run
 
@@ -155,7 +155,7 @@ async def test_the_preview_is_the_price_the_answer_applies(
         "SELECT final_total FROM booking.b2b_final_quotes WHERE hold_id = $1::uuid", hold["hold_id"]
     )
     assert Decimal(final) == Decimal(shown["new_total"])
-    closed = await c.post(f"{DESK}/{code}/preview", json=body, headers=sales)
+    closed = await c.get(f"{DESK}/{code}/preview", params=body, headers=sales)
     assert closed.status_code == 409 and closed.json()["detail"] == "supplier_request_closed"
 
 

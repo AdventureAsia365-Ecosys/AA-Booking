@@ -56,7 +56,7 @@ export function DueChip({ r, timeZone }: { r: SupplierRequestRow; timeZone: stri
   const due = zonedDateTime(r.due_at, timeZone, lang);
   const unit = (n: number, u: "min" | "h" | "d") => (u === "min" ? t("{0} min", n) : u === "h" ? t("{0} h", n) : t("{0} d", n));
   return (
-    <span className="flex flex-col gap-1">
+    <span className="flex flex-col items-start gap-1">
       {chip && (
         <Pill tone={chip.late ? "danger" : "warning"}>{chip.late ? t("{0} late", unit(chip.amount, chip.unit)) : t("in {0}", unit(chip.amount, chip.unit))}</Pill>
       )}

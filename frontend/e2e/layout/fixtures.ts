@@ -1515,7 +1515,11 @@ function onRequestLine(i: number): OnRequestLine {
     departure: i % 3 ? { id: uuid("b", i), start_date: "2027-01-10" } : null,
   };
 }
-const DESK_SUMMARY: DeskSummary = { on_request: { open: 23, overdue: 4, due_soon: 6 }, open_incidents: 2, departures_at_risk: 3, due_soon_hours: 24 };
+const DESK_SUMMARY: DeskSummary = {
+  on_request: { open: 23, overdue: 4, due_soon: 6 }, open_incidents: 2, departures_at_risk: 3, due_soon_hours: 24,
+  supplier_requests: { open: 12, overdue: 5, answered: 9, all: 21 }, supplier_gate: { waiting: 7 },
+  agency_bookings: { awaiting_approval: 2 }, include_test: false,
+};
 // AA-1075: a departure manifest (counts only) and staff-entered agency bookings.
 function manifest(id: string) {
   return {

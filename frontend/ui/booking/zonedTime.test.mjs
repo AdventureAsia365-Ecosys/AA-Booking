@@ -25,10 +25,12 @@ test("no value is null; an unknown zone falls back to the browser's zone, still 
 });
 
 test("the Supplier requests tab shows the due time with the zone the API sends", () => {
+  // B2B desk UX: the due cell is the shared DueChip (SupplierRequestCells.tsx), also used by the Record answer drawer.
   const tab = readFileSync(new URL("../../app/(staff)/b2b-desk/_parts/SupplierRequestsTab.tsx", import.meta.url), "utf8");
-  assert.match(tab, /<DueTime value=\{row\.original\.due_at\} timeZone=\{timeZone\} \/>/);
-  assert.match(tab, /zonedDateTime\(value, timeZone, lang\)/);
+  assert.match(tab, /<DueChip r=\{row\.original\} timeZone=\{timeZone\} \/>/);
   assert.match(tab, /columnsFor\(t, canWrite \? actions : null, list\.data\?\.time_zone\)/);
+  const cells = readFileSync(new URL("../../app/(staff)/b2b-desk/_parts/SupplierRequestCells.tsx", import.meta.url), "utf8");
+  assert.match(cells, /zonedDateTime\(r\.due_at, timeZone, lang\)/);
   const api = readFileSync(new URL("../../lib/api/supplierRequests.ts", import.meta.url), "utf8");
   assert.match(api, /time_zone: string/);
 });

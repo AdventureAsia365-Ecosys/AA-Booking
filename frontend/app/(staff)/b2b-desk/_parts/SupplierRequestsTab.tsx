@@ -92,7 +92,7 @@ function RequestCell({ r }: { r: SupplierRequestRow }) {
 function StatusCell({ r }: { r: SupplierRequestRow }) {
   const t = useTabT();
   return (
-    <span className="flex flex-col gap-1">
+    <span className="flex flex-col items-start gap-1">
       <StatePill r={r} />
       {r.supplier_ref && <span className="text-xs text-muted">{t("Ref {0}", r.supplier_ref)}</span>}
       {r.new_net_amount && (
