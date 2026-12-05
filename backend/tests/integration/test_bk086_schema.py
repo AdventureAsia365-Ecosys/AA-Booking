@@ -2,7 +2,8 @@
 balance / full, default full, fixed once the bill leaves received); the early payout columns (request and approval
 all or none, maker-checker, fixed once approved, an open bill only; the bill's kind, amount, currency, scope and
 lines fixed from the request on); the supplier profile payment terms copied into
-the draft and published contracts that set none, each copy audited, never over terms a contract already states.
+the draft contracts that set none, each copy audited, never over terms a contract already states; a published
+contract's fixed terms are never touched (listed for staff instead).
 
 All names are invented."""
 
@@ -142,8 +143,7 @@ async def test_profile_terms_move_into_contracts_that_state_none(admin: asyncpg.
         "deposit_pct": "30.00", "deposit_due_days": 0, "balance_due_days_before": 21, "credit_days_after": None,
         "child_pct": None, "created_by": "migration:bk-086",
     }  # fmt: skip
-    got = await _terms(admin, published)
-    assert (got["balance_due_days_before"], got["deposit_pct"]) == (14, None)
+    assert await _terms(admin, published) is None  # published terms are fixed: never copied by a migration
     got = await _terms(admin, child_only)
     assert (got["credit_days_after"], got["child_pct"], got["created_by"]) == (30, "50.00", MAKER)
     assert (await _terms(admin, stated))["credit_days_after"] == 7  # a contract's own terms always win
@@ -153,7 +153,7 @@ async def test_profile_terms_move_into_contracts_that_state_none(admin: asyncpg.
         " AND entity_id = ANY($1::uuid[])",
         [draft, published, child_only, stated, untouched],
     )
-    assert sorted(a["id"] for a in audits) == sorted([draft, published, child_only])
+    assert sorted(a["id"] for a in audits) == sorted([draft, child_only])
     assert {a["actor_type"] for a in audits} == {"system"}
     assert all("copied_from_supplier_profile" in json.loads(a["after"]) for a in audits)
 
@@ -161,13 +161,8 @@ async def test_profile_terms_move_into_contracts_that_state_none(admin: asyncpg.
     assert await admin.fetchval(
         "SELECT count(*) FROM booking.audit_logs WHERE actor_ref = 'migration:bk-086' AND entity_id = ANY($1::uuid[])",
         [draft, published, child_only],
-    ) == 3  # fmt: skip
-    with pytest.raises(asyncpg.ObjectNotInPrerequisiteStateError):  # the published terms are fixed again
-        await admin.execute(
-            "UPDATE booking.supplier_contract_terms SET balance_due_days_before = 3"
-            " WHERE supplier_contract_id = $1::uuid",
-            published,
-        )
+    ) == 2  # fmt: skip
+    assert await _terms(admin, published) is None  # still untouched after a replay
 
 
 async def _bill(conn: asyncpg.Connection, supplier: str, number: str) -> str:

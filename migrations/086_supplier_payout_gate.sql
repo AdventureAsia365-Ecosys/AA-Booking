@@ -33,7 +33,7 @@
 --      an approved one stays (cancel the bill and enter a new one). So the second admin approves exactly the bill
 --      that is then paid.
 --   3. Role booking: UPDATE on the new columns (the table grants are column grants since bk-030).
---   4. The profile terms of each supplier are copied into its draft and published contracts that set no payment term
+--   4. The profile terms of each supplier are copied into its DRAFT contracts that set no payment term
 --      (no supplier_contract_terms row, or one with deposit, balance and credit all NULL). Mapping (basis code ->
 --      contract fields; due_days = the profile's days):
 --        prepayment        -> balance_due_days_before = due_days (0 when unset)
@@ -45,9 +45,11 @@
 --        monthly_statement -> credit_days_after = due_days (when set)
 --      Any other basis code (an administrator may add some) and a mapping with no field are not copied; the
 --      post-check lists them in a NOTICE. Method and note have no contract field: they stay on the profile (read
---      only from the code PR) next to the contract's free-text payment wording. A published contract's terms are
---      fixed (bk-060 supplier_contract_terms_guard), so that trigger is switched off for the copy inside this
---      transaction only and on again before the post-check; every copied contract gets one audit row (actor system,
+--      only from the code PR) next to the contract's free-text payment wording. A PUBLISHED contract's terms are
+--      fixed (bk-060 supplier_contract_terms_guard) and stay untouched (tech lead, S305: no migration steps past the
+--      second-person approval): the post-check lists each published contract that states no payment term while its
+--      supplier profile has terms, for staff to set through a new contract version and its approval. Every copied
+--      draft contract gets one audit row (actor system,
 --      migration:bk-086, before = null, after = the copied fields and the profile terms they came from).
 --      The profile column is kept (no drop: a later destructive file once the code no longer reads it).
 --
@@ -60,7 +62,7 @@
 -- DM-6.1: early_payout_reason is free text (pii:free_text); no other personal data. DM-7.1: no new table.
 -- Locks: ACCESS EXCLUSIVE, briefly, on booking.supplier_bills (nullable ADD COLUMNs and one with a constant default:
 -- no rewrite; the CHECKs validate a few rows), SHARE ROW EXCLUSIVE briefly on booking.supplier_bill_items (CREATE
--- TRIGGER) and ACCESS EXCLUSIVE on booking.supplier_contract_terms (DISABLE / ENABLE TRIGGER, a few rows).
+-- TRIGGER); row locks only on booking.supplier_contract_terms (draft contracts, a few rows).
 -- lock_timeout 5s.
 -- Re-runnable (the Integration Tests replay every file): ADD COLUMN IF NOT EXISTS, DROP CONSTRAINT IF EXISTS + ADD,
 -- CREATE OR REPLACE, DROP TRIGGER IF EXISTS + CREATE; the copy only touches contracts with no payment term, so a replay
@@ -246,8 +248,6 @@ GRANT UPDATE (bill_kind, early_payout_requested_by, early_payout_requested_at, e
 
 -- ── 4. One set of supplier payment terms: the profile terms move into the contracts that state none ──────────────
 
-ALTER TABLE booking.supplier_contract_terms DISABLE TRIGGER supplier_contract_terms_guard;
-
 WITH profile AS (
     SELECT s.id AS supplier_id, s.payment_terms AS terms, s.payment_terms ->> 'basis' AS basis,
            CASE WHEN jsonb_typeof(s.payment_terms -> 'deposit_percent') IN ('number', 'string')
@@ -276,7 +276,7 @@ WITH profile AS (
            m.balance_due_days_before::smallint AS balance_due_days_before,
            m.credit_days_after::smallint AS credit_days_after, t.supplier_contract_id IS NOT NULL AS has_row
       FROM mapped m
-      JOIN booking.supplier_contracts c ON c.supplier_id = m.supplier_id AND c.status IN ('draft', 'published')
+      JOIN booking.supplier_contracts c ON c.supplier_id = m.supplier_id AND c.status = 'draft'
       LEFT JOIN booking.supplier_contract_terms t ON t.supplier_contract_id = c.id
      WHERE num_nonnulls(m.deposit_pct, m.balance_due_days_before, m.credit_days_after) > 0
        AND (t.supplier_contract_id IS NULL
@@ -310,7 +310,22 @@ SELECT gen_random_uuid(), 'system', 'migration:bk-086', 'supplier_contract.terms
   FROM copied x
  WHERE x.contract_id IN (SELECT supplier_contract_id FROM inserted UNION ALL SELECT supplier_contract_id FROM filled);
 
-ALTER TABLE booking.supplier_contract_terms ENABLE TRIGGER supplier_contract_terms_guard;
+DO $$
+DECLARE
+    left_out text;
+BEGIN
+    SELECT string_agg(c.id::text || ' (' || left(c.title, 60) || ')', ', ' ORDER BY c.id) INTO left_out
+      FROM booking.supplier_contracts c
+      JOIN booking.suppliers s ON s.id = c.supplier_id
+      LEFT JOIN booking.supplier_contract_terms t ON t.supplier_contract_id = c.id
+     WHERE c.status = 'published' AND s.payment_terms IS NOT NULL
+       AND (t.supplier_contract_id IS NULL
+            OR num_nonnulls(t.deposit_pct, t.deposit_due_days, t.balance_due_days_before, t.credit_days_after) = 0);
+    IF left_out IS NOT NULL THEN
+        RAISE NOTICE 'bk-086: published contracts with no payment term while the supplier profile has terms (set them '
+                     'through a new contract version and its approval): %', left_out;
+    END IF;
+END $$;
 
 COMMENT ON COLUMN booking.suppliers.payment_terms IS
     'conf:commercial; bk-067, superseded by bk-086 (AA-1362): the supplier''s former standard payment terms '
@@ -327,7 +342,7 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_trigger
                     WHERE tgrelid = 'booking.supplier_contract_terms'::regclass
                       AND tgname = 'supplier_contract_terms_guard' AND tgenabled = 'O') THEN
-        RAISE EXCEPTION 'bk-086: supplier_contract_terms_guard is not enabled again';
+        RAISE EXCEPTION 'bk-086: supplier_contract_terms_guard is not enabled';
     END IF;
     SELECT count(*) INTO n FROM pg_catalog.pg_trigger
      WHERE tgrelid = 'booking.supplier_bills'::regclass AND NOT tgisinternal AND tgenabled = 'O'
