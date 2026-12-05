@@ -3246,7 +3246,11 @@ A **contract** file (MIG-4; the code PR raises readiness to bk-083). `b2b_final_
 SELECT, INSERT; one row per hold and provisional quote; `direction` lower / higher / unchanged CHECKed against the two
 totals; `status` applied only: the business owner's decision D4b = C of 04/12/2026, every final price applies at once
 and the agency is told), outbox `hold.final_quote` with `final_status` (CHECKs replaced; `quote_id` also on this type).
-DM-7.1 row in the root. No personal data.
+The legal guard (tech lead, same meeting plan): each row says whether it was made as the hold was placed (`stage`
+at_hold) or while the hold was live (after_hold), the total the agency held at (`held_total`), the rise over it
+(`increase_pct`), the policy value it was judged with (`free_cancel_above_pct`) and `free_cancel` (the agency may cancel
+at no charge: a rise after the hold above the value). Pricing > Policy parameter `final_quote_free_cancel_increase_pct`
+seeded at 8 % (version 1, approved). DM-7.1 row in the root. No personal data.
 
 ## Out of scope today
 
