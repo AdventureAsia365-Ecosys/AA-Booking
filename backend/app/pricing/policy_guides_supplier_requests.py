@@ -50,36 +50,61 @@ SUPPLIER_REQUEST_GUIDES: dict[str, dict[str, dict[str, str]]] = {
             "Giá trị ban đầu 12 giờ (một nửa của 24 giờ để trả lời).",
         ),
     ),
+    "supplier_request_second_reminder_hours": _g(
+        (
+            "How many hours after a booking request is sent the supplier gets the second reminder e-mail and the "
+            "staff a notification, when the supplier has still not answered. No reminder goes out at or after the "
+            "hours to answer: then the staff get the overdue alert instead.",
+            "The second reminder comes later, closer to the due time; a silent supplier has less time left to react.",
+            "The second reminder comes sooner after the first; suppliers get two e-mails in a shorter time.",
+            "Keep it after the first reminder and before the hours to answer, or the supplier gets only one reminder.",
+            "Starting value 20 hours (reminders at 12 and 20 hours, the overdue alert at 24 hours).",
+        ),
+        (
+            "Bao nhiêu giờ sau khi gửi yêu cầu đặt chỗ thì nhà cung cấp nhận e-mail nhắc lần hai và nhân viên nhận "
+            "thông báo, khi nhà cung cấp vẫn chưa trả lời. Không nhắc lúc hoặc sau hạn trả lời: khi đó nhân viên "
+            "nhận cảnh báo quá hạn.",
+            "Lần nhắc hai đến muộn hơn, gần hạn trả lời hơn; nhà cung cấp im lặng còn ít thời gian phản hồi hơn.",
+            "Lần nhắc hai đến sớm hơn sau lần đầu; nhà cung cấp nhận hai e-mail trong thời gian ngắn hơn.",
+            "Giữ sau lần nhắc đầu và trước số giờ để trả lời, nếu không nhà cung cấp chỉ được nhắc một lần.",
+            "Giá trị ban đầu 20 giờ (nhắc lúc 12 và 20 giờ, cảnh báo quá hạn lúc 24 giờ).",
+        ),
+    ),
     "supplier_request_reminder_every_hours": _g(
         (
-            "How many hours pass between two reminders of a booking request the supplier has still not answered "
-            "(each reminder is an e-mail to the supplier and a notification to the staff).",
+            "How many hours pass between two reminders after the second one, while the answer is not yet due (each "
+            "reminder is an e-mail to the supplier and a notification to the staff). With 24 hours to answer and the "
+            "second reminder at 20 hours it sends nothing more.",
             "Fewer reminder e-mails and notifications; a silent supplier is chased less often.",
             "A silent supplier is chased more often, with more e-mails and more staff notifications.",
-            "Raise it when suppliers complain about repeated e-mails; lower it when answers are urgent.",
+            "It matters only when the hours to answer are long (for example 48); raise it when suppliers complain "
+            "about repeated e-mails.",
             "Starting value 8 hours.",
         ),
         (
-            "Khoảng bao nhiêu giờ giữa hai lần nhắc một yêu cầu đặt chỗ nhà cung cấp vẫn chưa trả lời (mỗi lần nhắc "
-            "là một e-mail cho nhà cung cấp và một thông báo cho nhân viên).",
+            "Khoảng bao nhiêu giờ giữa hai lần nhắc sau lần nhắc thứ hai, khi chưa tới hạn trả lời (mỗi lần nhắc là "
+            "một e-mail cho nhà cung cấp và một thông báo cho nhân viên). Với 24 giờ để trả lời và lần nhắc hai lúc 20 "
+            "giờ thì không gửi thêm lần nào.",
             "Ít e-mail nhắc và thông báo hơn; nhà cung cấp im lặng ít bị đôn đốc hơn.",
             "Nhà cung cấp im lặng bị đôn đốc thường xuyên hơn, nhiều e-mail và thông báo hơn.",
-            "Tăng khi nhà cung cấp phàn nàn vì bị nhắc nhiều; giảm khi cần trả lời gấp.",
+            "Chỉ có tác dụng khi số giờ để trả lời dài (ví dụ 48); tăng khi nhà cung cấp phàn nàn vì bị nhắc nhiều.",
             "Giá trị ban đầu 8 giờ.",
         ),
     ),
     "supplier_request_max_reminders": _g(
         (
-            "The most reminders one booking request gets; after the last one no more e-mails go out and the staff "
-            "follow up by phone (the overdue notice still comes once at the due time).",
+            "The most reminders one booking request gets, the automatic ones and the staff's 'remind now' together; "
+            "after the last one no more e-mails go out and the staff follow up by phone (the overdue notice still "
+            "comes once at the due time).",
             "Silent suppliers keep getting reminders for longer.",
             "Reminders stop sooner; 0 sends none at all, only the request and the overdue notice.",
             "Lower it when suppliers find the reminders pushy; raise it when requests stay open for days.",
             "Starting value 6 reminders.",
         ),
         (
-            "Số lần nhắc nhiều nhất của một yêu cầu đặt chỗ; sau lần cuối không gửi e-mail nữa và nhân viên gọi điện "
-            "theo dõi (thông báo quá hạn vẫn đến một lần đúng hạn trả lời).",
+            "Số lần nhắc nhiều nhất của một yêu cầu đặt chỗ, gồm cả nhắc tự động và nhắc ngay của nhân viên; sau lần "
+            "cuối không gửi e-mail nữa và nhân viên gọi điện theo dõi (thông báo quá hạn vẫn đến một lần đúng hạn trả "
+            "lời).",
             "Nhà cung cấp im lặng tiếp tục bị nhắc lâu hơn.",
             "Ngừng nhắc sớm hơn; 0 là không nhắc lần nào, chỉ có yêu cầu và thông báo quá hạn.",
             "Giảm khi nhà cung cấp thấy bị nhắc quá nhiều; tăng khi yêu cầu để mở nhiều ngày.",

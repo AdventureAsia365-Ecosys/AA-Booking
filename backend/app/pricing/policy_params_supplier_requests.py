@@ -5,7 +5,10 @@ Before the agency quotes its client, AA asks every supplier of an on-request lin
 (tech lead S279: every timing is an admin-edited setting, never a code literal), in the existing section
 "operations" of Pricing > Policy, approved by the pricing group (product / contracting) like the other supply
 timings. The S302 gap analysis (question 3) chose the defaults bk-081 seeds: 24 hours to answer, a first reminder
-after 12 hours, then every 8 hours, at most 6 reminders.
+after 12 hours, then every 8 hours, at most 6 reminders. AA-1383 (bk-085; owner meeting of 04/12/2026, D4a option C:
+"reply within 24 h, reminders at hour 12 and hour 20, then an overdue alert"): the second reminder is its own value
+(``supplier_request_second_reminder_hours``, seeded 20) and no automatic reminder falls at or after the due time, so
+the interval only spaces reminders after the second one while the answer is not yet due.
 
 - the answer window is copied onto each request when it is sent (``answer_hours``), so a later edit changes the due
   time of new requests only;
@@ -29,7 +32,10 @@ ANSWER_HOURS = "supplier_request_answer_hours"
 FIRST_REMINDER_HOURS = "supplier_request_first_reminder_hours"
 REMINDER_EVERY_HOURS = "supplier_request_reminder_every_hours"
 MAX_REMINDERS = "supplier_request_max_reminders"
-KEYS = (ANSWER_HOURS, FIRST_REMINDER_HOURS, REMINDER_EVERY_HOURS, MAX_REMINDERS)  # the four timings
+SECOND_REMINDER_HOURS = "supplier_request_second_reminder_hours"  # AA-1383 (bk-085)
+KEYS = (ANSWER_HOURS, FIRST_REMINDER_HOURS, SECOND_REMINDER_HOURS, REMINDER_EVERY_HOURS, MAX_REMINDERS)  # the timings
+# What the reminder run reads, in the order app.b2b.supplier_request_mail.next_reminder takes them.
+CADENCE_KEYS = (FIRST_REMINDER_HOURS, SECOND_REMINDER_HOURS, REMINDER_EVERY_HOURS, MAX_REMINDERS)
 # AA-1359 (bk-083): the rise after the hold beyond which the agency may cancel at no charge (legal guard of D4b = C).
 FREE_CANCEL_INCREASE_PCT = "final_quote_free_cancel_increase_pct"
 
@@ -66,13 +72,28 @@ SPECS: tuple[dict[str, Any], ...] = (
         "maximum": Decimal("720"),
     },
     {
+        "key": SECOND_REMINDER_HOURS,
+        "type": "integer",
+        "unit": "hours",
+        "question": "PR-33",
+        "group": "pricing",
+        "label": "Supplier request: second reminder after (hours)",
+        "help": "Hours after a booking request is sent that the supplier and the staff get the second reminder when "
+        "the supplier has still not answered; no reminder goes out at or after the due time (the overdue alert does).",
+        "used_by": _REMINDER,
+        "section": "operations",
+        "minimum": Decimal("1"),
+        "maximum": Decimal("720"),
+    },
+    {
         "key": REMINDER_EVERY_HOURS,
         "type": "integer",
         "unit": "hours",
         "question": "PR-33",
         "group": "pricing",
         "label": "Supplier request: remind again every (hours)",
-        "help": "Hours between two reminders of a booking request the supplier has still not answered.",
+        "help": "Hours between two reminders after the second one, while the answer is not yet due (with 24 hours to "
+        "answer and the second reminder at 20 hours, none).",
         "used_by": _REMINDER,
         "section": "operations",
         "minimum": Decimal("1"),

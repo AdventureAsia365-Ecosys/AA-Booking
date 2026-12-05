@@ -107,7 +107,7 @@ def test_the_supplier_text_of_a_service_and_of_rooms() -> None:
     assert len(plan.describe(_item(label="x" * 900))) == plan.DESCRIPTION_MAX
 
 
-def test_the_four_timings_are_policy_parameters() -> None:
+def test_the_timings_are_policy_parameters() -> None:
     for key in params.KEYS:
         assert PARAMS[key].section == "operations" and PARAMS[key].group == "pricing"
     assert PARAMS[params.ANSWER_HOURS].used_by == "app.b2b.supplier_requests"
@@ -375,11 +375,13 @@ def _tick_conn(reminders: list[dict[str, Any]], overdue: list[dict[str, Any]], *
 
 @pytest.mark.asyncio
 async def test_the_reminder_run_reminds_and_flags_overdue() -> None:
-    row = {"id": REQ, "code": "SR-000007", "reminder_count": 0, "due_at": NOW, "supplier_name": "Red River DMC"}
+    row = {"id": REQ, "code": "SR-000007", "reminder_count": 0, "sent_at": NOW - timedelta(hours=24), "due_at": NOW,
+           "supplier_name": "Red River DMC"}  # fmt: skip
     conn = _tick_conn([row, {**row, "reminder_count": 5}], [row])
     assert await srm.run_tick(conn, NOW) == {"reminded": 2, "overdue": 1}
     updates = conn.sql("SET reminder_count = $2")
-    assert updates == [(REQ, 1, NOW, NOW + timedelta(hours=8)), (REQ, 6, NOW, None)]  # the 6th is the last
+    # AA-1383: a late first reminder schedules no other one at or after the due time; the 6th is the last anyway
+    assert updates == [(REQ, 1, NOW, None), (REQ, 6, NOW, None)]
     assert [json.loads(a[1])["reminder"] for a in conn.sql("INSERT INTO booking.job")] == [1, 6]
     assert conn.sql("SET overdue_notified_at = $2") == [(REQ, NOW)]
     lowered = _tick_conn([{**row, "reminder_count": 3}], [], supplier_request_max_reminders="2")

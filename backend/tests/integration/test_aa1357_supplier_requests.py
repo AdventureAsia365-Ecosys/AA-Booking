@@ -217,12 +217,13 @@ async def test_mail_reminders_and_overdue(
         "supplier_request.reminder",
     ]
     row = await admin.fetchrow("SELECT reminder_count, next_reminder_at FROM booking.supplier_requests")
-    assert row["reminder_count"] == 1 and row["next_reminder_at"] == later + timedelta(hours=8)
+    # AA-1383 (D4a = C): no automatic reminder at or after the due time; the overdue alert was the last step
+    assert row["reminder_count"] == 1 and row["next_reminder_at"] is None
     assert any('"reminder": 1' in p for p in await _mail_jobs(admin))
     out = await srm.run_mail(pool, settings, fake_send, request["id"], 1)
     assert out["outcome"] == "sent" and sent[-1].subject.startswith("[dev] Reminder")
 
-    # the hook queues a run only while something is due (the request's next reminder is 33 h away)
+    # the hook queues a run only while something is due (no reminder left, the overdue alert already sent)
     assert await srm.TickSchedule()(pool) is None
 
 

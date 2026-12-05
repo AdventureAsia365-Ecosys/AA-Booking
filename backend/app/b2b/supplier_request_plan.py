@@ -11,6 +11,13 @@ itself for a hotel room or a service line) and hands them here:
   line number or the quote), so a requote that changes only the agency's sell price reuses the supplier's open or
   answered request instead of asking again;
 - :func:`describe` writes the one-line text the supplier e-mail and the staff page show.
+
+AA-1383 (owner meeting of 04/12/2026, D4a = A + C): a tour priced by hand from a price list version (no parts) asks
+its operating DMC for the whole tour: an :class:`Item` with ``trip_plan_id`` and the party split (``party``: adults,
+children, infants). **No traveller identity ever reaches a supplier**: an item holds the group size, the party split,
+the room set-up, the dates and what is asked, never a name, an e-mail or a phone (:data:`SUPPLIER_FIELDS` is the whole
+list; a guard test pins it). What the supplier reads is :func:`describe` of each item (plus the request code and due
+time): never the agency's own references (``line_ref`` stays in Booking to map the answer back to the quote line).
 """
 
 from __future__ import annotations
@@ -44,10 +51,20 @@ class Item:
     net: Decimal | None
     currency: str | None
     label: str
+    trip_plan_id: str | None = None  # AA-1383: a tour priced by hand asks its operating DMC for the whole tour
+    party: tuple[int, int, int] | None = None  # AA-1383: adults, children, infants of a tour item
 
     @property
     def end_date(self) -> date:
         return self.service_date + timedelta(days=self.nights)
+
+
+# AA-1383 guard: every field an item holds. A new field here is a privacy review (DM-6.8: Booking keeps traveller
+# counts only; no name, e-mail or phone reaches a DMC).
+SUPPLIER_FIELDS = (
+    "supplier_id", "line_no", "line_ref", "part_nos", "room_type_id", "service_id", "service_date", "nights",
+    "quantity", "pax", "rooms", "net", "currency", "label", "trip_plan_id", "party",
+)  # fmt: skip
 
 
 def _same_stay(prev: Item, nxt: Item) -> bool:
@@ -110,10 +127,16 @@ def by_supplier(items: Iterable[Item]) -> dict[str, list[Item]]:
     return groups
 
 
+def _target(item: Item) -> str:
+    if item.room_type_id:
+        return f"rt:{item.room_type_id}"
+    return f"tp:{item.trip_plan_id}" if item.trip_plan_id else f"sv:{item.service_id}"
+
+
 def _asked(item: Item) -> list[Any]:
-    target = f"rt:{item.room_type_id}" if item.room_type_id else f"sv:{item.service_id}"
     rooms = sorted(json.dumps(r, sort_keys=True) for r in item.rooms) if item.rooms else []
-    return [target, item.service_date.isoformat(), item.nights, item.quantity, item.pax, rooms]
+    asked = [_target(item), item.service_date.isoformat(), item.nights, item.quantity, item.pax, rooms]
+    return [*asked, list(item.party)] if item.party is not None else asked
 
 
 def fingerprint(items: Sequence[Item]) -> str:
@@ -129,9 +152,22 @@ def _rooms_text(rooms: tuple[dict[str, Any], ...] | None) -> str:
     return " (" + ", ".join(parts) + ")"
 
 
+def _party_text(party: tuple[int, int, int]) -> str:
+    names = (("adult", "adults"), ("child", "children"), ("infant", "infants"))
+    return ", ".join(f"{n} {one if n == 1 else many}" for n, (one, many) in zip(party, names, strict=True) if n)
+
+
 def describe(item: Item) -> str:
-    """One line for the supplier: what, when, how many (no price: the supplier quotes its own net)."""
-    if item.room_type_id:
+    """One line for the supplier: what, when, how many (no price: the supplier quotes its own net). Never a name, an
+    e-mail, a phone or anything the agency typed (AA-1383)."""
+    if item.trip_plan_id:
+        size = sum(item.party) if item.party else item.pax
+        split = f" ({_party_text(item.party)})" if item.party else ""
+        text = (
+            f"{item.label}: tour starting {item.service_date:%d %b %Y}, {size} traveller{'s' if size != 1 else ''}"
+            f"{split}{_rooms_text(item.rooms)}"
+        )
+    elif item.room_type_id:
         when = f"{item.nights} night{'s' if item.nights != 1 else ''} from {item.service_date:%d %b %Y}"
         text = f"{item.label}: {item.quantity} room{'s' if item.quantity != 1 else ''}{_rooms_text(item.rooms)}, {when}"
     else:
