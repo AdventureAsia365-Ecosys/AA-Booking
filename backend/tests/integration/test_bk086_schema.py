@@ -1,6 +1,7 @@
 """AA-1362 (bk-086) on a real PostgreSQL: registration and re-run no-op; ``supplier_bills.bill_kind`` (deposit /
 balance / full, default full, fixed once the bill leaves received); the early payout columns (request and approval
-all or none, maker-checker, fixed once approved, an open bill only); the supplier profile payment terms copied into
+all or none, maker-checker, fixed once approved, an open bill only; the bill's kind, amount, currency, scope and
+lines fixed from the request on); the supplier profile payment terms copied into
 the draft and published contracts that set none, each copy audited, never over terms a contract already states.
 
 All names are invented."""
@@ -244,3 +245,58 @@ async def test_the_early_payout_is_maker_checker_and_final(admin: asyncpg.Connec
             "b" * 64,
             MAKER,
         )
+
+
+async def test_what_an_early_payout_covers_is_fixed_from_the_request(admin: asyncpg.Connection) -> None:
+    """Review S305: the second admin approves the bill as it stands. From the request on, the bill's kind, amount,
+    currency and scope never change and no line is added or deleted; a withdrawn request frees them again."""
+    sid = await _supplier(admin, "Copperleaf Treks", None)
+    bill = await _bill(admin, sid, "it-bk086-4")
+    await admin.execute(
+        "UPDATE booking.supplier_bills SET bill_kind = 'deposit', early_payout_requested_by = $2,"
+        " early_payout_requested_at = now(), early_payout_reason = 'first booking of a new partner'"
+        " WHERE id = $1::uuid",
+        bill,
+        MAKER,
+    )
+    for change in ("bill_kind = 'full'", "amount = 900", "currency = 'EUR'"):
+        with pytest.raises(asyncpg.CheckViolationError, match="early payout is asked"):
+            await admin.execute(
+                f"UPDATE booking.supplier_bills SET {change}, updated_by = $2 WHERE id = $1::uuid",  # noqa: S608
+                bill,
+                CHECKER,
+            )
+    with pytest.raises(asyncpg.CheckViolationError, match="lines are fixed once an early payout is asked"):
+        await admin.execute(
+            "INSERT INTO booking.supplier_bill_items (bill_id, supplier_booking_id, amount, created_by)"
+            " VALUES ($1::uuid, gen_random_uuid(), 10, $2)",
+            bill,
+            MAKER,
+        )
+    # Non-fact edits still pass (notes, the bill number), and the request can be approved.
+    await admin.execute("UPDATE booking.supplier_bills SET notes = 'paid early on purpose' WHERE id = $1::uuid", bill)
+    await admin.execute(  # withdraw: the facts are free again
+        "UPDATE booking.supplier_bills SET early_payout_requested_by = NULL, early_payout_requested_at = NULL,"
+        " early_payout_reason = NULL WHERE id = $1::uuid",
+        bill,
+    )
+    await admin.execute(
+        "UPDATE booking.supplier_bills SET amount = 120, updated_by = $2 WHERE id = $1::uuid", bill, MAKER
+    )
+    await admin.execute(
+        "UPDATE booking.supplier_bills SET early_payout_requested_by = $2, early_payout_requested_at = now(),"
+        " early_payout_reason = 'asked again', early_payout_approved_by = $3, early_payout_approved_at = now()"
+        " WHERE id = $1::uuid",
+        bill,
+        MAKER,
+        CHECKER,
+    )
+    with pytest.raises(asyncpg.CheckViolationError, match="early payout is asked"):  # approved: fixed for good
+        await admin.execute(
+            "UPDATE booking.supplier_bills SET amount = 150, updated_by = $2 WHERE id = $1::uuid", bill, MAKER
+        )
+    enabled = await admin.fetchval(
+        "SELECT tgenabled FROM pg_catalog.pg_trigger WHERE tgrelid = 'booking.supplier_bill_items'::regclass"
+        " AND tgname = 'supplier_bill_items_early_payout_guard'"
+    )
+    assert enabled == b"O"

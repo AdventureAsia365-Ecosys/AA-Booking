@@ -27,6 +27,11 @@
 --      = approved by the requester. supplier_bills_kind_guard: an approved early payout is fixed (never withdrawn or
 --      changed), a request is made or withdrawn only while the bill is open (received or approved). The business owner
 --      marker of owner_self is checked by the shared booking.owner_self_approval_guard (bk-064), final.
+--      What an early payout covers is fixed from the request on: while a request exists (pending or approved) the
+--      bill's kind, amount, currency, supplier, case and departure never change (supplier_bills_kind_guard) and its
+--      lines are never added or deleted (supplier_bill_items_early_payout_guard). Withdraw a pending request first;
+--      an approved one stays (cancel the bill and enter a new one). So the second admin approves exactly the bill
+--      that is then paid.
 --   3. Role booking: UPDATE on the new columns (the table grants are column grants since bk-030).
 --   4. The profile terms of each supplier are copied into its draft and published contracts that set no payment term
 --      (no supplier_contract_terms row, or one with deposit, balance and credit all NULL). Mapping (basis code ->
@@ -46,22 +51,25 @@
 --      migration:bk-086, before = null, after = the copied fields and the profile terms they came from).
 --      The profile column is kept (no drop: a later destructive file once the code no longer reads it).
 --
--- Class: contract (root ADR 0017 d3: ADD COLUMNs + CHECKs and a trigger on booking.supplier_bills, a data copy into
+-- Class: contract (root ADR 0017 d3: ADD COLUMNs + CHECKs and triggers on booking.supplier_bills and
+-- booking.supplier_bill_items, a data copy into
 -- booking.supplier_contract_terms, grants). Migration-only PR first (MIG-4); the code PR raises readiness to bk-086.
 -- Until then the running code never writes the new columns (bill_kind stays 'full' through its default, no early
 -- payout) and does not read the copied terms differently from terms staff could already set: the per-booking agency
 -- invoices (bk-084) start using the copied deposit and balance terms for the invoices they issue after the apply.
 -- DM-6.1: early_payout_reason is free text (pii:free_text); no other personal data. DM-7.1: no new table.
 -- Locks: ACCESS EXCLUSIVE, briefly, on booking.supplier_bills (nullable ADD COLUMNs and one with a constant default:
--- no rewrite; the CHECKs validate a few rows) and on booking.supplier_contract_terms (DISABLE / ENABLE TRIGGER, a few
--- rows). lock_timeout 5s.
+-- no rewrite; the CHECKs validate a few rows), SHARE ROW EXCLUSIVE briefly on booking.supplier_bill_items (CREATE
+-- TRIGGER) and ACCESS EXCLUSIVE on booking.supplier_contract_terms (DISABLE / ENABLE TRIGGER, a few rows).
+-- lock_timeout 5s.
 -- Re-runnable (the Integration Tests replay every file): ADD COLUMN IF NOT EXISTS, DROP CONSTRAINT IF EXISTS + ADD,
 -- CREATE OR REPLACE, DROP TRIGGER IF EXISTS + CREATE; the copy only touches contracts with no payment term, so a replay
 -- copies nothing again and writes no second audit row.
 -- Number: owner main max + 1 (S305 coordinator: this lane bk-086). If it moves, renumber: file name, this header, the
 -- guard, the post-check, the registration, the tests that name it and CONTEXT.md (git grep '086_' and 'bk-086').
--- Undo (a later bk- file, after the code is reverted): DROP TRIGGER supplier_bills_kind_guard and
--- supplier_bills_early_payout_owner_self, DROP FUNCTION booking.supplier_bills_kind_guard(), DROP CONSTRAINT
+-- Undo (a later bk- file, after the code is reverted): DROP TRIGGER supplier_bills_kind_guard,
+-- supplier_bills_early_payout_owner_self and supplier_bill_items_early_payout_guard, DROP FUNCTION
+-- booking.supplier_bills_kind_guard() and booking.supplier_bill_items_early_payout_guard(), DROP CONSTRAINT
 -- supplier_bills_kind_chk / supplier_bills_early_payout_chk / supplier_bills_early_payout_maker_checker_chk, DROP
 -- COLUMN bill_kind and the early_payout_* columns. The copied contract terms stay (staff may have relied on them);
 -- the audit rows (actor_ref migration:bk-086) name every contract that got them.
@@ -150,6 +158,13 @@ BEGIN
         RAISE EXCEPTION 'supplier bill %: its kind changes only while it is received', OLD.code
             USING ERRCODE = 'check_violation';
     END IF;
+    IF OLD.early_payout_requested_by IS NOT NULL
+       AND (NEW.bill_kind, NEW.amount, NEW.currency, NEW.supplier_id, NEW.trip_case_id, NEW.departure_id)
+           IS DISTINCT FROM
+           (OLD.bill_kind, OLD.amount, OLD.currency, OLD.supplier_id, OLD.trip_case_id, OLD.departure_id) THEN
+        RAISE EXCEPTION 'supplier bill %: its kind, amount, currency and scope are fixed once an early payout is asked '
+            '(withdraw a pending request first)', OLD.code USING ERRCODE = 'check_violation';
+    END IF;
     IF OLD.early_payout_approved_by IS NOT NULL
        AND (NEW.early_payout_requested_by, NEW.early_payout_requested_at, NEW.early_payout_reason,
             NEW.early_payout_approved_by, NEW.early_payout_approved_at, NEW.early_payout_owner_self)
@@ -172,8 +187,9 @@ BEGIN
 END $$;
 
 COMMENT ON FUNCTION booking.supplier_bills_kind_guard() IS
-    'bk-086 (AA-1362): a bill starts with no early payout request; its kind changes only while received; an approved '
-    'early payout is fixed; a request is made, withdrawn or approved only on an open (received / approved) bill.';
+    'bk-086 (AA-1362): a bill starts with no early payout request; its kind changes only while received; once an '
+    'early payout is asked its kind, amount, currency and scope are fixed; an approved early payout is fixed; a '
+    'request is made, withdrawn or approved only on an open (received / approved) bill.';
 
 GRANT EXECUTE ON FUNCTION booking.supplier_bills_kind_guard() TO booking;
 
@@ -187,6 +203,40 @@ CREATE TRIGGER supplier_bills_early_payout_owner_self
     BEFORE INSERT OR UPDATE ON booking.supplier_bills
     FOR EACH ROW EXECUTE FUNCTION
         booking.owner_self_approval_guard('early_payout_approved_by', 'early_payout_owner_self', 'final');
+
+-- The lines of a bill with an early payout request are fixed (the lines name the agency bookings the gate checks).
+-- Locks the bill row first, like supplier_bill_items_guard: a line change racing a request waits and then sees it.
+CREATE OR REPLACE FUNCTION booking.supplier_bill_items_early_payout_guard() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path = pg_catalog
+AS $$
+DECLARE
+    v_code  text;
+    v_asked text;
+BEGIN
+    SELECT b.code, b.early_payout_requested_by INTO v_code, v_asked
+      FROM booking.supplier_bills b
+     WHERE b.id = CASE WHEN TG_OP = 'DELETE' THEN OLD.bill_id ELSE NEW.bill_id END FOR UPDATE;
+    IF v_asked IS NOT NULL THEN
+        RAISE EXCEPTION 'supplier bill %: its lines are fixed once an early payout is asked (withdraw a pending '
+            'request first)', v_code USING ERRCODE = 'check_violation';
+    END IF;
+    IF TG_OP = 'DELETE' THEN
+        RETURN OLD;
+    END IF;
+    RETURN NEW;
+END $$;
+
+COMMENT ON FUNCTION booking.supplier_bill_items_early_payout_guard() IS
+    'bk-086 (AA-1362): a supplier bill line is never added, changed or deleted while its bill has an early payout '
+    'request (pending or approved): the second admin approves the bill as it stands.';
+
+GRANT EXECUTE ON FUNCTION booking.supplier_bill_items_early_payout_guard() TO booking;
+
+DROP TRIGGER IF EXISTS supplier_bill_items_early_payout_guard ON booking.supplier_bill_items;
+CREATE TRIGGER supplier_bill_items_early_payout_guard
+    BEFORE INSERT OR UPDATE OR DELETE ON booking.supplier_bill_items
+    FOR EACH ROW EXECUTE FUNCTION booking.supplier_bill_items_early_payout_guard();
 
 -- ── 3. Role booking writes the new columns ───────────────────────────────────────────────────────────────────────
 
@@ -284,6 +334,11 @@ BEGIN
        AND tgname IN ('supplier_bills_kind_guard', 'supplier_bills_early_payout_owner_self');
     IF n <> 2 THEN
         RAISE EXCEPTION 'bk-086: % of the 2 supplier_bills triggers are enabled', n;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_trigger
+                    WHERE tgrelid = 'booking.supplier_bill_items'::regclass AND NOT tgisinternal AND tgenabled = 'O'
+                      AND tgname = 'supplier_bill_items_early_payout_guard') THEN
+        RAISE EXCEPTION 'bk-086: supplier_bill_items_early_payout_guard is not enabled';
     END IF;
     IF NOT has_column_privilege('booking', 'booking.supplier_bills', 'bill_kind', 'UPDATE')
        OR NOT has_column_privilege('booking', 'booking.supplier_bills', 'early_payout_approved_by', 'UPDATE')
