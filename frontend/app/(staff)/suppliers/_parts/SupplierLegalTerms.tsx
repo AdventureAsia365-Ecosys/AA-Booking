@@ -5,12 +5,13 @@
 // e-mail or phone; a deposit percentage only with the deposit + balance basis). The contact roles, payment bases and
 // methods are an administrator's data (GET /booking/supplier-profile-options, review S289): labels in the UI language,
 // active ones offered, a retired one kept (and marked) where this supplier already holds it.
+// AA-1362 (bk-086): payment terms are set on each supplier contract (one source of truth, copied there by bk-086); the
+// profile shows the former terms read-only and the form no longer edits or sends them.
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
 import {
-  DEPOSIT_BASIS,
   profileOptionsApi,
   type PaymentTerms,
   type ProfileOption,
@@ -73,9 +74,11 @@ export function LegalTermsFacts({ s }: { s: SupplierDetail }) {
       <FactGrid>
         <Fact label={t("Legal entity")}>{s.legal_entity ?? "—"}</Fact>
         <Fact label={t("Tax code")}>{s.tax_code ?? "—"}</Fact>
-        <Fact label={t("Standard payment terms")} wide>
-          {termsText(s.payment_terms)}
-        </Fact>
+        {s.payment_terms && (
+          <Fact label={t("Former payment terms (now on each contract)")} wide>
+            {termsText(s.payment_terms)}
+          </Fact>
+        )}
         <Fact label={t("Contacts by role")} wide>
           {contacts.length === 0 ? (
             "—"
@@ -112,32 +115,7 @@ function OptionItems({ kind, value }: { kind: ProfileOptionKind; value: string }
   );
 }
 
-type TermsDraft = { basis: string; deposit_percent: string; due_days: string; method: string; note: string };
 type ContactDraft = { role: string; name: string; email: string; phone: string };
-
-const text = (v: unknown): string => (v == null ? "" : String(v));
-
-function termsDraft(p: PaymentTerms | null | undefined): TermsDraft {
-  const d = p ?? ({} as Partial<PaymentTerms>);
-  return {
-    basis: text(d.basis),
-    deposit_percent: text(d.deposit_percent),
-    due_days: text(d.due_days),
-    method: text(d.method),
-    note: text(d.note),
-  };
-}
-
-function termsBody(d: TermsDraft): PaymentTerms | null {
-  if (!d.basis) return null;
-  return {
-    basis: d.basis,
-    deposit_percent: d.basis === DEPOSIT_BASIS && d.deposit_percent.trim() ? Number(d.deposit_percent) : null,
-    due_days: d.due_days.trim() ? Number(d.due_days) : null,
-    method: d.method || null,
-    note: d.note.trim() || null,
-  };
-}
 
 function contactsBody(list: ContactDraft[]): RoleContact[] {
   return list
@@ -150,46 +128,21 @@ export function useLegalTermsFields(s?: SupplierDetail): { section: React.ReactN
   const t = useT(MSG);
   const [legal, setLegal] = useState(s?.legal_entity ?? "");
   const [tax, setTax] = useState(s?.tax_code ?? "");
-  const [terms, setTerms] = useState<TermsDraft>(() => termsDraft(s?.payment_terms));
   const [contacts, setContacts] = useState<ContactDraft[]>(() =>
     (s?.role_contacts ?? []).map((c) => ({ role: c.role, name: c.name ?? "", email: c.email ?? "", phone: c.phone ?? "" })),
   );
   const firstRole = useProfileOptions().options("contact_role")[0]?.code ?? "";
-  const setTerm = (k: keyof TermsDraft) => (v: string) => setTerms((cur) => ({ ...cur, [k]: v }));
   const setContact = (i: number, k: keyof ContactDraft, v: string) =>
     setContacts((cur) => cur.map((c, j) => (j === i ? { ...c, [k]: v } : c)));
 
   const section = (
-    <Section title={t("Legal and payment")} description={t("Who AA contracts with and pays, and how this supplier is usually paid. A contract may state its own terms.")}>
+    <Section title={t("Legal and payment")} description={t("Who AA contracts with and pays. Payment terms are set on each contract.")}>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={t("Legal entity")} hint={t("The registered company name.")}>
           <Input className={inputCls} maxLength={300} value={legal} onChange={(e) => setLegal(e.target.value)} />
         </Field>
         <Field label={t("Tax code")}>
           <Input className={inputCls} maxLength={64} value={tax} onChange={(e) => setTax(e.target.value)} />
-        </Field>
-        <Field label={t("Payment basis")}>
-          <Select className={inputCls} value={terms.basis} onChange={(e) => setTerm("basis")(e.target.value)}>
-            <option value="">{t("Not set")}</option>
-            <OptionItems kind="terms_basis" value={terms.basis} />
-          </Select>
-        </Field>
-        <Field label={t("Method")}>
-          <Select className={inputCls} value={terms.method} onChange={(e) => setTerm("method")(e.target.value)} disabled={!terms.basis}>
-            <option value="">{t("Not set")}</option>
-            <OptionItems kind="terms_method" value={terms.method} />
-          </Select>
-        </Field>
-        {terms.basis === DEPOSIT_BASIS && (
-          <Field label={t("Deposit (%)")}>
-            <Input className={inputCls} type="number" min={1} max={100} value={terms.deposit_percent} onChange={(e) => setTerm("deposit_percent")(e.target.value)} />
-          </Field>
-        )}
-        <Field label={t("Due days")} hint={t("Before the service for a prepayment or deposit, after it otherwise.")}>
-          <Input className={inputCls} type="number" min={0} max={365} value={terms.due_days} onChange={(e) => setTerm("due_days")(e.target.value)} disabled={!terms.basis} />
-        </Field>
-        <Field label={t("Terms note")} className="sm:col-span-2">
-          <Input className={inputCls} maxLength={300} value={terms.note} onChange={(e) => setTerm("note")(e.target.value)} disabled={!terms.basis} />
         </Field>
       </div>
       <div className="mt-4 flex flex-col gap-3">
@@ -221,7 +174,6 @@ export function useLegalTermsFields(s?: SupplierDetail): { section: React.ReactN
   const body = (): SupplierBody => ({
     legal_entity: legal.trim() || null,
     tax_code: tax.trim() || null,
-    payment_terms: termsBody(terms),
     role_contacts: contactsBody(contacts),
   });
   return { section, body };

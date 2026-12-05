@@ -17,6 +17,12 @@ payout need an ``Idempotency-Key`` header (8-200 characters): the same key with 
 - ``GET /trip-cases/{ref}/supplier-costs``: the case's cost vs billed panel (``bill.read`` + ``pricing.read``); since
   AA-1074 (bk-045) also USD per line and in total at the snapshot rates, and the case's share of departure costs.
 - AA-1074: ``departure`` on ``POST /supplier-bills`` (a bill of one departure's shared costs) and on ``billable``.
+- AA-1362 (bk-086): ``bill_kind`` (deposit / balance / full) on a bill; ``due_date`` may be left out on
+  ``POST /supplier-bills`` (the contract's due day, 422 ``due_date_required`` when none); ``GET
+  /supplier-bills/schedule?supplier_id=&case=|bookings=`` (the contract payment schedule); a payout waits for the
+  matching agency payment (409 ``agency_deposit_unpaid`` / ``agency_balance_unpaid``) unless an early payout was
+  asked (``POST /supplier-bills/{id}/early-payout``) and approved by another admin (``.../early-payout/approve``;
+  ``.../early-payout/withdraw`` before that), ``payout.write``.
 
 Documents: ``POST /ops-files`` with ``kind = supplier_bill`` (entity the bill) or ``payout_evidence`` (entity the
 payout) (``routers.supplier_bookings``).
@@ -34,6 +40,8 @@ from fastapi import APIRouter, Depends, Header, Path, Query, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth.staff import Staff, get_pool, require
+from app.errors import Invalid
+from app.ops import early_payout, supplier_schedule
 from app.ops import supplier_bills as bills
 
 router = APIRouter(prefix="/booking", tags=["supplier-bills"])
@@ -52,6 +60,7 @@ IdempotencyKey = Annotated[
 Amount = Annotated[Decimal, Field(gt=0, max_digits=16, decimal_places=2)]
 Reason = Annotated[str, Field(min_length=1, max_length=500)]
 Currency = Annotated[str, Field(pattern=r"^[A-Z]{3}$")]
+BillKind = Literal["deposit", "balance", "full"]
 
 
 class LineIn(BaseModel):
@@ -73,9 +82,10 @@ class NewBill(BaseModel):
     currency: Currency
     amount: Amount
     issue_date: date
-    due_date: date
+    due_date: date | None = Field(default=None, description="left out: the supplier contract's due day for the kind")
     notes: str | None = Field(default=None, max_length=2000)
     lines: list[LineIn] = Field(default_factory=list, max_length=bills.MAX_LINES)
+    bill_kind: BillKind = Field(default="full", description="which part of the supplier's money the bill asks for")
 
 
 class BillChanges(BaseModel):
@@ -88,6 +98,7 @@ class BillChanges(BaseModel):
     due_date: date | None = None
     notes: str | None = Field(default=None, max_length=2000)
     lines: list[LineIn] | None = Field(default=None, max_length=bills.MAX_LINES, description="the whole new set")
+    bill_kind: BillKind | None = None
 
 
 class ReasonIn(BaseModel):
@@ -179,6 +190,25 @@ async def billable(
         )
 
 
+@router.get("/supplier-bills/schedule")
+async def bill_schedule(
+    staff: CanRead,
+    pool: Pool,
+    supplier_id: Annotated[UUID, Query()],
+    case: Annotated[str | None, Query(max_length=64, description="trip case code or UUID")] = None,
+    bookings: Annotated[
+        str | None, Query(max_length=2000, description="comma-separated supplier booking ids (a bill's lines)")
+    ] = None,
+) -> dict[str, Any]:
+    """The supplier's payment schedule from its contract terms: deposit and balance due days per agency booking."""
+    try:
+        ids = [str(UUID(b.strip())) for b in (bookings or "").split(",") if b.strip()][: bills.MAX_LINES]
+    except ValueError:
+        raise Invalid("invalid_filter", "bookings is a comma-separated list of supplier booking ids") from None
+    async with pool.acquire() as conn:
+        return await supplier_schedule.for_request(conn, staff, supplier=str(supplier_id), case=case, bookings=ids)
+
+
 @router.post("/supplier-bills", status_code=201)
 async def create_bill(
     body: NewBill, staff: CanWrite, pool: Pool, response: Response, key: IdempotencyKey = None
@@ -223,6 +253,27 @@ async def record_payout(
     if replayed:
         response.status_code = 200
     return {**out, "replayed": replayed}
+
+
+@router.post("/supplier-bills/{bill}/early-payout")
+async def ask_early_payout(body: ReasonIn, bill: BillRef, staff: CanPay, pool: Pool) -> dict[str, Any]:
+    """Ask to pay the supplier before the matching agency payment; another admin approves."""
+    async with pool.acquire() as conn, conn.transaction():
+        return await early_payout.request(conn, staff, bill, body.reason)
+
+
+@router.post("/supplier-bills/{bill}/early-payout/approve")
+async def approve_early_payout(bill: BillRef, staff: CanPay, pool: Pool) -> dict[str, Any]:
+    """Approve another admin's early payout request (fixed once approved)."""
+    async with pool.acquire() as conn, conn.transaction():
+        return await early_payout.approve(conn, staff, bill)
+
+
+@router.post("/supplier-bills/{bill}/early-payout/withdraw")
+async def withdraw_early_payout(body: ReasonIn, bill: BillRef, staff: CanPay, pool: Pool) -> dict[str, Any]:
+    """Withdraw an early payout request before it is approved."""
+    async with pool.acquire() as conn, conn.transaction():
+        return await early_payout.withdraw(conn, staff, bill, body.reason)
 
 
 @router.post("/supplier-payouts/{payout}/void")

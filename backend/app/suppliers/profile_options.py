@@ -72,7 +72,15 @@ async def check_profile(
     conn: asyncpg.Connection, values: dict[str, Any], current: dict[str, Any] | None = None
 ) -> None:
     """422 when ``values`` (normalized by :func:`app.suppliers.profile.normalize`) names a code that is neither active
-    nor already held by the supplier (``current``, None on a create)."""
+    nor already held by the supplier (``current``, None on a create). AA-1362 (bk-086): the payment terms live on the
+    supplier contract now; a new or changed ``payment_terms`` is refused (422 ``payment_terms_on_contract``), the
+    stored value sent back or a clear (null) is accepted."""
+    terms = values.get("payment_terms")
+    if terms is not None and terms != (current or {}).get("payment_terms"):
+        raise Invalid(
+            "payment_terms_on_contract",
+            "payment terms are set on each supplier contract (Suppliers > Contracts > Payment terms)",
+        )
     wanted: dict[str, set[str]] = {kind: set() for kind in KINDS}
     if values.get("role_contacts"):
         wanted["contact_role"] = {c["role"] for c in values["role_contacts"]}

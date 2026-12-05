@@ -1632,6 +1632,22 @@
             ],
             "title": "Amount"
           },
+          "bill_kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "deposit",
+                  "balance",
+                  "full"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bill Kind"
+          },
           "bill_number": {
             "anyOf": [
               {
@@ -7353,6 +7369,17 @@
             ],
             "title": "Amount"
           },
+          "bill_kind": {
+            "default": "full",
+            "description": "which part of the supplier's money the bill asks for",
+            "enum": [
+              "deposit",
+              "balance",
+              "full"
+            ],
+            "title": "Bill Kind",
+            "type": "string"
+          },
           "bill_number": {
             "description": "the supplier's own bill number",
             "maxLength": 100,
@@ -7379,9 +7406,17 @@
             "title": "Departure"
           },
           "due_date": {
-            "format": "date",
-            "title": "Due Date",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "left out: the supplier contract's due day for the kind",
+            "title": "Due Date"
           },
           "issue_date": {
             "format": "date",
@@ -7432,8 +7467,7 @@
           "bill_number",
           "currency",
           "amount",
-          "issue_date",
-          "due_date"
+          "issue_date"
         ],
         "title": "NewBill",
         "type": "object"
@@ -34146,6 +34180,95 @@
         ]
       }
     },
+    "/booking/supplier-bills/schedule": {
+      "get": {
+        "description": "The supplier's payment schedule from its contract terms: deposit and balance due days per agency booking.",
+        "operationId": "bill_schedule_booking_supplier_bills_schedule_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "supplier_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Supplier Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "trip case code or UUID",
+            "in": "query",
+            "name": "case",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "trip case code or UUID",
+              "title": "Case"
+            }
+          },
+          {
+            "description": "comma-separated supplier booking ids (a bill's lines)",
+            "in": "query",
+            "name": "bookings",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 2000,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "comma-separated supplier booking ids (a bill's lines)",
+              "title": "Bookings"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Bill Schedule Booking Supplier Bills Schedule Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Bill Schedule",
+        "tags": [
+          "supplier-bills"
+        ]
+      }
+    },
     "/booking/supplier-bills/summary": {
       "get": {
         "operationId": "bills_summary_booking_supplier_bills_summary_get",
@@ -34399,6 +34522,188 @@
           }
         ],
         "summary": "Cancel Bill",
+        "tags": [
+          "supplier-bills"
+        ]
+      }
+    },
+    "/booking/supplier-bills/{bill}/early-payout": {
+      "post": {
+        "description": "Ask to pay the supplier before the matching agency payment; another admin approves.",
+        "operationId": "ask_early_payout_booking_supplier_bills__bill__early_payout_post",
+        "parameters": [
+          {
+            "description": "Supplier bill UUID or code (BIL-000123)",
+            "in": "path",
+            "name": "bill",
+            "required": true,
+            "schema": {
+              "description": "Supplier bill UUID or code (BIL-000123)",
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Bill",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Ask Early Payout Booking Supplier Bills  Bill  Early Payout Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Ask Early Payout",
+        "tags": [
+          "supplier-bills"
+        ]
+      }
+    },
+    "/booking/supplier-bills/{bill}/early-payout/approve": {
+      "post": {
+        "description": "Approve another admin's early payout request (fixed once approved).",
+        "operationId": "approve_early_payout_booking_supplier_bills__bill__early_payout_approve_post",
+        "parameters": [
+          {
+            "description": "Supplier bill UUID or code (BIL-000123)",
+            "in": "path",
+            "name": "bill",
+            "required": true,
+            "schema": {
+              "description": "Supplier bill UUID or code (BIL-000123)",
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Bill",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Approve Early Payout Booking Supplier Bills  Bill  Early Payout Approve Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Approve Early Payout",
+        "tags": [
+          "supplier-bills"
+        ]
+      }
+    },
+    "/booking/supplier-bills/{bill}/early-payout/withdraw": {
+      "post": {
+        "description": "Withdraw an early payout request before it is approved.",
+        "operationId": "withdraw_early_payout_booking_supplier_bills__bill__early_payout_withdraw_post",
+        "parameters": [
+          {
+            "description": "Supplier bill UUID or code (BIL-000123)",
+            "in": "path",
+            "name": "bill",
+            "required": true,
+            "schema": {
+              "description": "Supplier bill UUID or code (BIL-000123)",
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Bill",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Withdraw Early Payout Booking Supplier Bills  Bill  Early Payout Withdraw Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Withdraw Early Payout",
         "tags": [
           "supplier-bills"
         ]

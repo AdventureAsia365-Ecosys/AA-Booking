@@ -27,6 +27,10 @@ sequences (``SUP-`` / ``HTL-`` / ``SVC-``), so codes may skip; the Check answer 
   not create (that would clear another DMC's live flag before any approval; a note says so). Room types: by name or
   alias, else added; ``Supplier room name`` is added as the supplier's alias once.
 - service: by ``SVC-`` code (of this supplier), else type + title + place (the bk-010 unique key), else created.
+- payment terms (AA-1362, bk-086): they live on the contract. The Supplier sheet's Payment basis / Deposit % / Payment
+  due days go into the draft contract's terms (:func:`app.supply.contract_terms.from_profile`) when the Terms sheet
+  sets no payment term; the Terms sheet wins otherwise, and without a contract they are not stored (a note says so).
+  Payment method and note are not stored (the contract's free-text Payment terms hold the wording).
 - contract: by title + valid from. None: a draft is created. A draft: its rates are replaced by the file's and its
   terms by the Terms sheet's (the contract fields too), and its import record by this file's (bk-077: the second
   person reviews the file, rows, checks and previous contract the draft now holds). Published or expired: refused
@@ -81,7 +85,6 @@ SUPPLIER_KEYS = (
     "tax_code",
     "internal_notes",
 )
-TERMS_KEYS = ("terms_basis", "terms_deposit", "terms_due_days", "terms_method", "terms_note")
 # A refusal of the supplier's service code -> the Supplier sheet label it is about (by code fragment, first match).
 SUPPLIER_LABELS = (
     ("company_name", "company_name"),
@@ -154,6 +157,7 @@ class Run:
     waiting: set[str] = field(default_factory=set)  # rate targets still inactive (an active supplier's records)
     results: list[dict[str, Any]] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    sheet_terms: dict[str, Any] = field(default_factory=dict)  # AA-1362: the Supplier sheet's terms, contract-shaped
 
     def problem(self, sheet: str, row: int | None, column: str | None, code: str, message: str) -> None:
         self.pack.problems.append(Problem(sheet, row, column, code, message))
@@ -229,19 +233,6 @@ async def _where(conn: asyncpg.Connection, place_text: str | None, country_text:
 def _supplier_data(pack: Pack, where: dict[str, Any]) -> dict[str, Any]:
     s = pack.supplier
     data = {k: s[k] for k in SUPPLIER_KEYS if k in s}
-    if any(k in s for k in TERMS_KEYS):
-        given = any(s.get(k) is not None for k in TERMS_KEYS)
-        data["payment_terms"] = (
-            {
-                "basis": s.get("terms_basis"),
-                "deposit_percent": s.get("terms_deposit"),
-                "due_days": s.get("terms_due_days"),
-                "method": s.get("terms_method"),
-                "note": s.get("terms_note"),
-            }
-            if given
-            else None
-        )
     if "country" in s or "place" in s:
         data["country_code"] = where.get("country_code")
     if "place" in s:
@@ -280,6 +271,8 @@ async def _supplier(run: Run) -> bool:
     if where is None:
         return False
     data = _supplier_data(pack, where)
+    terms = await _try(run, (SUPPLIER, pack.supplier_rows.get("terms_basis"), "Payment basis"), lambda: _sheet_terms(s))
+    run.sheet_terms = terms or {}
     found = await _try(
         run,
         (SUPPLIER, pack.supplier_rows.get("code"), "Supplier code"),
@@ -322,6 +315,23 @@ async def _supplier_write(run: Run, found: Any, data: dict[str, Any], label: Any
         return None
     run.supplier = await suppliers.resolve_supplier(conn, found["id"])
     return "updated" if updated.get("changed") else "unchanged"
+
+
+async def _sheet_terms(s: dict[str, Any]) -> dict[str, Any]:
+    """AA-1362: the Supplier sheet's payment columns as contract terms (422 for a basis no contract term maps)."""
+    if s.get("terms_basis") is None:
+        return {}
+    shaped = {"basis": s["terms_basis"], "deposit_percent": s.get("terms_deposit"), "due_days": s.get("terms_due_days")}
+    return contract_terms.from_profile(shaped)
+
+
+def _contract_terms(run: Run) -> dict[str, Any]:
+    """The terms written on the draft: the Terms sheet's, with the Supplier sheet's payment terms when it sets none."""
+    terms = dict(run.pack.terms or {})
+    if run.sheet_terms and not any(k in terms for k in contract_terms.PAYMENT_FIELDS):
+        terms.update(run.sheet_terms)
+        run.notes.append("The Supplier sheet's payment terms were written on the contract (the Terms sheet sets none).")
+    return terms
 
 
 # ── Hotels and room types ─────────────────────────────────────────────────────
@@ -460,8 +470,9 @@ async def _contract(run: Run) -> tuple[str, str] | None:
         why = f"'{c['title']}' from {c['valid_from']} is {found['status']}: new terms are a new contract"
         why += " (change the Title or Valid from)"
         raise Conflict("contract_not_draft", why)
-    if run.pack.terms or (found is not None and found["has_terms"]):
-        await contract_terms.put_terms(conn, staff, cid, run.pack.terms or {})
+    terms = _contract_terms(run)
+    if terms or (found is not None and found["has_terms"]):
+        await contract_terms.put_terms(conn, staff, cid, terms)
     return cid, action
 
 
@@ -537,6 +548,10 @@ async def _rates(run: Run, cid: str, data: bytes, filename: str | None) -> dict[
 
 async def _contract_part(run: Run, data: bytes, filename: str | None) -> dict[str, Any]:
     if not run.pack.contract:
+        if run.sheet_terms:
+            run.notes.append(
+                "Payment terms are stored on a contract: fill the Terms sheet to keep the Supplier sheet's."
+            )
         return {"contract": None, "checks": [], "diff": {}, "rates": 0}
     rows = run.pack.contract_rows
     made = await _try(run, (TERMS, rows.get("title"), "Title"), lambda: _contract(run))

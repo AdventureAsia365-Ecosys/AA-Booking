@@ -4,6 +4,7 @@
 // mismatch), whichever pages the server rendered before. One file per page group, so the PRs of the groups never
 // edit the same lines; ui/booking/phrasebookRegistry.test.mjs checks that every catalogue is listed once.
 import "@/app/(staff)/billing/_parts/BillDrawer.messages";
+import "@/app/(staff)/billing/_parts/PayoutGateNotice.messages";
 import "@/app/(staff)/billing/_parts/SupplierBills.messages";
 import "@/app/(staff)/billing/_parts/evidence.messages";
 import "@/app/(staff)/billing/page.messages";

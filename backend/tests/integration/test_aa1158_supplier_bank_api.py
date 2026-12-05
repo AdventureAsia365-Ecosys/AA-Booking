@@ -21,6 +21,7 @@ numbers and codes are invented."""
 
 from __future__ import annotations
 
+import json
 import os
 import uuid
 from collections.abc import AsyncIterator
@@ -355,14 +356,22 @@ async def test_profile_fields(http: tuple[httpx.AsyncClient, LocalCis, FakeKms],
         "legal_entity": "  Kestrel Lodges Invented Co., Ltd ",
         "tax_code": "0312345678",
         "role_contacts": [{"role": "accounts", "name": "Mai Lantern", "email": "Accounts@Example.TEST"}],
-        "payment_terms": {"basis": "deposit_balance", "deposit_percent": 30, "due_days": 14, "method": "bank_transfer"},
     }
+    terms = {"basis": "deposit_balance", "deposit_percent": 30, "due_days": 14, "method": "bank_transfer"}
+    # AA-1362 (bk-086): the payment terms live on the contract; the profile takes no new value
+    r = await c.patch(f"/suppliers/{sid}", json={**body, "payment_terms": terms}, headers=lead)
+    assert r.status_code == 422 and r.json()["detail"] == "payment_terms_on_contract", r.text
     out = await _ok(await c.patch(f"/suppliers/{sid}", json=body, headers=lead))
     assert out["legal_entity"] == "Kestrel Lodges Invented Co., Ltd"
     assert out["role_contacts"] == [
         {"role": "accounts", "name": "Mai Lantern", "email": "accounts@example.test", "phone": None}
     ]
-    assert out["payment_terms"]["deposit_percent"] == "30" and out["payment_terms"]["basis"] == "deposit_balance"
+    stored = {"basis": "deposit_balance", "deposit_percent": "30", "due_days": 14, "method": "bank_transfer",
+              "note": None}  # fmt: skip
+    await admin.execute("UPDATE booking.suppliers SET payment_terms = $2::jsonb WHERE id = $1::uuid", sid,
+                        json.dumps(stored))  # fmt: skip
+    kept = await _ok(await c.patch(f"/suppliers/{sid}", json={"payment_terms": terms}, headers=lead))
+    assert kept["payment_terms"]["deposit_percent"] == "30"  # the stored value sent back is accepted
     got = await _ok(await c.get(f"/suppliers/{sid}", headers=lead))
     assert got["tax_code"] == "0312345678" and got["role_contacts"][0]["role"] == "accounts"
     bad = {"payment_terms": {"basis": "prepayment", "deposit_percent": 30}}

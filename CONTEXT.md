@@ -258,7 +258,10 @@ backend/
                            money.py (Decimal amounts, request hash, card refusal; the S3 customer invoices are retired,
                            AA-1046), track.py (case auto-advance over the supply track);
                            S4 (bk-030): supplier_bills.py (enter / edit / approve / cancel bills, payouts and their
-                           void, billable bookings, KPIs, case cost vs billed)
+                           void, billable bookings, KPIs), case_costs.py (case cost vs billed);
+                           AA-1362 (bk-086): payout_gate.py (a payout waits for the matching agency payment),
+                           early_payout.py (ask / approve / withdraw, maker-checker), supplier_schedule.py (supplier
+                           deposit and balance due days from the contract terms)
   app/agency_billing/      AA-1037 R4 (bk-041 / bk-042): config.py (billing entity, tax rules, payment terms), invoices.py
                            (list, detail, draft lines, issue with the gap-free AAS- / AAT- number + snapshots, void,
                            e-invoice no), payments.py (record = maker, approve / reject = checker), drafts.py
@@ -915,7 +918,10 @@ marker; `docs/adr/0002-three-person-approval-rules.md`; implementation notes `do
   rows; the list answer carries `contact_changes` (`days`, the newest changes: when, who, which fields, never the values)
   and `approve_blocked` per pending row, shown on the Bank accounts tab.
 - **Supplier profile (part 2)**: `legal_entity`, `tax_code`, `role_contacts` (up to 12 `{role, name, email, phone}`)
-  and `payment_terms` (`{basis, deposit_percent, due_days, method, note}`), edited on the supplier form
+  and `payment_terms` (`{basis, deposit_percent, due_days, method, note}`; **read only since AA-1362, bk-086**: the
+  contract terms are the one source of truth, bk-086 copied these into the contracts that set none, and a new or
+  changed value is refused with 422 `payment_terms_on_contract`, the stored value sent back or a clear passes; the
+  profile shows them as "Former payment terms"), edited on the supplier form
   (`app/suppliers/profile.py`); data of the supplier, so an edit while it is not live makes the editor a writer. The
   contact roles, payment bases and methods are data an administrator edits (review S289;
   `booking.supplier_profile_option`, `app/suppliers/profile_options.py`): `GET /supplier-profile-options`
@@ -1721,7 +1727,11 @@ term here is the term the supplier gives AA under an AA supplier contract, never
   `payment_terms` / `cancellation_policy` stay as the supplier's wording. AA-1361 (decision D4c): the payment fields
   also set the agency's per-booking deposit and balance dates of every booking the contract prices (strictest across
   contracts, `bk_booking_invoices`); staff edit them in the contract drawer (Suppliers > contract, "Deposit %", "Deposit
-  due", "Balance due" / "Or on credit") or import them on the supplier pack's Terms sheet.
+  due", "Balance due" / "Or on credit") or import them on the supplier pack's Terms sheet. AA-1362 (bk-086): these are
+  the **only** supplier payment terms (the profile set was copied in and is read only); the supplier pack's Supplier
+  sheet columns Payment basis / Deposit % / Payment due days fill the draft's terms when the Terms sheet sets none
+  (`contract_terms.from_profile`), and the same fields give the supplier's own deposit and balance due days per booking
+  (`app/ops/supplier_schedule.py`, see "Supplier bills and payouts").
 - **Restrictions** (`app/supply/restrictions.py`, `booking.supply_restrictions`): per contract, component (`rt:` room
   type or `sv:` service) and inclusive date range, one `inventory_kind`: `allotment` (units per date, release days),
   `free_sale` (optional max travellers per booking), `on_request`, `stop_sale`. The first three are contract terms
@@ -2000,8 +2010,30 @@ download the blank pack, Check, Import, a results table), `supply.write`.
   the bill lines (bills not cancelled) and the variance once the booking is billed (no FX conversion; another currency
   is flagged; per currency the sum of the line variances, so unbilled nets stay out of it). The panel links to the
   bills of the case (`/billing?tab=supplier-bills&case=TC-…`) and enters a bill for it (`bill.write`).
-- Notifications `supplier_bill.due` / `supplier_bill.approved` open the bill drawer
-  (`/billing?tab=supplier-bills&bill=BIL-…`).
+- **Kind, schedule and payout gate** (AA-1362, bk-086; Jira PR-33 steps 6 and 8): a bill names its `bill_kind`
+  (`deposit` / `balance` / `full`, default and every older bill `full`; a fact of the received bill like its amount).
+  The supplier's schedule comes from its contract terms (`app/ops/supplier_schedule.py`): the contracts of that
+  supplier whose rates priced the agency booking's quote, else its published contract in force on the first service
+  day; deposit due = the earliest supplier confirmation + `deposit_due_days`, balance due = the first service day -
+  `balance_due_days_before` (or the last check-out + `credit_days_after`); the strictest value per field. `GET
+  /booking/supplier-bills/schedule?supplier_id=&case=|bookings=` and the bill detail (`schedule`) show it (amounts
+  with `pricing.read`, contract titles with `supply.read`); a bill entered without `due_date` takes the contract's day
+  for its kind (422 `due_date_required` when none). **Payout gate** (`app/ops/payout_gate.py`): a payout of a deposit
+  bill waits for the agency's deposit, of a balance or full bill for the agency's whole payment: the agency's own
+  settlement invoice line of the booking (`agency_invoice_line.source_hold_id` + role, bk-084 per-booking invoices or
+  an older monthly line) in status `paid` (approved payments; a payment waiting for its checker or a part payment does
+  not count). Refused with 409 `agency_deposit_unpaid` / `agency_balance_unpaid` (message naming the cases and invoices,
+  `payout_gate` in the body); the bill detail carries `payout_gate` (`open` / `blocked` / `released` /
+  `not_applicable`: a bill with no line on an agency booking, such as a departure's shared costs, is never held) and
+  turns `pay` off with `pay_blocker`. **Early payout** (`app/ops/early_payout.py`, `payout.write`): the business owner
+  may pay a DMC early on purpose: one admin asks with a reason (`POST …/{bill}/early-payout`, only while the gate
+  blocks), another approves (`…/early-payout/approve`; the requester gets 403 `maker_checker`, except the business
+  owner under `owner_self_approval_allowed`, flagged `early_payout_owner_self`), or it is withdrawn before
+  (`…/early-payout/withdraw`); fixed once approved (bk-086 CHECKs and trigger); each step audited, the ask notifies
+  staff (`supplier_bill.early_payout_requested`); the payout it lets through is flagged `early_payout` in its audit row.
+  No new policy value: the rule has no threshold (paid or not), the override is the reviewed escape hatch.
+- Notifications `supplier_bill.due` / `supplier_bill.approved` / `supplier_bill.early_payout_requested` open the bill
+  drawer (`/billing?tab=supplier-bills&bill=BIL-…`).
 - `bk_ops_reminders` writes `supplier_bill.due` (to approve / to pay, due within `supplier_bill_due_soon_days`, then
   once more when overdue) to the shared staff queue. Staff UI: `/billing?tab=supplier-bills`, the supplier Bills tab,
   the bill drawer and payout modal, the case Suppliers tab's cost vs billed panel.
@@ -3324,6 +3356,21 @@ FK `trip_plans`): a tour line priced by hand from a price list version asks its 
 (version 1, approved; the business owner's decision D4a = A + C of 04/12/2026: reply within 24 h, reminders at 12 h and
 20 h, then the overdue alert). No new table, no personal data. The running code never names the column or the key, so
 nothing changes until the code PR.
+
+### `bk-086` (AA-1362: supplier bill kinds, the early payout, one set of supplier payment terms — needs `bk-030`, `bk-060`, `bk-064`, `bk-067`)
+
+A **contract** file (MIG-4; the code PR raises readiness to bk-086). `supplier_bills.bill_kind` (deposit / balance /
+full, default full, `supplier_bills_kind_chk`) and the early payout columns (`early_payout_requested_by` / `_at` /
+`_reason`, `early_payout_approved_by` / `_at`, `early_payout_owner_self`; CHECKs: request all or none, approval only
+after a request, maker-checker, owner flag = approved by the requester) with `supplier_bills_kind_guard` (kind fixed
+once the bill leaves received, an approved early payout fixed, a request only on an open bill) and the shared
+`owner_self_approval_guard` on the owner flag; role `booking` UPDATE on the new columns. Data: the supplier profile
+payment terms (`suppliers.payment_terms`) copied into the draft and published contracts of that supplier that set no
+payment term (prepayment -> balance before = due days; deposit_balance -> deposit % due 0 days after confirmation +
+balance before = due days; on_arrival -> balance before 0; after_service / monthly_statement -> credit after = due
+days; other codes not copied), the bk-060 guard off for the copy inside the transaction only, one audit row per contract
+(`actor_ref` migration:bk-086). The profile column stays (read only). No new table; `early_payout_reason` is
+`pii:free_text`.
 
 ## Out of scope today
 
