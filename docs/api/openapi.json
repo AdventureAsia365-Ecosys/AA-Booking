@@ -33,6 +33,12 @@
             "title": "Events",
             "type": "integer"
           },
+          "final_quotes": {
+            "default": 0,
+            "description": "Holds this answer priced again from the confirmed nets",
+            "title": "Final Quotes",
+            "type": "integer"
+          },
           "status": {
             "enum": [
               "open",
@@ -4926,6 +4932,18 @@
               }
             ]
           },
+          "final_status": {
+            "anyOf": [
+              {
+                "const": "applied",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Final Status"
+          },
           "hold_id": {
             "anyOf": [
               {
@@ -5041,6 +5059,7 @@
               "departure.incident_cleared",
               "departure.time_change",
               "line.supplier_status",
+              "hold.final_quote",
               "departure.at_risk",
               "allotment.released",
               "booking.created_by_aa",
@@ -5251,6 +5270,11 @@
             "title": "Fee Pct",
             "type": "string"
           },
+          "free_cancel": {
+            "default": false,
+            "title": "Free Cancel",
+            "type": "boolean"
+          },
           "policy_id": {
             "maxLength": 64,
             "title": "Policy Id",
@@ -5327,6 +5351,149 @@
           "currency"
         ],
         "title": "FeeIn",
+        "type": "object"
+      },
+      "FinalQuote": {
+        "additionalProperties": false,
+        "description": "1.18 (AA-1359, PR-33 R3): the hold's quote priced again from its suppliers' confirmed nets (same margin),\napplied at once whichever way it moved; the agency is told.",
+        "properties": {
+          "direction": {
+            "enum": [
+              "lower",
+              "higher",
+              "unchanged"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "free_cancel": {
+            "default": false,
+            "title": "Free Cancel",
+            "type": "boolean"
+          },
+          "free_cancel_above_pct": {
+            "anyOf": [
+              {
+                "maxLength": 16,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Free Cancel Above Pct"
+          },
+          "held_total": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "increase_pct": {
+            "anyOf": [
+              {
+                "maxLength": 16,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Increase Pct"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/FinalQuoteLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "price_hash": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Price Hash",
+            "type": "string"
+          },
+          "provisional_quote_id": {
+            "maxLength": 64,
+            "title": "Provisional Quote Id",
+            "type": "string"
+          },
+          "provisional_total": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "quote_id": {
+            "maxLength": 64,
+            "title": "Quote Id",
+            "type": "string"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "enum": [
+                  "at_hold",
+                  "after_hold"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          },
+          "status": {
+            "const": "applied",
+            "title": "Status",
+            "type": "string"
+          },
+          "total_b2b_price": {
+            "$ref": "#/components/schemas/Money"
+          }
+        },
+        "required": [
+          "status",
+          "direction",
+          "provisional_quote_id",
+          "quote_id",
+          "price_hash",
+          "provisional_total",
+          "total_b2b_price",
+          "lines"
+        ],
+        "title": "FinalQuote",
+        "type": "object"
+      },
+      "FinalQuoteLine": {
+        "additionalProperties": false,
+        "properties": {
+          "b2b_price": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "line_ref": {
+            "maxLength": 64,
+            "title": "Line Ref",
+            "type": "string"
+          },
+          "provisional_b2b_price": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "line_ref",
+          "b2b_price"
+        ],
+        "title": "FinalQuoteLine",
         "type": "object"
       },
       "FxLock": {
@@ -5523,6 +5690,52 @@
         "title": "FxRates",
         "type": "object"
       },
+      "GateFinalQuote": {
+        "additionalProperties": false,
+        "description": "AA-1359: the hold's quote priced again from its suppliers' confirmed nets (staff only: both totals).",
+        "properties": {
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "direction": {
+            "enum": [
+              "lower",
+              "higher",
+              "unchanged"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "final_total": {
+            "title": "Final Total",
+            "type": "string"
+          },
+          "free_cancel": {
+            "default": false,
+            "title": "Free Cancel",
+            "type": "boolean"
+          },
+          "provisional_total": {
+            "title": "Provisional Total",
+            "type": "string"
+          },
+          "status": {
+            "const": "applied",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "direction",
+          "currency",
+          "provisional_total",
+          "final_total"
+        ],
+        "title": "GateFinalQuote",
+        "type": "object"
+      },
       "GateHold": {
         "additionalProperties": false,
         "properties": {
@@ -5555,6 +5768,16 @@
             "title": "Expires At",
             "type": "string"
           },
+          "final_quote": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GateFinalQuote"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "hold_id": {
             "title": "Hold Id",
             "type": "string"
@@ -5579,6 +5802,7 @@
             "type": "string"
           },
           "ready": {
+            "description": "Every supplier said yes",
             "title": "Ready",
             "type": "boolean"
           },
@@ -5875,6 +6099,16 @@
             "minimum": 0.0,
             "title": "Extended Count",
             "type": "integer"
+          },
+          "final_quote": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FinalQuote"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "fx": {
             "anyOf": [

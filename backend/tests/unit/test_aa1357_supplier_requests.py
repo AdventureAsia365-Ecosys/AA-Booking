@@ -262,7 +262,7 @@ def test_answer_values_are_checked() -> None:
 async def test_an_answer_is_recorded_once_and_reaches_the_feed() -> None:
     conn = _found().on("INSERT INTO booking.outbox", [{"line_ref": "L1"}])
     out = await sr.answer(conn, "staff-1", "sr-000007", outcome="confirmed", supplier_ref="RR-1")
-    assert out == {"code": "SR-000007", "status": "confirmed", "events": 1}
+    assert out == {"code": "SR-000007", "status": "confirmed", "events": 1, "final_quotes": 0}
     assert conn.sql("SET status = $2, answered_at = now()")[0][:4] == (REQ, "confirmed", "staff-1", "RR-1")
     with pytest.raises(Conflict):
         await sr.answer(_found("declined"), "staff-1", REQ, outcome="confirmed", supplier_ref="RR-1")
