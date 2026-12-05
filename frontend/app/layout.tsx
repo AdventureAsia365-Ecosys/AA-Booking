@@ -14,6 +14,7 @@ import "./globals.css";
 import { BookingQueryProvider } from "@/ui/booking/QueryProvider";
 // Server component: the modules directly, not the "@/ui" barrel.
 import { ToastProvider } from "@/ui/core/Toast";
+import { WebVitalsReporter } from "@/ui/core/WebVitalsReporter";
 import { BRAND } from "@/ui/core/brand";
 import { KIT_FONT_CLASS } from "@/ui/core/fonts";
 import { BOOKING_FONT_CLASS } from "@/ui/local/fonts";
@@ -54,6 +55,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <BookingQueryProvider>
           <ToastProvider>{children}</ToastProvider>
         </BookingQueryProvider>
+        {/* AA-1201: Web Vitals of each page view to the CIS ingest through app/api/web-vitals (CIS admin page
+            Platform › Web Vitals). */}
+        <WebVitalsReporter endpoint="/api/web-vitals" />
       </body>
     </html>
   );
