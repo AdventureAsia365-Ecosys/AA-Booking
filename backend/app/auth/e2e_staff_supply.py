@@ -80,10 +80,9 @@ DESK_ENTRY_SYNTHETIC_SQL = (
 
 # A10e-7: $1 the request (id), $2 the maker's address: its supplier is the maker's synthetic one and its agency is
 # synthetic in CIS (no row for an unknown request; a partner or view row missing answers False).
+_REQUEST_MAKER = _MAKERS.format(u="su", a="s").replace("$3", "$2")
 SUPPLIER_REQUEST_SYNTHETIC_SQL = (
-    "SELECT "
-    + _MAKERS.format(u="su", a="s").replace("$3", "$2")  # noqa: S608 — constant fragments
-    + " AND coalesce(t.is_synthetic IS TRUE, false) AS is_synthetic"
+    "SELECT " + _REQUEST_MAKER + " AND coalesce(t.is_synthetic IS TRUE, false) AS is_synthetic"  # noqa: S608 — constant fragments
     " FROM booking.supplier_requests r JOIN booking.suppliers s ON s.id = r.supplier_id"
     " LEFT JOIN booking.staff_users su ON su.cis_user_id = s.created_by"
     " LEFT JOIN booking.b2b_partners p ON p.id = r.partner_id"
