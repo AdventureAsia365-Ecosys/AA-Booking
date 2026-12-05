@@ -32,7 +32,8 @@
 --      hold.final_quote. Ids and codes only, no amount: the agency reads the prices from GET /holds/{id}.
 --   3. Pricing policy parameter final_quote_free_cancel_increase_pct, version 1 approved, value 8 (%): the rise above
 --      the held total beyond which the agency may cancel at no charge (Pricing > Policy, section quotes; editable by
---      the administrator through the usual maker-checker, audited by its events).
+--      the administrator through the usual maker-checker, audited by its events). 8 is the legal maximum: counsel may
+--      lower it per market, never raise it, so the CHECK on free_cancel_above_pct allows 0 to 8 only.
 --
 -- Class: contract (root ADR 0017 d3: ADD COLUMN and replaced CHECKs on booking.outbox, a config row into
 -- booking.pricing_policy). Migration-only PR first
@@ -104,7 +105,7 @@ CREATE TABLE IF NOT EXISTS booking.b2b_final_quotes (
         AND held_total >= 0
         AND (stage = 'after_hold' OR (held_total = final_total AND increase_pct IS NULL
                                       AND free_cancel_above_pct IS NULL AND NOT free_cancel))
-        AND (free_cancel_above_pct IS NULL OR free_cancel_above_pct BETWEEN 0 AND 100)
+        AND (free_cancel_above_pct IS NULL OR free_cancel_above_pct BETWEEN 0 AND 8)
         AND (NOT free_cancel OR (final_total > held_total AND free_cancel_above_pct IS NOT NULL
                                  AND (increase_pct IS NULL OR increase_pct > free_cancel_above_pct)))),
     CONSTRAINT b2b_final_quotes_actor_chk CHECK (length(created_by) BETWEEN 1 AND 128)

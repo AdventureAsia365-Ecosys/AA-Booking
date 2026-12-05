@@ -201,6 +201,7 @@ async def test_the_legal_guard_columns(admin: asyncpg.Connection, app_conn: asyn
         ("after_hold", "500", "5", "8", True),  # a rise of 5 % is not above 8 %
         ("after_hold", "600", "0", "8", True),  # no rise over the held total
         ("after_hold", "500", "20", "120", False),  # the value is a percentage
+        ("after_hold", "500", "20", "8.5", True),  # 8 is the legal maximum, never above it
     )
     for guard in refused:
         with pytest.raises(ERRORS):
