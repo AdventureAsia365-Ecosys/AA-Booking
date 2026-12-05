@@ -187,7 +187,6 @@
   "backend/tests/unit/test_aa682_supplier_bills.py": 1116,
   "backend/tests/unit/test_aa682_supplier_bookings_flows.py": 804,
   "backend/tests/unit/test_b2b_hold_flow.py": 983,
-  "frontend/app/(staff)/billing/_parts/BillDrawer.tsx": 836,
   "frontend/app/(staff)/cases/[code]/proposals/[n]/page.tsx": 906,
   "frontend/e2e/layout/layout.spec.ts": 888
  }

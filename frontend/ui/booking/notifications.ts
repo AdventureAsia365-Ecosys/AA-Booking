@@ -18,6 +18,8 @@ export const NOTIFICATION_TYPE_LABEL: Record<string, string> = {
   // admin to pay it.
   "supplier_bill.due": "Supplier bill due",
   "supplier_bill.approved": "Bill approved: pay it",
+  // AA-1362 (bk-086): an admin asks to pay a supplier before the agency paid; another admin approves it.
+  "supplier_bill.early_payout_requested": "Early payout to approve",
   // AA-996 (Figma audit): every other type the backend writes to the staff feed, so no row shows a raw key and the
   // Type filter can select each one. AA-682 operations (app/ops/lifecycle.py, supplier_bookings.py, payments.py,
   // invoices.py) and retention (app/retention/jobs.py).

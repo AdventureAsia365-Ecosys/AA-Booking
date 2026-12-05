@@ -15,6 +15,10 @@ Written while the contract is a draft (``supply.write``); the writer becomes the
 publishes the terms with the contract (bk-008 maker-checker; the DB guard refuses any write once it is published).
 The free-text ``supplier_contracts.payment_terms`` / ``cancellation_policy`` stay as the supplier's wording.
 
+**One set of supplier payment terms** (AA-1362, bk-086): these contract terms are the source of truth. The former
+profile terms (``suppliers.payment_terms``, bk-067) were copied into the contracts by bk-086 and the profile takes no
+new value; :func:`from_profile` is the same mapping, used by the supplier pack's Supplier sheet columns.
+
 **Offers only override** (:func:`effective`): an offer (the activity slice) may carry its own value for any of these
 fields; a field the offer leaves empty takes the contract's. There is one terms shape for contracts and offers.
 """
@@ -134,6 +138,36 @@ def parse(data: Mapping[str, Any]) -> Terms:
     if terms.balance_due_days_before is not None and terms.credit_days_after is not None:
         raise Invalid("balance_or_credit", "the balance is either due before the service or paid on credit after it")
     return terms
+
+
+PAYMENT_FIELDS = ("deposit_pct", "deposit_due_days", "balance_due_days_before", "credit_days_after")
+# technical-constant: the basis codes this module maps to contract fields (code, not data). Which codes staff may use is
+# the administrator's list (booking.supplier_profile_option kind terms_basis); the pack import takes their intersection.
+PROFILE_BASES = ("prepayment", "deposit_balance", "on_arrival", "after_service", "monthly_statement")
+
+
+def from_profile(terms: Mapping[str, Any] | None) -> dict[str, Any]:
+    """The contract payment fields of a profile-shaped terms value ``{basis, deposit_percent, due_days}`` (bk-086
+    mapping: prepayment -> balance before = due days or 0; deposit_balance -> deposit % due 0 days after the supplier
+    confirms + balance before = due days; on_arrival -> balance before 0; after_service / monthly_statement -> credit
+    after = due days). 422 ``invalid_payment_terms`` for another basis code."""
+    if not terms:
+        return {}
+    basis, due = terms.get("basis"), terms.get("due_days")
+    if basis not in PROFILE_BASES:
+        raise Invalid("invalid_payment_terms", f"the payment basis is one of: {', '.join(PROFILE_BASES)}")
+    out: dict[str, Any] = {}
+    if basis == "deposit_balance" and terms.get("deposit_percent") is not None:
+        out.update(deposit_pct=str(terms["deposit_percent"]), deposit_due_days=0)
+    if basis == "on_arrival":
+        out["balance_due_days_before"] = 0
+    elif basis == "prepayment":
+        out["balance_due_days_before"] = due if due is not None else 0
+    elif basis == "deposit_balance":
+        out["balance_due_days_before"] = due
+    else:
+        out["credit_days_after"] = due
+    return {k: v for k, v in out.items() if v is not None}
 
 
 def from_row(row: Mapping[str, Any] | None) -> Terms:

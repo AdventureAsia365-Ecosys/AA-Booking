@@ -8,6 +8,8 @@ export const MSG = phrasebook(
   defineMessages(
   {
     "Legal and payment": "Legal and payment",
+    "Former payment terms (now on each contract)": "Former payment terms (now on each contract)",
+    "Who AA contracts with and pays. Payment terms are set on each contract.": "Who AA contracts with and pays. Payment terms are set on each contract.",
     "Legal entity": "Legal entity",
     "Tax code": "Tax code",
     "Standard payment terms": "Standard payment terms",
@@ -32,6 +34,8 @@ export const MSG = phrasebook(
   },
   {
     "Legal and payment": "Pháp lý và thanh toán",
+    "Former payment terms (now on each contract)": "Điều khoản thanh toán cũ (nay đặt trên từng hợp đồng)",
+    "Who AA contracts with and pays. Payment terms are set on each contract.": "Pháp nhân AA ký hợp đồng và thanh toán. Điều khoản thanh toán đặt trên từng hợp đồng.",
     "Legal entity": "Pháp nhân",
     "Tax code": "Mã số thuế",
     "Standard payment terms": "Điều khoản thanh toán chuẩn",

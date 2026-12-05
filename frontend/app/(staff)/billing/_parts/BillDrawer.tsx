@@ -10,11 +10,10 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Download, FileUp, Pencil } from "lucide-react";
+import { FileUp, Pencil } from "lucide-react";
 import { ApiError } from "@/lib/api/client";
 import { newIdempotencyKey, PAYMENT_METHOD_LABEL, type PaymentMethod } from "@/lib/api/billing";
 import { suppliersApi } from "@/lib/api/suppliers";
-import type { OpsFile } from "@/lib/api/supplierBookings";
 import {
   APPROVE_BLOCKER_LABEL,
   supplierBillsApi,
@@ -34,7 +33,6 @@ import {
   DateText,
   Drawer,
   FormDrawer,
-  LinkButton,
   Modal,
   Money,
   PayoutStateBadge,
@@ -44,115 +42,18 @@ import {
   DateField,
 } from "@/ui";
 import { fromCents, sumCents, toCents } from "./money";
-import { errorText, fieldCls, prepareEvidence, today } from "./evidence";
+import { errorText, fieldCls, today } from "./evidence";
 import { useBookingFormat } from "@/ui/local/useBookingFormat";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
 import { OwnerPathNotice } from "./OwnerPathNotice";
 import { MSG } from "./BillDrawer.messages";
+import { AddFile, Files, uploadFor } from "./BillFiles";
+import { BillKindField, initialKind } from "./BillKindField";
+import { PayoutGateNotice } from "./PayoutGateNotice";
 import { Fact, Field } from "./BillFields";
 
 const AMOUNT_RE = /^\d{1,14}(\.\d{1,2})?$/;
-
-async function uploadFor(kind: "bill" | "payout", entityId: string, file: File): Promise<OpsFile> {
-  const doc = await prepareEvidence(file);
-  const body = { entity_id: entityId, file_name: file.name, ...doc };
-  return kind === "bill" ? supplierBillsApi.uploadDocument(body) : supplierBillsApi.uploadPayoutEvidence(body);
-}
-
-function Files({
-  files,
-  current,
-  canRemove,
-  onChanged,
-}: {
-  files: OpsFile[];
-  current: string | null;
-  canRemove: boolean;
-  onChanged: () => void;
-}) {
-  const t = useT(MSG);
-  const toast = useToast();
-  const open = useMutation({
-    mutationFn: (f: OpsFile) => supplierBillsApi.download(f.id),
-    onSuccess: (r) => window.open(r.url, "_blank", "noopener"),
-    onError: (e) => toast.error(errorText(e)),
-  });
-  // Removal is final (bk-026) and goes into the audit log with the reason the user types (as Cancel / Void).
-  const [removing, setRemoving] = useState<OpsFile | null>(null);
-  const remove = useMutation({
-    mutationFn: ({ f, reason }: { f: OpsFile; reason: string }) => supplierBillsApi.removeFile(f.id, reason),
-    onSuccess: () => {
-      toast.success(t("File removed"));
-      setRemoving(null);
-      onChanged();
-    },
-  });
-  if (files.length === 0) return <p className="text-[13px] text-muted">{t("No file yet.")}</p>;
-  return (
-    <>
-    <ul className="flex flex-col gap-1">
-      {files.map((f) => (
-        <li key={f.id} className="flex min-w-0 items-center gap-2">
-          <LinkButton
-            weight="regular"
-            onClick={() => open.mutate(f)}
-            className="min-w-0 overflow-hidden"
-            title={t("Download (link valid 5 minutes)")}
-          >
-            <Download size={13} className="shrink-0" />
-            <span className="truncate">{f.file_name}</span>
-            {f.id === current && <span className="text-xs text-muted">{t("(current)")}</span>}
-          </LinkButton>
-          {canRemove && f.id !== current && (
-            <LinkButton tone="muted" size="sm" weight="regular" onClick={() => setRemoving(f)} disabled={remove.isPending}>
-              {t("Remove")}
-            </LinkButton>
-          )}
-        </li>
-      ))}
-    </ul>
-    <ConfirmDialog
-      open={!!removing}
-      onClose={() => {
-        setRemoving(null);
-        remove.reset();
-      }}
-      onConfirm={(reason) => removing && remove.mutate({ f: removing, reason })}
-      title={removing ? t("Remove {0}", removing.file_name) : t("Remove file")}
-      confirmLabel={t("Remove file")}
-      danger
-      busy={remove.isPending}
-      error={remove.isError ? errorText(remove.error) : null}
-      reason={{ label: t("Why is it removed?"), required: true, placeholder: t("e.g. wrong file, replaced by a clearer scan") }}
-      message={t("The file leaves this record for good (a removal is final); the reason goes into the audit log.")}
-    />
-    </>
-  );
-}
-
-function AddFile({ label, onUpload }: { label: string; onUpload: (f: File) => Promise<unknown> }) {
-  const t = useT(MSG);
-  const tx = useTx();
-  const toast = useToast();
-  const [file, setFile] = useState<File | null>(null);
-  const add = useMutation({
-    mutationFn: (f: File) => onUpload(f),
-    onSuccess: () => {
-      toast.success(t("File added"));
-      setFile(null);
-    },
-  });
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="min-w-0 max-w-full text-xs" />
-      <Button size="sm" disabled={!file || add.isPending} onClick={() => file && add.mutate(file)}>
-        <FileUp size={13} /> {add.isPending ? t("Uploading…") : label}
-      </Button>
-      {add.isError && <span className="text-xs text-danger">{tx(errorText(add.error))}</span>}
-    </div>
-  );
-}
 
 function lineColumns(currency: string, canPricing: boolean): ColumnDef<SupplierBillLine, unknown>[] {
   return [
@@ -310,6 +211,7 @@ export function BillDrawer({ billRef, onClose }: { billRef: string | null; onClo
             <p className="text-xs text-muted">{t("An admin who did not enter, change or approve this bill records the payout.")}</p>
           )}
           <OwnerPathNotice actions={b.actions} lock={b.payout_lock} />
+          <PayoutGateNotice bill={b} onChanged={refresh} />
 
           <section className="flex flex-col gap-2">
             <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">{t("Lines (confirmed supplier bookings)")}</h3>
@@ -488,6 +390,7 @@ export function BillForm({
   const [issue, setIssue] = useState(bill?.issue_date ?? today());
   const [due, setDue] = useState(bill?.due_date ?? today());
   const [notes, setNotes] = useState(bill?.notes ?? "");
+  const [kind, setKind] = useState(() => initialKind(bill));
   const [file, setFile] = useState<File | null>(null);
   const [lines, setLines] = useState<Record<string, LineState>>(() =>
     Object.fromEntries((bill?.lines ?? []).map((l) => [l.supplier_booking_id, { checked: true, amount: l.amount }])),
@@ -542,6 +445,7 @@ export function BillForm({
               due_date: due,
               notes: notes.trim() || null,
               lines: lineBody,
+              bill_kind: kind,
             });
       } else {
         out = await supplierBillsApi.create(
@@ -555,6 +459,7 @@ export function BillForm({
             due_date: due,
             notes: notes.trim() || null,
             lines: lineBody,
+            bill_kind: kind,
           },
           key,
         );
@@ -655,6 +560,7 @@ export function BillForm({
           <Field label={t("Due date")} required>
             <DateField size="sm" className={fieldCls} value={due} disabled={locked} onChange={(v) => setDue(v)} />
           </Field>
+          <BillKindField kind={kind} onKind={setKind} supplierId={supplierId} caseRef={caseRef} bookingIds={picked.map(([id]) => id)} onDue={setDue} disabled={locked} />
         </div>
 
         {!locked && (

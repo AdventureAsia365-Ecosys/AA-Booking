@@ -23,10 +23,17 @@ import { PROFILE_OPTIONS_KEY } from "./SupplierLegalTerms";
 import { supplierError } from "./shared";
 import { MSG } from "./SupplierProfileChoices.messages";
 
-const KINDS: { kind: ProfileOptionKind; title: "Contact roles" | "Payment bases" | "Payment methods" }[] = [
+// AA-1362 (bk-086): payment terms live on each supplier contract; the two payment lists only feed the supplier pack.
+const PACK_ONLY =
+  "Payment terms are set on each supplier contract. This list only feeds the supplier pack template and import: a basis the import cannot turn into contract terms asks for the Terms sheet, and a method is not stored.";
+const KINDS: {
+  kind: ProfileOptionKind;
+  title: "Contact roles" | "Payment bases" | "Payment methods";
+  note?: typeof PACK_ONLY;
+}[] = [
   { kind: "contact_role", title: "Contact roles" },
-  { kind: "terms_basis", title: "Payment bases" },
-  { kind: "terms_method", title: "Payment methods" },
+  { kind: "terms_basis", title: "Payment bases", note: PACK_ONLY },
+  { kind: "terms_method", title: "Payment methods", note: PACK_ONLY },
 ];
 
 export function SupplierProfileChoices({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -39,8 +46,9 @@ export function SupplierProfileChoices({ open, onClose }: { open: boolean; onClo
           {t("The choices offered on every supplier's profile. A code never changes; a retired choice stays on the suppliers that hold it and is not offered again.")}
         </p>
         {q.isLoading && <p className="text-[13px] text-muted">{t("Loading the choices")}</p>}
-        {KINDS.map(({ kind, title }) => (
+        {KINDS.map(({ kind, title, note }) => (
           <Section key={kind} title={t(title)}>
+            {note && <p className="mb-2 text-[12px] text-muted">{t(note)}</p>}
             <ul className="flex flex-col gap-2">
               {(q.data?.kinds[kind] ?? []).map((o) => (
                 <ChoiceRow key={o.code} option={o} />

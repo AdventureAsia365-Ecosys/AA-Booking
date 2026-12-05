@@ -100,6 +100,7 @@ REQUIRED_SCHEMA_VERSIONS: tuple[str, ...] = (
     "bk-083",  # AA-1359: b2b_final_quotes (applied at once), outbox hold.final_quote (final_status); MIG-4
     "bk-084",  # AA-1361: agency_invoice.source_hold_id (per-booking invoices), agency_deposit_due_business_days; MIG-4
     "bk-085",  # AA-1383: supplier_request_items.trip_plan_id (hand-priced tours ask their DMC), 2nd reminder; MIG-4
+    "bk-086",  # AA-1362: supplier_bills.bill_kind + early payout, profile payment terms copied to contracts; MIG-4
 )
 REQUIRED_SCHEMA_VERSION = max(REQUIRED_SCHEMA_VERSIONS)
 

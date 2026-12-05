@@ -48,5 +48,6 @@ export const NOTIFICATION_TYPE_ICON: Record<string, LucideIcon> = {
   "invoice.case_cancelled": ReceiptText,
   "supplier_bill.due": Hourglass,
   "supplier_bill.approved": CreditCard,
+  "supplier_bill.early_payout_requested": CreditCard,
   "retention.held": Archive,
 };

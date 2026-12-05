@@ -24,7 +24,12 @@ mistake is **voided** (final, with a reason) and recorded again. Creating a bill
 returns the stored row (200, ``replayed``), another body is 409 ``idempotency_conflict``. Lock order: the bill, then
 the payout (critic B4).
 
-**Cost vs billed** (:func:`case_costs`): per supplier booking of a case, the expected net (``supplier_bookings``,
+**Payout gate and contract schedule** (AA-1362, bk-086): a bill names its kind (``deposit`` / ``balance`` /
+``full``); a payout waits for the matching agency payment unless an early payout was approved
+(:mod:`app.ops.payout_gate`, :mod:`app.ops.early_payout`); a new bill entered without a due date takes the contract's
+(:mod:`app.ops.supplier_schedule`).
+
+**Cost vs billed** (:mod:`app.ops.case_costs`): per supplier booking of a case, the expected net (``supplier_bookings``,
 ``pricing.read``) next to what suppliers billed (lines of bills not cancelled) and the variance.
 
 Permissions: ``bill.read`` (admin, sales, contracting), ``bill.write`` / ``bill.approve`` (admin, contracting),
@@ -46,9 +51,9 @@ import asyncpg
 
 from app import audit, paging
 from app.auth.staff import Staff
-from app.errors import Conflict, Forbidden, Invalid, NotFound
+from app.errors import Conflict, Invalid, NotFound
 from app.notifications import service as notifications
-from app.ops import bill_approvals, bill_filters, lifecycle, money
+from app.ops import bill_approvals, bill_filters, lifecycle, money, payout_gate, supplier_schedule
 from app.ops import files as ops_files
 from app.ops.bill_approvals import OwnerPaths, owner_paths, payer_checks
 from app.pricing import fx
@@ -72,7 +77,8 @@ BILL_COLUMNS = """
     b.cancelled_at, b.cancel_reason, b.created_at, b.updated_at, bal.paid_amount::text AS paid_amount,
     bal.balance::text AS balance, bal.live_payouts, bal.line_count, bal.lines_amount::text AS lines_amount,
     bal.overdue, b.departure_id::text AS departure_id, dpt.start_date AS departure_start_date, b.fx_rate_per_usd,
-    b.fx_as_of
+    b.fx_as_of, b.bill_kind, b.early_payout_requested_by, b.early_payout_requested_at, b.early_payout_reason,
+    b.early_payout_approved_by, b.early_payout_approved_at, b.early_payout_owner_self
 """
 BILL_FROM = """
 FROM booking.supplier_bills b
@@ -179,6 +185,7 @@ def bill_out(row: Any, staff: Staff, owner: OwnerPaths = OwnerPaths()) -> dict[s
     departure_id, departure_start = out.pop("departure_id", None), out.pop("departure_start_date", None)
     # AA-1074 (bk-045): a bill of the shared costs of one departure.
     out["departure"] = {"id": departure_id, "start_date": departure_start} if departure_id else None
+    out["early_payout"] = payout_gate.early_out(out)  # AA-1362 (bk-086)
     status = out["status"]
     blockers = approve_blockers({**dict(row), "created_by": creator, "facts_edited_by": editor}, staff, owner)
     out["approve_blockers"] = blockers
@@ -276,7 +283,8 @@ async def detail(conn: asyncpg.Connection, staff: Staff, bill_id: str) -> dict[s
     attached = await ops_files.files_of(conn, "supplier_payout", [p["id"] for p in payouts])
     out["payouts"] = [payout_out(p, staff, attached.get(p["id"])) for p in payouts]
     out["files"] = (await ops_files.files_of(conn, "supplier_bill", [row["id"]])).get(row["id"], [])
-    return jsonable(await bill_approvals.with_payout_lock(conn, out, row["supplier_id"]))
+    out = await bill_approvals.with_payout_lock(conn, out, row["supplier_id"])
+    return jsonable(await payout_gate.annotate(conn, staff, out))  # AA-1362: the agency payment gate, the schedule
 
 
 async def list_bills(
@@ -432,130 +440,8 @@ async def billable(
     return jsonable({"items": items})
 
 
-def _total() -> dict[str, Any]:
-    return {"net": Decimal(0), "billed": Decimal(0), "variance": None}
-
-
 def _json(value: Any) -> Any:
     return json.loads(value) if isinstance(value, str) else value
-
-
-async def case_costs(conn: asyncpg.Connection, staff: Staff, ref: str) -> dict[str, Any]:
-    """The case's cost vs billed panel: per supplier booking (live, or with a bill line), the expected net next to the
-    sum of bill lines of bills not cancelled, per currency, and the variance (billed - net) once the booking is billed
-    and the currencies agree. Totals per currency: net, billed, and the sum of the line variances (null when none).
-    Needs ``pricing.read`` (net amounts; design §2 S4) on top of ``bill.read``."""
-    if not staff.can("pricing.read"):
-        raise Forbidden("forbidden", "the cost panel shows net amounts: it needs pricing.read")
-    ident = _uuid(ref)
-    case = await conn.fetchrow(
-        "SELECT id::text AS id, code, channel FROM booking.trip_cases WHERE "  # noqa: S608 — fixed fragments, bound values
-        + ("id = $1::uuid" if ident else "code = $1")
-        + " AND deleted_at IS NULL",
-        ident or (ref or "").strip().upper(),
-    )
-    if case is None:
-        raise NotFound("trip_case_not_found", f"trip case {ref} not found")
-    rows = await conn.fetch(
-        """
-        SELECT sb.id::text AS id, sb.code, sb.status, sb.item_description, sb.service_date,
-               sb.net_amount, sb.net_currency, s.id::text AS supplier_id, s.company_name AS supplier_name,
-               (SELECT coalesce(json_agg(json_build_object('currency', x.currency, 'amount', x.amount::text,
-                                                           'bills', x.bills) ORDER BY x.currency), '[]'::json)
-                  FROM (SELECT b.currency, sum(it.amount) AS amount, array_agg(b.code ORDER BY b.code) AS bills
-                          FROM booking.supplier_bill_items it JOIN booking.supplier_bills b ON b.id = it.bill_id
-                         WHERE it.supplier_booking_id = sb.id AND b.status <> 'cancelled'
-                         GROUP BY b.currency) x) AS billed,
-               cv.planned_usd, cv.billed_usd, cv.variance_usd, cv.fx_difference_usd, cv.cost_usd, cv.fx_missing,
-               cv.billed AS billed_approved, cv.live
-          FROM booking.supplier_bookings sb
-          JOIN booking.suppliers s ON s.id = sb.supplier_id
-          JOIN booking.v_cost_variance cv ON cv.supplier_booking_id = sb.id
-         WHERE sb.trip_case_id = $1::uuid
-           AND (sb.status IN ('pending', 'requested', 'confirmed')
-                OR EXISTS (SELECT 1 FROM booking.supplier_bill_items it WHERE it.supplier_booking_id = sb.id))
-         ORDER BY sb.service_date NULLS LAST, sb.code
-        """,
-        case["id"],
-    )
-    totals: dict[str, dict[str, Decimal]] = {}
-    usd_total: dict[str, Any] = {
-        "planned": Decimal(0),
-        "billed": Decimal(0),
-        "variance": Decimal(0),
-        "fx_difference": Decimal(0),
-        "cost": Decimal(0),
-        "fx_missing": False,
-    }
-    lines = []
-    for r in rows:
-        billed = [
-            {"currency": b["currency"], "amount": Decimal(b["amount"]), "bills": b["bills"]} for b in _json(r["billed"])
-        ]
-        net, net_cur = r["net_amount"], (r["net_currency"] or "").strip() or None
-        variance = None
-        if net is not None and net_cur:
-            same = [b for b in billed if b["currency"] == net_cur]
-            # A variance only once the booking is billed, in its net currency only (nothing billed yet is not "billed
-            # less than costed").
-            if billed and len(billed) == len(same):
-                variance = same[0]["amount"] - net
-            t = totals.setdefault(net_cur, _total())
-            t["net"] += net
-            if variance is not None:
-                t["variance"] = (t["variance"] or Decimal(0)) + variance
-        for b in billed:
-            t = totals.setdefault(b["currency"], _total())
-            t["billed"] += b["amount"]
-        lines.append(
-            {
-                "supplier_booking": {"id": r["id"], "code": r["code"], "status": r["status"]},
-                "supplier": {"id": r["supplier_id"], "name": r["supplier_name"]},
-                "item_description": r["item_description"],
-                "service_date": r["service_date"],
-                "net_amount": net,
-                "net_currency": net_cur,
-                "billed": billed,
-                "variance": variance,
-                "currency_mismatch": bool(billed) and net_cur is not None and variance is None,
-                "unbilled": not billed and r["status"] == "confirmed",
-                # AA-1074 (bk-045, bk-07 / bk-10): USD at the snapshot rates; billed = approved / paid bills only.
-                "usd": {
-                    "planned": r["planned_usd"],
-                    "billed": r["billed_usd"] if r["billed_approved"] else None,
-                    "variance": r["variance_usd"],
-                    "fx_difference": r["fx_difference_usd"],
-                    "cost": r["cost_usd"],
-                    "fx_missing": bool(r["fx_missing"]),
-                },
-            }
-        )
-        usd_total["planned"] += (r["planned_usd"] or 0) if r["live"] else 0
-        usd_total["billed"] += (r["billed_usd"] or 0) if r["billed_approved"] else 0
-        usd_total["variance"] += r["variance_usd"] or 0
-        usd_total["fx_difference"] += r["fx_difference_usd"] or 0
-        usd_total["cost"] += r["cost_usd"] or 0
-        counted = r["live"] or r["billed_approved"]
-        usd_total["fx_missing"] = usd_total["fx_missing"] or bool(r["fx_missing"] and counted)
-    # Variance per currency: the sum of the line variances (bookings billed in their net currency); unbilled nets stay
-    # in ``net`` but out of the variance, and a currency with no comparable line has none (null).
-    by_currency = [
-        {"currency": c, "net": t["net"], "billed": t["billed"], "variance": t["variance"]}
-        for c, t in sorted(totals.items())
-    ]
-    shares = await conn.fetch(
-        "SELECT sh.departure_cost_id::text AS departure_cost_id, dc.item_description, sh.seats, sh.departure_seats,"
-        " sh.currency, sh.net_amount, sh.share_net, sh.share_planned_usd, sh.share_cost_usd"
-        " FROM booking.v_departure_cost_share sh JOIN booking.departure_costs dc ON dc.id = sh.departure_cost_id"
-        " WHERE sh.trip_case_id = $1::uuid ORDER BY dc.service_date, dc.created_at",
-        case["id"],
-    )
-    shared = [dict(x) for x in shares]
-    usd_total["shared"] = sum((x["share_cost_usd"] or Decimal(0) for x in shared), Decimal(0))
-    usd_total["cost"] += usd_total["shared"]
-    return jsonable(
-        {"trip_case": dict(case), "lines": lines, "totals": by_currency, "usd": usd_total, "shared_costs": shared}
-    )
 
 
 # ── Writes: bills ────────────────────────────────────────────────────────────
@@ -601,8 +487,9 @@ async def _insert_lines(conn: asyncpg.Connection, staff: Staff, bill_id: str, li
 def _body_for_hash(body: dict[str, Any]) -> dict[str, Any]:
     keys = ("supplier_id", "trip_case", "bill_number", "currency", "amount", "issue_date", "due_date", "notes")
     out = {k: body.get(k) for k in keys}
-    if body.get("departure"):  # AA-1074: only when set, so the hash of a bill without it is unchanged
-        out["departure"] = body.get("departure")
+    for key in ("departure", "bill_kind"):  # AA-1074, AA-1362: only when set, so an older body's hash is unchanged
+        if body.get(key) and body.get(key) != "full":
+            out[key] = body.get(key)
     out["lines"] = sorted(
         ({"b": str(x.get("supplier_booking_id")), "a": x.get("amount")} for x in body.get("lines") or []),
         key=lambda x: x["b"],
@@ -678,24 +565,25 @@ async def create(
     number = _text(body.get("bill_number"), 100)
     if not number:
         raise Invalid("bill_number_required", "enter the supplier's bill number")
+    kind, lines = payout_gate.kind(body.get("bill_kind")), _lines(body.get("lines"), currency)
+    due = body.get("due_date") or await supplier_schedule.contract_due(  # AA-1362: the contract's due day
+        conn, [x["supplier_booking_id"] for x in lines], kind, body.get("issue_date")
+    )
     issue, due = _dates(
-        body.get("issue_date"),
-        body.get("due_date"),
-        await lifecycle.ops_today(conn, await lifecycle.ops_timezone(conn)),
+        body.get("issue_date"), due, await lifecycle.ops_today(conn, await lifecycle.ops_timezone(conn))
     )
     case_id = await _case_id(conn, body.get("trip_case"))
     departure_id = await _departure_id(conn, body.get("departure"))
     if case_id and departure_id:
         raise Invalid("one_bill_scope", "a bill names a trip case or a departure, not both")
     notes = _note(body.get("notes"))
-    lines = _lines(body.get("lines"), currency)
     try:
         async with conn.transaction():
             row = await conn.fetchrow(
                 "INSERT INTO booking.supplier_bills (supplier_id, trip_case_id, bill_number, currency, amount,"
                 " issue_date, due_date, notes, idempotency_key, request_sha256, created_by, facts_edited_by,"
-                " updated_by, departure_id) VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11,"
-                " $11, $12::uuid) RETURNING id::text, code",
+                " updated_by, departure_id, bill_kind) VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10,"
+                " $11, $11, $11, $12::uuid, $13) RETURNING id::text, code",
                 supplier["id"],
                 case_id,
                 number,
@@ -708,6 +596,7 @@ async def create(
                 sha,
                 staff.cis_user_id,
                 departure_id,
+                kind,
             )
     except asyncpg.UniqueViolationError as exc:
         if "idempotency" in (exc.constraint_name or ""):
@@ -732,6 +621,7 @@ async def create(
             "due_date": due,
             "trip_case_id": case_id,
             "departure_id": departure_id,
+            "bill_kind": kind,
             "lines": len(lines),
             "notes": "(set)" if notes else None,
         },
@@ -770,6 +660,7 @@ async def update(conn: asyncpg.Connection, staff: Staff, ident: str, changes: di
         )
     if "notes" in changes:
         new["notes"] = _note(changes["notes"])
+    new.update(payout_gate.kind_change(changes))  # AA-1362: a fact, like the amount (maker-checker)
     changed = sorted(k for k, v in new.items() if v != (Decimal(row[k]) if k == "amount" else row[k]))
     lines: list[dict[str, Any]] | None = None
     if "lines" in changes and changes["lines"] is not None:
@@ -778,6 +669,7 @@ async def update(conn: asyncpg.Connection, staff: Staff, ident: str, changes: di
         if old == {x["supplier_booking_id"]: x["amount"] for x in lines}:
             lines = None
     lines_changed = lines is not None
+    payout_gate.scope_fixed(row, changed, lines_changed)  # AA-1362: an early payout covers the bill as it stands
     facts_changed = lines_changed or any(k != "notes" for k in changed)
     if changed or lines_changed:
         # The DB guard sets facts_edited_by itself on a fact change; a lines-only change marks it here, before the
@@ -942,6 +834,7 @@ async def record_payout(
     if bill["status"] != "approved":
         raise Conflict("bill_not_payable", f"{bill['code']} is {bill['status']}: payouts go on an approved bill")
     same_approver = await payer_checks(conn, staff, bill)
+    gate = await payout_gate.check_payout(conn, bill)  # AA-1362: the matching agency payment first (409)
     method = body.get("method")
     if method not in METHODS:
         raise Invalid("invalid_payout", "unknown method")
@@ -1017,6 +910,7 @@ async def record_payout(
             "reference": "(set)" if reference else None,
             "note": "(set)" if note else None,
             "bill_status": after,
+            **gate,
             **({"owner_self_approved": True, "same_approver_payer": True} if same_approver else {}),
         },
     )
@@ -1067,3 +961,10 @@ async def void_payout(conn: asyncpg.Connection, staff: Staff, payout_ident: str,
         after={"state": "voided", "reason": reason[:500], "bill_status": after},
     )
     return {**await _payout(conn, staff, row["id"]), "bill": await detail(conn, staff, bill["id"])}
+
+
+async def case_costs(conn: asyncpg.Connection, staff: Staff, ref: str) -> dict[str, Any]:
+    """The cost vs billed panel (moved to :mod:`app.ops.case_costs`, AA-1362 file size; kept for its callers)."""
+    from app.ops import case_costs as panel  # noqa: PLC0415 — app.ops.case_costs imports this module
+
+    return await panel.case_costs(conn, staff, ref)

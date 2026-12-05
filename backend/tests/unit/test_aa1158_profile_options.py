@@ -43,7 +43,6 @@ async def test_active_codes_pass_and_a_new_choice_is_usable_at_once() -> None:
         conn,
         _values(
             role_contacts=[{"role": "night_desk", "phone": "+84 000 111"}],
-            payment_terms={"basis": "after_service", "method": "bank_transfer", "due_days": 10},
         ),
     )
     assert len(conn.sql("WHERE active")) == 1
@@ -54,8 +53,7 @@ async def test_active_codes_pass_and_a_new_choice_is_usable_at_once() -> None:
     ("body", "code"),
     [
         ({"role_contacts": [{"role": "concierge", "name": "Lan"}]}, "invalid_role_contact"),
-        ({"payment_terms": {"basis": "on_arrival"}}, "invalid_payment_terms"),
-        ({"payment_terms": {"basis": "after_service", "method": "cheque"}}, "invalid_payment_terms"),
+        ({"role_contacts": [{"role": "doorman", "phone": "+84 000 222"}]}, "invalid_role_contact"),
     ],
 )
 async def test_a_retired_or_unknown_code_is_refused(body: dict[str, Any], code: str) -> None:
@@ -68,15 +66,30 @@ async def test_a_retired_or_unknown_code_is_refused(body: dict[str, Any], code: 
 async def test_a_code_the_supplier_holds_stays_valid_after_it_is_retired() -> None:
     current = {
         "role_contacts": [{"role": "concierge", "name": "Lan"}],
-        "payment_terms": {"basis": "on_arrival", "method": "cheque"},
+        "payment_terms": profile.terms({"basis": "on_arrival", "method": "cheque"}),
     }
     body = _values(
         role_contacts=[{"role": "concierge", "name": "Lan Vo"}, {"role": "accounts", "email": "desk@inn.test"}],
-        payment_terms={"basis": "on_arrival", "method": "cheque", "note": "cash desk"},
+        payment_terms={"basis": "on_arrival", "method": "cheque"},  # the stored value sent back (AA-1362)
     )
     await profile_options.check_profile(conn_with(), body, current)
     with pytest.raises(Invalid):  # a create holds nothing yet
         await profile_options.check_profile(conn_with(), body)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "current",
+    [None, {"payment_terms": profile.terms({"basis": "after_service", "due_days": 10})}],
+    ids=["create", "changed"],
+)
+async def test_new_payment_terms_go_on_the_contract(current: dict[str, Any] | None) -> None:
+    """AA-1362 (bk-086): the profile takes no new payment terms (a clear and the stored value pass)."""
+    body = _values(payment_terms={"basis": "after_service", "method": "bank_transfer", "due_days": 30})
+    with pytest.raises(Invalid) as err:
+        await profile_options.check_profile(conn_with(), body, current)
+    assert err.value.code == "payment_terms_on_contract" and "contract" in err.value.message
+    await profile_options.check_profile(conn_with(), _values(payment_terms=None), current)
 
 
 @pytest.mark.asyncio

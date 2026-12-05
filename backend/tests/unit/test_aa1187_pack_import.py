@@ -136,7 +136,7 @@ async def test_import_creates_the_pending_supplier_its_records_and_a_draft(world
     assert conn.outcome[-1] == ("commit", 0)
     [supplier] = world.suppliers.values()
     assert (supplier["status"], supplier["created_by"], supplier["country_code"]) == ("pending", "maker-1", "VN")
-    assert supplier["payment_terms"] is None and supplier["website"] == "https://ember-ridge.example"
+    assert supplier.get("payment_terms") is None and supplier["website"] == "https://ember-ridge.example"
     assert out["supplier"]["code"] == supplier["code"] and out["supplier"]["action"] == "created"
     [hotel] = world.hotels.values()
     assert hotel["status"] == "inactive" and hotel["data"]["destination_id"] == "dest-hoi-an"
@@ -383,12 +383,48 @@ async def test_a_refusal_of_the_supplier_names_the_label_it_is_about(world: Worl
     assert await _refused(world, _pack(rates=[], terms={})) == [(ps.SUPPLIER, 6, "Website", "invalid_website")]
 
 
-async def test_payment_terms_go_to_the_supplier_as_one_value(world: World) -> None:
+async def test_supplier_sheet_payment_terms_go_on_the_contract(world: World) -> None:
+    """AA-1362 (bk-086): payment terms live on the contract; the Supplier sheet's columns fill a Terms sheet that sets
+    no payment term, never the supplier profile."""
     supplier = {**SUPPLIER, "Payment basis": "deposit_balance", "Deposit %": "30", "Payment due days": 14}
-    await _run(world, _pack(supplier=supplier, rates=[], terms={}))
+    out, _ = await _run(world, _pack(supplier=supplier, terms=TIERS))
     [sup] = world.suppliers.values()
-    assert sup["payment_terms"]["basis"] == "deposit_balance" and sup["payment_terms"]["due_days"] == 14
-    assert str(sup["payment_terms"]["deposit_percent"]) == "30" and sup["payment_terms"]["method"] is None
+    assert sup.get("payment_terms") is None
+    [contract] = world.contracts.values()
+    terms = contract["terms"]
+    assert (terms["deposit_pct"], terms["deposit_due_days"], terms["balance_due_days_before"]) == ("30", 0, 14)
+    assert any("Supplier sheet's payment terms were written" in n for n in out["notes"])
+
+
+async def test_the_terms_sheet_wins_and_no_contract_keeps_no_terms(world: World) -> None:
+    supplier = {**SUPPLIER, "Payment basis": "after_service", "Payment due days": 30}
+    await _run(world, _pack(supplier=supplier, terms={**TERMS, "Credit days after": 7}))
+    [contract] = world.contracts.values()
+    assert contract["terms"]["credit_days_after"] == 7
+    world.contracts.clear()
+    out, _ = await _run(world, _pack(supplier=supplier, rates=[], terms={}))
+    assert out["contract"] is None and any("fill the Terms sheet" in n for n in out["notes"])
+
+
+async def test_a_supplier_sheet_basis_not_offered_by_an_administrator_is_refused(world: World) -> None:
+    """Review S305: the import checks the basis against the administrator's active choices, like the profile did."""
+    supplier = {**SUPPLIER, "Payment basis": "barter_club"}  # never added
+    refused = await _refused(world, _pack(supplier=supplier))
+    assert [(r[0], r[2], r[3]) for r in refused] == [(ps.SUPPLIER, "Payment basis", "invalid_payment_terms")]
+    world.bases.discard("after_service")  # retired by an administrator: no longer offered, no longer accepted
+    retired = {**SUPPLIER, "Payment basis": "after_service", "Payment due days": 30}
+    refused = await _refused(world, _pack(supplier=retired, terms=TIERS))
+    assert [(r[0], r[2], r[3]) for r in refused] == [(ps.SUPPLIER, "Payment basis", "invalid_payment_terms")]
+
+
+async def test_an_administrator_added_basis_with_no_contract_mapping_asks_for_the_terms_sheet(world: World) -> None:
+    world.bases.add("barter_club")  # an administrator added it; no contract field maps it
+    supplier = {**SUPPLIER, "Payment basis": "barter_club", "Payment method": "transfer", "Payment note": "net 30"}
+    out, _ = await _run(world, _pack(supplier=supplier, terms=TIERS))
+    [contract] = world.contracts.values()
+    assert not any(contract["terms"].get(k) for k in ("deposit_pct", "balance_due_days_before", "credit_days_after"))
+    assert any("barter_club has no contract payment fields" in n for n in out["notes"])
+    assert any("Payment method and Payment note are not stored" in n for n in out["notes"])
 
 
 async def test_a_rate_check_error_stops_the_import_before_any_rate(world: World) -> None:
@@ -451,7 +487,11 @@ async def test_lists_shows_the_live_codes() -> None:
     conn.on("FROM booking.countries WHERE active", [{"iso2": "LA", "name": "Laos"}, {"iso2": "VN", "name": "Viet Nam"}])
     conn.on(
         "FROM booking.supplier_profile_option",
-        [{"kind": "terms_basis", "code": "prepayment"}, {"kind": "terms_method", "code": "transfer"}],
+        [
+            {"kind": "terms_basis", "code": "prepayment"},
+            {"kind": "terms_basis", "code": "barter_club"},  # active, but the import maps no contract field to it
+            {"kind": "terms_method", "code": "transfer"},
+        ],
     )
     out = await pack_import.lists(conn)  # type: ignore[arg-type]
     assert out["Country codes"] == ["LA", "VN"] and out["Country names"] == ["Laos", "Viet Nam"]

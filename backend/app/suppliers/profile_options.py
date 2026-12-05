@@ -13,6 +13,11 @@ of the first release. The supplier form loads them from ``GET /booking/supplier-
 - **Check** (:func:`check_profile`): a create / update of a supplier names only active codes, or the code that supplier
   already holds (retiring a choice never blocks an unrelated edit). :mod:`app.suppliers.profile` keeps the shapes and
   the one rule tied to a code: a deposit percentage goes with ``deposit_balance`` only.
+- **Payment terms kinds since AA-1362 (bk-086)**: the payment terms live on each supplier contract; the profile takes
+  no new terms. ``terms_basis`` and ``terms_method`` now feed the supplier pack template and import only
+  (:mod:`app.suppliers.pack_import`): the import accepts an active basis, writes the ones
+  :func:`app.supply.contract_terms.from_profile` maps on the draft contract, and its template lists that
+  intersection; a method is not stored. Their labels still name the former profile values.
 """
 
 from __future__ import annotations
@@ -72,7 +77,15 @@ async def check_profile(
     conn: asyncpg.Connection, values: dict[str, Any], current: dict[str, Any] | None = None
 ) -> None:
     """422 when ``values`` (normalized by :func:`app.suppliers.profile.normalize`) names a code that is neither active
-    nor already held by the supplier (``current``, None on a create)."""
+    nor already held by the supplier (``current``, None on a create). AA-1362 (bk-086): the payment terms live on the
+    supplier contract now; a new or changed ``payment_terms`` is refused (422 ``payment_terms_on_contract``), the
+    stored value sent back or a clear (null) is accepted."""
+    terms = values.get("payment_terms")
+    if terms is not None and terms != (current or {}).get("payment_terms"):
+        raise Invalid(
+            "payment_terms_on_contract",
+            "payment terms are set on each supplier contract (Suppliers > Contracts > Payment terms)",
+        )
     wanted: dict[str, set[str]] = {kind: set() for kind in KINDS}
     if values.get("role_contacts"):
         wanted["contact_role"] = {c["role"] for c in values["role_contacts"]}

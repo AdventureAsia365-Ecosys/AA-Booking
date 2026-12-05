@@ -13,6 +13,8 @@
 //   POST   /booking/supplier-bills/{id}/payouts        (Idempotency-Key)    record a payout
 //   POST   /booking/supplier-payouts/{id}/void
 //   GET    /booking/trip-cases/{ref}/supplier-costs                         cost vs billed (needs pricing.read too)
+//   GET    /booking/supplier-bills/schedule?supplier_id&case&bookings           contract payment schedule (AA-1362)
+//   POST   /booking/supplier-bills/{id}/early-payout | /approve | /withdraw   pay before the agency (payout.write)
 //
 // "Paid" is set by the database from the payouts only; a bill is never deleted (cancel with a reason).
 
@@ -26,6 +28,60 @@ const enc = encodeURIComponent;
 
 export type SupplierBillStatus = "received" | "approved" | "paid" | "cancelled";
 export type PayoutState = "live" | "voided";
+/** AA-1362 (bk-086): which part of the supplier's money a bill asks for. */
+export type BillKind = "deposit" | "balance" | "full";
+
+export const BILL_KIND_LABEL: Record<BillKind, string> = {
+  deposit: "Deposit",
+  balance: "Balance",
+  full: "Full amount",
+};
+
+/** The payout gate: a supplier payout waits for the matching agency payment (deposit before deposit, balance before
+ *  balance) unless an early payout was approved (`released`). */
+export interface PayoutGate {
+  state: "open" | "blocked" | "released" | "not_applicable";
+  need: "deposit" | "balance";
+  /** `agency_cancellation_fee_unpaid`: every unpaid booking is cancelled and its cancellation fee is not settled. */
+  reason: "agency_deposit_unpaid" | "agency_balance_unpaid" | "agency_cancellation_fee_unpaid" | null;
+  message: string | null;
+  holds: {
+    hold_id: string;
+    trip_case_code: string | null;
+    paid: boolean;
+    /** A cancelled agency booking: its cancellation fee settles it, whatever the bill's kind. */
+    cancelled: boolean;
+    invoices: { role: string; number: string | null; status: string; due_date: IsoDate | null }[];
+  }[];
+}
+
+export interface EarlyPayout {
+  requested_by: Person | null;
+  requested_at: IsoDateTime | null;
+  reason: string | null;
+  approved_by: Person | null;
+  approved_at: IsoDateTime | null;
+  owner_self: boolean;
+}
+
+/** The supplier's payment schedule from its contract terms, per agency booking (amounts need pricing.read). */
+export interface BillSchedule {
+  hold_id: string | null;
+  trip_case_code: string | null;
+  supplier_id: string;
+  booking_ids: string[];
+  currency: string | null;
+  net_total: DecimalString | null;
+  deposit_pct: DecimalString | null;
+  deposit_amount: DecimalString | null;
+  deposit_due: IsoDate | null;
+  balance_amount: DecimalString | null;
+  balance_due: IsoDate | null;
+  balance_rule: "before_service" | "credit_after" | null;
+  source: "contract" | "none";
+  set_by: Record<"deposit_pct" | "deposit_due" | "balance", { contract_id: string | null; contract?: string } | null>;
+}
+
 export type ApproveBlocker = "not_received" | "permission" | "maker_checker" | "no_lines" | "lines_mismatch";
 
 export const APPROVE_BLOCKER_LABEL: Record<ApproveBlocker, string> = {
@@ -69,9 +125,24 @@ export interface SupplierBill {
   approve_blockers: ApproveBlocker[];
   /** AA-1158: `approve_self` = approving is the business owner's self-approval; `pay_flagged` = she records the payout
    * of a bill she approved (both flagged in the audit log). */
-  actions: { edit: boolean; attach: boolean; approve: boolean; cancel: boolean; pay: boolean; approve_self?: boolean; pay_flagged?: boolean };
+  actions: {
+    edit: boolean;
+    attach: boolean;
+    approve: boolean;
+    cancel: boolean;
+    pay: boolean;
+    approve_self?: boolean;
+    pay_flagged?: boolean;
+    pay_blocker?: string;
+    early_payout_request?: boolean;
+    early_payout_approve?: boolean;
+    early_payout_withdraw?: boolean;
+  };
   /** AA-1158 part 2: the supplier's bank account payout pause (a change pending, or locked until `until`). */
   payout_lock?: PayoutLock;
+  /** AA-1362 (bk-086): the bill's kind (older bills: full) and its early payout request, when one. */
+  bill_kind?: BillKind;
+  early_payout?: EarlyPayout | null;
 }
 
 export interface SupplierBillLine {
@@ -116,6 +187,8 @@ export interface SupplierBillDetail extends SupplierBill {
   lines: SupplierBillLine[];
   payouts: SupplierPayout[];
   files: OpsFile[];
+  payout_gate?: PayoutGate;
+  schedule?: BillSchedule[];
 }
 
 export interface BillableBooking {
@@ -209,9 +282,11 @@ export interface NewSupplierBill {
   currency: string;
   amount: DecimalString;
   issue_date: IsoDate;
-  due_date: IsoDate;
+  /** Left out: the supplier contract's due day for the kind (422 due_date_required when none). */
+  due_date?: IsoDate;
   notes?: string | null;
   lines: BillLineIn[];
+  bill_kind?: BillKind;
 }
 
 export interface NewPayout {
@@ -253,6 +328,13 @@ export const supplierBillsApi = {
     bkSend<SupplierPayout & { bill: SupplierBillDetail; replayed: boolean }>(`supplier-bills/${enc(id)}/payouts`, { body, idempotencyKey }),
   voidPayout: (id: string, reason: string) =>
     bkSend<SupplierPayout & { bill: SupplierBillDetail }>(`supplier-payouts/${enc(id)}/void`, { body: { reason } }),
+  schedule: (q: { supplier_id: string; case?: string; bookings?: string[] }) =>
+    bkGet<{ items: BillSchedule[] }>("supplier-bills/schedule", q),
+  askEarlyPayout: (id: string, reason: string) =>
+    bkSend<SupplierBillDetail>(`supplier-bills/${enc(id)}/early-payout`, { body: { reason } }),
+  approveEarlyPayout: (id: string) => bkSend<SupplierBillDetail>(`supplier-bills/${enc(id)}/early-payout/approve`),
+  withdrawEarlyPayout: (id: string, reason: string) =>
+    bkSend<SupplierBillDetail>(`supplier-bills/${enc(id)}/early-payout/withdraw`, { body: { reason } }),
   caseCosts: (ref: string) => bkGet<CaseCosts>(`trip-cases/${enc(ref)}/supplier-costs`),
   uploadDocument: (body: { entity_id: string; file_name: string; content_type: string; data_base64: string }) =>
     bkSend<OpsFile>("ops-files", { body: { ...body, kind: "supplier_bill", entity_type: "supplier_bill" } }),

@@ -52,6 +52,8 @@ class World:
         self.near_hotels: set[str] = set()  # names the duplicate check of the hotel master flags
         self.findings: list[dict[str, Any]] = []  # what rate_review.checks answers
         self.fail: dict[str, BaseException] = {}  # service name -> the error it raises
+        # AA-1362: the administrator's active payment bases (booking.supplier_profile_option kind terms_basis)
+        self.bases: set[str] = set(contract_terms.PROFILE_BASES)
 
     STATE = ("suppliers", "hotels", "links", "rooms", "aliases", "services", "contracts", "rates", "imports", "audit")
 
@@ -278,6 +280,10 @@ class PackConn(ScriptedConn):
             lambda sid: [{"code": v["code"].upper(), **v} for v in w.services.values() if v["supplier_id"] == sid],
         )
         self.on("INSERT INTO booking.rate_sheet_imports", w.import_record)
+        self.on(
+            "SELECT kind, code FROM booking.supplier_profile_option WHERE active",
+            lambda: [{"kind": "terms_basis", "code": c} for c in sorted(w.bases)],
+        )
 
     def transaction(self, **_: Any) -> Tx:  # type: ignore[override]
         return Tx(self)
