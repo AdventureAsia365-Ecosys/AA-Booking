@@ -4,7 +4,10 @@
 - a line keeps its own price-to-net ratio (same margin), rounded up like a quote line; a zero-net line takes the
   quote's margin and card fee on the change;
 - the direction is lower, higher or unchanged; every direction applies at once (business owner decision D4b = C), so
-  there is no acceptance threshold, no refusal and no Pricing > Policy parameter for it;
+  there is no acceptance threshold and no refusal;
+- the legal guard: a final quote made as the hold is placed holds at its total; after the hold, a rise above the Pricing
+  > Policy value ``final_quote_free_cancel_increase_pct`` (administrator, seeded 8) over the total the agency held at
+  gives a free cancel, never a rise at or below it, never a drop; no value in force is 503;
 - a hold already at its final quote is priced again only from a supplier answer given after that final quote;
 - the final hash is deterministic and differs from any other price;
 - the hold answer's final quote carries each line's final and provisional price, never a net or a margin.
@@ -99,11 +102,62 @@ def test_direction(final: D, expected: str) -> None:
     assert fq.direction(D("100"), final) == expected
 
 
-def test_every_final_price_applies_and_no_policy_decides_it() -> None:
-    """D4b = C: one status, no acceptance threshold, no accept / decline error."""
+def test_every_final_price_applies_and_only_the_free_cancel_is_a_policy() -> None:
+    """D4b = C: one status, no acceptance threshold, no accept / decline error; the legal guard's threshold is the only
+    final quote parameter, approved by the administrator and read by this module."""
     assert fq.STATUSES == ("applied",)
-    assert not any(key.startswith("final_quote") for key in PARAMS)
+    assert [key for key in PARAMS if key.startswith("final_quote")] == ["final_quote_free_cancel_increase_pct"]
+    param = PARAMS["final_quote_free_cancel_increase_pct"]
+    assert (param.group, param.used_by, param.unit, param.section) == ("admin", "app.b2b.final_quote", "%", "quotes")
+    assert (param.minimum, param.maximum) == (D("0"), D("100"))
     assert not hasattr(fq, "refusal") and not hasattr(fq, "accept") and not hasattr(fq, "decline")
+
+
+@pytest.mark.parametrize(
+    ("stage", "held", "final", "above", "expected"),
+    [
+        ("at_hold", D("100"), D("130"), None, ("at_hold", D("130"), None, None, False)),
+        ("after_hold", D("100"), D("108"), D("8"), ("after_hold", D("100"), D("8.0000"), D("8"), False)),
+        ("after_hold", D("100"), D("108.01"), D("8"), ("after_hold", D("100"), D("8.0100"), D("8"), True)),
+        ("after_hold", D("300"), D("324.0001"), D("8"), ("after_hold", D("300"), D("8.0001"), D("8"), True)),
+        ("after_hold", D("100"), D("90"), None, ("after_hold", D("100"), D("-10.0000"), None, False)),
+        ("after_hold", D("100"), D("101"), D("0"), ("after_hold", D("100"), D("1.0000"), D("0"), True)),
+        ("after_hold", D("0"), D("10"), D("8"), ("after_hold", D("0"), None, D("8"), True)),
+    ],
+)
+def test_the_legal_guard(stage: str, held: D, final: D, above: D | None, expected: tuple) -> None:
+    guard = fq.legal_guard(stage, held, final, above)
+    assert (guard.stage, guard.held_total, guard.increase_pct, guard.above_pct, guard.free_cancel) == expected
+
+
+def _guard_conn(carried: D | None) -> ScriptedConn:
+    return ScriptedConn().on("SELECT held_total FROM booking.b2b_final_quotes", carried)
+
+
+@pytest.mark.asyncio
+async def test_the_guard_reads_the_policy_only_for_a_rise_after_the_hold() -> None:
+    now = datetime(2026, 12, 5, 9, tzinfo=UTC)
+    hold = {"id": HOLD}
+    at_hold = _guard_conn(None)
+    guard = await fq._guard(at_hold, hold, fq.AT_HOLD, D("500"), D("600"), now)
+    assert (guard.stage, guard.held_total, guard.free_cancel) == ("at_hold", D("600"), False)
+    assert not at_hold.sql("pricing_policy")
+    first = await fq._guard(_guard_conn(None), hold, fq.AFTER_HOLD, D("500"), D("560"), now)  # +12 % over 500
+    assert (first.held_total, first.increase_pct, first.above_pct, first.free_cancel) == (
+        D("500"), D("12.0000"), D("8"), True)  # fmt: skip
+    carried = await fq._guard(_guard_conn(D("540")), hold, fq.AFTER_HOLD, D("560"), D("580"), now)  # +7.41 % over 540
+    assert (carried.held_total, carried.free_cancel) == (D("540"), False)
+    drop = _guard_conn(None)
+    lower = await fq._guard(drop, hold, fq.AFTER_HOLD, D("500"), D("450"), now)
+    assert (lower.above_pct, lower.free_cancel) == (None, False) and not drop.sql("pricing_policy")
+
+
+@pytest.mark.asyncio
+async def test_no_policy_value_in_force_is_unavailable() -> None:
+    conn = _guard_conn(None).on("FROM booking.pricing_policy p", [])
+    with pytest.raises(fq.B2BError) as raised:
+        await fq._guard(conn, {"id": HOLD}, fq.AFTER_HOLD, D("500"), D("600"), datetime(2026, 12, 5, tzinfo=UTC))
+    assert raised.value.error == "unavailable" and "final_quote_free_cancel_increase_pct" in raised.value.message
 
 
 def test_final_hash_is_deterministic_and_price_sensitive() -> None:
@@ -116,13 +170,14 @@ def test_final_hash_is_deterministic_and_price_sensitive() -> None:
 
 def test_the_staff_view_carries_both_totals() -> None:
     row = {"status": "applied", "direction": "higher", "currency": "USD",
-           "provisional_total": D("500.00"), "final_total": D("550.00")}  # fmt: skip
+           "provisional_total": D("500.00"), "final_total": D("550.00"), "hold_free_cancel": True}  # fmt: skip
     assert fq.staff_part(row) == {
         "status": "applied",
         "direction": "higher",
         "currency": "USD",
         "provisional_total": "500.00",
         "final_total": "550.00",
+        "free_cancel": True,
     }
     assert fq.staff_part(None) is None
 
@@ -135,8 +190,11 @@ async def test_the_hold_answer_names_each_line_before_and_after() -> None:
     final = {
         "id": "f1", "hold_id": HOLD, "provisional_quote_id": "q-prov", "final_quote_id": "q-final", "currency": "USD",
         "provisional_total": D("700.00"), "final_total": D("760.00"), "direction": "higher", "status": "applied",
-        "created_at": None, "final_hash": "d" * 64,
+        "created_at": None, "final_hash": "d" * 64, "stage": "after_hold", "held_total": D("700.00"),
+        "increase_pct": D("8.5715"), "free_cancel_above_pct": D("8.0000"), "free_cancel": True,
+        "hold_free_cancel": True,
     }  # fmt: skip
+    granted = {"id": "f1", "free_cancel_above_pct": D("8.0000")}
     prices = {
         "q-final": [{"line_ref": "L1", "b2b_price": D("560.00")}, {"line_ref": "L2", "b2b_price": D("200.00")}],
         "q-prov": [{"line_ref": "L1", "b2b_price": D("500.00")}],  # L2 was not priced by the provisional quote
@@ -145,6 +203,7 @@ async def test_the_hold_answer_names_each_line_before_and_after() -> None:
         ScriptedConn()
         .on("FROM booking.b2b_final_quotes ff", final)
         .on("FROM booking.b2b_quote_lines WHERE quote_id", lambda quote_id: prices[quote_id])
+        .on("WHERE hold_id = $1::uuid AND free_cancel", granted)
     )
     part = await fq.hold_part(conn, HOLD)
     assert part == {
@@ -160,6 +219,11 @@ async def test_the_hold_answer_names_each_line_before_and_after() -> None:
              "provisional_b2b_price": {"amount": "500.00", "currency": "USD"}},
             {"line_ref": "L2", "b2b_price": {"amount": "200.00", "currency": "USD"}},
         ],
+        "stage": "after_hold",
+        "held_total": {"amount": "700.00", "currency": "USD"},
+        "increase_pct": "8.5715",
+        "free_cancel": True,
+        "free_cancel_above_pct": "8",
     }  # fmt: skip
     assert "net" not in str(part) and "margin" not in str(part)
 

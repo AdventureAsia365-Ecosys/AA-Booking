@@ -2145,11 +2145,19 @@ Decisions in `docs/implementation-notes/AA-1359.md`; code `app/b2b/final_quote.p
 - **When**: in the staff answer's transaction for every live hold whose quote carries the request, when the agency
   places a hold on a quote whose suppliers already answered, after staff withdraw a request (best effort), and as a
   backstop just before every agency confirm (its own transaction). A staff desk booking is not re-priced.
+- **Legal guard** (tech lead, meeting plan of 04/12/2026): a final quote made as the agency places its hold
+  (`stage` at_hold) is simply the price it holds at. Once the hold is placed (after_hold), a rise of more than
+  `final_quote_free_cancel_increase_pct` (Pricing > Policy, administrator, seeded 8 %) over the total the agency held
+  at (`held_total`) still applies at once but gives the agency a **free cancel** (kept on the row with the rise and
+  the value judged with; audit `b2b_hold.free_cancel_granted`). Once given it stays for the hold: the booking's cancel
+  (`POST /bookings/{id}/cancel`, the staff cancel for the agency) charges no fee and says `fee_basis.free_cancel`.
+  A partial cancellation is not waived.
 - **Agency view**: every `Hold` answer carries `final_quote` (status `applied`, direction, provisional quote id, final
-  quote id, hash, both totals, each line's final and provisional price; null when never priced again); event
+  quote id, hash, both totals, each line's final and provisional price, `stage`, `held_total`, `increase_pct`,
+  `free_cancel`, `free_cancel_above_pct`; null when never priced again); event
   `hold.final_quote` (`quote_id`, `final_status`), which the CRM shows on the AA line and rings its bell for. Never a
   net, margin or supplier. Staff: "Waiting for suppliers" shows "Final price applied, agency told: provisional →
-  final".
+  final" (and "The agency may cancel at no charge" under a free cancel).
 
 ## Agency booking operations (AA-1075, bk-047; S275 study items bk-11..bk-15, bk-18)
 

@@ -491,7 +491,7 @@ async def _create(
     log.info("b2b_hold_placed hold=%s partner=%s lines=%s", hold_id, caller.partner_id, len(lines))
     if settle:
         # AA-1359: the quote's suppliers may already have answered (at a new net): price the hold again now.
-        await final_quote.settle_hold(conn, hold_id, caller.actor, now)
+        await final_quote.settle_hold(conn, hold_id, caller.actor, now, at_placement=True)  # stage at_hold
     return await _hold_out(conn, await conn.fetchrow(HOLD_SQL + " WHERE h.id = $1::uuid", hold_id))
 
 

@@ -12,7 +12,8 @@
 // "1 line waits for suppliers" is never clipped at the card's edge.
 //
 // AA-1359: when the suppliers' confirmed nets changed the price, the status shows the final price (provisional →
-// final). It applied at once, lower or higher, and the agency was told (business owner decision D4b = C).
+// final). It applied at once, lower or higher, and the agency was told (business owner decision D4b = C). A rise after
+// the hold above the Pricing > Policy value adds "the agency may cancel at no charge" (the legal guard).
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -130,7 +131,8 @@ export function finalPriceText(t: T, hold: GateHold): string | null {
   const f = hold.final_quote;
   if (!f) return null;
   const prices = `${f.provisional_total} → ${f.final_total} ${f.currency}`; // amounts and a code: no words to translate
-  return `${t("Final price applied, agency told")}: ${prices}`;
+  const line = `${t("Final price applied, agency told")}: ${prices}`;
+  return f.free_cancel ? `${line}. ${t("The agency may cancel at no charge")}` : line;
 }
 
 function StatusCell({ hold }: { hold: GateHold }) {

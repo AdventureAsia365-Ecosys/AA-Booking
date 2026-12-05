@@ -43,3 +43,12 @@ class FinalQuote(Strict):
     provisional_total: Money
     total_b2b_price: Money
     lines: list[FinalQuoteLine]
+    # The legal guard (D4b = C, Pricing > Policy final_quote_free_cancel_increase_pct): at_hold = made as the agency
+    # placed the hold (the price it holds at); after_hold = made while the hold was live.
+    stage: Literal["at_hold", "after_hold"] | None = None
+    held_total: Money | None = None  # the total the agency held at
+    increase_pct: str | None = Field(default=None, max_length=16)  # after the hold: the rise over held_total, in %
+    # True: AA's price rose after the hold by more than free_cancel_above_pct, so the agency may cancel the booking at
+    # no charge (POST /bookings/{id}/cancel then charges no fee). Once given it stays for the hold.
+    free_cancel: bool = False
+    free_cancel_above_pct: str | None = Field(default=None, max_length=16)

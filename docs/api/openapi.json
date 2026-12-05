@@ -5270,6 +5270,11 @@
             "title": "Fee Pct",
             "type": "string"
           },
+          "free_cancel": {
+            "default": false,
+            "title": "Free Cancel",
+            "type": "boolean"
+          },
           "policy_id": {
             "maxLength": 64,
             "title": "Policy Id",
@@ -5361,6 +5366,45 @@
             "title": "Direction",
             "type": "string"
           },
+          "free_cancel": {
+            "default": false,
+            "title": "Free Cancel",
+            "type": "boolean"
+          },
+          "free_cancel_above_pct": {
+            "anyOf": [
+              {
+                "maxLength": 16,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Free Cancel Above Pct"
+          },
+          "held_total": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "increase_pct": {
+            "anyOf": [
+              {
+                "maxLength": 16,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Increase Pct"
+          },
           "lines": {
             "items": {
               "$ref": "#/components/schemas/FinalQuoteLine"
@@ -5385,6 +5429,21 @@
             "maxLength": 64,
             "title": "Quote Id",
             "type": "string"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "enum": [
+                  "at_hold",
+                  "after_hold"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
           },
           "status": {
             "const": "applied",
@@ -5651,6 +5710,11 @@
           "final_total": {
             "title": "Final Total",
             "type": "string"
+          },
+          "free_cancel": {
+            "default": false,
+            "title": "Free Cancel",
+            "type": "boolean"
           },
           "provisional_total": {
             "title": "Provisional Total",

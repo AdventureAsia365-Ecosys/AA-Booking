@@ -340,6 +340,9 @@ class FeeBasis(Strict):
     policy_id: str = Field(max_length=64)
     days_before_departure: int
     fee_pct: str = Field(pattern=r"^\d+(\.\d{1,2})?$")
+    # 1.18 (AA-1359 legal guard): True when no fee is charged because AA's final price rose after the hold above the
+    # policy (Hold.final_quote.free_cancel): the agency may cancel at no charge.
+    free_cancel: bool = False
 
 
 class CancellationResult(Strict):

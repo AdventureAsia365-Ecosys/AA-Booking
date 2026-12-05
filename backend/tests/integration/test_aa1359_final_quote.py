@@ -6,7 +6,9 @@ room whose supplier confirms a higher net produces a final quote with a new hash
 it, the agency's feed gets hold.final_quote) and AA's confirm books at the final price, even when the agency presents
 the provisional hash. A lower net applies the same way. A hold placed after the supplier answered is priced again at
 the place; a withdrawn last request and the confirm backstop price the hold again too. There is no accept or decline
-route.
+route. The legal guard (S305): a rise after the hold above the Pricing > Policy value (seeded 8 %) gives the agency a
+free cancel (Hold.final_quote.free_cancel, an audit row, the booking's cancel charges no fee); a rise at or below it,
+a drop, or a final quote made as the hold is placed gives none.
 """
 
 from __future__ import annotations
@@ -93,6 +95,14 @@ async def test_a_higher_net_applies_at_once_and_aa_confirms_at_it(
     assert Decimal(line["provisional_b2b_price"]["amount"]) == provisional  # the price the agency saw before
     assert Decimal(line["b2b_price"]["amount"]) == final_total
     assert held["price_hash"] == final["price_hash"] and _price(held) == final_total  # the hold holds it at once
+    # The legal guard: +50 % after the hold is above the policy's 8 %, so the agency may cancel at no charge.
+    assert (final["stage"], final["free_cancel"], final["free_cancel_above_pct"]) == ("after_hold", True, "8")
+    assert Decimal(final["held_total"]["amount"]) == provisional and Decimal(final["increase_pct"]) >= 50
+    granted = await admin.fetchval(
+        "SELECT count(*) FROM booking.audit_logs WHERE action = 'b2b_hold.free_cancel_granted' AND entity_id = $1",
+        hold["hold_id"],
+    )
+    assert granted == 1
     assert "net" not in str(final).replace("_b2b", "")  # never a net to the agency
     for gone in ("accept", "decline"):  # no agency acceptance step (D4b = C)
         missing = await c.post(f"{url}/final-quote/{gone}", json={"price_hash": final["price_hash"]},
@@ -109,6 +119,11 @@ async def test_a_higher_net_applies_at_once_and_aa_confirms_at_it(
         booking["booking_id"],
     )
     assert Decimal(total) == final_total
+    cancel_url = f"/b2b/v1/bookings/{booking['booking_id']}/cancel"
+    reason = {"reason_code": "client_cancelled"}
+    free = await _ok(await c.post(f"{cancel_url}?dry_run=true", json=reason, headers=_m2m(m2m, "r3-up-cancel-dry")))
+    assert free["fee"]["amount"] == "0.00" and free["fee_basis"]["free_cancel"] is True
+    assert Decimal(free["refundable_b2b_amount"]["amount"]) == final_total
     feed = await _feed(c, m2m)
     finals = [(e["final_status"], e["quote_id"]) for e in feed["items"] if e["type"] == "hold.final_quote"]
     assert finals == [("applied", final["quote_id"])]
@@ -123,6 +138,7 @@ async def test_a_lower_net_applies_at_once(
     url = f"/b2b/v1/holds/{hold['hold_id']}"
     held = await _ok(await c.get(url, headers=_m2m(m2m)))
     assert held["final_quote"]["status"] == "applied" and held["final_quote"]["direction"] == "lower"
+    assert held["final_quote"]["free_cancel"] is False and held["final_quote"]["free_cancel_above_pct"] is None
     assert held["price_hash"] == held["final_quote"]["price_hash"] != quote["price_hash"]
     assert _price(held) < Decimal(quote["total_b2b_price"]["amount"])
     other = await c.post(f"{url}/confirm", json={"price_hash": "f" * 64}, headers=_m2m(m2m, "r3-dn-other"))
@@ -152,10 +168,31 @@ async def test_a_hold_placed_after_the_answer_is_priced_again_at_once(
         await c.post("/b2b/v1/holds", json=_hold_body(quote, "R3-LATE"), headers=_m2m(m2m, "R3-LATE-hold-key")), 201
     )
     assert hold["final_quote"]["status"] == "applied" and hold["price_hash"] == hold["final_quote"]["price_hash"]
+    # Made as the hold was placed: the price the agency holds at (+10 %, no free cancel, nothing judged).
+    assert (hold["final_quote"]["stage"], hold["final_quote"]["free_cancel"]) == ("at_hold", False)
+    assert hold["final_quote"]["held_total"] == hold["final_quote"]["total_b2b_price"]
+    assert hold["final_quote"]["increase_pct"] is None
     gate = await _ok(await c.get("/b2b-desk/supplier-gate?blocked=false", headers=_staff(cis, SALES)))
     [item] = [i for i in gate["items"] if i["hold_id"] == hold["hold_id"]]
     assert item["ready"] is True and item["final_quote"]["status"] == "applied"
     assert Decimal(item["final_quote"]["final_total"]) > Decimal(item["final_quote"]["provisional_total"])
+
+
+async def test_a_small_rise_after_the_hold_gives_no_free_cancel(
+    client: Client, admin: asyncpg.Connection, requests_env: dict[str, str]
+) -> None:
+    """+5 % after the hold is at or below the policy's 8 %: the price applies, the agency is told, no free cancel."""
+    c, cis, m2m, _ = client
+    quote, hold = await _quote_and_hold(c, m2m, requests_env, "R3-SMALL")
+    await _answer_new_net(c, cis, await _request_code(admin, quote["quote_id"]), "1050000.00")
+    final = (await _ok(await c.get(f"/b2b/v1/holds/{hold['hold_id']}", headers=_m2m(m2m))))["final_quote"]
+    assert (final["stage"], final["direction"], final["free_cancel"]) == ("after_hold", "higher", False)
+    assert final["free_cancel_above_pct"] == "8" and Decimal(final["increase_pct"]) <= 8
+    row = await admin.fetchrow(
+        "SELECT free_cancel, free_cancel_above_pct FROM booking.b2b_final_quotes WHERE hold_id = $1::uuid",
+        hold["hold_id"],
+    )
+    assert row["free_cancel"] is False and row["free_cancel_above_pct"] == Decimal("8")
 
 
 async def _second_open_request(admin: asyncpg.Connection, quote_id: str) -> str:

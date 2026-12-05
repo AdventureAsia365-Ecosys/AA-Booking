@@ -20,6 +20,14 @@ prices the quote again: the **final quote**, a new ``booking.b2b_quotes`` row wi
   carries the final ``price_hash`` and line prices, and ``final_quote`` reports the change (direction, both totals,
   each line's final and provisional price). There is no acceptance step: in the EU / UK package travel sense the
   agency is the organiser and informs its traveller; AA reports every change to the agency.
+- **Legal guard** (tech lead, meeting plan of 04/12/2026: D4b = C "with a legal guard"): the new price applies at once
+  with no further right only while the agency has not held it yet: a final quote made as the agency places its hold
+  (``stage`` at_hold) is simply the price it holds at. Once the hold is placed, a final quote that raises the total
+  by more than ``final_quote_free_cancel_increase_pct`` (Pricing > Policy, approved by the administrator, seeded 8 %:
+  the EU / UK package travel figure) over the total the agency held at (``held_total``) still applies at once but
+  gives the agency a **right to cancel at no charge** (``free_cancel``, kept on the row with the value it was judged
+  with). Once given, the right stays for the hold: the B2B cancel of the booking then charges no fee
+  (:mod:`app.b2b.cancellation`). The agency reads it in ``Hold.final_quote`` (``free_cancel``, ``increase_pct``).
 - **The confirm books at the final price**: a confirm presenting the hash of a provisional quote a final quote of the
   hold replaced is taken as the hold's current quote (:func:`replaced_hashes`), so the agency is never sent back for
   a price it does not decide.
@@ -40,7 +48,7 @@ import logging
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
 from typing import Any
 
 import asyncpg
@@ -48,7 +56,8 @@ import asyncpg
 from app import audit
 from app.b2b import agency_pricing, confirm_gate, quotes
 from app.b2b.errors import B2BError
-from app.pricing import engine, repository
+from app.pricing import engine, policy_values, repository
+from app.pricing import policy_params_supplier_requests as policy_params
 
 log = logging.getLogger(__name__)
 
@@ -58,6 +67,9 @@ STATUSES = (APPLIED,)
 LOWER, HIGHER, UNCHANGED = "lower", "higher", "unchanged"
 HASH_VERSION = "booking.b2b.v1/final/1"
 NET_PLACES = Decimal("0.0001")
+PCT_PLACES = Decimal("0.0001")  # technical-constant: precision of a stored percentage (NUMERIC(9, 4))
+AT_HOLD, AFTER_HOLD = "at_hold", "after_hold"  # made as the agency placed the hold, or while the hold was live
+FREE_CANCEL_PCT = policy_params.FREE_CANCEL_INCREASE_PCT
 
 HOLD_SQL = """
 SELECT fh.id::text AS id, fh.partner_id::text AS partner_id, fh.quote_id::text AS quote_id, fh.proposal_ref,
@@ -100,7 +112,10 @@ MADE_AT_SQL = "SELECT created_at FROM booking.b2b_final_quotes WHERE final_quote
 FINAL_SQL = """
 SELECT ff.id::text AS id, ff.hold_id::text AS hold_id, ff.provisional_quote_id::text AS provisional_quote_id,
        ff.final_quote_id::text AS final_quote_id, ff.currency::text AS currency, ff.provisional_total, ff.final_total,
-       ff.direction, ff.status, ff.created_at,
+       ff.direction, ff.status, ff.created_at, ff.stage, ff.held_total, ff.increase_pct, ff.free_cancel_above_pct,
+       ff.free_cancel,
+       EXISTS (SELECT 1 FROM booking.b2b_final_quotes g WHERE g.hold_id = ff.hold_id AND g.free_cancel)
+           AS hold_free_cancel,
        fq.price_hash::text AS final_hash
 FROM booking.b2b_final_quotes ff JOIN booking.b2b_quotes fq ON fq.id = ff.final_quote_id
 """
@@ -159,9 +174,20 @@ WHERE i.quote_id = $1::uuid
 INSERT_FINAL_SQL = """
 INSERT INTO booking.b2b_final_quotes
     (hold_id, partner_id, provisional_quote_id, final_quote_id, currency, provisional_total, final_total, direction,
-     status, created_by)
-VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7, $8, $9, $10)
+     status, created_by, stage, held_total, increase_pct, free_cancel_above_pct, free_cancel)
+VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
 RETURNING id::text
+"""
+# The total the agency held at: carried by the hold's newest final quote row (none yet: the hold's own quote total).
+HELD_TOTAL_SQL = """
+SELECT held_total FROM booking.b2b_final_quotes WHERE hold_id = $1::uuid ORDER BY created_at DESC, id DESC LIMIT 1
+"""
+# The newest final quote of the hold that gave the agency a free cancel (the right stays once given).
+FREE_CANCEL_SQL = """
+SELECT id::text AS id, held_total, final_total, increase_pct, free_cancel_above_pct, currency::text AS currency,
+       created_at
+FROM booking.b2b_final_quotes WHERE hold_id = $1::uuid AND free_cancel
+ORDER BY created_at DESC, id DESC LIMIT 1
 """
 EVENT_SQL = """
 INSERT INTO booking.outbox (stream, event_type, partner_id, hold_id, quote_id, final_status)
@@ -255,6 +281,37 @@ def direction(provisional: Decimal, final: Decimal) -> str:
     return UNCHANGED
 
 
+@dataclass(frozen=True)
+class Guard:
+    """The legal guard of one final quote (bk-083 CHECKs the same rules)."""
+
+    stage: str
+    held_total: Decimal
+    increase_pct: Decimal | None  # after_hold: the rise over held_total in %, rounded up (None: held at 0)
+    above_pct: Decimal | None  # the policy value it was judged with (a rise after the hold only)
+    free_cancel: bool
+
+
+def increase_pct(held: Decimal, final: Decimal) -> Decimal | None:
+    """``(final - held) / held x 100`` rounded up to 4 places (so a rise just above the policy value stays above
+    it once stored); None when the agency held at 0."""
+    if held <= 0:
+        return None
+    return ((final - held) * 100 / held).quantize(PCT_PLACES, ROUND_CEILING)
+
+
+def legal_guard(stage: str, held: Decimal, final: Decimal, above_pct: Decimal | None) -> Guard:
+    """The guard of a final quote of ``final`` made ``stage``: at_hold holds at the final total (no right); after the
+    hold, a rise of more than ``above_pct`` over ``held`` (any rise when the agency held at 0) gives a free cancel.
+    ``above_pct`` is read only for a rise after the hold (None otherwise)."""
+    if stage == AT_HOLD:
+        return Guard(AT_HOLD, final, None, None, False)
+    rise = increase_pct(held, final)
+    if final <= held or above_pct is None:
+        return Guard(AFTER_HOLD, held, rise, None, False)
+    return Guard(AFTER_HOLD, held, rise, above_pct, rise is None or rise > above_pct)
+
+
 def final_hash(provisional_hash: str, currency: str, lines: list[tuple[str, Decimal]], total: Decimal) -> str:
     """SHA-256 of a canonical JSON of the provisional hash, the currency, each line's final price and the total: the
     same final quote gives the same hash, any other price another one."""
@@ -301,12 +358,21 @@ async def settle_for_request(conn: asyncpg.Connection, request_id: str, actor: s
     return made
 
 
-async def settle_hold(conn: asyncpg.Connection, hold_id: str, actor: str, now: datetime | None = None) -> str | None:
+async def settle_hold(
+    conn: asyncpg.Connection,
+    hold_id: str,
+    actor: str,
+    now: datetime | None = None,
+    *,
+    at_placement: bool = False,
+) -> str | None:
     """Make the hold's final quote when its suppliers all said yes and one gave a new net that changes a price.
     Returns the final quote's status, or None when there is nothing to do (not ready, no new net, the price stays,
     or the hold's quote already has its final quote). A hold that already holds a final quote is priced again only
     from a supplier answer given after that final quote was made (:func:`answered_since`): the backstop before every
-    confirm, a confirm retried after a 409 and a later withdraw find nothing new and leave the price as reported."""
+    confirm, a confirm retried after a 409 and a later withdraw find nothing new and leave the price as reported.
+    ``at_placement``: the agency is placing the hold in this transaction (stage at_hold: the price it holds at, no
+    legal guard); every other caller prices a live hold (after_hold)."""
     hold = await conn.fetchrow(HOLD_SQL, hold_id)
     if hold is None or hold["live_status"] != "active":
         return None
@@ -352,7 +418,28 @@ async def settle_hold(conn: asyncpg.Connection, hold_id: str, actor: str, now: d
     if all(price == Decimal(line["b2b_price"]) for line, price, _ in priced):
         log.info("b2b_final_quote_unchanged hold=%s quote=%s", hold["id"], hold["quote_id"])
         return None
-    return await _store(conn, hold, quote, priced, request_ratios(items, new_net), actor, now or datetime.now(UTC))
+    stage = AT_HOLD if at_placement else AFTER_HOLD
+    return await _store(
+        conn, hold, quote, priced, request_ratios(items, new_net), actor, now or datetime.now(UTC), stage
+    )
+
+
+async def _guard(conn: asyncpg.Connection, hold: Any, stage: str, provisional: Decimal, total: Decimal, now: datetime):
+    """The legal guard of a final quote of ``total``; the policy value is read only for a rise after the hold (no
+    value in force is 503 ``unavailable``: AA-side data missing, no default in code)."""
+    if stage == AT_HOLD:
+        return legal_guard(AT_HOLD, total, total, None)
+    carried = await conn.fetchval(HELD_TOTAL_SQL, hold["id"])
+    held = Decimal(carried) if carried is not None else provisional
+    above: Decimal | None = None
+    if total > held:
+        try:
+            policy = await policy_values.require(conn, now.astimezone(UTC).date(), FREE_CANCEL_PCT)
+        except policy_values.PolicyUnavailable as exc:
+            log.warning("b2b_final_quote_policy_unavailable error=%s", exc)
+            raise B2BError("unavailable", f"{FREE_CANCEL_PCT} is not set (Pricing > Policy)") from None
+        above = policy.decimal(FREE_CANCEL_PCT)
+    return legal_guard(AFTER_HOLD, held, total, above)
 
 
 async def _store(
@@ -363,9 +450,11 @@ async def _store(
     ratios: dict[str, Decimal],
     actor: str,
     now: datetime,
+    stage: str,
 ) -> str:
     provisional = Decimal(quote["total_b2b_price"])
     total = sum((price for _, price, _ in priced), start=engine.ZERO)
+    guard = await _guard(conn, hold, stage, provisional, total, now)
     digest = final_hash(quote["price_hash"], quote["currency"], [(line["line_ref"], p) for line, p, _ in priced], total)
     moved = direction(provisional, total)
     final_id = await conn.fetchval(INSERT_QUOTE_SQL, quote["id"], total, digest, hold["expires_at"], now)
@@ -399,6 +488,11 @@ async def _store(
         moved,
         APPLIED,
         actor[:128],
+        guard.stage,
+        guard.held_total,
+        guard.increase_pct,
+        guard.above_pct,
+        guard.free_cancel,
     )
     await conn.execute(REPOINT_SQL, hold["id"], final_id)  # D4b = C: it applies at once, up or down
     await conn.execute(EVENT_SQL, hold["partner_id"], hold["id"], final_id, APPLIED)
@@ -410,12 +504,32 @@ async def _store(
         entity_type="b2b_hold",
         entity_id=hold["id"],
         before={"quote_id": quote["id"], "total": str(provisional)},
-        after={"quote_id": final_id, "total": str(total), "direction": moved, "final_quote": row_id},
+        after={"quote_id": final_id, "total": str(total), "direction": moved, "final_quote": row_id,
+               "stage": guard.stage, "held_total": str(guard.held_total), "free_cancel": guard.free_cancel},
         entity_label=f"hold {hold['id'][:8]}",
         summary=f"Final quote from the suppliers' confirmed nets applied: {provisional} -> {total} {quote['currency']}"
         f" ({moved}; the agency is told)",
     )  # fmt: skip
-    log.info("b2b_final_quote hold=%s final=%s direction=%s", hold["id"], final_id, moved)
+    if guard.free_cancel:
+        await audit.record(
+            conn,
+            actor_type="system",
+            actor_ref=actor[:128],
+            action="b2b_hold.free_cancel_granted",
+            entity_type="b2b_hold",
+            entity_id=hold["id"],
+            after={"final_quote": row_id, "held_total": str(guard.held_total), "final_total": str(total),
+                   "increase_pct": None if guard.increase_pct is None else str(guard.increase_pct),
+                   "free_cancel_above_pct": str(guard.above_pct), "policy": FREE_CANCEL_PCT},
+            entity_label=f"hold {hold['id'][:8]}",
+            summary=f"AA's price rose after the hold from {guard.held_total} to {total} {quote['currency']}"
+            f" (+{guard.increase_pct if guard.increase_pct is not None else '-'} %, above {guard.above_pct} %):"
+            " the agency may cancel at no charge",
+        )  # fmt: skip
+    log.info(
+        "b2b_final_quote hold=%s final=%s direction=%s stage=%s free_cancel=%s",
+        hold["id"], final_id, moved, guard.stage, guard.free_cancel,
+    )  # fmt: skip
     return APPLIED
 
 
@@ -429,11 +543,22 @@ async def latest(conn: asyncpg.Connection, hold_id: str) -> Any:
     )
 
 
+async def free_cancel(conn: asyncpg.Connection, hold_id: str) -> Any:
+    """The newest final quote of the hold that gave the agency a free cancel, or None (the right stays once given:
+    a later final quote that lowers the price again does not take it back)."""
+    return await conn.fetchrow(FREE_CANCEL_SQL, hold_id)
+
+
+def _pct(value: Any) -> str | None:
+    return None if value is None else format(Decimal(value).normalize(), "f")
+
+
 async def hold_part(conn: asyncpg.Connection, hold_id: str) -> dict[str, Any] | None:
     """The contract ``FinalQuote`` of a hold answer (1.18): null when Booking never priced the hold again."""
     row = await latest(conn, hold_id)
     if row is None:
         return None
+    granted = await free_cancel(conn, hold_id)
     currency = row["currency"]
     prices = await conn.fetch(QUOTE_PRICES_SQL, row["final_quote_id"])
     before = {p["line_ref"]: p["b2b_price"] for p in await conn.fetch(QUOTE_PRICES_SQL, row["provisional_quote_id"])}
@@ -446,6 +571,12 @@ async def hold_part(conn: asyncpg.Connection, hold_id: str) -> dict[str, Any] | 
         "provisional_total": quotes.money(Decimal(row["provisional_total"]), currency),
         "total_b2b_price": quotes.money(Decimal(row["final_total"]), currency),
         "lines": [_line_out(p["line_ref"], p["b2b_price"], before.get(p["line_ref"]), currency) for p in prices],
+        # The legal guard (D4b = C): the total the agency held at, the rise over it after the hold, and the free cancel.
+        "stage": row["stage"],
+        "held_total": quotes.money(Decimal(row["held_total"]), currency),
+        "increase_pct": _pct(row["increase_pct"]) if row["stage"] == AFTER_HOLD else None,
+        "free_cancel": granted is not None,
+        "free_cancel_above_pct": _pct((granted or row)["free_cancel_above_pct"]),
     }
 
 
@@ -466,6 +597,7 @@ def staff_part(row: Any) -> dict[str, Any] | None:
         "currency": row["currency"],
         "provisional_total": format(Decimal(row["provisional_total"]), "f"),
         "final_total": format(Decimal(row["final_total"]), "f"),
+        "free_cancel": bool(row["hold_free_cancel"]),
     }
 
 

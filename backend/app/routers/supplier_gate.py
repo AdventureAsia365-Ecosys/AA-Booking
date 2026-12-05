@@ -64,6 +64,8 @@ class GateFinalQuote(Strict):
     currency: str
     provisional_total: str
     final_total: str
+    # The legal guard: AA's price rose after the hold above the policy value, so the agency may cancel at no charge.
+    free_cancel: bool = False
 
 
 class GateHold(Strict):
