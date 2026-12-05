@@ -474,9 +474,14 @@ def test_desk_routes_and_permissions(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(desk, name, fn)
     sales, creator = staff_client(SALES), staff_client(CREATOR)
     base = "/booking/b2b-desk"
-    assert sales.get(f"{base}/summary").json() == {"ok": "summary"}
+    summary = sales.get(f"{base}/summary").json()
+    assert summary["ok"] == "summary" and summary["include_test"] is False  # desk_counts adds the other tabs' counts
+    assert set(summary) == {"ok", "include_test", "supplier_requests", "supplier_gate", "agency_bookings"}
+    assert rec["summary"].calls[-1][1]["include_test"] is False
     assert sales.get(f"{base}/on-request", params={"state": "answered", "limit": 5}).status_code == 200
-    assert rec["list_on_request"].calls[-1][1] == {"state": "answered", "limit": 5, "offset": 0}
+    assert rec["list_on_request"].calls[-1][1] == {"state": "answered", "limit": 5, "offset": 0, "include_test": False}
+    assert sales.get(f"{base}/on-request", params={"include_test": "true"}).status_code == 200
+    assert rec["list_on_request"].calls[-1][1]["include_test"] is True
     assert sales.get(f"{base}/on-request", params={"state": "closed"}).status_code == 422
     assert sales.post(f"{base}/on-request/{HOLD}/lines/room/accept").status_code == 200
     assert rec["answer_line"].calls[-1] == ((SALES, HOLD, "room"), {"accept": True, "override_reason": None})

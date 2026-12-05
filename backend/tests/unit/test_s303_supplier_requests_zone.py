@@ -7,25 +7,33 @@ from typing import Any
 
 import pytest
 
-from app.b2b import supplier_requests as sr
+from app.b2b import supplier_request_desk as desk_requests
 from app.ops import lifecycle
 from tests.unit.fakes import ScriptedConn
 from tests.unit.test_b2b_desk import SALES, staff_client
 
 
 def test_the_list_carries_the_ops_time_zone(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def listed(conn: Any, *, status: str, limit: int) -> list[dict[str, Any]]:
-        assert (status, limit) == ("open", 200)
+    async def listed(conn: Any, *, status: str, limit: int, include_test: bool) -> list[dict[str, Any]]:
+        assert (status, limit, include_test) == ("open", 200, False)
         return []
+
+    async def counted(conn: Any, *, include_test: bool) -> dict[str, int]:
+        return {"open": 0, "overdue": 0, "answered": 0, "all": 0}
 
     async def zone(conn: Any) -> str:
         return "Asia/Bangkok"
 
-    monkeypatch.setattr(sr, "list_requests", listed)
+    monkeypatch.setattr(desk_requests, "list_requests", listed)
+    monkeypatch.setattr(desk_requests, "counts", counted)
     monkeypatch.setattr(lifecycle, "ops_timezone", zone)
     answer = staff_client(SALES).get("/booking/b2b-desk/supplier-requests")
     assert answer.status_code == 200
-    assert answer.json() == {"items": [], "time_zone": "Asia/Bangkok"}
+    assert answer.json() == {
+        "items": [],
+        "time_zone": "Asia/Bangkok",
+        "counts": {"open": 0, "overdue": 0, "answered": 0, "all": 0},
+    }
 
 
 @pytest.mark.asyncio
