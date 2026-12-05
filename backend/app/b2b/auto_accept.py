@@ -13,6 +13,8 @@ and the desk accept use, :mod:`app.b2b.confirm_gate`), the line is accepted by t
   staff (``blocking``), as does a line on an AA departure or with nothing to ask (no supplier yes exists for those).
 - **Not a line with a live supplier booking**: that one answers from the case's Suppliers tab (AA-682 D13), as the
   desk accept does.
+- **Still the Suppliers tab's line**: a pending / requested supplier booking of such a line may be cancelled by
+  staff (:func:`withdrawable`) and the booking's decline still declines it (:func:`app.b2b.desk.answer_line`).
 - **Audit**: ``b2b_line.accepted`` with actor type ``system`` and :data:`ACTOR`, summary "accepted on the supplier's
   confirmation"; the line keeps ``answered_at`` with no ``answered_by`` (a staff member's id only: it references
   ``booking.staff_users``), which is how the desk tells it apart (:func:`is_auto_accepted`: "Accepted on the
@@ -68,6 +70,22 @@ ORDER BY h.id
 def is_auto_accepted(row: Any) -> bool:
     """A desk line the system accepted: confirmed and answered, with no staff member (a staff accept names one)."""
     return row["status"] == "confirmed" and row["answered_at"] is not None and row["answered_by"] is None
+
+
+LINE_SQL = """
+SELECT status, answered_at, answered_by FROM booking.b2b_hold_lines WHERE hold_id = $1::uuid AND line_ref = $2
+"""
+
+
+async def withdrawable(conn: asyncpg.Connection, booking: Any) -> bool:
+    """May staff cancel this supplier booking of a confirmed B2B line (:func:`app.ops.supplier_bookings.cancel`)? Yes
+    for a pending / requested booking of a line the system accepted (a wrong or duplicate booking made after the
+    agency's confirm): the line keeps ``confirmed``, so the agency is told nothing new. A confirmed booking, or a line
+    a staff member answered, stays answered once (409 ``b2b_line_answered``)."""
+    if booking["status"] not in ("pending", "requested"):
+        return False
+    line = await conn.fetchrow(LINE_SQL, booking["b2b_hold_id"], booking["b2b_line_ref"])
+    return line is not None and is_auto_accepted(line)
 
 
 def ready_lines(found: list[confirm_gate.Verdict]) -> list[str]:

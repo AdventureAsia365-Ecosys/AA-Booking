@@ -36,7 +36,8 @@ or `app/auth/e2e_staff*.py`). The 48-hour hold after a price change waits for th
   agency's confirm, almost every on-request line is `confirmed` before ops generate its supplier booking, and the
   old guard (409 `b2b_line_answered` whenever the linked line is confirmed) left a wrong or duplicate
   pending / requested booking stuck. `supplier_bookings.cancel` now allows it when the line is system-accepted
-  (`auto_accept.is_auto_accepted`: answered, no staff member) and the booking is not confirmed. The line keeps its
+  (`auto_accept.withdrawable`, on `is_auto_accepted`: answered, no staff member) and the booking is not confirmed.
+  The helper lives in `auto_accept` because `supplier_bookings.py` is at its code-health file-size baseline. The line keeps its
   `confirmed` status (nothing new reaches the agency). A confirmed booking, or a line a staff member answered, keeps
   the old refusal; `rerequest` (confirmed to requested) stays refused for every linked booking, as before.
 - **Test data**: one helper (`desk_filters.agency_filter`) for every desk list and its count, on the
@@ -72,7 +73,7 @@ or `app/auth/e2e_staff*.py`). The 48-hour hold after a price change waits for th
   Existing desk tests follow the auto-accept (aa1358, bk020, aa1153); bk022 / bk026_b2b keep their lines on the desk
   (they test the desk and the D13 tie-in of a line the system does not accept); the D13 flow with auto-accept on
   (agency confirm, generate, request, cancel, then a declined booking) is in integration `test_aa1355_desk_ux.py`,
-  and the cancel branches in unit `test_aa682_supplier_bookings_flows.py`.
+  and the cancel branches in unit `test_aa1355_desk_ux.py`.
 
 ## Tradeoffs
 

@@ -5,7 +5,8 @@
 - the answer preview: the final-quote pricing with the typed answer, nothing written;
 - test data off by default (synthetic agencies, superseded requests), the view feature-detected;
 - what each supplier request asks on its row, the counts per state filter, "Remind selected" with a result per request;
-- the desk header's numbers from the lists' own queries.
+- the desk header's numbers from the lists' own queries;
+- a pending / requested supplier booking of an auto-accepted line is still cancelled by staff.
 
 The SQL itself runs in tests/integration/test_aa1355_desk_ux.py.
 """
@@ -30,6 +31,8 @@ from app.b2b import supplier_request_desk as desk_requests
 from app.b2b import supplier_requests as sr
 from app.catalog import liveness
 from app.errors import Conflict, Invalid, NotFound, Unavailable
+from app.ops import supplier_bookings
+from tests.unit import test_aa682_supplier_bookings_flows as flows
 from tests.unit.fakes import ScriptedConn
 from tests.unit.test_b2b_desk import SALES, staff_client
 
@@ -146,6 +149,45 @@ async def test_the_answer_reports_the_lines_it_accepted(monkeypatch: pytest.Monk
     declined = ScriptedConn().on(FIND, row)
     out = await sr.answer(declined, "staff-1", "SR-000009", outcome="declined", decline_code="sold_out")
     assert out["auto_accepted"] == 0
+
+
+# ── a supplier booking of an auto-accepted line ──────────────────────────────────────────────────────────────────
+
+LINE_OF = "FROM booking.b2b_hold_lines WHERE hold_id = $1::uuid AND line_ref = $2"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("status", "answered_by", "allowed"),
+    [
+        ("requested", None, True),  # the system accepted the line on the supplier request's yes
+        ("pending", None, True),
+        ("requested", "u-7", False),  # a staff member accepted it: answered once
+        ("confirmed", None, False),  # the booking's own confirm: the supplier is booked
+    ],
+)
+async def test_staff_cancel_a_pending_or_requested_booking_of_an_auto_accepted_line(
+    status: str, answered_by: str | None, allowed: bool
+) -> None:
+    """The line stays confirmed (no answer_line call, nothing new for the agency); otherwise 409 b2b_line_answered."""
+    row = flows.booking_row(status=status, b2b_hold_id=HOLD, b2b_line_ref="room", b2b_line_status="confirmed")
+    line = {"status": "confirmed", "answered_at": NOW, "answered_by": answered_by}
+    conn = flows.write_conn(row, flows.case_row(channel="b2b"), live=0).on(LINE_OF, line)
+    if not allowed:
+        with pytest.raises(Conflict) as exc:
+            await supplier_bookings.cancel(conn, flows.SALES, flows.SB_ID, reason="duplicate booking")
+        assert exc.value.code == "b2b_line_answered" and conn.sql(flows.SET_STATUS) == []
+        return
+    await supplier_bookings.cancel(conn, flows.SALES, flows.SB_ID, reason="duplicate booking")
+    (args,) = conn.sql(flows.SET_STATUS)
+    assert args[:4] == (flows.SB_ID, "cancelled", "u-1", "duplicate booking")
+    assert conn.sql("UPDATE booking.b2b_hold_lines") == []
+
+
+@pytest.mark.asyncio
+async def test_a_booking_of_a_missing_line_is_not_withdrawable() -> None:
+    booking = {"status": "requested", "b2b_hold_id": HOLD, "b2b_line_ref": "gone"}
+    assert await auto_accept.withdrawable(ScriptedConn(), booking) is False
 
 
 # ── answer preview ───────────────────────────────────────────────────────────────────────────────────────────────

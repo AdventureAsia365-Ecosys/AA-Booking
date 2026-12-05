@@ -731,40 +731,6 @@ async def test_cancel_refusals() -> None:
     assert exc.value.code == "illegal_transition"
 
 
-LINE_OF = "FROM booking.b2b_hold_lines WHERE hold_id = $1::uuid AND line_ref = $2"
-NOW = datetime(2026, 12, 5, 9, 0)
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("status", "answered_by", "allowed"),
-    [
-        ("requested", None, True),  # the system accepted the line on the supplier request's yes
-        ("pending", None, True),
-        ("requested", "u-7", False),  # a staff member accepted it: answered once
-        ("confirmed", None, False),  # the booking's own confirm: the supplier is booked
-    ],
-)
-async def test_cancel_a_booking_of_a_line_the_system_accepted(
-    status: str, answered_by: str | None, allowed: bool
-) -> None:
-    """Desk UX: a pending / requested booking of an auto-accepted line is withdrawn by staff; the line stays confirmed
-    (no answer_line call, nothing new for the agency)."""
-    row = booking_row(status=status, b2b_hold_id=HOLD, b2b_line_ref="room", b2b_line_status="confirmed")
-    line = {"status": "confirmed", "answered_at": NOW, "answered_by": answered_by}
-    conn = write_conn(row, case_row(channel="b2b"), case_status="confirmed", live=0).on(LINE_OF, line)
-    if not allowed:
-        with pytest.raises(Conflict) as exc:
-            await sb.cancel(conn, SALES, SB_ID, reason="duplicate booking")
-        assert exc.value.code == "b2b_line_answered"
-        assert conn.sql(SET_STATUS) == []
-        return
-    await sb.cancel(conn, SALES, SB_ID, reason="duplicate booking")
-    (args,) = conn.sql(SET_STATUS)
-    assert args[:4] == (SB_ID, "cancelled", "u-1", "duplicate booking")
-    assert conn.sql("UPDATE booking.b2b_hold_lines") == []
-
-
 @pytest.mark.asyncio
 async def test_rerequest_clears_the_confirmation_and_keeps_the_old_ref_in_the_audit() -> None:
     conn = write_conn(booking_row(status="confirmed", confirmation_ref="R-1"))
