@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.22.0](https://github.com/AdventureAsia365-Ecosys/AA-Booking/compare/v0.21.0...v0.22.0) (2026-12-05)
+
+
+### Features
+
+* B2B desk UX phase 1: what each supplier request asks, answer preview, auto-accept, bulk remind, test data switch ([#417](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/417)) ([163a4f5](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/163a4f5da82ca26509e84bb8034dd94c7b176054))
+* bk-083 final quotes schema (final quote table, hold.final_quote event) ([#403](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/403)) ([34e631b](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/34e631b680ac0bbccb91b1a83d33420d646e00ed))
+* bk-085 supplier request items may name a tour, second reminder policy value ([#410](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/410)) ([c2d19a3](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/c2d19a34a31d0a1af3e80b74ba91d3fdefa96f2a))
+* E2E staff identities record a synthetic supplier's answer on a synthetic agency only ([#416](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/416)) ([f338b43](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/f338b43d624d8af7a7acb21debd9e3917c6ef48d))
+* final quote from confirmed supplier nets, applied at once (booking.b2b.v1 1.18) ([#404](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/404)) ([8d8bb68](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/8d8bb68ca7713c4723460ea0b4facf57b579066a))
+* hand-priced tours ask their DMC, no traveller identity to suppliers, 12 h / 20 h reminders ([#411](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/411)) ([a121099](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/a121099a02cbeacf8b316eb55c633061ebdbe74d))
+* migration bk-084 per-booking agency invoices and the terms they used ([#407](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/407)) ([baca84e](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/baca84eea6a28090b49ed720dea7f4a00deb1100))
+* migration bk-086 supplier bill kinds, early payout and one set of supplier payment terms ([#413](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/413)) ([8970e7e](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/8970e7ef24ccd48580a5900e7812b6e042ac246a))
+* per-booking agency deposit and balance invoices that follow the DMC payment terms ([#405](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/405)) ([efd871e](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/efd871e841a3aefe46acfd1dcd98d43ad763ff90))
+* report Web Vitals of the staff admin to the CIS ingest through its own server route ([#412](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/412)) ([df53b3b](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/df53b3b13dd49c387779e0de3ecbd59a6806315b))
+* supplier payout gate, deposit and balance bill kinds, contract payment schedule ([#414](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/414)) ([77c9a42](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/77c9a42a70ab5ea7ebe331871ad166a9f6034153))
+
+
+### Bug Fixes
+
+* name the holds and lines on the waiting-for-suppliers tab and keep its pill inside the phone card ([#400](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/400)) ([dbf5675](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/dbf56752994213b4560402c374b9423ba40900ba))
+* no free cancel after a final quote, B2B data filter guards both ways ([#415](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/415)) ([1bce02d](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/1bce02dd0b46b5e6d60898d216007e801a99d8ed))
+* unknown agency id on the Commercial panel opens the not-found state ([#402](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/402)) ([2a39e67](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/2a39e6753bd459d195db68e5efe29d6c0bf69e1d))
+
 ## [0.21.0](https://github.com/AdventureAsia365-Ecosys/AA-Booking/compare/v0.20.0...v0.21.0) (2026-12-03)
 
 
