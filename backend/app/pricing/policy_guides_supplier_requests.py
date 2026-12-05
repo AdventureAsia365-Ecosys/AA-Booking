@@ -95,7 +95,7 @@ SUPPLIER_REQUEST_GUIDES: dict[str, dict[str, dict[str, str]]] = {
             "Fewer rises give a free cancellation; AA keeps more cancellation fees when prices rise a little more.",
             "More rises give a free cancellation; agencies are better protected and AA may lose more bookings at "
             "no fee.",
-            "Keep it at or below the legal figure of the agencies' markets; change it only on the lawyer's advice.",
+            "It cannot be set above 8 %, the legal maximum; lower it for a market only on the lawyer's advice.",
             "Starting value 8 % (a rise of more than 8 % after the hold allows a free cancellation).",
         ),
         (
