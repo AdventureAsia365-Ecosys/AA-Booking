@@ -141,6 +141,8 @@ def parse(data: Mapping[str, Any]) -> Terms:
 
 
 PAYMENT_FIELDS = ("deposit_pct", "deposit_due_days", "balance_due_days_before", "credit_days_after")
+# technical-constant: the basis codes this module maps to contract fields (code, not data). Which codes staff may use is
+# the administrator's list (booking.supplier_profile_option kind terms_basis); the pack import takes their intersection.
 PROFILE_BASES = ("prepayment", "deposit_balance", "on_arrival", "after_service", "monthly_statement")
 
 

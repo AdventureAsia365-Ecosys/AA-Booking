@@ -11,6 +11,10 @@ money step (``payout.write``, admin):
   ``owner_self_approval_allowed``; flagged ``early_payout_owner_self`` and in the audit row). Fixed once approved;
 - **withdraw** (``.../early-payout/withdraw``, a reason): any admin, before the approval.
 
+From the ask on, the bill's kind, amount, currency and lines are fixed (409 ``early_payout_asked`` on an edit,
+:func:`app.ops.payout_gate.scope_fixed`, and the bk-086 triggers): the approver approves the bill as it is paid.
+Withdraw a pending request to correct the bill; an approved one stays (cancel the bill and enter a new one).
+
 Each step is one audit row (``supplier_bill.early_payout_requested`` / ``_approved`` / ``_withdrawn``); the ask
 notifies staff (``supplier_bill.early_payout_requested``) so another admin approves it. The database keeps the same
 rules (bk-086 CHECKs and ``supplier_bills_kind_guard``; the owner flag through ``owner_self_approval_guard``).
@@ -115,7 +119,13 @@ async def approve(conn: asyncpg.Connection, staff: Staff, ident: str) -> dict[st
         f"Approved paying {row['code']} before the agency payment"
         + (" (business-owner self-approval)" if flagged else ""),
         before={"early_payout": "requested"},
-        after={"early_payout": "approved", **self_approval.flag(flagged)},
+        after={
+            "early_payout": "approved",
+            "bill_kind": row["bill_kind"],
+            "amount": str(row["amount"]),
+            "currency": row["currency"],
+            **self_approval.flag(flagged),
+        },  # what it covers (fixed, bk-086)
     )
     return await bills.detail(conn, staff, row["id"])
 

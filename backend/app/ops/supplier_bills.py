@@ -669,6 +669,7 @@ async def update(conn: asyncpg.Connection, staff: Staff, ident: str, changes: di
         if old == {x["supplier_booking_id"]: x["amount"] for x in lines}:
             lines = None
     lines_changed = lines is not None
+    payout_gate.scope_fixed(row, changed, lines_changed)  # AA-1362: an early payout covers the bill as it stands
     facts_changed = lines_changed or any(k != "notes" for k in changed)
     if changed or lines_changed:
         # The DB guard sets facts_edited_by itself on a fact change; a lines-only change marks it here, before the

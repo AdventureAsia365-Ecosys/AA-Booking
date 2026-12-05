@@ -30,7 +30,11 @@ sequences (``SUP-`` / ``HTL-`` / ``SVC-``), so codes may skip; the Check answer 
 - payment terms (AA-1362, bk-086): they live on the contract. The Supplier sheet's Payment basis / Deposit % / Payment
   due days go into the draft contract's terms (:func:`app.supply.contract_terms.from_profile`) when the Terms sheet
   sets no payment term; the Terms sheet wins otherwise, and without a contract they are not stored (a note says so).
-  Payment method and note are not stored (the contract's free-text Payment terms hold the wording).
+  The basis is checked against the administrator's choices (``supplier_profile_option`` kind ``terms_basis``, active
+  only, 422 ``invalid_payment_terms`` otherwise, like the profile form did); an active code with no contract mapping
+  is not stored (a note asks for the Terms sheet). The template's Payment basis list is the active codes the import
+  maps. Payment method and note are not stored (a note says so; the contract's free-text Payment terms hold the
+  wording).
 - contract: by title + valid from. None: a draft is created. A draft: its rates are replaced by the file's and its
   terms by the Terms sheet's (the contract fields too), and its import record by this file's (bk-077: the second
   person reviews the file, rows, checks and previous contract the draft now holds). Published or expired: refused
@@ -53,7 +57,7 @@ import asyncpg
 
 from app.auth.staff import Staff
 from app.errors import Conflict, Invalid, ServiceError, Unavailable
-from app.suppliers import pack_sheet
+from app.suppliers import pack_sheet, profile_options
 from app.suppliers import service as suppliers
 from app.suppliers.pack_sheet import HOTELS, RATES, SERVICES, SUPPLIER, TERMS, Hotel, Pack, Room, Service
 from app.supply import (
@@ -271,7 +275,9 @@ async def _supplier(run: Run) -> bool:
     if where is None:
         return False
     data = _supplier_data(pack, where)
-    terms = await _try(run, (SUPPLIER, pack.supplier_rows.get("terms_basis"), "Payment basis"), lambda: _sheet_terms(s))
+    terms = await _try(
+        run, (SUPPLIER, pack.supplier_rows.get("terms_basis"), "Payment basis"), lambda: _sheet_terms(run, s)
+    )
     run.sheet_terms = terms or {}
     found = await _try(
         run,
@@ -317,11 +323,24 @@ async def _supplier_write(run: Run, found: Any, data: dict[str, Any], label: Any
     return "updated" if updated.get("changed") else "unchanged"
 
 
-async def _sheet_terms(s: dict[str, Any]) -> dict[str, Any]:
-    """AA-1362: the Supplier sheet's payment columns as contract terms (422 for a basis no contract term maps)."""
-    if s.get("terms_basis") is None:
+async def _sheet_terms(run: Run, s: dict[str, Any]) -> dict[str, Any]:
+    """AA-1362: the Supplier sheet's payment columns as contract terms. The basis is an active administrator choice
+    (422 otherwise); an active basis with no contract mapping, a payment method and a note are not stored (notes)."""
+    if s.get("terms_method") is not None or s.get("terms_note") is not None:
+        run.notes.append(
+            "Payment method and Payment note are not stored: write them in the Terms sheet's Payment terms text."
+        )
+    basis = s.get("terms_basis")
+    if basis is None:
         return {}
-    shaped = {"basis": s["terms_basis"], "deposit_percent": s.get("terms_deposit"), "due_days": s.get("terms_due_days")}
+    if basis not in (await profile_options.active_codes(run.conn)).get("terms_basis", set()):
+        raise Invalid("invalid_payment_terms", f"not an active terms basis: {basis} (Suppliers > Profile choices)")
+    if basis not in contract_terms.PROFILE_BASES:
+        run.notes.append(
+            f"Payment basis {basis} has no contract payment fields: fill the Terms sheet's deposit and balance days."
+        )
+        return {}
+    shaped = {"basis": basis, "deposit_percent": s.get("terms_deposit"), "due_days": s.get("terms_due_days")}
     return contract_terms.from_profile(shaped)
 
 
@@ -650,6 +669,9 @@ async def lists(conn: asyncpg.Connection) -> dict[str, list[str]]:
         "Pax types": list(rates.PAX_TYPES),
         "Country codes": [r["iso2"] for r in countries],
         "Country names": [r["name"] for r in countries],
-        "Payment basis": [r["code"] for r in options if r["kind"] == "terms_basis"],
+        # AA-1362: only the active bases the import turns into contract terms (contract_terms.from_profile).
+        "Payment basis": [
+            r["code"] for r in options if r["kind"] == "terms_basis" and r["code"] in contract_terms.PROFILE_BASES
+        ],
         "Payment method": [r["code"] for r in options if r["kind"] == "terms_method"],
     }

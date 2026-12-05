@@ -42,12 +42,15 @@ export const BILL_KIND_LABEL: Record<BillKind, string> = {
 export interface PayoutGate {
   state: "open" | "blocked" | "released" | "not_applicable";
   need: "deposit" | "balance";
-  reason: "agency_deposit_unpaid" | "agency_balance_unpaid" | null;
+  /** `agency_cancellation_fee_unpaid`: every unpaid booking is cancelled and its cancellation fee is not settled. */
+  reason: "agency_deposit_unpaid" | "agency_balance_unpaid" | "agency_cancellation_fee_unpaid" | null;
   message: string | null;
   holds: {
     hold_id: string;
     trip_case_code: string | null;
     paid: boolean;
+    /** A cancelled agency booking: its cancellation fee settles it, whatever the bill's kind. */
+    cancelled: boolean;
     invoices: { role: string; number: string | null; status: string; due_date: IsoDate | null }[];
   }[];
 }

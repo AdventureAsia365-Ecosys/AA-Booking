@@ -8,7 +8,11 @@
 - an early payout: asked by one admin, refused to the same admin, approved by another, fixed once approved; the
   payout then goes through, flagged in its audit row;
 - once the agency paid its deposit (recorded and approved by finance), a balance bill still waits for the agency
-  balance, and its gate shows the paid deposit invoice.
+  balance, and its gate shows the paid deposit invoice;
+- review S305: once an early payout is asked, the bill's amount, kind and lines are refused (409
+  ``early_payout_asked``) until the request is withdrawn; a cancelled agency booking is settled by its cancellation
+  fee (a fee still owed holds the supplier's cancellation charge with ``agency_cancellation_fee_unpaid``, a free
+  cancellation opens it), whatever the bill's kind.
 
 Names are invented."""
 
@@ -22,6 +26,7 @@ import pytest
 import pytest_asyncio
 
 from app.agency_billing import booking_invoices as bi
+from app.ops import payout_gate
 from tests.integration import ops
 from tests.integration import test_aa1037_agency_billing as base
 from tests.integration.test_aa1037_agency_billing import FIN_A, FIN_B, Client, _entity, _hold, _ok, _partner
@@ -201,3 +206,135 @@ async def test_the_payout_waits_for_the_agency_and_the_dates_come_from_the_contr
     assert held.status_code == 409 and held.json()["detail"] == "agency_balance_unpaid", held.text
     gate = (await _ok(await c.get(f"/supplier-bills/{balance['id']}", headers=_as(cis, ADMIN_B))))["payout_gate"]
     assert gate["holds"][0]["paid"] is False and gate["holds"][0]["invoices"][0]["status"] == "paid"
+
+
+async def test_an_early_payout_request_fixes_the_bill_until_it_is_withdrawn(
+    client: Client, world: asyncpg.Connection, pool: asyncpg.Pool
+) -> None:
+    admin_conn = world
+    c, cis = client
+    await _entity(c, cis)
+    tid, pid = await _partner(admin_conn, "Heron Point Scope")
+    now = await admin_conn.fetchval("SELECT now()")
+    today = await admin_conn.fetchval("SELECT current_date")
+    departs = today + timedelta(days=60)
+    hold = await _hold(admin_conn, pid, tid, total="1000.00", confirmed=now, departs=departs, tag="1362s")
+    case_id, case = await admin_conn.fetchrow(
+        "SELECT tc.id::text, tc.code FROM booking.b2b_holds h JOIN booking.trip_cases tc ON tc.id = h.trip_case_id"
+        " WHERE h.id = $1::uuid",
+        hold,
+    )
+    await bi.run(pool, hold_id=hold, actor="job:it1362")
+    sid, booking = await _dmc(admin_conn, case_id, departs)
+    body = _bill(sid, case, booking, "deposit", 3, "150.00", today)
+    made = await _ok(await c.post("/supplier-bills", json=body, headers=_as(cis, MAKER, "it-1362-bill-3")), 201)
+    url = f"/supplier-bills/{made['id']}"
+    await _ok(await c.post(f"{url}/early-payout", json={"reason": "first booking"}, headers=_as(cis, ADMIN_A)))
+    for change in ({"amount": "500.00", "lines": [{"supplier_booking_id": booking, "amount": "500.00"}]},
+                   {"bill_kind": "full"}):  # fmt: skip
+        refused = await c.patch(url, json=change, headers=_as(cis, MAKER))
+        assert refused.status_code == 409 and refused.json()["detail"] == "early_payout_asked", refused.text
+    assert (await _ok(await c.patch(url, json={"notes": "ok"}, headers=_as(cis, MAKER))))["changed"] == ["notes"]
+    await _ok(
+        await c.post(f"{url}/early-payout/withdraw", json={"reason": "fix the amount"}, headers=_as(cis, ADMIN_A))
+    )
+    edited = await _ok(await c.patch(url, json={"bill_kind": "full"}, headers=_as(cis, MAKER)))
+    assert edited["changed"] == ["bill_kind"]
+
+
+async def _cancel(admin: asyncpg.Connection, hold: str, policy: str, fee: str) -> None:
+    """Cancel a confirmed agency booking the way the API does: its cancellation row, then its unpaid booking invoices
+    voided (:func:`app.agency_billing.booking_invoices.release_cancelled`)."""
+    row = await admin.fetchrow(
+        "SELECT h.trip_case_id, h.partner_id, h.m2m_client_id, q.total_b2b_price FROM booking.b2b_holds h"
+        " JOIN booking.b2b_quotes q ON q.id = h.quote_id WHERE h.id = $1::uuid",
+        hold,
+    )
+    await admin.execute(
+        "INSERT INTO booking.b2b_cancellations (hold_id, trip_case_id, partner_id, m2m_client_id, policy_id,"
+        " reason_code, idempotency_key, departure_date, days_before_departure, fee_pct, currency, total_b2b_price,"
+        " fee_amount, refundable_amount)"
+        " VALUES ($1::uuid, $2, $3, $4, $5::uuid, 'client_cancelled', $6, current_date + 60, 60, 0, 'USD', $7,"
+        " $8::numeric, $7 - $8::numeric)",
+        hold,
+        row["trip_case_id"],
+        row["partner_id"],
+        row["m2m_client_id"],
+        policy,
+        f"it-1362-cancel-{hold}",
+        row["total_b2b_price"],
+        fee,
+    )
+    async with admin.transaction():
+        await bi.release_cancelled(admin, hold)
+
+
+async def test_a_cancelled_agency_booking_is_settled_by_its_cancellation_fee(
+    client: Client, world: asyncpg.Connection, pool: asyncpg.Pool
+) -> None:
+    admin_conn = world
+    c, cis = client
+    await _entity(c, cis)
+    tid, pid = await _partner(admin_conn, "Heron Point Cancels")
+    now = await admin_conn.fetchval("SELECT now()")
+    departs = (await admin_conn.fetchval("SELECT current_date")) + timedelta(days=60)
+    policy = await admin_conn.fetchval(
+        "INSERT INTO booking.cancellation_policies (channel, valid_from, title, tiers)"
+        " VALUES ('b2b', current_date - 1000, 'it-1362 terms', '[{\"min_days\": 0, \"fee_pct\": 50}]')"
+        " RETURNING id::text"
+    )
+    try:
+        gates = {}
+        for tag, fee in (("owed", "250.00"), ("free", "0.00")):
+            hold = await _hold(admin_conn, pid, tid, total="1000.00", confirmed=now, departs=departs, tag=f"1362{tag}")
+            case_id = await admin_conn.fetchval("SELECT trip_case_id::text FROM booking.b2b_holds WHERE id = $1", hold)
+            await bi.run(pool, hold_id=hold, actor="job:it1362")  # the deposit invoice, issued, unpaid
+            if tag == "owed":
+                sid, booking = await _dmc(admin_conn, case_id, departs)
+            else:
+                booking = await admin_conn.fetchval(
+                    "INSERT INTO booking.supplier_bookings (trip_case_id, supplier_id, item_description)"
+                    " VALUES ($1::uuid, $2::uuid, 'Cabin') RETURNING id::text",
+                    case_id,
+                    sid,
+                )
+                await admin_conn.execute(
+                    "UPDATE booking.supplier_bookings SET status = 'requested', requested_at = now() WHERE id = $1",
+                    booking,
+                )
+                await admin_conn.execute(
+                    "UPDATE booking.supplier_bookings SET status = 'confirmed', confirmed_at = now(),"
+                    " confirmation_ref = 'HP-C2' WHERE id = $1::uuid",
+                    booking,
+                )
+            await _cancel(admin_conn, hold, policy, fee)
+            bill_id = await admin_conn.fetchval(
+                "INSERT INTO booking.supplier_bills (supplier_id, trip_case_id, bill_number, currency, amount,"
+                " issue_date, due_date, idempotency_key, request_sha256, created_by, facts_edited_by, bill_kind)"
+                " VALUES ($1::uuid, $2::uuid, $3, 'USD', 80, current_date, current_date + 7, $4, $5, $6, $6, 'full')"
+                " RETURNING id::text",
+                sid,
+                case_id,
+                f"HP-CXL-{tag}",
+                f"it-1362-cxl-{tag}",
+                "c" * 64,
+                MAKER,
+            )
+            await admin_conn.execute(
+                "INSERT INTO booking.supplier_bill_items (bill_id, supplier_booking_id, amount, created_by)"
+                " VALUES ($1::uuid, $2::uuid, 80, $3)",
+                bill_id,
+                booking,
+                MAKER,
+            )
+            gates[tag] = await payout_gate.gate_for(admin_conn, {"id": bill_id, "bill_kind": "full"})
+        owed, free = gates["owed"], gates["free"]
+        assert (owed.state, owed.reason) == ("blocked", "agency_cancellation_fee_unpaid")
+        assert owed.holds[0]["cancelled"] is True and "cancellation fee" in (owed.message or "")
+        assert owed.holds[0]["invoices"] == []  # the unpaid deposit invoice was voided at the cancel
+        assert free.state == "open" and free.holds[0]["cancelled"] is True
+    finally:
+        async with admin_conn.transaction():
+            await admin_conn.execute("SET LOCAL ROLE bk_owner")
+            await admin_conn.execute("DELETE FROM booking.b2b_cancellations WHERE policy_id = $1::uuid", policy)
+            await admin_conn.execute("DELETE FROM booking.cancellation_policies WHERE id = $1::uuid", policy)

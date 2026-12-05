@@ -64,8 +64,9 @@ PAYOUT = {
 }  # fmt: skip
 
 
-def line(role: str, status: str, number: str | None = "AAT-2027-000001") -> dict[str, Any]:
-    return {"hold_id": HOLD, "line_role": role, "status": status, "number": number, "due_date": TODAY}
+def line(role: str, status: str, number: str | None = "AAT-2027-000001", amount: str = "100.00") -> dict[str, Any]:
+    return {"hold_id": HOLD, "line_role": role, "status": status, "number": number, "due_date": TODAY,
+            "amount": Decimal(amount)}  # fmt: skip
 
 
 def conn_for(bill: dict[str, Any], agency: list[dict[str, Any]], holds: bool = True) -> ScriptedConn:
@@ -127,6 +128,54 @@ def test_evaluate_states_and_message() -> None:
     assert "no invoice yet" in none_yet.message and none_yet.reason == "agency_deposit_unpaid"
     released = payout_gate.evaluate("deposit", holds, [], True)
     assert released.state == "released" and not released.blocks
+
+
+# Review S305: a cancelled agency booking is settled by its cancellation fee, whatever the bill's kind.
+@pytest.mark.parametrize(
+    ("lines", "fee", "ok"),
+    [
+        ([], "0.00", True),  # cancelled free of charge before any invoice: nothing is owed
+        ([], "50.00", False),  # the monthly settlement has not billed the fee yet
+        ([("deposit", "paid", "100.00")], "50.00", True),  # the paid deposit covers the fee: no fee line ever
+        ([("deposit", "paid", "30.00")], "50.00", False),  # the rest of the fee waits for its line
+        ([("deposit", "paid", "30.00"), ("cancellation_fee", "issued", "20.00")], "50.00", False),
+        ([("deposit", "paid", "30.00"), ("cancellation_fee", "paid", "20.00")], "50.00", True),
+        ([("deposit", "paid", "100.00"), ("cancellation_fee", "draft", "-50.00")], "50.00", True),  # a credit
+        ([("deposit", "issued", "100.00"), ("cancellation_fee", "paid", "-50.00")], "50.00", False),  # kept unpaid
+    ],
+)
+def test_a_cancelled_booking_is_settled_by_its_fee(lines: list[tuple[str, str, str]], fee: str, ok: bool) -> None:
+    rows = [line(role, status, amount=amount) for role, status, amount in lines]
+    assert payout_gate.cancel_settled(rows, Decimal(fee)) is ok
+
+
+def test_a_cancelled_booking_opens_any_bill_kind_once_its_fee_is_paid() -> None:
+    holds = [{"hold_id": HOLD, "trip_case_code": "TC-001362"}]
+    paid = [line("deposit", "paid", amount="30.00"), line("cancellation_fee", "paid", amount="20.00")]
+    for kind in ("deposit", "balance", "full"):
+        gate = payout_gate.evaluate(kind, holds, paid, False, {HOLD: Decimal("50.00")})
+        assert gate.state == "open" and gate.holds[0]["cancelled"] is True
+    unpaid = [line("deposit", "paid", amount="30.00"), line("cancellation_fee", "issued", amount="20.00")]
+    gate = payout_gate.evaluate("full", holds, unpaid, False, {HOLD: Decimal("50.00")})
+    assert (gate.state, gate.reason) == ("blocked", "agency_cancellation_fee_unpaid")
+    assert "cancellation fee of TC-001362" in gate.message and "full amount" not in gate.message
+    other = {"hold_id": "00000000-0000-4000-8000-0000000d1362", "trip_case_code": "TC-001363"}
+    mixed = payout_gate.evaluate("full", [*holds, other], unpaid, False, {HOLD: Decimal("50.00")})
+    assert mixed.reason == "agency_balance_unpaid"  # a live booking unpaid too: the usual reason
+
+
+@pytest.mark.asyncio
+async def test_the_supplier_cancellation_charge_is_paid_once_the_agency_settled_its_fee() -> None:
+    cancelled = [{"hold_id": HOLD, "fee": Decimal("50.00")}]
+    paid = [line("deposit", "paid", amount="30.00"), line("cancellation_fee", "paid", amount="20.00")]
+    conn = conn_for(bill_row(bill_kind="full"), paid).on("FROM booking.b2b_cancellations c", cancelled)
+    await bills.record_payout(conn, ADMIN, BILL_ID, pay_body(), IDEM)
+    assert len(conn.sql(INSERT_PAYOUT)) == 1
+    unpaid = [line("deposit", "paid", amount="30.00")]
+    conn = conn_for(bill_row(bill_kind="full"), unpaid).on("FROM booking.b2b_cancellations c", cancelled)
+    with pytest.raises(Conflict) as err:
+        await bills.record_payout(conn, ADMIN, BILL_ID, pay_body(), IDEM)
+    assert err.value.code == "agency_cancellation_fee_unpaid" and conn.sql(INSERT_PAYOUT) == []
 
 
 def test_kind_values() -> None:
@@ -292,6 +341,38 @@ async def test_changing_the_kind_is_a_fact_change() -> None:
     assert out["changed"] == ["bill_kind"]
     [upd] = [a for f, a in conn.calls if f.startswith("UPDATE booking.supplier_bills SET bill_kind")]
     assert upd[1:] == (MAKER.cis_user_id, "balance")
+
+
+@pytest.mark.parametrize(
+    ("approved", "changes", "hint"),
+    [
+        (None, {"bill_kind": "full"}, "withdraw the request first"),
+        (None, {"amount": Decimal("900.00")}, "withdraw the request first"),
+        ("a-2", {"currency": "EUR"}, "cancel the bill and enter a new one"),
+        ("a-2", {"lines": [{"supplier_booking_id": SB_ID, "amount": Decimal("150.00")}]}, "cancel the bill"),
+    ],
+)
+@pytest.mark.asyncio
+async def test_an_early_payout_fixes_what_it_covers(approved: str | None, changes: dict[str, Any], hint: str) -> None:
+    """Review S305: once an early payout is asked (or approved), the bill's kind, amount, currency and lines stay as
+    the second admin approved them (409 early_payout_asked); the bk-086 triggers refuse the same."""
+    asked = bill_row(status="received", bill_kind="deposit", early_payout_requested_by="a-1",
+                     early_payout_reason="deal", early_payout_approved_by=approved)  # fmt: skip
+    conn = conn_for(asked, []).on("it.amount::text AS amount, it.created_at", [
+        {"supplier_booking_id": SB_ID, "amount": "300.00"}
+    ])  # fmt: skip
+    with pytest.raises(Conflict) as err:
+        await bills.update(conn, MAKER, BILL_ID, changes)
+    assert err.value.code == "early_payout_asked" and hint in err.value.message
+    assert not [f for f, _ in conn.calls if f.startswith(("UPDATE booking.supplier_bills SET", "DELETE FROM"))]
+
+
+@pytest.mark.asyncio
+async def test_an_early_payout_leaves_the_other_fields_editable() -> None:
+    asked = bill_row(status="received", early_payout_requested_by="a-1", early_payout_reason="deal")
+    out = await bills.update(conn_for(asked, []), MAKER, BILL_ID, {"bill_number": "SJ-9b", "notes": "paid early"})
+    assert out["changed"] == ["bill_number", "notes"]
+    payout_gate.scope_fixed(bill_row(), ["amount"], True)  # no early payout: nothing is fixed
 
 
 # ── Routes ───────────────────────────────────────────────────────────────────

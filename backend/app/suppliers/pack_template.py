@@ -56,10 +56,10 @@ SUPPLIER_HELP = {
     "Categories": "required: hotel, transport, guide, entrance, activity, meal, dmc (comma between)",
     "Country": "ISO code (VN) or name",
     "Place": "a CIS place name, exactly as in the place picker",
-    "Payment basis": "a code from the Lists sheet",
+    "Payment basis": "a code from the Lists sheet; on the draft contract when the Terms sheet sets no payment term",
     "Deposit %": "with the deposit + balance basis only",
     "Payment due days": "0-365",
-    "Payment method": "a code from the Lists sheet",
+    "Payment method": "not stored: write it in the Terms sheet's Payment terms",
 }
 TERMS_HELP = {
     "Title": "required with rates, e.g. 2027 rates",

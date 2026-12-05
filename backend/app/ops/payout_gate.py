@@ -7,14 +7,22 @@ bk-084 or an older monthly draft line) in status ``paid``: its approved payments
 recorded but not yet approved by a second person does not count, nor does a part payment).
 
 - deposit bill: the agency's deposit line, or a full line, is paid;
-- balance / full bill: a full line is paid, or both the deposit and the balance lines are.
+- balance / full bill: a full line is paid, or both the deposit and the balance lines are;
+- a **cancelled** agency booking (``b2b_cancellations``; review S305), whatever the bill's kind: the agency owes its
+  cancellation fee (the fee of the cancellation and of its partial cancellations), billed as one ``cancellation_fee``
+  line of the monthly settlement (:mod:`app.agency_billing.drafts`, the fee less what was billed, a credit when
+  negative; its unpaid booking invoices were voided at the cancel). Settled when no live line of the booking with an
+  amount above 0 is unpaid and either that line exists or the paid lines cover the fee (a fee fully covered by the
+  deposit already paid gets no line). So the supplier's own cancellation charge is paid once the agency settled its
+  fee, without an early payout.
 
 A bill's agency bookings are the holds of its lines (``supplier_bookings.b2b_hold_id``, else the hold of the line's
 trip case). A bill with no line on an agency booking (a departure's shared costs, a statement of bookings made by
 hand) is ``not_applicable``: never blocked. Several holds: each must be paid.
 
 **States** (``payout_gate.state`` on the bill detail): ``open`` | ``blocked`` (``reason`` ``agency_deposit_unpaid`` /
-``agency_balance_unpaid`` and a message naming the cases and their invoices) | ``released`` (blocked, but an early
+``agency_balance_unpaid``, or ``agency_cancellation_fee_unpaid`` when every unpaid booking is cancelled, and a message
+naming the cases and their invoices) | ``released`` (blocked, but an early
 payout was approved: the payout is allowed and flagged ``early_payout`` in its audit row) | ``not_applicable``.
 :func:`check_payout` refuses a payout of a blocked bill (409, the same reason and the gate in the body); the
 bill detail turns ``actions.pay`` off with ``pay_blocker`` = the reason.
@@ -22,13 +30,16 @@ bill detail turns ``actions.pay`` off with ``pay_blocker`` = the reason.
 **Early payout** (the business owner may pay a DMC early on purpose; :mod:`app.ops.early_payout`): one admin asks with
 a reason, another admin approves (``payout.write``; the business owner may approve her own request under the
 self-approval switch, flagged ``early_payout_owner_self``); fixed once approved (bk-086 trigger), audited at each
-step. Bills whose payouts are already recorded keep them; the gate only looks at new payouts.
+step. What it covers is fixed from the request on (:func:`scope_fixed`, 409 ``early_payout_asked``; the bk-086
+triggers refuse it too): the bill's kind, amount, currency and lines, so the second admin approves the bill that is
+paid. Bills whose payouts are already recorded keep them; the gate only looks at new payouts.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any
 
 import asyncpg
@@ -40,6 +51,8 @@ from app.ops import supplier_schedule
 KINDS = ("deposit", "balance", "full")
 NEEDS = {"deposit": "deposit", "balance": "balance", "full": "balance"}
 EARLY_FIELDS = ("requested_by", "requested_at", "reason", "approved_by", "approved_at", "owner_self")
+SCOPE_FIELDS = ("bill_kind", "amount", "currency")  # with the lines: what an early payout covers
+CANCEL_REASON = "agency_cancellation_fee_unpaid"
 
 HOLDS_SQL = """
 SELECT DISTINCT coalesce(sb.b2b_hold_id, h.id)::text AS hold_id, tc.code AS trip_case_code
@@ -50,12 +63,22 @@ SELECT DISTINCT coalesce(sb.b2b_hold_id, h.id)::text AS hold_id, tc.code AS trip
  WHERE it.bill_id = $1::uuid AND coalesce(sb.b2b_hold_id, h.id) IS NOT NULL
 """
 AGENCY_LINES_SQL = """
-SELECT l.source_hold_id::text AS hold_id, l.line_role, i.status, i.number, i.due_date
+SELECT l.source_hold_id::text AS hold_id, l.line_role, l.amount, i.status, i.number, i.due_date
   FROM booking.agency_invoice_line l
   JOIN booking.agency_invoice i ON i.id = l.invoice_id
  WHERE l.source_hold_id = ANY($1::uuid[]) AND NOT l.voided AND i.status <> 'void'
-   AND l.line_role IN ('deposit', 'balance', 'full')
+   AND l.line_role IN ('deposit', 'balance', 'full', 'cancellation_fee')
  ORDER BY l.source_hold_id, l.line_role, i.number NULLS LAST
+"""
+# The cancelled holds and the fee the agency owes for each (the cancellation's fee and its partial cancellations', the
+# amount the monthly settlement bills as the cancellation fee: app.agency_billing.drafts).
+CANCELLED_SQL = """
+SELECT c.hold_id::text AS hold_id, c.fee_amount + coalesce(r.fees, 0) AS fee
+  FROM booking.b2b_cancellations c
+  LEFT JOIN LATERAL (
+      SELECT sum(x.fee_amount) AS fees FROM booking.b2b_line_reductions x WHERE x.hold_id = c.hold_id
+  ) r ON true
+ WHERE c.hold_id = ANY($1::uuid[])
 """
 BILL_LINES_SQL = "SELECT supplier_booking_id::text FROM booking.supplier_bill_items WHERE bill_id = $1::uuid"
 NAMES_SQL = "SELECT cis_user_id, name FROM booking.staff_users WHERE cis_user_id = ANY($1::text[])"
@@ -83,6 +106,33 @@ def agency_paid(roles_paid: Iterable[str], need: str) -> bool:
     if need == "deposit":
         return "deposit" in paid
     return {"deposit", "balance"} <= paid
+
+
+def cancel_settled(lines: Iterable[Mapping[str, Any]], fee: Any) -> bool:
+    """The agency settled a cancelled booking (pure): no live line above 0 is unpaid, and the cancellation fee line
+    exists (its amount is the fee less what was billed) or the paid lines cover the fee."""
+    mine = list(lines)
+    if any(Decimal(x["amount"]) > 0 and x["status"] != "paid" for x in mine):
+        return False
+    if any(x["line_role"] == "cancellation_fee" for x in mine):
+        return True
+    return sum((Decimal(x["amount"]) for x in mine if x["status"] == "paid"), Decimal(0)) >= Decimal(fee or 0)
+
+
+def scope_fixed(row: Mapping[str, Any], changed: Iterable[str], lines_changed: bool) -> None:
+    """409 ``early_payout_asked`` when a bill edit changes what an early payout covers (its kind, amount, currency or
+    lines) while one is asked or approved; the bk-086 triggers refuse the same."""
+    if row.get("early_payout_requested_by") is None:
+        return
+    touched = [k for k in changed if k in SCOPE_FIELDS] + (["lines"] if lines_changed else [])
+    if touched:
+        approved = row.get("early_payout_approved_by") is not None
+        raise Conflict(
+            "early_payout_asked",
+            f"{row['code']} has an early payout {'approved' if approved else 'request'}: its "
+            f"{', '.join(touched)} stay as approved "
+            + ("(cancel the bill and enter a new one)" if approved else "(withdraw the request first)"),
+        )
 
 
 @dataclass(frozen=True)
@@ -113,46 +163,72 @@ def _invoice_text(inv: Mapping[str, Any]) -> str:
     return f"{number} {inv['status']}" + (f", due {due.isoformat()}" if due else "")
 
 
-def evaluate(bill_kind: str, holds: list[Mapping[str, Any]], lines: list[Mapping[str, Any]], released: bool) -> Gate:
+def _hold_paid(mine: list[Mapping[str, Any]], need: str, fee: Any) -> bool:
+    if fee is not None:  # a cancelled booking: its cancellation fee settles every need
+        return cancel_settled(mine, fee)
+    return agency_paid((x["line_role"] for x in mine if x["status"] == "paid" and x["line_role"] in KINDS), need)
+
+
+def _message(need: str, unpaid: list[str], cancelled_only: bool) -> str:
+    if cancelled_only:
+        return (
+            f"The agency has not settled the cancellation fee of {', '.join(unpaid)}: AA pays the supplier after it, "
+            "or an admin asks for an early payout that another admin approves."
+        )
+    part = "deposit" if need == "deposit" else "full amount"
+    return (
+        f"The agency has not paid the {part} of {', '.join(unpaid)}: AA pays the supplier "
+        f"{'deposit' if need == 'deposit' else 'balance'} after it, or an admin asks for an early payout that "
+        "another admin approves."
+    )
+
+
+def evaluate(
+    bill_kind: str,
+    holds: list[Mapping[str, Any]],
+    lines: list[Mapping[str, Any]],
+    released: bool,
+    cancelled: Mapping[str, Any] | None = None,
+) -> Gate:
     """The gate of a bill of ``bill_kind`` whose lines belong to ``holds``, given the agency invoice ``lines`` of those
-    holds (pure). ``released``: an early payout of the bill was approved."""
-    need = NEEDS.get(bill_kind, "balance")
+    holds and the fee of each ``cancelled`` hold (hold id -> fee) (pure). ``released``: an early payout of the bill was
+    approved."""
+    need, fees = NEEDS.get(bill_kind, "balance"), dict(cancelled or {})
     if not holds:
         return Gate("not_applicable", need, None, None, ())
     by_hold: dict[str, list[Mapping[str, Any]]] = {}
     for line in lines:
         by_hold.setdefault(line["hold_id"], []).append(line)
-    out, unpaid = [], []
+    out, unpaid, unpaid_live = [], [], 0
     for h in holds:
         mine = by_hold.get(h["hold_id"], [])
-        paid = agency_paid((x["line_role"] for x in mine if x["status"] == "paid"), need)
+        is_cancelled = h["hold_id"] in fees
+        paid = _hold_paid(mine, need, fees.get(h["hold_id"]) if is_cancelled else None)
         invoices = [
             {"role": x["line_role"], "number": x["number"], "status": x["status"],
              "due_date": x["due_date"].isoformat() if x["due_date"] else None}
             for x in mine
         ]  # fmt: skip
         out.append({"hold_id": h["hold_id"], "trip_case_code": h["trip_case_code"], "paid": paid,
-                    "invoices": invoices})  # fmt: skip
+                    "cancelled": is_cancelled, "invoices": invoices})  # fmt: skip
         if not paid:
             what = "; ".join(_invoice_text(x) for x in mine) or "no invoice yet"
             unpaid.append(f"{h['trip_case_code'] or 'its booking'} ({what})")
+            unpaid_live += not is_cancelled
     if not unpaid:
         return Gate("open", need, None, None, tuple(out))
-    reason = f"agency_{need}_unpaid"
-    part = "deposit" if need == "deposit" else "full amount"
-    message = (
-        f"The agency has not paid the {part} of {', '.join(unpaid)}: AA pays the supplier "
-        f"{'deposit' if need == 'deposit' else 'balance'} after it, or an admin asks for an early payout that "
-        "another admin approves."
-    )
-    return Gate("released" if released else "blocked", need, reason, message, tuple(out))
+    reason = f"agency_{need}_unpaid" if unpaid_live else CANCEL_REASON
+    return Gate("released" if released else "blocked", need, reason, _message(need, unpaid, not unpaid_live),
+                tuple(out))  # fmt: skip
 
 
 async def gate_for(conn: asyncpg.Connection, bill: Mapping[str, Any]) -> Gate:
     holds = [dict(r) for r in await conn.fetch(HOLDS_SQL, bill["id"])]
-    lines = [dict(r) for r in await conn.fetch(AGENCY_LINES_SQL, [h["hold_id"] for h in holds])] if holds else []
+    ids = [h["hold_id"] for h in holds]
+    lines = [dict(r) for r in await conn.fetch(AGENCY_LINES_SQL, ids)] if holds else []
+    cancelled = {r["hold_id"]: r["fee"] for r in await conn.fetch(CANCELLED_SQL, ids)} if holds else {}
     released = bill.get("early_payout_approved_by") is not None
-    return evaluate(bill.get("bill_kind") or "full", holds, lines, released)
+    return evaluate(bill.get("bill_kind") or "full", holds, lines, released, cancelled)
 
 
 async def check_payout(conn: asyncpg.Connection, bill: Mapping[str, Any]) -> dict[str, Any]:

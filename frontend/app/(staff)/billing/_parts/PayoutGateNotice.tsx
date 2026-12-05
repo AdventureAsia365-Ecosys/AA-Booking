@@ -36,16 +36,19 @@ function GateText({ gate }: { gate: PayoutGate }) {
   if (gate.state !== "blocked" && gate.state !== "released") return null;
   const unpaid = gate.holds.filter((h) => !h.paid);
   const head =
-    gate.need === "deposit"
-      ? t("The agency has not paid its deposit yet: AA pays the supplier deposit after it.")
-      : t("The agency has not paid in full yet: AA pays the supplier balance after it.");
+    gate.reason === "agency_cancellation_fee_unpaid"
+      ? t("The agency has not settled the cancellation fee yet: AA pays the supplier after it.")
+      : gate.need === "deposit"
+        ? t("The agency has not paid its deposit yet: AA pays the supplier deposit after it.")
+        : t("The agency has not paid in full yet: AA pays the supplier balance after it.");
   return (
     <div className={gate.state === "blocked" ? "text-xs text-warning" : "text-xs text-muted"} data-testid="payout-gate">
       <p>{gate.state === "blocked" ? head : t("An early payout was approved: this bill can be paid before the agency pays.")}</p>
       <ul className="mt-1 list-disc pl-5">
         {unpaid.map((h) => (
           <li key={h.hold_id}>
-            {h.trip_case_code ?? t("Agency booking")}:{" "}
+            {h.trip_case_code ?? t("Agency booking")}
+            {h.cancelled ? ` (${t("cancelled")})` : ""}:{" "}
             {h.invoices.length === 0 ? t("no agency invoice yet") : h.invoices.map(invoiceText).join("; ")}
           </li>
         ))}
@@ -146,7 +149,7 @@ function AskDialog({
       reason={{ label: t("Why?"), required: true, placeholder: t("e.g. season deal agreed with the DMC") }}
       message={
         asking
-          ? t("Another admin approves it; once approved the bill can be paid before the agency pays, and it stays recorded.")
+          ? t("Another admin approves it; once approved the bill can be paid before the agency pays, and it stays recorded. From now on the bill's kind, amount and lines are fixed: withdraw the request to change them.")
           : t("The bill waits for the agency payment again.")
       }
     />
