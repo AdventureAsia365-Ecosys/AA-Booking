@@ -24,7 +24,9 @@ every supplier of the quote's on-request items whether it can serve them, before
   and staff are told when that request already held a supplier confirmation.
 - **Answers** (staff, B2B desk, ``b2b_desk.write``): confirm with the supplier's reference, confirm at a new net
   (reference, amount, currency) or decline (``sold_out``, ``supplier_unavailable``, ``other``); staff can also
-  withdraw an open or confirmed request or remind now. Each answer pushes ``line.supplier_status`` to the agency feed
+  withdraw an open or confirmed request or remind now. A yes that completes the suppliers of an on-request line of a
+  confirmed booking accepts that line (:mod:`app.b2b.auto_accept`). The desk list, its counts and "Remind selected"
+  live in :mod:`app.b2b.supplier_request_desk`. Each answer pushes ``line.supplier_status`` to the agency feed
   (``booking.outbox``) for the lines of the newest quote that carries the request.
 - **Final quote** (AA-1359): a confirmed answer that completes the suppliers of a live hold prices its quote again
   from the confirmed nets (:mod:`app.b2b.final_quote`); the answer says how many final quotes it made.
@@ -553,11 +555,21 @@ async def answer(
             summary=f"{row['supplier_name']} answered {outcome.replace('_', ' ')}",
         )  # fmt: skip
         events = await emit_status(conn, row["id"])
-        finals = 0
+        finals = accepted = 0
         if outcome != "declined":
             finals = await _settle(conn, row["id"], staff_ref)
-    log.info("supplier_request_answered code=%s outcome=%s events=%s finals=%s", row["code"], outcome, events, finals)
-    return {"code": row["code"], "status": outcome, "events": events, "final_quotes": finals}
+            accepted = await _accept_lines(conn, row["id"])
+    log.info("supplier_request_answered code=%s outcome=%s events=%s finals=%s accepted=%s",
+             row["code"], outcome, events, finals, accepted)  # fmt: skip
+    return {"code": row["code"], "status": outcome, "events": events, "final_quotes": finals, "auto_accepted": accepted}
+
+
+async def _accept_lines(conn: asyncpg.Connection, request_id: str) -> int:
+    """Desk UX (tech lead decision 2, 05/12/2026): the on-request lines of confirmed bookings this yes completes are
+    accepted by the system (:mod:`app.b2b.auto_accept`), so staff do not accept them again on the desk."""
+    from app.b2b import auto_accept  # noqa: PLC0415 — auto_accept reads confirm_gate, which reads this module
+
+    return await auto_accept.accept_for_request(conn, request_id)
 
 
 async def _settle(conn: asyncpg.Connection, request_id: str, staff_ref: str) -> int:
@@ -651,26 +663,6 @@ async def _check_reminder_limit(conn: asyncpg.Connection, row: dict[str, Any]) -
             reminder_count=row["reminder_count"],
             max_reminders=most,
         )
-
-
-LIST_STATUS = {
-    "open": "r.status = 'open'",
-    "overdue": "r.status = 'open' AND r.due_at <= now()",
-    "answered": "r.status IN ('confirmed', 'confirmed_new_net', 'declined')",
-    "all": "true",
-}
-
-
-async def list_requests(conn: asyncpg.Connection, *, status: str, limit: int) -> list[dict[str, Any]]:
-    """The requests of the B2B desk tab, due first (``status``: open, overdue, answered, all)."""
-    where = LIST_STATUS.get(status)
-    if where is None:
-        raise Invalid("invalid_status", f"status is one of {', '.join(LIST_STATUS)}")
-    rows = await conn.fetch(
-        FIND_SQL + f" WHERE {where} ORDER BY (r.status = 'open') DESC, r.due_at, r.code LIMIT $1",  # noqa: S608
-        limit,
-    )
-    return [dict(r) for r in rows]
 
 
 async def require_timings(conn: asyncpg.Connection, on: datetime | None = None) -> None:

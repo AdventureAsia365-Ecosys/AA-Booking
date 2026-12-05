@@ -167,8 +167,9 @@ async def test_desk_names_the_dmc_whose_rate_priced_the_line(
     c, cis, m2m, _ = client
     await _allotment_contract(c, cis, admin, lodge)
     booked = await _book(c, m2m, "ALLOT-DESK", [_line(lodge["room"], 3)], admin)  # 3 rooms > allotment: on request
-    assert [line["status"] for line in booked["lines"]] == ["on_request"]
-    listing = await _ok(await c.get("/b2b-desk/on-request", headers=_staff(cis, SALES)))
+    # B2B desk UX: its supplier said yes before the confirm, so the system accepted it (listed as answered).
+    assert [line["status"] for line in booked["lines"]] == ["confirmed"]
+    listing = await _ok(await c.get("/b2b-desk/on-request?state=answered", headers=_staff(cis, SALES)))
     [item] = [i for i in listing["items"] if i["hold_id"] == booked["hold_id"]]
     assert item["component"]["supplier"]["id"] == lodge["b"]  # Harbour priced it (56 HB < Lantern 65 HB)
     assert item["component"]["supplier"]["name"] == "Harbour DMC"

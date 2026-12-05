@@ -13,6 +13,7 @@ import "@/app/(staff)/agency-billing/invoices/[ref]/page.messages";
 import "@/app/(staff)/b2b-desk/_parts/AgencyBookingsTab.messages";
 import "@/app/(staff)/b2b-desk/_parts/B2BDeskView.messages";
 import "@/app/(staff)/b2b-desk/_parts/EntrySupplierStep.messages";
+import "@/app/(staff)/b2b-desk/_parts/RecordAnswerDrawer.messages";
 import "@/app/(staff)/b2b-desk/_parts/SupplierGateTab.messages";
 import "@/app/(staff)/b2b-desk/_parts/SupplierOverrideField.messages";
 import "@/app/(staff)/b2b-desk/_parts/SupplierRequestsTab.messages";

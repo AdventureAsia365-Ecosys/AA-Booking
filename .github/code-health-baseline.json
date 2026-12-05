@@ -51,7 +51,6 @@
   "frontend/app/(staff)/agency-billing/invoices/[ref]/page.tsx::InvoiceView": 34,
   "frontend/app/(staff)/audit-log/AuditLogView.tsx::AuditLogView": 29,
   "frontend/app/(staff)/b2b-desk/_parts/AgencyBookingsTab.tsx::NewBookingDrawer": 22,
-  "frontend/app/(staff)/b2b-desk/_parts/B2BDeskView.tsx::B2BDeskView": 27,
   "frontend/app/(staff)/billing/_parts/BillDrawer.tsx::BillDrawer": 53,
   "frontend/app/(staff)/billing/_parts/BillDrawer.tsx::BillForm": 66,
   "frontend/app/(staff)/billing/_parts/SupplierBills.tsx::SupplierBillKpis": 15,

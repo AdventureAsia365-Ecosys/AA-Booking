@@ -589,7 +589,7 @@ async def test_each_queue_counts_over_its_lists_from_and_where() -> None:
     assert trip_checks.OVERDUE in checks.calls[0][0]
     lines = ScriptedConn().on("count(*)::int AS count", {"count": 0, "oldest_at": None})
     assert (await desk.on_request_queue(lines))["count"] == 0
-    assert desk.STATE_WHERE["open"] in lines.calls[0][0]
+    assert desk.STATE_WHERE["open"] in lines.calls[-1][0]  # after the test-data view check (desk UX)
     with pytest.raises(Exception, match="state"):
         await desk.on_request_queue(lines, state="lost")
 

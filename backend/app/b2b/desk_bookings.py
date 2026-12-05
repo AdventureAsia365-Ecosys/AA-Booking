@@ -42,7 +42,7 @@ import asyncpg
 
 from app import audit
 from app.auth.staff import Staff
-from app.b2b import assortment, confirm_gate, gate_desk, holds, quotes
+from app.b2b import assortment, confirm_gate, desk_filters, gate_desk, holds, quotes
 from app.b2b.errors import B2BError
 from app.errors import Conflict, Forbidden, Gone, Invalid, NotFound, ServiceError, Unavailable
 from app.notifications import service as notifications
@@ -465,18 +465,26 @@ async def _set_status(conn: asyncpg.Connection, staff: Staff, row: Any, status: 
 
 
 async def list_bookings(
-    conn: asyncpg.Connection, staff: Staff, *, status: str | None, limit: int, offset: int
+    conn: asyncpg.Connection,
+    staff: Staff,
+    *,
+    status: str | None,
+    limit: int,
+    offset: int,
+    include_test: bool = False,
 ) -> dict[str, Any]:
     if status is not None and status not in STATUSES:
         raise Invalid("invalid_status", f"status must be one of {', '.join(STATUSES)}")
+    # B2B desk UX: synthetic agencies are hidden unless "Show test data" (app.b2b.desk_filters).
+    rows_sql = f"{ROW_SQL} WHERE {await desk_filters.agency_filter(conn, 'p', include_test)}"
     where = "" if status is None else " WHERE x.status = $3"
     args: list[Any] = [limit, offset] + ([] if status is None else [status])
     rows = await conn.fetch(
-        f"SELECT * FROM ({ROW_SQL}) x{where} ORDER BY x.entered_at DESC, x.id LIMIT $1 OFFSET $2",  # noqa: S608
+        f"SELECT * FROM ({rows_sql}) x{where} ORDER BY x.entered_at DESC, x.id LIMIT $1 OFFSET $2",  # noqa: S608
         *args,
     )
-    total = await conn.fetchval(f"SELECT count(*) FROM ({ROW_SQL}) x{where.replace('$3', '$1')}", *args[2:])  # noqa: S608
-    waiting = await conn.fetchval(f"SELECT count(*) FROM ({ROW_SQL}) x WHERE x.status = 'awaiting_approval'")  # noqa: S608
+    total = await conn.fetchval(f"SELECT count(*) FROM ({rows_sql}) x{where.replace('$3', '$1')}", *args[2:])  # noqa: S608
+    waiting = await awaiting_count(conn, rows_sql)
     return {
         "items": [row_out(r, staff) for r in rows],
         "total": int(total or 0),
@@ -484,6 +492,15 @@ async def list_bookings(
         "limit": limit,
         "offset": offset,
     }
+
+
+async def awaiting_count(conn: asyncpg.Connection, rows_sql: str | None = None, *, include_test: bool = False) -> int:
+    """How many entries wait for a price approval (the tab's badge; the list's own rows)."""
+    if rows_sql is None:
+        rows_sql = f"{ROW_SQL} WHERE {await desk_filters.agency_filter(conn, 'p', include_test)}"
+    return int(
+        await conn.fetchval(f"SELECT count(*) FROM ({rows_sql}) x WHERE x.status = 'awaiting_approval'") or 0  # noqa: S608
+    )
 
 
 async def get(conn: asyncpg.Connection, staff: Staff, desk_id: str) -> dict[str, Any]:

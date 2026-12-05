@@ -22,7 +22,11 @@ statuses (``app.trip_cases.service.change_status``: 409 ``status_system_managed`
 ``line.declined`` in ``booking.outbox`` for the agency's ``/events``); both need ``b2b_desk.write`` as well. The desk
 refuses to answer a line that has a live supplier booking (409 ``answer_from_suppliers_tab``). A line is answered once,
 so a linked booking whose line is confirmed cannot be cancelled or re-requested by staff (409 ``b2b_line_answered``;
-only the agency's cancel moves it), and a declined line is final (no replacement). B2B cases take no uploaded voucher or
+only the agency's cancel moves it), and a declined line is final (no replacement). One exception (B2B desk UX,
+:mod:`app.b2b.auto_accept`): a line the system accepted on the supplier request's yes (no staff member on it) is not
+answered by a person yet, so a pending / requested booking of it may still be cancelled (the line stays confirmed,
+nothing new reaches the agency) and the booking's decline still declines it (the agency then gets ``line.declined``
+after ``line.confirmed``). B2B cases take no uploaded voucher or
 document (DM-6.8, ``app.ops.files``); their agency vouchers are generated (AA-1075, ``app.b2b.vouchers``).
 
 **Case cancel cascade** (critic B2, B9, AA-1075 bk-14, :func:`on_case_cancelled`): when a case is cancelled (staff,
@@ -49,7 +53,7 @@ import asyncpg
 
 from app import audit
 from app.auth.staff import Staff
-from app.b2b import desk
+from app.b2b import auto_accept, desk
 from app.errors import Conflict, Forbidden, Invalid, NotFound
 from app.notifications import service as notifications
 from app.ops import component_bookings, item_bookings, track
@@ -840,7 +844,7 @@ async def cancel(
 ) -> dict[str, Any]:
     """pending / requested / confirmed → cancelled with a reason (AA-1075: and the supplier's cancellation fee when it
     is known; ``pricing.read``). Refused on a B2B line the agency was told is confirmed (only the agency's cancel
-    moves it)."""
+    moves it), except a pending / requested booking of a system-accepted line (``auto_accept.withdrawable``)."""
     reason = (reason or "").strip()
     if not reason:
         raise Invalid("reason_required", "say why the booking is cancelled")
@@ -850,7 +854,7 @@ async def cancel(
     case, row = await _lock_for_write(conn, booking_id)
     if row["status"] == "cancelled":
         return await _one_out(conn, staff, row["id"])
-    if _b2b_linked(row) and row["b2b_line_status"] == "confirmed":
+    if _b2b_linked(row) and row["b2b_line_status"] == "confirmed" and not await auto_accept.withdrawable(conn, row):
         raise Conflict("b2b_line_answered", "the agency was told this line is confirmed; only its cancel moves it")
     if row["status"] not in LIVE:
         raise Conflict("illegal_transition", f"{row['code']} is {row['status']}", status=row["status"])

@@ -55,6 +55,20 @@ FIXTURES = (admin, client, plan)  # the AA-973 fixtures, used by name below
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
+
+@pytest.fixture(autouse=True)
+def _no_auto_accept(monkeypatch: pytest.MonkeyPatch) -> None:
+    """B2B desk UX: a line whose suppliers all said yes is accepted by the system (app.b2b.auto_accept, covered by
+    tests/integration/test_aa1355_desk_ux.py). These tests cover a line that stays on the desk, as a line the system
+    does not accept would (an AA departure, nothing to ask, an administrator override)."""
+    from app.b2b import auto_accept
+
+    async def keep(*_: object, **__: object) -> list[str]:
+        return []
+
+    monkeypatch.setattr(auto_accept, "accept_confirmed_lines", keep)
+
+
 Client = tuple[httpx.AsyncClient, LocalCis, LocalM2M, Database]
 MIGRATION = Path(__file__).resolve().parents[3] / "migrations" / "022_b2b_event_feed_desk.sql"
 OTHER_TENANT = "e2000000-0000-4000-8000-000000000975"
@@ -294,8 +308,8 @@ async def test_feed_desk_and_incident_end_to_end(
 
     # Audit rows of the desk.
     actions = await admin.fetch(
-        "SELECT action FROM booking.audit_logs WHERE action LIKE 'b2b_line.%' OR action LIKE 'departure.incident%'"
-        " ORDER BY created_at"
+        "SELECT action FROM booking.audit_logs WHERE (action LIKE 'b2b_line.%' AND actor_type = 'staff')"
+        " OR action LIKE 'departure.incident%' ORDER BY created_at"  # system accepts (desk UX) of other modules left
     )
     assert [a["action"] for a in actions] == [
         "b2b_line.declined",

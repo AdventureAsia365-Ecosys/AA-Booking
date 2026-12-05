@@ -13,7 +13,11 @@ days, Mon-Fri, in ``b2b_ops_timezone`` (Asia/Ho_Chi_Minh), by the SQL function `
 has the time-zone rules; the image does not ship tzdata). The **SLA badge** of an open line is ``overdue`` (past the
 deadline), ``due_soon`` (at most ``b2b_on_request_due_soon_hours`` left) or ``on_time``. Both values are pricing policy
 parameters (S279 L3, bk-056; Pricing > Policy); the time zone stays a settings row. Answering is idempotent (the same
-answer again returns the line); another answer on an answered line is 409. A cancelled booking's lines are ``cancelled``
+answer again returns the line); another answer on an answered line is 409. **Auto-accept** (B2B desk UX, tech lead
+decision 2 of 05/12/2026, :mod:`app.b2b.auto_accept`): a supplier line whose every supplier confirmed is accepted by
+the system (no staff member on the line, ``auto_accepted`` in the list), at the agency's confirm or at the supplier
+answer that completes it; only its supplier booking may still decline it (the supplier's later no to the booking).
+A cancelled booking's lines are ``cancelled``
 (AA-974) and leave the desk. Pre-confirm holds are not on the desk: the agency has not paid its deposit, so ops do no
 supplier work yet (the hold length stays ``b2b_hold_hours``).
 
@@ -38,7 +42,7 @@ import asyncpg
 
 from app import audit
 from app.auth.staff import Staff
-from app.b2b import confirm_gate, departures, includes
+from app.b2b import auto_accept, confirm_gate, departures, desk_filters, includes
 from app.b2b.components import PREFIX_PLAN, PREFIX_ROOM, PREFIX_SERVICE, parse_component
 from app.catalog.destinations import CATALOG_ERRORS
 from app.errors import Conflict, Invalid, NotFound
@@ -263,6 +267,8 @@ def line_out(row: Any, labels: dict[str, dict[str, Any]], now: datetime, due_soo
             {"id": row["answered_by"], "name": row["answered_by_name"]} if row["answered_by"] is not None else None
         ),
         "decline_code": row["decline_code"],
+        # Desk UX: accepted by the system on the suppliers' confirmation (tech lead decision 2, 05/12/2026).
+        "auto_accepted": auto_accept.is_auto_accepted(row),
         "trip_case": {"id": row["trip_case_id"], "code": row["trip_case_code"]},
         "proposal_ref": row["proposal_ref"],
         "partner": {"id": row["partner_id"], "agency_name": row["agency_name"], "tenant_id": row["tenant_id"]},
@@ -287,14 +293,20 @@ def line_out(row: Any, labels: dict[str, dict[str, Any]], now: datetime, due_soo
 
 
 async def list_on_request(
-    conn: asyncpg.Connection, *, state: str = "open", limit: int = 50, offset: int = 0, now: datetime | None = None
+    conn: asyncpg.Connection,
+    *,
+    state: str = "open",
+    limit: int = 50,
+    offset: int = 0,
+    now: datetime | None = None,
+    include_test: bool = False,
 ) -> dict[str, Any]:
     if state not in STATES:
         raise Invalid("invalid_state", f"state must be one of {', '.join(STATES)}")
     if not 1 <= limit <= MAX_PAGE or offset < 0:
         raise Invalid("invalid_page", f"limit is 1..{MAX_PAGE} and offset >= 0")
     now = now or datetime.now(UTC)
-    where = STATE_WHERE[state]
+    where = f"{STATE_WHERE[state]} AND {await desk_filters.agency_filter(conn, 'p', include_test)}"
     total = await conn.fetchval(f"SELECT count(*) {LINE_FROM} WHERE {where}")  # noqa: S608 — constant fragments
     rows = await conn.fetch(
         f"SELECT {LINE_COLUMNS} {LINE_FROM} WHERE {where} ORDER BY {STATE_ORDER[state]} LIMIT $1 OFFSET $2",  # noqa: S608
@@ -313,12 +325,13 @@ async def list_on_request(
 
 
 async def on_request_queue(conn: asyncpg.Connection, *, state: str = "open") -> dict[str, Any]:
-    """AA-1159 My work: how many lines the On request tab lists for ``state`` (its WHERE, :data:`STATE_WHERE`) and when
-    the oldest of their bookings was confirmed."""
+    """AA-1159 My work: how many lines the On request tab lists for ``state`` (its WHERE, :data:`STATE_WHERE`, and
+    like the tab's default, no test agency) and when the oldest of their bookings was confirmed."""
     if state not in STATES:
         raise Invalid("invalid_state", f"state must be one of {', '.join(STATES)}")
+    where = f"{STATE_WHERE[state]} AND {await desk_filters.agency_filter(conn, 'p', False)}"
     row = await conn.fetchrow(
-        f"SELECT count(*)::int AS count, min(h.confirmed_at) AS oldest_at {LINE_FROM} WHERE {STATE_WHERE[state]}"  # noqa: S608
+        f"SELECT count(*)::int AS count, min(h.confirmed_at) AS oldest_at {LINE_FROM} WHERE {where}"  # noqa: S608
     )
     return {**dict(row), "earliest_due": None}
 
@@ -366,8 +379,8 @@ async def answer_line(
         "SELECT status, quote_id::text AS quote_id FROM booking.b2b_holds WHERE id = $1::uuid FOR UPDATE", hold
     )
     line = await conn.fetchrow(
-        "SELECT line_no, line_ref, held_as, status, decline_code, departure_id::text AS departure_id"
-        " FROM booking.b2b_hold_lines WHERE hold_id = $1::uuid AND line_ref = $2 FOR UPDATE",
+        "SELECT line_no, line_ref, held_as, status, decline_code, departure_id::text AS departure_id, answered_at,"
+        " answered_by FROM booking.b2b_hold_lines WHERE hold_id = $1::uuid AND line_ref = $2 FOR UPDATE",
         hold,
         line_ref,
     )
@@ -376,7 +389,10 @@ async def answer_line(
     target = "confirmed" if accept else "declined"
     if line["status"] == target and (accept or line["decline_code"] == decline_code):
         return await _line(conn, hold, line_ref, datetime.now(UTC))  # the same answer again
-    if line["status"] != "on_request":
+    # Desk UX: a line the system accepted on the supplier request's yes is still declined by its supplier booking (the
+    # supplier's later no to the booking itself); a line a staff member answered stays answered once.
+    reopened = via_supplier_booking and not accept and auto_accept.is_auto_accepted(line)
+    if line["status"] != "on_request" and not reopened:
         raise Conflict("line_answered", f"the line is already {line['status']}; it cannot be answered again")
     if not via_supplier_booking:
         booking = await conn.fetchval(
@@ -411,7 +427,7 @@ async def answer_line(
         action="b2b_line.accepted" if accept else "b2b_line.declined",
         entity_type="trip_case",
         entity_id=out["trip_case"]["id"],
-        before={"line_ref": line_ref, "status": "on_request"},
+        before={"line_ref": line_ref, "status": line["status"]},
         after={"line_ref": line_ref, "status": target, "decline_code": decline_code, "supplier_override": override},
         entity_label=out["trip_case"]["code"],
         summary=_answer_summary(line_ref, accept, decline_code, override),
@@ -457,6 +473,7 @@ SELECT count(*) FILTER (WHERE l.status = 'on_request')::int AS open,
            AS due_soon
 FROM booking.b2b_hold_lines l
 JOIN booking.b2b_holds h ON h.id = l.hold_id AND h.status = 'confirmed'
+JOIN booking.b2b_partners p ON p.id = h.partner_id
 WHERE l.held_as = 'on_request'
 """
 
@@ -471,10 +488,13 @@ WHERE d.status = 'scheduled' AND d.at_risk_at IS NOT NULL AND d.min_to_operate >
 """
 
 
-async def summary(conn: asyncpg.Connection, *, now: datetime | None = None) -> dict[str, Any]:
+async def summary(
+    conn: asyncpg.Connection, *, now: datetime | None = None, include_test: bool = False
+) -> dict[str, Any]:
     now = now or datetime.now(UTC)
     soon = await _due_soon_hours(conn, now)
-    row = await conn.fetchrow(SUMMARY_SQL, now, now + timedelta(hours=soon))
+    agency = await desk_filters.agency_filter(conn, "p", include_test)
+    row = await conn.fetchrow(f"{SUMMARY_SQL} AND {agency}", now, now + timedelta(hours=soon))
     incidents = await conn.fetchval("SELECT count(*)::int FROM booking.departure_incidents WHERE cleared_at IS NULL")
     at_risk = await conn.fetchval(AT_RISK_SQL)
     return {

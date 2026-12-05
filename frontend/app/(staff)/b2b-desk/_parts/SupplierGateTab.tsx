@@ -42,7 +42,7 @@ function stateLabels(t: T): Record<GateState, string> {
   return {
     waiting: t("Waiting for supplier"),
     confirmed: t("Supplier confirmed"),
-    price_changed: t("Confirmed at a new net"),
+    price_changed: t("Confirmed, new price"),
     declined: t("Supplier declined"),
     not_requested: t("Supplier not asked"),
   };
@@ -137,8 +137,14 @@ export function finalPriceText(t: T, hold: GateHold): string | null {
 function StatusCell({ hold }: { hold: GateHold }) {
   const t = useT(MSG);
   const price = finalPriceText(t, hold);
+  // Desk UX: nothing is left for AA once every supplier said yes; the agency confirms in its CRM before the hold ends.
   const pill = hold.ready ? (
-    <Pill tone="success">{t("Ready for AA to confirm")}</Pill>
+    <span className="flex flex-col items-start gap-0.5" data-testid="supplier-gate-agency">
+      <Pill tone="info">{t("Waiting for the agency")}</Pill>
+      <span className="text-xs text-muted">
+        {t("The agency confirms in its CRM; the hold ends")} <DateText value={hold.expires_at} withTime />
+      </span>
+    </span>
   ) : (
     <Pill tone="warning">{t("{0} lines wait for suppliers", waitingLines(hold.lines))}</Pill>
   );
@@ -230,7 +236,11 @@ export function SupplierGateTab() {
   const qc = useQueryClient();
   const toast = useToast();
   const blocked = get("gate") !== "all";
-  const list = useQuery({ queryKey: ["b2b-desk", "supplier-gate", blocked], queryFn: () => supplierGateApi.list(blocked) });
+  const includeTest = get("test") === "1"; // desk UX: test agencies hidden unless "Show test data"
+  const list = useQuery({
+    queryKey: ["b2b-desk", "supplier-gate", blocked, includeTest],
+    queryFn: () => supplierGateApi.list(blocked, includeTest),
+  });
   const ask = useMutation({
     mutationFn: (h: GateHold) => supplierGateApi.ask(h.hold_id),
     onSuccess: (h) => toast.success(t("Suppliers asked for {0}; record their answers on the Supplier requests tab", h.title ?? shortRef(h.proposal_ref))),

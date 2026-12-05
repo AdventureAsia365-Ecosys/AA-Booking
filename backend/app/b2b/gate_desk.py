@@ -26,7 +26,7 @@ from typing import Any
 import asyncpg
 
 from app.auth.staff import Staff
-from app.b2b import confirm_gate, final_quote, holds, plan_span, quotes, supplier_requests
+from app.b2b import confirm_gate, desk_filters, final_quote, holds, plan_span, quotes, supplier_requests
 from app.b2b.errors import B2BError
 from app.errors import Conflict, Invalid, NotFound, Unavailable
 from app.pricing import policy_values
@@ -43,6 +43,7 @@ JOIN booking.b2b_partners p ON p.id = h.partner_id
 WHERE h.status = 'active' AND h.expires_at > now()
   AND EXISTS (SELECT 1 FROM booking.b2b_hold_lines x
               WHERE x.hold_id = h.id AND x.held_as = 'on_request' AND x.departure_id IS NULL)
+  AND {agency}
 ORDER BY h.expires_at, h.id
 LIMIT $1
 """
@@ -149,11 +150,20 @@ async def hold_view(conn: asyncpg.Connection, hold: Any) -> dict[str, Any]:
     }
 
 
-async def list_holds(conn: asyncpg.Connection, *, blocked: bool = True, limit: int = 50) -> dict[str, Any]:
+async def list_holds(
+    conn: asyncpg.Connection, *, blocked: bool = True, limit: int = 50, include_test: bool = False
+) -> dict[str, Any]:
+    """``include_test``: also the holds of synthetic agencies (B2B desk UX: hidden by default, :mod:`desk_filters`)."""
     if not 1 <= limit <= MAX_HOLDS:
         raise Invalid("invalid_page", f"limit is 1..{MAX_HOLDS}")
-    items = [await hold_view(conn, h) for h in await conn.fetch(HOLDS_SQL, limit)]
+    sql = HOLDS_SQL.format(agency=await desk_filters.agency_filter(conn, "p", include_test))
+    items = [await hold_view(conn, h) for h in await conn.fetch(sql, limit)]
     return {"items": [i for i in items if not (blocked and i["ready"])]}
+
+
+async def waiting_count(conn: asyncpg.Connection, *, include_test: bool = False) -> int:
+    """How many holds the tab lists by default (waiting for suppliers): its own list, so the badge matches it."""
+    return len((await list_holds(conn, blocked=True, limit=MAX_HOLDS, include_test=include_test))["items"])
 
 
 async def _open(

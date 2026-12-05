@@ -45,6 +45,21 @@ FIXTURES = (admin, client, plan, rules)
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
+
+@pytest.fixture(autouse=True)
+def _no_auto_accept(monkeypatch: pytest.MonkeyPatch) -> None:
+    """B2B desk UX: a line whose suppliers all said yes is accepted by the system (app.b2b.auto_accept, covered by
+    tests/integration/test_aa1355_desk_ux.py). These tests cover a line that stays on the desk, as a line the system
+    does not accept would (an AA departure, nothing to ask, an administrator override). The D13 Suppliers-tab flow with
+    auto-accept on (generate, request, cancel, then a declined booking) runs in test_aa1355_desk_ux.py."""
+    from app.b2b import auto_accept
+
+    async def keep(*_: object, **__: object) -> list[str]:
+        return []
+
+    monkeypatch.setattr(auto_accept, "accept_confirmed_lines", keep)
+
+
 Client = tuple[httpx.AsyncClient, LocalCis, LocalM2M, Database]
 
 

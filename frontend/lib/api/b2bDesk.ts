@@ -70,6 +70,8 @@ export interface OnRequestLine {
   supplier_booking?: string | null;
   /** AA-1369: the line's double-dinner warnings as quoted (a warning only; the price is as quoted). */
   warnings?: LineWarning[];
+  /** B2B desk UX: accepted by the system on its suppliers' confirmation (no staff member). */
+  auto_accepted?: boolean;
 }
 
 export interface OnRequestPage {
@@ -86,6 +88,11 @@ export interface DeskSummary {
   /** AA-1073: scheduled departures flagged on their decision date, still short of their minimum. */
   departures_at_risk?: number;
   due_soon_hours: number;
+  // B2B desk UX: every tab's count from its list's own query (same test-data filter), so tile = badge = list.
+  supplier_requests?: { open: number; overdue: number; answered: number; all: number };
+  supplier_gate?: { waiting: number };
+  agency_bookings?: { awaiting_approval: number };
+  include_test?: boolean;
 }
 
 export interface Incident {
@@ -128,8 +135,8 @@ export interface DeskDepartures {
 }
 
 export const b2bDeskApi = {
-  summary: () => bkGet<DeskSummary>("b2b-desk/summary"),
-  onRequest: (q: { state?: LineState; limit?: number; offset?: number }) =>
+  summary: (includeTest = false) => bkGet<DeskSummary>("b2b-desk/summary", { include_test: includeTest }),
+  onRequest: (q: { state?: LineState; limit?: number; offset?: number; include_test?: boolean }) =>
     bkGet<OnRequestPage>("b2b-desk/on-request", q),
   // AA-1358: an administrator's reason accepts a line without its supplier's confirmation (409 supplier_not_confirmed
   // without one).
