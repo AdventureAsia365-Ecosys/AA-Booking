@@ -112,6 +112,7 @@ async def test_no_free_text_column_on_events_or_incidents(admin: asyncpg.Connect
         ("outbox", "decline_code"),
         ("outbox", "entity_type"),  # bk-023 (AA-835): CHECKed hotel | service
         ("outbox", "supplier_state"),  # bk-081 (AA-1357): CHECKed waiting | confirmed | ... code
+        ("outbox", "final_status"),  # bk-083 (AA-1359): CHECKed code (applied)
         ("departure_incidents", "incident_code"),
         ("departure_incidents", "flagged_by"),
         ("departure_incidents", "cleared_by"),
