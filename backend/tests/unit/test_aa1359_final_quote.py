@@ -21,7 +21,7 @@ from decimal import Decimal as D
 import pytest
 
 from app.b2b import final_quote as fq
-from app.pricing import engine
+from app.pricing import engine, policy_params
 from app.pricing.policy_params import PARAMS
 from tests.unit.fakes import ScriptedConn
 
@@ -109,8 +109,17 @@ def test_every_final_price_applies_and_only_the_free_cancel_is_a_policy() -> Non
     assert [key for key in PARAMS if key.startswith("final_quote")] == ["final_quote_free_cancel_increase_pct"]
     param = PARAMS["final_quote_free_cancel_increase_pct"]
     assert (param.group, param.used_by, param.unit, param.section) == ("admin", "app.b2b.final_quote", "%", "quotes")
-    assert (param.minimum, param.maximum) == (D("0"), D("100"))
+    assert (param.minimum, param.maximum) == (D("0"), D("8"))
+    assert "8 is the legal maximum" in param.help
     assert not hasattr(fq, "refusal") and not hasattr(fq, "accept") and not hasattr(fq, "decline")
+
+
+@pytest.mark.parametrize(("value", "says"), [("8.5", "at most 8"), ("-1", "at least 0")])
+def test_the_free_cancel_rise_never_goes_above_the_legal_maximum(value: str, says: str) -> None:
+    """The administrator may lower the 8 % figure (counsel, per market), never raise it above the legal maximum."""
+    with pytest.raises(policy_params.PolicyValueError, match=says):
+        policy_params.normalise("final_quote_free_cancel_increase_pct", value)
+    assert policy_params.normalise("final_quote_free_cancel_increase_pct", "8") is not None
 
 
 @pytest.mark.parametrize(

@@ -99,10 +99,13 @@ SPECS: tuple[dict[str, Any], ...] = (
         "group": "admin",
         "label": "Final quote: rise after the hold that allows a free cancel (above %)",
         "help": "When the suppliers' confirmed nets raise AA's price after the agency placed its hold by more than "
-        "this percentage of the price it held at, the agency may cancel the booking at no charge.",
+        "this percentage of the price it held at, the agency may cancel the booking at no charge (8 is the legal "
+        "maximum).",
         "used_by": _FINAL,
         "section": "quotes",
         "minimum": Decimal("0"),
-        "maximum": Decimal("100"),
+        # EU PTD / UK PTR: a rise above 8 % lets the traveller withdraw at no charge. Counsel may lower the figure per
+        # market, never raise it (legal register, root ADR 0023), like surcharge_free_cancel_pct.
+        "maximum": Decimal("8"),
     },
 )
