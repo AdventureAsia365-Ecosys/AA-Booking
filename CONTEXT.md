@@ -392,7 +392,12 @@ backend/
                            per quote, answers, per-line state, line.supplier_status); supplier_request_plan.py (merge
                            hotel nights, one group per supplier, fingerprint); supplier_request_mail.py (bk_supplier_request_mail,
                            bk_supplier_request_tick + TickSchedule: e-mail, reminders, overdue notice)
-  app/routers/supplier_requests.py  AA-1357: /booking/b2b-desk/supplier-requests (list, detail, answer, withdraw, remind)
+  app/routers/supplier_requests.py  AA-1357: /booking/b2b-desk/supplier-requests (list, detail, answer, withdraw, remind;
+                           desk UX: preview, bulk remind); app/b2b/supplier_request_desk.py the desk list (what each
+                           request asks), counts per state filter, remind_many; app/b2b/answer_preview.py the answer's
+                           price preview (final-quote pricing, nothing written); app/b2b/auto_accept.py a line whose
+                           suppliers all said yes is accepted by the system; app/b2b/desk_filters.py test data off the
+                           desk; app/b2b/desk_counts.py the desk header's numbers from each list's own query
   app/b2b/confirm_gate.py  AA-1358: the supplier gate of the AA confirmation (basis + state per held line, 409
                            supplier_not_confirmed, the refusal audit, the administrator override); gate_desk.py the
                            staff side (holds waiting for suppliers, ask a hold's suppliers, the desk booking's supplier step)
@@ -2091,6 +2096,18 @@ our own code). Staff page `/finance` "Costs & profit" (tabs by permission), the 
   (same margin). The confirm gate (AA-1358) lets a `price_changed` line pass; the final quote decides the price.
 - **Remind now** past `supplier_request_max_reminders` is 409 `reminder_limit` (AA-1358; it used to answer "goes out
   within a minute" and send nothing).
+- **Desk UX, phase 1** (approval-UX advisory, tech lead 05/12/2026; `docs/implementation-notes/AA-1355-desk-ux.md`):
+  each list row says what is asked (first item, more items, first date, room nights, party size, supplier price as
+  priced: `supplier_request_desk`), with `counts` per state filter; `GET …/{ref}/preview` (`new_net_amount`,
+  `new_net_currency`; a read, `b2b_desk.read`) is the price the agency would see if the answer were saved, from
+  `final_quote.price_quote` (the same function `settle_hold` stores from: no second rule); `POST …/remind` (`refs`,
+  `b2b_desk.write`) reminds several at once, each through `remind_now` in its own transaction, a result per request
+  (`reminded` / `skipped` + `closed`, `reminder_limit`, `not_found`, `unavailable`). **Test data**: every desk list and
+  count (supplier requests, waiting for suppliers, on request, agency bookings, the summary, My work's on-request
+  tile) leaves out synthetic agencies (`catalog.v_tenant_account_v1.is_synthetic`, feature-detected: nothing hidden
+  without it) and superseded requests unless `include_test=true` ("Show test data" on the page). `GET
+  /b2b-desk/summary` adds `supplier_requests` (per filter), `supplier_gate.waiting` and
+  `agency_bookings.awaiting_approval`, each read with its list's own condition (tile = tab badge = list length).
 - **Per-line state** (view `v_supplier_request_lines`; quote answer `QuoteLine.supplier_request`): `waiting` (+ due
   time), `confirmed`, `price_changed`, `declined`, `not_requested`; the confirm gate of AA-1358 reads the same view. No
   agency personal data in the new tables (partner id only).
@@ -2116,8 +2133,15 @@ Decisions in `docs/implementation-notes/AA-1358.md`. No migration.
 - **A passing confirm** makes `confirmed` the contract lines only (named one by one; the blanket flip of every
   `available` line is gone); every on-request line goes to the on-request desk as before, where accepting a supplier
   line is allowed now that its suppliers said yes (or its supplier booking answers it, AA-682 D13). Confirming
-  supplier lines at the confirm itself waits for the slice that retires "Generate" after the confirm (a later
-  supplier booking decline would meet an answered line).
+  supplier lines at the confirm itself waited for the slice that retires "Generate" after the confirm (a later
+  supplier booking decline would meet an answered line). **Auto-accept** (desk UX, tech lead decision 2 of
+  05/12/2026, `app.b2b.auto_accept`): a `supplier` line whose every supplier confirmed (as asked or at a new net) is
+  accepted by the system, at the agency's confirm (before the desk is told) and at the supplier answer that completes
+  it on a confirmed booking (`ActionOut.auto_accepted`); audit `b2b_line.accepted`, actor type `system`, the line keeps
+  `answered_at` with no `answered_by` (`OnRequestLine.auto_accepted`). A partial confirmation, a departure line, an
+  unaskable line, an overridden line and a line with a live supplier booking stay manual. Its supplier booking may
+  still decline an auto-accepted line (`line.confirmed` then `line.declined` to the agency); a line a staff member
+  answered stays answered once.
 - **On-request desk accept** needs the supplier's yes (a `supplier` line confirmed / `price_changed`) or a line on an AA
   departure; otherwise 409 `supplier_not_confirmed` (`supplier_state`, `nothing_to_ask` for an unaskable line). A line
   with a live supplier booking still answers from the case's Suppliers tab, and that path is not gated (the supplier
@@ -2138,7 +2162,9 @@ Decisions in `docs/implementation-notes/AA-1358.md`. No migration.
   shows it), `service_date`, `nights` (rooms, services) or `days` (a tour); each hold `title` (its first tour line's,
   else its first line's), `start_date` and `end_date` (`plan_span.trip_end`). The tab leads with these; `line_ref` and
   `proposal_ref` (the agency's CRM keys) show only as a short reference ("crm-line · 72ed25fd", full key in the
-  tooltip). The waiting count is a plural message ("1 line waits / 2 lines wait for suppliers", Vietnamese too).
+  tooltip). The waiting count is a plural message ("1 line waits / 2 lines wait for suppliers", Vietnamese too). A hold
+  whose suppliers all said yes shows "Waiting for the agency" with the hold's end (desk UX: the agency confirms in its
+  CRM; the old "Ready for AA to confirm" pill named the wrong party).
 - **Not done here**: `cancel_reason = 'quote_expired'` still has
   no producer (an open request outlives its quote until staff withdraw it or a requote supersedes it); a confirm the
   gate refused is not re-sent by Booking (the CRM decides).
