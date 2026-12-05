@@ -3620,6 +3620,12 @@ on a Bedrock / vendor SDK call, a vendor SDK import or a vendor endpoint in `bac
   line to that supplier and case); the checker approves (no body) only a bill the maker entered and last edited, of
   that supplier, on a synthetic agency's case. No grant: `contracting` holds `bill.write`, `bill.approve` and
   `pricing_policy.approve`. Checks in `app/auth/e2e_staff_finance.py` (`check_record`).
+  A10e-7 (S305, the full B2B pipeline E2E: supplier answer to final quote): the staff identity and the pricing maker
+  record a supplier's answer to a booking request (POST `/booking/b2b-desk/supplier-requests/{ref}/answer`, id or
+  `SR-` code; body the route's own fields with a `supplier_ref` starting `SYNTHETIC`, a decline without one) only when
+  the request's supplier is the pricing maker's synthetic supply AND its agency is synthetic in CIS (one query
+  `e2e_staff_supply.SUPPLIER_REQUEST_SYNTHETIC_SQL`); else 403 `e2e_synthetic_only`. No grant: `sales` and
+  `contracting` hold `b2b_desk.write`. The route's audit row and `answered_by` name the identity.
 - Image scan (AA-879): Trivy in "Docker Build Check" fails on any fixable CRITICAL/HIGH finding (`ignore-unfixed`);
   accepted ones go into `.trivyignore` with a `# reason` line and `exp:YYYY-MM-DD` ≤ 90 days ahead.
 

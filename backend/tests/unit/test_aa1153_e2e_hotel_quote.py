@@ -102,7 +102,11 @@ def test_the_grant_is_held_by_the_desk_entry_only() -> None:
     maker = e2e_staff.E2E_WRITERS[MAKER]
     assert maker.grants_for(*e2e_staff.DESK_ENTRY) == {"b2b_desk.book"}
     assert maker.grants_for(*e2e_staff.HOTEL_SUPPLIER_LINK) == frozenset()
-    assert e2e_staff.RECORD_CHECKED == {e2e_staff.HOTEL_SUPPLIER_LINK[1], e2e_staff.DESK_ENTRY[1]}
+    assert e2e_staff.RECORD_CHECKED == {
+        e2e_staff.HOTEL_SUPPLIER_LINK[1],
+        e2e_staff.DESK_ENTRY[1],
+        e2e_staff.SUPPLIER_REQUEST_ANSWER[1],  # A10e-7 (S305): tests/unit/test_aa1355_e2e_supplier_answer.py
+    }
     for email, writer in e2e_staff.E2E_WRITERS.items():
         if email != MAKER:
             assert not ({e2e_staff.HOTEL_SUPPLIER_LINK, e2e_staff.DESK_ENTRY} & writer.writes), email

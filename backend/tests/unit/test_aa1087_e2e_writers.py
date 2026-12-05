@@ -93,7 +93,15 @@ def test_the_identities_and_their_writes_are_exactly_the_reviewed_ones() -> None
     assert {email: (w.groups, w.writes) for email, w in e2e_staff.E2E_WRITERS.items()} == {
         STAFF: (
             frozenset({"booking-sales"}),
-            frozenset({e2e_staff.SUPPLIER_REQUEST, e2e_staff.SUPPLIER_CONFIRM, e2e_staff.DEPARTURE_CANCEL}),
+            frozenset(
+                {
+                    e2e_staff.SUPPLIER_REQUEST,
+                    e2e_staff.SUPPLIER_CONFIRM,
+                    e2e_staff.DEPARTURE_CANCEL,
+                    # A10e-7 (S305): synthetic supplier and agency only; tests/unit/test_aa1355_e2e_supplier_answer.py
+                    e2e_staff.SUPPLIER_REQUEST_ANSWER,
+                }
+            ),
         ),
         MAKER: (frozenset({"booking-finance"}), frozenset({e2e_staff.PAYMENT_RECORD})),
         CHECKER: (frozenset({"booking-finance"}), frozenset({e2e_staff.PAYMENT_APPROVE, e2e_staff.PAYMENT_REJECT})),
@@ -128,6 +136,7 @@ def test_the_identities_and_their_writes_are_exactly_the_reviewed_ones() -> None
                     # A10e-6 (S290): a bill of its synthetic supplier on a synthetic agency's case;
                     # tests/unit/test_aa1175_e2e_policy_bills.py.
                     e2e_staff.BILL_CREATE,
+                    e2e_staff.SUPPLIER_REQUEST_ANSWER,  # A10e-7 (S305)
                 }
             ),
         ),
@@ -187,6 +196,7 @@ def test_the_identities_and_their_writes_are_exactly_the_reviewed_ones() -> None
         e2e_staff.POLICY_REJECT,
         e2e_staff.BILL_CREATE,
         e2e_staff.BILL_APPROVE,
+        e2e_staff.SUPPLIER_REQUEST_ANSWER,  # A10e-7 (S305)
     }
     for writer in e2e_staff.E2E_WRITERS.values():
         assert set(writer.grants) <= writer.writes

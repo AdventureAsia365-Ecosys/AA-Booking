@@ -10,10 +10,14 @@ holds the checks kept out of that file so it stays within the code-health size c
   entry needs the agency synthetic in CIS (``catalog.v_tenant_account_v1.is_synthetic``) and every room type of its
   lines on a synthetic hotel whose every DMC link (any status) is to a synthetic supplier, so no real DMC's rate prices
   it and no real DMC is booked. Fail closed: an unknown or malformed id, a missing row or a database error answer False.
+- A10e-7 (S305): a supplier's answer to a booking request (:data:`app.auth.e2e_staff.SUPPLIER_REQUEST_ANSWER`) needs
+  the request's supplier to be the E2E pricing maker's synthetic supply AND its agency synthetic in CIS
+  (:data:`SUPPLIER_REQUEST_SYNTHETIC_SQL`), so a real DMC's answer is never invented and no real agency's price moves.
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from typing import Any
 
@@ -27,6 +31,7 @@ from app.auth.e2e_staff import (
     E2E_READ_ONLY,
     HOTEL_SUPPLIER_LINK,
     HOTEL_SYNTHETIC_SQL,
+    SUPPLIER_REQUEST_ANSWER,
     SUPPLIER_SYNTHETIC_SQL,
     SYNTHETIC_SUPPLY_MARK,
     _lookup,
@@ -73,6 +78,22 @@ DESK_ENTRY_SYNTHETIC_SQL = (
 )
 
 
+# A10e-7: $1 the request (id), $2 the maker's address: its supplier is the maker's synthetic one and its agency is
+# synthetic in CIS (no row for an unknown request; a partner or view row missing answers False).
+SUPPLIER_REQUEST_SYNTHETIC_SQL = (
+    "SELECT "
+    + _MAKERS.format(u="su", a="s").replace("$3", "$2")  # noqa: S608 — constant fragments
+    + " AND coalesce(t.is_synthetic IS TRUE, false) AS is_synthetic"
+    " FROM booking.supplier_requests r JOIN booking.suppliers s ON s.id = r.supplier_id"
+    " LEFT JOIN booking.staff_users su ON su.cis_user_id = s.created_by"
+    " LEFT JOIN booking.b2b_partners p ON p.id = r.partner_id"
+    " LEFT JOIN catalog.v_tenant_account_v1 t ON t.tenant_id = p.tenant_id"
+    " WHERE r.id = $1::uuid"
+)
+SUPPLIER_REQUEST_BY_CODE_SQL = SUPPLIER_REQUEST_SYNTHETIC_SQL.replace("WHERE r.id = $1::uuid", "WHERE r.code = $1")
+REQUEST_CODE = re.compile(r"SR-[0-9]{6,12}")
+
+
 async def _fetch(conn: asyncpg.Connection | asyncpg.Pool, route: str, sql: str, *args: Any) -> bool:
     try:
         return (await conn.fetchval(sql, *args)) is True
@@ -105,6 +126,19 @@ async def _desk_entry_synthetic(conn: asyncpg.Connection | asyncpg.Pool, body: A
     return await _fetch(conn, DESK_ENTRY[1], DESK_ENTRY_SYNTHETIC_SQL, *args)
 
 
+async def _answer_synthetic(conn: asyncpg.Connection | asyncpg.Pool, params: Mapping[str, Any]) -> bool:
+    """A10e-7: the request of the path (id or ``SR-`` code) has a synthetic supplier and a synthetic agency."""
+    raw = params.get("ref")
+    key = _uuid(raw)
+    sql = SUPPLIER_REQUEST_SYNTHETIC_SQL
+    if key is None:
+        code = raw.strip().upper() if isinstance(raw, str) else ""
+        if not REQUEST_CODE.fullmatch(code):
+            return False
+        key, sql = code, SUPPLIER_REQUEST_BY_CODE_SQL
+    return await _fetch(conn, SUPPLIER_REQUEST_ANSWER[1], sql, key, E2E_PRICING_MAKER_EMAIL)
+
+
 async def check_record(
     conn: asyncpg.Connection | asyncpg.Pool, route: str, params: Mapping[str, Any], body: Any
 ) -> bool:
@@ -113,4 +147,6 @@ async def check_record(
         return await _link_synthetic(conn, params, body)
     if route == DESK_ENTRY[1]:
         return await _desk_entry_synthetic(conn, body)
+    if route == SUPPLIER_REQUEST_ANSWER[1]:
+        return await _answer_synthetic(conn, params)
     return False

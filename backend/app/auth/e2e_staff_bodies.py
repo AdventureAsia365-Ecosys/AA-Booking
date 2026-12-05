@@ -152,3 +152,18 @@ def bill_body_ok(body: Any) -> bool:
         and len(lines) > 0
         and all(isinstance(line, dict) and set(line) == _BILL_LINE_FIELDS for line in lines)
     )
+
+
+# A10e-7 (S305): a supplier's answer to a booking request. The supplier's reference is marked (so an E2E answer is told
+# apart in the data); a decline names its code and no reference.
+_ANSWER_FIELDS = frozenset({"outcome", "supplier_ref", "new_net_amount", "new_net_currency", "decline_code"})
+ANSWER_OUTCOMES = frozenset({"confirmed", "confirmed_new_net", "declined"})
+
+
+def answer_body_ok(body: Any) -> bool:
+    if not _fields_ok(body, frozenset({"outcome"}), _ANSWER_FIELDS) or body["outcome"] not in ANSWER_OUTCOMES:
+        return False
+    ref = body.get("supplier_ref")
+    if body["outcome"] == "declined":
+        return ref is None
+    return isinstance(ref, str) and ref.strip().startswith(SYNTHETIC_SUPPLY_MARK)
