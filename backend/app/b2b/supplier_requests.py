@@ -5,14 +5,19 @@ every supplier of the quote's on-request items whether it can serve them, before
 
 - **What is asked**: the on-request lines that are not on a fixed departure. A tour line asks its stored parts
   (``booking.b2b_quote_line_parts``), a hotel room or service line asks itself (supplier = the hotel's or the
-  service's supplier). A line answered ``available`` (allotment, free sale) or ``sold_out`` asks nobody; a tour line
-  priced by hand from a price version has no parts and asks nobody yet. :mod:`app.b2b.supplier_request_plan` joins
+  service's supplier). A line answered ``available`` (allotment, free sale) or ``sold_out`` asks nobody. AA-1383
+  (owner meeting of 04/12/2026, D4a = A + C): a tour line priced by hand from a price version (no parts) asks its
+  operating DMC (``booking.trip_plans.supplier_id``) for the whole tour, in the same one request per supplier as
+  everything else that DMC is asked (never a second request); such a tour **without** a DMC tells the staff
+  (``supplier_request.no_supplier``, once per quote line) instead of asking nobody in silence.
+  :mod:`app.b2b.supplier_request_plan` joins
   consecutive hotel nights into one stay and makes one request per supplier (``booking.supplier_requests``, code
   ``SR-000123``), with its items (``booking.supplier_request_items``).
 - **Due time**: ``supplier_request_answer_hours`` (Pricing > Policy, maker-checker) after it is sent; the first
-  reminder ``supplier_request_first_reminder_hours`` after it is sent. The e-mail goes out on the job worker
-  (``bk_supplier_request_mail``) and the reminders and the overdue notice too (``bk_supplier_request_tick``,
-  :mod:`app.b2b.supplier_request_mail`).
+  reminder ``supplier_request_first_reminder_hours`` after it is sent (none when that is not before the due time),
+  the second at ``supplier_request_second_reminder_hours`` (AA-1383), then the overdue alert at the due time. The
+  e-mail goes out on the job worker (``bk_supplier_request_mail``) and the reminders and the overdue notice too
+  (``bk_supplier_request_tick``, :mod:`app.b2b.supplier_request_mail`).
 - **Requote**: a request is keyed by (agency, proposal ref, supplier, fingerprint of what it asks).
   A new quote of the same proposal that asks a supplier the same thing reuses its live request (open or answered:
   new items point the new quote at it); a live request the new quote no longer asks is cancelled (``superseded``),
@@ -42,6 +47,7 @@ import asyncpg
 from app import audit
 from app.b2b import supplier_request_plan as plan
 from app.b2b.errors import B2BError
+from app.catalog.destinations import CATALOG_ERRORS
 from app.errors import Conflict, Invalid, NotFound, Unavailable
 from app.jobs import queue
 from app.notifications import service as notifications
@@ -96,6 +102,22 @@ LEFT JOIN booking.services s ON s.id = l.service_id
 WHERE coalesce(h.supplier_id, s.supplier_id) IS NOT NULL
 ORDER BY l.line_no
 """
+# AA-1383: the on-request tour lines priced by hand from a price version (no stored parts), with the plan's operating
+# DMC (null: nobody to ask, the staff are told). Never a line on a fixed departure. $2 as in PART_ITEMS_SQL.
+HAND_ITEMS_SQL = """
+SELECT q.line_no, q.line_ref, q.service_date, q.pax_adult, q.pax_child, q.pax_infant, q.rooms, q.net_cost_usd,
+       tp.id::text AS plan_id, tp.source_id, tp.supplier_id::text AS supplier_id
+FROM booking.trip_plans tp
+JOIN booking.b2b_quote_lines q
+  ON q.component_kind = 'trip_plan' AND tp.id = split_part(q.component_id, ':', 2)::uuid
+WHERE q.quote_id = $1::uuid AND q.price_version_id IS NOT NULL
+  AND (q.availability = 'on_request' OR q.line_no = ANY ($2::smallint[])) AND q.departure_id IS NULL
+  AND NOT EXISTS (SELECT 1 FROM booking.b2b_quote_line_parts x
+                  WHERE x.quote_id = q.quote_id AND x.line_no = q.line_no)
+ORDER BY q.line_no
+"""
+TOUR_TITLES_SQL = "SELECT source_id, title::text AS title FROM catalog.v_tour WHERE source_id = ANY($1::text[])"
+NO_SUPPLIER_TYPE = "supplier_request.no_supplier"
 INSERT_REQUEST_SQL = """
 INSERT INTO booking.supplier_requests
     (partner_id, proposal_ref, supplier_id, fingerprint, first_quote_id, sent_at, due_at, answer_hours,
@@ -114,9 +136,9 @@ FOR UPDATE
 INSERT_ITEM_SQL = """
 INSERT INTO booking.supplier_request_items
     (supplier_request_id, quote_id, line_no, line_ref, item_no, part_nos, hotel_room_type_id, service_id,
-     service_date, nights, quantity, pax, rooms, net_amount, net_currency, description)
+     service_date, nights, quantity, pax, rooms, net_amount, net_currency, description, trip_plan_id)
 VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6::smallint[], $7::uuid, $8::uuid, $9, $10, $11, $12, $13::jsonb, $14, $15,
-        $16)
+        $16, $17::uuid)
 """
 SUPERSEDE_SQL = """
 UPDATE booking.supplier_requests
@@ -218,14 +240,65 @@ def item_from_line(row: Any) -> plan.Item:
     )
 
 
-async def quote_items(conn: asyncpg.Connection, quote_id: str, held: list[int] | None = None) -> list[plan.Item]:
-    """Every on-request item of the stored quote, consecutive hotel nights merged. ``held`` (AA-1358): line numbers a
-    hold holds ``on_request`` although the quote answered them ``available`` (a room whose allotment or free sale no
-    longer covered it at the hold, :mod:`app.b2b.room_hold`): they are asked too."""
+def item_from_tour(row: Any, titles: dict[str, str]) -> plan.Item:
+    """AA-1383: a tour line priced by hand, asked of its operating DMC as one item (the tour on its start date, the
+    whole party: adults, children, infants; the room set-up when the agency gave one). The net is the hand price row's
+    when it had one (0 = no supplier cost on file: no net asked)."""
+    party = (row["pax_adult"], row["pax_child"], row["pax_infant"])
+    net = row["net_cost_usd"]
+    return plan.Item(
+        supplier_id=row["supplier_id"],
+        line_no=row["line_no"],
+        line_ref=row["line_ref"],
+        part_nos=(),
+        room_type_id=None,
+        service_id=None,
+        service_date=row["service_date"],
+        nights=1,
+        quantity=1,
+        pax=max(1, min(120, sum(party))),
+        rooms=_rooms(row["rooms"]),
+        net=Decimal(net).quantize(Decimal("0.01")) if net else None,
+        currency="USD" if net else None,
+        label=titles.get(row["source_id"]) or "Tour",
+        trip_plan_id=row["plan_id"],
+        party=party,
+    )
+
+
+async def _tour_titles(conn: asyncpg.Connection, source_ids: list[str]) -> dict[str, str]:
+    """CIS catalog titles of the tours (a savepoint: an unreadable catalog leaves the label "Tour", never fails the
+    request)."""
+    if not source_ids:
+        return {}
+    try:
+        async with conn.transaction():
+            return {r["source_id"]: r["title"] for r in await conn.fetch(TOUR_TITLES_SQL, sorted(set(source_ids)))}
+    except CATALOG_ERRORS as exc:
+        log.warning("supplier_request_tour_titles_unavailable error=%s", type(exc).__name__)
+        return {}
+
+
+async def _plan(conn: asyncpg.Connection, quote_id: str, held: list[int] | None) -> tuple[list[plan.Item], list[Any]]:
+    """The quote's on-request items (consecutive hotel nights merged) and the hand-priced tour lines that have no
+    operating DMC to ask (AA-1383)."""
     also = sorted(set(held or ()))
     parts = [item_from_part(r) for r in await conn.fetch(PART_ITEMS_SQL, quote_id, also)]
     lines = [item_from_line(r) for r in await conn.fetch(LINE_ITEMS_SQL, quote_id, also)]
-    return plan.merge_nights([*parts, *lines])
+    hand = await conn.fetch(HAND_ITEMS_SQL, quote_id, also)
+    asked = [r for r in hand if r["supplier_id"]]
+    titles = await _tour_titles(conn, [r["source_id"] for r in asked])
+    tours = [item_from_tour(r, titles) for r in asked]
+    return plan.merge_nights([*parts, *lines, *tours]), [r for r in hand if not r["supplier_id"]]
+
+
+async def quote_items(conn: asyncpg.Connection, quote_id: str, held: list[int] | None = None) -> list[plan.Item]:
+    """Every on-request item of the stored quote, consecutive hotel nights merged. ``held`` (AA-1358): line numbers a
+    hold holds ``on_request`` although the quote answered them ``available`` (a room whose allotment or free sale no
+    longer covered it at the hold, :mod:`app.b2b.room_hold`): they are asked too. AA-1383: a hand-priced tour line
+    with an operating DMC is an item too (asked of that DMC)."""
+    items, _ = await _plan(conn, quote_id, held)
+    return items
 
 
 def _item_args(request_id: str, quote_id: str, items: list[plan.Item]) -> list[tuple[Any, ...]]:
@@ -247,6 +320,7 @@ def _item_args(request_id: str, quote_id: str, items: list[plan.Item]) -> list[t
             x.net,
             x.currency,
             plan.describe(x),
+            x.trip_plan_id,
         )
         for no, x in enumerate(items, start=1)
     ]
@@ -272,6 +346,8 @@ async def _ensure(
         return row["id"], row["code"], False
     hours = policy.integer(params.ANSWER_HOURS)
     first = policy.integer(params.FIRST_REMINDER_HOURS)
+    # AA-1383 (D4a = C): every automatic reminder falls before the due time; after it only the overdue alert comes.
+    first_at = now + timedelta(hours=first) if first < hours else None
     row = await conn.fetchrow(
         INSERT_REQUEST_SQL,
         partner_id,
@@ -282,7 +358,7 @@ async def _ensure(
         now,
         now + timedelta(hours=hours),
         hours,
-        now + timedelta(hours=first),
+        first_at,
         actor,
     )
     if row is None:  # a concurrent quote of the same proposal made it first
@@ -306,7 +382,8 @@ async def open_for_quote(
     when a timing has no approved value (no default in code)."""
     now = now or datetime.now(UTC)
     policy = await policy_values.require(conn, now.date(), params.ANSWER_HOURS, params.FIRST_REMINDER_HOURS)
-    groups = plan.by_supplier(await quote_items(conn, quote_id, held))
+    items, unasked = await _plan(conn, quote_id, held)
+    groups = plan.by_supplier(items)
     async with conn.transaction():
         kept: list[str] = []
         for supplier_id, items in groups.items():
@@ -334,9 +411,30 @@ async def open_for_quote(
                     summary=f"Asked the supplier for {len(items)} item(s) of {proposal_ref}",
                 )
         await _supersede(conn, partner_id, proposal_ref, kept, now, actor)
+        await _tell_no_supplier(conn, quote_id, unasked)
         states = await line_states(conn, quote_id)
     log.info("supplier_requests_opened quote=%s suppliers=%s", quote_id, len(groups))
     return states
+
+
+async def _tell_no_supplier(conn: asyncpg.Connection, quote_id: str, rows: list[Any]) -> None:
+    """AA-1383: a hand-priced tour line whose plan names no operating DMC asks nobody: one staff notification per
+    quote line (never twice for the same line), on the trip plan, so staff set its supplier or confirm by hand. Codes
+    and ids only: nothing the agency typed."""
+    for row in rows:
+        await notifications.notify_staff_once(
+            conn,
+            type=NO_SUPPLIER_TYPE,
+            title="A tour priced by hand has no operating DMC: no supplier was asked",
+            message="Set the tour's supplier on its trip plan, then ask it from the booking's 'Waiting for suppliers'"
+            " tab, or confirm the tour with its operator by hand.",
+            entity_type="trip_plan",
+            entity_id=row["plan_id"],
+            reminder_key=f"no_supplier:{quote_id}:{row['line_no']}",
+            data={"quote_id": quote_id, "line_no": row["line_no"]},
+        )
+    if rows:
+        log.warning("supplier_request_no_supplier quote=%s lines=%s", quote_id, len(rows))
 
 
 async def _supersede(

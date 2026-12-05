@@ -2053,12 +2053,23 @@ our own code). Staff page `/finance` "Costs & profit" (tabs by permission), the 
   (503 `unavailable`).
 - **What is asked**: lines answered `on_request` and not on a fixed departure. A tour line asks its stored parts
   (`b2b_quote_line_parts`); a hotel room or service line asks itself (supplier = the hotel's or the service's). A line
-  `available` (allotment, free sale) or `sold_out` asks nobody, and a tour priced by hand from a price version has no
-  parts yet (it asks nobody until AA-1360 gives it parts). Consecutive nights of one room on one line merge into one
-  stay; one request per supplier (`booking.supplier_requests`, `SR-000123`), items in `supplier_request_items`.
+  `available` (allotment, free sale) or `sold_out` asks nobody. A tour priced by hand from a price version (no parts)
+  asks its operating DMC (`trip_plans.supplier_id`) for the whole tour (AA-1383, bk-085: one item with `trip_plan_id`,
+  the party split and room set-up, in the same request as that DMC's other items); such a tour with no DMC asks nobody
+  and tells the staff once per quote line (`supplier_request.no_supplier`, on the trip plan). Consecutive nights of one
+  room on one line merge into one stay; one request per supplier (`booking.supplier_requests`, `SR-000123`), items in
+  `supplier_request_items`.
+- **No traveller identity to a supplier** (AA-1383, D4a = A): Booking holds traveller counts only (DM-6.8); an item
+  carries group size, party split, room set-up, dates and what is asked (`supplier_request_plan.SUPPLIER_FIELDS`), the
+  e-mail the code, due time and item lines (`supplier_request_mail.mail_view`), the job payload the request id and
+  reminder number. The agency's own references (proposal ref, line ref: free text) never reach the supplier. Guard
+  tests: `test_aa1383_supplier_requests.py` (unit and integration).
 - **Timings** (Pricing > Policy, section operations, pricing group, maker-checker): `supplier_request_answer_hours`
   (copied onto the request: its due time), `supplier_request_first_reminder_hours`,
-  `supplier_request_reminder_every_hours`, `supplier_request_max_reminders` (24 / 12 / 8 / 6 seeded). The desk's list
+  `supplier_request_second_reminder_hours` (bk-085), `supplier_request_reminder_every_hours`,
+  `supplier_request_max_reminders` (24 / 12 / 20 / 8 / 6 seeded). **Cadence** (AA-1383, D4a option C): reminder 1 at
+  the first value, reminder 2 at the second, later ones every N hours, never at or after the due time; then the overdue
+  alert is the last automatic step (staff may still "remind now"). Seeded: reminders at 12 h and 20 h, overdue at 24 h. The desk's list
   carries the ops time zone (`time_zone`, setting `b2b_ops_timezone`): the Due column shows each due time in that zone
   with its label ("5 Dec 2026, 14:00 GMT+7", like the CRM), whatever the browser's zone (S303).
 - **E-mail and reminders** (`app.b2b.supplier_request_mail`): `bk_supplier_request_mail` e-mails the supplier's
@@ -2092,7 +2103,8 @@ Decisions in `docs/implementation-notes/AA-1358.md`. No migration.
   of the pricing DMC, or a fixed departure that auto-confirms; no supplier is asked, AA-1357), `supplier` (on request,
   no departure, something Booking can ask: the same planner as AA-1357, `supplier_requests.quote_items`), `departure`
   (on request on an AA fixed departure: AA runs it) or `unaskable` (on request with nothing to ask: a hand-priced
-  tour without parts, a hotel / service without a supplier). Askable is judged on the component, never on the
+  tour whose plan names no operating DMC, a hotel / service without a supplier; since AA-1383 a hand-priced tour with
+  a DMC is a `supplier` line, asked of that DMC). Askable is judged on the component, never on the
   quote's answer: a room the quote answered `available` that the hold held `on_request` (its allotment or free sale
   no longer covered it at the hold, `app.b2b.room_hold`) is a `supplier` line `not_requested` (blocking) until staff
   ask its supplier from the hold (`quote_items` / `open_for_quote` take the hold's on-request lines, `held`).

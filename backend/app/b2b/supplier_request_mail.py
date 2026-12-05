@@ -8,9 +8,18 @@
   network errors retry on the runner.
 - ``bk_supplier_request_tick`` (queued by :class:`TickSchedule` only while a request is due, at most once per UTC
   minute): for each open request whose ``next_reminder_at`` has come, one staff notification and one reminder e-mail
-  job, then the next reminder ``supplier_request_reminder_every_hours`` later until ``supplier_request_max_reminders``
-  is reached (read every run: an edit applies to the next reminder); for each open request past its due time, one
-  "overdue" staff notification.
+  job, then the next reminder (:func:`next_reminder`); for each open request past its due time, one "overdue" staff
+  notification.
+- **Cadence** (AA-1383, owner meeting of 04/12/2026, D4a option C: "reply within 24 h, reminders at hour 12 and hour
+  20, then an overdue alert"): reminder 1 at ``supplier_request_first_reminder_hours`` after the request was sent,
+  reminder 2 at ``supplier_request_second_reminder_hours``, any later one ``supplier_request_reminder_every_hours``
+  after the one before, at most ``supplier_request_max_reminders``, and **never at or after the due time**: once it
+  passes, the overdue alert is the last automatic step (staff may still "remind now"). Read every run, so an edit on
+  Pricing > Policy applies to the next reminder of every open request. Seeded 24 / 12 / 20 (/ 8 / 6): reminders at
+  12 h and 20 h, the overdue alert at 24 h.
+- **No traveller identity** (AA-1383 guard): the e-mail carries the request code, the due time and each item's
+  :func:`app.b2b.supplier_request_plan.describe` text (:func:`mail_view`); the job payload is the request id and the
+  reminder number. Never the agency's references, a name, an e-mail or a phone of a traveller.
 """
 
 from __future__ import annotations
@@ -60,7 +69,7 @@ FROM booking.supplier_requests r JOIN booking.suppliers s ON s.id = r.supplier_i
 WHERE r.id = $1::uuid
 """
 REMIND_SQL = """
-SELECT r.id::text AS id, r.code, r.reminder_count, r.due_at, s.company_name AS supplier_name
+SELECT r.id::text AS id, r.code, r.reminder_count, r.sent_at, r.due_at, s.company_name AS supplier_name
 FROM booking.supplier_requests r JOIN booking.suppliers s ON s.id = r.supplier_id
 WHERE r.status = 'open' AND r.next_reminder_at <= $1
 ORDER BY r.next_reminder_at
@@ -79,6 +88,38 @@ FOR UPDATE OF r SKIP LOCKED
 
 def _when(at: datetime, tz: str) -> str:
     return f"{at.astimezone(ZoneInfo(tz)):%d %b %Y %H:%M} ({tz})"
+
+
+# AA-1383 guard: the only keys of what an e-mail to a supplier shows (render_text / render_html read nothing else).
+MAIL_VIEW_KEYS = ("code", "due", "items", "reminder")
+
+
+def mail_view(code: str, due: str, items: list[str], reminder: int) -> dict[str, Any]:
+    """What the supplier e-mail shows: the request code, the due time, the item lines and the reminder number."""
+    return {"code": code, "due": due, "items": list(items), "reminder": reminder}
+
+
+def reminder_offset(n: int, first: int, second: int, every: int) -> int:
+    """Hours after the request is sent that reminder ``n`` (1-based) falls: the first and second policy values, then
+    ``every`` hours apart. A second value not after the first counts as ``first + every``."""
+    if n <= 1:
+        return first
+    two = second if second > first else first + every
+    return two + (n - 2) * every
+
+
+def next_reminder(row: Any, count: int, now: datetime, timings: tuple[int, int, int, int]) -> datetime | None:
+    """When reminder ``count + 1`` of an open request falls, or None: the most reminders reached, or it would fall at
+    or after the due time (the overdue alert comes then instead). A reminder whose time already passed (a late run, a
+    "remind now") moves ``every`` hours after now, so two reminders never go out back to back. ``timings`` =
+    (first, second, every, most)."""
+    first, second, every, most = timings
+    if count >= most:
+        return None
+    at = row["sent_at"] + timedelta(hours=reminder_offset(count + 1, first, second, every))
+    if at <= now:
+        at = now + timedelta(hours=every)
+    return at if at < row["due_at"] else None
 
 
 def render_text(view: dict[str, Any], *, redirect_note: str | None = None) -> str:
@@ -188,7 +229,7 @@ async def run_mail(
         await _record(pool, row, status=status, email=email, ref=None, error=reason[:500], redirected=False)
         log.warning("%s %s not sent: %s", sr.MAIL_KIND, row["code"], reason)
         return {"outcome": "not_sent", "reason": reason, "request": row["code"]}
-    view = {"code": row["code"], "due": _when(row["due_at"], tz), "items": items, "reminder": reminder}
+    view = mail_view(row["code"], _when(row["due_at"], tz), items, reminder)
     try:
         ref = str(await send_mail(_message(settings, view, email)))[:200]
     except mailer.MailError as exc:
@@ -234,14 +275,16 @@ def build_mail_handler(
     return handle
 
 
-async def _remind(conn: asyncpg.Connection, row: Any, now: datetime, every: int, most: int, tz: str) -> bool:
+async def _remind(
+    conn: asyncpg.Connection, row: Any, now: datetime, timings: tuple[int, int, int, int], tz: str
+) -> bool:
     count = row["reminder_count"] + 1
-    if row["reminder_count"] >= most:  # the policy was lowered below the reminders already sent
+    if row["reminder_count"] >= timings[3]:  # the policy was lowered below the reminders already sent
         await conn.execute(
             "UPDATE booking.supplier_requests SET next_reminder_at = NULL WHERE id = $1::uuid", row["id"]
         )
         return False
-    nxt = now + timedelta(hours=every) if count < most else None
+    nxt = next_reminder(row, count, now, timings)
     await conn.execute(
         "UPDATE booking.supplier_requests SET reminder_count = $2, last_reminded_at = $3, next_reminder_at = $4"
         " WHERE id = $1::uuid",
@@ -290,12 +333,13 @@ async def run_tick(pool: asyncpg.Pool, now: datetime | None = None) -> dict[str,
     """One reminder run: due reminders, then overdue notices (one transaction, at most :data:`BATCH` of each)."""
     now = now or datetime.now(UTC)
     async with pool.acquire() as conn, conn.transaction():
-        policy = await policy_values.require(conn, now.date(), params.REMINDER_EVERY_HOURS, params.MAX_REMINDERS)
-        every, most = policy.integer(params.REMINDER_EVERY_HOURS), policy.integer(params.MAX_REMINDERS)
+        policy = await policy_values.require(conn, now.date(), *params.CADENCE_KEYS)
+        first, second, every, most = (policy.integer(k) for k in params.CADENCE_KEYS)
+        timings = (first, second, every, most)
         tz = await lifecycle.ops_timezone(conn)
         reminded = 0
         for row in await conn.fetch(REMIND_SQL, now, BATCH):
-            reminded += await _remind(conn, row, now, every, most, tz)
+            reminded += await _remind(conn, row, now, timings, tz)
         overdue = await conn.fetch(OVERDUE_SQL, now, BATCH)
         for row in overdue:
             await _overdue(conn, row, now, tz)

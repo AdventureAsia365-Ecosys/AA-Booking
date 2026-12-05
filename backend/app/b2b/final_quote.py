@@ -157,16 +157,17 @@ LEFT JOIN unnest($3::smallint[], $4::smallint[], $5::numeric[]) AS s(line_no, pa
        ON s.line_no = p.line_no AND s.part_no = p.part_no
 WHERE p.quote_id = $1::uuid
 """
-# The request items of the final quote (its v_supplier_request_lines then reads as the provisional one did).
+# The request items of the final quote (its v_supplier_request_lines then reads as the provisional one did); AA-1383:
+# a hand-priced tour item keeps its trip_plan_id.
 INSERT_ITEMS_SQL = """
 INSERT INTO booking.supplier_request_items
     (supplier_request_id, quote_id, line_no, line_ref, item_no, part_nos, hotel_room_type_id, service_id,
-     service_date, nights, quantity, pax, rooms, net_amount, net_currency, description)
+     service_date, nights, quantity, pax, rooms, net_amount, net_currency, description, trip_plan_id)
 SELECT i.supplier_request_id, $2::uuid, i.line_no, i.line_ref, i.item_no, i.part_nos, i.hotel_room_type_id,
        i.service_id, i.service_date, i.nights, i.quantity, i.pax, i.rooms,
        CASE WHEN i.net_amount IS NULL THEN NULL
             ELSE round(i.net_amount * coalesce(s.ratio, 1), 2) END,
-       i.net_currency, i.description
+       i.net_currency, i.description, i.trip_plan_id
 FROM booking.supplier_request_items i
 LEFT JOIN unnest($3::uuid[], $4::numeric[]) AS s(request_id, ratio) ON s.request_id = i.supplier_request_id
 WHERE i.quote_id = $1::uuid

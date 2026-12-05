@@ -22,7 +22,8 @@ desk booking) while a supplier of it has not said yes. Each line of the held quo
 - ``departure``: on request on an AA fixed departure (no supplier request: AA runs the departure); the on-request
   desk answers it after the confirm, as before.
 - ``unaskable``: on request with nothing Booking can ask, judged on the component, not on the quote's answer (a tour
-  priced by hand from a price version has no parts, or a hotel / service without a supplier): it goes to the desk,
+  priced by hand whose plan names no operating DMC, or a hotel / service without a supplier; AA-1383: a hand-priced
+  tour with a DMC is a ``supplier`` line, asked of that DMC): it goes to the desk,
   where accepting it without a supplier confirmation is an administrator action with a written reason
   (:func:`app.b2b.desk.answer_line`).
 
