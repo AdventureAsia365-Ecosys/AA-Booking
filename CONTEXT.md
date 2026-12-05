@@ -2171,19 +2171,29 @@ Decisions in `docs/implementation-notes/AA-1359.md`; code `app/b2b/final_quote.p
 - **When**: in the staff answer's transaction for every live hold whose quote carries the request, when the agency
   places a hold on a quote whose suppliers already answered, after staff withdraw a request (best effort), and as a
   backstop just before every agency confirm (its own transaction). A staff desk booking is not re-priced.
-- **Legal guard** (tech lead, meeting plan of 04/12/2026): a final quote made as the agency places its hold
-  (`stage` at_hold) is simply the price it holds at. Once the hold is placed (after_hold), a rise of more than
-  `final_quote_free_cancel_increase_pct` (Pricing > Policy, administrator, seeded 8 %) over the total the agency held
-  at (`held_total`) still applies at once but gives the agency a **free cancel** (kept on the row with the rise and
-  the value judged with; audit `b2b_hold.free_cancel_granted`). Once given it stays for the hold: the booking's cancel
-  (`POST /bookings/{id}/cancel`, the staff cancel for the agency) charges no fee and says `fee_basis.free_cancel`.
-  A partial cancellation is not waived.
+- **No free-cancel right** (tech lead decision S305, 05/12/2026, superseding the same day's "legal guard"): every
+  change is reported to the agency (up or down, the price it held at and the new one) and the agency decides what to
+  do; a cancellation after it follows the booking's normal cancellation policy and fees (no threshold, no zero-fee
+  path). Each final quote row still says whether it was made as the agency placed its hold (`stage` at_hold: the
+  price it holds at) or while the hold was live (after_hold), the total the agency held at (`held_total`) and the
+  change over it (`increase_pct`), as information. The bk-083 columns `free_cancel` / `free_cancel_above_pct` are
+  unused (false / NULL, never written) and the Pricing > Policy value `final_quote_free_cancel_increase_pct` is
+  retired (`policy_params.RETIRED`; its rows stay as history).
 - **Agency view**: every `Hold` answer carries `final_quote` (status `applied`, direction, provisional quote id, final
-  quote id, hash, both totals, each line's final and provisional price, `stage`, `held_total`, `increase_pct`,
-  `free_cancel`, `free_cancel_above_pct`; null when never priced again); event
-  `hold.final_quote` (`quote_id`, `final_status`), which the CRM shows on the AA line and rings its bell for. Never a
-  net, margin or supplier. Staff: "Waiting for suppliers" shows "Final price applied, agency told: provisional →
-  final" (and "The agency may cancel at no charge" under a free cancel).
+  quote id, hash, both totals, each line's final and provisional price, `stage`, `held_total`, `increase_pct`; null
+  when never priced again; contract 1.19: `free_cancel` / `free_cancel_above_pct` and `fee_basis.free_cancel`
+  deprecated, never sent); event `hold.final_quote` (`quote_id`, `final_status`), which the CRM shows on the AA line
+  and rings its bell for. Never a net, margin or supplier. Staff: "Waiting for suppliers" shows "Final price applied,
+  agency told: provisional → final".
+- **Data filter, both ways** (root `docs/architecture/data-standards/02-data-management.md`, "B2B data filter
+  policy"): agency to DMC, a supplier request and its reminders carry party size, ages, dates, room set-up and
+  services, never a traveller's name, e-mail, phone, passport or address, nor the agency's free text
+  (`supplier_request_plan.SUPPLIER_FIELDS`, `supplier_request_mail.MAIL_VIEW_KEYS`); DMC to agency, no
+  `booking.b2b.v1` answer, event or document carries a supplier net, AA's margin, the supplier's contact or internal
+  notes, or the supplier's answer reference (the root contract field policy and
+  `tests/unit/test_b2b_data_filter.py` guard it). The one exception is a service document after AA confirms
+  (vouchers, the confirmation's `supplier_confirmations`): the provider's name and its confirmation number, which the
+  traveller must present.
 
 ## Agency booking operations (AA-1075, bk-047; S275 study items bk-11..bk-15, bk-18)
 
@@ -3313,7 +3323,9 @@ The legal guard (tech lead, same meeting plan): each row says whether it was mad
 at_hold) or while the hold was live (after_hold), the total the agency held at (`held_total`), the rise over it
 (`increase_pct`), the policy value it was judged with (`free_cancel_above_pct`) and `free_cancel` (the agency may cancel
 at no charge: a rise after the hold above the value). Pricing > Policy parameter `final_quote_free_cancel_increase_pct`
-seeded at 8 % (version 1, approved). DM-7.1 row in the root. No personal data.
+seeded at 8 % (version 1, approved). DM-7.1 row in the root. No personal data. S305 (tech lead, same day): no
+free-cancel right; the code leaves `free_cancel` / `free_cancel_above_pct` unused and retires the parameter (no
+migration: the columns and the seeded row stay as history).
 
 ### `bk-085` (AA-1383: supplier requests for tours priced by hand, the second reminder — needs `bk-032`, `bk-081`)
 

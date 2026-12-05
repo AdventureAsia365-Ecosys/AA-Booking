@@ -45,7 +45,14 @@ FIXTURES = (admin, client, plan)
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
 Client = tuple[httpx.AsyncClient, LocalCis, LocalM2M, Database]
-RETIRED = ("group_on_request_min_pax", "foc_one_per_pax", "group_deposit_pct", "group_deposit_days")
+# S305: bk-083 seeds final_quote_free_cancel_increase_pct, retired the same day (no free-cancel right).
+RETIRED = (
+    "group_on_request_min_pax",
+    "foc_one_per_pax",
+    "group_deposit_pct",
+    "group_deposit_days",
+    "final_quote_free_cancel_increase_pct",
+)
 
 
 @pytest_asyncio.fixture

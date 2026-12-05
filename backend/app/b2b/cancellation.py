@@ -14,9 +14,10 @@
 - **Fee** (:func:`compute`): days before departure = the trip case start date minus the UTC day of the cancel; fee =
   the booking's quoted ``total_b2b_price`` x ``fee_pct`` / 100, half-up to the currency unit (cent; whole VND);
   refundable = total - fee. In the quote currency, never re-converted (R17). A booking on a departure AA cancelled
-  (staff status ``cancelled``) costs no fee (proposed default for Ms. Thu). A booking whose hold AA priced again after
-  the hold with a rise above the policy value (AA-1359 legal guard, :func:`app.b2b.final_quote.free_cancel`) costs
-  no fee either: the agency may cancel at no charge (``fee_basis.free_cancel``).
+  (staff status ``cancelled``) costs no fee (proposed default for Ms. Thu). A booking whose hold AA priced again from
+  its suppliers' confirmed nets (AA-1359 final quote) cancels under the same policy and fees as any other: there is
+  no free-cancel right (tech lead decision S305; ``fee_basis.free_cancel`` of contract 1.18 is deprecated, never
+  sent).
 - **Cancel** (:func:`cancel_booking`, scope ``book``): ``dry_run`` reads only and returns the same numbers. A real
   cancel, in one transaction under a lock of the hold: one ``b2b_cancellations`` row (append-only), the hold lines
   ``cancelled`` (their seats are no longer sold, so the departure gets them back at once), the B2B trip case
@@ -45,7 +46,6 @@ import asyncpg
 from app import audit
 from app.agency_billing import booking_invoices
 from app.auth.staff import Staff
-from app.b2b import final_quote
 from app.b2b.components import PREFIX_PLAN, parse_component
 from app.b2b.errors import B2BError
 from app.errors import Conflict, Invalid, NotFound
@@ -277,7 +277,6 @@ def _result(
     fee: Fee,
     currency: str,
     cancelled_at: datetime | None,
-    free_cancel: bool = False,
 ) -> dict[str, Any]:
     return {
         "booking_id": booking_id,
@@ -288,13 +287,12 @@ def _result(
             "policy_id": policy_id,
             "days_before_departure": fee.days_before,
             "fee_pct": format(fee.fee_pct.quantize(PCT_PLACES), "f"),
-            "free_cancel": free_cancel,
         },
         "cancelled_at": cancelled_at.isoformat() if cancelled_at is not None else None,
     }
 
 
-def _stored(booking_id: str, row: Any, free_cancel: bool = False) -> dict[str, Any]:
+def _stored(booking_id: str, row: Any) -> dict[str, Any]:
     fee = Fee(
         days_before=int(row["days_before_departure"]),
         fee_pct=Decimal(row["fee_pct"]),
@@ -309,7 +307,6 @@ def _stored(booking_id: str, row: Any, free_cancel: bool = False) -> dict[str, A
         fee=fee,
         currency=currency,
         cancelled_at=row["cancelled_at"],
-        free_cancel=free_cancel and Decimal(row["fee_amount"]) == 0,
     )
 
 
@@ -386,11 +383,9 @@ async def cancel_in(
     booking = await conn.fetchrow(BOOKING_SQL + ("" if dry_run else " FOR UPDATE OF h"), ident, partner_id)
     if booking is None:
         raise B2BError("not_found", "booking not found")
-    # AA-1359 legal guard: AA's price rose after the hold above the policy value, so the agency cancels at no charge.
-    granted = await final_quote.free_cancel(conn, booking["hold_id"])
     stored = await conn.fetchrow(STORED_SQL, booking["hold_id"])
     if stored is not None:
-        return _stored(ident, stored, granted is not None)
+        return _stored(ident, stored)
     # AA-682 (critic B2): once supplier bookings move the case along the supply track it is still the same
     # confirmed booking for the agency, so supplier_confirming and pre_departure cancel too.
     if booking["hold_status"] != "confirmed" or booking["status"] not in CANCELLABLE_CASE_STATUSES:
@@ -413,15 +408,8 @@ async def cancel_in(
         fee = Fee(
             days_before=fee.days_before, fee_pct=Decimal("0"), fee=Decimal("0"), refundable=fee.fee + fee.refundable
         )
-    free = granted is not None
-    if free and fee.fee > 0:
-        fee = Fee(
-            days_before=fee.days_before, fee_pct=Decimal("0"), fee=Decimal("0"), refundable=fee.fee + fee.refundable
-        )
     if dry_run:
-        return _result(
-            ident, dry_run=True, policy_id=policy.id, fee=fee, currency=currency, cancelled_at=None, free_cancel=free
-        )
+        return _result(ident, dry_run=True, policy_id=policy.id, fee=fee, currency=currency, cancelled_at=None)
     await conn.execute(
         INSERT_SQL,
         booking["hold_id"],
@@ -451,10 +439,7 @@ async def cancel_in(
     await conn.execute("SELECT set_config('booking.actor', $1, true)", entered_by or "")
     await conn.execute(
         "SELECT set_config('booking.status_note', $1, true)",
-        (
-            f"B2B cancel by {actor} ({reason_code}); fee {fee.fee_pct}% = {fee.fee} {currency}"
-            + (" (free cancel: AA's price rose after the hold)" if free else "")
-        )[:500],
+        f"B2B cancel by {actor} ({reason_code}); fee {fee.fee_pct}% = {fee.fee} {currency}"[:500],
     )
     await conn.execute("UPDATE booking.trip_cases SET status = 'cancelled' WHERE id = $1::uuid", ident)
     # AA-682: pending supplier bookings are cancelled; requested / confirmed ones raise "cancel with supplier".
@@ -483,17 +468,12 @@ async def cancel_in(
             "fee": fee.fee,
             "currency": currency,
             "idempotency_key": idempotency_key,
-            "free_cancel": free,
-            "free_cancel_final_quote": granted["id"] if granted is not None else None,
         },
         entity_label=booking["code"],
         summary=f"B2B booking {booking['code']} cancelled ({reason_code}), fee {fee.fee} {currency}"
-        + (" (free cancel: AA's price rose after the hold above the policy)" if free else "")
         + (" (entered by AA staff)" if entered_by else ""),
     )
-    return _result(
-        ident, dry_run=False, policy_id=policy.id, fee=fee, currency=currency, cancelled_at=now, free_cancel=free
-    )
+    return _result(ident, dry_run=False, policy_id=policy.id, fee=fee, currency=currency, cancelled_at=now)
 
 
 # ── Staff admin (/booking/pricing/cancellation-policies) ─────────────────────

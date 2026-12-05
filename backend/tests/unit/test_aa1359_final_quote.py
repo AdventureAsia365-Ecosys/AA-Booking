@@ -5,9 +5,9 @@
   quote's margin and card fee on the change;
 - the direction is lower, higher or unchanged; every direction applies at once (business owner decision D4b = C), so
   there is no acceptance threshold and no refusal;
-- the legal guard: a final quote made as the hold is placed holds at its total; after the hold, a rise above the Pricing
-  > Policy value ``final_quote_free_cancel_increase_pct`` (administrator, seeded 8) over the total the agency held at
-  gives a free cancel, never a rise at or below it, never a drop; no value in force is 503;
+- no free-cancel right (tech lead decision S305): a final quote made as the hold is placed holds at its total; after
+  the hold, the row keeps the total the agency held at and the change over it as information only, reads no policy
+  value, and the retired Pricing > Policy value ``final_quote_free_cancel_increase_pct`` is gone from the page;
 - a hold already at its final quote is priced again only from a supplier answer given after that final quote;
 - the final hash is deterministic and differs from any other price;
 - the hold answer's final quote carries each line's final and provisional price, never a net or a margin.
@@ -102,41 +102,31 @@ def test_direction(final: D, expected: str) -> None:
     assert fq.direction(D("100"), final) == expected
 
 
-def test_every_final_price_applies_and_only_the_free_cancel_is_a_policy() -> None:
-    """D4b = C: one status, no acceptance threshold, no accept / decline error; the legal guard's threshold is the only
-    final quote parameter, approved by the administrator and read by this module."""
+def test_every_final_price_applies_and_no_final_quote_value_is_a_policy() -> None:
+    """D4b = C: one status, no acceptance threshold, no accept / decline error. S305: no free-cancel threshold either;
+    the parameter is retired (its rows stay as history) and never comes back under the same name."""
     assert fq.STATUSES == ("applied",)
-    assert [key for key in PARAMS if key.startswith("final_quote")] == ["final_quote_free_cancel_increase_pct"]
-    param = PARAMS["final_quote_free_cancel_increase_pct"]
-    assert (param.group, param.used_by, param.unit, param.section) == ("admin", "app.b2b.final_quote", "%", "quotes")
-    assert (param.minimum, param.maximum) == (D("0"), D("8"))
-    assert "8 is the legal maximum" in param.help
+    assert [key for key in PARAMS if key.startswith("final_quote")] == []
+    assert "final_quote_free_cancel_increase_pct" in policy_params.RETIRED
     assert not hasattr(fq, "refusal") and not hasattr(fq, "accept") and not hasattr(fq, "decline")
-
-
-@pytest.mark.parametrize(("value", "says"), [("8.5", "at most 8"), ("-1", "at least 0")])
-def test_the_free_cancel_rise_never_goes_above_the_legal_maximum(value: str, says: str) -> None:
-    """The administrator may lower the 8 % figure (counsel, per market), never raise it above the legal maximum."""
-    with pytest.raises(policy_params.PolicyValueError, match=says):
-        policy_params.normalise("final_quote_free_cancel_increase_pct", value)
-    assert policy_params.normalise("final_quote_free_cancel_increase_pct", "8") is not None
+    assert not hasattr(fq, "free_cancel") and not hasattr(fq, "legal_guard") and not hasattr(fq, "FREE_CANCEL_PCT")
 
 
 @pytest.mark.parametrize(
-    ("stage", "held", "final", "above", "expected"),
+    ("stage", "held", "final", "expected"),
     [
-        ("at_hold", D("100"), D("130"), None, ("at_hold", D("130"), None, None, False)),
-        ("after_hold", D("100"), D("108"), D("8"), ("after_hold", D("100"), D("8.0000"), D("8"), False)),
-        ("after_hold", D("100"), D("108.01"), D("8"), ("after_hold", D("100"), D("8.0100"), D("8"), True)),
-        ("after_hold", D("300"), D("324.0001"), D("8"), ("after_hold", D("300"), D("8.0001"), D("8"), True)),
-        ("after_hold", D("100"), D("90"), None, ("after_hold", D("100"), D("-10.0000"), None, False)),
-        ("after_hold", D("100"), D("101"), D("0"), ("after_hold", D("100"), D("1.0000"), D("0"), True)),
-        ("after_hold", D("0"), D("10"), D("8"), ("after_hold", D("0"), None, D("8"), True)),
+        ("at_hold", D("100"), D("130"), ("at_hold", D("130"), None)),
+        ("after_hold", D("100"), D("108"), ("after_hold", D("100"), D("8.0000"))),
+        ("after_hold", D("100"), D("150"), ("after_hold", D("100"), D("50.0000"))),
+        ("after_hold", D("300"), D("324.0001"), ("after_hold", D("300"), D("8.0001"))),
+        ("after_hold", D("100"), D("90"), ("after_hold", D("100"), D("-10.0000"))),
+        ("after_hold", D("0"), D("10"), ("after_hold", D("0"), None)),
     ],
 )
-def test_the_legal_guard(stage: str, held: D, final: D, above: D | None, expected: tuple) -> None:
-    guard = fq.legal_guard(stage, held, final, above)
-    assert (guard.stage, guard.held_total, guard.increase_pct, guard.above_pct, guard.free_cancel) == expected
+def test_the_hold_stage_is_information_only(stage: str, held: D, final: D, expected: tuple) -> None:
+    guard = fq.hold_stage(stage, held, final)
+    assert (guard.stage, guard.held_total, guard.increase_pct) == expected
+    assert set(fq.Guard.__dataclass_fields__) == {"stage", "held_total", "increase_pct"}  # no right, no threshold
 
 
 def _guard_conn(carried: D | None) -> ScriptedConn:
@@ -144,29 +134,18 @@ def _guard_conn(carried: D | None) -> ScriptedConn:
 
 
 @pytest.mark.asyncio
-async def test_the_guard_reads_the_policy_only_for_a_rise_after_the_hold() -> None:
-    now = datetime(2026, 12, 5, 9, tzinfo=UTC)
+async def test_the_stage_never_reads_a_policy_value() -> None:
     hold = {"id": HOLD}
     at_hold = _guard_conn(None)
-    guard = await fq._guard(at_hold, hold, fq.AT_HOLD, D("500"), D("600"), now)
-    assert (guard.stage, guard.held_total, guard.free_cancel) == ("at_hold", D("600"), False)
-    assert not at_hold.sql("pricing_policy")
-    first = await fq._guard(_guard_conn(None), hold, fq.AFTER_HOLD, D("500"), D("560"), now)  # +12 % over 500
-    assert (first.held_total, first.increase_pct, first.above_pct, first.free_cancel) == (
-        D("500"), D("12.0000"), D("8"), True)  # fmt: skip
-    carried = await fq._guard(_guard_conn(D("540")), hold, fq.AFTER_HOLD, D("560"), D("580"), now)  # +7.41 % over 540
-    assert (carried.held_total, carried.free_cancel) == (D("540"), False)
-    drop = _guard_conn(None)
-    lower = await fq._guard(drop, hold, fq.AFTER_HOLD, D("500"), D("450"), now)
-    assert (lower.above_pct, lower.free_cancel) == (None, False) and not drop.sql("pricing_policy")
-
-
-@pytest.mark.asyncio
-async def test_no_policy_value_in_force_is_unavailable() -> None:
-    conn = _guard_conn(None).on("FROM booking.pricing_policy p", [])
-    with pytest.raises(fq.B2BError) as raised:
-        await fq._guard(conn, {"id": HOLD}, fq.AFTER_HOLD, D("500"), D("600"), datetime(2026, 12, 5, tzinfo=UTC))
-    assert raised.value.error == "unavailable" and "final_quote_free_cancel_increase_pct" in raised.value.message
+    guard = await fq._guard(at_hold, hold, fq.AT_HOLD, D("500"), D("600"))
+    assert (guard.stage, guard.held_total, guard.increase_pct) == ("at_hold", D("600"), None)
+    rise = _guard_conn(None)
+    first = await fq._guard(rise, hold, fq.AFTER_HOLD, D("500"), D("560"))  # +12 % over 500: no right, no policy read
+    assert (first.held_total, first.increase_pct) == (D("500"), D("12.0000"))
+    carried = await fq._guard(_guard_conn(D("540")), hold, fq.AFTER_HOLD, D("560"), D("580"))
+    assert carried.held_total == D("540")
+    for conn in (at_hold, rise):
+        assert not conn.sql("pricing_policy")
 
 
 def test_final_hash_is_deterministic_and_price_sensitive() -> None:
@@ -179,14 +158,13 @@ def test_final_hash_is_deterministic_and_price_sensitive() -> None:
 
 def test_the_staff_view_carries_both_totals() -> None:
     row = {"status": "applied", "direction": "higher", "currency": "USD",
-           "provisional_total": D("500.00"), "final_total": D("550.00"), "hold_free_cancel": True}  # fmt: skip
+           "provisional_total": D("500.00"), "final_total": D("550.00")}  # fmt: skip
     assert fq.staff_part(row) == {
         "status": "applied",
         "direction": "higher",
         "currency": "USD",
         "provisional_total": "500.00",
         "final_total": "550.00",
-        "free_cancel": True,
     }
     assert fq.staff_part(None) is None
 
@@ -200,10 +178,8 @@ async def test_the_hold_answer_names_each_line_before_and_after() -> None:
         "id": "f1", "hold_id": HOLD, "provisional_quote_id": "q-prov", "final_quote_id": "q-final", "currency": "USD",
         "provisional_total": D("700.00"), "final_total": D("760.00"), "direction": "higher", "status": "applied",
         "created_at": None, "final_hash": "d" * 64, "stage": "after_hold", "held_total": D("700.00"),
-        "increase_pct": D("8.5715"), "free_cancel_above_pct": D("8.0000"), "free_cancel": True,
-        "hold_free_cancel": True,
+        "increase_pct": D("8.5715"),
     }  # fmt: skip
-    granted = {"id": "f1", "free_cancel_above_pct": D("8.0000")}
     prices = {
         "q-final": [{"line_ref": "L1", "b2b_price": D("560.00")}, {"line_ref": "L2", "b2b_price": D("200.00")}],
         "q-prov": [{"line_ref": "L1", "b2b_price": D("500.00")}],  # L2 was not priced by the provisional quote
@@ -212,7 +188,6 @@ async def test_the_hold_answer_names_each_line_before_and_after() -> None:
         ScriptedConn()
         .on("FROM booking.b2b_final_quotes ff", final)
         .on("FROM booking.b2b_quote_lines WHERE quote_id", lambda quote_id: prices[quote_id])
-        .on("WHERE hold_id = $1::uuid AND free_cancel", granted)
     )
     part = await fq.hold_part(conn, HOLD)
     assert part == {
@@ -231,10 +206,8 @@ async def test_the_hold_answer_names_each_line_before_and_after() -> None:
         "stage": "after_hold",
         "held_total": {"amount": "700.00", "currency": "USD"},
         "increase_pct": "8.5715",
-        "free_cancel": True,
-        "free_cancel_above_pct": "8",
     }  # fmt: skip
-    assert "net" not in str(part) and "margin" not in str(part)
+    assert "net" not in str(part) and "margin" not in str(part) and "free_cancel" not in str(part)
 
 
 @pytest.mark.asyncio

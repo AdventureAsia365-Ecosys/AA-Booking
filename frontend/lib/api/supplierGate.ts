@@ -50,8 +50,6 @@ export interface GateFinalQuote {
   currency: string;
   provisional_total: string;
   final_total: string;
-  /** The rise after the hold went above the Pricing > Policy value: the agency may cancel at no charge. */
-  free_cancel?: boolean;
 }
 
 export interface GateHold {
