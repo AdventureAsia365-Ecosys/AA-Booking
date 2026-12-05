@@ -3298,6 +3298,16 @@ at_hold) or while the hold was live (after_hold), the total the agency held at (
 at no charge: a rise after the hold above the value). Pricing > Policy parameter `final_quote_free_cancel_increase_pct`
 seeded at 8 % (version 1, approved). DM-7.1 row in the root. No personal data.
 
+### `bk-085` (AA-1383: supplier requests for tours priced by hand, the second reminder — needs `bk-032`, `bk-081`)
+
+A **contract** file (MIG-4; the code PR raises readiness to bk-085). `supplier_request_items.trip_plan_id` (nullable,
+FK `trip_plans`): a tour line priced by hand from a price list version asks its operating DMC
+(`trip_plans.supplier_id`) for the whole tour; `supplier_request_items_target_chk` replaced, still exactly one target
+(room type, service or tour). Pricing > Policy parameter `supplier_request_second_reminder_hours` seeded at 20 hours
+(version 1, approved; the business owner's decision D4a = A + C of 04/12/2026: reply within 24 h, reminders at 12 h and
+20 h, then the overdue alert). No new table, no personal data. The running code never names the column or the key, so
+nothing changes until the code PR.
+
 ## Out of scope today
 
 A payment provider (money is marked by hand, AA-682 D6), tax lines / the legal VAT e-invoice on the B2C invoices
