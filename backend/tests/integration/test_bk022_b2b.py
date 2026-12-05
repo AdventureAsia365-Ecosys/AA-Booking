@@ -308,8 +308,8 @@ async def test_feed_desk_and_incident_end_to_end(
 
     # Audit rows of the desk.
     actions = await admin.fetch(
-        "SELECT action FROM booking.audit_logs WHERE action LIKE 'b2b_line.%' OR action LIKE 'departure.incident%'"
-        " ORDER BY created_at"
+        "SELECT action FROM booking.audit_logs WHERE (action LIKE 'b2b_line.%' AND actor_type = 'staff')"
+        " OR action LIKE 'departure.incident%' ORDER BY created_at"  # system accepts (desk UX) of other modules left
     )
     assert [a["action"] for a in actions] == [
         "b2b_line.declined",
