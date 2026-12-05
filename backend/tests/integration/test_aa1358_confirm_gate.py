@@ -103,13 +103,17 @@ async def test_a_room_waits_for_its_supplier_before_aa_confirms(
     await _ok(await c.post(f"/b2b-desk/supplier-requests/{request['code']}/answer", json=answer, headers=sales))
 
     booking = await _ok(await c.post(url, json=confirm, headers=_m2m(m2m, "b3-4-conf")), 201)
-    assert booking["lines"] == [{"line_ref": "room", "status": "on_request"}]
-    # The room goes to the on-request desk as before; accepting it is allowed now (its supplier said yes).
+    # B2B desk UX (tech lead decision 2): its supplier said yes, so the confirm accepts the room by itself; it never
+    # waits on the on-request desk for a second click (it is listed as answered, by the system).
+    assert booking["lines"] == [{"line_ref": "room", "status": "confirmed"}]
     page = await _ok(await c.get("/b2b-desk/on-request", headers=sales))
-    assert [i["line_ref"] for i in page["items"] if i["hold_id"] == hold["hold_id"]] == ["room"]
+    assert [i["line_ref"] for i in page["items"] if i["hold_id"] == hold["hold_id"]] == []
+    answered = await _ok(await c.get("/b2b-desk/on-request?state=answered", headers=sales))
+    [line] = [i for i in answered["items"] if i["hold_id"] == hold["hold_id"]]
+    assert line["status"] == "confirmed" and line["auto_accepted"] is True and line["answered_by"] is None
     line_url = f"/b2b-desk/on-request/{hold['hold_id']}/lines/room/accept"
-    accepted = await _ok(await c.post(line_url, headers=sales))
-    assert accepted["status"] == "confirmed"
+    accepted = await _ok(await c.post(line_url, headers=sales))  # the same answer again: unchanged
+    assert accepted["status"] == "confirmed" and accepted["answered_at"] == line["answered_at"]
     feed = await _feed(c, m2m)
     types = [(e["type"], e["line_ref"]) for e in feed["items"]]
     assert types.index(("line.supplier_status", "room")) < types.index(("line.confirmed", "room"))
@@ -185,7 +189,7 @@ async def test_a_room_held_on_request_after_the_quote_said_available_waits_for_i
     answer = {"outcome": "confirmed", "supplier_ref": "RR-78"}
     await _ok(await c.post(f"/b2b-desk/supplier-requests/{request['code']}/answer", json=answer, headers=sales))
     booking = await _ok(await c.post(url, json=confirm, headers=_m2m(m2m, "b3-5-conf")), 201)
-    assert booking["lines"] == [{"line_ref": "room", "status": "on_request"}]
+    assert booking["lines"] == [{"line_ref": "room", "status": "confirmed"}]  # desk UX: accepted on the supplier's yes
 
 
 async def test_a_supplier_booking_confirm_answers_a_line_no_request_confirmed(

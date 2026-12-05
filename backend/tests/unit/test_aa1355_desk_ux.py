@@ -75,6 +75,13 @@ def test_only_lines_whose_suppliers_all_said_yes_are_ready() -> None:
     assert auto_accept.ready_lines(found) == ["yes", "new-net"]
 
 
+def test_an_auto_accepted_line_has_no_staff_member() -> None:
+    assert auto_accept.is_auto_accepted({"status": "confirmed", "answered_at": NOW, "answered_by": None})
+    assert not auto_accept.is_auto_accepted({"status": "confirmed", "answered_at": NOW, "answered_by": "u-1"})
+    assert not auto_accept.is_auto_accepted({"status": "confirmed", "answered_at": None, "answered_by": None})
+    assert not auto_accept.is_auto_accepted({"status": "cancelled", "answered_at": NOW, "answered_by": None})
+
+
 @pytest.mark.asyncio
 async def test_a_confirmed_booking_line_is_accepted_with_a_system_audit_row() -> None:
     conn = ScriptedConn().on("FROM booking.b2b_holds h LEFT JOIN booking.trip_cases", _hold())
@@ -82,8 +89,8 @@ async def test_a_confirmed_booking_line_is_accepted_with_a_system_audit_row() ->
     conn.on(STATES, [_state(1, "confirmed"), _state(2, "waiting")])
     conn.on("UPDATE booking.b2b_hold_lines SET status = 'confirmed'", [{"line_ref": "room"}])
     assert await auto_accept.accept_confirmed_lines(conn, HOLD, cause="agency_confirm") == ["room"]
-    [(_, refs, actor)] = conn.sql("UPDATE booking.b2b_hold_lines SET status = 'confirmed'")
-    assert refs == ["room"] and actor == auto_accept.ACTOR
+    [(_, refs)] = conn.sql("UPDATE booking.b2b_hold_lines SET status = 'confirmed'")
+    assert refs == ["room"]
     [audit] = conn.sql("INSERT INTO booking.audit_logs")
     assert "system" in audit and "b2b_line.accepted" in audit
 

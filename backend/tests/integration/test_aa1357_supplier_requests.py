@@ -246,7 +246,8 @@ async def test_staff_answers_move_the_line_and_reach_the_agency_feed(
     body = {"outcome": "confirmed_new_net", "supplier_ref": "RR-77", "new_net_amount": "1100000.00",
             "new_net_currency": "vnd"}  # fmt: skip
     answered = await _ok(await c.post(url, json=body, headers=sales))
-    assert answered == {"code": request["code"], "status": "confirmed_new_net", "events": 2, "final_quotes": 0}
+    assert answered == {"code": request["code"], "status": "confirmed_new_net", "events": 2, "final_quotes": 0,
+                        "auto_accepted": 0}  # fmt: skip
     again = await c.post(url, json={"outcome": "declined", "decline_code": "sold_out"}, headers=sales)
     _refused(again, 409, "supplier_request_closed")
     row = await admin.fetchrow("SELECT new_net_amount, new_net_currency, answered_by FROM booking.supplier_requests")

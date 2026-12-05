@@ -410,8 +410,8 @@ async def test_departures_quote_hold_confirm(
     bad_hash = {**confirm, "price_hash": "1" * 64}
     _problem(await c.post(url, json=bad_hash, headers=_m2m(m2m, "conf-key-1")), 409, "price_changed")
     # AA-1358: the room (no departure) needs its supplier's yes; this quote never asked, so the confirm is refused with
-    # the open line. Staff ask the hold's suppliers, record the answer, and the confirm passes (the room goes to the
-    # on-request desk as before).
+    # the open line. Staff ask the hold's suppliers, record the answer, and the confirm passes (B2B desk UX: the room's
+    # supplier said yes, so the confirm accepts it too, app.b2b.auto_accept).
     gate = _problem(await c.post(url, json=confirm, headers=_m2m(m2m, "conf-key-0")), 409, "supplier_not_confirmed")
     assert gate["lines"] == [{"line_ref": "room", "supplier_state": "not_requested", "due_at": None}]
     asked = await _ok(await c.post(f"/b2b-desk/supplier-gate/{hold['hold_id']}/ask", headers=boss))
@@ -421,7 +421,7 @@ async def test_departures_quote_hold_confirm(
     assert booking["hold_id"] == hold["hold_id"] and booking["trip_case_code"].startswith("TC-")
     assert booking["lines"] == [
         {"line_ref": "tour", "status": "confirmed"},
-        {"line_ref": "room", "status": "on_request"},
+        {"line_ref": "room", "status": "confirmed"},
     ]
     again = await _ok(await c.post(url, json=confirm, headers=_m2m(m2m, "conf-key-2")), 201)
     assert again == booking

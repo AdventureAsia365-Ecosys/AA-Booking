@@ -14,8 +14,9 @@ and the desk accept use, :mod:`app.b2b.confirm_gate`), the line is accepted by t
 - **Not a line with a live supplier booking**: that one answers from the case's Suppliers tab (AA-682 D13), as the
   desk accept does.
 - **Audit**: ``b2b_line.accepted`` with actor type ``system`` and :data:`ACTOR`, summary "accepted on the supplier's
-  confirmation"; the line's ``answered_by`` is :data:`ACTOR` (the desk shows "Accepted on the supplier's yes"). The
-  bk-022 trigger sends ``line.confirmed`` to the agency, as for a staff accept.
+  confirmation"; the line keeps ``answered_at`` with no ``answered_by`` (a staff member's id only: it references
+  ``booking.staff_users``), which is how the desk tells it apart (:func:`is_auto_accepted`: "Accepted on the
+  supplier's yes"). The bk-022 trigger sends ``line.confirmed`` to the agency, as for a staff accept.
 
 Lock order as the desk answer: the hold, then its lines.
 """
@@ -51,7 +52,7 @@ ORDER BY l.line_no
 FOR UPDATE OF l
 """
 ACCEPT_SQL = """
-UPDATE booking.b2b_hold_lines SET status = 'confirmed', answered_at = now(), answered_by = $3
+UPDATE booking.b2b_hold_lines SET status = 'confirmed', answered_at = now(), answered_by = NULL
 WHERE hold_id = $1::uuid AND line_ref = ANY($2::text[]) AND status = 'on_request'
 RETURNING line_ref
 """
@@ -62,6 +63,11 @@ WHERE h.status = 'confirmed'
   AND h.quote_id IN (SELECT i.quote_id FROM booking.supplier_request_items i WHERE i.supplier_request_id = $1::uuid)
 ORDER BY h.id
 """
+
+
+def is_auto_accepted(row: Any) -> bool:
+    """A desk line the system accepted: confirmed and answered, with no staff member (a staff accept names one)."""
+    return row["status"] == "confirmed" and row["answered_at"] is not None and row["answered_by"] is None
 
 
 def ready_lines(found: list[confirm_gate.Verdict]) -> list[str]:
@@ -81,7 +87,7 @@ async def accept_confirmed_lines(conn: asyncpg.Connection, hold_id: str, *, caus
     refs = ready_lines(await confirm_gate.verdicts(conn, hold["quote_id"], lines))
     if not refs:
         return []
-    accepted = [r["line_ref"] for r in await conn.fetch(ACCEPT_SQL, hold["id"], refs, ACTOR)]
+    accepted = [r["line_ref"] for r in await conn.fetch(ACCEPT_SQL, hold["id"], refs)]
     for ref in accepted:
         await _audit(conn, hold, ref, cause)
     log.info("b2b_line_auto_accepted hold=%s lines=%s cause=%s", hold["id"], len(accepted), cause)

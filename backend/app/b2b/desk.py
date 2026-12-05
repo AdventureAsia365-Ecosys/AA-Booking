@@ -13,7 +13,11 @@ days, Mon-Fri, in ``b2b_ops_timezone`` (Asia/Ho_Chi_Minh), by the SQL function `
 has the time-zone rules; the image does not ship tzdata). The **SLA badge** of an open line is ``overdue`` (past the
 deadline), ``due_soon`` (at most ``b2b_on_request_due_soon_hours`` left) or ``on_time``. Both values are pricing policy
 parameters (S279 L3, bk-056; Pricing > Policy); the time zone stays a settings row. Answering is idempotent (the same
-answer again returns the line); another answer on an answered line is 409. A cancelled booking's lines are ``cancelled``
+answer again returns the line); another answer on an answered line is 409. **Auto-accept** (B2B desk UX, tech lead
+decision 2 of 05/12/2026, :mod:`app.b2b.auto_accept`): a supplier line whose every supplier confirmed is accepted by
+the system (no staff member on the line, ``auto_accepted`` in the list), at the agency's confirm or at the supplier
+answer that completes it; only its supplier booking may still decline it (the supplier's later no to the booking).
+A cancelled booking's lines are ``cancelled``
 (AA-974) and leave the desk. Pre-confirm holds are not on the desk: the agency has not paid its deposit, so ops do no
 supplier work yet (the hold length stays ``b2b_hold_hours``).
 
@@ -264,7 +268,7 @@ def line_out(row: Any, labels: dict[str, dict[str, Any]], now: datetime, due_soo
         ),
         "decline_code": row["decline_code"],
         # Desk UX: accepted by the system on the suppliers' confirmation (tech lead decision 2, 05/12/2026).
-        "auto_accepted": row["answered_by"] == auto_accept.ACTOR,
+        "auto_accepted": auto_accept.is_auto_accepted(row),
         "trip_case": {"id": row["trip_case_id"], "code": row["trip_case_code"]},
         "proposal_ref": row["proposal_ref"],
         "partner": {"id": row["partner_id"], "agency_name": row["agency_name"], "tenant_id": row["tenant_id"]},
@@ -375,8 +379,8 @@ async def answer_line(
         "SELECT status, quote_id::text AS quote_id FROM booking.b2b_holds WHERE id = $1::uuid FOR UPDATE", hold
     )
     line = await conn.fetchrow(
-        "SELECT line_no, line_ref, held_as, status, decline_code, departure_id::text AS departure_id"
-        " FROM booking.b2b_hold_lines WHERE hold_id = $1::uuid AND line_ref = $2 FOR UPDATE",
+        "SELECT line_no, line_ref, held_as, status, decline_code, departure_id::text AS departure_id, answered_at,"
+        " answered_by FROM booking.b2b_hold_lines WHERE hold_id = $1::uuid AND line_ref = $2 FOR UPDATE",
         hold,
         line_ref,
     )
@@ -385,7 +389,10 @@ async def answer_line(
     target = "confirmed" if accept else "declined"
     if line["status"] == target and (accept or line["decline_code"] == decline_code):
         return await _line(conn, hold, line_ref, datetime.now(UTC))  # the same answer again
-    if line["status"] != "on_request":
+    # Desk UX: a line the system accepted on the supplier request's yes is still declined by its supplier booking (the
+    # supplier's later no to the booking itself); a line a staff member answered stays answered once.
+    reopened = via_supplier_booking and not accept and auto_accept.is_auto_accepted(line)
+    if line["status"] != "on_request" and not reopened:
         raise Conflict("line_answered", f"the line is already {line['status']}; it cannot be answered again")
     if not via_supplier_booking:
         booking = await conn.fetchval(
@@ -420,7 +427,7 @@ async def answer_line(
         action="b2b_line.accepted" if accept else "b2b_line.declined",
         entity_type="trip_case",
         entity_id=out["trip_case"]["id"],
-        before={"line_ref": line_ref, "status": "on_request"},
+        before={"line_ref": line_ref, "status": line["status"]},
         after={"line_ref": line_ref, "status": target, "decline_code": decline_code, "supplier_override": override},
         entity_label=out["trip_case"]["code"],
         summary=_answer_summary(line_ref, accept, decline_code, override),
