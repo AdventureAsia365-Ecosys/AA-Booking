@@ -3,7 +3,9 @@ AA-973 fixtures and the AA-1357 supplier request environment). All names are inv
 
 - **Auto-accept** (tech lead decision 2): a line still on the desk (here an administrator booked before the supplier
   answered) is accepted by the system the moment its supplier's yes is recorded (audit actor ``system``, the agency's
-  feed gets ``line.confirmed``); its supplier booking may still decline it afterwards.
+  feed gets ``line.confirmed``); its supplier booking may still decline it afterwards. A line accepted at the
+  agency's confirm keeps the Suppliers tab usable: a pending / requested booking of it is cancelled by staff (the
+  line stays confirmed, nothing new for the agency) and a later booking's decline still declines it.
 - **Answer preview**: the price the drawer shows before saving equals the final quote the answer then applies.
 - **Counts match lists, test data hidden**: every tile / tab badge of the desk header equals the length of the list
   it stands for; a synthetic agency's requests and a superseded request are left out of both until "Show test data".
@@ -38,7 +40,7 @@ from tests.integration.test_bk020_b2b import (  # noqa: F401 — fixtures admin,
     client,
     plan,
 )
-from tests.integration.test_bk022_b2b import _feed, _room
+from tests.integration.test_bk022_b2b import _book, _feed, _room
 from tests.staff_tokens import LocalCis, LocalM2M
 
 FIXTURES = (admin, client, plan, requests_env)  # the AA-973 and AA-1357 fixtures, used by name below
@@ -127,6 +129,46 @@ async def test_a_supplier_yes_accepts_a_line_waiting_on_the_desk(
         out = await _ok(await c.post(f"/supplier-bookings/{sb['id']}/decline", json={"decline_code": "sold_out"},
                                      headers=sales))  # fmt: skip
         assert out["b2b_line"]["status"] == "declined"
+    finally:
+        await ops.purge_ops(admin)
+
+
+async def test_a_line_accepted_at_the_agency_confirm_keeps_its_supplier_bookings_cancellable(
+    client: Client,
+    admin: asyncpg.Connection,  # noqa: F811
+    requests_env: dict[str, str],  # noqa: F811
+) -> None:
+    c, cis, m2m, _ = client
+    sales = _staff(cis, SALES)
+    try:
+        # The suppliers said yes before the agency confirmed: the confirm itself accepts the line (no staff member).
+        booking = await _book(c, m2m, "UX-SB", [_room(requests_env["room"])], admin)
+        case_id, hold_id = booking["booking_id"], booking["hold_id"]
+        done = await _ok(await c.get("/b2b-desk/on-request?state=answered", headers=sales))
+        [line] = [i for i in done["items"] if i["hold_id"] == hold_id]
+        assert line["status"] == "confirmed" and line["auto_accepted"] is True
+
+        generate = f"/trip-cases/{case_id}/supplier-bookings/generate"
+        [sb] = (await _ok(await c.post(generate, headers=sales)))["items"]
+        assert sb["b2b_line"] == {"hold_id": hold_id, "line_ref": "room", "status": "confirmed"}
+        await _ok(await c.post(f"/supplier-bookings/{sb['id']}/request", headers=sales))
+        # A wrong or duplicate booking is withdrawn; the agency was told yes and hears nothing new.
+        gone = await _ok(await c.post(f"/supplier-bookings/{sb['id']}/cancel", json={"reason": "duplicate booking"},
+                                      headers=sales))  # fmt: skip
+        assert gone["status"] == "cancelled" and gone["b2b_line"]["status"] == "confirmed"
+        feed = (await _feed(c, m2m))["items"]
+        types = [(e["type"], e.get("line_ref")) for e in feed if e.get("booking_id") == case_id]
+        assert ("line.declined", "room") not in types
+
+        # The next booking of the line, declined by its supplier, still declines the line for the agency.
+        page = await _ok(await c.post(generate, headers=sales))
+        [again] = [i for i in page["items"] if i["status"] == "pending"]
+        await _ok(await c.post(f"/supplier-bookings/{again['id']}/request", headers=sales))
+        out = await _ok(await c.post(f"/supplier-bookings/{again['id']}/decline", json={"decline_code": "sold_out"},
+                                     headers=sales))  # fmt: skip
+        assert out["b2b_line"]["status"] == "declined"
+        feed = await _feed(c, m2m)
+        assert ("line.declined", "room") in [(e["type"], e.get("line_ref")) for e in feed["items"]]
     finally:
         await ops.purge_ops(admin)
 

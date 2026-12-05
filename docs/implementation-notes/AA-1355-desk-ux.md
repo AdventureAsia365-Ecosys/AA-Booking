@@ -32,6 +32,13 @@ or `app/auth/e2e_staff*.py`). The 48-hour hold after a price change waits for th
 - **A supplier booking may still decline an auto-accepted line**: the AA-1358 note warned that a later supplier booking
   decline would meet an answered line. Staff accepts stay "answered once"; a system accept is reopened by its supplier
   booking's decline only (the supplier's later no to the booking itself), so the D13 tie-in keeps working.
+- **A supplier booking of an auto-accepted line may still be cancelled** (review fix): with auto-accept at the
+  agency's confirm, almost every on-request line is `confirmed` before ops generate its supplier booking, and the
+  old guard (409 `b2b_line_answered` whenever the linked line is confirmed) left a wrong or duplicate
+  pending / requested booking stuck. `supplier_bookings.cancel` now allows it when the line is system-accepted
+  (`auto_accept.is_auto_accepted`: answered, no staff member) and the booking is not confirmed. The line keeps its
+  `confirmed` status (nothing new reaches the agency). A confirmed booking, or a line a staff member answered, keeps
+  the old refusal; `rerequest` (confirmed to requested) stays refused for every linked booking, as before.
 - **Test data**: one helper (`desk_filters.agency_filter`) for every desk list and its count, on the
   `b2b_partners` alias, against `catalog.v_tenant_account_v1.is_synthetic`, feature-detected (no view: nothing hidden,
   so a missing view never hides real work). Superseded requests are hidden with the same switch. My work's on-request
@@ -53,7 +60,8 @@ or `app/auth/e2e_staff*.py`). The 48-hour hold after a price change waits for th
 - Backend: new `app/b2b/{answer_preview,auto_accept,desk_counts,desk_filters,supplier_request_desk}.py`;
   `final_quote.price_quote` extracted; `supplier_requests.answer` returns `auto_accepted`; the list moved to
   `supplier_request_desk`; `holds.confirm_in` auto-accepts; `desk.answer_line` lets a supplier booking decline an
-  auto-accepted line; `include_test` on summary, on-request, entries, supplier-gate and supplier-requests.
+  auto-accepted line; `supplier_bookings.cancel` withdraws a pending / requested booking of an auto-accepted line;
+  `include_test` on summary, on-request, entries, supplier-gate and supplier-requests.
 - Routes: `GET /booking/b2b-desk/supplier-requests/{ref}/preview`, `POST /booking/b2b-desk/supplier-requests/remind`
   (both in the existing `supplier_requests` router module: no new route group for the catalogue).
 - Frontend: the Supplier requests tab rows, the Record answer drawer (`RecordAnswerDrawer.tsx`), shared cells, the
@@ -62,7 +70,9 @@ or `app/auth/e2e_staff*.py`). The 48-hour hold after a price change waits for th
 - Tests: unit `test_aa1355_desk_ux.py` (100 % of the new modules), integration `test_aa1355_desk_ux.py`, node
   `lib/deskLabels.test.mjs`, layout-mock `e2e/layout/s305-b2b-desk-ux.spec.ts` (1440 / 1280 / 390, light and dark).
   Existing desk tests follow the auto-accept (aa1358, bk020, aa1153); bk022 / bk026_b2b keep their lines on the desk
-  (they test the desk and the D13 tie-in of a line the system does not accept).
+  (they test the desk and the D13 tie-in of a line the system does not accept); the D13 flow with auto-accept on
+  (agency confirm, generate, request, cancel, then a declined booking) is in integration `test_aa1355_desk_ux.py`,
+  and the cancel branches in unit `test_aa682_supplier_bookings_flows.py`.
 
 ## Tradeoffs
 

@@ -1640,7 +1640,9 @@ the tariff) answers 404 `partner_not_found` for it, never an empty list (S300 au
 - **B2B cases** (memo seams 1, 4, 10): generate links each item held `on_request` to its hold line; confirm / decline of
   such a booking answers the line (events `line.confirmed` / `line.declined`, `booking.b2b.v1` unchanged); a line is
   answered once, so a linked booking whose line is confirmed is never cancelled or re-requested by staff (409
-  `b2b_line_answered`; only the agency's cancel moves it) and a declined line is final (no replacement). The agency's
+  `b2b_line_answered`; only the agency's cancel moves it) and a declined line is final (no replacement). Exception: a
+  pending / requested booking of a line the system auto-accepted (no staff member on it) may be cancelled by staff
+  (the line stays confirmed, nothing new for the agency). The agency's
   `POST /bookings/{id}/cancel` also cancels `supplier_confirming` / `pre_departure` cases (critic B2) with the same
   cascade. No voucher or document on a B2B case (DM-6.8; 422 `document_not_allowed_b2b`, refused by bk-026 too).
 - **Documents** (`booking.ops_files`, design D10): `POST /booking/ops-files` (base64 JSON, PDF / JPEG / PNG / WebP read
@@ -2140,8 +2142,9 @@ Decisions in `docs/implementation-notes/AA-1358.md`. No migration.
   it on a confirmed booking (`ActionOut.auto_accepted`); audit `b2b_line.accepted`, actor type `system`, the line keeps
   `answered_at` with no `answered_by` (`OnRequestLine.auto_accepted`). A partial confirmation, a departure line, an
   unaskable line, an overridden line and a line with a live supplier booking stay manual. Its supplier booking may
-  still decline an auto-accepted line (`line.confirmed` then `line.declined` to the agency); a line a staff member
-  answered stays answered once.
+  still decline an auto-accepted line (`line.confirmed` then `line.declined` to the agency), and staff may cancel a
+  pending / requested supplier booking of it (the line stays confirmed); a line a staff member answered stays
+  answered once.
 - **On-request desk accept** needs the supplier's yes (a `supplier` line confirmed / `price_changed`) or a line on an AA
   departure; otherwise 409 `supplier_not_confirmed` (`supplier_state`, `nothing_to_ask` for an unaskable line). A line
   with a live supplier booking still answers from the case's Suppliers tab, and that path is not gated (the supplier
