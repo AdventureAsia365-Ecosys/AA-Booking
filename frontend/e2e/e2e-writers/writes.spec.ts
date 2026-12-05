@@ -16,8 +16,8 @@
 //   python -m app.e2e_fixtures --apply --run <run>   ->  its JSON output, saved locally, is BOOKING_E2E_FIXTURES
 //   (default agency: the CRM's E2E agency, so the same file drives the AA-Partner aa-cancel spec).
 //
-// Agent-only, NEVER CI: the identities' codes land in the mailbox prefix inbound-admin/, which only the MFA admin role
-// reads (AA-CIS-Infra e2e_mailbox.tf). The run writes on Dev, so every write is opt-in:
+// Agent-only, NEVER CI: the identities' codes land in the mailbox prefix inbound-admin/, which only the admin profile
+// reads (the MFA admin role or the Identity Center admin set; AA-CIS-Infra e2e_mailbox.tf). The run writes on Dev, so every write is opt-in:
 //
 //   BOOKING_E2E_WRITERS=1                 required, else every test skips
 //   BOOKING_E2E_WRITERS_DRY_RUN=1         sign in and read the records only; no POST (the default lane check)
@@ -29,7 +29,7 @@
 //   PAYMENT_AMOUNT=<decimal>              optional, default the invoice's whole open amount (total - paid -
 //                                         waiting), so the run leaves nothing open (an overdue balance blocks holds)
 //
-//   cd frontend && AWS_PROFILE=aa365-admin AWS_REGION=us-west-1 BOOKING_E2E_WRITERS=1 SYNTHETIC_SUPPLIER_BOOKING=… \
+//   cd frontend && AWS_PROFILE=aa365-sso AWS_REGION=us-west-1 BOOKING_E2E_WRITERS=1 SYNTHETIC_SUPPLIER_BOOKING=… \
 //     SYNTHETIC_AGENCY_INVOICE=… npx playwright test --project=e2e-writers
 //
 // Runs with trace, video and screenshots off (playwright.config.ts): the code page is never captured. Each identity's

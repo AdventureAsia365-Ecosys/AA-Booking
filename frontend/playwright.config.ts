@@ -37,7 +37,7 @@
 //     "signed-in-setup" (e2e/signed-in/auth.setup.ts) asks for ONE email code, reads it from the SES test mailbox with
 //     the runner's AWS credentials, and saves the session to e2e/results/.auth/ (gitignored). Agent-run, no CI job yet.
 //     No local server (BOOKING_E2E_BASE_URL is set by the npm script; default the production host).
-// Run:   AWS_PROFILE=aa365-admin AWS_REGION=us-west-1 npm run test:signed-in   (BOOKING_E2E_REUSE_STATE=1 reuses a live session)
+// Run:   AWS_PROFILE=aa365-sso AWS_REGION=us-west-1 npm run test:signed-in   (BOOKING_E2E_REUSE_STATE=1 reuses a live session)
 // Shots: BOOKING_E2E_SHOTS_DIR=<dir> (default e2e/results/signed-in), one JSON per shot in report/.
 import { defineConfig, devices } from "@playwright/test";
 import { DEFAULT_BASE_URL, STATE_FILE } from "./e2e/signed-in/helpers/env";
@@ -119,7 +119,7 @@ export default defineConfig({
     },
     {
       // AA-1087 (root ADR 0006a A10e): the Dev-only E2E write identities, one write each on a synthetic agency's record
-      // (e2e/e2e-writers/writes.spec.ts). Agent-only, never CI (codes in the MFA-admin-only mailbox prefix); every test
+      // (e2e/e2e-writers/writes.spec.ts). Agent-only, never CI (codes in the admin-only mailbox prefix); every test
       // skips unless BOOKING_E2E_WRITERS=1; BOOKING_E2E_WRITERS_DRY_RUN=1 signs in and reads only.
       name: "e2e-writers",
       testMatch: /e2e-writers\/.*\.spec\.ts$/,
