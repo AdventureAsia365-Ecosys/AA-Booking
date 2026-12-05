@@ -6,6 +6,12 @@
 //   GET  /booking/b2b-desk/supplier-requests/{ref}                              one request with its items
 //   POST /booking/b2b-desk/supplier-requests/{ref}/answer                       confirmed | confirmed_new_net | declined
 //   POST /booking/b2b-desk/supplier-requests/{ref}/withdraw | /remind
+//   POST /booking/b2b-desk/supplier-requests/{ref}/preview                      B2B desk UX: the price the agency
+//                                                                               would see (nothing written)
+//   POST /booking/b2b-desk/supplier-requests/remind {refs}                      B2B desk UX: remind several, a
+//                                                                               result per request
+// B2B desk UX (phase 1): list rows say what is asked, the list carries counts per state filter, and include_test=false
+// (default) leaves out synthetic agencies and superseded requests.
 //
 // Booking sends a request to each supplier when the agency's CRM asks AA for a line; the agency sees "Waiting for
 // supplier" with the due time until staff record the supplier's answer here.
@@ -53,6 +59,29 @@ export interface SupplierRequest {
   first_quote_id: string;
 }
 
+/** B2B desk UX: a list row, with what the request asks (the newest quote's items, summarised). */
+export interface SupplierRequestRow extends SupplierRequest {
+  item_count: number;
+  first_item: string | null;
+  start_date: IsoDate | null;
+  /** Checkout after the last room night; null without a room item. */
+  end_date: IsoDate | null;
+  nights: number | null;
+  party_size: number | null;
+  /** The supplier price as priced, when every item has one currency. */
+  net_total: string | null;
+  net_currency: string | null;
+  /** The agency is a synthetic (test) agency. */
+  test_data: boolean;
+}
+
+export interface SupplierRequestCounts {
+  open: number;
+  overdue: number;
+  answered: number;
+  all: number;
+}
+
 export interface SupplierRequestItem {
   quote_id: string;
   line_ref: string;
@@ -79,21 +108,64 @@ export interface SupplierRequestAction {
   code: string;
   status: SupplierRequestStatus;
   events: number;
+  final_quotes?: number;
+  /** On-request lines of confirmed bookings this answer accepted (desk UX: no second Accept click). */
+  auto_accepted?: number;
 }
 
 /** S303 (AA-1357): the list with the ops time zone the desk shows the due times in (setting b2b_ops_timezone). */
 export interface SupplierRequestList {
-  items: SupplierRequest[];
+  items: SupplierRequestRow[];
   /** IANA zone, e.g. "Asia/Ho_Chi_Minh" */
   time_zone: string;
+  counts: SupplierRequestCounts;
+}
+
+/** The price the agency would see for one quote (a live hold, or the newest quote when the agency has not held). */
+export interface AnswerPreviewQuote {
+  hold_id: string | null;
+  quote_id: string;
+  currency: string;
+  current_total: string;
+  new_total: string;
+  change: string;
+  change_pct: string | null;
+  direction: "lower" | "higher" | "unchanged";
+  /** Another supplier of the quote still has to answer: the price applies once it does. */
+  waits_for_others: boolean;
+  /** Why the price stays although a new price was typed (a tour priced by hand with no supplier cost). */
+  kept: "unpriced_tour" | null;
+}
+
+export interface AnswerPreview {
+  code: string;
+  quotes: AnswerPreviewQuote[];
+}
+
+export interface RemindResult {
+  ref: string;
+  code: string | null;
+  outcome: "reminded" | "skipped";
+  reason: "closed" | "reminder_limit" | "not_found" | "unavailable" | null;
+  message: string | null;
+}
+
+export interface RemindMany {
+  reminded: number;
+  skipped: number;
+  results: RemindResult[];
 }
 
 export const supplierRequestsApi = {
-  list: (status: SupplierRequestFilter) =>
-    bkGet<SupplierRequestList>("b2b-desk/supplier-requests", { status }),
+  list: (status: SupplierRequestFilter, includeTest = false) =>
+    bkGet<SupplierRequestList>("b2b-desk/supplier-requests", { status, include_test: includeTest }),
   get: (ref: string) => bkGet<SupplierRequestDetail>(`b2b-desk/supplier-requests/${enc(ref)}`),
   answer: (ref: string, body: SupplierAnswer) =>
     bkSend<SupplierRequestAction>(`b2b-desk/supplier-requests/${enc(ref)}/answer`, { body }),
   withdraw: (ref: string) => bkSend<SupplierRequestAction>(`b2b-desk/supplier-requests/${enc(ref)}/withdraw`),
   remind: (ref: string) => bkSend<SupplierRequestAction>(`b2b-desk/supplier-requests/${enc(ref)}/remind`),
+  /** Nothing is written: the final-quote pricing with this answer, as if saved. No new price = confirmed as asked. */
+  preview: (ref: string, body: { new_net_amount?: string; new_net_currency?: string }) =>
+    bkSend<AnswerPreview>(`b2b-desk/supplier-requests/${enc(ref)}/preview`, { body }),
+  remindMany: (refs: string[]) => bkSend<RemindMany>("b2b-desk/supplier-requests/remind", { body: { refs } }),
 };

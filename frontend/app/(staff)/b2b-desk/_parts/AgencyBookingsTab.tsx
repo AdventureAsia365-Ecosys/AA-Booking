@@ -82,7 +82,7 @@ export function AgencyBookingsTab() {
   const qc = useQueryClient();
   const toast = useToast();
   const status = (get("entry") || "") as EntryStatus | "";
-  const query = { status: status || undefined, limit: paging.limit, offset: paging.offset };
+  const query = { status: status || undefined, limit: paging.limit, offset: paging.offset, include_test: get("test") === "1" };
   const list = useQuery({ queryKey: ["b2b-desk", "entries", query], queryFn: () => agencyOpsApi.entries(query) });
   const [creating, setCreating] = useState(false);
 

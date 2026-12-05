@@ -22,7 +22,7 @@
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
-import { AlarmClock, CircleAlert, ClipboardCheck, RefreshCw, Siren, TriangleAlert } from "lucide-react";
+import { AlarmClock, CircleAlert, ClipboardCheck, Hourglass, RefreshCw, Siren, TriangleAlert } from "lucide-react";
 import { ApiError } from "@/lib/api/client";
 import { departuresApi, minimumLabel } from "@/lib/api/departures";
 import {
@@ -51,6 +51,7 @@ import {
   Pill,
   Section,
   SegmentedControl,
+  Switch,
   useCan,
   useToast,
   useUrlFilters,
@@ -105,23 +106,50 @@ function pax(p: OnRequestLine["pax"]): string {
 
 export function B2BDeskView() {
   const t = useT(MSG);
-  const { get } = useUrlFilters();
+  const { get, set } = useUrlFilters();
   const tab = get("tab") || "on-request";
-  const summary = useQuery({ queryKey: ["b2b-desk", "summary"], queryFn: b2bDeskApi.summary, refetchInterval: 60_000 });
+  // Desk UX: test agencies and superseded supplier requests are hidden from every list and count unless switched on.
+  const includeTest = get("test") === "1";
+  const summary = useQuery({
+    queryKey: ["b2b-desk", "summary", includeTest],
+    queryFn: () => b2bDeskApi.summary(includeTest),
+    refetchInterval: 60_000,
+  });
   const s = summary.data;
   return (
     <PageFrame
       title={t("B2B desk")}
       description={t("Agency bookings that need AA ops: on-request lines to accept or decline within 1 business day, and incidents on departures. Agencies see every answer in their CRM.")}
+      actions={
+        <span className="flex items-center gap-2 text-[13px] text-body">
+          <Switch checked={includeTest} onChange={(on) => set("test", on ? "1" : null)} label={t("Show test data")} />
+          <span aria-hidden="true">{t("Show test data")}</span>
+        </span>
+      }
     >
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        <KpiTile label={t("On request")} value={s?.on_request.open} icon={<ClipboardCheck size={16} />} hint={t("Waiting for an answer")} hintTone="neutral" />
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-6">
         <KpiTile
-          label={t("Overdue")}
-          value={s?.on_request.overdue}
-          icon={<CircleAlert size={16} />}
-          hint={s ? (s.on_request.overdue ? t("Past the deadline") : t("None")) : undefined}
+          label={t("On request")}
+          value={s?.on_request.open}
+          icon={<ClipboardCheck size={16} />}
+          hint={s ? (s.on_request.overdue ? t("{0} overdue", s.on_request.overdue) : t("Waiting for an answer")) : undefined}
           hintTone={s?.on_request.overdue ? "danger" : "neutral"}
+        />
+        <KpiTile
+          label={t("Waiting for supplier")}
+          value={s?.supplier_requests?.open}
+          icon={<Hourglass size={16} />}
+          hint={t("Supplier requests open")}
+          hintTone="neutral"
+          testId="desk-tile-supplier-waiting"
+        />
+        <KpiTile
+          label={t("Supplier overdue")}
+          value={s?.supplier_requests?.overdue}
+          icon={<CircleAlert size={16} />}
+          hint={s ? (s.supplier_requests?.overdue ? t("Past the answer time") : t("None")) : undefined}
+          hintTone={s?.supplier_requests?.overdue ? "danger" : "neutral"}
+          testId="desk-tile-supplier-overdue"
         />
         <KpiTile
           label={t("Due soon")}
@@ -152,9 +180,10 @@ export function B2BDeskView() {
             tabs={[
               { key: "on-request", label: t("On request"), count: s?.on_request.open },
               { key: "departures", label: t("Departures & incidents"), count: s ? s.open_incidents + (s.departures_at_risk ?? 0) : undefined },
-              { key: "agency-bookings", label: t("Agency bookings") },
-              { key: "supplier-requests", label: t("Supplier requests") },
-              { key: "supplier-gate", label: t("Waiting for suppliers") },
+              { key: "agency-bookings", label: t("Agency bookings"), count: s?.agency_bookings?.awaiting_approval },
+              // Desk UX: each badge is the default list's own count (the summary reads the list's query).
+              { key: "supplier-requests", label: t("Supplier requests"), count: s?.supplier_requests?.open },
+              { key: "supplier-gate", label: t("Waiting for suppliers"), count: s?.supplier_gate?.waiting },
             ]}
           />
         </div>
@@ -188,7 +217,7 @@ function OnRequestTab() {
   const qc = useQueryClient();
   const toast = useToast();
   const state = (get("state") || "open") as LineState;
-  const query = { state, limit: paging.limit, offset: paging.offset };
+  const query = { state, limit: paging.limit, offset: paging.offset, include_test: get("test") === "1" };
   const list = useQuery({ queryKey: ["b2b-desk", "on-request", query], queryFn: () => b2bDeskApi.onRequest(query) });
   const [declining, setDeclining] = useState<OnRequestLine | null>(null);
   // AA-1216: Accept tells the agency at once (booking.b2b.v1 event, shown in its CRM), so it stops at a confirm.
@@ -293,7 +322,8 @@ function OnRequestTab() {
             {l.decline_code && <span className="text-xs text-muted">{tx(DECLINE_LABEL[l.decline_code])}</span>}
             {l.answered_at && (
               <span className="text-xs text-muted">
-                {l.answered_by?.name ?? t("Staff")} · <DateText value={l.answered_at} relative className="whitespace-nowrap" />
+                {l.auto_accepted ? t("Accepted on the supplier's yes") : (l.answered_by?.name ?? t("Staff"))} ·{" "}
+                <DateText value={l.answered_at} relative className="whitespace-nowrap" />
               </span>
             )}
           </span>

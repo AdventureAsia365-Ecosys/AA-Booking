@@ -70,6 +70,7 @@ export interface GateHold {
 }
 
 export const supplierGateApi = {
-  list: (blocked: boolean) => bkGet<{ items: GateHold[] }>("b2b-desk/supplier-gate", { blocked: String(blocked) }),
+  list: (blocked: boolean, includeTest = false) =>
+    bkGet<{ items: GateHold[] }>("b2b-desk/supplier-gate", { blocked: String(blocked), include_test: includeTest }),
   ask: (holdId: string) => bkSend<GateHold>(`b2b-desk/supplier-gate/${encodeURIComponent(holdId)}/ask`),
 };

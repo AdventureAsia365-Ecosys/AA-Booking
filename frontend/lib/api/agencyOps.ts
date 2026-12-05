@@ -285,7 +285,8 @@ async function html(path: string): Promise<Blob> {
 
 export const agencyOpsApi = {
   agencies: () => bkGet<{ items: Agency[] }>("b2b-desk/agencies"),
-  entries: (q: { status?: EntryStatus; limit?: number; offset?: number }) => bkGet<EntryPage>("b2b-desk/entries", q),
+  entries: (q: { status?: EntryStatus; limit?: number; offset?: number; include_test?: boolean }) =>
+    bkGet<EntryPage>("b2b-desk/entries", q),
   enter: (body: NewEntry, key: string) => bkSend<DeskEntry>("b2b-desk/entries", { body, idempotencyKey: key }),
   askSuppliers: (body: AskSuppliersBody) => bkSend<AskSuppliersAnswer>("b2b-desk/entries/ask-suppliers", { body }),
   approveEntry: (id: string, supplierOverrideReason?: string | null) =>
