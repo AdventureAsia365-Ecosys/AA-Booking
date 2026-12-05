@@ -14,9 +14,12 @@ Migration-only PR of the MIG-4 chain (lane l15-supplier-payout, S305). The code 
   the service = due days; on_arrival -> balance before = 0; after_service and monthly_statement -> credit after the
   service = due days. An unknown code (administrators can add codes) and a mapping with no field are not copied; the
   post-check names them in a NOTICE.
-- **Published contracts get the copy too**, with the bk-060 guard switched off inside the migration transaction
-  only (checked back on in the post-check). Each copied contract gets one audit row (`actor_type` system,
-  `actor_ref` migration:bk-086, the copied fields and the profile terms they came from).
+- **Only draft contracts get the copy** (tech lead, S305: no migration steps past the second-person approval).
+  Published contracts keep their approved terms; the post-check lists every published contract that states no
+  payment term while its supplier profile has terms, for staff to set through a new contract version and its
+  approval. Each copied draft gets one audit row (`actor_type` system, `actor_ref` migration:bk-086, the copied
+  fields and the profile terms they came from). On Dev no supplier profile has terms (05/12/2026), so nothing is
+  copied either way.
 - `supplier_bills.bill_kind` (deposit / balance / full, default full) and the early payout columns live **on the
   bill** (no new table, so no DM-7.1 row). The business-owner flag of an early payout reuses
   `booking.owner_self_approval_guard` (bk-064), final.
@@ -34,10 +37,10 @@ Migration-only PR of the MIG-4 chain (lane l15-supplier-payout, S305). The code 
 
 ## Tradeoffs
 
-- Copying into published contracts skips the contract maker-checker for those payment fields. The alternative (copy
-  into drafts only) would leave most live suppliers without structured terms, and the payout schedule and the agency
-  deposit (D4c) would keep falling back to defaults. The values are the supplier's own terms that staff had already
-  entered; the audit rows say exactly which contract got what.
+- Drafts only, by decision: copying into published contracts would have skipped the contract maker-checker. The cost
+  is that a published contract with no structured terms keeps the defaults until staff publish a new version; the
+  NOTICE names those contracts. The coming per-DMC/per-agency policy model (root ADR 0024, proposed) moves these
+  terms onto the contract anyway.
 - `deposit_due_days = 0` for `deposit_balance`: the profile had one day count, which its form defines as days before
   the service (the balance date). A deposit "on booking" is the usual DMC wording; staff change it on a new contract.
 - The copy is one statement (data-modifying CTEs) because the migration guard refuses a temp table and reads
