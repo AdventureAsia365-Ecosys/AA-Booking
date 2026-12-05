@@ -102,17 +102,17 @@ POLICY_SEED: dict[str, str] = {
     "supplier_request_reminder_every_hours": "8",
     "supplier_request_max_reminders": "6",
     "supplier_request_second_reminder_hours": "20",  # AA-1383 (bk-085)
-    "final_quote_free_cancel_increase_pct": '"8"',  # AA-1359 (bk-083): the legal guard of D4b = C
     # AA-1361 (bk-084): the agency deposit due days as seeded.
     "agency_deposit_due_business_days": "3",
 }
-# AA-1356: the parameters retired by PR-33 R1. Their rows stay in booking.pricing_policy; tests script them to show the
-# code ignores them.
+# AA-1356: the parameters retired by PR-33 R1 (and S305: the final quote's free-cancel threshold, seeded by bk-083).
+# Their rows stay in booking.pricing_policy; tests script them to show the code ignores them.
 RETIRED_POLICY_ROWS: dict[str, str] = {
     "group_on_request_min_pax": "9",
     "foc_one_per_pax": "15",
     "group_deposit_pct": '"25"',
     "group_deposit_days": "56",
+    "final_quote_free_cancel_increase_pct": '"8"',
 }
 POLICY_FRAGMENT = "FROM booking.pricing_policy p JOIN booking.pricing_policy_events a"
 # AA-1054: the pilot fence switch (app.auth.pilot_fence.FENCE_SQL); every scripted connection answers "off" by default

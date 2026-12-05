@@ -124,16 +124,16 @@ class Param:
     cross_check: Callable[[Any, Mapping[str, Any]], str | None] | None = field(default=None, compare=False)
 
 
-# AA-1356 (S302, Jira PR-33 rule R1: AA tours are FIT, no group price and no condition on the party size): parameters
-# the code no longer lists or reads. Their rows stay in booking.pricing_policy as history; app.pricing.policy_values
-# ignores a key that is not in PARAMS, and Pricing > Policy does not show it. A key here must never come back into
-# PARAMS under the same name (a unit test checks both sets are apart).
+# AA-1356 (S302, PR-33 R1: FIT only) and S305 (no free cancel): parameters the code no longer lists or reads. Their rows
+# stay in booking.pricing_policy as history; app.pricing.policy_values ignores a key not in PARAMS, Pricing > Policy
+# does not show it. A key here must never come back into PARAMS under the same name (a unit test checks both apart).
 RETIRED: dict[str, str] = {
     "group_on_request_min_pax": "A tour line of 9 or more travellers was forced on request; availability now comes "
     "from data only (departure seats, stop-sales, supply).",
     "foc_one_per_pax": "A free place (FOC) per N travellers is a group price; never priced.",
     "group_deposit_pct": "A group deposit; agency deposits follow the agency payment terms.",
     "group_deposit_days": "The group deposit due day; agency deposits follow the agency payment terms.",
+    "final_quote_free_cancel_increase_pct": "S305: no free cancel after a final quote; the agency is told and decides.",
 }
 
 SURCHARGES_PENDING = "Surcharges after confirmation are not built yet."

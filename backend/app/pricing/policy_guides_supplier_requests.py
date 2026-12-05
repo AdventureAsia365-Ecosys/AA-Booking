@@ -111,27 +111,4 @@ SUPPLIER_REQUEST_GUIDES: dict[str, dict[str, dict[str, str]]] = {
             "Giá trị ban đầu 6 lần nhắc.",
         ),
     ),
-    "final_quote_free_cancel_increase_pct": _g(
-        (
-            "How far AA's final price may rise above the price the agency held at before the agency may cancel the "
-            "booking at no charge. The new price always applies at once and the agency is told; a rise after the "
-            "hold above this percentage also gives the agency a free cancellation (EU / UK package travel rules use "
-            "8 %).",
-            "Fewer rises give a free cancellation; AA keeps more cancellation fees when prices rise a little more.",
-            "More rises give a free cancellation; agencies are better protected and AA may lose more bookings at "
-            "no fee.",
-            "It cannot be set above 8 %, the legal maximum; lower it for a market only on the lawyer's advice.",
-            "Starting value 8 % (a rise of more than 8 % after the hold allows a free cancellation).",
-        ),
-        (
-            "Giá cuối của AA được tăng bao nhiêu so với giá đại lý đã giữ chỗ trước khi đại lý được huỷ booking "
-            "miễn phí. Giá mới luôn áp dụng ngay và đại lý được báo; giá tăng sau khi giữ chỗ quá tỷ lệ này còn cho "
-            "đại lý quyền huỷ miễn phí (luật du lịch trọn gói EU / UK dùng mức 8 %).",
-            "Ít lần tăng giá cho quyền huỷ miễn phí hơn; AA giữ được nhiều phí huỷ hơn khi giá tăng nhẹ.",
-            "Nhiều lần tăng giá cho quyền huỷ miễn phí hơn; đại lý được bảo vệ hơn và AA có thể mất nhiều booking "
-            "không thu phí hơn.",
-            "Giữ bằng hoặc thấp hơn mức luật ở thị trường của đại lý; chỉ đổi theo tư vấn của luật sư.",
-            "Giá trị ban đầu 8 % (giá tăng hơn 8 % sau khi giữ chỗ cho quyền huỷ miễn phí).",
-        ),
-    ),
 }

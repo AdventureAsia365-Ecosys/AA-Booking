@@ -5286,11 +5286,6 @@
             "title": "Fee Pct",
             "type": "string"
           },
-          "free_cancel": {
-            "default": false,
-            "title": "Free Cancel",
-            "type": "boolean"
-          },
           "policy_id": {
             "maxLength": 64,
             "title": "Policy Id",
@@ -5381,23 +5376,6 @@
             ],
             "title": "Direction",
             "type": "string"
-          },
-          "free_cancel": {
-            "default": false,
-            "title": "Free Cancel",
-            "type": "boolean"
-          },
-          "free_cancel_above_pct": {
-            "anyOf": [
-              {
-                "maxLength": 16,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Free Cancel Above Pct"
           },
           "held_total": {
             "anyOf": [
@@ -5726,11 +5704,6 @@
           "final_total": {
             "title": "Final Total",
             "type": "string"
-          },
-          "free_cancel": {
-            "default": false,
-            "title": "Free Cancel",
-            "type": "boolean"
           },
           "provisional_total": {
             "title": "Provisional Total",

@@ -285,7 +285,6 @@ async def test_cancel_with_fee_and_dry_run(client: Client, admin: asyncpg.Connec
             "policy_id": SEED,
             "days_before_departure": DAYS1,
             "fee_pct": f"{SEED_PCT:.2f}",
-            "free_cancel": False,
         },
     }
 
@@ -347,7 +346,6 @@ async def test_cancel_with_fee_and_dry_run(client: Client, admin: asyncpg.Connec
         "policy_id": created["id"],
         "days_before_departure": DAYS2,
         "fee_pct": "40.00",
-        "free_cancel": False,
     }
 
     # AA cancels departure 2 (staff): the agency's cancel of booking 2 then costs nothing, whatever the schedule says.
@@ -447,7 +445,6 @@ async def test_vnd_booking_cancel_end_to_end(client: Client, admin: asyncpg.Conn
             "policy_id": SEED,
             "days_before_departure": DAYS1,
             "fee_pct": f"{SEED_PCT:.2f}",
-            "free_cancel": False,
         },
     }
     cancel_url = f"/b2b/v1/bookings/{booking['booking_id']}/cancel"
@@ -510,7 +507,6 @@ async def test_a_later_backdated_policy_never_reprices_an_unlocked_booking(
         "policy_id": SEED,
         "days_before_departure": DAYS1,
         "fee_pct": f"{SEED_PCT:.2f}",
-        "free_cancel": False,
     }
     # Control: had the booking been confirmed after that approval, the plan policy would apply.
     async with admin.transaction():
