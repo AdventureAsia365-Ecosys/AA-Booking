@@ -281,7 +281,12 @@ async def test_cancel_with_fee_and_dry_run(client: Client, admin: asyncpg.Connec
         "booking_id": booking["booking_id"],
         "fee": {"amount": f"{fee:.2f}", "currency": "USD"},
         "refundable_b2b_amount": {"amount": f"{total - fee:.2f}", "currency": "USD"},
-        "fee_basis": {"policy_id": SEED, "days_before_departure": DAYS1, "fee_pct": f"{SEED_PCT:.2f}"},
+        "fee_basis": {
+            "policy_id": SEED,
+            "days_before_departure": DAYS1,
+            "fee_pct": f"{SEED_PCT:.2f}",
+            "free_cancel": False,
+        },
     }
 
     # Dry run: the scheduled fee, nothing written.
@@ -338,7 +343,12 @@ async def test_cancel_with_fee_and_dry_run(client: Client, admin: asyncpg.Connec
             f"/b2b/v1/bookings/{booking2['booking_id']}/cancel?dry_run=true", json=reason, headers=_m2m(m2m, "cx-dry-3")
         )
     )
-    assert preview2["fee_basis"] == {"policy_id": created["id"], "days_before_departure": DAYS2, "fee_pct": "40.00"}
+    assert preview2["fee_basis"] == {
+        "policy_id": created["id"],
+        "days_before_departure": DAYS2,
+        "fee_pct": "40.00",
+        "free_cancel": False,
+    }
 
     # AA cancels departure 2 (staff): the agency's cancel of booking 2 then costs nothing, whatever the schedule says.
     await _ok(await c.patch(f"/catalog/departures/{dep2['id']}", json={"status": "cancelled"}, headers=maker))
@@ -433,7 +443,12 @@ async def test_vnd_booking_cancel_end_to_end(client: Client, admin: asyncpg.Conn
         "booking_id": booking["booking_id"],
         "fee": {"amount": str(fee), "currency": "VND"},
         "refundable_b2b_amount": {"amount": str(total - fee), "currency": "VND"},
-        "fee_basis": {"policy_id": SEED, "days_before_departure": DAYS1, "fee_pct": f"{SEED_PCT:.2f}"},
+        "fee_basis": {
+            "policy_id": SEED,
+            "days_before_departure": DAYS1,
+            "fee_pct": f"{SEED_PCT:.2f}",
+            "free_cancel": False,
+        },
     }
     cancel_url = f"/b2b/v1/bookings/{booking['booking_id']}/cancel"
     reason = {"reason_code": "client_cancelled"}
@@ -491,7 +506,12 @@ async def test_a_later_backdated_policy_never_reprices_an_unlocked_booking(
     url = f"/b2b/v1/bookings/{booking['booking_id']}/cancel?dry_run=true"
     reason = {"reason_code": "client_cancelled"}
     preview = await _ok(await c.post(url, json=reason, headers=_m2m(m2m, "lg-dry-1")))
-    assert preview["fee_basis"] == {"policy_id": SEED, "days_before_departure": DAYS1, "fee_pct": f"{SEED_PCT:.2f}"}
+    assert preview["fee_basis"] == {
+        "policy_id": SEED,
+        "days_before_departure": DAYS1,
+        "fee_pct": f"{SEED_PCT:.2f}",
+        "free_cancel": False,
+    }
     # Control: had the booking been confirmed after that approval, the plan policy would apply.
     async with admin.transaction():
         await admin.execute(f'SET LOCAL ROLE "{owner}"')

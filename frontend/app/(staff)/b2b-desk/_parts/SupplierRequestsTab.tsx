@@ -293,15 +293,19 @@ function answerReady(d: Draft): boolean {
 function NetFields({ d, update }: { d: Draft; update: (p: Partial<Draft>) => void }) {
   const t = useT(MSG);
   return (
-    <div className="flex gap-2">
-      <label className="flex flex-1 flex-col gap-1">
-        <span className="text-xs font-semibold text-muted">{t("New net amount")}</span>
-        <Input value={d.net} inputMode="decimal" onChange={(e) => update({ net: e.target.value })} />
-      </label>
-      <label className="flex flex-col gap-1">
-        <span className="text-xs font-semibold text-muted">{t("Currency")}</span>
-        <CurrencySelect size="sm" value={d.currency} onChange={(e) => update({ currency: e.target.value })} />
-      </label>
+    <div className="flex flex-col gap-1">
+      <div className="flex gap-2">
+        <label className="flex flex-1 flex-col gap-1">
+          <span className="text-xs font-semibold text-muted">{t("New net amount")}</span>
+          <Input value={d.net} inputMode="decimal" onChange={(e) => update({ net: e.target.value })} />
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="text-xs font-semibold text-muted">{t("Currency")}</span>
+          <CurrencySelect size="sm" value={d.currency} onChange={(e) => update({ currency: e.target.value })} />
+        </label>
+      </div>
+      {/* AA-1359: the final quote reprices from this total with the same margin. */}
+      <span className="text-xs text-muted">{t("The supplier's total for every item of this request")}</span>
     </div>
   );
 }

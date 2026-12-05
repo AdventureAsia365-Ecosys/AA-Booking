@@ -6,9 +6,9 @@ Status: **built, agent-run** (AA-1073 / AA-1074, S277). The specs live in `signe
 
 ```
 cd frontend
-AWS_PROFILE=aa365-admin AWS_REGION=us-west-1 npm run test:signed-in
+AWS_PROFILE=aa365-sso AWS_REGION=us-west-1 npm run test:signed-in
 # rerun without a new code while the saved session is valid:
-BOOKING_E2E_REUSE_STATE=1 AWS_PROFILE=aa365-admin AWS_REGION=us-west-1 npm run test:signed-in
+BOOKING_E2E_REUSE_STATE=1 AWS_PROFILE=aa365-sso AWS_REGION=us-west-1 npm run test:signed-in
 ```
 
 What it checks: (a) the shell and `GET /api/booking/staff/me` (role `admin`, not a preview session); (b) Costs & profit,
@@ -31,7 +31,7 @@ dark, land in `e2e/results/signed-in/` (`BOOKING_E2E_SHOTS_DIR` to change), one 
 - **Blast radius.** `booking-admin` is Booking's full write admin: `staff.admin`, `retention.admin` (DRY RUN and live
   delete / redaction of Booking rows), `b2b.admin`, `customer.admin` and every write. Anyone who can read a sign-in
   code gets that role on the production client: the mailbox reader role (AA-CIS-App and AA-Partner, environment
-  `e2e`, branch `main`), the MFA admin role, and whoever controls mail for `e2e-mail.lumiguides.it.com`.
+  `e2e`, branch `main`), the admin (the MFA admin role or the Identity Center admin set), and whoever controls mail for `e2e-mail.lumiguides.it.com`.
 - **Read-only session, enforced (AA-910).** The backend refuses every request other than GET / HEAD / OPTIONS from
   this user with 403 `e2e_read_only`, on every client, before any DB access (`backend/app/auth/staff.py`,
   `E2E_TEST_STAFF_EMAIL`). Reads keep the admin permissions, so `/staff` and `/audit-log` still load. Write buttons
@@ -74,8 +74,9 @@ headers and cookies, which carry the session).
 
 ## Running it as an agent (local, no CI)
 
-AWS credentials of the MFA admin profile can read the mailbox (the bucket policy allows only the reader role and
-the admin role). Run with `AWS_PROFILE=aa365-admin AWS_REGION=us-west-1` and
+AWS credentials of the admin profile can read the mailbox (the bucket policy allows only the reader role and the
+admin: the MFA admin role or, since AA-1004, the Identity Center admin set). Run with
+`AWS_PROFILE=aa365-sso AWS_REGION=us-west-1` (`aa365-admin` with MFA is the fallback) and
 `BOOKING_E2E_BASE_URL=https://booking.lumiguides.it.com`. Only one run at a time (two runs race for the same codes).
 
 ## Making it a GitHub Actions job (later, not in this change)

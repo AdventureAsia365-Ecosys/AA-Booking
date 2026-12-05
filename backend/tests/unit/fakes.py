@@ -101,6 +101,7 @@ POLICY_SEED: dict[str, str] = {
     "supplier_request_first_reminder_hours": "12",
     "supplier_request_reminder_every_hours": "8",
     "supplier_request_max_reminders": "6",
+    "final_quote_free_cancel_increase_pct": '"8"',  # AA-1359 (bk-083): the legal guard of D4b = C
     # AA-1361 (bk-084): the agency deposit due days as seeded.
     "agency_deposit_due_business_days": "3",
 }

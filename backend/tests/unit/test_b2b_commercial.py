@@ -228,7 +228,7 @@ async def cancel(conn: ScriptedConn, **kw: Any) -> dict[str, Any]:
 EXPECTED_FEE = {
     "fee": {"amount": "575.00", "currency": "EUR"},
     "refundable_b2b_amount": {"amount": "575.00", "currency": "EUR"},
-    "fee_basis": {"policy_id": POLICY_ID, "days_before_departure": 20, "fee_pct": "50.00"},
+    "fee_basis": {"policy_id": POLICY_ID, "days_before_departure": 20, "fee_pct": "50.00", "free_cancel": False},
 }
 
 
@@ -270,6 +270,30 @@ async def test_cancel_of_a_departure_aa_cancelled_is_free() -> None:
     assert row[9:14] == (D("0"), "EUR", D("1150.00"), D("0"), D("1150.00"))
 
 
+GRANTED = {"id": "f-1359", "held_total": D("1000.00"), "final_total": D("1150.00"), "increase_pct": D("15.0000"),
+           "free_cancel_above_pct": D("8.0000"), "currency": "EUR", "created_at": NOW}  # fmt: skip
+
+
+@pytest.mark.asyncio
+async def test_cancel_after_a_rise_above_the_policy_is_free() -> None:
+    """AA-1359 legal guard: AA's final price rose after the hold above the policy value, so the cancel is free."""
+    conn = cancel_conn().on("WHERE hold_id = $1::uuid AND free_cancel", GRANTED)
+    preview = await cancel(conn, dry_run=True)
+    assert preview["fee"] == {"amount": "0.00", "currency": "EUR"} and preview["fee_basis"]["free_cancel"] is True
+    out = await cancel(conn)
+    assert out["fee_basis"] == {"policy_id": POLICY_ID, "days_before_departure": 20, "fee_pct": "0.00",
+                                "free_cancel": True}  # fmt: skip
+    assert out["refundable_b2b_amount"] == {"amount": "1150.00", "currency": "EUR"}
+    [row] = conn.sql("INSERT INTO booking.b2b_cancellations")
+    assert row[9:14] == (D("0"), "EUR", D("1150.00"), D("0"), D("1150.00"))
+    [note] = conn.sql("set_config('booking.status_note'")
+    assert note[0].endswith("(free cancel: AA's price rose after the hold)")
+    stored = {"policy_id": POLICY_ID, "days_before_departure": 20, "fee_pct": D("0"), "currency": "EUR",
+              "fee_amount": D("0.00"), "refundable_amount": D("1150.00"), "cancelled_at": NOW}  # fmt: skip
+    replay = await cancel(cancel_conn(stored=stored).on("WHERE hold_id = $1::uuid AND free_cancel", GRANTED))
+    assert replay["fee_basis"]["free_cancel"] is True
+
+
 @pytest.mark.asyncio
 async def test_cancel_outside_the_window_is_free() -> None:
     far = {**BOOKING, "start_date": NOW.date() + timedelta(days=90)}
@@ -301,7 +325,12 @@ async def test_cancel_without_a_locked_policy_uses_the_one_in_force_on_the_confi
     booking = {**BOOKING, "cancellation_policy_id": None}
     conn = cancel_conn(booking, in_force={"id": PLAN_POLICY, "tiers": '[{"min_days": 0, "fee_pct": 10}]'})
     out = await cancel(conn, dry_run=True)
-    assert out["fee_basis"] == {"policy_id": PLAN_POLICY, "days_before_departure": 20, "fee_pct": "10.00"}
+    assert out["fee_basis"] == {
+        "policy_id": PLAN_POLICY,
+        "days_before_departure": 20,
+        "fee_pct": "10.00",
+        "free_cancel": False,
+    }
     [args] = conn.sql("FROM booking.cancellation_policies p JOIN")
     # Only rows approved by the confirm count: a row approved later, even backdated, never re-prices the booking.
     assert args == ("b2b", PLAN, NOW.date(), NOW)

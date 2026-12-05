@@ -26,7 +26,7 @@ from typing import Any
 import asyncpg
 
 from app.auth.staff import Staff
-from app.b2b import confirm_gate, holds, plan_span, quotes, supplier_requests
+from app.b2b import confirm_gate, final_quote, holds, plan_span, quotes, supplier_requests
 from app.b2b.errors import B2BError
 from app.errors import Conflict, Invalid, NotFound, Unavailable
 from app.pricing import policy_values
@@ -134,6 +134,7 @@ async def hold_view(conn: asyncpg.Connection, hold: Any) -> dict[str, Any]:
         )
     per_line, span = await labels(conn, hold["quote_id"])
     lines = [_line_out(v, by_line.get(v.line_ref, []), per_line.get(v.line_no, NO_LABEL)) for v in found]
+    final = final_quote.staff_part(await final_quote.latest(conn, hold["id"]))  # AA-1359
     return {
         "hold_id": hold["id"],
         "quote_id": hold["quote_id"],
@@ -144,6 +145,7 @@ async def hold_view(conn: asyncpg.Connection, hold: Any) -> dict[str, Any]:
         "expires_at": hold["expires_at"],
         "ready": not any(line["blocking"] for line in lines),
         "lines": lines,
+        "final_quote": final,
     }
 
 

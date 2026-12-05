@@ -9,7 +9,8 @@
 // The mailbox also holds the CIS and CRM test users' mail, so every read checks the recipient.
 //
 // The runner's AWS CLI does the reads (no npm dependency): `s3api list-objects-v2` + `s3api get-object`, via execFile
-// (fixed argv, no shell). Locally the credentials are the MFA admin profile (AWS_PROFILE=aa365-admin); a later CI job
+// (fixed argv, no shell). Locally the credentials are the admin profile (AWS_PROFILE=aa365-sso, Identity Center; aa365-admin with MFA is the
+// fallback); a later CI job
 // would use the read-only mailbox role. This helper never deletes (the bucket lifecycle does). The code is a live
 // credential: never log or print it.
 import { execFile } from 'child_process';
