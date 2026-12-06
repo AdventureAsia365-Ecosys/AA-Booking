@@ -7,7 +7,9 @@ can emit ``hold.expired`` from one place (this handler).
 
 - **Handler**: batches of :data:`BATCH` due holds (``FOR UPDATE SKIP LOCKED``: a hold being confirmed or released right
   now is skipped and handled by that request), at most :data:`MAX_BATCHES` per run; result ``{"expired": n}``.
-  Idempotent (``WHERE status = 'active'``), so a released or retried run is harmless.
+  Idempotent (``WHERE status = 'active'``), so a released or retried run is harmless. AA-1383 (bk-088): in the same
+  transaction, each expired hold withdraws the supplier requests only it needed (reason ``hold_expired``,
+  :mod:`app.b2b.supplier_request_hold_end`), so the DMC gets no more reminders for a hold that ran out.
 - **Schedule** (:class:`ExpirySchedule`, a worker maintenance hook): on each maintenance pass, one cheap ``EXISTS`` on
   the partial index ``b2b_holds_due_idx``; only when a hold is due it queues one run with the idempotency key
   ``bk_b2b_hold_expire:<UTC minute>``, so no job row is written while nothing is due and two workers never queue twice
@@ -23,6 +25,7 @@ from typing import Any
 
 import asyncpg
 
+from app.b2b import supplier_request_hold_end
 from app.jobs import queue
 from app.jobs.queue import Job
 
@@ -54,6 +57,10 @@ async def expire_due(pool: asyncpg.Pool, *, batch: int = BATCH, max_batches: int
     for _ in range(max_batches):
         async with pool.acquire() as conn, conn.transaction():
             rows = await conn.fetch(EXPIRE_SQL, batch)
+            for row in rows:
+                await supplier_request_hold_end.withdraw_for_hold(
+                    conn, row["id"], reason="hold_expired", actor_type="system", actor_ref=f"system:{KIND}"
+                )
         total += len(rows)
         if len(rows) < batch:
             break

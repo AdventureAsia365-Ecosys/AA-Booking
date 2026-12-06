@@ -394,7 +394,9 @@ backend/
   app/b2b/supplier_requests.py  AA-1357 (bk-081): supplier requests before the agency quotes (create / reuse / supersede
                            per quote, answers, per-line state, line.supplier_status); supplier_request_plan.py (merge
                            hotel nights, one group per supplier, fingerprint); supplier_request_mail.py (bk_supplier_request_mail,
-                           bk_supplier_request_tick + TickSchedule: e-mail, reminders, overdue notice)
+                           bk_supplier_request_tick + TickSchedule: e-mail, reminders, overdue notice, AA-1383 withdrawn
+                           notice); supplier_request_hold_end.py (AA-1383, bk-088: a released / expired / cancelled
+                           hold withdraws the requests only it needed)
   app/routers/supplier_requests.py  AA-1357: /booking/b2b-desk/supplier-requests (list, detail, answer, withdraw, remind;
                            desk UX: preview, bulk remind); app/b2b/supplier_request_desk.py the desk list (what each
                            request asks), counts per state filter, remind_many; app/b2b/answer_preview.py the answer's
@@ -1038,7 +1040,9 @@ marker; `docs/adr/0002-three-person-approval-rules.md`; implementation notes `do
   422; a hash that is not the quote's, or a quote past `valid_until`, is 409 `price_changed` (no re-pricing within
   validity); a line that does not fit is 422 `sold_out` and nothing is held. Length = pricing policy parameter `b2b_hold_hours` (48),
   capped by the earliest departure start. An `active` hold past `expires_at` reads `expired` at once; the job
-  `bk_b2b_hold_expire` writes the status. `DELETE` releases (released / expired: no-op; confirmed: 422). Error codes
+  `bk_b2b_hold_expire` writes the status. `DELETE` releases (released / expired: no-op; confirmed: 422). A release, the
+  expiry job and a booking cancel withdraw the supplier requests only that hold needed (AA-1383, bk-088; see "Supplier
+  requests"). Error codes
   follow the contract: `sold_out` 422, `hold_expired` 410. **Contract 1.2 (AA-952)**: every `Hold` answer (place,
   read, extend) also carries the quote it holds: `price_hash` (what the confirm presents), `currency`, `fx` (the
   quote's lock, as `POST /quotes` answered it) and each line's `b2b_price`; the CRM writes the agency's AA lines from
@@ -2129,6 +2133,17 @@ our own code). Staff page `/finance` "Costs & profit" (tabs by permission), the 
 - **Requote**: a request is keyed by (agency, proposal ref, supplier, fingerprint of what it asks, never the price): a
   new quote that asks a supplier the same reuses its live request; a live request the new quote no longer asks is
   cancelled `superseded` (staff told when it was already confirmed).
+- **The hold ends, its requests end** (AA-1383, bk-088, `app/b2b/supplier_request_hold_end.py`; the B2B pipeline
+  rehearsal of 06/12/2026 found a released hold's requests still reminding the DMC): when the agency releases a hold
+  (`hold_released`), the hold runs out (`hold_expired`, the expiry job or a release past expiry) or the agency cancels
+  the booking (`booking_cancelled`), its live requests (open or confirmed) are cancelled with that reason, in the same
+  transaction: those of the hold's agency request with an item on the hold's quote (or a provisional quote its final
+  quote replaced) and none on a quote another live hold of the same request holds or on a quote priced after the hold
+  was placed (a re-check: the CRM quotes the client's new choice, reusing the requests, before it releases the old
+  hold). One audit row `supplier_request.withdrawn` (`after.reason`, `after.hold_id`), the `line.supplier_status`
+  event, no more reminders. The DMC gets a "withdrawn" e-mail (`bk_supplier_request_mail`, payload `notice =
+  'withdrawn'`, never touching `mail_status`; a refused one tells the staff once) only when the request e-mail reached
+  it (`mail_status = 'sent'`); a request it had confirmed also tells the staff (`supplier_request.hold_ended`).
 - **Answers** (B2B desk → "Supplier requests", `b2b_desk.write`): confirmed (supplier reference), confirmed at a new
   net (reference, amount, currency), declined (`sold_out`, `supplier_unavailable`, `other`); withdraw an open or
   confirmed request; remind now. Each answer writes `line.supplier_status` to `booking.outbox` for the lines of the
@@ -2210,7 +2225,8 @@ Decisions in `docs/implementation-notes/AA-1358.md`. No migration.
   whose suppliers all said yes shows "Waiting for the agency" with the hold's end (desk UX: the agency confirms in its
   CRM; the old "Ready for AA to confirm" pill named the wrong party).
 - **Not done here**: `cancel_reason = 'quote_expired'` still has
-  no producer (an open request outlives its quote until staff withdraw it or a requote supersedes it); a confirm the
+  no producer (an open request of a quote nobody held outlives it until staff withdraw it or a requote supersedes it;
+  a held one ends with its hold, AA-1383); a confirm the
   gate refused is not re-sent by Booking (the CRM decides).
 
 ## The final quote from the suppliers' confirmed nets (AA-1359, bk-083; Jira PR-33 rule R3, step 3 to 4)
@@ -3725,6 +3741,9 @@ on a Bedrock / vendor SDK call, a vendor SDK import or a vendor endpoint in `bac
   the request's supplier is the pricing maker's synthetic supply AND its agency is synthetic in CIS (one query
   `e2e_staff_supply.SUPPLIER_REQUEST_SYNTHETIC_SQL`); else 403 `e2e_synthetic_only`. No grant: `sales` and
   `contracting` hold `b2b_desk.write`. The route's audit row and `answered_by` name the identity.
+  A10e-8 (AA-1383 S306, the B2B pipeline rehearsal's cleanup): the staff identity (not the maker) also withdraws such
+  a request (POST `/booking/b2b-desk/supplier-requests/{ref}/withdraw`, no body; the same record check), the fallback
+  when the agency's ended hold did not already close it. No grant: `sales` holds `b2b_desk.write`.
 - Image scan (AA-879): Trivy in "Docker Build Check" fails on any fixable CRITICAL/HIGH finding (`ignore-unfixed`);
   accepted ones go into `.trivyignore` with a `# reason` line and `exp:YYYY-MM-DD` ≤ 90 days ahead.
 

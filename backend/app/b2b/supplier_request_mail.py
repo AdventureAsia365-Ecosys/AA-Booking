@@ -17,6 +17,11 @@
   passes, the overdue alert is the last automatic step (staff may still "remind now"). Read every run, so an edit on
   Pricing > Policy applies to the next reminder of every open request. Seeded 24 / 12 / 20 (/ 8 / 6): reminders at
   12 h and 20 h, the overdue alert at 24 h.
+- **Withdrawn notice** (AA-1383, bk-088; payload ``notice = 'withdrawn'``, queued by
+  :mod:`app.b2b.supplier_request_hold_end` when an agency hold ends and its request e-mail had reached the DMC): one
+  e-mail saying the request is no longer needed (same address, same test redirect); only while the request is
+  cancelled. It never touches the request's ``mail_status`` (that is the request e-mail's); a refused one tells the
+  staff once, so they phone the supplier.
 - **No traveller identity** (AA-1383 guard): the e-mail carries the request code, the due time and each item's
   :func:`app.b2b.supplier_request_plan.describe` text (:func:`mail_view`); the job payload is the request id and the
   reminder number. Never the agency's references, a name, an e-mail or a phone of a traveller.
@@ -54,6 +59,8 @@ BATCH = 200
 REMINDER_TYPE = "supplier_request.reminder"
 OVERDUE_TYPE = "supplier_request.overdue"
 MAIL_FAILED_TYPE = "supplier_request.mail_failed"
+WITHDRAWN = "withdrawn"  # AA-1383: payload notice of the withdrawn e-mail (app.b2b.supplier_request_hold_end)
+WITHDRAWN_FAILED_TYPE = "supplier_request.withdrawn_mail_failed"
 
 DUE_SQL = """
 SELECT EXISTS (SELECT 1 FROM booking.supplier_requests WHERE status = 'open' AND next_reminder_at <= now())
@@ -155,6 +162,28 @@ def render_html(view: dict[str, Any], *, redirect_note: str | None = None) -> st
     )
 
 
+def render_withdrawn_text(view: dict[str, Any], *, redirect_note: str | None = None) -> str:
+    out = [*([redirect_note, ""] if redirect_note else [])]
+    out += [f"Withdrawn: booking request {view['code']} from Adventure Asia", ""]
+    out += ["Adventure Asia no longer needs this request:", ""]
+    out += [f"{n}. {item}" for n, item in enumerate(view["items"], start=1)]
+    out += ["", "If you confirmed it, please release what you held for it. No reply is needed.", "", "-- ",
+            "Adventure Asia, automatic message."]  # fmt: skip
+    return "\n".join(out)
+
+
+def render_withdrawn_html(view: dict[str, Any], *, redirect_note: str | None = None) -> str:
+    esc = html.escape
+    note = f"<p><em>{esc(redirect_note)}</em></p>" if redirect_note else ""
+    items = "".join(f"<li>{esc(item)}</li>" for item in view["items"])
+    return (
+        f"{note}<h2>Withdrawn: booking request {esc(view['code'])}</h2>"
+        f"<p>Adventure Asia no longer needs this request:</p><ol>{items}</ol>"
+        "<p>If you confirmed it, please release what you held for it. No reply is needed.</p>"
+        "<p>Adventure Asia, automatic message.</p>"
+    )
+
+
 def _reason(settings: Settings, email: str | None) -> str | None:
     if not email:
         return "no_email"
@@ -165,19 +194,21 @@ def _reason(settings: Settings, email: str | None) -> str | None:
     return None
 
 
-def _message(settings: Settings, view: dict[str, Any], email: str) -> mailer.Message:
+def _message(settings: Settings, view: dict[str, Any], email: str, *, withdrawn: bool = False) -> mailer.Message:
     prod = settings.environment == "prod"
     note = (
         None if prod else f"Test copy: on {settings.environment} this request goes to the staff inbox, not to {email}."
     )
     prefix = "" if prod else f"[{settings.environment}] "
-    head = "Reminder: booking request" if view["reminder"] else "Booking request"
-    return mailer.Message(
-        to=email if prod else settings.staff_notify_email,
-        subject=f"{prefix}{head} {view['code']}, answer by {view['due']}"[:200],
-        text=render_text(view, redirect_note=note),
-        html=render_html(view, redirect_note=note),
-    )
+    if withdrawn:
+        subject = f"{prefix}Withdrawn: booking request {view['code']}"
+        text, body = render_withdrawn_text(view, redirect_note=note), render_withdrawn_html(view, redirect_note=note)
+    else:
+        head = "Reminder: booking request" if view["reminder"] else "Booking request"
+        subject = f"{prefix}{head} {view['code']}, answer by {view['due']}"
+        text, body = render_text(view, redirect_note=note), render_html(view, redirect_note=note)
+    to = email if prod else settings.staff_notify_email
+    return mailer.Message(to=to, subject=subject[:200], text=text, html=body)
 
 
 async def _record(
@@ -210,9 +241,17 @@ async def _record(
 
 
 async def run_mail(
-    pool: asyncpg.Pool, settings: Settings, send_mail: Callable[[mailer.Message], Any], request_id: str, reminder: int
+    pool: asyncpg.Pool,
+    settings: Settings,
+    send_mail: Callable[[mailer.Message], Any],
+    request_id: str,
+    reminder: int,
+    notice: str | None = None,
 ) -> dict[str, Any]:
-    """E-mail one open request (or its reminder); a closed request is skipped."""
+    """E-mail one open request (or its reminder); a closed request is skipped. ``notice = 'withdrawn'``: the withdrawn
+    notice of a cancelled request instead (:func:`run_withdrawn`)."""
+    if notice == WITHDRAWN:
+        return await run_withdrawn(pool, settings, send_mail, request_id)
     async with pool.acquire() as conn:
         row = await conn.fetchrow(MAIL_SQL, request_id)
         if row is None:
@@ -243,6 +282,45 @@ async def run_mail(
     return {"outcome": "sent", "request": row["code"], "reminder": reminder, "redirected": redirected}
 
 
+async def run_withdrawn(
+    pool: asyncpg.Pool, settings: Settings, send_mail: Callable[[mailer.Message], Any], request_id: str
+) -> dict[str, Any]:
+    """AA-1383: tell the DMC a cancelled request is no longer needed (skipped unless it is cancelled). Never writes the
+    request's ``mail_status``; a refused or unsendable notice tells the staff once (:data:`WITHDRAWN_FAILED_TYPE`)."""
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow(MAIL_SQL, request_id)
+        if row is None:
+            raise PermanentError(f"supplier request {request_id} not found")
+        row = dict(row)
+        if row["status"] != "cancelled":
+            return {"outcome": "skipped", "reason": f"request is {row['status']}"}
+        items = [r["description"] for r in await conn.fetch(sr.ITEMS_SQL, request_id)]
+    email = row["supplier_email"]
+    reason = _reason(settings, email)
+    if reason is None:
+        try:
+            ref = str(await send_mail(_message(settings, mail_view(row["code"], "", items, 0), email, withdrawn=True)))
+        except mailer.MailError as exc:
+            if not exc.permanent:
+                raise  # throttling / network: the runner retries
+            reason = f"e-mail refused: {exc.code}"
+        else:
+            return {"outcome": "sent", "request": row["code"], "notice": WITHDRAWN, "ref": ref[:200]}
+    async with pool.acquire() as conn:
+        await notifications.notify_staff_once(
+            conn,
+            type=WITHDRAWN_FAILED_TYPE,
+            title=f"{row['code']}: withdrawal e-mail to {row['supplier_name']} not sent",
+            message=f"Tell the supplier the request is withdrawn. {reason}"[:500],
+            entity_type=sr.ENTITY,
+            entity_id=row["id"],
+            reminder_key="mail:withdrawn",
+            data={"code": row["code"]},
+        )
+    log.warning("%s %s withdrawn notice not sent: %s", sr.MAIL_KIND, row["code"], reason)
+    return {"outcome": "not_sent", "reason": reason[:500], "request": row["code"], "notice": WITHDRAWN}
+
+
 def _uuid(value: Any) -> str | None:
     try:
         return str(uuid.UUID(str(value)))
@@ -268,9 +346,12 @@ def build_mail_handler(
         payload = job.payload or {}
         request_id = _uuid(payload.get("request_id"))
         reminder = payload.get("reminder", 0)
+        notice = payload.get("notice")
         if request_id is None or not isinstance(reminder, int) or isinstance(reminder, bool) or reminder < 0:
             raise PermanentError("payload needs request_id (uuid) and reminder (integer >= 0)")
-        return await run_mail(pool, settings, send_mail, request_id, reminder)
+        if notice not in (None, WITHDRAWN):
+            raise PermanentError(f"notice is {WITHDRAWN!r} or absent")
+        return await run_mail(pool, settings, send_mail, request_id, reminder, notice)
 
     return handle
 
