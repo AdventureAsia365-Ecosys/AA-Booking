@@ -83,7 +83,7 @@ async def test_a_released_hold_withdraws_its_request_and_tells_the_dmc(
     assert audit["actor_type"] == "system"
     assert json.loads(audit["after"]) == {"status": "cancelled", "reason": "hold_released", "hold_id": hold["hold_id"]}
     rows = await admin.fetch(
-        "SELECT payload::text AS payload FROM booking.job WHERE kind = $1 ORDER BY created_at", sr.MAIL_KIND
+        "SELECT payload::text AS payload FROM booking.job WHERE kind = $1 ORDER BY created_at, id", sr.MAIL_KIND
     )
     jobs = [json.loads(r["payload"]) for r in rows]
     assert jobs[-1] == {"request_id": request["id"], "reminder": 0, "notice": "withdrawn"}

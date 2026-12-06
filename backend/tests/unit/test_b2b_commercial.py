@@ -279,7 +279,8 @@ async def test_cancel_after_a_final_quote_follows_the_policy() -> None:
     assert preview["fee"] == {"amount": "575.00", "currency": "EUR"} and "free_cancel" not in preview["fee_basis"]
     out = await cancel(conn)
     assert out["fee_basis"] == {"policy_id": POLICY_ID, "days_before_departure": 20, "fee_pct": "50.00"}
-    assert not conn.sql("b2b_final_quotes")
+    # the fee never reads them; AA-1383: only the query of the supplier requests the booking ends names them
+    assert not [args for sql, args in conn.calls if "b2b_final_quotes" in sql and "FOR UPDATE OF r" not in sql]
     [audit] = conn.sql("INSERT INTO booking.audit_logs")
     assert "free_cancel" not in str(audit) and "free cancel" not in str(audit)
 
