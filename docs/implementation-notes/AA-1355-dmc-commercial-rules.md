@@ -76,9 +76,10 @@ Source: root ADR 0024 (Accepted S305), the S305 counterparty-policy and approval
 
 - Backend: new `app/terms/{__init__,registry,resolve,dmc}.py`; `app/b2b/supplier_requests.py` (basis + resolved
   answer hours on a new request; `require_timings` asks the DMC defaults), `app/b2b/auto_accept.py`
-  (`held_by_rules`), `app/routers/supply_model.py` (two routes, `RulesBody`), `app/pricing/policy_params.py` (two
-  parameters), `policy_params_supplier_requests.py` (`used_by`), `policy_guides_terms.py` (EN / VI guides),
-  `policy_guides.py`, `policy_hints.py` (VI pending text), `app/db.py` (readiness bk-087).
+  (`held_by_rules`), `app/routers/supply_model.py` (two routes, `RulesBody`),
+  `app/pricing/policy_params_supplier_requests.py` (the two new parameters as specs, `used_by` of the answer hours),
+  `policy_guides_terms.py` (EN / VI guides), `policy_guides.py`, `policy_hints.py` (VI pending text), `app/db.py`
+  (readiness bk-087).
 - Frontend: `ContractCommercialRules.tsx` (+ messages), `ContractDrawer.tsx`, `SupplierDetailView.tsx` (+ messages),
   `lib/contractCommercialRules.ts` (+ node test), `lib/api/suppliers.ts`, `ui/local/phrases/supply.ts`.
 - Tests: unit `test_aa1355_dmc_rules.py` (registry, lint, merge, golden "nothing set = today", warnings, API module,
@@ -103,6 +104,9 @@ Source: root ADR 0024 (Accepted S305), the S305 counterparty-policy and approval
   one-line ADR note (root) is a follow-up for the tech lead to confirm.
 - Behaviour change at deploy: none for existing data. Every contract sets nothing, so every request resolves to the
   same defaults as before (golden test); new requests carry `terms_basis`.
+- The two new parameters are specs in `policy_params_supplier_requests.py` (not `Param(...)` in `policy_params.py`,
+  which is at the 800-line code-health limit). Like the other spec-module keys, the root catalogue scanner
+  (`tools/catalogue/surface.py`, `Param("key"` in `policy_params.py` only) does not list them: a root follow-up.
 - No new setting beyond the two seeded policy values; no new job kind, no new permission (`supply.read` /
   `supply.write`), no agency-visible field (the CRM half is a follow-up of the agency slice).
 - No paid call, no personal data; fixtures use invented names.

@@ -140,8 +140,9 @@ export function RuleWarnings({ warnings }: { warnings: RuleWarning[] }) {
 }
 
 /** Each rule as it applies to this contract, with its source, and the warnings (read only). */
-export function CommercialRulesSummary({ contractId }: { contractId: string | undefined }) {
+export function CommercialRulesSummary({ contract }: { contract: { id: string } | null | undefined }) {
   const t = useT(MSG);
+  const contractId = contract?.id;
   const q = useQuery({
     queryKey: ["contract-rules", contractId],
     queryFn: () => suppliersApi.contractRules(contractId as string),
@@ -180,16 +181,17 @@ export function CommercialRulesSummary({ contractId }: { contractId: string | un
   );
 }
 
-/** The read-only "Commercial rules" drawer of any contract (row menu of the Contracts table). */
-export function CommercialRulesDrawer({ contract, onClose }: { contract: { id: string; title: string }; onClose: () => void }) {
+/** The read-only "Commercial rules" drawer of any contract (row menu of the Contracts table); nothing without one. */
+export function CommercialRulesDrawer({ contract, onClose }: { contract: { id: string; title: string } | null; onClose: () => void }) {
   const t = useT(MSG);
   const tx = useTx();
+  if (!contract) return null;
   return (
     <Drawer open onClose={onClose} title={t("Commercial rules: {0}", tx(contract.title))} testId="commercial-rules-drawer">
       <p className="text-[13px] text-muted">
         {t("The rules that apply to booking requests sent to this DMC under this contract. A request keeps the rules it was sent under.")}
       </p>
-      <CommercialRulesSummary contractId={contract.id} />
+      <CommercialRulesSummary contract={contract} />
     </Drawer>
   );
 }

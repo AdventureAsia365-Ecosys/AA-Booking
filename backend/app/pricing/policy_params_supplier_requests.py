@@ -17,6 +17,11 @@ the interval only spaces reminders after the second one while the answer is not 
 - AA-1359 (bk-083): ``final_quote_free_cancel_increase_pct`` (seeded 8 the same day) is retired (tech lead decision
   S305: no free-cancel right after a final quote, the agency decides on the reported price; listed in
   :data:`app.pricing.policy_params.RETIRED`, its rows stay as history).
+- AA-1355 (bk-087, root ADR 0024 decision 2): two AA defaults of contract-driven terms, :data:`TERMS_SPECS`
+  (tech lead decisions of 05/12/2026): ``b2b_auto_accept_full_confirm`` (true; a line is accepted with no staff step
+  when its suppliers confirm every item, unless the DMC contract says otherwise; read through
+  :mod:`app.terms.registry`) and ``b2b_hold_after_price_change_hours`` (48; the agency's hold after a supplier's final
+  price changes it; the hold is a later slice, only the DMC contract warnings read it until then: ``stored``).
 
 :mod:`app.pricing.policy_params` builds a :class:`~app.pricing.policy_params.Param` from each spec here (plain data,
 so this module imports nothing from it).
@@ -35,6 +40,12 @@ SECOND_REMINDER_HOURS = "supplier_request_second_reminder_hours"  # AA-1383 (bk-
 KEYS = (ANSWER_HOURS, FIRST_REMINDER_HOURS, SECOND_REMINDER_HOURS, REMINDER_EVERY_HOURS, MAX_REMINDERS)  # the timings
 # What the reminder run reads, in the order app.b2b.supplier_request_mail.next_reminder takes them.
 CADENCE_KEYS = (FIRST_REMINDER_HOURS, SECOND_REMINDER_HOURS, REMINDER_EVERY_HOURS, MAX_REMINDERS)
+
+AUTO_ACCEPT_FULL_CONFIRM = "b2b_auto_accept_full_confirm"  # AA-1355 (bk-087)
+HOLD_AFTER_PRICE_CHANGE_HOURS = "b2b_hold_after_price_change_hours"  # AA-1355 (bk-087)
+HOLD_PENDING = (
+    "The hold is not kept after a price change yet; the DMC contract warnings compare the DMC's price hold with it."
+)
 
 _SENDER = "app.b2b.supplier_requests"
 _REMINDER = "app.b2b.supplier_request_mail"
@@ -107,5 +118,33 @@ SPECS: tuple[dict[str, Any], ...] = (
         "section": "operations",
         "minimum": Decimal("0"),
         "maximum": Decimal("50"),
+    },
+    # AA-1355 (bk-087, root ADR 0024): the AA defaults of contract-driven terms, in the sections they act on.
+    {
+        "key": HOLD_AFTER_PRICE_CHANGE_HOURS,
+        "type": "integer",
+        "unit": "hours",
+        "question": "ADR 0024",
+        "group": "pricing",
+        "label": "Hold kept after a price change",
+        "help": "Hours an agency keeps its hold after a supplier's final price changes it; never longer than the "
+        "DMC's stated price hold.",
+        "used_by": "stored",
+        "section": "holds",
+        "minimum": Decimal("1"),
+        "maximum": Decimal("720"),
+        "pending": HOLD_PENDING,
+    },
+    {
+        "key": AUTO_ACCEPT_FULL_CONFIRM,
+        "type": "boolean",
+        "unit": None,
+        "question": "ADR 0024",
+        "group": "pricing",
+        "label": "Accept a line on the supplier's full confirmation",
+        "help": "When every supplier of an on-request line confirms, the line is accepted with no staff step; a DMC "
+        "contract may say otherwise.",
+        "used_by": "app.terms.registry",
+        "section": "desk",
     },
 )

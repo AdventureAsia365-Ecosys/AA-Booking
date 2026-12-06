@@ -457,7 +457,7 @@ function Contracts({ s, canWrite }: { s: SupplierDetail; canWrite: boolean }) {
         />
       </div>
       {drawer && <ContractDrawer supplierRef={s.code} contract={drawer.contract} onClose={() => setDrawer(null)} />}
-      {rulesOf && <CommercialRulesDrawer contract={rulesOf} onClose={() => setRulesOf(null)} />}
+      <CommercialRulesDrawer contract={rulesOf} onClose={() => setRulesOf(null)} />
       {importing && <RateSheetDrawer supplierRef={s.code} onClose={() => setImporting(false)} />}
       <ConfirmDialog
         open={move !== null}
@@ -473,7 +473,7 @@ function Contracts({ s, canWrite }: { s: SupplierDetail; canWrite: boolean }) {
             <>
               {t("Publish")} <strong className="text-ink">{tx(k?.title)}</strong> ({k?.currency}{t(")? You confirm you checked the terms entered by {0}. Once published the contract is fixed.", k?.updated_by_name ?? k?.created_by_name ?? t("another staff member"))}
               <ContractPublishReview contract={k} acknowledged={acknowledged} onAcknowledge={setAcknowledged} />
-              <CommercialRulesSummary contractId={k?.id} />
+              <CommercialRulesSummary contract={k} />
             </>
           ) : (
             <>
