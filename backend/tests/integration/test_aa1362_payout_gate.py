@@ -26,7 +26,7 @@ import pytest
 import pytest_asyncio
 
 from app.agency_billing import booking_invoices as bi
-from app.ops import payout_gate
+from app.ops import lifecycle, payout_gate
 from tests.integration import ops
 from tests.integration import test_aa1037_agency_billing as base
 from tests.integration.test_aa1037_agency_billing import FIN_A, FIN_B, Client, _entity, _hold, _ok, _partner
@@ -62,6 +62,13 @@ async def _purge(conn: asyncpg.Connection) -> None:
         await conn.execute("ALTER TABLE booking.supplier_contract_terms ENABLE TRIGGER supplier_contract_terms_guard")
         await conn.execute(f"DELETE FROM booking.supplier_contracts WHERE supplier_id IN ({suppliers})")  # noqa: S608
         await conn.execute(f"DELETE FROM booking.suppliers WHERE company_name = '{SUPPLIER}'")  # noqa: S608
+
+
+async def _ops_today(conn: asyncpg.Connection) -> Any:
+    """Today in the ops time zone, the day the schedule counts from (the DB's current_date is UTC: between 17:00Z and
+    midnight UTC it is still yesterday in Ho Chi Minh City, and the expected due dates came out one day early)."""
+    tz = await lifecycle.ops_timezone(conn)
+    return await conn.fetchval("SELECT (now() AT TIME ZONE $1)::date", tz)
 
 
 @pytest_asyncio.fixture
@@ -129,7 +136,7 @@ async def test_the_payout_waits_for_the_agency_and_the_dates_come_from_the_contr
     await _entity(c, cis)
     tid, pid = await _partner(admin_conn, "Heron Point Travel")
     now = await admin_conn.fetchval("SELECT now()")
-    today = await admin_conn.fetchval("SELECT current_date")
+    today = await _ops_today(admin_conn)
     departs = today + timedelta(days=60)
     hold = await _hold(admin_conn, pid, tid, total="1000.00", confirmed=now, departs=departs, tag="1362")
     case_id, case = await admin_conn.fetchrow(
@@ -216,7 +223,7 @@ async def test_an_early_payout_request_fixes_the_bill_until_it_is_withdrawn(
     await _entity(c, cis)
     tid, pid = await _partner(admin_conn, "Heron Point Scope")
     now = await admin_conn.fetchval("SELECT now()")
-    today = await admin_conn.fetchval("SELECT current_date")
+    today = await _ops_today(admin_conn)
     departs = today + timedelta(days=60)
     hold = await _hold(admin_conn, pid, tid, total="1000.00", confirmed=now, departs=departs, tag="1362s")
     case_id, case = await admin_conn.fetchrow(
