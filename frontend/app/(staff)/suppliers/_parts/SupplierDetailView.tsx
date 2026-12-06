@@ -11,12 +11,13 @@ import { useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Ban, CalendarDays, CheckCircle2, FileSpreadsheet, FileText, Hash, MapPin, Pencil, Plus, Power, Store, Tag } from "lucide-react";
+import { Ban, CalendarDays, CheckCircle2, FileSpreadsheet, FileText, Hash, MapPin, Pencil, Plus, Power, Scale, Store, Tag } from "lucide-react";
 import { ApiError } from "@/lib/api/client";
 import { suppliersApi, type SupplierContract, type SupplierDetail } from "@/lib/api/suppliers";
 import { Button, Code, ConfirmDialog, DataTable, PageFrame, DateText, EmptyState, ErrorState, FromCisTag, Section, useCan, useStaff, useToast, RowMenu, type RowMenuItem } from "@/ui";
 import { DetailHeader, DetailSkeleton, Fact, FactGrid, MetaItem, useDetailTab } from "@/app/(staff)/_parts/DetailHeader";
 import { ContractDrawer } from "./ContractDrawer";
+import { CommercialRulesDrawer, CommercialRulesSummary } from "./ContractCommercialRules";
 import { RateSheetDrawer } from "./RateSheetDrawer";
 import { ContractPublishReview } from "./RateReview";
 import { RatesTab } from "./RatesTab";
@@ -290,6 +291,7 @@ function Contracts({ s, canWrite }: { s: SupplierDetail; canWrite: boolean }) {
   const toast = useToast();
   const list = useQuery({ queryKey: ["supplier", s.code, "contracts"], queryFn: () => suppliersApi.contracts(s.code) });
   const [drawer, setDrawer] = useState<{ contract?: SupplierContract } | null>(null);
+  const [rulesOf, setRulesOf] = useState<SupplierContract | null>(null); // AA-1355: the commercial rules drawer
   const [importing, setImporting] = useState(false);
   const [move, setMove] = useState<Move>(null);
   const [acknowledged, setAcknowledged] = useState(false); // AA-1153: the publisher checked the rate review warnings
@@ -315,11 +317,14 @@ function Contracts({ s, canWrite }: { s: SupplierDetail; canWrite: boolean }) {
     k.actions?.publish ? !k.actions.publish.allowed : (k.writers ?? [k.updated_by ?? k.created_by]).includes(me.cis_user_id);
 
   function menuFor(k: SupplierContract): RowMenuItem[] {
-    if (!canWrite) return [];
+    // AA-1355: every reader may see the commercial rules (as they apply, with the back-to-back warnings).
+    const rulesItem: RowMenuItem = { label: t("Commercial rules"), icon: <Scale size={15} />, onSelect: () => setRulesOf(k) };
+    if (!canWrite) return [rulesItem];
     if (k.status === "draft") {
       const own = isMaker(k);
       const items: RowMenuItem[] = [
         { label: t("Edit draft"), icon: <Pencil size={15} />, onSelect: () => setDrawer({ contract: k }) },
+        rulesItem,
       ];
       if (canPublish) {
         items.push({
@@ -332,9 +337,9 @@ function Contracts({ s, canWrite }: { s: SupplierDetail; canWrite: boolean }) {
       return items;
     }
     if (k.status === "published") {
-      return [{ label: t("Expire"), icon: <Ban size={15} />, onSelect: () => ask({ kind: "expire", contract: k }), danger: true }];
+      return [rulesItem, { label: t("Expire"), icon: <Ban size={15} />, onSelect: () => ask({ kind: "expire", contract: k }), danger: true }];
     }
-    return [];
+    return [rulesItem];
   }
 
   // AA-910 (S250): title 200 px, terms 120 px and "Entered by" 140 px on desktop (full text in the tooltips), so the
@@ -452,6 +457,7 @@ function Contracts({ s, canWrite }: { s: SupplierDetail; canWrite: boolean }) {
         />
       </div>
       {drawer && <ContractDrawer supplierRef={s.code} contract={drawer.contract} onClose={() => setDrawer(null)} />}
+      {rulesOf && <CommercialRulesDrawer contract={rulesOf} onClose={() => setRulesOf(null)} />}
       {importing && <RateSheetDrawer supplierRef={s.code} onClose={() => setImporting(false)} />}
       <ConfirmDialog
         open={move !== null}
@@ -467,6 +473,7 @@ function Contracts({ s, canWrite }: { s: SupplierDetail; canWrite: boolean }) {
             <>
               {t("Publish")} <strong className="text-ink">{tx(k?.title)}</strong> ({k?.currency}{t(")? You confirm you checked the terms entered by {0}. Once published the contract is fixed.", k?.updated_by_name ?? k?.created_by_name ?? t("another staff member"))}
               <ContractPublishReview contract={k} acknowledged={acknowledged} onAcknowledge={setAcknowledged} />
+              <CommercialRulesSummary contractId={k?.id} />
             </>
           ) : (
             <>
