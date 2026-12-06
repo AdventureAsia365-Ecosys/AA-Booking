@@ -412,8 +412,8 @@ PARAMS: dict[str, Param] = {
             minimum=_d("0"),
             maximum=_d("100"),
         ),
+        # AA-1355 (bk-087, root ADR 0024): the AA default of the agency's hold after a price change (decision 7c).
         Param(
-            # AA-1355 (bk-087, root ADR 0024): the AA default of the agency's hold after a price change (decision 7c).
             "b2b_hold_after_price_change_hours",
             INTEGER,
             "hours",
@@ -429,8 +429,8 @@ PARAMS: dict[str, Param] = {
             pending="The hold is not kept after a price change yet; the DMC contract warnings compare the DMC's price "
             "hold with it.",
         ),
+        # AA-1355 (bk-087, root ADR 0024 decision 7e): the AA default; a DMC contract may set its own.
         Param(
-            # AA-1355 (bk-087, root ADR 0024 decision 7e): the AA default; a DMC contract may set its own.
             "b2b_auto_accept_full_confirm",
             BOOLEAN,
             None,
