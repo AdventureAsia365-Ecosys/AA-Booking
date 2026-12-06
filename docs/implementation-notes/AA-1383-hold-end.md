@@ -67,5 +67,7 @@ before this one (`docs/implementation-notes/AA-1383-bk088.md`, bk-088); this cod
 - The CRM side (AA-Partner, same lane): withdrawing a sent proposal now releases its Booking hold, which is what
   reaches `release_hold` here. A trip marked Lost without a withdraw leaves the hold until it runs out (48 h), then
   the expiry job ends the requests.
+- Not a trigger: a new hold of the same proposal version writing down an old one already past its expiry
+  (`holds._create`). The new quote it holds either reuses those requests (kept) or superseded them already.
 - A10e is TEMPORARY like the whole A10 family: removed at go-live (AA-1054).
 - No paid call, no personal data: codes, ids and a reason. Fixtures use invented names only.
