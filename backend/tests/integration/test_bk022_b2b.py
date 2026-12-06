@@ -29,6 +29,7 @@ import pytest_asyncio
 
 from app.b2b import expiry
 from app.db import Database
+from tests.integration.conftest import apply_migrations
 from tests.integration.test_bk020_b2b import (  # noqa: F401 — fixtures admin, client, plan are used by name
     DAY1,
     DAY2,
@@ -96,8 +97,13 @@ EVENT_KEYS = {
 @pytest_asyncio.fixture
 async def desk(admin: asyncpg.Connection, plan: dict[str, str]) -> AsyncIterator[dict[str, str]]:
     """bk-022 again (re-runnable), a content creator, and our rows cleaned before the bk-020 fixture deletes
-    departures, holds and partners (incidents reference departures; the outbox has no FKs)."""
+    departures, holds and partners (incidents reference departures; the outbox has no FKs).
+
+    The bk-022 re-run takes back the later outbox column grants (its table-level REVOKE drops them) and CHECKs: put
+    bk-081 / bk-083 back after it, as Dev has them. The agency cancel writes ``line.supplier_status`` as role
+    ``booking`` when it withdraws the booking's supplier requests (AA-1383)."""
     await admin.execute(MIGRATION.read_text(encoding="utf-8"))
+    await apply_migrations(admin, only=[81, 83])
     await admin.execute(
         "INSERT INTO booking.staff_users (cis_user_id, role, active, name) VALUES ($1, 'content_creator', true, $1)"
         " ON CONFLICT (cis_user_id) DO UPDATE SET role = EXCLUDED.role, active = true",
@@ -243,7 +249,8 @@ async def test_feed_desk_and_incident_end_to_end(
     history = await _ok(await c.get(f"/b2b-desk/departures/{dep1['id']}/incidents", headers=sales))
     assert [h["id"] for h in history["items"]] == [incident["id"]]
 
-    # Cancel the booking (AA-974): booking.cancelled.
+    # Cancel the booking (AA-974): booking.cancelled; the room's supplier request ends with it (AA-1383, bk-088):
+    # line.supplier_status, the line no longer asked of its supplier.
     cancel = f"/b2b/v1/bookings/{booking['booking_id']}/cancel"
     await _ok(await c.post(cancel, json={"reason_code": "client_cancelled"}, headers=_m2m(m2m, "b3-1-cancel-key")))
 
@@ -260,8 +267,10 @@ async def test_feed_desk_and_incident_end_to_end(
         ("departure.incident", None, None, dep1["id"]),
         ("departure.incident_cleared", None, None, dep1["id"]),
         ("booking.cancelled", h1, None, None),
+        ("line.supplier_status", None, "room", None),
     ]
     by_type = {e["type"]: e for e in feed["items"]}
+    assert by_type["line.supplier_status"]["supplier_state"] == "not_requested"
     assert by_type["line.confirmed"]["booking_id"] == booking["booking_id"]
     assert by_type["line.declined"]["decline_code"] == "supplier_unavailable"
     assert by_type["booking.cancelled"]["booking_id"] == booking["booking_id"]

@@ -48,7 +48,9 @@ before this one (`docs/implementation-notes/AA-1383-bk088.md`, bk-088); this cod
 - `CONTEXT.md`: module map, B2B holds, "Supplier requests" (the hold ends, its requests end), A10e-8.
 - Tests: new `tests/unit/test_aa1383_hold_end.py` (the function, the three callers, the e-mail, A10e-8 through the
   real app), new `tests/integration/test_aa1383_hold_end.py` (release, re-check then expiry, booking cancel, over HTTP
-  on PostgreSQL); the reviewed allow-list tests of AA-1087 and AA-1153.
+  on PostgreSQL); the reviewed allow-list tests of AA-1087 and AA-1153. `test_bk022_b2b.py` / `test_bk026_b2b.py`:
+  their fixtures put bk-081 / bk-083 back (see Should know) and the bk-022 feed now ends with the cancelled
+  booking's `line.supplier_status` (`not_requested`) for the room.
 
 ## Tradeoffs
 
@@ -79,3 +81,7 @@ before this one (`docs/implementation-notes/AA-1383-bk088.md`, bk-088); this cod
   (`holds._create`). The new quote it holds either reuses those requests (kept) or superseded them already.
 - A10e is TEMPORARY like the whole A10 family: removed at go-live (AA-1054).
 - No paid call, no personal data: codes, ids and a reason. Fixtures use invented names only.
+- Integration tests: the agency cancel now writes `line.supplier_status` as role `booking`. A test re-run of
+  bk-022 (its table-level `REVOKE` on `booking.outbox` drops the later column grants) or bk-023 takes back the
+  bk-081 column grants and CHECK, so the cancel failed with `permission denied for table outbox` in CI. Dev is
+  not affected (each file runs once there); the B2B fixtures re-apply bk-081 / bk-083 first, as AA-1357 does.

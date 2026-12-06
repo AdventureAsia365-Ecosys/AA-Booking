@@ -28,6 +28,7 @@ import pytest_asyncio
 
 from app.db import Database
 from tests.integration import ops
+from tests.integration.conftest import apply_migrations
 from tests.integration.test_bk020_b2b import (  # noqa: F401 — fixtures admin, client, plan are used by name
     SALES,
     _m2m,
@@ -65,6 +66,10 @@ Client = tuple[httpx.AsyncClient, LocalCis, LocalM2M, Database]
 
 @pytest_asyncio.fixture
 async def b2b(admin: asyncpg.Connection, rules: dict[str, str]) -> AsyncIterator[dict[str, str]]:  # noqa: F811
+    """bk-081 / bk-083 back first: tests of bk-022 / bk-023 re-run those files, which take back the outbox column
+    grants and CHECKs of ``line.supplier_status``; the agency cancel writes that event as role ``booking`` when it
+    withdraws the booking's supplier requests (AA-1383). Our outbox rows are deleted afterwards."""
+    await apply_migrations(admin, only=[81, 83])
     try:
         yield rules
     finally:
