@@ -3460,6 +3460,13 @@ rules resolved when the request was sent, fixed by the replaced `supplier_reques
 parameters `b2b_auto_accept_full_confirm` (true) and `b2b_hold_after_price_change_hours` (48), version 1 approved (tech
 lead decisions of 05/12/2026). No new table; the new columns are `conf:commercial`, never shown to an agency.
 
+### `bk-088` (AA-1383: a supplier request ends with its agency hold — needs `bk-081`)
+
+A **contract** file (MIG-4; the code PR raises readiness to bk-088). `supplier_requests_cancel_chk` replaced:
+`cancel_reason` may also be `hold_released` (the agency released its hold), `hold_expired` (the hold ran out) or
+`booking_cancelled` (the agency cancelled the booking the hold became). Nothing else of the CHECK changes. No new
+table, no personal data. The running code writes none of the new reasons, so nothing changes until the code PR.
+
 ## Out of scope today
 
 A payment provider (money is marked by hand, AA-682 D6), tax lines / the legal VAT e-invoice on the B2C invoices
