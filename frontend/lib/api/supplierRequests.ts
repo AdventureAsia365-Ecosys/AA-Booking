@@ -53,7 +53,15 @@ export interface SupplierRequest {
   decline_code: SupplierDeclineCode | null;
   cancelled_at: IsoDateTime | null;
   cancelled_by: string | null;
-  cancel_reason: "superseded" | "quote_expired" | "staff_withdrawn" | null;
+  // AA-1383 (bk-088): the last three when the agency's hold ends (released, ran out, booking cancelled).
+  cancel_reason:
+    | "superseded"
+    | "quote_expired"
+    | "staff_withdrawn"
+    | "hold_released"
+    | "hold_expired"
+    | "booking_cancelled"
+    | null;
   created_by: string;
   created_at: IsoDateTime;
   first_quote_id: string;

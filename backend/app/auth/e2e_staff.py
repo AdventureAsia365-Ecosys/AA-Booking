@@ -68,6 +68,8 @@ agency payment recorded by one finance user and approved by another (maker-check
   with the mark) AND its agency is synthetic in CIS (checked in :mod:`app.auth.e2e_staff_supply`); else 403
   ``e2e_synthetic_only``. The body is the route's own fields with the supplier reference marked (a decline: no
   reference), else 403 ``e2e_read_only``. The route's own audit row and ``answered_by`` name the identity.
+  A10e-8 (AA-1383, S306): the staff identity also withdraws such a request (:data:`SUPPLIER_REQUEST_WITHDRAW`, the
+  same record check, no body), the rehearsal cleanup's fallback when an ended hold did not close it.
 
 - **Policy decisions and bills (A10e-6, AA-1175 / AA-1158 S290).** The checker approves or rejects only the E2E owner's
   (A10h) group-size band changes; the maker enters a bill only for its synthetic supplier on a synthetic agency's case,
@@ -189,6 +191,8 @@ BILL_CREATE = ("POST", "/booking/supplier-bills")
 BILL_APPROVE = ("POST", "/booking/supplier-bills/{bill}/approve")
 # A10e-7 (S305): a supplier's answer to a booking request (synthetic supplier and synthetic agency only).
 SUPPLIER_REQUEST_ANSWER = ("POST", "/booking/b2b-desk/supplier-requests/{ref}/answer")
+SUPPLIER_REQUEST_WITHDRAW = ("POST", "/booking/b2b-desk/supplier-requests/{ref}/withdraw")  # A10e-8 (S306)
+SUPPLIER_REQUEST_DESK = (SUPPLIER_REQUEST_ANSWER, SUPPLIER_REQUEST_WITHDRAW)  # the staff identity's desk writes
 
 # Allowed writes whose body is fixed: anything else in the body is 403 e2e_read_only (no capacity, rule or status
 # change other than the cancel itself).
@@ -214,6 +218,7 @@ BODY_CHECKS: Mapping[tuple[str, str], Callable[[Any], bool]] = MappingProxyType(
         BILL_CREATE: bodies.bill_body_ok,  # A10e-6
         BILL_APPROVE: bodies.no_body,  # A10e-6
         SUPPLIER_REQUEST_ANSWER: bodies.answer_body_ok,  # A10e-7
+        SUPPLIER_REQUEST_WITHDRAW: bodies.no_body,  # A10e-8
     }
 )
 
@@ -247,7 +252,7 @@ E2E_WRITERS: Mapping[str, E2EWriter] = MappingProxyType(
         E2E_BOOKING_STAFF_EMAIL: E2EWriter(
             "booking_staff",
             frozenset({"booking-sales"}),
-            frozenset({SUPPLIER_REQUEST, SUPPLIER_CONFIRM, DEPARTURE_CANCEL, SUPPLIER_REQUEST_ANSWER}),
+            frozenset({SUPPLIER_REQUEST, SUPPLIER_CONFIRM, DEPARTURE_CANCEL, *SUPPLIER_REQUEST_DESK}),
             MappingProxyType({DEPARTURE_CANCEL: frozenset({"trip_plan.write"})}),
         ),
         # Finance maker: records a payment on a synthetic agency's invoice. Never approves (not on its list).
@@ -490,7 +495,9 @@ NEW_RECORD: frozenset[str] = frozenset({SUPPLIER_CREATE[1]})
 CHECKED_IN_ROUTE: frozenset[str] = frozenset({PRICE_IMPORT[1]})
 # A10e-5: writes checked by the path and the body together (app.auth.e2e_staff_supply.check_record).
 # A10e-7 (S305): the supplier request answer (the request's supplier and agency both synthetic).
-RECORD_CHECKED: frozenset[str] = frozenset({HOTEL_SUPPLIER_LINK[1], DESK_ENTRY[1], SUPPLIER_REQUEST_ANSWER[1]})
+RECORD_CHECKED: frozenset[str] = frozenset(
+    {HOTEL_SUPPLIER_LINK[1], DESK_ENTRY[1], SUPPLIER_REQUEST_ANSWER[1], SUPPLIER_REQUEST_WITHDRAW[1]}  # A10e-8: same
+)
 # A10e-6: policy decisions and supplier bills (app.auth.e2e_staff_finance.check_record).
 FINANCE_CHECKED: frozenset[str] = frozenset({POLICY_APPROVE[1], POLICY_REJECT[1], BILL_CREATE[1], BILL_APPROVE[1]})
 _SUPPLY_BY_CODE_SQL = (SUPPLIER_BY_CODE_SQL, HOTEL_BY_CODE_SQL, SERVICE_BY_CODE_SQL)

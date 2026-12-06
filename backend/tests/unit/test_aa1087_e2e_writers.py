@@ -100,6 +100,8 @@ def test_the_identities_and_their_writes_are_exactly_the_reviewed_ones() -> None
                     e2e_staff.DEPARTURE_CANCEL,
                     # A10e-7 (S305): synthetic supplier and agency only; tests/unit/test_aa1355_e2e_supplier_answer.py
                     e2e_staff.SUPPLIER_REQUEST_ANSWER,
+                    # A10e-8 (S306): the same record check; tests/unit/test_aa1383_hold_end.py
+                    e2e_staff.SUPPLIER_REQUEST_WITHDRAW,
                 }
             ),
         ),
@@ -197,6 +199,7 @@ def test_the_identities_and_their_writes_are_exactly_the_reviewed_ones() -> None
         e2e_staff.BILL_CREATE,
         e2e_staff.BILL_APPROVE,
         e2e_staff.SUPPLIER_REQUEST_ANSWER,  # A10e-7 (S305)
+        e2e_staff.SUPPLIER_REQUEST_WITHDRAW,  # A10e-8 (S306)
     }
     for writer in e2e_staff.E2E_WRITERS.values():
         assert set(writer.grants) <= writer.writes

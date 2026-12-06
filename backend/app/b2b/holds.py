@@ -21,6 +21,8 @@
 - **Read / release** (``GET``, ``DELETE /holds/{id}``): another partner's hold is 404. An ``active`` hold past
   ``expires_at`` reads as ``expired`` (the expiry job writes it later, ``app.b2b.expiry``). Release: active →
   ``released``; released / expired → no-op; confirmed → 422 (cancel the booking instead, ``app.b2b.cancellation``).
+  AA-1383 (bk-088): a release (or the expiry it writes) withdraws the supplier requests only this hold needed
+  (:mod:`app.b2b.supplier_request_hold_end`, reasons ``hold_released`` / ``hold_expired``).
   Every ``Hold`` answer also carries the quote it holds (AA-952, contract 1.2): ``price_hash``, ``currency``, ``fx``
   and each line's ``b2b_price`` (the CRM writes its AA lines from them after the client accepts and confirms with
   that hash after the deposit). Never a net cost or a supplier rate.
@@ -71,6 +73,7 @@ from app.b2b import (
     plan_span,
     room_hold,
     served,
+    supplier_request_hold_end,
 )
 from app.b2b.components import PREFIX_PLAN, PREFIX_ROOM, PREFIX_SERVICE, parse_component
 from app.b2b.errors import B2BError
@@ -537,10 +540,12 @@ async def release_hold(pool: asyncpg.Pool, caller: Caller, hold_id: str) -> None
                     "UPDATE booking.b2b_holds SET status = 'expired', expired_at = now() WHERE id = $1::uuid",
                     hold["id"],
                 )
+                await _end_requests(conn, caller, hold["id"], "hold_expired")
             return
         await conn.execute(
             "UPDATE booking.b2b_holds SET status = 'released', released_at = now() WHERE id = $1::uuid", hold["id"]
         )
+        await _end_requests(conn, caller, hold["id"], "hold_released")
         await audit.record(
             conn,
             actor_type=caller.actor_type,
@@ -554,6 +559,13 @@ async def release_hold(pool: asyncpg.Pool, caller: Caller, hold_id: str) -> None
             summary="B2B hold released by the agency",
         )
     log.info("b2b_hold_released hold=%s partner=%s", hold["id"], caller.partner_id)
+
+
+async def _end_requests(conn: asyncpg.Connection, caller: Caller, hold_id: str, reason: str) -> None:
+    """AA-1383 (bk-088): the supplier requests only this hold needed end with it (no more reminders to the DMC)."""
+    await supplier_request_hold_end.withdraw_for_hold(
+        conn, hold_id, reason=reason, actor_type=caller.actor_type, actor_ref=caller.actor
+    )
 
 
 # ── Extend once (AA-974, Fix A8) ─────────────────────────────────────────────

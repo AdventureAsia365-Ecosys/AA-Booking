@@ -13,6 +13,8 @@ holds the checks kept out of that file so it stays within the code-health size c
 - A10e-7 (S305): a supplier's answer to a booking request (:data:`app.auth.e2e_staff.SUPPLIER_REQUEST_ANSWER`) needs
   the request's supplier to be the E2E pricing maker's synthetic supply AND its agency synthetic in CIS
   (:data:`SUPPLIER_REQUEST_SYNTHETIC_SQL`), so a real DMC's answer is never invented and no real agency's price moves.
+  A10e-8 (AA-1383, S306): the staff identity's withdraw of a request
+  (:data:`app.auth.e2e_staff.SUPPLIER_REQUEST_WITHDRAW`) takes the same check.
 """
 
 from __future__ import annotations
@@ -32,6 +34,7 @@ from app.auth.e2e_staff import (
     HOTEL_SUPPLIER_LINK,
     HOTEL_SYNTHETIC_SQL,
     SUPPLIER_REQUEST_ANSWER,
+    SUPPLIER_REQUEST_WITHDRAW,
     SUPPLIER_SYNTHETIC_SQL,
     SYNTHETIC_SUPPLY_MARK,
     _lookup,
@@ -125,8 +128,10 @@ async def _desk_entry_synthetic(conn: asyncpg.Connection | asyncpg.Pool, body: A
     return await _fetch(conn, DESK_ENTRY[1], DESK_ENTRY_SYNTHETIC_SQL, *args)
 
 
-async def _answer_synthetic(conn: asyncpg.Connection | asyncpg.Pool, params: Mapping[str, Any]) -> bool:
-    """A10e-7: the request of the path (id or ``SR-`` code) has a synthetic supplier and a synthetic agency."""
+async def _answer_synthetic(
+    conn: asyncpg.Connection | asyncpg.Pool, params: Mapping[str, Any], route: str = SUPPLIER_REQUEST_ANSWER[1]
+) -> bool:
+    """A10e-7 / A10e-8: the request of the path (id or ``SR-`` code) has a synthetic supplier and a synthetic agency."""
     raw = params.get("ref")
     key = _uuid(raw)
     sql = SUPPLIER_REQUEST_SYNTHETIC_SQL
@@ -135,7 +140,7 @@ async def _answer_synthetic(conn: asyncpg.Connection | asyncpg.Pool, params: Map
         if not REQUEST_CODE.fullmatch(code):
             return False
         key, sql = code, SUPPLIER_REQUEST_BY_CODE_SQL
-    return await _fetch(conn, SUPPLIER_REQUEST_ANSWER[1], sql, key, E2E_PRICING_MAKER_EMAIL)
+    return await _fetch(conn, route, sql, key, E2E_PRICING_MAKER_EMAIL)
 
 
 async def check_record(
@@ -146,6 +151,6 @@ async def check_record(
         return await _link_synthetic(conn, params, body)
     if route == DESK_ENTRY[1]:
         return await _desk_entry_synthetic(conn, body)
-    if route == SUPPLIER_REQUEST_ANSWER[1]:
-        return await _answer_synthetic(conn, params)
+    if route in (SUPPLIER_REQUEST_ANSWER[1], SUPPLIER_REQUEST_WITHDRAW[1]):
+        return await _answer_synthetic(conn, params, route)
     return False

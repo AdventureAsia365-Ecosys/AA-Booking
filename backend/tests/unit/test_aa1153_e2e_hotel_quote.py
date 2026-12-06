@@ -106,6 +106,7 @@ def test_the_grant_is_held_by_the_desk_entry_only() -> None:
         e2e_staff.HOTEL_SUPPLIER_LINK[1],
         e2e_staff.DESK_ENTRY[1],
         e2e_staff.SUPPLIER_REQUEST_ANSWER[1],  # A10e-7 (S305): tests/unit/test_aa1355_e2e_supplier_answer.py
+        e2e_staff.SUPPLIER_REQUEST_WITHDRAW[1],  # A10e-8 (S306): tests/unit/test_aa1383_hold_end.py
     }
     for email, writer in e2e_staff.E2E_WRITERS.items():
         if email != MAKER:

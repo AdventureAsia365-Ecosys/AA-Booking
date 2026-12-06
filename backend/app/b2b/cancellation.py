@@ -23,7 +23,8 @@
   ``cancelled`` (their seats are no longer sold, so the departure gets them back at once), the B2B trip case
   ``confirmed`` (or ``supplier_confirming`` / ``pre_departure`` once supplier bookings moved it, AA-682 critic B2) →
   ``cancelled`` (bk-005 / bk-026 edges; pending supplier bookings cancelled, requested / confirmed ones notified to
-  staff; the status note names the client, reason and fee), an audit row. A
+  staff; the status note names the client, reason and fee), the supplier requests only this booking needed
+  withdrawn (AA-1383, reason ``booking_cancelled``, :mod:`app.b2b.supplier_request_hold_end`), an audit row. A
   repeat returns the stored cancellation (idempotent on the booking); another partner's booking is 404.
 - **Staff admin** (``/booking/pricing/cancellation-policies``, ``pricing.read`` / ``pricing.write``; approve and
   reject ``pricing.approve``, AA-1155 T4.1): list with the status (pending, in force, scheduled, superseded), create a
@@ -46,6 +47,7 @@ import asyncpg
 from app import audit
 from app.agency_billing import booking_invoices
 from app.auth.staff import Staff
+from app.b2b import supplier_request_hold_end
 from app.b2b.components import PREFIX_PLAN, parse_component
 from app.b2b.errors import B2BError
 from app.errors import Conflict, Invalid, NotFound
@@ -449,6 +451,11 @@ async def cancel_in(
     # AA-1361: the unpaid per-booking deposit / balance / full invoices of the booking are voided (no reminder or
     # credit stop on a cancelled booking); the monthly draft then bills the whole cancellation fee.
     await booking_invoices.release_cancelled(conn, booking["hold_id"])
+    # AA-1383 (bk-088): the supplier requests still open (or confirmed) for this booking end with it.
+    await supplier_request_hold_end.withdraw_for_hold(
+        conn, booking["hold_id"], reason="booking_cancelled", actor_type="staff" if entered_by else "system",
+        actor_ref=actor,
+    )  # fmt: skip
     await audit.record(
         conn,
         actor_type="staff" if entered_by else "system",
