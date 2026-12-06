@@ -21,7 +21,8 @@
 --        auto_accept_full_confirm  boolean a line is accepted with no staff step when this DMC confirms every item
 --                                          (AA default: b2b_auto_accept_full_confirm, seeded true below)
 --        price_hold_hours          1-720   how long the DMC holds a new net it confirmed (ADR 0024 decision 12; no AA
---                                          default: a DMC that states none is flagged, the DMC template asks >= 48)
+--                                          default: a DMC that states none is flagged, one below the policy
+--                                          b2b_hold_after_price_change_hours is warned)
 --        surcharge_notice_days     0-365   the DMC's surcharge notice to AA after confirmation (AA default:
 --                                          surcharge_notice_days; stored, not enforced, like the agency clause)
 --        surcharge_free_cancel_pct >0-100  above this surcharge AA may cancel the DMC free of charge (AA default:

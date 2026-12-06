@@ -42,3 +42,6 @@ PR's note is `AA-1355-dmc-commercial-rules.md` (gap list, resolver, API, staff U
   code does not know.
 - No new table (no DM-7.1 row); no personal data; the new columns are `conf:commercial`.
 - Tests: `test_bk087_schema.py` (7 tests) passed on a local PostgreSQL with bk-085 / bk-086 schema tests.
+- Review fix (S306): the header of `087_dmc_commercial_rules.sql` no longer names a "DMC template asks >= 48" number for
+  `price_hold_hours`; it points at the policy `b2b_hold_after_price_change_hours` the warning compares with (the seed
+  of 48 is a policy row an administrator can change, not a fixed rule). Comment only, no SQL change.
