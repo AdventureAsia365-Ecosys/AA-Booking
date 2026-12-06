@@ -50,10 +50,11 @@ export async function newRules(supp, headCfg, baseCfg) {
 /** Write the base commit's ESLint config and kit core into `dir` (same relative layout as frontend/). */
 function materializeBase(sha, dir) {
   const git = (...args) => execFileSync("git", args, { cwd: FRONTEND, encoding: "utf8", maxBuffer: 64 << 20 });
+  const prefix = git("rev-parse", "--show-prefix").trim(); // this app's folder in the repo ("frontend/")
   const files = [CONFIG, ...git("ls-tree", "-r", "--name-only", sha, "--", CORE).split("\n").filter(Boolean)
     .map((p) => p.slice(p.indexOf(CORE)))];
   for (const rel of files) {
-    const text = git("show", `${sha}:frontend/${rel}`);
+    const text = git("show", `${sha}:${prefix}${rel}`);
     mkdirSync(dirname(join(dir, rel)), { recursive: true });
     writeFileSync(join(dir, rel), text);
   }

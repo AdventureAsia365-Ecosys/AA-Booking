@@ -689,6 +689,26 @@ jobs:
           node ui/core/check-kit-copy.mjs --suppressions "$BASE_FILE" eslint-suppressions.json --base-files "$BASE_LIST" \
             ${NEW_RULES:+--new-rules "$NEW_RULES"}
 
+      # AA-1201 scope 4: the visual run's accessibility baseline (axe findings per page, e2e/visual/axe-baseline.json)
+      # only shrinks: a page of the base file gains no finding; a page new in this change may seed its baseline once.
+      - name: Accessibility baseline only shrinks (axe)
+        if: ${{ !cancelled() }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+        run: |
+          case "$BASE_SHA" in
+            ""|0000000000000000000000000000000000000000)
+              echo "::notice::No base commit for this event: accessibility baseline check skipped."
+              exit 0 ;;
+          esac
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          BASE_FILE="$RUNNER_TEMP/base-axe-baseline.json"
+          if ! git show "$BASE_SHA:frontend/e2e/visual/axe-baseline.json" > "$BASE_FILE" 2>/dev/null; then
+            echo "::notice::The base commit has no frontend/e2e/visual/axe-baseline.json (this change creates it): check skipped."
+            exit 0
+          fi
+          node ui/core/axe-gate.mjs shrink "$BASE_FILE" e2e/visual/axe-baseline.json
+
       - name: No inline disable of a kit rule
         if: ${{ !cancelled() }}
         run: |

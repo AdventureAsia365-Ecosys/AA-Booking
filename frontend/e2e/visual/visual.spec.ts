@@ -11,7 +11,8 @@
 //   - AA-1131: every visible form control, dialog and icon button has an accessible name (a11yNames.ts). A control the
 //     kit core renders (a data-kit-* hook) must be named on every page, and every control on the kit gallery; a page's
 //     own unnamed controls elsewhere are listed in the report (`unnamed`), not failed;
-//   - a PNG of the page (the inner scroll region grown into the viewport first: the shell's document never scrolls).
+//   - a PNG of the page (the inner scroll region grown into the viewport first: the shell's document never scrolls);
+//   - AA-1201: an axe record (axe.ts) on the mocked run, gated by the workflow against e2e/visual/axe-baseline.json.
 // Each result goes to e2e/visual/results/report/<page>__<viewport>__<theme>.json; summary.mjs merges them.
 // Read-only: the run only navigates.
 //
@@ -28,6 +29,7 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { answer, CLOCK } from "../layout/fixtures";
 import { unnamedControls } from "./a11yNames";
+import { recordAxe } from "./axe";
 import { expectedOutcome, PAGES, selectPages } from "./pages";
 import { addFakeSession } from "./session";
 
@@ -168,6 +170,10 @@ for (const p of selectPages(PAGES, { auth: AUTH, slugs: SLUGS, gallery: GALLERY,
       const unnamed = await unnamedControls(page).catch(() => []);
       // The gate: kit-rendered controls everywhere, every control on the gallery (not on its self-test plants).
       const unnamedGate = p.gallery && !p.selftest ? unnamed : unnamed.filter((u) => u.kit);
+
+      // AA-1201: axe on the mocked run only (a deployed host shows public pages only, and sends a signed-out path to
+      // /login), before the viewport grows for the PNG; not on the self-test plants (they exist to fail).
+      if (!HOST && !p.selftest) await recordAxe(page, p.path, `${viewport} ${theme}`);
 
       const name = `${p.slug}__${viewport}__${theme}`;
       fs.mkdirSync(SHOT_DIR, { recursive: true });

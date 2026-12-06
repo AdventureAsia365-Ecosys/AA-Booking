@@ -1,0 +1,3281 @@
+{
+  "_about": "Known serious/critical axe findings per page of the UI smoke. Only shrinks: fix a finding, then run `node <kit core>/axe-gate.mjs update --baseline <this file> --results <a11y records>`. Never add an entry by hand.",
+  "version": 2,
+  "impacts": [
+    "serious",
+    "critical"
+  ],
+  "pages": {
+    "/ [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6779340c6e947b53",
+        "selector": "a[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "c411a779f15d3ed2",
+        "selector": ".aa-kpi-grid.grid-cols-2.sm\\:gap-4:nth-child(n) > .rounded-lg.outline-none.\\[\\&\\>div\\]\\:h-full"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "e36f7a4e45a185e6",
+        "selector": "a[data-testid]"
+      }
+    ],
+    "/ [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6779340c6e947b53",
+        "selector": "a[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "c411a779f15d3ed2",
+        "selector": ".aa-kpi-grid.grid-cols-2.sm\\:gap-4:nth-child(n) > .rounded-lg.outline-none.\\[\\&\\>div\\]\\:h-full"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "e36f7a4e45a185e6",
+        "selector": "a[data-testid]"
+      }
+    ],
+    "/ [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6779340c6e947b53",
+        "selector": "a[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "c411a779f15d3ed2",
+        "selector": ".aa-kpi-grid.grid-cols-2.sm\\:gap-4:nth-child(n) > .rounded-lg.outline-none.\\[\\&\\>div\\]\\:h-full"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "e36f7a4e45a185e6",
+        "selector": "a[data-testid]"
+      }
+    ],
+    "/ [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6779340c6e947b53",
+        "selector": "a[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "c411a779f15d3ed2",
+        "selector": ".aa-kpi-grid.grid-cols-2.sm\\:gap-4:nth-child(n) > .rounded-lg.outline-none.\\[\\&\\>div\\]\\:h-full"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "e36f7a4e45a185e6",
+        "selector": "a[data-testid]"
+      }
+    ],
+    "/add-ons [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/add-ons [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/add-ons [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/add-ons [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/agency-billing [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/agency-billing [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/agency-billing [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/agency-billing [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/agency-billing/invoices/AAS-2026-000001 [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/agency-billing/invoices/AAS-2026-000001 [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/agency-billing/invoices/AAS-2026-000001 [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/agency-billing/invoices/AAS-2026-000001 [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/agency-billing/invoices/AAT-2026-000001 [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/agency-billing/invoices/AAT-2026-000001 [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/agency-billing/invoices/AAT-2026-000001 [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/agency-billing/invoices/AAT-2026-000001 [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/agency-billing?tab=agencies [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/agency-billing?tab=agencies [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/agency-billing?tab=agencies [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/agency-billing?tab=agencies [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/agency-billing?tab=invoices&tenant=:id [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/agency-billing?tab=invoices&tenant=:id [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/agency-billing?tab=invoices&tenant=:id [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/agency-billing?tab=invoices&tenant=:id [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/agency-billing?tab=payments [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/agency-billing?tab=payments [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/agency-billing?tab=payments [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/agency-billing?tab=payments [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/agency-billing?tab=settings [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/agency-billing?tab=settings [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/agency-billing?tab=settings [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/agency-billing?tab=settings [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/audit-log [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/audit-log [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/audit-log [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/audit-log [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/b2b-desk [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/b2b-desk [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/b2b-desk [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/b2b-desk [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/b2b-desk/manifest/:id [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/b2b-desk/manifest/:id [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/b2b-desk/manifest/:id [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/b2b-desk/manifest/:id [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/billing [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/billing [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/billing [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/billing [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/cases [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/cases [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/cases [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/cases [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/cases/TC-000001 [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/cases/TC-000001 [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/cases/TC-000001 [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/cases/TC-000001 [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/catalog/countries [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/catalog/countries [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/catalog/countries [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/catalog/countries [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/catalog/countries/LA [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/catalog/countries/LA [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/catalog/countries/LA [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/catalog/countries/LA [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/catalog/destinations [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/catalog/destinations [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/catalog/destinations [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/catalog/destinations [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/catalog/trip-plans [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/catalog/trip-plans [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/catalog/trip-plans [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/catalog/trip-plans [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/catalog/trip-plans/tour-00001 [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/catalog/trip-plans/tour-00001 [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/catalog/trip-plans/tour-00001 [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/catalog/trip-plans/tour-00001 [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/departures [1440 dark]": [
+      {
+        "rule": "color-contrast",
+        "hash": "3e4bfc12694c7600",
+        "selector": ".min-h-\\[96px\\].p-1.border-line2:nth-child(n) > .aa-kit-pressable.aa-kit-btn[data-testid] > .w-full.px-2.py-1\\.5 > .flex-wrap.gap-1.flex > .bg-danger-soft.text-danger.inline-flex"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/departures [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "color-contrast",
+        "hash": "3e4bfc12694c7600",
+        "selector": ".min-h-\\[96px\\].p-1.border-line2:nth-child(n) > .aa-kit-pressable.aa-kit-btn[data-testid] > .w-full.px-2.py-1\\.5 > .flex-wrap.gap-1.flex > .bg-danger-soft.text-danger.inline-flex"
+      },
+      {
+        "rule": "color-contrast",
+        "hash": "bd153ff0d3e2d82c",
+        "selector": ".min-h-\\[96px\\].p-1.border-line2:nth-child(n) > .aa-kit-pressable.aa-kit-btn[data-testid] > .w-full.px-2.py-1\\.5 > .truncate.font-medium.text-ink"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/departures [390 dark]": [
+      {
+        "rule": "color-contrast",
+        "hash": "bcdbc2d10eb643f5",
+        "selector": "li:nth-child(n) > .aa-kit-pressable.aa-kit-btn[data-testid] > .w-full.px-2.py-1\\.5 > .flex-wrap.gap-1.flex > .bg-danger-soft.text-danger.inline-flex"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/departures [390 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "00d8150989a2341f",
+        "selector": "li:nth-child(n) > .aa-kit-pressable.aa-kit-btn[data-testid] > .w-full.px-2.py-1\\.5 > .truncate.font-medium.text-ink"
+      },
+      {
+        "rule": "color-contrast",
+        "hash": "bcdbc2d10eb643f5",
+        "selector": "li:nth-child(n) > .aa-kit-pressable.aa-kit-btn[data-testid] > .w-full.px-2.py-1\\.5 > .flex-wrap.gap-1.flex > .bg-danger-soft.text-danger.inline-flex"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/departures?departure=cccc-0000-4000-8000-000000000001 [1440 dark]": [
+      {
+        "rule": "color-contrast",
+        "hash": "3e4bfc12694c7600",
+        "selector": ".min-h-\\[96px\\].p-1.border-line2:nth-child(n) > .aa-kit-pressable.aa-kit-btn[data-testid] > .px-2.text-left.hover\\:border-accent-border > .flex-wrap.gap-1.flex > .bg-danger-soft.text-danger.gap-1\\.5"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/departures?departure=cccc-0000-4000-8000-000000000001 [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "color-contrast",
+        "hash": "3e4bfc12694c7600",
+        "selector": ".min-h-\\[96px\\].p-1.border-line2:nth-child(n) > .aa-kit-pressable.aa-kit-btn[data-testid] > .px-2.text-left.hover\\:border-accent-border > .flex-wrap.gap-1.flex > .bg-danger-soft.text-danger.gap-1\\.5"
+      },
+      {
+        "rule": "color-contrast",
+        "hash": "bd153ff0d3e2d82c",
+        "selector": ".min-h-\\[96px\\].p-1.border-line2:nth-child(n) > .aa-kit-pressable.aa-kit-btn[data-testid] > .px-2.text-left.hover\\:border-accent-border > .truncate.font-medium.text-ink"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/departures?departure=cccc-0000-4000-8000-000000000001 [390 dark]": [
+      {
+        "rule": "color-contrast",
+        "hash": "bcdbc2d10eb643f5",
+        "selector": "li:nth-child(n) > .aa-kit-pressable.aa-kit-btn[data-testid] > .px-2.text-left.hover\\:border-accent-border > .flex-wrap.gap-1.flex > .bg-danger-soft.text-danger.gap-1\\.5"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/departures?departure=cccc-0000-4000-8000-000000000001 [390 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "00d8150989a2341f",
+        "selector": "li:nth-child(n) > .aa-kit-pressable.aa-kit-btn[data-testid] > .px-2.text-left.hover\\:border-accent-border > .truncate.font-medium.text-ink"
+      },
+      {
+        "rule": "color-contrast",
+        "hash": "bcdbc2d10eb643f5",
+        "selector": "li:nth-child(n) > .aa-kit-pressable.aa-kit-btn[data-testid] > .px-2.text-left.hover\\:border-accent-border > .flex-wrap.gap-1.flex > .bg-danger-soft.text-danger.gap-1\\.5"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/finance [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/finance [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/finance [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/finance [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/finance?departure=:id&tab=departures [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/finance?departure=:id&tab=departures [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/finance?departure=:id&tab=departures [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/finance?departure=:id&tab=departures [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/finance?order=PO-000031&tab=orders [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/finance?order=PO-000031&tab=orders [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/finance?order=PO-000031&tab=orders [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/finance?order=PO-000031&tab=orders [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/finance?tab=profit&view=agencies [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/finance?tab=profit&view=agencies [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/finance?tab=profit&view=agencies [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/finance?tab=profit&view=agencies [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/finance?tab=profit&view=departures [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/finance?tab=profit&view=departures [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/finance?tab=profit&view=departures [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/finance?tab=profit&view=departures [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/hotels [1440 dark]": [
+      {
+        "rule": "aria-prohibited-attr",
+        "hash": "9f2dbc7f1353d56b",
+        "selector": "li:nth-child(n) > .flex-1.p-4.flex-col > .text-\\[13px\\].justify-between.gap-2 > .gap-0\\.5[aria-label][title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/hotels [1440 light]": [
+      {
+        "rule": "aria-prohibited-attr",
+        "hash": "9f2dbc7f1353d56b",
+        "selector": "li:nth-child(n) > .flex-1.p-4.flex-col > .text-\\[13px\\].justify-between.gap-2 > .gap-0\\.5[aria-label][title]"
+      },
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/hotels [390 dark]": [
+      {
+        "rule": "aria-prohibited-attr",
+        "hash": "9f2dbc7f1353d56b",
+        "selector": "li:nth-child(n) > .flex-1.p-4.flex-col > .text-\\[13px\\].justify-between.gap-2 > .gap-0\\.5[aria-label][title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/hotels [390 light]": [
+      {
+        "rule": "aria-prohibited-attr",
+        "hash": "9f2dbc7f1353d56b",
+        "selector": "li:nth-child(n) > .flex-1.p-4.flex-col > .text-\\[13px\\].justify-between.gap-2 > .gap-0\\.5[aria-label][title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/kit-gallery [1440 dark]": [],
+    "/kit-gallery [1440 light]": [],
+    "/kit-gallery [390 dark]": [],
+    "/kit-gallery [390 light]": [],
+    "/login [1440 dark]": [],
+    "/login [1440 light]": [],
+    "/login [390 dark]": [],
+    "/login [390 light]": [],
+    "/notifications [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/notifications [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/notifications [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/notifications [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/pricing/agency-tiers [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/pricing/agency-tiers [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/pricing/agency-tiers [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/pricing/agency-tiers [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/pricing/agency-tiers/commercial?partner=pt-1 [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/pricing/agency-tiers/commercial?partner=pt-1 [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/pricing/agency-tiers/commercial?partner=pt-1 [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/pricing/agency-tiers/commercial?partner=pt-1 [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/pricing/agency-tiers/tariff?partner=pt-1 [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/pricing/agency-tiers/tariff?partner=pt-1 [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/pricing/agency-tiers/tariff?partner=pt-1 [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/pricing/agency-tiers/tariff?partner=pt-1 [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/pricing/holiday-events [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/pricing/holiday-events [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/pricing/holiday-events [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/pricing/holiday-events [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/pricing/policy [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/pricing/policy [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/pricing/policy [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/pricing/policy [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/pricing/policy?tab=cancellation [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/pricing/policy?tab=cancellation [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/pricing/policy?tab=cancellation [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/pricing/policy?tab=cancellation [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/pricing/rules [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/pricing/rules [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/pricing/rules [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/pricing/rules [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/pricing/seasons [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/pricing/seasons [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/pricing/seasons [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/pricing/seasons [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/pricing/workbench [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/pricing/workbench [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/pricing/workbench [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/pricing/workbench [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/proposals [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/proposals [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/proposals [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/proposals [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/roles [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/roles [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/roles [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/roles [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/services [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/services [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/services [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/services [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/services/SVC-000001 [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/services/SVC-000001 [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/services/SVC-000001 [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/services/SVC-000001 [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/settings?tab=security [1440 dark]": [
+      {
+        "rule": "aria-allowed-attr",
+        "hash": "615caa3f0f0d28fd",
+        "selector": ".gap-1\\.5.flex-col.flex:nth-child(n) > .min-h-11.justify-between.gap-2"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/settings?tab=security [1440 light]": [
+      {
+        "rule": "aria-allowed-attr",
+        "hash": "615caa3f0f0d28fd",
+        "selector": ".gap-1\\.5.flex-col.flex:nth-child(n) > .min-h-11.justify-between.gap-2"
+      },
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/settings?tab=security [390 dark]": [
+      {
+        "rule": "aria-allowed-attr",
+        "hash": "615caa3f0f0d28fd",
+        "selector": ".gap-1\\.5.flex-col.flex:nth-child(n) > .min-h-11.justify-between.gap-2"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/settings?tab=security [390 light]": [
+      {
+        "rule": "aria-allowed-attr",
+        "hash": "615caa3f0f0d28fd",
+        "selector": ".gap-1\\.5.flex-col.flex:nth-child(n) > .min-h-11.justify-between.gap-2"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/staff [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/staff [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/staff [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/staff [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/staff/u-001 [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/staff/u-001 [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/staff/u-001 [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/staff/u-001 [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/stop-sales [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/stop-sales [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/stop-sales [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/stop-sales [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/suppliers [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/suppliers [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/suppliers [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/suppliers [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/suppliers/SUP-000001 [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/suppliers/SUP-000001 [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/suppliers/SUP-000001 [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/suppliers/SUP-000001 [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/this-page-does-not-exist [1440 dark]": [],
+    "/this-page-does-not-exist [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "814902a8fd26c87f",
+        "selector": ".font-display"
+      }
+    ],
+    "/this-page-does-not-exist [390 dark]": [],
+    "/this-page-does-not-exist [390 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "814902a8fd26c87f",
+        "selector": ".font-display"
+      }
+    ],
+    "/trip-checks [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/trip-checks [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/trip-checks [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/trip-checks [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ]
+  }
+}
