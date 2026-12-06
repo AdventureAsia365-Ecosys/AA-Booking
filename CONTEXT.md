@@ -1629,7 +1629,14 @@ the tariff) answers 404 `partner_not_found` for it, never an empty list (S300 au
   tour, day N" (S291; "extra item" is only a booking added by hand). Skip reasons on the tab: `booked`,
   `waived`, `line_not_confirmed`, `b2b_line_closed`, `supplier_not_active`, `item_not_active` (the part's room type,
   hotel or service was deactivated since the sale: booked by description, with the same supplier or another); a case
-  sold before bk-065 lists its tour lines as `sold_before_split` (add by hand). **Fewer travellers after the sale**
+  sold before bk-065 lists its tour lines as `sold_before_split` (add by hand). **A tour sold at a hand price**
+  (AA-1362, S306 rehearsal; `app/ops/hand_tour_bookings.py`: a `tp:` line with a price version and no part) is booked
+  whole: Generate makes one pending booking with the plan's operating DMC (`trip_plans.supplier_id`) on the hold line's
+  item of the approved version (`version_item_id`, so one live booking per tour by `supplier_bookings_item_live_uq`;
+  never linked to the hold line), the tour's start date, the line's current pax, quantity 1, and the DMC's confirmed
+  net from its supplier request (the new net of a request that asked only this tour, else the item's net when
+  confirmed as asked; otherwise no net and a note for staff); skip reasons `booked`, `b2b_line_closed`,
+  `line_not_confirmed`, `no_operating_dmc` (add by hand), `supplier_not_active`. **Fewer travellers after the sale**
   (an agency partial cancellation, `b2b_line_reductions`): the generated booking takes the line's current pax (sold
   adults and children minus those removed, the `CURRENT_PAX_SQL` rule of `app/b2b/amendments.py`), never more than the
   part, and its notes say how many were removed; quantity (rooms, vehicles) and net stay as sold for staff to check
@@ -2185,7 +2192,9 @@ our own code). Staff page `/finance` "Costs & profit" (tabs by permission), the 
   (`reminded` / `skipped` + `closed`, `reminder_limit`, `not_found`, `unavailable`). **Test data**: every desk list and
   count (supplier requests, waiting for suppliers, on request, agency bookings, the summary, My work's on-request
   tile) leaves out synthetic agencies (`catalog.v_tenant_account_v1.is_synthetic`, feature-detected: nothing hidden
-  without it) and superseded requests unless `include_test=true` ("Show test data" on the page). `GET
+  without it) and superseded requests unless `include_test=true` ("Show test data" on the page). The Supplier requests
+  list takes `q` (AA-1362: the tab's search box, URL `q`): request code, proposal ref, supplier or agency name,
+  contains, case-insensitive, wildcards literal; the state chip counts stay unfiltered. `GET
   /b2b-desk/summary` adds `supplier_requests` (per filter), `supplier_gate.waiting` and
   `agency_bookings.awaiting_approval`, each read with its list's own condition (tile = tab badge = list length).
 - **Per-line state** (view `v_supplier_request_lines`; quote answer `QuoteLine.supplier_request`): `waiting` (+ due

@@ -14,6 +14,9 @@
 //   - select rows → "Remind selected": the server checks each again and the toast says "2 reminded, 1 skipped: …";
 //   - the state chips carry their counts (the same numbers as the desk header), and test data stays hidden unless
 //     "Show test data" is on (the page's switch, `test=1` in the URL).
+//   - AA-1362 (S306 rehearsal: one request among ~60 test rows was not on the first page): the search box (`q` in
+//     the URL) finds a request by its code, the agency's proposal ref, the supplier or the agency (server side; the
+//     chip counts stay those of the whole state).
 
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -31,6 +34,7 @@ import {
   Button,
   ConfirmDialog,
   DataTable,
+  FilterBar,
   Money,
   Pill,
   RowMenu,
@@ -242,9 +246,10 @@ export function SupplierRequestsTab() {
   const qc = useQueryClient();
   const status = (get("requests") || "open") as SupplierRequestFilter;
   const includeTest = get("test") === "1";
+  const q = get("q") || undefined;
   const list = useQuery({
-    queryKey: ["b2b-desk", "supplier-requests", status, includeTest],
-    queryFn: () => supplierRequestsApi.list(status, includeTest),
+    queryKey: ["b2b-desk", "supplier-requests", status, includeTest, q],
+    queryFn: () => supplierRequestsApi.list(status, includeTest, q),
   });
   const [answering, setAnswering] = useState<SupplierRequestRow | null>(null);
   const [withdrawing, setWithdrawing] = useState<SupplierRequestRow | null>(null);
@@ -266,6 +271,7 @@ export function SupplierRequestsTab() {
       />
       <DataTable<SupplierRequestRow>
         searchable={false}
+        filters={<FilterBar search={{ placeholder: t("Search request code, proposal, supplier or agency") }} />}
         tableId="b2b-desk-supplier-requests"
         data={rows}
         columns={columnsFor(t, canWrite ? actions : null, list.data?.time_zone)}

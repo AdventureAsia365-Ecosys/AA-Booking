@@ -23,6 +23,7 @@ from typing import Any
 
 import asyncpg
 
+from app import paging
 from app.b2b import desk_filters
 from app.b2b import supplier_requests as sr
 from app.errors import Invalid, ServiceError
@@ -75,17 +76,29 @@ async def _test_column(conn: asyncpg.Connection) -> str:
     return ", false AS test_data"
 
 
+# The tab's search box (AA-1362, S306 rehearsal: one request among ~60 test rows was not on the first page): the
+# request code, the agency's proposal ref, the supplier or the agency, anywhere in the text.
+SEARCH_WHERE = (
+    "($2::text IS NULL OR r.code ILIKE $2 OR r.proposal_ref ILIKE $2 OR s.company_name ILIKE $2"
+    " OR p.agency_name ILIKE $2)"
+)
+
+
 async def list_requests(
-    conn: asyncpg.Connection, *, status: str, limit: int, include_test: bool = False
+    conn: asyncpg.Connection, *, status: str, limit: int, include_test: bool = False, q: str | None = None
 ) -> list[dict[str, Any]]:
-    """The requests of the B2B desk tab, open ones first by due time, each with what it asks."""
+    """The requests of the B2B desk tab, open ones first by due time, each with what it asks; ``q`` narrows them to
+    a request code, proposal ref, supplier or agency (the counts of the state chips stay unfiltered)."""
     where = await _where(conn, status, include_test)
     test = await _test_column(conn)
     head = "\nFROM booking.supplier_requests r"
     sql = sr.FIND_SQL.replace(head, f"{SUMMARY_COLUMNS}{test}{head}")
+    term = (q or "").strip()
     rows = await conn.fetch(
-        f"{sql}{SUMMARY_JOIN} WHERE {where} ORDER BY (r.status = 'open') DESC, r.due_at, r.code LIMIT $1",  # noqa: S608
+        f"{sql}{SUMMARY_JOIN} WHERE {where} AND {SEARCH_WHERE}"  # noqa: S608 — constant fragments
+        " ORDER BY (r.status = 'open') DESC, r.due_at, r.code LIMIT $1",
         limit,
+        paging.contains(term) if term else None,
     )
     return [dict(r) for r in rows]
 

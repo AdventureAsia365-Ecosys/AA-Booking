@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 import uuid
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -218,6 +218,52 @@ async def test_a_booking_found_late_gets_deposit_and_balance_in_one_run(
     assert (out["invoiced"], out["issued"]) == (1, 2)
     assert [a[3] for a in c.sql("INSERT INTO booking.agency_invoice_line")] == ["deposit", "balance"]
     assert issued == [CONFIRMED, date(2027, 3, 11)]  # the deposit due day had passed: due on the issue day
+
+
+# S307 (Linear "done when", second bullet): a booking that departs 20 days after AA confirms it, under the seeded AA
+# default terms (bk-041: 30 % deposit, balance 30 days before departure, invoice due 14 days; bk-084: deposit due 3
+# business days), whatever the weekday of the confirm: ONE full invoice for the whole total, never a deposit and a
+# balance, due on the deposit due day (the balance date already passed), before departure.
+@pytest.mark.parametrize("weekday", range(7))
+def test_twenty_days_out_is_one_full_invoice_on_every_weekday(weekday: int) -> None:
+    confirmed = date(2027, 3, 1 + weekday)  # 2027-03-01 is a Monday
+    due = bi.Booking(**{**booking().__dict__, "confirmed_on": confirmed, "departure": confirmed + timedelta(days=20),
+                        "deposit_due": confirmed + timedelta(days=5)})  # fmt: skip
+    out = nxt(due, {}, confirmed)
+    assert out == ("full", Decimal("1000.00"), confirmed + timedelta(days=5))
+    assert out[2] < due.departure
+    assert nxt(due, {"full": Decimal(1000)}, confirmed) is None  # nothing more, ever
+    for later in (confirmed + timedelta(days=d) for d in (1, 7, 19)):
+        assert nxt(due, {"full": Decimal(1000)}, later) is None
+
+
+def test_twenty_days_out_under_stricter_dmc_terms_is_still_one_full_invoice() -> None:
+    """Decision D4c: a DMC whose contract asks the balance 14 days before departure (and the terms' 14 invoice days)
+    makes the balance invoice day fall before the confirm: still one full invoice, due before departure."""
+    dmc = {**TERMS, "deposit_pct": Decimal("0.5"), "balance_days_before_departure": 14}
+    b = booking(departure=CONFIRMED + timedelta(days=20))
+    assert nxt(b, {}, CONFIRMED, dmc) == ("full", Decimal("1000.00"), CONFIRMED + timedelta(days=6))
+
+
+@pytest.mark.asyncio
+async def test_run_issues_one_full_invoice_for_a_booking_twenty_days_out(monkeypatch: pytest.MonkeyPatch) -> None:
+    issued: list[date] = []
+
+    async def issue(conn: Any, ref: str, actor: str, *, due_date: date) -> None:
+        issued.append(due_date)
+
+    monkeypatch.setattr(invoices, "issue", issue)
+    c = run_conn(rows=[row(departure=CONFIRMED + timedelta(days=20))])
+    out = await bi.run(c, hold_id=HOLD, actor="job:j20")
+    assert (out["invoiced"], out["issued"]) == (1, 1)
+    [line] = c.sql("INSERT INTO booking.agency_invoice_line")
+    assert (line[3], line[10]) == ("full", Decimal("1000.00"))
+    assert [a[7] for a in c.sql("INSERT INTO booking.agency_invoice (")] == [f"booking:{HOLD}:full"]
+    assert issued == [DEPOSIT_DUE] and DEPOSIT_DUE < CONFIRMED + timedelta(days=20)
+    again = run_conn(rows=[row(departure=CONFIRMED + timedelta(days=20))]).on(
+        "GROUP BY line_role", [{"line_role": "full", "amount": Decimal(1000)}]
+    )
+    assert (await bi.run(again, hold_id=HOLD, actor="job:j21"))["not_due"] == 1
 
 
 # ── Queueing ─────────────────────────────────────────────────────────────────
