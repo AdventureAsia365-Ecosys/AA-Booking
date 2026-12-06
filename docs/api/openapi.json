@@ -13112,6 +13112,73 @@
         "title": "RuleOut",
         "type": "object"
       },
+      "RulesBody": {
+        "additionalProperties": false,
+        "description": "The five DMC commercial rules of a draft contract (a field left out or null = the AA default). Ranges are\nchecked by :func:`app.terms.registry.parse` (422 ``invalid_<field>``).",
+        "properties": {
+          "auto_accept_full_confirm": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Accept Full Confirm"
+          },
+          "price_hold_hours": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Hold Hours"
+          },
+          "request_answer_hours": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Answer Hours"
+          },
+          "surcharge_free_cancel_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Surcharge Free Cancel Pct"
+          },
+          "surcharge_notice_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Surcharge Notice Days"
+          }
+        },
+        "title": "RulesBody",
+        "type": "object"
+      },
       "RunRequest": {
         "additionalProperties": false,
         "properties": {
@@ -26872,6 +26939,120 @@
         "summary": "Patch Contract",
         "tags": [
           "suppliers"
+        ]
+      }
+    },
+    "/booking/contracts/{contract_id}/commercial-rules": {
+      "get": {
+        "operationId": "get_commercial_rules_booking_contracts__contract_id__commercial_rules_get",
+        "parameters": [
+          {
+            "description": "Contract UUID",
+            "in": "path",
+            "name": "contract_id",
+            "required": true,
+            "schema": {
+              "description": "Contract UUID",
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Contract Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Commercial Rules Booking Contracts  Contract Id  Commercial Rules Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Commercial Rules",
+        "tags": [
+          "supply"
+        ]
+      },
+      "put": {
+        "operationId": "put_commercial_rules_booking_contracts__contract_id__commercial_rules_put",
+        "parameters": [
+          {
+            "description": "Contract UUID",
+            "in": "path",
+            "name": "contract_id",
+            "required": true,
+            "schema": {
+              "description": "Contract UUID",
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Contract Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RulesBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Put Commercial Rules Booking Contracts  Contract Id  Commercial Rules Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Put Commercial Rules",
+        "tags": [
+          "supply"
         ]
       }
     },

@@ -42,6 +42,7 @@ import "@/app/(staff)/stop-sales/_parts/StopSalesView.messages";
 import "@/app/(staff)/add-ons/_parts/AddonsView.messages";
 import "@/app/(staff)/suppliers/_parts/ContractDrawer.messages";
 import "@/app/(staff)/suppliers/_parts/ContractPaymentTerms.messages";
+import "@/app/(staff)/suppliers/_parts/ContractCommercialRules.messages";
 import "@/app/(staff)/suppliers/_parts/DestinationPicker.messages";
 import "@/app/(staff)/suppliers/_parts/EditSupplierView.messages";
 import "@/app/(staff)/suppliers/_parts/ExpiringContracts.messages";
