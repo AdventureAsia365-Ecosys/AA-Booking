@@ -403,6 +403,11 @@ backend/
                            price preview (final-quote pricing, nothing written); app/b2b/auto_accept.py a line whose
                            suppliers all said yes is accepted by the system; app/b2b/desk_filters.py test data off the
                            desk; app/b2b/desk_counts.py the desk header's numbers from each list's own query
+  app/terms/               AA-1355 (root ADR 0024): registry.py (the contractable rules: owner, override column, AA
+                           default key, range, schedule line), resolve.py (one pure merge: contract > AA default > not
+                           stated; the stored basis), dmc.py (DMC commercial rules: GET / PUT
+                           /booking/contracts/{id}/commercial-rules, the supplier's contract in force, back-to-back
+                           warnings); the CRM and CIS never resolve terms
   app/b2b/confirm_gate.py  AA-1358: the supplier gate of the AA confirmation (basis + state per held line, 409
                            supplier_not_confirmed, the refusal audit, the administrator override); gate_desk.py the
                            staff side (holds waiting for suppliers, ask a hold's suppliers, the desk booking's supplier step)
@@ -1747,6 +1752,21 @@ term here is the term the supplier gives AA under an AA supplier contract, never
   list is the active codes the mapping knows). The `terms_basis` / `terms_method` choices therefore only feed the
   supplier pack template and import now. The same fields give the supplier's own deposit and balance due days per booking
   (`app/ops/supplier_schedule.py`, see "Supplier bills and payouts").
+- **Commercial rules** (AA-1355, root ADR 0024, bk-087; `app/terms/dmc.py`, `GET` / `PUT
+  /booking/contracts/{id}/commercial-rules`, `supply.read` / `supply.write`): five nullable rules of the DMC contract
+  over the AA defaults of Pricing > Policy (NULL = the default): `request_answer_hours` (default
+  `supplier_request_answer_hours`; sets the due time of a request sent to the supplier), `auto_accept_full_confirm`
+  (default `b2b_auto_accept_full_confirm`; false keeps a fully confirmed line for staff), `price_hold_hours` (no
+  default: decision 12, "not stated" is a warning), `surcharge_notice_days` and `surcharge_free_cancel_pct` (defaults
+  the agency surcharge values; stored, not enforced). Written on a draft like the terms (the writer becomes its maker,
+  a second person publishes, then fixed); the upsert names only these five columns, so `PUT .../terms` and the supplier
+  pack import never clear them. The answer carries each rule as set, as resolved (value, source contract / default /
+  not_stated, the AA default) and the back-to-back warnings (decision 8, against the agency-side AA defaults:
+  `price_hold_not_stated`, `price_hold_short` vs `b2b_hold_after_price_change_hours`, `answer_after_hold` vs
+  `b2b_hold_hours`, `surcharge_notice_short`, `surcharge_free_cancel_above_agency`); never blocks. Staff: the contract
+  drawer's "Commercial rules" fields, the "Commercial rules" row action of every contract, the publish dialog.
+  The contract consulted for a supplier is its newest published contract in force on the day asked
+  (`newest_contract` order). Never in `booking.b2b.v1` (DM-6.11).
 - **Restrictions** (`app/supply/restrictions.py`, `booking.supply_restrictions`): per contract, component (`rt:` room
   type or `sv:` service) and inclusive date range, one `inventory_kind`: `allotment` (units per date, release days),
   `free_sale` (optional max travellers per booking), `on_request`, `stop_sale`. The first three are contract terms
@@ -2117,7 +2137,9 @@ our own code). Staff page `/finance` "Costs & profit" (tabs by permission), the 
   reminder number. The agency's own references (proposal ref, line ref: free text) never reach the supplier. Guard
   tests: `test_aa1383_supplier_requests.py` (unit and integration).
 - **Timings** (Pricing > Policy, section operations, pricing group, maker-checker): `supplier_request_answer_hours`
-  (copied onto the request: its due time), `supplier_request_first_reminder_hours`,
+  (copied onto the request: its due time; AA-1355, root ADR 0024: the AA default of the DMC rule
+  `request_answer_hours`, so the supplier's contract in force on the first service day asked may set its own; the
+  resolved DMC rules are stored on the request as `terms_basis`, fixed, staff only), `supplier_request_first_reminder_hours`,
   `supplier_request_second_reminder_hours` (bk-085), `supplier_request_reminder_every_hours`,
   `supplier_request_max_reminders` (24 / 12 / 20 / 8 / 6 seeded). **Cadence** (AA-1383, D4a option C): reminder 1 at
   the first value, reminder 2 at the second, later ones every N hours, never at or after the due time; then the overdue
@@ -2197,7 +2219,10 @@ Decisions in `docs/implementation-notes/AA-1358.md`. No migration.
   accepted by the system, at the agency's confirm (before the desk is told) and at the supplier answer that completes
   it on a confirmed booking (`ActionOut.auto_accepted`); audit `b2b_line.accepted`, actor type `system`, the line keeps
   `answered_at` with no `answered_by` (`OnRequestLine.auto_accepted`). A partial confirmation, a departure line, an
-  unaskable line, an overridden line and a line with a live supplier booking stay manual. Its supplier booking may
+  unaskable line, an overridden line and a line with a live supplier booking stay manual; so does a line one of whose
+  live supplier requests was sent under `auto_accept_full_confirm = false` (AA-1355, root ADR 0024 decision 7e: the
+  DMC contract's rule, else the AA default `b2b_auto_accept_full_confirm`, read from the request's `terms_basis`; a
+  request sent before bk-087 keeps the old behaviour). Its supplier booking may
   still decline an auto-accepted line (`line.confirmed` then `line.declined` to the agency), and staff may cancel a
   pending / requested supplier booking of it (the line stays confirmed); a line a staff member answered stays
   answered once.
@@ -3439,6 +3464,24 @@ balance before = due days; on_arrival -> balance before 0; after_service / month
 days; other codes not copied), the bk-060 guard off for the copy inside the transaction only, one audit row per contract
 (`actor_ref` migration:bk-086). The profile column stays (read only). No new table; `early_payout_reason` is
 `pii:free_text`.
+
+### `bk-087` (AA-1355, root ADR 0024: DMC commercial rules, the rules a supplier request was sent under — needs `bk-050`, `bk-060`, `bk-081`)
+
+A **contract** file (MIG-4; the code PR raises readiness to bk-087). `supplier_contract_terms` gains five nullable DMC
+rules (`supplier_contract_terms_rules_chk`): `request_answer_hours` (1-720), `auto_accept_full_confirm`,
+`price_hold_hours` (1-720; ADR 0024 decision 12, no AA default), `surcharge_notice_days` (0-365) and
+`surcharge_free_cancel_pct` (above 0 to 100); NULL = the AA default of Pricing > Policy; written on a draft, fixed once
+published (bk-060 guard). `supplier_requests.terms_basis` (jsonb object, `supplier_requests_terms_basis_chk`): the DMC
+rules resolved when the request was sent, fixed by the replaced `supplier_requests_guard()`. Pricing > Policy
+parameters `b2b_auto_accept_full_confirm` (true) and `b2b_hold_after_price_change_hours` (48), version 1 approved (tech
+lead decisions of 05/12/2026). No new table; the new columns are `conf:commercial`, never shown to an agency.
+
+### `bk-088` (AA-1383: a supplier request ends with its agency hold — needs `bk-081`)
+
+A **contract** file (MIG-4; the code PR raises readiness to bk-088). `supplier_requests_cancel_chk` replaced:
+`cancel_reason` may also be `hold_released` (the agency released its hold), `hold_expired` (the hold ran out) or
+`booking_cancelled` (the agency cancelled the booking the hold became). Nothing else of the CHECK changes. No new
+table, no personal data. The running code writes none of the new reasons, so nothing changes until the code PR.
 
 ## Out of scope today
 

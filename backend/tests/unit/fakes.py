@@ -104,6 +104,9 @@ POLICY_SEED: dict[str, str] = {
     "supplier_request_second_reminder_hours": "20",  # AA-1383 (bk-085)
     # AA-1361 (bk-084): the agency deposit due days as seeded.
     "agency_deposit_due_business_days": "3",
+    # AA-1355 (bk-087): the AA defaults of the DMC commercial rules.
+    "b2b_auto_accept_full_confirm": "true",
+    "b2b_hold_after_price_change_hours": "48",
 }
 # AA-1356: the parameters retired by PR-33 R1 (and S305: the final quote's free-cancel threshold, seeded by bk-083).
 # Their rows stay in booking.pricing_policy; tests script them to show the code ignores them.
