@@ -3424,6 +3424,17 @@ days; other codes not copied), the bk-060 guard off for the copy inside the tran
 (`actor_ref` migration:bk-086). The profile column stays (read only). No new table; `early_payout_reason` is
 `pii:free_text`.
 
+### `bk-087` (AA-1355, root ADR 0024: DMC commercial rules, the rules a supplier request was sent under — needs `bk-050`, `bk-060`, `bk-081`)
+
+A **contract** file (MIG-4; the code PR raises readiness to bk-087). `supplier_contract_terms` gains five nullable DMC
+rules (`supplier_contract_terms_rules_chk`): `request_answer_hours` (1-720), `auto_accept_full_confirm`,
+`price_hold_hours` (1-720; ADR 0024 decision 12, no AA default), `surcharge_notice_days` (0-365) and
+`surcharge_free_cancel_pct` (above 0 to 100); NULL = the AA default of Pricing > Policy; written on a draft, fixed once
+published (bk-060 guard). `supplier_requests.terms_basis` (jsonb object, `supplier_requests_terms_basis_chk`): the DMC
+rules resolved when the request was sent, fixed by the replaced `supplier_requests_guard()`. Pricing > Policy
+parameters `b2b_auto_accept_full_confirm` (true) and `b2b_hold_after_price_change_hours` (48), version 1 approved (tech
+lead decisions of 05/12/2026). No new table; the new columns are `conf:commercial`, never shown to an agency.
+
 ## Out of scope today
 
 A payment provider (money is marked by hand, AA-682 D6), tax lines / the legal VAT e-invoice on the B2C invoices
