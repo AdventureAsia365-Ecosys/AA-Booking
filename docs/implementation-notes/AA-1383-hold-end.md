@@ -58,15 +58,23 @@ before this one (`docs/implementation-notes/AA-1383-bk088.md`, bk-088); this cod
   producer (out of scope).
 - The withdrawn notice reuses the request e-mail job (a payload field) rather than a new job kind: no new registry
   entry, deploy gate or retention row; the handler refuses any other `notice` value.
-- No new threshold, limit or setting.
+- No new threshold, limit or setting, but **new supplier-facing wording**: the withdrawn e-mail's subject and body
+  lines (`render_withdrawn_text`, `render_withdrawn_html`, the subject in `_message`) are hard-coded like the AA-1357
+  request and reminder e-mails, because Booking has no admin-editable e-mail template setting yet. A business owner
+  may want to change what the DMC reads, so this is a deferral, not a design choice: a follow-up issue (proposed to the
+  tech lead in the lane report) moves all three supplier e-mails' wording (request, reminder, withdrawn: subjects and
+  body lines) into Booking's admin-editable settings together, seeded with today's text, editable by the
+  administrator and audited, with the renderers filling in only code, due time and items (which keeps the
+  `MAIL_VIEW_KEYS` no-identity guard). Moving only the new e-mail now would leave the other two behind.
 
 ## Should know
 
 - Chain: bk-088 (migration-only PR) must be applied on Dev before this PR merges (readiness bk-088). If the other
   lane's bk-087 moves, both renumber together.
 - The CRM side (AA-Partner, same lane): withdrawing a sent proposal now releases its Booking hold, which is what
-  reaches `release_hold` here. A trip marked Lost without a withdraw leaves the hold until it runs out (48 h), then
-  the expiry job ends the requests.
+  reaches `release_hold` here; so does marking its trip Lost (or cancelling it) once the stage Undo window is over
+  (the CRM's Booking sync releases the sent version's hold). Only a hold the CRM cannot release (Booking gave no
+  answer for good) waits until it runs out (48 h), then the expiry job ends the requests.
 - Not a trigger: a new hold of the same proposal version writing down an old one already past its expiry
   (`holds._create`). The new quote it holds either reuses those requests (kept) or superseded them already.
 - A10e is TEMPORARY like the whole A10 family: removed at go-live (AA-1054).
