@@ -46,9 +46,9 @@ SPECS: tuple[dict[str, Any], ...] = (
         "question": "PR-33",
         "group": "pricing",
         "label": "Supplier request: hours to answer",
-        "help": "How long a supplier has to answer a booking request before it shows as overdue; a change applies "
-        "to requests sent after it.",
-        "used_by": _SENDER,
+        "help": "How long a supplier has to answer a booking request before it shows as overdue, unless its "
+        "contract sets its own time; a change applies to requests sent after it.",
+        "used_by": "app.terms.registry",  # AA-1355: the AA default of a DMC contract rule (app.terms.dmc resolves it)
         "section": "operations",
         "minimum": Decimal("1"),
         "maximum": Decimal("720"),

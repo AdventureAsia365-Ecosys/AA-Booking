@@ -56,6 +56,11 @@ PENDING_VI: dict[str, str] = {
     "New agencies are billed in USD; the CIS tenant account carries no country yet.": (
         "Đại lý mới được tính tiền bằng USD; tài khoản tenant trong CIS chưa có quốc gia."
     ),
+    # AA-1355 (bk-087): the hold after a price change is a later slice of root ADR 0024.
+    "The hold is not kept after a price change yet; the DMC contract warnings compare the DMC's price hold with it.": (
+        "Giữ chỗ chưa được kéo dài sau khi đổi giá; cảnh báo trên hợp đồng DMC so thời gian DMC giữ giá "
+        "với giá trị này."
+    ),
 }
 
 

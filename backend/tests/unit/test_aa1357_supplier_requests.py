@@ -111,7 +111,8 @@ def test_the_supplier_text_of_a_service_and_of_rooms() -> None:
 def test_the_timings_are_policy_parameters() -> None:
     for key in params.KEYS:
         assert PARAMS[key].section == "operations" and PARAMS[key].group == "pricing"
-    assert PARAMS[params.ANSWER_HOURS].used_by == "app.b2b.supplier_requests"
+    # AA-1355 (root ADR 0024): the answer time is the AA default of a DMC contract rule, read through app.terms.
+    assert PARAMS[params.ANSWER_HOURS].used_by == "app.terms.registry"
 
 
 # ── reading a quote ──────────────────────────────────────────────────────────────────────────────────────────────

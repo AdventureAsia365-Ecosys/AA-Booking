@@ -413,6 +413,36 @@ PARAMS: dict[str, Param] = {
             maximum=_d("100"),
         ),
         Param(
+            # AA-1355 (bk-087, root ADR 0024): the AA default of the agency's hold after a price change (decision 7c).
+            "b2b_hold_after_price_change_hours",
+            INTEGER,
+            "hours",
+            "ADR 0024",
+            PRICING,
+            "Hold kept after a price change",
+            "Hours an agency keeps its hold after a supplier's final price changes it; never longer than the "
+            "DMC's stated price hold.",
+            "stored",
+            section="holds",
+            minimum=_d("1"),
+            maximum=_d("720"),
+            pending="The hold is not kept after a price change yet; the DMC contract warnings compare the DMC's price "
+            "hold with it.",
+        ),
+        Param(
+            # AA-1355 (bk-087, root ADR 0024 decision 7e): the AA default; a DMC contract may set its own.
+            "b2b_auto_accept_full_confirm",
+            BOOLEAN,
+            None,
+            "ADR 0024",
+            PRICING,
+            "Accept a line on the supplier's full confirmation",
+            "When every supplier of an on-request line confirms, the line is accepted with no staff step; a DMC "
+            "contract may say otherwise.",
+            "app.terms.registry",
+            section="desk",
+        ),
+        Param(
             "b2b_on_request_answer_business_days",
             INTEGER,
             "business days",

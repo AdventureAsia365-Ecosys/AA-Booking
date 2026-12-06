@@ -13,7 +13,9 @@ every supplier of the quote's on-request items whether it can serve them, before
   :mod:`app.b2b.supplier_request_plan` joins
   consecutive hotel nights into one stay and makes one request per supplier (``booking.supplier_requests``, code
   ``SR-000123``), with its items (``booking.supplier_request_items``).
-- **Due time**: ``supplier_request_answer_hours`` (Pricing > Policy, maker-checker) after it is sent; the first
+- **Due time**: the supplier's answer hours after it is sent: its contract's own time, else
+  ``supplier_request_answer_hours`` (Pricing > Policy, maker-checker; root ADR 0024, :mod:`app.terms.dmc`). The DMC
+  rules resolved then are stored on the request (``terms_basis``) and never re-read from the contract; the first
   reminder ``supplier_request_first_reminder_hours`` after it is sent (none when that is not before the due time),
   the second at ``supplier_request_second_reminder_hours`` (AA-1383), then the overdue alert at the due time. The
   e-mail goes out on the job worker (``bk_supplier_request_mail``) and the reminders and the overdue notice too
@@ -40,7 +42,7 @@ from __future__ import annotations
 import json
 import logging
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -55,6 +57,8 @@ from app.jobs import queue
 from app.notifications import service as notifications
 from app.pricing import policy_params_supplier_requests as params
 from app.pricing import policy_values
+from app.terms import dmc, registry
+from app.terms.resolve import basis_value
 
 log = logging.getLogger("booking.b2b.supplier_requests")
 
@@ -123,8 +127,8 @@ NO_SUPPLIER_TYPE = "supplier_request.no_supplier"
 INSERT_REQUEST_SQL = """
 INSERT INTO booking.supplier_requests
     (partner_id, proposal_ref, supplier_id, fingerprint, first_quote_id, sent_at, due_at, answer_hours,
-     next_reminder_at, created_by)
-VALUES ($1::uuid, $2, $3::uuid, $4, $5::uuid, $6, $7, $8, $9, $10)
+     next_reminder_at, created_by, terms_basis)
+VALUES ($1::uuid, $2, $3::uuid, $4, $5::uuid, $6, $7, $8, $9, $10, $11::jsonb)
 ON CONFLICT (partner_id, proposal_ref, supplier_id, fingerprint)
     WHERE status IN ('open', 'confirmed', 'confirmed_new_net') DO NOTHING
 RETURNING id::text, code
@@ -339,14 +343,24 @@ async def line_states(conn: asyncpg.Connection, quote_id: str) -> dict[str, dict
 
 
 async def _ensure(
-    conn: asyncpg.Connection, key: tuple[str, str, str, str], quote_id: str, now: datetime, policy: Any, actor: str
-) -> tuple[str, str, bool]:
-    """The live request of ``key`` (agency, proposal ref, supplier, fingerprint), made when there is none."""
+    conn: asyncpg.Connection,
+    key: tuple[str, str, str, str],
+    quote_id: str,
+    now: datetime,
+    policy: Any,
+    actor: str,
+    first_day: date,
+) -> tuple[str, str, bool, int | None]:
+    """The live request of ``key`` (agency, proposal ref, supplier, fingerprint), made when there is none, and the
+    answer hours of a new one (None for a live one reused). A new request takes the DMC rules of the supplier's
+    contract in force on ``first_day`` (the first service date asked), else the AA defaults (root ADR 0024), and keeps
+    them (``terms_basis``)."""
     partner_id, proposal_ref, supplier_id, digest = key
     row = await conn.fetchrow(LIVE_SQL, partner_id, proposal_ref, supplier_id, digest)
     if row is not None:
-        return row["id"], row["code"], False
-    hours = policy.integer(params.ANSWER_HOURS)
+        return row["id"], row["code"], False, None
+    rules = await dmc.basis_for_supplier(conn, supplier_id, first_day, policy)
+    hours = int(basis_value(rules, "request_answer_hours"))
     first = policy.integer(params.FIRST_REMINDER_HOURS)
     # AA-1383 (D4a = C): every automatic reminder falls before the due time; after it only the overdue alert comes.
     first_at = now + timedelta(hours=first) if first < hours else None
@@ -362,11 +376,12 @@ async def _ensure(
         hours,
         first_at,
         actor,
+        json.dumps(rules),
     )
     if row is None:  # a concurrent quote of the same proposal made it first
         row = await conn.fetchrow(LIVE_SQL, partner_id, proposal_ref, supplier_id, digest)
-        return row["id"], row["code"], False
-    return row["id"], row["code"], True
+        return row["id"], row["code"], False, None
+    return row["id"], row["code"], True, hours
 
 
 async def open_for_quote(
@@ -383,14 +398,15 @@ async def open_for_quote(
     :func:`quote_items` (a hold's lines held on request). Raises :class:`~app.pricing.policy_values.PolicyUnavailable`
     when a timing has no approved value (no default in code)."""
     now = now or datetime.now(UTC)
-    policy = await policy_values.require(conn, now.date(), params.ANSWER_HOURS, params.FIRST_REMINDER_HOURS)
+    policy = await policy_values.require(conn, now.date(), params.FIRST_REMINDER_HOURS, *registry.DEFAULT_KEYS)
     items, unasked = await _plan(conn, quote_id, held)
     groups = plan.by_supplier(items)
     async with conn.transaction():
         kept: list[str] = []
         for supplier_id, items in groups.items():
             key = (partner_id, proposal_ref, supplier_id, plan.fingerprint(items))
-            request_id, code, created = await _ensure(conn, key, quote_id, now, policy, actor)
+            first_day = min(item.service_date for item in items)
+            request_id, code, created, hours = await _ensure(conn, key, quote_id, now, policy, actor, first_day)
             kept.append(request_id)
             await conn.executemany(INSERT_ITEM_SQL, _item_args(request_id, quote_id, items))
             if created:
@@ -408,7 +424,7 @@ async def open_for_quote(
                     action="supplier_request.sent",
                     entity_type=ENTITY,
                     entity_id=request_id,
-                    after={"quote_id": quote_id, "items": len(items), "due_hours": policy.integer(params.ANSWER_HOURS)},
+                    after={"quote_id": quote_id, "items": len(items), "due_hours": hours},
                     entity_label=code,
                     summary=f"Asked the supplier for {len(items)} item(s) of {proposal_ref}",
                 )
@@ -669,8 +685,8 @@ async def require_timings(conn: asyncpg.Connection, on: datetime | None = None) 
     """Before a quote that asks suppliers is priced: both timings it copies need an approved value (503
     ``unavailable`` otherwise, so no quote is stored that cannot ask its suppliers)."""
     try:
-        await policy_values.require(conn, (on or datetime.now(UTC)).date(), params.ANSWER_HOURS,
-                                    params.FIRST_REMINDER_HOURS)  # fmt: skip
+        await policy_values.require(conn, (on or datetime.now(UTC)).date(), params.FIRST_REMINDER_HOURS,
+                                    *registry.DEFAULT_KEYS)  # fmt: skip
     except policy_values.PolicyUnavailable as exc:
         log.warning("supplier_request_policy_unavailable error=%s", exc)
         raise B2BError("unavailable", "supplier request timings are not available") from None
