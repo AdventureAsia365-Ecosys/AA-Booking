@@ -186,7 +186,8 @@ def _resolved_out(resolved: Mapping[str, Resolved], defaults: Mapping[str, Any])
 
 
 async def get_rules(conn: asyncpg.Connection, contract_id: str) -> dict[str, Any]:
-    """The contract's rules as set, as resolved (value, source, AA default) and its back-to-back warnings."""
+    """The contract's rules as set, as resolved (value, source, AA default), its back-to-back warnings and the
+    agency-side defaults those warnings compare with (``agency_defaults``, the values of :data:`WARNING_KEYS`)."""
     contract = await suppliers.get_contract(conn, contract_id)
     row = await conn.fetchrow(RULES_SQL, contract["id"])
     policy = await policy_values.require_staff(conn, await policy_values.today_utc(conn), *registry.DEFAULT_KEYS)
@@ -198,6 +199,9 @@ async def get_rules(conn: asyncpg.Connection, contract_id: str) -> dict[str, Any
         "rules": {key: registry.out_value(key, value) for key, value in contract_values(row).items()},
         "resolved": _resolved_out(resolved, default_values(policy)),
         "warnings": warnings(resolved, agency),
+        # The agency-side AA defaults the warnings compare with (Pricing > Policy, editable): the contract drawer names
+        # them in its hints rather than a number of its own (None: no value in force).
+        "agency_defaults": agency,
         "updated_by": (row["updated_by"] or row["created_by"]) if row else None,
         "updated_at": row["updated_at"] if row else None,
     }

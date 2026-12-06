@@ -110,3 +110,9 @@ Source: root ADR 0024 (Accepted S305), the S305 counterparty-policy and approval
 - No new setting beyond the two seeded policy values; no new job kind, no new permission (`supply.read` /
   `supply.write`), no agency-visible field (the CRM half is a follow-up of the agency slice).
 - No paid call, no personal data; fixtures use invented names.
+- **Review fix (S306, settings lens)**: the price-hold hint in the contract drawer no longer says "48 h" of its own.
+  `GET /booking/contracts/{id}/commercial-rules` answers `agency_defaults` (the four Pricing > Policy values the
+  warnings compare with, `dmc.WARNING_KEYS`; null = none in force) and the hint reads "agencies keep a hold {0} h
+  after a price change" from `b2b_hold_after_price_change_hours`, or names no number when that value is missing. An
+  administrator who changes the policy sees the hint and the `price_hold_short` warning agree. The response model is
+  `dict[str, Any]`, so `docs/api/openapi.json` does not change.

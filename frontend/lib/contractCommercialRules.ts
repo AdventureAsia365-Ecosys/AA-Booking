@@ -2,7 +2,7 @@
 // a supplier contract (app/(staff)/suppliers/_parts/ContractCommercialRules.tsx): read the stored rules into text
 // fields, check them like the API does (app/terms/registry.py parse_value), build the PUT body (every rule; an empty
 // field = the AA default) and show a resolved value. Tested by lib/contractCommercialRules.test.mjs.
-import type { CommercialRuleKey, CommercialRules, ResolvedRule } from "./api/suppliers";
+import type { CommercialRuleKey, CommercialRules, ContractRulesAnswer, ResolvedRule } from "./api/suppliers";
 
 /** The text form: numbers as typed, the auto-accept as "" (the AA default), "yes" or "no". */
 export interface RulesForm {
@@ -85,4 +85,11 @@ export function valueText(key: CommercialRuleKey, value: ResolvedRule["value"]):
   if (key === "auto_accept_full_confirm") return value ? "yes" : "no";
   if (key === "surcharge_free_cancel_pct") return String(Number(value));
   return String(value);
+}
+
+/** The hours an agency keeps its hold after a price change (the Pricing > Policy value the API answers), as text for
+ * the price-hold hint, or "" when the answer has none: the hint then names no number (never one of its own). */
+export function agencyHoldAfterChange(answer: Pick<ContractRulesAnswer, "agency_defaults"> | undefined): string {
+  const v = answer?.agency_defaults?.b2b_hold_after_price_change_hours;
+  return typeof v === "number" && Number.isFinite(v) ? String(v) : "";
 }

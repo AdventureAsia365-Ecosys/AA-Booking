@@ -225,12 +225,20 @@ export interface RuleWarning {
   key: CommercialRuleKey;
   message: string;
 }
+/** The agency-side AA defaults (Pricing > Policy) the back-to-back warnings compare with; null = none in force. */
+export interface AgencyDefaults {
+  b2b_hold_hours: number | null;
+  b2b_hold_after_price_change_hours: number | null;
+  surcharge_notice_days: number | null;
+  surcharge_free_cancel_pct: number | string | null;
+}
 export interface ContractRulesAnswer {
   contract_id: string;
   contract_status: ContractStatus;
   rules: CommercialRules;
   resolved: Record<CommercialRuleKey, ResolvedRule>;
   warnings: RuleWarning[];
+  agency_defaults: AgencyDefaults;
   updated_by: string | null;
   updated_at: string | null;
 }

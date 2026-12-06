@@ -292,6 +292,9 @@ async def test_get_rules_answers_set_resolved_and_warnings() -> None:
     assert out["resolved"]["surcharge_free_cancel_pct"]["default"] == "8.00"
     assert [w["code"] for w in out["warnings"]] == ["price_hold_not_stated"]
     assert out["updated_by"] == MAKER.cis_user_id
+    # The drawer's hints name the agency-side defaults from the policy, never a number of their own.
+    assert out["agency_defaults"] == {"b2b_hold_hours": 48, "b2b_hold_after_price_change_hours": 48,
+                                      "surcharge_notice_days": 20, "surcharge_free_cancel_pct": "8"}  # fmt: skip
 
 
 @pytest.mark.asyncio

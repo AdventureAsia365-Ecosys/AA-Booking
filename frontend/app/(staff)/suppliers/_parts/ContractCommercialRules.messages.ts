@@ -27,7 +27,9 @@ export const MSG = phrasebook(
     "{0} %": (...a: unknown[]) => `${a[0]} %`,
     "{0} h": (...a: unknown[]) => `${a[0]} h`,
     "Loading the commercial rules…": "Loading the commercial rules…",
-    "No AA default: the DMC must state it (the DMC template asks for at least 48 h).": "No AA default: the DMC must state it (the DMC template asks for at least 48 h).",
+    "No AA default: the DMC must state it (agencies keep a hold {0} h after a price change).": (...a: unknown[]) =>
+      `No AA default: the DMC must state it (agencies keep a hold ${a[0]} h after a price change).`,
+    "No AA default: the DMC must state it.": "No AA default: the DMC must state it.",
     "Empty: the AA default (Pricing > Policy).": "Empty: the AA default (Pricing > Policy).",
     "Empty: the AA default, {0}.": (...a: unknown[]) => `Empty: the AA default, ${a[0]}.`,
     "Commercial rules": "Commercial rules",
@@ -63,7 +65,9 @@ export const MSG = phrasebook(
     "{0} %": (...a: unknown[]) => `${a[0]} %`,
     "{0} h": (...a: unknown[]) => `${a[0]} giờ`,
     "Loading the commercial rules…": "Đang tải quy tắc thương mại…",
-    "No AA default: the DMC must state it (the DMC template asks for at least 48 h).": "Không có mặc định AA: DMC phải ghi rõ (mẫu hợp đồng DMC yêu cầu ít nhất 48 giờ).",
+    "No AA default: the DMC must state it (agencies keep a hold {0} h after a price change).": (...a: unknown[]) =>
+      `Không có mặc định AA: DMC phải ghi rõ (đại lý được giữ chỗ ${a[0]} giờ sau khi đổi giá).`,
+    "No AA default: the DMC must state it.": "Không có mặc định AA: DMC phải ghi rõ.",
     "Empty: the AA default (Pricing > Policy).": "Để trống: theo mặc định AA (Pricing > Policy).",
     "Empty: the AA default, {0}.": (...a: unknown[]) => `Để trống: theo mặc định AA, ${a[0]}.`,
     "Commercial rules": "Quy tắc thương mại",

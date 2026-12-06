@@ -4,7 +4,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { EMPTY_RULES, rulesBody, rulesChanged, rulesForm, rulesProblem, valueText } from "./contractCommercialRules.ts";
+import {
+  EMPTY_RULES,
+  agencyHoldAfterChange,
+  rulesBody,
+  rulesChanged,
+  rulesForm,
+  rulesProblem,
+  valueText,
+} from "./contractCommercialRules.ts";
 
 const STORED = {
   request_answer_hours: 48,
@@ -52,4 +60,11 @@ test("a resolved value reads plainly", () => {
   assert.equal(valueText("surcharge_free_cancel_pct", "8.00"), "8");
   assert.equal(valueText("price_hold_hours", null), "");
   assert.equal(valueText("request_answer_hours", 24), "24");
+});
+
+test("the price-hold hint names the policy's agency hold after a price change, or no number at all", () => {
+  const defaults = { b2b_hold_hours: 48, b2b_hold_after_price_change_hours: 72, surcharge_notice_days: 20, surcharge_free_cancel_pct: "8" };
+  assert.equal(agencyHoldAfterChange({ agency_defaults: defaults }), "72"); // an administrator's 72 h, not a literal 48
+  assert.equal(agencyHoldAfterChange({ agency_defaults: { ...defaults, b2b_hold_after_price_change_hours: null } }), "");
+  assert.equal(agencyHoldAfterChange(undefined), "");
 });

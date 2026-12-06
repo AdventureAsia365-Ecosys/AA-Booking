@@ -168,6 +168,7 @@ async def test_rules_of_a_draft_over_http(
         "surcharge_free_cancel_pct": ("8.00", "default"),
     }
     assert [w["code"] for w in first["warnings"]] == ["price_hold_not_stated"]
+    assert first["agency_defaults"]["b2b_hold_after_price_change_hours"] == 48  # the bk-087 seed, not a UI literal
 
     rules = {"request_answer_hours": 72, "auto_accept_full_confirm": False, "price_hold_hours": 24,
              "surcharge_free_cancel_pct": "10"}  # fmt: skip

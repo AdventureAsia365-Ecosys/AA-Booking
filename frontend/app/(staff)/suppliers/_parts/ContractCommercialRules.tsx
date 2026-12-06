@@ -3,7 +3,8 @@
 // of a supplier contract (GET / PUT /booking/contracts/{id}/commercial-rules; supply.read / supply.write).
 //
 // - CommercialRulesFields: the five rules in the contract drawer of a draft. An empty field means the AA default of
-//   Pricing > Policy (shown as the field's hint); the price hold has no default (the DMC must state it).
+//   Pricing > Policy (shown as the field's hint); the price hold has no default (the DMC must state it; its hint names
+//   the agency hold after a price change that the API answers from Pricing > Policy).
 // - CommercialRulesSummary: each rule as it applies (the contract's value or the AA default, with its source) and the
 //   back-to-back warnings (the DMC gives AA less than AA gives an agency). Read only: the publish dialog and the
 //   "Commercial rules" drawer of any contract. Warnings never block a publish.
@@ -20,7 +21,7 @@ import {
   type RuleSource,
   type RuleWarning,
 } from "@/lib/api/suppliers";
-import { RULE_KEYS, rulesChanged, rulesForm, valueText, type RulesForm } from "@/lib/contractCommercialRules";
+import { RULE_KEYS, agencyHoldAfterChange, rulesChanged, rulesForm, valueText, type RulesForm } from "@/lib/contractCommercialRules";
 import { Drawer, Input, Pill, Select, Skeleton } from "@/ui";
 import { FormField, errorFor, inputCls } from "@/app/(staff)/_parts/FormField";
 import type { Translator } from "@/ui/core/i18n";
@@ -89,7 +90,13 @@ export function CommercialRulesFields({ rules, fe }: { rules: Pick<CommercialRul
   if (!rules.ready) return <p className="text-[13px] text-muted">{t("Loading the commercial rules…")}</p>;
   const hint = (key: CommercialRuleKey) => {
     const d = answer?.resolved[key]?.default ?? null;
-    if (key === "price_hold_hours") return t("No AA default: the DMC must state it (the DMC template asks for at least 48 h).");
+    if (key === "price_hold_hours") {
+      // The agency-side hold is a Pricing > Policy value (administrator-editable): name the one in force, never a literal.
+      const after = agencyHoldAfterChange(answer);
+      return after
+        ? t("No AA default: the DMC must state it (agencies keep a hold {0} h after a price change).", after)
+        : t("No AA default: the DMC must state it.");
+    }
     return d === null ? t("Empty: the AA default (Pricing > Policy).") : t("Empty: the AA default, {0}.", shown(t, key, d));
   };
   const num = (key: Exclude<CommercialRuleKey, "auto_accept_full_confirm">, mode: "numeric" | "decimal") => (
