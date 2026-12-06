@@ -1,2 +1,761 @@
 {
+  "app/(staff)/_parts/CisFields.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 3
+    }
+  },
+  "app/(staff)/_parts/CisUpdatedNotice.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 1
+    }
+  },
+  "app/(staff)/_parts/DetailHeader.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 4
+    }
+  },
+  "app/(staff)/_parts/MyWorkBand.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 1
+    }
+  },
+  "app/(staff)/_parts/SupplyContent.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 8
+    }
+  },
+  "app/(staff)/_parts/supply.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 7
+    }
+  },
+  "app/(staff)/add-ons/_parts/ActivityImportDrawer.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 2
+    }
+  },
+  "app/(staff)/add-ons/_parts/AddonsView.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 4
+    }
+  },
+  "app/(staff)/agency-billing/_parts/AgencyBillingView.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 1
+    }
+  },
+  "app/(staff)/agency-billing/_parts/BillingSettings.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 1
+    }
+  },
+  "app/(staff)/agency-billing/_parts/EntityChanges.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 2
+    }
+  },
+  "app/(staff)/agency-billing/_parts/TermsBasisNote.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 1
+    }
+  },
+  "app/(staff)/agency-billing/_parts/TermsSection.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 5
+    }
+  },
+  "app/(staff)/agency-billing/invoices/[ref]/page.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 8
+    }
+  },
+  "app/(staff)/audit-log/AuditLogView.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 6
+    }
+  },
+  "app/(staff)/b2b-desk/_parts/AgencyBookingsTab.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 6
+    }
+  },
+  "app/(staff)/b2b-desk/_parts/B2BDeskView.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 10
+    }
+  },
+  "app/(staff)/b2b-desk/_parts/EntrySupplierStep.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 3
+    }
+  },
+  "app/(staff)/b2b-desk/_parts/RecordAnswerDrawer.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 5
+    }
+  },
+  "app/(staff)/b2b-desk/_parts/SupplierGateTab.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 2
+    }
+  },
+  "app/(staff)/b2b-desk/_parts/SupplierRequestCells.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 1
+    }
+  },
+  "app/(staff)/b2b-desk/_parts/SupplierRequestsTab.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 1
+    }
+  },
+  "app/(staff)/b2b-desk/manifest/[id]/_parts/ManifestView.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 2
+    }
+  },
+  "app/(staff)/billing/_parts/BillDrawer.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 10
+    }
+  },
+  "app/(staff)/billing/_parts/BillFields.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 1
+    }
+  },
+  "app/(staff)/billing/_parts/BillFiles.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 1
+    }
+  },
+  "app/(staff)/billing/_parts/SupplierBills.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 6
+    }
+  },
+  "app/(staff)/cases/[code]/AgencyBookingPanel.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 11
+    }
+  },
+  "app/(staff)/cases/[code]/AssignModal.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 1
+    }
+  },
+  "app/(staff)/cases/[code]/BookingTermsNote.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 1
+    }
+  },
+  "app/(staff)/cases/[code]/ChecksTab.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 5
+    }
+  },
+  "app/(staff)/cases/[code]/CostVsBilled.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 13
+    }
+  },
+  "app/(staff)/cases/[code]/DoubleDinnerNote.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 1
+    }
+  },
+  "app/(staff)/cases/[code]/EditDetailsDrawer.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 3
+    }
+  },
+  "app/(staff)/cases/[code]/NotesCard.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 3
+    }
+  },
+  "app/(staff)/cases/[code]/ProposalsTab.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 4
+    }
+  },
+  "app/(staff)/cases/[code]/StatusActions.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 6
+    }
+  },
+  "app/(staff)/cases/[code]/SupplierGroups.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 4
+    }
+  },
+  "app/(staff)/cases/[code]/SuppliersTab.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 9
+    },
+    "aa-kit/no-raw-spacing": {
+      "count": 1
+    }
+  },
+  "app/(staff)/cases/[code]/page.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 21
+    }
+  },
+  "app/(staff)/cases/[code]/proposals/[n]/DetailsDrawer.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 2
+    }
+  },
+  "app/(staff)/cases/[code]/proposals/[n]/ItemDrawer.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 8
+    },
+    "aa-kit/no-raw-spacing": {
+      "count": 1
+    }
+  },
+  "app/(staff)/cases/[code]/proposals/[n]/SupplyPicker.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 3
+    }
+  },
+  "app/(staff)/cases/[code]/proposals/[n]/page.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 19
+    },
+    "aa-kit/no-raw-spacing": {
+      "count": 3
+    }
+  },
+  "app/(staff)/cases/[code]/proposals/[n]/preview/page.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 13
+    },
+    "aa-kit/no-raw-spacing": {
+      "count": 1
+    }
+  },
+  "app/(staff)/cases/_parts/CountryPicker.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 1
+    }
+  },
+  "app/(staff)/cases/_parts/StatusMultiSelect.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 3
+    },
+    "aa-kit/no-raw-spacing": {
+      "count": 1
+    }
+  },
+  "app/(staff)/cases/_parts/TripPlanPicker.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 4
+    },
+    "aa-kit/no-raw-spacing": {
+      "count": 1
+    }
+  },
+  "app/(staff)/cases/page.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 5
+    }
+  },
+  "app/(staff)/catalog/_parts/GeoDrawers.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 9
+    }
+  },
+  "app/(staff)/catalog/countries/_parts/CountriesView.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 3
+    }
+  },
+  "app/(staff)/catalog/countries/_parts/CountryDetailView.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 7
+    }
+  },
+  "app/(staff)/catalog/countries/_parts/CountryPhotos.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 2
+    },
+    "aa-kit/no-raw-spacing": {
+      "count": 1
+    }
+  },
+  "app/(staff)/catalog/destinations/_parts/DestinationsView.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 5
+    }
+  },
+  "app/(staff)/catalog/trip-plans/_parts/AgencyTermsPanel.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 3
+    }
+  },
+  "app/(staff)/catalog/trip-plans/_parts/CommercialDrawer.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 6
+    },
+    "aa-kit/no-raw-spacing": {
+      "count": 1
+    }
+  },
+  "app/(staff)/catalog/trip-plans/_parts/ComponentsPanel.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 5
+    }
+  },
+  "app/(staff)/catalog/trip-plans/_parts/DeparturesPanel.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 16
+    }
+  },
+  "app/(staff)/catalog/trip-plans/_parts/OrphanedPlans.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 3
+    }
+  },
+  "app/(staff)/catalog/trip-plans/_parts/PriceChainPanel.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 1
+    }
+  },
+  "app/(staff)/catalog/trip-plans/_parts/PriceMatrixEditor.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 5
+    },
+    "aa-kit/no-raw-spacing": {
+      "count": 1
+    }
+  },
+  "app/(staff)/catalog/trip-plans/_parts/TripPlanDetailView.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 15
+    }
+  },
+  "app/(staff)/catalog/trip-plans/_parts/TripPlansView.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 7
+    }
+  },
+  "app/(staff)/catalog/trip-plans/_parts/UseForTripCaseModal.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 2
+    }
+  },
+  "app/(staff)/departures/_parts/ChargeFeeModal.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 2
+    }
+  },
+  "app/(staff)/departures/_parts/DepartureBoardDrawer.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 15
+    }
+  },
+  "app/(staff)/departures/_parts/DepartureBoardView.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 11
+    }
+  },
+  "app/(staff)/finance/_parts/DeparturesTab.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 16
+    }
+  },
+  "app/(staff)/finance/_parts/OrdersTab.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 9
+    }
+  },
+  "app/(staff)/finance/_parts/ProfitTab.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 12
+    }
+  },
+  "app/(staff)/hotels/_parts/HotelDrawer.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 8
+    }
+  },
+  "app/(staff)/hotels/_parts/HotelFormDrawer.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 3
+    }
+  },
+  "app/(staff)/hotels/_parts/HotelSuppliers.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 5
+    }
+  },
+  "app/(staff)/hotels/_parts/HotelsView.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 10
+    }
+  },
+  "app/(staff)/notifications/page.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 3
+    }
+  },
+  "app/(staff)/page.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 9
+    }
+  },
+  "app/(staff)/pricing/agency-tiers/_parts/AgencyDrawers.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 2
+    }
+  },
+  "app/(staff)/pricing/agency-tiers/_parts/AgencyTiersView.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 10
+    }
+  },
+  "app/(staff)/pricing/agency-tiers/_parts/CommercialView.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 11
+    }
+  },
+  "app/(staff)/pricing/agency-tiers/_parts/TariffView.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 3
+    }
+  },
+  "app/(staff)/pricing/policy/_parts/CancellationFees.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 4
+    }
+  },
+  "app/(staff)/pricing/policy/_parts/ChangeDrawer.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 2
+    }
+  },
+  "app/(staff)/pricing/policy/_parts/PolicyView.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 9
+    },
+    "aa-kit/no-raw-spacing": {
+      "count": 1
+    }
+  },
+  "app/(staff)/pricing/rules/_parts/PolicyDrawers.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 2
+    },
+    "aa-kit/no-raw-spacing": {
+      "count": 1
+    }
+  },
+  "app/(staff)/pricing/rules/_parts/PricingRulesView.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 7
+    }
+  },
+  "app/(staff)/pricing/seasons/_parts/SeasonsView.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 11
+    }
+  },
+  "app/(staff)/pricing/workbench/_parts/ComponentsDrawer.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 10
+    }
+  },
+  "app/(staff)/pricing/workbench/_parts/CreateSupplySheet.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 4
+    }
+  },
+  "app/(staff)/pricing/workbench/_parts/ImportDrawer.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 5
+    }
+  },
+  "app/(staff)/pricing/workbench/_parts/ImportPackPreview.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 1
+    }
+  },
+  "app/(staff)/pricing/workbench/_parts/NoHotelNights.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 2
+    }
+  },
+  "app/(staff)/pricing/workbench/_parts/OperableCell.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 1
+    }
+  },
+  "app/(staff)/pricing/workbench/_parts/SellExceptionDrawer.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 2
+    }
+  },
+  "app/(staff)/pricing/workbench/_parts/VersionsDrawer.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 16
+    }
+  },
+  "app/(staff)/pricing/workbench/_parts/WorkbenchView.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 9
+    },
+    "aa-kit/no-raw-spacing": {
+      "count": 3
+    }
+  },
+  "app/(staff)/proposals/page.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 9
+    },
+    "aa-kit/no-raw-spacing": {
+      "count": 3
+    }
+  },
+  "app/(staff)/roles/_parts/RolesView.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 2
+    }
+  },
+  "app/(staff)/services/_parts/ServiceDetailView.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 4
+    }
+  },
+  "app/(staff)/services/_parts/ServiceFormDrawer.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 2
+    },
+    "aa-kit/no-raw-spacing": {
+      "count": 1
+    }
+  },
+  "app/(staff)/services/_parts/ServicesView.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 4
+    }
+  },
+  "app/(staff)/settings/page.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 7
+    }
+  },
+  "app/(staff)/staff/[cisUserId]/page.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 8
+    }
+  },
+  "app/(staff)/staff/_parts/useStaffActions.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 3
+    },
+    "aa-kit/no-raw-spacing": {
+      "count": 1
+    }
+  },
+  "app/(staff)/staff/page.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 3
+    }
+  },
+  "app/(staff)/stop-sales/_parts/StopSalesView.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 5
+    }
+  },
+  "app/(staff)/suppliers/_parts/ContractCommercialRules.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 5
+    }
+  },
+  "app/(staff)/suppliers/_parts/ContractDrawer.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 1
+    }
+  },
+  "app/(staff)/suppliers/_parts/ContractPaymentTerms.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 2
+    }
+  },
+  "app/(staff)/suppliers/_parts/DestinationPicker.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 3
+    }
+  },
+  "app/(staff)/suppliers/_parts/ExpiringContracts.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 2
+    }
+  },
+  "app/(staff)/suppliers/_parts/InventoryTerms.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 2
+    }
+  },
+  "app/(staff)/suppliers/_parts/RateDrawer.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 1
+    }
+  },
+  "app/(staff)/suppliers/_parts/RateSheetDrawer.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 2
+    }
+  },
+  "app/(staff)/suppliers/_parts/SupplierBankContactChanges.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 1
+    }
+  },
+  "app/(staff)/suppliers/_parts/SupplierBankTab.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 8
+    }
+  },
+  "app/(staff)/suppliers/_parts/SupplierBookingsTab.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 3
+    }
+  },
+  "app/(staff)/suppliers/_parts/SupplierDetailView.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 10
+    }
+  },
+  "app/(staff)/suppliers/_parts/SupplierForm.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 4
+    }
+  },
+  "app/(staff)/suppliers/_parts/SupplierLegalTerms.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 1
+    }
+  },
+  "app/(staff)/suppliers/_parts/SupplierPackDrawer.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 6
+    }
+  },
+  "app/(staff)/suppliers/_parts/SupplierProfileChoices.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 5
+    }
+  },
+  "app/(staff)/suppliers/_parts/SuppliersListView.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 5
+    }
+  },
+  "app/(staff)/suppliers/_parts/shared.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 1
+    }
+  },
+  "app/(staff)/trip-checks/_parts/CheckDrawer.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 6
+    }
+  },
+  "app/(staff)/trip-checks/page.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 11
+    }
+  },
+  "app/login/page.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 7
+    }
+  },
+  "app/not-found.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 1
+    }
+  },
+  "ui/booking/CisPhoto.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 1
+    }
+  },
+  "ui/booking/Code.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 1
+    }
+  },
+  "ui/booking/DataTable.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 4
+    },
+    "aa-kit/no-raw-spacing": {
+      "count": 2
+    }
+  },
+  "ui/booking/ExportCsvButton.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 1
+    },
+    "aa-kit/no-raw-spacing": {
+      "count": 2
+    }
+  },
+  "ui/booking/FormDrawer.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 1
+    }
+  },
+  "ui/booking/FromCis.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 2
+    }
+  },
+  "ui/booking/LightTable.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 5
+    }
+  },
+  "ui/booking/NotificationPopover.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 3
+    }
+  },
+  "ui/booking/PageFrame.tsx": {
+    "aa-kit/no-raw-spacing": {
+      "count": 1
+    }
+  },
+  "ui/booking/PersonCell.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 2
+    }
+  },
+  "ui/booking/PricePanel.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 14
+    }
+  },
+  "ui/booking/StatusBadge.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 1
+    },
+    "aa-kit/no-raw-spacing": {
+      "count": 1
+    }
+  },
+  "ui/booking/Stepper.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 2
+    }
+  },
+  "ui/booking/WaveFrame.tsx": {
+    "aa-kit/no-raw-font-size": {
+      "count": 7
+    }
+  }
 }
