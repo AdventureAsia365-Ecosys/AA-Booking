@@ -3424,6 +3424,13 @@ days; other codes not copied), the bk-060 guard off for the copy inside the tran
 (`actor_ref` migration:bk-086). The profile column stays (read only). No new table; `early_payout_reason` is
 `pii:free_text`.
 
+### `bk-088` (AA-1383: a supplier request ends with its agency hold — needs `bk-081`)
+
+A **contract** file (MIG-4; the code PR raises readiness to bk-088). `supplier_requests_cancel_chk` replaced:
+`cancel_reason` may also be `hold_released` (the agency released its hold), `hold_expired` (the hold ran out) or
+`booking_cancelled` (the agency cancelled the booking the hold became). Nothing else of the CHECK changes. No new
+table, no personal data. The running code writes none of the new reasons, so nothing changes until the code PR.
+
 ## Out of scope today
 
 A payment provider (money is marked by hand, AA-682 D6), tax lines / the legal VAT e-invoice on the B2C invoices
