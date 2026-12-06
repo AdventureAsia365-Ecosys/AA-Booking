@@ -195,6 +195,53 @@ export interface ContractTerms {
   credit_days_after: number | null;
   child_pct: string | null;
 }
+/** AA-1355 (root ADR 0024, bk-087): the DMC commercial rules a contract may set over the AA defaults (null = the AA
+ * default of Pricing > Policy; the price hold has no default). */
+export interface CommercialRules {
+  request_answer_hours: number | null;
+  auto_accept_full_confirm: boolean | null;
+  price_hold_hours: number | null;
+  surcharge_notice_days: number | null;
+  /** A decimal text, e.g. "8.00". */
+  surcharge_free_cancel_pct: string | null;
+}
+export type CommercialRuleKey = keyof CommercialRules;
+export type RuleSource = "contract" | "default" | "not_stated";
+export interface ResolvedRule {
+  value: number | boolean | string | null;
+  source: RuleSource;
+  ref: string | null;
+  /** The AA default (Pricing > Policy), null when the rule has none. */
+  default: number | boolean | string | null;
+}
+export type RuleWarningCode =
+  | "price_hold_not_stated"
+  | "price_hold_short"
+  | "answer_after_hold"
+  | "surcharge_notice_short"
+  | "surcharge_free_cancel_above_agency";
+export interface RuleWarning {
+  code: RuleWarningCode;
+  key: CommercialRuleKey;
+  message: string;
+}
+/** The agency-side AA defaults (Pricing > Policy) the back-to-back warnings compare with; null = none in force. */
+export interface AgencyDefaults {
+  b2b_hold_hours: number | null;
+  b2b_hold_after_price_change_hours: number | null;
+  surcharge_notice_days: number | null;
+  surcharge_free_cancel_pct: number | string | null;
+}
+export interface ContractRulesAnswer {
+  contract_id: string;
+  contract_status: ContractStatus;
+  rules: CommercialRules;
+  resolved: Record<CommercialRuleKey, ResolvedRule>;
+  warnings: RuleWarning[];
+  agency_defaults: AgencyDefaults;
+  updated_by: string | null;
+  updated_at: string | null;
+}
 /** Computed on the UTC day: published contracts are upcoming, in force or ended. */
 export type ContractPhase = "draft" | "upcoming" | "in_force" | "ended" | "expired";
 
@@ -483,6 +530,10 @@ export const suppliersApi = {
   contractTerms: (id: string) => bkGet<{ contract_id: string; contract_status: ContractStatus; terms: ContractTerms }>(`contracts/${enc(id)}/terms`),
   putContractTerms: (id: string, body: ContractTerms) =>
     bkSend<{ contract_id: string; terms: ContractTerms }>(`contracts/${enc(id)}/terms`, { method: "PUT", body }),
+  /** AA-1355: the DMC commercial rules of a contract (as set, as resolved, back-to-back warnings). */
+  contractRules: (id: string) => bkGet<ContractRulesAnswer>(`contracts/${enc(id)}/commercial-rules`),
+  putContractRules: (id: string, body: CommercialRules) =>
+    bkSend<ContractRulesAnswer>(`contracts/${enc(id)}/commercial-rules`, { method: "PUT", body }),
   places: (q: { q?: string; country?: string; limit?: number }) => bkGet<{ items: CatalogPlace[] }>("catalog/destinations", q),
   rateSheetTemplate,
   contractRateSheet,

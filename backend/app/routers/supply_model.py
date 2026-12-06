@@ -7,6 +7,10 @@ to set, review and end a stop-sale (``app.supply.restrictions``: in effect at on
 an approved one takes a second person, 403 ``maker_checker``). AA-1150: the review (approve / reject) and the end
 decision also need ``stop_sale.approve`` (admin, contracting); setting one, withdrawing one's own, asking to end one and
 taking that request back stay ``stop_sale.write``.
+
+AA-1355 (root ADR 0024, bk-087): the DMC commercial rules of a contract (``GET`` / ``PUT
+/booking/contracts/{id}/commercial-rules``, ``supply.read`` / ``supply.write``, a draft only; :mod:`app.terms.dmc`): as
+set, as resolved against the AA defaults of Pricing > Policy, and the back-to-back warnings.
 """
 
 from __future__ import annotations
@@ -23,6 +27,7 @@ from app.auth.staff import Staff, get_pool, require
 from app.pricing import policy_values
 from app.supply import availability as supply_availability
 from app.supply import contract_terms, restrictions
+from app.terms import dmc
 
 router = APIRouter(prefix="/booking", tags=["supply"])
 
@@ -58,6 +63,19 @@ class TermsBody(BaseModel):
     balance_due_days_before: Days | None = None
     credit_days_after: Days | None = None
     child_pct: Pct | None = None
+
+
+class RulesBody(BaseModel):
+    """The five DMC commercial rules of a draft contract (a field left out or null = the AA default). Ranges are
+    checked by :func:`app.terms.registry.parse` (422 ``invalid_<field>``)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    request_answer_hours: int | None = None
+    auto_accept_full_confirm: bool | None = None
+    price_hold_hours: int | None = None
+    surcharge_notice_days: int | None = None
+    surcharge_free_cancel_pct: Decimal | None = None
 
 
 class NewTerm(BaseModel):
@@ -127,6 +145,18 @@ async def get_terms(contract_id: ContractId, _: CanRead, pool: Pool) -> dict[str
 async def put_terms(body: TermsBody, contract_id: ContractId, staff: CanWrite, pool: Pool) -> dict[str, Any]:
     async with pool.acquire() as conn, conn.transaction():
         return await contract_terms.put_terms(conn, staff, contract_id, _terms_payload(body))
+
+
+@router.get("/contracts/{contract_id}/commercial-rules")
+async def get_commercial_rules(contract_id: ContractId, _: CanRead, pool: Pool) -> dict[str, Any]:
+    async with pool.acquire() as conn:
+        return await dmc.get_rules(conn, contract_id)
+
+
+@router.put("/contracts/{contract_id}/commercial-rules")
+async def put_commercial_rules(body: RulesBody, contract_id: ContractId, staff: CanWrite, pool: Pool) -> dict[str, Any]:
+    async with pool.acquire() as conn, conn.transaction():
+        return await dmc.put_rules(conn, staff, contract_id, body.model_dump())
 
 
 @router.get("/supply/restrictions")

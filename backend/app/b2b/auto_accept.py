@@ -11,6 +11,10 @@ and the desk accept use, :mod:`app.b2b.confirm_gate`), the line is accepted by t
   answer's transaction) for every confirmed booking whose quote carries the request.
 - **Only a full confirmation**: a line with a supplier still open, declined or never asked stays on the desk for
   staff (``blocking``), as does a line on an AA departure or with nothing to ask (no supplier yes exists for those).
+- **Unless a DMC's contract says no** (root ADR 0024 decision 7e, bk-087): a line one of whose live supplier requests
+  was sent under ``auto_accept_full_confirm = false`` (its ``terms_basis``: the DMC contract's own rule, else the AA
+  default of Pricing > Policy, ``b2b_auto_accept_full_confirm``) stays on the desk for staff (:func:`held_by_rules`).
+  A request sent before bk-087 has no basis and keeps today's behaviour (accepted).
 - **Not a line with a live supplier booking**: that one answers from the case's Suppliers tab (AA-682 D13), as the
   desk accept does.
 - **Still the Suppliers tab's line**: a pending / requested supplier booking of such a line may be cancelled by
@@ -67,6 +71,23 @@ ORDER BY h.id
 """
 
 
+# The lines of a quote that a live supplier request (not cancelled) asks under a rule that turns the auto-accept off.
+HELD_BY_RULES_SQL = """
+SELECT DISTINCT i.line_ref
+FROM booking.supplier_request_items i
+JOIN booking.supplier_requests r ON r.id = i.supplier_request_id
+WHERE i.quote_id = $1::uuid AND i.line_ref = ANY($2::text[]) AND r.status <> 'cancelled'
+  AND r.terms_basis -> 'rules' -> 'auto_accept_full_confirm' ->> 'value' = 'false'
+"""
+
+
+async def held_by_rules(conn: asyncpg.Connection, quote_id: str, refs: list[str]) -> set[str]:
+    """The line refs of ``refs`` whose supplier request was sent under "no auto-accept" (they wait for staff)."""
+    if not refs:
+        return set()
+    return {r["line_ref"] for r in await conn.fetch(HELD_BY_RULES_SQL, quote_id, refs)}
+
+
 def is_auto_accepted(row: Any) -> bool:
     """A desk line the system accepted: confirmed and answered, with no staff member (a staff accept names one)."""
     return row["status"] == "confirmed" and row["answered_at"] is not None and row["answered_by"] is None
@@ -103,6 +124,10 @@ async def accept_confirmed_lines(conn: asyncpg.Connection, hold_id: str, *, caus
     if not lines:
         return []
     refs = ready_lines(await confirm_gate.verdicts(conn, hold["quote_id"], lines))
+    held = await held_by_rules(conn, hold["quote_id"], refs)
+    refs = [ref for ref in refs if ref not in held]
+    if held:
+        log.info("b2b_line_auto_accept_off hold=%s lines=%s cause=%s", hold["id"], len(held), cause)
     if not refs:
         return []
     accepted = [r["line_ref"] for r in await conn.fetch(ACCEPT_SQL, hold["id"], refs)]
