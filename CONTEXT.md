@@ -3516,9 +3516,9 @@ A **contract** file (MIG-4; the code PR raises readiness to bk-088). `supplier_r
 `booking_cancelled` (the agency cancelled the booking the hold became). Nothing else of the CHECK changes. No new
 table, no personal data. The running code writes none of the new reasons, so nothing changes until the code PR.
 
-### `bk-093` (AA-1355: the agency hold kept after a price change — needs `bk-083`)
+### `bk-089` (AA-1355: the agency hold kept after a price change — needs `bk-083`)
 
-A **contract** file (MIG-4; the code PR raises readiness to bk-093). `b2b_final_quotes` gains `hold_kept_until`
+A **contract** file (MIG-4; the code PR raises readiness to bk-089). `b2b_final_quotes` gains `hold_kept_until`
 (timestamptz: the time the agency's hold at the final price runs until, the hold's `expires_at` after the final quote)
 and `terms_basis` (jsonb object: the agency hold-after-change hours and the DMC price hold it was set on, each with its
 source; staff only), both written once at the INSERT or neither (`b2b_final_quotes_hold_kept_chk`); the table stays

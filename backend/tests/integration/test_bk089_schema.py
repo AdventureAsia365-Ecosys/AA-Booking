@@ -1,8 +1,8 @@
-"""AA-1355 (bk-093) on a real PostgreSQL, as role ``booking`` where the app writes: registration and re-run no-op, a
+"""AA-1355 (bk-089) on a real PostgreSQL, as role ``booking`` where the app writes: registration and re-run no-op, a
 contract file, and the two columns a final quote now carries (root ADR 0024 decisions 5, 7c and 12):
 
 - ``hold_kept_until`` (the time the agency's hold at the final price runs until) and ``terms_basis`` (the values it
-  was kept on) are written together at the INSERT, or neither (rows made before bk-093);
+  was kept on) are written together at the INSERT, or neither (rows made before bk-089);
 - the basis is a JSON object of bounded size; the table stays append-only for role ``booking``.
 
 All names are invented."""
@@ -21,9 +21,9 @@ from tests.integration.conftest import apply_migrations
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
-MIGRATION = Path(__file__).resolve().parents[3] / "migrations" / "093_final_quote_hold_kept.sql"
+MIGRATION = Path(__file__).resolve().parents[3] / "migrations" / "089_final_quote_hold_kept.sql"
 TENANT = "e2000000-0000-4000-8000-000000001393"
-CLIENT = "it1355bk093"
+CLIENT = "it1355bk089"
 ERRORS = (asyncpg.CheckViolationError, asyncpg.InsufficientPrivilegeError)
 BASIS = {
     "agency": {"value": 48, "source": "default", "ref": None},
@@ -119,12 +119,12 @@ async def test_registered_once_and_rerun_is_a_no_op(admin: asyncpg.Connection) -
         await admin.execute(MIGRATION.read_text(encoding="utf-8"))
     finally:
         await admin.execute("RESET ROLE")
-    assert await admin.fetchval("SELECT count(*) FROM shared.schema_versions WHERE version = 'bk-093'") == 1
+    assert await admin.fetchval("SELECT count(*) FROM shared.schema_versions WHERE version = 'bk-089'") == 1
 
 
 async def test_contract_file_without_a_directive() -> None:
     text = MIGRATION.read_text(encoding="utf-8")
-    assert text.startswith("-- Migration bk-093")
+    assert text.startswith("-- Migration bk-089")
     assert "-- migrate:" not in text
 
 
@@ -137,7 +137,7 @@ async def test_hold_kept_and_basis_written_together(admin: asyncpg.Connection, a
         row,
     )
     assert stored["kept"] and json.loads(stored["terms_basis"]) == BASIS
-    # A row without either (made before bk-093) still inserts.
+    # A row without either (made before bk-089) still inserts.
     assert await _final(app_conn, env, 2, None, None)
     with pytest.raises(ERRORS):  # a time without its basis
         await _final(app_conn, env, 3, "24 hours", None)
