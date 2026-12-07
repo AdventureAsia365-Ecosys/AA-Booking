@@ -22,7 +22,7 @@ from tests.integration.conftest import apply_migrations
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
 MIGRATION = Path(__file__).resolve().parents[3] / "migrations" / "089_final_quote_hold_kept.sql"
-TENANT = "e2000000-0000-4000-8000-000000001393"
+TENANT = "e2000000-0000-4000-8000-000000001389"
 CLIENT = "it1355bk089"
 ERRORS = (asyncpg.CheckViolationError, asyncpg.InsufficientPrivilegeError)
 BASIS = {
@@ -46,7 +46,8 @@ async def _purge(admin: asyncpg.Connection) -> None:
 @pytest_asyncio.fixture
 async def admin(migrated_admin_dsn: str) -> AsyncIterator[asyncpg.Connection]:
     conn = await asyncpg.connect(migrated_admin_dsn)
-    await apply_migrations(conn, only=[83, 93])
+    # Re-runs bk-083 (the final quote table) and then bk-089, the file under test.
+    await apply_migrations(conn, only=[83, 89])
     await _purge(conn)
     try:
         yield conn
@@ -66,7 +67,7 @@ async def app_conn(admin: asyncpg.Connection, migrated_booking_dsn: str) -> Asyn
 
 async def _setup(admin: asyncpg.Connection) -> dict[str, str]:
     partner = await admin.fetchval(
-        "INSERT INTO booking.b2b_partners (tenant_id, agency_name, m2m_client_id) VALUES ($1::uuid, 'Agency 1393', $2)"
+        "INSERT INTO booking.b2b_partners (tenant_id, agency_name, m2m_client_id) VALUES ($1::uuid, 'Agency 1389', $2)"
         " RETURNING id::text",
         TENANT,
         CLIENT,
@@ -78,7 +79,7 @@ async def _setup(admin: asyncpg.Connection) -> dict[str, str]:
                 "INSERT INTO booking.b2b_quotes (partner_id, m2m_client_id, proposal_ref, proposal_version, currency,"
                 " fx_rate_per_usd, fx_buffer_pct, fx_as_of, fx_source, pricing_rule_valid_from, margin_applied,"
                 " card_fee_pct, rounding, priced_on, total_b2b_price, price_hash, valid_until)"
-                " VALUES ($1::uuid, $2, 'crm-line:it-1393', 1, 'USD', 1, 0, current_date, 'base', current_date, 0.2,"
+                " VALUES ($1::uuid, $2, 'crm-line:it-1389', 1, 'USD', 1, 0, current_date, 'base', current_date, 0.2,"
                 " 0, 'cent', current_date, 500, repeat($3, 64), now() + interval '7 days') RETURNING id::text",
                 partner,
                 CLIENT,
@@ -87,7 +88,7 @@ async def _setup(admin: asyncpg.Connection) -> dict[str, str]:
         )
     hold = await admin.fetchval(
         "INSERT INTO booking.b2b_holds (partner_id, m2m_client_id, quote_id, proposal_ref, proposal_version,"
-        " idempotency_key, expires_at) VALUES ($1::uuid, $2, $3::uuid, 'crm-line:it-1393', 1, 'it-1393-hold',"
+        " idempotency_key, expires_at) VALUES ($1::uuid, $2, $3::uuid, 'crm-line:it-1389', 1, 'it-1389-hold',"
         " now() + interval '2 days') RETURNING id::text",
         partner,
         CLIENT,
@@ -103,7 +104,7 @@ async def _final(conn: asyncpg.Connection, env: dict[str, str], n: int, kept: st
         " provisional_total, final_total, direction, status, stage, held_total, created_by, hold_kept_until,"
         " terms_basis)"
         " VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'USD', 500, 550, 'higher', 'applied', 'after_hold', 500,"
-        " 'it-1393', now() + $5::text::interval, $6::jsonb) RETURNING id::text",
+        " 'it-1389', now() + $5::text::interval, $6::jsonb) RETURNING id::text",
         env["hold"],
         env["partner"],
         env["q"][n - 1],
