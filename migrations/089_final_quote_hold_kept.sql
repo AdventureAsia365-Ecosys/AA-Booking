@@ -67,7 +67,7 @@ ALTER TABLE booking.b2b_final_quotes ADD CONSTRAINT b2b_final_quotes_hold_kept_c
 COMMENT ON COLUMN booking.b2b_final_quotes.hold_kept_until IS
     'bk-089 (AA-1355, root ADR 0024 decisions 7c and 12): the time the agency''s hold at this final price runs until (the hold''s expires_at after the final quote): the hold-after-change hours (Pricing > Policy), never longer than the DMC''s stated price hold. Shown to the agency (booking.b2b.v1 FinalQuote.hold_kept_until) and to staff. NULL on rows made before bk-089.';
 COMMENT ON COLUMN booking.b2b_final_quotes.terms_basis IS
-    'bk-089 (AA-1355, root ADR 0024 decision 5): the values the hold was kept on: the agency hold-after-change hours (value, source), the DMC price hold (value, source, contract), the hours applied and which side limited them. conf:commercial, staff only.';
+    'conf:commercial; bk-089 (AA-1355, root ADR 0024 decision 5): the values the hold was kept on: the agency hold-after-change hours (value, source), the DMC price hold (value, source, contract), the hours applied and which side limited them. Staff only.';
 
 -- ── 2. Post-check ────────────────────────────────────────────────────────────────────────────────────────────────
 
