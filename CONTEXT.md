@@ -3887,6 +3887,14 @@ on a Bedrock / vendor SDK call, a vendor SDK import or a vendor endpoint in `bac
   A10e-8 (AA-1383 S306, the B2B pipeline rehearsal's cleanup): the staff identity (not the maker) also withdraws such
   a request (POST `/booking/b2b-desk/supplier-requests/{ref}/withdraw`, no body; the same record check), the fallback
   when the agency's ended hold did not already close it. No grant: `sales` holds `b2b_desk.write`.
+  A10e-9 (AA-1381 S307, the one-tour package price live check): the pricing maker also sends Quick add DMC (POST
+  `/booking/suppliers/quick-add`; body exactly the five fields, `company_name` starting `SYNTHETIC`, `contact_email`
+  on `example.invalid`, `payment_terms` only `basis` / `deposit_percent` / `due_days`; a new record, like the A10e-3
+  supplier create, so the pending DMC is the maker's synthetic supply and its deactivate, activation by the checker and
+  contract publish / expire follow the A10e-3 rule) and the package price (POST
+  `/booking/suppliers/{ref}/package-price`, `?dry_run=true` too; body the route's fields with no `notes`; the DMC from
+  the path is the maker's synthetic supply AND the body's `tour_key` is a synthetic trip plan by UUID, the A10e-2
+  rule; a SKU is refused). No grant: `contracting` holds `supply.write`. Checks in `app/auth/e2e_staff_supply.py`.
 - Image scan (AA-879): Trivy in "Docker Build Check" fails on any fixable CRITICAL/HIGH finding (`ignore-unfixed`);
   accepted ones go into `.trivyignore` with a `# reason` line and `exp:YYYY-MM-DD` ≤ 90 days ahead.
 

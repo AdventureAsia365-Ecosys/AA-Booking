@@ -139,6 +139,10 @@ def test_the_identities_and_their_writes_are_exactly_the_reviewed_ones() -> None
                     # tests/unit/test_aa1175_e2e_policy_bills.py.
                     e2e_staff.BILL_CREATE,
                     e2e_staff.SUPPLIER_REQUEST_ANSWER,  # A10e-7 (S305)
+                    # A10e-9 (AA-1381 S307): Quick add DMC (marked name, example.invalid e-mail) and the one-tour
+                    # package price (its synthetic DMC, a synthetic trip plan); tests/unit/test_aa1381_e2e_quick_add.py.
+                    e2e_staff.QUICK_ADD,
+                    e2e_staff.PACKAGE_PRICE,
                 }
             ),
         ),
@@ -200,6 +204,8 @@ def test_the_identities_and_their_writes_are_exactly_the_reviewed_ones() -> None
         e2e_staff.BILL_APPROVE,
         e2e_staff.SUPPLIER_REQUEST_ANSWER,  # A10e-7 (S305)
         e2e_staff.SUPPLIER_REQUEST_WITHDRAW,  # A10e-8 (S306)
+        e2e_staff.QUICK_ADD,  # A10e-9 (AA-1381 S307)
+        e2e_staff.PACKAGE_PRICE,  # A10e-9 (AA-1381 S307)
     }
     for writer in e2e_staff.E2E_WRITERS.values():
         assert set(writer.grants) <= writer.writes

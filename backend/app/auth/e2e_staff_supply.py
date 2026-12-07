@@ -15,6 +15,12 @@ holds the checks kept out of that file so it stays within the code-health size c
   (:data:`SUPPLIER_REQUEST_SYNTHETIC_SQL`), so a real DMC's answer is never invented and no real agency's price moves.
   A10e-8 (AA-1383, S306): the staff identity's withdraw of a request
   (:data:`app.auth.e2e_staff.SUPPLIER_REQUEST_WITHDRAW`) takes the same check.
+- A10e-9 (AA-1381, S307): the pricing maker's one-tour DMC package price (:data:`app.auth.e2e_staff.PACKAGE_PRICE`,
+  ``?dry_run=true`` included) needs the path's DMC to be its synthetic supply (the A10e-3 rule: created by the maker,
+  name still marked; a Quick add DMC of the maker is one) AND the body's tour key to be a synthetic trip plan
+  (:func:`app.auth.e2e_staff.plans_synthetic`, the A10e-2 rule: no real agency has a quote, hold, allotment or fee on
+  it), so its draft never prices a tour a real agency uses once the checker publishes it. The tour key must be the
+  plan's UUID (a CIS SKU is not resolved here: refused, fail closed).
 """
 
 from __future__ import annotations
@@ -33,6 +39,7 @@ from app.auth.e2e_staff import (
     E2E_READ_ONLY,
     HOTEL_SUPPLIER_LINK,
     HOTEL_SYNTHETIC_SQL,
+    PACKAGE_PRICE,
     SUPPLIER_REQUEST_ANSWER,
     SUPPLIER_REQUEST_WITHDRAW,
     SUPPLIER_SYNTHETIC_SQL,
@@ -40,6 +47,7 @@ from app.auth.e2e_staff import (
     _lookup,
     _uuid,
     log,
+    plans_synthetic,
 )
 
 # Each imported row queues a paid CIS draft job, so an E2E session imports at most this many.
@@ -143,6 +151,19 @@ async def _answer_synthetic(
     return await _fetch(conn, route, sql, key, E2E_PRICING_MAKER_EMAIL)
 
 
+async def _package_price_synthetic(
+    conn: asyncpg.Connection | asyncpg.Pool, params: Mapping[str, Any], body: Any
+) -> bool:
+    """A10e-9: the DMC of the path (UUID or ``SUP-`` code) is the maker's synthetic supply and the body's tour key is a
+    synthetic trip plan (by UUID)."""
+    dmc = _lookup("supplier_ref", SUPPLIER_SYNTHETIC_SQL, params.get("supplier_ref"))
+    tour = body.get(bodies.PACKAGE_TOUR_KEY) if isinstance(body, dict) else None
+    if dmc is None or not isinstance(tour, str):
+        return False
+    route = PACKAGE_PRICE[1]
+    return await _fetch(conn, route, *dmc, E2E_PRICING_MAKER_EMAIL) and await plans_synthetic(conn, [tour])
+
+
 async def check_record(
     conn: asyncpg.Connection | asyncpg.Pool, route: str, params: Mapping[str, Any], body: Any
 ) -> bool:
@@ -153,4 +174,6 @@ async def check_record(
         return await _desk_entry_synthetic(conn, body)
     if route in (SUPPLIER_REQUEST_ANSWER[1], SUPPLIER_REQUEST_WITHDRAW[1]):
         return await _answer_synthetic(conn, params, route)
+    if route == PACKAGE_PRICE[1]:
+        return await _package_price_synthetic(conn, params, body)
     return False

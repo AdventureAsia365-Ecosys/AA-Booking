@@ -157,7 +157,8 @@ def test_every_supply_record_is_bound_to_the_pricing_maker() -> None:
             assert e2e_staff.SYNTHETIC_SQL_ARGS[route] == (MAKER,), route
             assert GUARD in " ".join(sql.split())
     assert dict(e2e_staff.BODY_SUPPLIER) == {"/booking/hotels": "supplier_id", "/booking/services": "supplier_id"}
-    assert e2e_staff.NEW_RECORD == {"/booking/suppliers"}
+    # A10e-9 (AA-1381 S307): Quick add DMC too (marked name, example.invalid e-mail).
+    assert e2e_staff.NEW_RECORD == {"/booking/suppliers", "/booking/suppliers/quick-add"}
 
 
 @pytest.mark.asyncio

@@ -1,4 +1,4 @@
-"""Body checks of the Dev-only E2E writers (root ADR 0006a A10e-1..A10e-6), beside :mod:`app.auth.e2e_staff`.
+"""Body checks of the Dev-only E2E writers (root ADR 0006a A10e-1..A10e-9), beside :mod:`app.auth.e2e_staff`.
 
 A leaf module: pure functions of the parsed JSON body, no database, no import of the auth core.
 :mod:`app.auth.e2e_staff` maps each allow-listed write to one of them (``BODY_CHECKS``) and runs it before any DB access
@@ -167,3 +167,38 @@ def answer_body_ok(body: Any) -> bool:
     if body["outcome"] == "declined":
         return ref is None
     return isinstance(ref, str) and ref.strip().startswith(SYNTHETIC_SUPPLY_MARK)
+
+
+# A10e-9 (AA-1381 S307): Quick add DMC. The route's five fields only: the marked company name and a contact e-mail on
+# the reserved ``example.invalid`` domain (RFC 2606: never delivered, never a real person); the payment terms are the
+# route's own codes and numbers (no free text).
+QUICK_ADD_EMAIL_DOMAIN = "example.invalid"
+_QUICK_ADD_FIELDS = frozenset({"company_name", "country_code", "contact_email", "currency", "payment_terms"})
+_QUICK_TERMS_FIELDS = frozenset({"basis", "deposit_percent", "due_days"})
+
+
+def quick_add_body_ok(body: Any) -> bool:
+    if not _fields_ok(body, _QUICK_ADD_FIELDS, _QUICK_ADD_FIELDS, "company_name"):
+        return False
+    email = body["contact_email"]
+    local, at, domain = email.strip().lower().rpartition("@") if isinstance(email, str) else ("", "", "")
+    return (
+        bool(local and at)
+        and domain == QUICK_ADD_EMAIL_DOMAIN
+        and _fields_ok(body["payment_terms"], frozenset({"basis"}), _QUICK_TERMS_FIELDS)
+    )
+
+
+# A10e-9: the one-tour DMC package price (``?dry_run=true`` is a query flag, not body). The route's own fields, the tour
+# key a text (its trip plan is then checked synthetic, app.auth.e2e_staff_supply), no notes text.
+PACKAGE_TOUR_KEY = "tour_key"
+_PACKAGE_PRICE_FIELDS = frozenset(
+    {PACKAGE_TOUR_KEY, "currency", "valid_from", "valid_to", "nets", "single_supplement", "child_net",
+     "child_age_min", "child_age_max", "notes"}
+)  # fmt: skip
+
+
+def package_price_body_ok(body: Any) -> bool:
+    if not _fields_ok(body, frozenset({PACKAGE_TOUR_KEY}), _PACKAGE_PRICE_FIELDS):
+        return False
+    return isinstance(body[PACKAGE_TOUR_KEY], str) and body.get("notes") is None
