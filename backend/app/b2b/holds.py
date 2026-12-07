@@ -46,7 +46,7 @@
   ``final_quote_changed`` with the final quote in the body (AA-1355, root ADR 0024 decision 7d, contract 1.20: a rise
   is never confirmed unseen). Every final quote keeps the hold at the new price for the Pricing > Policy hours
   ``b2b_hold_after_price_change_hours``, never past the DMC's price hold from its answer (:mod:`app.terms.price_hold`,
-  bk-093; a lapsed one is not passed on, the gate blocks). A hold placed on a quote whose suppliers already answered
+  bk-089; a lapsed one is not passed on, the gate blocks). A hold placed on a quote whose suppliers already answered
   is priced again at the place. Every ``Hold`` answer carries ``final_quote`` (1.18; null when the hold was never
   priced again).
 

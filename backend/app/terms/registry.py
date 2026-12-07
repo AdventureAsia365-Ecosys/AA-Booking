@@ -98,7 +98,7 @@ DMC_RULES: tuple[Rule, ...] = (
         Decimal("1"),
         Decimal("720"),
         snapshot="supplier_request",
-        enforced=True,  # AA-1355 (bk-093): limits the agency's hold after a price change (app.terms.price_hold)
+        enforced=True,  # AA-1355 (bk-089): limits the agency's hold after a price change (app.terms.price_hold)
         schedule_line="A new net the supplier confirms is held for {value} hours.",
         no_default="ADR 0024 decision 12: the DMC must state its price hold; one that states none is asked again.",
     ),

@@ -1,4 +1,4 @@
-"""AA-1355 (bk-093; root ADR 0024 decisions 5, 7c, 7d and 12), without a database: the agency's hold after a price
+"""AA-1355 (bk-089; root ADR 0024 decisions 5, 7c, 7d and 12), without a database: the agency's hold after a price
 change and the stale-hash 409.
 
 - :func:`app.terms.price_hold.kept_until`: at least the agency hours from now, never cut short by them (a later expiry

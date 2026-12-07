@@ -1,4 +1,4 @@
-"""The agency's hold after a price change (root ADR 0024 decisions 5, 7c and 12; AA-1355, bk-093).
+"""The agency's hold after a price change (root ADR 0024 decisions 5, 7c and 12; AA-1355, bk-089).
 
 When a final quote (:mod:`app.b2b.final_quote`, AA-1359) applies the suppliers' confirmed nets to an agency hold, the
 agency keeps its hold at the new price for a while, and releasing it stays free (tech lead decisions of 05/12/2026):
@@ -75,7 +75,7 @@ WHERE r.status = 'confirmed_new_net' AND i.quote_id = $1::uuid
 GROUP BY r.id, r.terms_basis, r.answered_at
 ORDER BY r.id
 """
-# The DMC price lapse a final quote kept the agency's hold on (bk-093; NULL: none stated, or made before bk-093). A
+# The DMC price lapse a final quote kept the agency's hold on (bk-089; NULL: none stated, or made before bk-089). A
 # provisional quote has no row here: no ceiling.
 KEPT_DMC_UNTIL_SQL = """
 SELECT terms_basis -> 'dmc' ->> 'until' FROM booking.b2b_final_quotes WHERE final_quote_id = $1::uuid
@@ -234,7 +234,7 @@ async def extend_ceiling(conn: asyncpg.Connection, quote_id: str) -> datetime | 
     DMC price lapse it was kept on (its ``terms_basis.dmc.until``: the earliest lapse among the new nets inside the
     price the agency holds). None: the hold still holds its provisional quote (no price was passed on; ADR 0024 caps
     only "the agency's hold after a price change"), the final quote was kept on no DMC hold (none stated), or it was
-    made before bk-093 (no basis)."""
+    made before bk-089 (no basis)."""
     stored = await conn.fetchval(KEPT_DMC_UNTIL_SQL, quote_id)
     return datetime.fromisoformat(stored) if stored else None
 

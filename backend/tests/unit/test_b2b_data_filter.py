@@ -125,7 +125,7 @@ async def test_the_final_quote_of_a_hold_never_carries_supplier_data() -> None:
     part = await fq.hold_part(conn, HOLD)
     assert part is not None and part["total_b2b_price"] == {"amount": "760.00", "currency": "USD"}
     assert _leaks(part) == [] and "free_cancel" not in part
-    # AA-1355 (bk-093): the agency sees the time its hold is kept until, never the DMC basis behind it.
+    # AA-1355 (bk-089): the agency sees the time its hold is kept until, never the DMC basis behind it.
     assert part["hold_kept_until"] == NOW.isoformat().replace("+00:00", "Z")
     assert "terms_basis" not in part and "hold_kept_by" not in part
 

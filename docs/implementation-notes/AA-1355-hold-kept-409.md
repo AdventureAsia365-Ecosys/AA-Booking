@@ -2,7 +2,7 @@
 
 Slice of the B2B pipeline epic (root ADR 0024 decisions 5, 7c, 7d and 12; ADR 0024 slice table S3 + part of S6). The
 migration-only PR before this one adds `b2b_final_quotes.hold_kept_until` and `terms_basis`
-(`AA-1355-hold-kept-migration.md`, bk-093); this code PR raises readiness to bk-093. The CRM half is AA-Partner
+(`AA-1355-hold-kept-migration.md`, bk-089); this code PR raises readiness to bk-089. The CRM half is AA-Partner
 (`docs/implementation-notes/AA-1355-hold-kept-409.md` there); the contract minor 1.20 is in the root repo.
 
 ## Decisions
@@ -42,7 +42,7 @@ migration-only PR before this one adds `b2b_final_quotes.hold_kept_until` and `t
   ADR 0024 caps only "the agency's hold after a price change", so a provisional hold now extends as before; the gate
   already keeps a lapsed DMC price from being passed on, and the final quote made later sets its own ceiling. The
   stored basis is exactly "the requests inside the price the agency holds" (answered before that final quote). A hold
-  with no final quote, one kept on no DMC hold, or a final quote made before bk-093 extends as before.
+  with no final quote, one kept on no DMC hold, or a final quote made before bk-089 extends as before.
 - **Which rule wins, 7c or 12** (review round 2): 7c says the kept expiry is never shorter than the hold had
   (`max(expires_at, now + hours)`); 12 says never later than the DMC hold. When both apply, 12 wins (the hold may be
   shortened: AA carries no gap). Recorded as root ADR 0024 "Note S307" with the contract text.
@@ -81,7 +81,7 @@ migration-only PR before this one adds `b2b_final_quotes.hold_kept_until` and `t
 - New `backend/app/terms/price_hold.py`; `app/b2b/final_quote.py` (kept time at `_store`, the repoint moves
   `expires_at`, `hold_part.hold_kept_until`, `staff_part.hold_kept_until` / `hold_kept_by`, `stale_rise`);
   `app/b2b/holds.py` (`confirm_in` 409); `app/b2b/errors.py` (code); `app/routers/b2b_types.py` (`FinalQuote`),
-  `app/routers/supplier_gate.py` (`GateFinalQuote`); `app/db.py` (readiness bk-093); policy registry
+  `app/routers/supplier_gate.py` (`GateFinalQuote`); `app/db.py` (readiness bk-089); policy registry
   (`policy_params_supplier_requests.py`, `policy_hints.py`), `app/terms/registry.py` (`price_hold_hours` enforced).
 - Staff UI: B2B desk → "Waiting for suppliers" shows "Agency holds this price until <time> · <rule>"
   (`SupplierGateTab.tsx`, EN + VI, `lib/api/supplierGate.ts`).
@@ -127,12 +127,12 @@ migration-only PR before this one adds `b2b_final_quotes.hold_kept_until` and `t
 
 ## Should know
 
-- Order: bk-093 migration-only PR → DB Migrate apply on Dev (job tables idle) → this PR (readiness bk-093). The root
+- Order: bk-089 migration-only PR → DB Migrate apply on Dev (job tables idle) → this PR (readiness bk-089). The root
   contract 1.20 and the AA-Partner PR ship in the same wave (ADR 0024 consequence: the 409 is new for the CRM; an old
   CRM reads it as a refused confirm and opens its "confirm failed" task, nothing is booked twice).
 - This branch is built on `s307/b2b-1-supplier-split` (stage 1 of the lane: CONTEXT.md and openapi.json overlap);
   merge that PR first.
-- Rows made before bk-093 have no kept time: `hold_kept_until` null in both views.
+- Rows made before bk-089 have no kept time: `hold_kept_until` null in both views.
 - Open for the tech lead (also in the gap table of `AA-1355-dmc-commercial-rules.md`): (1) "per agency" value of 7c
   (AA default only today); (2) a DMC that stated no price hold is flagged, not blocked; (3) the brief's "409 when the
   hold expired" is kept as the existing 410 `hold_expired`.
@@ -145,9 +145,8 @@ migration-only PR before this one adds `b2b_final_quotes.hold_kept_until` and `t
 - **Migration order (review round 2, checked in AA-CIS-Infra `db/run_migration.py` `plan_pending`):** readiness is a
   set check, not a max (`app/db.py` `REQUIRED_SCHEMA_VERSIONS`, `/booking/health/ready` lists `missing_schema_versions`),
   so a lower key applied later never breaks readiness. Migration Apply (apply-pending) is strict number order (root
-  ADR 0017 d5): while bk-089 to bk-092 are neither registered nor copied, bk-093 is a `gap` stop, and a bk-089..092
-  copied after bk-093 is registered is an `out-of-order` stop. Both cases are applied by hand: DB Migrate `check`
-  then `apply` with `migration=booking/093_final_quote_hold_kept.sql` (and the same for each later lower key). Simplest:
-  ship bk-089..092 first when they are ready; otherwise apply bk-093 by hand and tell the other lanes.
+  ADR 0017 d5). The migration is bk-089, the next Booking key after bk-088 (renumbered from the lane's first reserved
+  key once the other S307 lanes needed no migration), so apply-pending takes it in order: no `gap` or `out-of-order`
+  stop and no hand apply.
 - Confirm order (contract 1.20): an unknown hash (no quote of the hold) is 409 `price_changed` first (as since 1.0),
   then a confirmed hold returns its booking, then an expired / released hold is 410, then the unseen-rise 409.

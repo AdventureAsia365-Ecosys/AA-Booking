@@ -171,7 +171,7 @@ def test_the_staff_view_carries_both_totals() -> None:
         "hold_kept_by": "dmc",
         "dmc_not_stated": 1,
     }
-    # A row made before bk-093: no time, no basis.
+    # A row made before bk-089: no time, no basis.
     old = {**row, "hold_kept_until": None, "terms_basis": None}
     assert fq.staff_part(old)["hold_kept_until"] is None and fq.staff_part(old)["hold_kept_by"] is None
     assert fq.staff_part(None) is None

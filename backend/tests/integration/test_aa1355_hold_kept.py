@@ -1,4 +1,4 @@
-"""AA-1355 (bk-093; root ADR 0024 decisions 5, 7c, 7d and 12) end to end over HTTP as role ``booking`` on PostgreSQL
+"""AA-1355 (bk-089; root ADR 0024 decisions 5, 7c, 7d and 12) end to end over HTTP as role ``booking`` on PostgreSQL
 (the AA-973 and AA-1357 fixtures): the agency's hold kept after a price change, and the stale-hash 409.
 
 - A supplier's higher net makes the final quote and the hold runs on: at least the Pricing > Policy hours

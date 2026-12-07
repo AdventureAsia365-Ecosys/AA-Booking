@@ -70,7 +70,7 @@ class GateFinalQuote(Strict):
     currency: str
     provisional_total: str
     final_total: str
-    # AA-1355 (bk-093): the hold kept at this price, and which rule set it (agency, hold, dmc, departure).
+    # AA-1355 (bk-089): the hold kept at this price, and which rule set it (agency, hold, dmc, departure).
     hold_kept_until: datetime | None = None
     hold_kept_by: Literal["agency", "hold", "dmc", "departure"] | None = None
     dmc_not_stated: int | None = Field(default=None, description="New-net requests whose DMC stated no price hold")

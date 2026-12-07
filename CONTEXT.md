@@ -2314,7 +2314,7 @@ Decisions in `docs/implementation-notes/AA-1359.md`; code `app/b2b/final_quote.p
   and its `price_hash` in the body (AA-1355, root ADR 0024 decision 7d, contract 1.20: a rise is never confirmed
   unseen; `final_quote.stale_rise` compares the final total with the total of the quote the hash names); any other
   stale hash is 409 `price_changed`. A replay of `POST /holds` naming the provisional quote answers the same hold.
-- **The hold is kept at the new price** (AA-1355, bk-093, root ADR 0024 decisions 5, 7c and 12;
+- **The hold is kept at the new price** (AA-1355, bk-089, root ADR 0024 decisions 5, 7c and 12;
   `app/terms/price_hold.py`, notes `docs/implementation-notes/AA-1355-hold-kept-409.md`): every final quote moves the
   hold's `expires_at` to at least `b2b_hold_after_price_change_hours` (Pricing > Policy, seeded 48, editable) from now
   (a later expiry the agency already had stays), never later than the earliest lapse of the DMC price holds behind the

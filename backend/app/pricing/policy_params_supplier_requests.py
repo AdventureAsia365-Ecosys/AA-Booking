@@ -21,7 +21,7 @@ the interval only spaces reminders after the second one while the answer is not 
   (tech lead decisions of 05/12/2026): ``b2b_auto_accept_full_confirm`` (true; a line is accepted with no staff step
   when its suppliers confirm every item, unless the DMC contract says otherwise; read through
   :mod:`app.terms.registry`) and ``b2b_hold_after_price_change_hours`` (48; the agency's hold after a supplier's final
-  price changes it; read by :mod:`app.terms.price_hold` since bk-093, and by the DMC contract warnings).
+  price changes it; read by :mod:`app.terms.price_hold` since bk-089, and by the DMC contract warnings).
 
 :mod:`app.pricing.policy_params` builds a :class:`~app.pricing.policy_params.Param` from each spec here (plain data,
 so this module imports nothing from it).
@@ -126,7 +126,7 @@ SPECS: tuple[dict[str, Any], ...] = (
         "label": "Hold kept after a price change",
         "help": "Hours an agency keeps its hold after a supplier's final price changes it; never longer than the "
         "DMC's stated price hold.",
-        "used_by": "app.terms.price_hold",  # AA-1355 (bk-093): a final quote keeps the agency's hold this long
+        "used_by": "app.terms.price_hold",  # AA-1355 (bk-089): a final quote keeps the agency's hold this long
         "section": "holds",
         "minimum": Decimal("1"),
         "maximum": Decimal("720"),

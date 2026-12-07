@@ -42,7 +42,7 @@ prices the quote again: the **final quote**, a new ``booking.b2b_quotes`` row wi
   backstop). Each emits ``hold.final_quote`` (``quote_id`` = the final quote, ``final_status`` applied) to the agency's
   feed, which the CRM shows next to the AA line and rings its bell for. A staff desk booking (AA-1075) books its keyed
   quote and is not re-priced.
-- **The hold is kept at the new price** (root ADR 0024 decisions 7c and 12, AA-1355, bk-093;
+- **The hold is kept at the new price** (root ADR 0024 decisions 7c and 12, AA-1355, bk-089;
   :mod:`app.terms.price_hold`): every final quote moves the hold's ``expires_at`` to at least
   ``b2b_hold_after_price_change_hours`` (Pricing > Policy, 48) from now, never later than the earliest lapse of the
   price holds the DMCs behind its new nets stated on their contract (each counted from that DMC's answer), and stores
@@ -610,7 +610,7 @@ async def hold_part(conn: asyncpg.Connection, hold_id: str) -> dict[str, Any] | 
         "stage": row["stage"],
         "held_total": quotes.money(Decimal(row["held_total"]), currency),
         "increase_pct": _pct(row["increase_pct"]) if row["stage"] == AFTER_HOLD else None,
-        # 1.20 (ADR 0024 7c / 12, bk-093): the time the agency's hold at this price runs until (null before bk-093).
+        # 1.20 (ADR 0024 7c / 12, bk-089): the time the agency's hold at this price runs until (null before bk-089).
         "hold_kept_until": _iso(row["hold_kept_until"]),
     }
 
@@ -637,7 +637,7 @@ def staff_part(row: Any) -> dict[str, Any] | None:
         "currency": row["currency"],
         "provisional_total": format(Decimal(row["provisional_total"]), "f"),
         "final_total": format(Decimal(row["final_total"]), "f"),
-        # AA-1355 (bk-093): the hold kept at this price, and which rule set it (agency / hold / dmc / departure).
+        # AA-1355 (bk-089): the hold kept at this price, and which rule set it (agency / hold / dmc / departure).
         "hold_kept_until": _iso(row["hold_kept_until"]),
         "hold_kept_by": _basis(row["terms_basis"]).get("limited_by"),
         "dmc_not_stated": _basis(row["terms_basis"]).get("dmc_not_stated"),

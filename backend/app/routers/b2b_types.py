@@ -50,6 +50,6 @@ class FinalQuote(Strict):
     stage: Literal["at_hold", "after_hold"] | None = None
     held_total: Money | None = None  # the total the agency held at
     increase_pct: str | None = Field(default=None, max_length=16)  # after the hold: the change over held_total, in %
-    # 1.20 (AA-1355, ADR 0024 7c / 12, bk-093): the time the agency's hold at this price runs until (the hold's
-    # expires_at after the final quote; release stays free). Null for a final quote made before bk-093.
+    # 1.20 (AA-1355, ADR 0024 7c / 12, bk-089): the time the agency's hold at this price runs until (the hold's
+    # expires_at after the final quote; release stays free). Null for a final quote made before bk-089.
     hold_kept_until: datetime | None = None
