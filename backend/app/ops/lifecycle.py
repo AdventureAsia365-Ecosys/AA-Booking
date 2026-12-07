@@ -96,6 +96,10 @@ CHECK_DUE_TYPE = "trip_check.due"
 BILL_DUE_TYPE = "supplier_bill.due"
 DEFAULT_TZ = "Asia/Ho_Chi_Minh"
 TZ_SETTING = "b2b_ops_timezone"
+# S307 (AA-1209, C4.3 W50 finding 7): the server's zone names, read once per process (:func:`known_zone`), since
+# pg_timezone_names reads the zone files on every call (~57 ms mean on Dev, max ~0.5 s).
+ZONES_SQL = "SELECT name FROM pg_timezone_names"
+_ZONES: dict[str, frozenset[str]] = {}
 # S279 L3 (bk-056): the lifecycle and reminder days are pricing policy parameters (Pricing > Policy, maker-checker;
 # keys, ranges: app.pricing.policy_params), read in force on the UTC day of the run. No fallback in code: a missing
 # value fails the run (PolicyUnavailable), which the runner retries.
@@ -140,10 +144,21 @@ async def ops_timezone(conn: asyncpg.Connection) -> str:
         tz = None
     if not isinstance(tz, str) or not tz or len(tz) > 64:
         return DEFAULT_TZ
-    if not await conn.fetchval("SELECT EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = $1)", tz):
+    if not await known_zone(conn, tz):
         log.warning("ops_timezone_invalid value=%r", tz[:64])
         return DEFAULT_TZ
     return tz
+
+
+async def known_zone(conn: asyncpg.Connection, name: str) -> bool:
+    """Whether ``name`` is one of the server's zone names (exact match, as ``WHERE name = $1`` was). The list changes
+    only with the server's tz database (a PostgreSQL upgrade); a process keeps the first non-empty list it reads."""
+    zones = _ZONES.get("names")
+    if zones is None:
+        zones = frozenset(r["name"] for r in await conn.fetch(ZONES_SQL))
+        if zones:
+            _ZONES["names"] = zones
+    return name in zones
 
 
 async def ops_today(conn: asyncpg.Connection, tz: str) -> date:
