@@ -43,7 +43,8 @@ BAND_HEADER = re.compile(r"^net\s+(\d{1,3})\s*(?:(?:-|–|to)\s*(\d{1,3})|(\+))?
 README = "Read me"
 TOUR_LIST = "Tour list"
 LISTS = "Lists"
-HELPER_SHEETS = frozenset({_key(README), _key(TOUR_LIST), _key(LISTS)})  # the grid workbook's own help sheets
+TEMPLATE_SHEETS = frozenset({_key(README), _key(LISTS)})  # AA-1382: every rate sheet template's own help sheets
+HELPER_SHEETS = TEMPLATE_SHEETS | {_key(TOUR_LIST)}  # the grid workbook's own help sheets
 
 Band = pax_bands.Band
 Make = Callable[..., Any]
@@ -113,6 +114,16 @@ def read(ws: Any, problems: list[Problem], budget: Budget, make: Make) -> list[A
         budget.take(max(1, len(made)))
         out += made
     return out
+
+
+def read_record(record: dict[str, Any], problems: list[Problem], make: Make, n: int = 2) -> list[Any]:
+    """AA-1381: one grid row given as ``{column header: value}`` (the one-tour package price form) read like a sheet
+    row ``n``: the same rates and the same problems, each naming its column."""
+    header = list(record)
+    bands = _band_columns(header, problems)
+    if not bands:
+        return []
+    return _row(_Cells(tuple(record.values()), {_key(h): i for i, h in enumerate(header)}), n, bands, problems, make)
 
 
 class _Cells:
@@ -195,11 +206,10 @@ def _common(cells: _Cells, n: int, problems: list[Problem]) -> dict[str, Any]:
 
 
 def not_read(ignored: list[str], sheets: dict[str, str]) -> list[str]:
-    """The sheets an import reports as not read: a grid workbook's ``Read me``, ``Tour list`` and ``Lists`` are its own
-    help, left out (``sheets`` = the workbook's sheet names by key)."""
-    if _key(SHEET) not in sheets:
-        return ignored
-    return [name for name in ignored if _key(name) not in HELPER_SHEETS]
+    """The sheets an import reports as not read: the templates' own help is left out (AA-1382: every rate sheet's
+    ``Read me`` and ``Lists``; a grid workbook's ``Tour list`` too; ``sheets`` = the workbook's sheet names by key)."""
+    helpers = HELPER_SHEETS if _key(SHEET) in sheets else TEMPLATE_SHEETS
+    return [name for name in ignored if _key(name) not in helpers]
 
 
 def check_overlaps(rows: Sequence[Any], contract: dict[str, Any], problems: list[Problem]) -> None:

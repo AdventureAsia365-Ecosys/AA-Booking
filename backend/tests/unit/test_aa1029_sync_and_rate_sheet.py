@@ -108,12 +108,13 @@ def _workbook(sheets: dict[str, list[list[Any]]]) -> bytes:
 def test_parse_headers_any_order_ignored_sheets_and_missing_columns() -> None:
     data = _workbook({
         "Read me": [["How to fill this sheet"]],
+        "Notes": [["a sheet of the DMC's own"]],
         "contract": [["title", "X"], ["valid from", "2027-01-01"], ["currency", "thb"]],
         "Activity": [["Net", "service code"], [12, "svc-900003"]],
         "Transport": [["Season"], ["Low"]],
     })  # fmt: skip
     sheet = rs.parse(data)
-    assert sheet.ignored_sheets == ["Read me"]
+    assert sheet.ignored_sheets == ["Notes"]  # AA-1382: the template's own Read me is never listed
     assert sheet.contract["currency"] == "THB"
     assert [(r.sheet, r.service_code, r.values["net_amount"]) for r in sheet.rows] == [("Activity", "SVC-900003", 12)]
     assert {(p.sheet, p.code) for p in sheet.problems} == {("Transport", "missing_column")}

@@ -1,7 +1,8 @@
 """The blank supplier pack template (AA-1187 step 2; :mod:`app.suppliers.pack_sheet` reads it back): a Read me sheet,
 the five data sheets with their labels or headers and no example data, and a Lists sheet of the live codes
 (``GET /booking/supplier-packs/template``; tests fill it with invented rows). Text cells never become formulas
-(:func:`app.supply.rate_sheet._append`)."""
+(:func:`app.supply.rate_sheet._append`). AA-1382: the Read me opens with the "Advanced file, Pilot FIT: use the Package
+grid" line, and every code column has a dropdown (:data:`app.supply.template_lists.PACK_PLAN`)."""
 
 from __future__ import annotations
 
@@ -26,7 +27,7 @@ from app.suppliers.pack_sheet import (
     TERMS,
     TERMS_FIELDS,
 )
-from app.supply import rate_sheet
+from app.supply import rate_sheet, template_lists, workbook_lists
 
 README_LINES = (
     "Supplier pack: one workbook per supplier. Fill the sheets, then in Booking > Suppliers > Import supplier pack "
@@ -53,7 +54,7 @@ README_LINES = (
 SUPPLIER_HELP = {
     "Supplier code": "only to add to an existing supplier (SUP-...)",
     "Company name": "required",
-    "Categories": "required: hotel, transport, guide, entrance, activity, meal, dmc (comma between)",
+    "Categories": "required: hotel, transport, guide, entrance, activity, meal, dmc (comma between; list = one)",
     "Country": "ISO code (VN) or name",
     "Place": "a CIS place name, exactly as in the place picker",
     "Payment basis": "a code from the Lists sheet; on the draft contract when the Terms sheet sets no payment term",
@@ -106,7 +107,7 @@ def build_workbook(
     wb = Workbook()
     readme = wb.active
     readme.title = README
-    for line in README_LINES:
+    for line in (workbook_lists.PILOT_LINE, *README_LINES):
         readme.append([line])
     readme.column_dimensions["A"].width = 140
     _label_sheet(wb, SUPPLIER, list(SUPPLIER_FIELDS), supplier or {}, SUPPLIER_HELP)
@@ -114,12 +115,8 @@ def build_workbook(
     _header_sheet(wb, SERVICES, SERVICE_COLUMNS, services or [])
     _header_sheet(wb, RATES, RATE_COLUMNS, rates or [])
     _label_sheet(wb, TERMS, [*CONTRACT_LABELS, *TERMS_FIELDS], terms or {}, TERMS_HELP)
-    if lists:
-        ws = wb.create_sheet(LISTS)
-        names = list(lists)
-        ws.append(names)
-        for i in range(max((len(v) for v in lists.values()), default=0)):
-            rate_sheet._append(ws, [lists[n][i] if i < len(lists[n]) else None for n in names])
+    if lists:  # AA-1382: the live codes, and a dropdown on every code column that points at them
+        workbook_lists.apply(wb, template_lists.PACK_PLAN, workbook_lists.write_lists(wb, lists, LISTS))
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()

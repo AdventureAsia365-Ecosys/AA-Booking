@@ -1619,6 +1619,52 @@
         "title": "AssortmentTour",
         "type": "object"
       },
+      "BandNet": {
+        "additionalProperties": false,
+        "properties": {
+          "net": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net"
+          },
+          "pax_max": {
+            "anyOf": [
+              {
+                "maximum": 999.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pax Max"
+          },
+          "pax_min": {
+            "maximum": 999.0,
+            "minimum": 1.0,
+            "title": "Pax Min",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pax_min"
+        ],
+        "title": "BandNet",
+        "type": "object"
+      },
       "BillChanges": {
         "additionalProperties": false,
         "properties": {
@@ -9423,6 +9469,147 @@
         "title": "OverrideIn",
         "type": "object"
       },
+      "PackagePriceBody": {
+        "additionalProperties": false,
+        "properties": {
+          "child_age_max": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Child Age Max"
+          },
+          "child_age_min": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Child Age Min"
+          },
+          "child_net": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Child Net"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "a new draft's currency",
+            "title": "Currency"
+          },
+          "nets": {
+            "items": {
+              "$ref": "#/components/schemas/BandNet"
+            },
+            "maxItems": 20,
+            "title": "Nets",
+            "type": "array"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "single_supplement": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Single Supplement"
+          },
+          "tour_key": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Tour Key",
+            "type": "string"
+          },
+          "valid_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid From"
+          },
+          "valid_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid To"
+          }
+        },
+        "required": [
+          "tour_key"
+        ],
+        "title": "PackagePriceBody",
+        "type": "object"
+      },
       "PartnerCreate": {
         "additionalProperties": false,
         "properties": {
@@ -10614,6 +10801,86 @@
           "items"
         ],
         "title": "ProductPage",
+        "type": "object"
+      },
+      "QuickAddBody": {
+        "additionalProperties": false,
+        "properties": {
+          "company_name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Company Name",
+            "type": "string"
+          },
+          "contact_email": {
+            "maxLength": 254,
+            "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+            "title": "Contact Email",
+            "type": "string"
+          },
+          "country_code": {
+            "pattern": "^[A-Za-z]{2}$",
+            "title": "Country Code",
+            "type": "string"
+          },
+          "currency": {
+            "pattern": "^[A-Za-z]{3}$",
+            "title": "Currency",
+            "type": "string"
+          },
+          "payment_terms": {
+            "$ref": "#/components/schemas/QuickTerms"
+          }
+        },
+        "required": [
+          "company_name",
+          "country_code",
+          "contact_email",
+          "currency",
+          "payment_terms"
+        ],
+        "title": "QuickAddBody",
+        "type": "object"
+      },
+      "QuickTerms": {
+        "additionalProperties": false,
+        "properties": {
+          "basis": {
+            "pattern": "^[a-z][a-z0-9_]{1,39}$",
+            "title": "Basis",
+            "type": "string"
+          },
+          "deposit_percent": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 1.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deposit Percent"
+          },
+          "due_days": {
+            "anyOf": [
+              {
+                "maximum": 365.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Days"
+          }
+        },
+        "required": [
+          "basis"
+        ],
+        "title": "QuickTerms",
         "type": "object"
       },
       "Quote": {
@@ -32826,7 +33093,7 @@
     },
     "/booking/rate-sheets/template": {
       "get": {
-        "description": "The empty AA rate-sheet workbook (Contract sheet + one sheet per service type).",
+        "description": "The empty AA rate-sheet workbook (Read me, Contract sheet, one sheet per service type; AA-1382: dropdowns on\nthe code columns from a Lists sheet).",
         "operationId": "rate_sheet_template_booking_rate_sheets_template_get",
         "responses": {
           "200": {
@@ -37175,6 +37442,82 @@
         ]
       }
     },
+    "/booking/suppliers/quick-add": {
+      "post": {
+        "operationId": "post_quick_add_booking_suppliers_quick_add_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuickAddBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Post Quick Add Booking Suppliers Quick Add Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Post Quick Add",
+        "tags": [
+          "suppliers"
+        ]
+      }
+    },
+    "/booking/suppliers/quick-add/options": {
+      "get": {
+        "operationId": "get_quick_add_options_booking_suppliers_quick_add_options_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Quick Add Options Booking Suppliers Quick Add Options Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Quick Add Options",
+        "tags": [
+          "suppliers"
+        ]
+      }
+    },
     "/booking/suppliers/summary": {
       "get": {
         "operationId": "supplier_summary_booking_suppliers_summary_get",
@@ -37806,6 +38149,145 @@
           }
         ],
         "summary": "Package Grid",
+        "tags": [
+          "suppliers"
+        ]
+      }
+    },
+    "/booking/suppliers/{supplier_ref}/package-price": {
+      "get": {
+        "operationId": "get_package_price_booking_suppliers__supplier_ref__package_price_get",
+        "parameters": [
+          {
+            "description": "Supplier UUID or code (SUP-000123)",
+            "in": "path",
+            "name": "supplier_ref",
+            "required": true,
+            "schema": {
+              "description": "Supplier UUID or code (SUP-000123)",
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Supplier Ref",
+              "type": "string"
+            }
+          },
+          {
+            "description": "the tour key or its CIS SKU",
+            "in": "query",
+            "name": "tour_key",
+            "required": true,
+            "schema": {
+              "description": "the tour key or its CIS SKU",
+              "maxLength": 120,
+              "minLength": 1,
+              "title": "Tour Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Package Price Booking Suppliers  Supplier Ref  Package Price Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Package Price",
+        "tags": [
+          "suppliers"
+        ]
+      },
+      "post": {
+        "operationId": "post_package_price_booking_suppliers__supplier_ref__package_price_post",
+        "parameters": [
+          {
+            "description": "Supplier UUID or code (SUP-000123)",
+            "in": "path",
+            "name": "supplier_ref",
+            "required": true,
+            "schema": {
+              "description": "Supplier UUID or code (SUP-000123)",
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Supplier Ref",
+              "type": "string"
+            }
+          },
+          {
+            "description": "check only; nothing is written",
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "check only; nothing is written",
+              "title": "Dry Run",
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PackagePriceBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Post Package Price Booking Suppliers  Supplier Ref  Package Price Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Post Package Price",
         "tags": [
           "suppliers"
         ]

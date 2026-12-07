@@ -2,10 +2,10 @@
 price of a whole tour, per person, with no day-by-day breakdown.
 
 Columns (row 1, matched by name, any order; the other optional columns of every service sheet apply): ``Tour key``
-(the tour's catalog key, as on the price workbook; required), ``Season``, ``Valid from``, ``Valid to``, ``Pax min`` /
-``Pax max`` (a group-size band when the DMC prices by it), ``Pax type`` (``adult`` = the net per person sharing a
-twin room, the default; ``single supplement`` = the extra per traveller in a single room; ``child`` / ``infant``
-with ``Age min`` / ``Age max``), ``Net`` (or ``Published`` + ``Commission %``), ``Notes``.
+(the tour's catalog key, as on the price workbook, or AA-1382 its CIS SKU; required), ``Season``, ``Valid from``,
+``Valid to``, ``Pax min`` / ``Pax max`` (a group-size band when the DMC prices by it), ``Pax type`` (``adult`` = the
+net per person sharing a twin room, the default; ``single supplement`` = the extra per traveller in a single room;
+``child`` / ``infant`` with ``Age min`` / ``Age max``), ``Net`` (or ``Published`` + ``Commission %``), ``Notes``.
 
 - AA-1379: the ``Package grid`` sheet (:mod:`app.supply.rate_sheet_grid`, one tour per row) is read into the same
   package rows; everything below applies to both sheets (:data:`SHEETS`).
@@ -34,6 +34,7 @@ import asyncpg
 from app.audit_names import tour_titles
 from app.auth.staff import Staff
 from app.catalog import package_rates
+from app.catalog.destinations import CATALOG_ERRORS
 
 SHEET = "Package"
 GRID_SHEET = "Package grid"  # AA-1379: one tour per row (app.supply.rate_sheet_grid)
@@ -57,6 +58,10 @@ LEFT JOIN booking.services s
        ON s.supplier_id = $1::uuid AND s.service_type = 'package' AND s.source_id = p.source_id
 WHERE p.source_system = 'cis' AND upper(p.source_id) = ANY($2::text[])
 """  # noqa: S608 — WAITS_FIRST_APPROVAL is a constant
+SKU_SQL = """
+SELECT upper(btrim(sku)) AS sku, source_id FROM catalog.v_tour
+WHERE source_system = 'cis' AND sku IS NOT NULL AND upper(btrim(sku)) = ANY($1::text[])
+"""
 
 
 def pax_type(text: str) -> str | None:
@@ -65,11 +70,15 @@ def pax_type(text: str) -> str | None:
 
 
 async def targets(conn: asyncpg.Connection, supplier_id: str, keys: set[str]) -> dict[str, dict[str, Any]]:
-    """``{tour key (upper case): target}`` of the tours the sheet names that are trip plans of the catalog."""
+    """``{tour key or SKU (upper case): target}`` of the tours the sheet names that are trip plans of the catalog
+    (AA-1382: a cell that is no tour key is looked up as a CIS SKU)."""
     if not keys:
         return {}
     out: dict[str, dict[str, Any]] = {}
-    rows = await conn.fetch(TOURS_SQL, supplier_id, sorted(keys))
+    rows = list(await conn.fetch(TOURS_SQL, supplier_id, sorted(keys)))
+    skus = await by_sku(conn, keys - {r["key"] for r in rows})
+    if skus:
+        rows += await conn.fetch(TOURS_SQL, supplier_id, sorted({k.upper() for k in skus.values()}))
     titles = await tour_titles(conn, [r["source_id"] for r in rows])  # savepointed: no catalog = no title
     for r in rows:
         out[r["key"]] = {
@@ -86,14 +95,34 @@ async def targets(conn: asyncpg.Connection, supplier_id: str, keys: set[str]) ->
             if r["linked_supplier_id"] not in (None, supplier_id)
             else None,
         }
+    for sku, key in skus.items():
+        if key.upper() in out:
+            out[sku] = out[key.upper()]
     return out
+
+
+async def by_sku(conn: asyncpg.Connection, keys: set[str]) -> dict[str, str]:
+    """``{SKU (upper case): tour key}`` of the cells that are a CIS SKU of exactly one tour (a SKU two tours share is
+    left out: it names no tour). Empty when the catalog cannot be read (a savepoint keeps the import alive)."""
+    if not keys:
+        return {}
+    try:
+        async with conn.transaction():
+            rows = await conn.fetch(SKU_SQL, sorted(keys))
+    except CATALOG_ERRORS:
+        return {}
+    found: dict[str, list[str]] = {}
+    for r in rows:
+        found.setdefault(r["sku"], []).append(r["source_id"])
+    return {sku: ids[0] for sku, ids in found.items() if len(ids) == 1}
 
 
 def target(found: dict[str, dict[str, Any]], key: str | None) -> tuple[dict[str, Any], tuple[str, str, str] | None]:
     """The package of a ``Package`` row, or why not (column, code, message)."""
     hit = found.get(key or "")
     if hit is None:
-        return {}, (KEY_COLUMN, "unknown_tour", f"no tour {key} in the catalog (use the tour key of Price setup)")
+        why = f"no tour {key} in the catalog (use the tour key of Price setup, or the tour SKU)"
+        return {}, (KEY_COLUMN, "unknown_tour", why)
     return dict(hit), None
 
 

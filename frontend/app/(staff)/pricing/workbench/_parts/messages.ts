@@ -17,8 +17,8 @@ export const M = defineMessages(
     description:
       "Everything a tour needs before an agency can buy it, in one place: hotels and services per day, supplier rates, an exchange rate, a pricing rule, the sellable switch and departures. Pick a step to see the tours that wait for it; “Can operate” says whether agencies can buy the tour today.",
     language: "Language",
-    downloadWorkbook: "Download workbook",
-    importWorkbook: "Import workbook",
+    downloadWorkbook: "Download workbook (Advanced)",
+    importWorkbook: "Import workbook (Advanced)",
     kpiPlans: "Trip plans",
     kpiReady: "Ready to sell",
     kpiReadyHint: (n: number) => `${n} priced from supplier rates or by hand`,
@@ -272,8 +272,8 @@ export const M = defineMessages(
     description:
       "Mọi thứ một tour cần trước khi đại lý mua được, ở một chỗ: khách sạn và dịch vụ theo ngày, giá nhà cung cấp, tỷ giá, quy tắc giá, công tắc mở bán và ngày khởi hành. Chọn một bước để xem các tour đang chờ bước đó; “Vận hành được” cho biết hôm nay đại lý mua được tour hay không.",
     language: "Ngôn ngữ",
-    downloadWorkbook: "Tải file Excel",
-    importWorkbook: "Nhập file Excel",
+    downloadWorkbook: "Tải file Excel (Nâng cao)",
+    importWorkbook: "Nhập file Excel (Nâng cao)",
     kpiPlans: "Tour",
     kpiReady: "Sẵn sàng bán",
     kpiReadyHint: (n: number) => `${n} có giá từ nhà cung cấp hoặc nhập tay`,

@@ -79,6 +79,7 @@ from app.routers import (
     operability,
     ops,
     ops_checks,
+    package_price,
     price_versions,
     pricing,
     reference,
@@ -268,6 +269,7 @@ def create_app(
     # AA-1151 (bk-068): add-on offers; before suppliers so /booking/contracts/expiring is not read as a contract id.
     app.include_router(addons.router)
     app.include_router(suppliers.router)
+    app.include_router(package_price.router)  # AA-1381: one-tour DMC package price form, Quick add DMC
     app.include_router(supplier_bank.router)  # AA-1158 part 2: supplier bank accounts (bk-067)
     app.include_router(supplier_profile_options.router)  # AA-1158 part 2: supplier profile choices (bk-067)
     app.include_router(catalog.router)

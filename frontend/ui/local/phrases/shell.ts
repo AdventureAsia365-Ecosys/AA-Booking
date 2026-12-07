@@ -3,6 +3,7 @@
 // hold the SAME catalogues before the first render: `tx()` then gives the same text on both sides (no hydration
 // mismatch), whichever pages the server rendered before. One file per page group, so the PRs of the groups never
 // edit the same lines; ui/booking/phrasebookRegistry.test.mjs checks that every catalogue is listed once.
+import "@/app/(staff)/_parts/AdvancedTemplateNote.messages";
 import "@/app/(staff)/_parts/CisFields.messages";
 import "@/app/(staff)/_parts/CisUpdatedNotice.messages";
 import "@/app/(staff)/_parts/DetailHeader.messages";
@@ -24,6 +25,7 @@ import "@/app/(staff)/pricing/workbench/_parts/OperableCell.messages";
 import "@/app/(staff)/pricing/workbench/_parts/SellExceptionDrawer.messages";
 import "@/app/(staff)/pricing/workbench/_parts/NoHotelNights.messages";
 import "@/app/(staff)/pricing/workbench/_parts/PackageGridDrawer.messages";
+import "@/app/(staff)/pricing/workbench/_parts/PackagePriceDrawer.messages";
 import "@/app/(staff)/pricing/workbench/_parts/versions.messages";
 import "@/app/(staff)/roles/_parts/RolesView.messages";
 import "@/app/(staff)/settings/page.messages";

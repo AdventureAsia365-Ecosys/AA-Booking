@@ -13,6 +13,7 @@ import { Download, FileSpreadsheet } from "lucide-react";
 import { ApiError } from "@/lib/api/client";
 import { supplierPackApi, type PackAction, type PackProblem, type PackResult, type PackResultRow } from "@/lib/api/supplierPack";
 import { Button, Drawer, LightTable, LinkButton, Pill, useToast, type LightColumn } from "@/ui";
+import { AdvancedTemplateNote } from "@/app/(staff)/_parts/AdvancedTemplateNote";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
 import { supplierHref } from "./shared";
@@ -157,6 +158,7 @@ export function SupplierPackDrawer({ onClose }: { onClose: () => void }) {
       }
     >
       <div className="flex min-w-0 flex-col gap-4" data-testid="supplier-pack-drawer">
+        <AdvancedTemplateNote />
         <p className="text-[13px] text-muted">
           {t("One workbook per supplier: Supplier, Hotels & room types, Services, Rates and Terms. Check first: nothing is saved and every problem is listed by sheet and row. Import then creates the supplier pending activation, its hotels, room types and services, and a draft contract with its rates. A second person activates the supplier and publishes the contract.")}
         </p>

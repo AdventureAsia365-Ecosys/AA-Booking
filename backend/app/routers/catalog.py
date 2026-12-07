@@ -68,6 +68,7 @@ from app.catalog import (
 from app.errors import Conflict, Invalid, NotFound
 from app.pricing import engine, pax_bands, policy_values
 from app.routers.trip_cases import Currency
+from app.supply import template_lists
 
 router = APIRouter(prefix="/booking/catalog", tags=["catalog"])
 
@@ -426,13 +427,14 @@ async def price_import_template(
     async with pool.acquire() as conn:
         # AA-1175: the README names the group-size bands the computed prices use today.
         notes = (pax_bands.workbook_line((await policy_values.load(conn, day)).values.get(pax_bands.KEY)),)
+        lists = await template_lists.price_workbook_lists(conn, price_import.CHANNELS)  # AA-1382: the dropdowns
         if blank:
-            content = price_import.template(notes)
+            content = price_import.template(notes, lists)
         else:
             report = await price_workbench.build(
                 conn, on=day, status=status, country=country, q=q, missing_check=missing, step=next_step
             )
-            content = await price_import.prefilled(conn, report["items"], today=day, notes=notes)
+            content = await price_import.prefilled(conn, report["items"], today=day, notes=notes, lists=lists)
     return Response(
         content=content,
         media_type=XLSX,

@@ -122,16 +122,27 @@ async def export(conn: asyncpg.Connection, supplier_ref: str) -> tuple[bytes, st
     if catalog is not None:  # the catalog read: only tours still in it (none left out when it cannot be read)
         plans = [p for p in plans if p["source_id"] in catalog]
     tour_list = await _catalog(conn, None) or {}
-    codes = sorted({r["code"] for r in await conn.fetch(CURRENCIES_SQL, supplier["id"])} - {BASE_CURRENCY})
-    currency = await conn.fetchval(NEWEST_CURRENCY_SQL, supplier["id"]) or BASE_CURRENCY
+    codes, currency = await currency_choices(conn, supplier["id"])
     data = build_workbook(
         bands=policy.pax_bands,
-        contract={"Title": f"Package prices {today.year}", "Valid from": today, "Currency": currency},
+        contract={"Title": draft_title(today), "Valid from": today, "Currency": currency},
         tours=[_tour_row(p, (catalog or {}).get(p["source_id"]), supplier["id"]) for p in plans],
         tour_list=list(tour_list.values()),
-        currencies=[BASE_CURRENCY, *codes],
+        currencies=codes,
     )
     return data, f"aa-package-grid-{supplier['code'].lower()}.xlsx"
+
+
+def draft_title(today: date) -> str:
+    """The title of a DMC's package draft (the grid's Contract sheet, the one-tour form's new draft)."""
+    return f"Package prices {today.year}"
+
+
+async def currency_choices(conn: asyncpg.Connection, supplier_id: str) -> tuple[list[str], str]:
+    """The currencies a DMC's package prices may be in (USD first, then the currencies with an approved FX rate and the
+    DMC's earlier contract currencies) and the default (its newest contract's currency, else USD)."""
+    codes = sorted({r["code"] for r in await conn.fetch(CURRENCIES_SQL, supplier_id)} - {BASE_CURRENCY})
+    return [BASE_CURRENCY, *codes], await conn.fetchval(NEWEST_CURRENCY_SQL, supplier_id) or BASE_CURRENCY
 
 
 async def _catalog(conn: asyncpg.Connection, keys: list[str] | None) -> dict[str, dict[str, Any]] | None:
