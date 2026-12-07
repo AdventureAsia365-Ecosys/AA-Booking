@@ -174,17 +174,17 @@ async def test_the_extend_ceiling_is_the_dmc_lapse_the_final_quote_was_kept_on()
     price from being passed on, and the final quote made later sets its own ceiling."""
     until = NOW + timedelta(hours=18)
     final = ScriptedConn().on(KEPT_DMC_UNTIL, until.isoformat())
-    assert await ph.extend_ceiling(final, "fq1") == until
-    assert final.sql(KEPT_DMC_UNTIL) == [("fq1",)]
+    assert await ph.extend_ceiling(final, "h1", "fq1") == until
+    assert final.sql(KEPT_DMC_UNTIL) == [("fq1", "h1")]  # this hold's final quote only
     assert not final.sql(QUOTE_REQUESTS)  # never the provisional quote's open requests
     provisional = ScriptedConn().on(QUOTE_REQUESTS, _rows())  # r2 lapsed, but nothing was passed on
-    assert await ph.extend_ceiling(provisional, "q1") is None
+    assert await ph.extend_ceiling(provisional, "h1", "q1") is None
     # The extension runs past it untouched; under a final quote it stops at the DMC lapse, or is 409 at it.
     wanted = NOW + timedelta(hours=24)
-    assert await ph.capped_extension(provisional, "q1", NOW + timedelta(hours=2), wanted) == wanted
-    assert await ph.capped_extension(final, "fq1", NOW + timedelta(hours=2), wanted) == until
+    assert await ph.capped_extension(provisional, "h1", "q1", NOW + timedelta(hours=2), wanted) == wanted
+    assert await ph.capped_extension(final, "h1", "fq1", NOW + timedelta(hours=2), wanted) == until
     with pytest.raises(errors.B2BError) as caught:
-        await ph.capped_extension(final, "fq1", until, wanted)
+        await ph.capped_extension(final, "h1", "fq1", until, wanted)
     assert caught.value.error == "extend_limit"
 
 

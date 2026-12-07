@@ -76,9 +76,10 @@ GROUP BY r.id, r.terms_basis, r.answered_at
 ORDER BY r.id
 """
 # The DMC price lapse a final quote kept the agency's hold on (bk-089; NULL: none stated, or made before bk-089). A
-# provisional quote has no row here: no ceiling.
+# provisional quote has no row here: no ceiling. Filtered by the hold too, so a final quote never caps another hold.
 KEPT_DMC_UNTIL_SQL = """
-SELECT terms_basis -> 'dmc' ->> 'until' FROM booking.b2b_final_quotes WHERE final_quote_id = $1::uuid
+SELECT terms_basis -> 'dmc' ->> 'until' FROM booking.b2b_final_quotes
+WHERE final_quote_id = $1::uuid AND hold_id = $2::uuid
 ORDER BY created_at DESC, id DESC LIMIT 1
 """
 DEPARTURE_START_SQL = """
@@ -229,20 +230,23 @@ async def lapsed_lines(conn: asyncpg.Connection, quote_id: str, now: datetime) -
     return lapsed_in(await quote_holds(conn, quote_id), now)
 
 
-async def extend_ceiling(conn: asyncpg.Connection, quote_id: str) -> datetime | None:
-    """The latest time an extension may run a hold holding ``quote_id`` to: when ``quote_id`` is a final quote, the
-    DMC price lapse it was kept on (its ``terms_basis.dmc.until``: the earliest lapse among the new nets inside the
-    price the agency holds). None: the hold still holds its provisional quote (no price was passed on; ADR 0024 caps
-    only "the agency's hold after a price change"), the final quote was kept on no DMC hold (none stated), or it was
-    made before bk-089 (no basis)."""
-    stored = await conn.fetchval(KEPT_DMC_UNTIL_SQL, quote_id)
+async def extend_ceiling(conn: asyncpg.Connection, hold_id: str, quote_id: str) -> datetime | None:
+    """The latest time an extension may run the hold ``hold_id``, holding ``quote_id``, to: when ``quote_id`` is a
+    final quote made for that hold, the DMC price lapse it was kept on (its ``terms_basis.dmc.until``: the earliest
+    lapse among the new nets inside the price the agency holds). None: the hold still holds its provisional quote
+    (no price was passed on; ADR 0024 caps only "the agency's hold after a price change"), the final quote was kept
+    on no DMC hold (none stated), or it was made before bk-089 (no basis)."""
+    stored = await conn.fetchval(KEPT_DMC_UNTIL_SQL, quote_id, hold_id)
     return datetime.fromisoformat(stored) if stored else None
 
 
-async def capped_extension(conn: asyncpg.Connection, quote_id: str, expires_at: datetime, wanted: datetime) -> datetime:
+async def capped_extension(
+    conn: asyncpg.Connection, hold_id: str, quote_id: str, expires_at: datetime, wanted: datetime
+) -> datetime:
     """An extension's new expiry ``wanted`` (already capped by the departure start), never past
-    :func:`extend_ceiling`; 409 ``extend_limit`` when the hold already runs until the DMC's price lapses."""
-    ceiling = await extend_ceiling(conn, quote_id)
+    :func:`extend_ceiling`; 409 ``extend_limit`` when the hold already runs until the DMC's price lapses. A capped
+    extension still uses up the hold's one extension, however little time the ceiling leaves (booking.b2b.v1 1.20)."""
+    ceiling = await extend_ceiling(conn, hold_id, quote_id)
     if ceiling is None or wanted <= ceiling:
         return wanted
     if ceiling <= expires_at:

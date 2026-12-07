@@ -617,7 +617,9 @@ async def extend_hold(
         if new_expiry <= hold["expires_at"]:
             raise B2BError("extend_limit", "the hold already runs until its departure starts; it cannot be extended")
         # AA-1355 (root ADR 0024 decision 12): after a price change, never past the DMC price hold it was kept on.
-        new_expiry = await price_hold.capped_extension(conn, hold["quote_id"], hold["expires_at"], new_expiry)
+        new_expiry = await price_hold.capped_extension(
+            conn, hold["id"], hold["quote_id"], hold["expires_at"], new_expiry
+        )
         await conn.execute(
             "UPDATE booking.b2b_holds SET expires_at = $2, extended_count = extended_count + 1, extended_at = now(),"
             " extend_reason = $3,"

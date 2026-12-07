@@ -106,6 +106,11 @@ migration-only PR before this one adds `b2b_final_quotes.hold_kept_until` and `t
   `test_the_extend_ceiling_is_the_dmc_lapse_the_final_quote_was_kept_on`; integration
   `test_an_extension_before_any_price_change_is_not_capped_by_a_dmc_hold` (new) and the lapsed case now extends
   (`payment_claimed`) instead of asserting 409.
+- Review round 3: `KEPT_DMC_UNTIL_SQL` also filters on `hold_id` (`extend_ceiling(conn, hold_id, quote_id)`,
+  `capped_extension(conn, hold_id, ...)`): today one final-quote row is made per final quote, always for one hold, so
+  the result is the same; the filter keeps it so if that ever changes. A capped extension still uses up the hold's
+  one extension however little time the ceiling leaves (no minimum gain; a threshold would be a new policy value):
+  said in the `capped_extension` docstring and in contract 1.20.
 
 ## Tradeoffs
 
