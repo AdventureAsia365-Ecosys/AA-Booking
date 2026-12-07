@@ -5,9 +5,11 @@ PostgreSQL, as role ``booking``.
 A DMC made through the real Quick add service by the E2E pricing maker (marked name, ``example.invalid`` e-mail) is
 the maker's synthetic supply: its package price on a trip plan no real agency used, its deactivate (cleanup), its
 activation (checker) and its open package draft's status change (checker) all pass the guard. The package price is
-refused on a plan a real agency quoted, on an unknown plan, on a CIS SKU, and on the same kind of DMC that another
-person quick-added. ``catalog.v_tenant_account_v1`` (CIS 357 + 401) is stood in by a plain table. All names are
-invented.
+refused on a plan a real agency quoted, on an unknown plan, on a CIS SKU, on the same kind of DMC that another
+person quick-added, and on a plan another supplier prices today (a real DMC's package component, or a non-package
+component). The checker's publish of the maker's draft is refused when a tour its package rates relink is priced by a
+real DMC (a link made after the save, or a package grid import); the cleanup's expire is not.
+``catalog.v_tenant_account_v1`` (CIS 357 + 401) is stood in by a plain table. All names are invented.
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ from app.auth import e2e_staff
 from app.auth.staff import Staff
 from app.suppliers import quick_add
 from tests.integration import ops
+from tests.integration.supply import purge_supply
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
@@ -36,11 +39,23 @@ REAL = uuid.UUID("00000000-0000-4000-8000-0000000b1381")
 MAKER_KEY, OTHER_KEY = "it-1381e-maker", "it-1381e-other"
 TAG = "it-1381e"
 CLIENT = "aa1381eclient"
-TOURS = {"unused": "11111111-1381-4000-8000-000000000001", "real_quote": "11111111-1381-4000-8000-000000000002"}
+TOURS = {
+    "unused": "11111111-1381-4000-8000-000000000001",
+    "real_quote": "11111111-1381-4000-8000-000000000002",
+    "real_dmc": "11111111-1381-4000-8000-000000000003",  # a real DMC's package is the tour's price source
+    "activity": "11111111-1381-4000-8000-000000000004",  # a non-package component (an activity)
+    "own": "11111111-1381-4000-8000-000000000005",  # the maker's synthetic DMC's package is linked already
+}
 ROUTE = e2e_staff.PACKAGE_PRICE[1]
+STATUS = e2e_staff.CONTRACT_STATUS[1]
+SERVICE_SQL = (
+    "INSERT INTO booking.services (supplier_id, service_type, title, unit, source_system, source_id)"
+    " VALUES ($1::uuid, $2, $3, 'person', $4, $5) RETURNING id::text"
+)
 
 
 async def _purge(conn: asyncpg.Connection) -> None:
+    await purge_supply(conn)  # rates, plan components and services (this module's packages and activity)
     async with conn.transaction():
         await conn.execute("SET LOCAL ROLE bk_owner")
         suppliers = f"(SELECT id FROM booking.suppliers WHERE company_name LIKE '%{TAG} %')"  # noqa: S608
@@ -152,6 +167,48 @@ async def _price(booking: asyncpg.Connection, ref: str, tour: str) -> bool:
     return await e2e_staff.is_synthetic_record(booking, ROUTE, {"supplier_ref": ref}, {"tour_key": tour})
 
 
+async def _service(admin: asyncpg.Connection, supplier: str, tour: str, kind: str = "package") -> str:
+    async with admin.transaction():
+        await admin.execute("SET LOCAL ROLE bk_owner")
+        source = ("cis", tour) if kind == "package" else (None, None)
+        return await admin.fetchval(SERVICE_SQL, supplier, kind, f"Invented {kind} {tour[-4:]}", *source)
+
+
+async def _component(admin: asyncpg.Connection, tour: str, service: str) -> None:
+    async with admin.transaction():
+        await admin.execute("SET LOCAL ROLE bk_owner")
+        await admin.execute(
+            "INSERT INTO booking.trip_plan_components (trip_plan_id, day_no, service_id)"
+            " SELECT id, 1, $2::uuid FROM booking.trip_plans WHERE source_system = 'cis' AND source_id = $1",
+            tour,
+            service,
+        )
+
+
+async def _rate(admin: asyncpg.Connection, contract: str, service: str) -> None:
+    async with admin.transaction():
+        await admin.execute("SET LOCAL ROLE bk_owner")
+        await admin.execute(
+            "INSERT INTO booking.supplier_rates (supplier_contract_id, service_id, valid_from, unit, net_amount,"
+            " currency, created_by) VALUES ($1::uuid, $2::uuid, current_date, 'person', 100, 'USD', $3)",
+            contract,
+            service,
+            MAKER_KEY,
+        )
+
+
+async def _priced_elsewhere(admin: asyncpg.Connection, booking: asyncpg.Connection) -> tuple[str, str]:
+    """A real DMC (another person's Quick add) prices ``real_dmc``, an activity sits on ``activity`` and the maker's
+    own synthetic DMC's package is linked to ``own``. Returns the maker's DMC id and its open draft contract id."""
+    real = (await _quick_add(booking, OTHER_KEY, "Egret DMC"))["supplier"]["id"]
+    mine = await _quick_add(booking, MAKER_KEY, "Heron DMC")
+    mine_id = mine["supplier"]["id"]
+    await _component(admin, TOURS["real_dmc"], await _service(admin, real, TOURS["real_dmc"]))
+    await _component(admin, TOURS["activity"], await _service(admin, mine_id, TOURS["activity"], "activity"))
+    await _component(admin, TOURS["own"], await _service(admin, mine_id, TOURS["own"]))
+    return mine_id, mine["contract"]["id"]
+
+
 async def test_the_makers_quick_add_dmc_is_its_synthetic_supply(booking: asyncpg.Connection) -> None:
     out = await _quick_add(booking, MAKER_KEY, "Heron DMC")
     supplier, contract = out["supplier"], out["contract"]
@@ -179,3 +236,44 @@ async def test_another_persons_marked_quick_add_dmc_is_real(booking: asyncpg.Con
     off, status = e2e_staff.SUPPLIER_DEACTIVATE[1], e2e_staff.CONTRACT_STATUS[1]
     assert await e2e_staff.is_synthetic_record(booking, off, {"supplier_ref": supplier["id"]}) is False
     assert await e2e_staff.is_synthetic_record(booking, status, {"contract_id": contract["id"]}) is False
+
+
+async def test_a_plan_another_supplier_prices_is_refused(
+    admin: asyncpg.Connection, booking: asyncpg.Connection
+) -> None:
+    # The publish would delete the real DMC's package component and reprice the tour from the synthetic DMC.
+    supplier, _ = await _priced_elsewhere(admin, booking)
+    assert await _price(booking, supplier, TOURS["unused"]) is True
+    assert await _price(booking, supplier, TOURS["own"]) is True  # its own package again
+    assert await _price(booking, supplier, TOURS["real_dmc"]) is False
+    assert await _price(booking, supplier, TOURS["real_dmc"].upper()) is False
+    assert await _price(booking, supplier, TOURS["activity"]) is False
+    for spelling in ("{" + TOURS["unused"] + "}", TOURS["unused"].replace("-", ""), "urn:uuid:" + TOURS["unused"]):
+        assert await _price(booking, supplier, spelling) is False, spelling
+
+
+async def test_the_publish_checks_the_tours_its_package_rates_relink(
+    admin: asyncpg.Connection, booking: asyncpg.Connection
+) -> None:
+    supplier, contract = await _priced_elsewhere(admin, booking)
+    publish, expire = {"status": "published"}, {"status": "expired"}
+    params = {"contract_id": contract}
+    own = await admin.fetchval("SELECT id::text FROM booking.services WHERE source_id = $1", TOURS["own"])
+    for service in (await _service(admin, supplier, TOURS["unused"]), own):
+        await _rate(admin, contract, service)
+    assert await e2e_staff.is_synthetic_record(booking, STATUS, params, publish) is True
+    # A package rate on a tour a real DMC prices (a grid import, or a real link made after the save): no publish.
+    await _rate(admin, contract, await _service(admin, supplier, TOURS["real_dmc"]))
+    assert await e2e_staff.is_synthetic_record(booking, STATUS, params, publish) is False
+    assert await e2e_staff.is_synthetic_record(booking, STATUS, params, expire) is True  # the cleanup still ends it
+
+
+async def test_the_publish_refuses_a_tour_a_real_agency_used(
+    admin: asyncpg.Connection, booking: asyncpg.Connection
+) -> None:
+    supplier, contract = await _priced_elsewhere(admin, booking)
+    await _rate(admin, contract, await _service(admin, supplier, TOURS["real_quote"]))
+    assert (
+        await e2e_staff.is_synthetic_record(booking, STATUS, {"contract_id": contract}, {"status": "published"})
+        is False
+    )

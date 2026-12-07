@@ -108,6 +108,7 @@ def test_the_grant_is_held_by_the_desk_entry_only() -> None:
         e2e_staff.SUPPLIER_REQUEST_ANSWER[1],  # A10e-7 (S305): tests/unit/test_aa1355_e2e_supplier_answer.py
         e2e_staff.SUPPLIER_REQUEST_WITHDRAW[1],  # A10e-8 (S306): tests/unit/test_aa1383_hold_end.py
         e2e_staff.PACKAGE_PRICE[1],  # A10e-9 (AA-1381 S307): tests/unit/test_aa1381_e2e_quick_add.py
+        e2e_staff.CONTRACT_STATUS[1],  # A10e-9 (AA-1381 S307): a publish checks the tours it relinks
     }
     for email, writer in e2e_staff.E2E_WRITERS.items():
         if email != MAKER:

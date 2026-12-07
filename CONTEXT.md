@@ -3890,11 +3890,18 @@ on a Bedrock / vendor SDK call, a vendor SDK import or a vendor endpoint in `bac
   A10e-9 (AA-1381 S307, the one-tour package price live check): the pricing maker also sends Quick add DMC (POST
   `/booking/suppliers/quick-add`; body exactly the five fields, `company_name` starting `SYNTHETIC`, `contact_email`
   on `example.invalid`, `payment_terms` only `basis` / `deposit_percent` / `due_days`; a new record, like the A10e-3
-  supplier create, so the pending DMC is the maker's synthetic supply and its deactivate, activation by the checker and
-  contract publish / expire follow the A10e-3 rule) and the package price (POST
-  `/booking/suppliers/{ref}/package-price`, `?dry_run=true` too; body the route's fields with no `notes`; the DMC from
-  the path is the maker's synthetic supply AND the body's `tour_key` is a synthetic trip plan by UUID, the A10e-2
-  rule; a SKU is refused). No grant: `contracting` holds `supply.write`. Checks in `app/auth/e2e_staff_supply.py`.
+  supplier create, so the pending DMC is the maker's synthetic supply and its deactivate and activation by the checker
+  follow the A10e-3 rule) and the package price (POST `/booking/suppliers/{ref}/package-price`, `?dry_run=true` too;
+  body the route's fields with no `notes`; the DMC from the path is the maker's synthetic supply AND the body's
+  `tour_key` is a synthetic trip plan by canonical UUID, the A10e-2 rule, AND the plan has no component other than a
+  package of the maker's synthetic supply, since the publish relinks the tour's package and reprices it; a SKU or any
+  other UUID spelling is refused). The checker's contract status change is record checked since A10e-9: the contract
+  is the maker's synthetic supply's (A10e-3), and a publish also needs every tour its package rates relink to pass the
+  same two plan rules at publish time (a real DMC's link made after the save, or a package grid row of a rate sheet
+  import, is refused); an expire (cleanup) needs the contract only. Reachable: a catalog trip plan no real agency used
+  and no other supplier prices (a real CIS tour included); its synthetic package link stays after the cleanup's
+  expire (`trip_plan.package_set` audit rows name it). No grant: `contracting` holds `supply.write`. Checks in
+  `app/auth/e2e_staff_supply.py`.
 - Image scan (AA-879): Trivy in "Docker Build Check" fails on any fixable CRITICAL/HIGH finding (`ignore-unfixed`);
   accepted ones go into `.trivyignore` with a `# reason` line and `exp:YYYY-MM-DD` ≤ 90 days ahead.
 

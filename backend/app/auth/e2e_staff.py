@@ -469,7 +469,6 @@ SYNTHETIC_SQL: Mapping[str, tuple[str, str]] = MappingProxyType(
         SUPPLIER_ACTIVATE[1]: ("supplier_ref", SUPPLIER_SYNTHETIC_SQL),  # AA-1158: the pricing checker
         RATE_SHEET_IMPORT[1]: ("supplier_ref", SUPPLIER_SYNTHETIC_SQL),
         ACTIVITY_SHEET_IMPORT[1]: ("supplier_ref", SUPPLIER_SYNTHETIC_SQL),  # A10e-4 (+ e2e_staff_supply)
-        CONTRACT_STATUS[1]: ("contract_id", CONTRACT_SYNTHETIC_SQL),
         HOTEL_DEACTIVATE[1]: ("hotel_ref", HOTEL_SYNTHETIC_SQL),
         ROOM_TYPE_CREATE[1]: ("hotel_ref", HOTEL_SYNTHETIC_SQL),
         SERVICE_DEACTIVATE[1]: ("service_ref", SERVICE_SYNTHETIC_SQL),
@@ -505,6 +504,7 @@ CHECKED_IN_ROUTE: frozenset[str] = frozenset({PRICE_IMPORT[1]})
 # A10e-7 (S305): the supplier request answer (the request's supplier and agency both synthetic).
 RECORD_CHECKED: frozenset[str] = frozenset(
     {HOTEL_SUPPLIER_LINK[1], DESK_ENTRY[1], SUPPLIER_REQUEST_ANSWER[1], SUPPLIER_REQUEST_WITHDRAW[1], PACKAGE_PRICE[1]}
+    | {CONTRACT_STATUS[1]}  # A10e-9: the contract (A10e-3 rule) and, for a publish, the tours it relinks
 )  # A10e-8: the withdraw as the answer; A10e-9: the package price (its DMC from the path, its tour from the body)
 # A10e-6: policy decisions and supplier bills (app.auth.e2e_staff_finance.check_record).
 FINANCE_CHECKED: frozenset[str] = frozenset({POLICY_APPROVE[1], POLICY_REJECT[1], BILL_CREATE[1], BILL_APPROVE[1]})
