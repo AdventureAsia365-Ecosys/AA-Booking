@@ -4,10 +4,13 @@
 - A supplier's higher net makes the final quote and the hold runs on: at least the Pricing > Policy hours
   ``b2b_hold_after_price_change_hours`` (48) from now, recorded on the final quote (``hold_kept_until`` + basis), shown
   to the agency (``final_quote.hold_kept_until`` = the hold's ``expires_at``) and to staff ("Waiting for suppliers").
-- The DMC's stated price hold (frozen on its request) is the ceiling: AA never carries a gap.
-- The extension fields stay untouched (the hold can still be extended once by the agency).
+- The DMC's stated price hold (frozen on its request, counted from its answer) is the ceiling: AA never carries a
+  gap. With two DMCs answered at different times the earlier lapse wins; a DMC price hold that already lapsed is not
+  passed on (no final quote, the confirm is 409 ``supplier_not_confirmed`` with the line ``waiting``, staff see
+  "lapsed"), until staff withdraw that request; the price is then passed on from the other DMC's net.
+- The extension fields stay untouched, and an extension never passes the DMC's price hold (409 ``extend_limit``).
 - A confirm with the provisional hash after a rise is 409 ``final_quote_changed`` carrying the final quote; after a
-  fall it still books at the final price.
+  fall it still books at the final price; an expired hold is 410 ``hold_expired`` whatever hash it presents.
 
 All names are invented."""
 
@@ -24,7 +27,13 @@ import pytest
 
 from app.db import Database
 from tests.integration.test_aa1357_supplier_requests import requests_env  # noqa: F401 — fixture used by name
-from tests.integration.test_aa1359_final_quote import _answer_new_net, _quote_and_hold, _request_code
+from tests.integration.test_aa1359_final_quote import (
+    _answer_new_net,
+    _quote_and_hold,
+    _request_code,
+    _request_code_of,
+    _second_open_request,
+)
 from tests.integration.test_bk020_b2b import (  # noqa: F401 — fixtures admin, client, plan are used by name
     SALES,
     _m2m,
@@ -139,10 +148,130 @@ async def test_the_dmc_price_hold_is_the_ceiling(
         )  # fmt: skip
     )
     assert basis["limited_by"] == "dmc" and basis["dmc"]["value"] == 12 and basis["dmc"]["source"] == "contract"
-    # The agency may still extend its hold once (the extension fields were never used).
+    assert _at(basis["dmc"]["until"]) == kept and basis["dmc"]["answered_at"]
+    # ADR 0024: an extension never outlasts the DMC's price hold (the hold already runs until it lapses).
     extended = await c.post(f"/b2b/v1/holds/{hold['hold_id']}/extend", json={"reason": "client_recheck"},
                             headers=_m2m(m2m, "hk-dmc-extend"))  # fmt: skip
-    assert extended.status_code == 200, extended.text
+    _problem(extended, 409, "extend_limit")
+    row = await admin.fetchrow(
+        "SELECT expires_at, extended_count FROM booking.b2b_holds WHERE id = $1::uuid", hold["hold_id"]
+    )
+    assert row["extended_count"] == 0 and row["expires_at"] == kept
+
+
+async def _answered_ago(admin: asyncpg.Connection, code: str, hours: int) -> None:
+    """The DMC answered ``hours`` ago (its price hold counts from then)."""
+    await _as_owner(
+        admin,
+        ("ALTER TABLE booking.supplier_requests DISABLE TRIGGER supplier_requests_guard", ()),
+        ("UPDATE booking.supplier_requests SET answered_at = now() - make_interval(hours => $2) WHERE code = $1",
+         (code, hours)),
+        ("ALTER TABLE booking.supplier_requests ENABLE TRIGGER supplier_requests_guard", ()),
+    )  # fmt: skip
+
+
+async def _two_dmcs(c: httpx.AsyncClient, cis: LocalCis, admin: asyncpg.Connection, quote: dict, ago: int,
+                    first_hours: int = 24) -> tuple[str, str, Any]:  # fmt: skip
+    """DMC A (``first_hours`` of price hold) confirmed a new net ``ago`` hours ago; DMC B (48 h) confirms one now.
+    Returns (A's code, B's code, B's answer)."""
+    second = await _second_open_request(admin, quote["quote_id"])
+    first = await _request_code_of(admin, quote["quote_id"], second)
+    await _dmc_price_hold(admin, first, first_hours)
+    await _dmc_price_hold(admin, second, 48)
+    assert (await _answer_new_net(c, cis, first, "1200000.00"))["final_quotes"] == 0  # B still open
+    await _answered_ago(admin, first, ago)
+    return first, second, await _answer_new_net(c, cis, second, "100000.00")
+
+
+async def test_two_dmcs_answered_at_different_times_the_earlier_lapse_wins(
+    client: Client, admin: asyncpg.Connection, requests_env: dict[str, str]
+) -> None:
+    """A confirmed 10 h ago with a 24 h price hold, B now with 48 h: the agency's hold ends when A's price lapses
+    (14 h from now), not 24 h from now."""
+    c, cis, m2m, _ = client
+    quote, hold = await _quote_and_hold(c, m2m, requests_env, "HK-TWO")
+    first, _, answered = await _two_dmcs(c, cis, admin, quote, 10)
+    assert answered["final_quotes"] == 1
+    held = await _ok(await c.get(f"/b2b/v1/holds/{hold['hold_id']}", headers=_m2m(m2m)))
+    kept = _at(held["final_quote"]["hold_kept_until"])
+    a_answered = await admin.fetchval("SELECT answered_at FROM booking.supplier_requests WHERE code = $1", first)
+    assert kept == a_answered + timedelta(hours=24)
+    assert datetime.now(UTC) + timedelta(hours=13) < kept < datetime.now(UTC) + timedelta(hours=15)
+    basis = json.loads(
+        await admin.fetchval(
+            "SELECT terms_basis FROM booking.b2b_final_quotes WHERE hold_id = $1::uuid", hold["hold_id"]
+        )  # fmt: skip
+    )
+    a_id = await admin.fetchval("SELECT id::text FROM booking.supplier_requests WHERE code = $1", first)
+    assert basis["limited_by"] == "dmc" and basis["dmc"]["request_id"] == a_id
+    assert _at(basis["dmc"]["answered_at"]) == a_answered
+    # Staff see each new-net request's price hold.
+    gate = await _ok(await c.get("/b2b-desk/supplier-gate?blocked=false&include_test=true", headers=_staff(cis, SALES)))
+    [item] = [i for i in gate["items"] if i["hold_id"] == hold["hold_id"]]
+    requests = {r["code"]: r for line in item["lines"] for r in line["requests"]}
+    assert requests[first]["price_hold"] == "held" and _at(requests[first]["price_hold_until"]) == kept
+    assert item["final_quote"]["hold_kept_by"] == "dmc" and item["final_quote"]["dmc_not_stated"] == 0
+
+
+async def test_a_lapsed_dmc_price_hold_is_asked_again_before_the_price_is_passed_on(
+    client: Client, admin: asyncpg.Connection, requests_env: dict[str, str]
+) -> None:
+    """The reviewer's case: A confirmed 30 h ago with a 24 h price hold, B now. A's price lapsed 6 h ago: no final
+    quote, the confirm is refused (the line waits again), staff see "lapsed"; once staff withdraw A, B's net is
+    passed on and the agency confirms at it."""
+    c, cis, m2m, _ = client
+    quote, hold = await _quote_and_hold(c, m2m, requests_env, "HK-LAPSE")
+    first, second, answered = await _two_dmcs(c, cis, admin, quote, 30)
+    assert answered["final_quotes"] == 0
+    url = f"/b2b/v1/holds/{hold['hold_id']}"
+    assert (await _ok(await c.get(url, headers=_m2m(m2m))))["final_quote"] is None
+    refused = await c.post(f"{url}/confirm", json={"price_hash": quote["price_hash"]}, headers=_m2m(m2m, "hk-lapse-1"))
+    [line] = _problem(refused, 409, "supplier_not_confirmed")["lines"]
+    assert line["supplier_state"] == "waiting" and line["due_at"] is None
+    assert await admin.fetchval("SELECT count(*) FROM booking.b2b_final_quotes WHERE hold_id = $1::uuid",
+                                hold["hold_id"]) == 0  # fmt: skip
+    # Staff: the hold waits, the line is lapsed, A's request says so.
+    sales = _staff(cis, SALES)
+    gate = await _ok(await c.get("/b2b-desk/supplier-gate?include_test=true", headers=sales))
+    [item] = [i for i in gate["items"] if i["hold_id"] == hold["hold_id"]]
+    [gline] = item["lines"]
+    assert item["ready"] is False and gline["blocking"] and gline["price_hold_lapsed"]
+    states = {r["code"]: r["price_hold"] for r in gline["requests"]}
+    assert states == {first: "lapsed", second: "held"}
+    # No extension past a lapsed price either.
+    extend = await c.post(f"{url}/extend", json={"reason": "client_recheck"}, headers=_m2m(m2m, "hk-lapse-ext"))
+    _problem(extend, 409, "extend_limit")
+    # Staff withdraw A (to ask it again): B's net is passed on at once, kept until B's price lapses.
+    await _ok(await c.post(f"/b2b-desk/supplier-requests/{first}/withdraw", headers=sales))
+    held = await _ok(await c.get(url, headers=_m2m(m2m)))
+    assert held["final_quote"]["status"] == "applied"
+    basis = json.loads(
+        await admin.fetchval(
+            "SELECT terms_basis FROM booking.b2b_final_quotes WHERE hold_id = $1::uuid", hold["hold_id"]
+        )  # fmt: skip
+    )
+    b_id = await admin.fetchval("SELECT id::text FROM booking.supplier_requests WHERE code = $1", second)
+    assert basis["dmc"]["request_id"] == b_id
+    booked = await c.post(f"{url}/confirm", json={"price_hash": held["price_hash"]}, headers=_m2m(m2m, "hk-lapse-2"))
+    await _ok(booked, 201)
+
+
+async def test_an_expired_hold_is_410_even_with_the_hash_from_before_a_rise(
+    client: Client, admin: asyncpg.Connection, requests_env: dict[str, str]
+) -> None:
+    """Contract 1.20: an expired or released hold stays 410 ``hold_expired``; the unseen-rise 409 is for a live hold."""
+    c, cis, m2m, _ = client
+    quote, hold = await _quote_and_hold(c, m2m, requests_env, "HK-EXP")
+    await _answer_new_net(c, cis, await _request_code(admin, quote["quote_id"]), "1300000.00")
+    url = f"/b2b/v1/holds/{hold['hold_id']}"
+    assert (await _ok(await c.get(url, headers=_m2m(m2m))))["final_quote"]["direction"] == "higher"
+    await _as_owner(
+        admin,
+        ("UPDATE booking.b2b_holds SET created_at = now() - interval '3 days', expires_at = now() - interval '1 minute'"
+         " WHERE id = $1::uuid", (hold["hold_id"],)),
+    )  # fmt: skip
+    stale = await c.post(f"{url}/confirm", json={"price_hash": quote["price_hash"]}, headers=_m2m(m2m, "hk-expired"))
+    _problem(stale, 410, "hold_expired")
 
 
 async def test_after_a_fall_the_provisional_hash_still_books(

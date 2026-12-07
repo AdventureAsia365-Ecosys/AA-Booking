@@ -44,14 +44,19 @@ prices the quote again: the **final quote**, a new ``booking.b2b_quotes`` row wi
   quote and is not re-priced.
 - **The hold is kept at the new price** (root ADR 0024 decisions 7c and 12, AA-1355, bk-093;
   :mod:`app.terms.price_hold`): every final quote moves the hold's ``expires_at`` to at least
-  ``b2b_hold_after_price_change_hours`` (Pricing > Policy, 48) from now, never later than the shortest price hold the
-  DMCs whose new net made it stated on their contract, and stores the time (``hold_kept_until``) with the values it
-  came from (``terms_basis``). The extension fields are never touched; releasing the hold stays free. The agency reads
-  the time in ``final_quote.hold_kept_until`` and the hold's ``expires_at``; staff see it on "Waiting for suppliers".
+  ``b2b_hold_after_price_change_hours`` (Pricing > Policy, 48) from now, never later than the earliest lapse of the
+  price holds the DMCs behind its new nets stated on their contract (each counted from that DMC's answer), and stores
+  the time (``hold_kept_until``) with the values it came from (``terms_basis``). A DMC price hold that already lapsed
+  is never passed on: no final quote, and the supplier gate blocks the confirm until staff ask the DMC again
+  (:func:`ready`). The extension fields are never touched, and an extension never passes the DMC lapse; releasing the
+  hold stays free. The agency reads the time in ``final_quote.hold_kept_until`` and the hold's ``expires_at``; staff
+  see it on "Waiting for suppliers".
 - **A rise is never confirmed unseen** (ADR 0024 decision 7d, contract 1.20): a confirm presenting the hash of a quote
   a final quote replaced books at the final quote only when the final total is not higher than the total of the quote
   that hash names (:func:`stale_rise`); after a rise it is 409 ``final_quote_changed`` with the final quote in the body,
-  so the agency re-reads the hold and confirms with the new hash.
+  so the agency re-reads the hold and confirms with the new hash. Totals are compared, not lines: a total that fell
+  while one line rose still books with the old hash (the CRM shows every line's change). An expired or released hold
+  is 410 ``hold_expired`` first, whatever hash it presents.
 - **Never to the agency**: a net, a margin or a supplier. The final quote answer carries prices and the hash only.
 """
 
@@ -359,9 +364,12 @@ async def _rates(conn: asyncpg.Connection, currencies: set[str], on: date) -> di
     return {code: d.rate for code, d in dated.items()}
 
 
-async def ready(conn: asyncpg.Connection, hold: Any) -> bool:
-    """Every supplier line of the hold's quote has said yes (the AA-1358 confirm gate would pass)."""
+async def ready(conn: asyncpg.Connection, hold: Any, now: datetime | None = None) -> bool:
+    """Every supplier line of the hold's quote has said yes (the AA-1358 confirm gate would pass), and no DMC's price
+    hold for a new net has lapsed (AA-1355, ADR 0024 decision 12: that price is not passed on; the DMC is asked
+    again)."""
     found = await confirm_gate.verdicts(conn, hold["quote_id"], await conn.fetch(HELD_SQL, hold["id"]))
+    found = await confirm_gate.mark_lapsed(conn, hold["quote_id"], found, now)
     return not confirm_gate.open_lines(found)
 
 
@@ -428,6 +436,7 @@ async def settle_hold(
     confirm, a confirm retried after a 409 and a later withdraw find nothing new and leave the price as reported.
     ``at_placement``: the agency is placing the hold in this transaction (stage at_hold: the price it holds at);
     every other caller prices a live hold (after_hold)."""
+    now = now or datetime.now(UTC)
     hold = await conn.fetchrow(HOLD_SQL, hold_id)
     if hold is None or hold["live_status"] != "active":
         return None
@@ -436,7 +445,7 @@ async def settle_hold(
         hold["id"],
         hold["quote_id"],
     )
-    if done or not await ready(conn, hold):
+    if done or not await ready(conn, hold, now):
         return None
     made_at = await conn.fetchval(MADE_AT_SQL, hold["quote_id"])
     answered = answered_since(await conn.fetch(ITEMS_SQL, hold["quote_id"]), made_at)
@@ -455,9 +464,11 @@ async def settle_hold(
         log.info("b2b_final_quote_unchanged hold=%s quote=%s", hold["id"], hold["quote_id"])
         return None
     stage = AT_HOLD if at_placement else AFTER_HOLD
-    return await _store(
-        conn, hold, quote, priced, request_ratios(items, new_net), actor, now or datetime.now(UTC), stage, list(new_net)
-    )
+    try:
+        return await _store(conn, hold, quote, priced, request_ratios(items, new_net), actor, now, stage)
+    except price_hold.PriceHoldLapsed as exc:  # ready() saw it first; kept as the last word before any write
+        log.warning("b2b_final_quote_price_hold_lapsed hold=%s request=%s", hold["id"], exc.hold.request_id)
+        return None
 
 
 async def _guard(conn: asyncpg.Connection, hold: Any, stage: str, provisional: Decimal, total: Decimal) -> Guard:
@@ -477,7 +488,6 @@ async def _store(
     actor: str,
     now: datetime,
     stage: str,
-    requests: list[str],
 ) -> str:
     provisional = Decimal(quote["total_b2b_price"])
     total = sum((price for _, price, _ in priced), start=engine.ZERO)
@@ -485,7 +495,7 @@ async def _store(
     digest = final_hash(quote["price_hash"], quote["currency"], [(line["line_ref"], p) for line, p, _ in priced], total)
     moved = direction(provisional, total)
     try:
-        kept = await price_hold.for_final_quote(conn, hold["id"], hold["expires_at"], requests, now)
+        kept = await price_hold.for_final_quote(conn, hold["id"], quote["id"], hold["expires_at"], now)
     except policy_values.PolicyUnavailable as exc:  # AA-side data missing: like a missing FX rate (503)
         raise B2BError("unavailable", f"the hold after a price change cannot be set: {exc}") from None
     final_id = await conn.fetchval(INSERT_QUOTE_SQL, quote["id"], total, digest, kept.until, now)
@@ -615,6 +625,7 @@ def staff_part(row: Any) -> dict[str, Any] | None:
         # AA-1355 (bk-093): the hold kept at this price, and which rule set it (agency / hold / dmc / departure).
         "hold_kept_until": _iso(row["hold_kept_until"]),
         "hold_kept_by": _basis(row["terms_basis"]).get("limited_by"),
+        "dmc_not_stated": _basis(row["terms_basis"]).get("dmc_not_stated"),
     }
 
 

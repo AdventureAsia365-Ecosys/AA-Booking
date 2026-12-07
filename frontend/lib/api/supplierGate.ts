@@ -17,7 +17,10 @@
 // changed); it applies at once, lower or higher (business owner decision D4b = C), and the agency is told.
 // AA-1355 (root ADR 0024 decisions 7c and 12, bk-093): `hold_kept_until` is the time the agency's hold at the final
 // price runs until (the hold-after-change hours of Pricing > Policy, never past the DMC's stated price hold) and
-// `hold_kept_by` which rule set it; both null for a final quote made before bk-093.
+// `hold_kept_by` which rule set it; both null for a final quote made before bk-093. A new-net request says how its
+// DMC price hold stands, counted from its answer (`price_hold`: held until `price_hold_until`, lapsed, or not
+// stated); a line whose DMC price hold lapsed blocks the confirm (`price_hold_lapsed`: withdraw the request and ask
+// again); `dmc_not_stated` counts the new-net requests whose DMC stated no price hold.
 
 import { bkGet, bkSend } from "./client";
 import type { IsoDate, IsoDateTime } from "./types";
@@ -31,7 +34,12 @@ export interface GateRequest {
   status: SupplierRequestStatus;
   due_at: IsoDateTime;
   supplier_name: string;
+  price_hold?: GatePriceHold | null;
+  price_hold_until?: IsoDateTime | null;
 }
+
+/** AA-1355: how a new-net request's DMC price hold stands now. */
+export type GatePriceHold = "held" | "lapsed" | "not_stated";
 
 export interface GateLine {
   line_ref: string;
@@ -43,6 +51,7 @@ export interface GateLine {
   supplier_state: GateState | null;
   due_at: IsoDateTime | null;
   blocking: boolean;
+  price_hold_lapsed?: boolean;
   requests: GateRequest[];
 }
 
@@ -55,6 +64,7 @@ export interface GateFinalQuote {
   final_total: string;
   hold_kept_until?: IsoDateTime | null;
   hold_kept_by?: GateKeptBy | null;
+  dmc_not_stated?: number | null;
 }
 
 /** AA-1355: which rule set the hold kept at the final price (the agency hours, the hold's own later end, the DMC's

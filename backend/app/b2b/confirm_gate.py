@@ -27,6 +27,14 @@ desk booking) while a supplier of it has not said yes. Each line of the held quo
   where accepting it without a supplier confirmation is an administrator action with a written reason
   (:func:`app.b2b.desk.answer_line`).
 
+**A DMC price hold that lapsed** (AA-1355, root ADR 0024 decision 12, :mod:`app.terms.price_hold`): a ``supplier``
+line whose DMC confirmed a new net blocks again once that DMC's stated price hold (counted from its answer) lapsed
+before the confirm: AA no longer holds that price, so the DMC is asked again first (staff withdraw the request and ask
+from "Waiting for suppliers"). :func:`mark_lapsed` adds it to the verdicts of the confirm (:func:`require`), of the
+final quote's readiness and of the staff tab; the agency reads the line as ``waiting`` (AA is asking its supplier
+again; no new contract state), staff see ``price_hold_lapsed``. Time-free callers (auto-accept after a confirm, the
+on-request desk) keep :func:`verdicts` alone.
+
 A blocked confirm is 409 ``supplier_not_confirmed`` with ``lines`` (each open line's ``line_ref``,
 ``supplier_state`` and ``due_at``: codes, an id and a time, never a supplier name), and one audit row
 ``b2b_hold.confirm_refused`` written in its own transaction after the refused one rolled back (:func:`record_refusal`).
@@ -42,8 +50,8 @@ from __future__ import annotations
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
-from datetime import datetime
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from typing import Any
 
 import asyncpg
@@ -52,6 +60,7 @@ from app import audit
 from app.b2b import supplier_requests
 from app.b2b.errors import B2BError
 from app.errors import Forbidden, Invalid
+from app.terms import price_hold
 
 log = logging.getLogger(__name__)
 
@@ -75,10 +84,11 @@ class Verdict:
     basis: str  # contract | supplier | departure | unaskable
     state: str | None = None
     due_at: datetime | None = None
+    lapsed: bool = False  # AA-1355: a DMC price hold for its new net lapsed (:func:`mark_lapsed`)
 
     @property
     def blocking(self) -> bool:
-        return self.basis == "supplier" and self.state not in OK_STATES
+        return self.basis == "supplier" and (self.state not in OK_STATES or self.lapsed)
 
     @property
     def confirms_now(self) -> bool:
@@ -87,7 +97,10 @@ class Verdict:
         return self.basis == "contract"
 
     def out(self) -> dict[str, Any]:
-        """The agency-facing view of an open line (contract ``SupplierGateLine``)."""
+        """The agency-facing view of an open line (contract ``SupplierGateLine``). A lapsed DMC price hold reads
+        ``waiting`` with no due time: AA is asking the supplier again."""
+        if self.lapsed:
+            return {"line_ref": self.line_ref, "supplier_state": "waiting", "due_at": None}
         return {
             "line_ref": self.line_ref,
             "supplier_state": self.state or "not_requested",
@@ -135,13 +148,23 @@ async def verdicts(conn: asyncpg.Connection, quote_id: str, held: list[Any]) -> 
     return out
 
 
+async def mark_lapsed(
+    conn: asyncpg.Connection, quote_id: str, found: list[Verdict], now: datetime | None = None
+) -> list[Verdict]:
+    """``found`` with each ``supplier`` line whose DMC price hold for a new net lapsed marked ``lapsed`` (blocking)."""
+    lapsed = await price_hold.lapsed_lines(conn, quote_id, now or datetime.now(UTC))
+    if not lapsed:
+        return found
+    return [replace(v, lapsed=True) if v.basis == "supplier" and v.line_no in lapsed else v for v in found]
+
+
 def open_lines(found: list[Verdict]) -> list[Verdict]:
     return [v for v in found if v.blocking]
 
 
 def refusal(blocked: list[Verdict]) -> B2BError:
     """409 ``supplier_not_confirmed`` naming the open lines (the message lists the first :data:`MAX_LISTED`)."""
-    named = ", ".join(f"{v.line_ref} {v.out()['supplier_state']}" for v in blocked[:MAX_LISTED])
+    named = ", ".join(f"{v.line_ref} {_named_state(v)}" for v in blocked[:MAX_LISTED])
     more = f" and {len(blocked) - MAX_LISTED} more" if len(blocked) > MAX_LISTED else ""
     return B2BError(
         REFUSAL,
@@ -149,6 +172,10 @@ def refusal(blocked: list[Verdict]) -> B2BError:
         f"{named}{more}",
         lines=[v.out() for v in blocked],
     )
+
+
+def _named_state(v: Verdict) -> str:
+    return "waiting (the supplier's price hold lapsed; AA is asking again)" if v.lapsed else v.out()["supplier_state"]
 
 
 def override_reason(reason: str | None) -> str | None:
@@ -179,7 +206,7 @@ async def require(
     """Refuse the confirm while a supplier line is open, unless ``override`` (an administrator's reason, checked by
     the caller) is given: then the override is audited and the confirm goes on. ``caller``: an
     :class:`app.b2b.holds.Caller` (``actor_type``, ``actor``). Returns the verdicts."""
-    found = await verdicts(conn, hold["quote_id"], held)
+    found = await mark_lapsed(conn, hold["quote_id"], await verdicts(conn, hold["quote_id"], held))
     blocked = open_lines(found)
     if not blocked:
         return found

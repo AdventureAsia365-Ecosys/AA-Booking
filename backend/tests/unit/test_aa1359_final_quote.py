@@ -160,7 +160,7 @@ def test_the_staff_view_carries_both_totals() -> None:
     kept = datetime(2026, 12, 9, 10, 0, tzinfo=UTC)
     row = {"status": "applied", "direction": "higher", "currency": "USD",
            "provisional_total": D("500.00"), "final_total": D("550.00"), "hold_kept_until": kept,
-           "terms_basis": '{"limited_by": "dmc"}'}  # fmt: skip
+           "terms_basis": '{"limited_by": "dmc", "dmc_not_stated": 1}'}  # fmt: skip
     assert fq.staff_part(row) == {
         "status": "applied",
         "direction": "higher",
@@ -169,6 +169,7 @@ def test_the_staff_view_carries_both_totals() -> None:
         "final_total": "550.00",
         "hold_kept_until": kept.isoformat().replace("+00:00", "Z"),
         "hold_kept_by": "dmc",
+        "dmc_not_stated": 1,
     }
     # A row made before bk-093: no time, no basis.
     old = {**row, "hold_kept_until": None, "terms_basis": None}

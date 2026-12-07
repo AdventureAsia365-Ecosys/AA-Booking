@@ -2317,13 +2317,20 @@ Decisions in `docs/implementation-notes/AA-1359.md`; code `app/b2b/final_quote.p
 - **The hold is kept at the new price** (AA-1355, bk-093, root ADR 0024 decisions 5, 7c and 12;
   `app/terms/price_hold.py`, notes `docs/implementation-notes/AA-1355-hold-kept-409.md`): every final quote moves the
   hold's `expires_at` to at least `b2b_hold_after_price_change_hours` (Pricing > Policy, seeded 48, editable) from now
-  (a later expiry the agency already had stays), never later than the shortest price hold the DMCs whose new net made
-  it stated on their contract (`price_hold_hours`, frozen on the request's `terms_basis`; it may shorten the hold: AA
-  carries no gap; a DMC that stated none adds no limit and is counted in the basis), and a hold's growth never passes
-  the first departure start. The extension fields stay untouched (the agency may still extend once) and releasing the
-  hold stays free. The final quote row stores `hold_kept_until` and `terms_basis` (the agency value and source, the
-  DMC hold, its contract and request, `limited_by` = agency / hold / dmc / departure). No policy value in force is 503
-  `unavailable` on the staff answer, like a missing FX rate.
+  (a later expiry the agency already had stays), never later than the earliest lapse of the DMC price holds behind the
+  price: each new-net request's `price_hold_hours` (frozen on its `terms_basis`) **counted from that DMC's answer**
+  (`supplier_requests.answered_at`), over every new-net request the hold's quote carries (an earlier final quote's
+  too; a hand-priced tour's first net left out). It may shorten the hold: AA carries no gap. A DMC that stated none
+  adds no limit, is counted in the basis (`dmc_not_stated`) and is flagged to staff. A hold's growth never passes the
+  first departure start. The extension fields stay untouched; an agency extension never passes the DMC lapse either
+  (409 `extend_limit` when the hold already runs until it). Releasing the hold stays free. The final quote row stores
+  `hold_kept_until` and `terms_basis` (the agency value and source, the binding DMC hold with its contract, request,
+  answer time and lapse, `dmc_not_stated`, `limited_by` = agency / hold / dmc / departure). No policy value in force
+  is 503 `unavailable` on the staff answer, like a missing FX rate.
+- **A DMC price hold that lapsed is not passed on** (ADR 0024 decision 12): no final quote is made, and the supplier
+  gate blocks the confirm on that DMC's lines (`confirm_gate.mark_lapsed`; the agency reads the line `waiting` with no
+  due time, staff see "Supplier's price hold lapsed") until staff withdraw the request and ask the DMC again from
+  "Waiting for suppliers". An expired or released hold is 410 `hold_expired` before any unseen-rise check.
 - **When**: in the staff answer's transaction for every live hold whose quote carries the request, when the agency
   places a hold on a quote whose suppliers already answered, after staff withdraw a request (best effort), and as a
   backstop just before every agency confirm (its own transaction). A staff desk booking is not re-priced.
@@ -2342,7 +2349,8 @@ Decisions in `docs/implementation-notes/AA-1359.md`; code `app/b2b/final_quote.p
   deprecated, never sent); event `hold.final_quote` (`quote_id`, `final_status`), which the CRM shows on the AA line
   and rings its bell for. Never a net, margin or supplier. Staff: "Waiting for suppliers" shows "Final price applied,
   agency told: provisional → final" and "Agency holds this price until <time> · <the rule that set it>"
-  (`final_quote.hold_kept_until`, `hold_kept_by`).
+  (`final_quote.hold_kept_until`, `hold_kept_by`, `dmc_not_stated`), and on each new-net request its DMC price hold
+  (`price_hold`: held until `price_hold_until`, lapsed, or not stated).
 - **Data filter, both ways** (root `docs/architecture/data-standards/02-data-management.md`, "B2B data filter
   policy"): agency to DMC, a supplier request and its reminders carry party size, ages, dates, room set-up and
   services, never a traveller's name, e-mail, phone, passport or address, nor the agency's free text
