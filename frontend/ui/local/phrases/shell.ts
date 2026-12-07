@@ -23,6 +23,7 @@ import "@/app/(staff)/pricing/calculator/page.messages";
 import "@/app/(staff)/pricing/workbench/_parts/OperableCell.messages";
 import "@/app/(staff)/pricing/workbench/_parts/SellExceptionDrawer.messages";
 import "@/app/(staff)/pricing/workbench/_parts/NoHotelNights.messages";
+import "@/app/(staff)/pricing/workbench/_parts/PackageGridDrawer.messages";
 import "@/app/(staff)/pricing/workbench/_parts/versions.messages";
 import "@/app/(staff)/roles/_parts/RolesView.messages";
 import "@/app/(staff)/settings/page.messages";

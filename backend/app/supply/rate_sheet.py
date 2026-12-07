@@ -16,6 +16,9 @@ Template (:func:`template`; ``GET /booking/rate-sheets/template``):
   also ``single supplement``): a DMC's net price of a whole tour (:mod:`app.supply.rate_sheet_package`); the import
   creates the DMC's package service (the contract's publish links it to the tour). A single supplement on another
   sheet is refused.
+- AA-1379: sheet ``Package grid`` (:mod:`app.supply.rate_sheet_grid`): one tour per row, one net per group size, the
+  single supplement and the child net; split into ``Package`` rows. A grid re-import replaces its draft
+  (:mod:`app.supply.package_grid`).
 - other sheets (instructions) are ignored and reported.
 - AA-1145 (bk-060): optional columns on every rate sheet: ``Published`` + ``Commission %`` (B7: a commissionable
   supplier price; the net is derived as published x (100 - commission %) / 100, half-up to the cent, and both source
@@ -80,8 +83,10 @@ from app.pricing import policy_values
 from app.pricing.policy_params_hotels import SHEET_MAX_ROWS
 from app.suppliers import service as suppliers
 from app.supply import (
+    package_grid,
     rate_checks,
     rate_review,
+    rate_sheet_grid,
     rate_sheet_inventory,
     rate_sheet_match,
     rate_sheet_package,
@@ -182,6 +187,7 @@ class RateRow:
     room_type: str | None = None
     service_code: str | None = None
     values: dict[str, Any] = field(default_factory=dict)
+    column: str | None = None  # AA-1379: the Package grid column of the cell this rate came from
 
 
 @dataclass
@@ -373,16 +379,14 @@ def parse(data: bytes, max_rows: int | None = None) -> Sheet:
             ws = wb[name]
             if key == _key(CONTRACT_SHEET):
                 contract = _contract(ws, problems)
-            elif key == _key(HOTEL_SHEET):
-                rows += _rows(ws, HOTEL_SHEET, problems, budget)
+            elif (found := _rate_rows(key, ws, problems, budget)) is not None:
+                rows += found
             elif key == _key(SEASONS_SHEET):
                 seasons = _seasons(ws, problems, budget)
             elif key == _key(CHILDREN_SHEET):
                 children = _children(ws, problems, budget)
             elif key == _key(rate_sheet_inventory.SHEET):
                 inventory = rate_sheet_inventory.read(ws, problems, budget)
-            elif sheet := next((s for s in SERVICE_SHEETS if _key(s) == key), None):
-                rows += _rows(ws, sheet, problems, budget)
             else:
                 ignored.append(name)
     finally:
@@ -390,7 +394,20 @@ def parse(data: bytes, max_rows: int | None = None) -> Sheet:
     if not rows and not any(p.code == "missing_column" for p in problems):
         problems.append(Problem(HOTEL_SHEET, None, None, "no_rates", "the workbook holds no rate rows"))
     rows = _expand_seasons(rows, seasons, problems, max_rows)
+    rate_sheet_grid.check_overlaps(rows, contract, problems)
+    ignored = rate_sheet_grid.not_read(ignored, names)  # a grid workbook's own help sheets are not listed
     return Sheet(contract, rows, problems, ignored, seasons, children, inventory)
+
+
+def _rate_rows(key: str, ws: Any, problems: list[Problem], budget: Budget) -> list[RateRow] | None:
+    """The rate rows of a rate sheet (Hotel, a service sheet, AA-1379 the Package grid), None for any other sheet."""
+    if key == _key(HOTEL_SHEET):
+        return _rows(ws, HOTEL_SHEET, problems, budget)
+    if key == _key(rate_sheet_grid.SHEET):  # AA-1379: one tour per row, split into Package rows
+        return rate_sheet_grid.read(ws, problems, budget, RateRow)
+    if sheet := next((s for s in SERVICE_SHEETS if _key(s) == key), None):
+        return _rows(ws, sheet, problems, budget)
+    return None
 
 
 def _seasons(ws: Any, problems: list[Problem], budget: Budget) -> list[dict[str, Any]]:
@@ -491,7 +508,8 @@ def _expand_seasons(
             )
         for r in ranges:
             values = {**rate.values, "season": r["name"], "valid_from": r["date_from"], "valid_to": r["date_to"]}
-            out.append(RateRow(rate.sheet, rate.row, rate.hotel_code, rate.room_type, rate.service_code, values))
+            out.append(RateRow(rate.sheet, rate.row, rate.hotel_code, rate.room_type, rate.service_code, values,
+                               rate.column))  # fmt: skip
     return out
 
 
@@ -506,7 +524,7 @@ FROM booking.services s WHERE s.supplier_id = $1::uuid
 async def _match(conn: asyncpg.Connection, supplier_id: str, sheet: Sheet) -> list[dict[str, Any]]:
     rooms = await rate_sheet_match.load(conn, supplier_id)
     services = {r["code"]: r for r in await conn.fetch(SERVICES_SQL, supplier_id)}
-    keys = {r.service_code for r in sheet.rows if r.sheet == rate_sheet_package.SHEET and r.service_code}
+    keys = {r.service_code for r in sheet.rows if r.sheet in rate_sheet_package.SHEETS and r.service_code}
     packages = await rate_sheet_package.targets(conn, supplier_id, keys)  # AA-1360: the tours of the Package sheet
     currency = sheet.contract.get("currency")
     out: list[dict[str, Any]] = []
@@ -521,7 +539,7 @@ async def _match(conn: asyncpg.Connection, supplier_id: str, sheet: Sheet) -> li
         if why is not None:
             sheet.problems.append(Problem(rate.sheet, rate.row, *why))
             continue
-        out.append({"sheet": rate.sheet, "row": rate.row, **target, **rate.values})
+        out.append({"sheet": rate.sheet, "row": rate.row, "column": rate.column, **target, **rate.values})
     return out
 
 
@@ -530,7 +548,7 @@ def _service_target(
 ) -> tuple[dict[str, Any], tuple[str, str, str] | None]:
     """The service of a service-sheet row (AA-1360: the tour's DMC package on the Package sheet), or why not (column,
     code, message)."""
-    if rate.sheet == rate_sheet_package.SHEET:
+    if rate.sheet in rate_sheet_package.SHEETS:
         return rate_sheet_package.target(packages, rate.service_code)
     if rate.values.get("pax_type") == SINGLE_SUPPLEMENT:
         return {}, ("Pax type", "single_supplement_package", "a single supplement belongs on the Package sheet")
@@ -605,13 +623,16 @@ async def import_sheet(
     children = _children_matched(sheet, hotels)
     terms = await rate_sheet_inventory.match(conn, supplier["id"], sheet.contract, sheet.inventory, sheet.problems)
     inventory = rate_sheet_inventory.preview(terms, await restrictions.default_release_days(conn)) if terms else []
+    reuse = await package_grid.reusable_draft(conn, supplier["id"], sheet)  # AA-1379: a grid re-import replaces it
     findings: list[dict[str, Any]] = []
     diff: dict[str, Any] = {}
     previous = None
     if not sheet.problems:
         # AA-1153: the business checks and the diff against the previous contract (an error blocks the import);
         # S291: the Inventory terms are compared too (an allotment cut from 5 rooms to 2 is listed).
-        found = await rate_review.checks(conn, supplier["id"], sheet.contract, matched, sheet.seasons, terms=inventory)
+        found = await rate_review.checks(
+            conn, supplier["id"], sheet.contract, matched, sheet.seasons, terms=inventory, exclude=reuse
+        )
         findings, diff, previous = found
         for f in rate_checks.errors(findings):
             sheet.problems.append(Problem(f.get("sheet") or SEASONS_SHEET, f.get("row"), None, f["code"], f["message"]))
@@ -636,19 +657,22 @@ async def import_sheet(
         "ignored_sheets": sheet.ignored_sheets,
         "inventory": inventory,
         "packages": rate_sheet_package.preview(matched, package_rates.new_status(staff, supplier)),
+        "replaces_draft_id": reuse,
     }
     if dry_run:
         # A child or infant rate never prices a trip plan component (bk-060): the impact counts adult rates only.
         adults = [r for r in matched if (r.get("pax_type") or "adult") == "adult"]
         out["impact"] = await price_readiness.impact(conn, sheet.contract, adults, on=cost_sheet.today())
         return out
-    contract = await suppliers.create_contract(
-        conn, staff, supplier["id"], {k: v for k, v in sheet.contract.items() if v is not None}
-    )
+    fields = {k: v for k, v in sheet.contract.items() if v is not None}
+    if reuse is not None:
+        contract = await package_grid.replace_draft(conn, staff, reuse, dict(sheet.contract))  # empty = cleared
+    else:
+        contract = await suppliers.create_contract(conn, staff, supplier["id"], fields)
     await rate_review.write_parts(conn, staff, contract["id"], sheet.seasons, children, sheet.ignored_sheets)
     await rate_sheet_package.write(conn, staff, supplier, matched)  # AA-1360: package services (linked at publish)
     for rate in matched:
-        data_row = {k: v for k, v in rate.items() if k not in ("sheet", "row", "unit")}
+        data_row = {k: v for k, v in rate.items() if k not in ("sheet", "row", "unit", "column")}
         try:
             await rates.create_rate(conn, staff, contract["id"], data_row)
         except Invalid as exc:
@@ -656,13 +680,11 @@ async def import_sheet(
             raise Invalid(
                 "rate_sheet_invalid",
                 f"{rate['sheet']} row {rate['row']}: {exc.message}; nothing was imported",
-                errors=[Problem(rate["sheet"], rate["row"], None, exc.code, exc.message).out()],
+                errors=[Problem(rate["sheet"], rate["row"], rate.get("column"), exc.code, exc.message).out()],
                 ignored_sheets=sheet.ignored_sheets,
             ) from None
     await conn.execute(
-        "INSERT INTO booking.rate_sheet_imports (supplier_id, supplier_contract_id, previous_contract_id, file_sha256,"
-        " file_name, rate_rows, checks, diff, imported_by)"
-        " VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6, $7::jsonb, $8::jsonb, $9)",
+        package_grid.IMPORT_UPSERT_SQL,  # AA-1379: a grid re-import replaces its draft's import record (bk-077)
         supplier["id"],
         contract["id"],
         previous["id"] if previous else None,

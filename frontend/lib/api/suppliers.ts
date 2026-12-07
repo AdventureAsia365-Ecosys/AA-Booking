@@ -364,6 +364,8 @@ export interface RateSheetResult {
   inventory?: InventoryPreviewRow[];
   /** AA-1360: one entry per tour of the Package sheet (a DMC's net price of a whole tour). */
   packages?: RateSheetPackage[];
+  /** AA-1379: the DMC's draft a Package grid import replaces (same Title and Valid from), null when it makes a new one. */
+  replaces_draft_id?: string | null;
 }
 
 /** One `packages` entry of a rate-sheet dry run (backend app/supply/rate_sheet_package.preview). */
@@ -377,6 +379,10 @@ export interface RateSheetPackage {
   package_status: "active" | "inactive" | string;
   /** another DMC's package this tour uses today, replaced once this one is published and active */
   replaces_supplier_id: string | null;
+  /** AA-1380: the package waits for its first approval, which the contract's publish gives (it goes live then) */
+  activates_on_publish?: boolean;
+  /** AA-1379: the tour is priced by hotels and services today; the package replaces them once it is ready */
+  replaces_components?: boolean;
   rates: number;
 }
 
@@ -470,6 +476,16 @@ export interface ContractReview {
   child_prices: { id: string; hotel_code: string; hotel_name: string; age_min: number; age_max: number; basis: string; meal_plan: string | null; net_amount: string }[];
   import: { file_name: string | null; imported_by: string; imported_at: IsoDateTime } | null;
   acknowledge: boolean;
+  /** AA-1380: the DMC packages of the contract; `activates_on_publish` = the publish switches it on. */
+  packages?: { service_id: string; code: string; title: string; tour_key: string; status: string; activates_on_publish: boolean }[];
+}
+
+/** AA-1380: what a publish did to the contract's DMC packages (PATCH contracts/{id} with status published). */
+export interface PublishedPackages {
+  activated: number;
+  linked: number;
+  waiting: number;
+  recomputed: number;
 }
 
 /** The empty AA rate-sheet workbook, as a Blob to save. */
@@ -488,6 +504,17 @@ async function contractRateSheet(id: string): Promise<{ blob: Blob; filename: st
   }
   const named = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "");
   return { blob: await res.blob(), filename: named?.[1] ?? "aa-rate-sheet.xlsx" };
+}
+
+/** AA-1379: the DMC's package grid (one tour per row, prefilled with its tours), as a Blob with the server's file name. */
+async function packageGrid(ref: string): Promise<{ blob: Blob; filename: string }> {
+  const res = await fetch(`${BFF_BASE}/suppliers/${enc(ref)}/package-grid`, { cache: "no-store" });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { message?: string } | null;
+    throw new Error(body?.message ?? "The package grid could not be downloaded.");
+  }
+  const named = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "");
+  return { blob: await res.blob(), filename: named?.[1] ?? "aa-package-grid.xlsx" };
 }
 
 /** AA-1214: the API cap of GET /booking/suppliers `limit` (routers/suppliers.py `le=100`); above it the API answers 422.
@@ -526,7 +553,7 @@ export const suppliersApi = {
   contracts: (ref: string) => bkGet<{ items: SupplierContract[] }>(`suppliers/${enc(ref)}/contracts`),
   createContract: (ref: string, body: ContractBody) => bkSend<SupplierContract>(`suppliers/${enc(ref)}/contracts`, { body }),
   updateContract: (id: string, body: ContractBody | { status: "published" | "expired"; acknowledge_checks?: boolean }) =>
-    bkSend<Changed<SupplierContract>>(`contracts/${enc(id)}`, { method: "PATCH", body }),
+    bkSend<Changed<SupplierContract> & { packages?: PublishedPackages }>(`contracts/${enc(id)}`, { method: "PATCH", body }),
   contractTerms: (id: string) => bkGet<{ contract_id: string; contract_status: ContractStatus; terms: ContractTerms }>(`contracts/${enc(id)}/terms`),
   putContractTerms: (id: string, body: ContractTerms) =>
     bkSend<{ contract_id: string; terms: ContractTerms }>(`contracts/${enc(id)}/terms`, { method: "PUT", body }),
@@ -537,6 +564,7 @@ export const suppliersApi = {
   places: (q: { q?: string; country?: string; limit?: number }) => bkGet<{ items: CatalogPlace[] }>("catalog/destinations", q),
   rateSheetTemplate,
   contractRateSheet,
+  packageGrid,
   /** AA-1153: the checks and diff of a draft before a second person publishes it. */
   review: (id: string) => bkGet<ContractReview>(`contracts/${enc(id)}/review`),
   /** AA-1029: check (dryRun) or import a filled rate sheet into a draft contract of this supplier. */

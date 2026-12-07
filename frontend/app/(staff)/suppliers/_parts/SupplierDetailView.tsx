@@ -13,7 +13,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Ban, CalendarDays, CheckCircle2, FileSpreadsheet, FileText, Hash, MapPin, Pencil, Plus, Power, Scale, Store, Tag } from "lucide-react";
 import { ApiError } from "@/lib/api/client";
-import { suppliersApi, type SupplierContract, type SupplierDetail } from "@/lib/api/suppliers";
+import { suppliersApi, type PublishedPackages, type SupplierContract, type SupplierDetail } from "@/lib/api/suppliers";
 import { Button, Code, ConfirmDialog, DataTable, PageFrame, DateText, EmptyState, ErrorState, FromCisTag, Section, useCan, useStaff, useToast, RowMenu, type RowMenuItem } from "@/ui";
 import { DetailHeader, DetailSkeleton, Fact, FactGrid, MetaItem, useDetailTab } from "@/app/(staff)/_parts/DetailHeader";
 import { ContractDrawer } from "./ContractDrawer";
@@ -28,6 +28,7 @@ import { LegalTermsFacts } from "./SupplierLegalTerms";
 import { SupplierBillsList } from "@/app/(staff)/billing/_parts/SupplierBills";
 import { CATEGORY_LABEL, ContractPhaseBadge, SupplierStatusBadge, locationText, supplierError, supplierHref } from "./shared";
 import { useSupplierActions } from "./useSupplierActions";
+import type { Translator } from "@/ui/core/i18n";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
 import { MSG } from "./SupplierDetailView.messages";
@@ -282,6 +283,12 @@ function moveBody(kind: "publish" | "expire", acknowledged: boolean) {
   return kind === "publish" ? { status: "published" as const, acknowledge_checks: acknowledged || undefined } : { status: "expired" as const };
 }
 
+/** AA-1380: the publish toast, with the DMC packages the publish switched on and the tours they now price. */
+function publishedText(t: Translator<typeof MSG.en>, title: string, packages?: PublishedPackages) {
+  if (!packages?.activated && !packages?.linked) return t("{0} published.", title);
+  return t("{0} published: {1} DMC package(s) switched on, {2} tour(s) now priced from a package.", title, packages.activated, packages.linked);
+}
+
 function Contracts({ s, canWrite }: { s: SupplierDetail; canWrite: boolean }) {
   const t = useT(MSG);
   const tx = useTx();
@@ -301,7 +308,7 @@ function Contracts({ s, canWrite }: { s: SupplierDetail; canWrite: boolean }) {
     onSuccess: (k, m) => {
       qc.invalidateQueries({ queryKey: ["supplier"] });
       qc.invalidateQueries({ queryKey: ["suppliers"] });
-      toast.success(m.kind === "publish" ? t("{0} published.", k.title) : t("{0} expired.", k.title));
+      toast.success(m.kind === "publish" ? publishedText(t, k.title, k.packages) : t("{0} expired.", k.title));
       setMove(null);
     },
   });

@@ -37761,6 +37761,56 @@
         ]
       }
     },
+    "/booking/suppliers/{supplier_ref}/package-grid": {
+      "get": {
+        "description": "AA-1379: the DMC's package grid (one tour per row, prefilled with the DMC's tours, a net per group size, the\nsingle supplement and child net, a currency list). Filled, it is imported like any rate sheet (``POST\n/booking/suppliers/{ref}/rate-sheets``, DRY RUN first); importing it again replaces its draft.",
+        "operationId": "package_grid_booking_suppliers__supplier_ref__package_grid_get",
+        "parameters": [
+          {
+            "description": "Supplier UUID or code (SUP-000123)",
+            "in": "path",
+            "name": "supplier_ref",
+            "required": true,
+            "schema": {
+              "description": "Supplier UUID or code (SUP-000123)",
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Supplier Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Package Grid",
+        "tags": [
+          "suppliers"
+        ]
+      }
+    },
     "/booking/suppliers/{supplier_ref}/rate-sheets": {
       "post": {
         "description": "Upload a filled template. Creates one DRAFT contract with its rates, or 422 ``rate_sheet_invalid`` with every\nproblem by sheet, row and column; a second person publishes the draft.",

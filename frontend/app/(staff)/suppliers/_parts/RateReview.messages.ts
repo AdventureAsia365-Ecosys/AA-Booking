@@ -27,6 +27,7 @@ export const MSG = phrasebook(
     "sells less": "sells less",
     "Terms not in this contract any more:": "Terms not in this contract any more:",
     "New terms:": "New terms:",
+    "Publishing switches on {0} DMC package(s); their tours price from them at once:": (...a: unknown[]) => `Publishing switches on ${a[0]} DMC package(s); their tours price from them at once:`,
   },
   {
     "No business check found anything to look at.": "Các bước kiểm tra nghiệp vụ không thấy gì cần xem lại.",
@@ -50,6 +51,7 @@ export const MSG = phrasebook(
     "sells less": "bán được ít hơn",
     "Terms not in this contract any more:": "Điều khoản không còn trong hợp đồng này:",
     "New terms:": "Điều khoản mới:",
+    "Publishing switches on {0} DMC package(s); their tours price from them at once:": (...a: unknown[]) => `Công bố sẽ bật ${a[0]} gói của DMC; các tour của gói có giá ngay:`,
   },
   ),
 );

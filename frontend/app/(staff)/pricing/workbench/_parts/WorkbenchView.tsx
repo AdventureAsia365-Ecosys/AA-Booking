@@ -63,6 +63,7 @@ import {
 import { ComponentsDrawer } from "./ComponentsDrawer";
 import { VersionsDrawer } from "./VersionsDrawer";
 import { ImportDrawer } from "./ImportDrawer";
+import { PackageGridButton } from "./PackageGridDrawer";
 import { OPERABLE_META, OperableCell } from "./OperableCell";
 import { useTx } from "@/ui/local/useTx";
 import { M, type MessageKey } from "./messages";
@@ -377,6 +378,7 @@ function Workbench() {
           >
             <Download size={13} /> {t("downloadWorkbook")}
           </Button>
+          <PackageGridButton />
           {canEdit && (
             <Button variant="primary" size="sm" onClick={() => setImporting(true)}>
               <FileUp size={13} /> {t("importWorkbook")}

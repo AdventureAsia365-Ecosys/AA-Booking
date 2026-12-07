@@ -11,10 +11,20 @@ starts ``active`` only for a holder of ``supplier.activate`` (as any new service
 changes the status of an existing one. A draft never changes how a live tour prices: the tour gets the package as one
 component on day 1 (:data:`PACKAGE_DAY`) only when the package is **ready** (:func:`link_ready`: the service is active
 and has a published adult rate from today to the readiness horizon), checked when its contract is published
-(:func:`link_contract`, from ``app.suppliers.service``) and when the package service is activated
+(:func:`publish_contract`, from ``app.suppliers.service``) and when the package service is activated
 (``app.supply.records.set_status``). A tour holds at most one package component (a ready package of a new DMC replaces
 the old link, audited). The admin component editor never sets or removes a package, and the generic service editor never
 changes a package's type, unit, tour key or title (``package_managed_by_rate_sheet``).
+
+**One-step approval** (AA-1380, the S304 data-entry plan slice S2): publishing a draft is the one approval of its new
+DMC packages. :func:`publish_contract` runs in the publish's transaction: each package service of the contract that
+still waits for its first approval (``inactive`` and never activated or deactivated since it was created, read from
+its audit rows: an approver's deactivation is never undone) becomes ``active`` (audited ``service.activated``,
+``with_contract``, ``owner_self_approved`` when the publish was the business owner's self-approval), each ready package
+is linked to its tour, and the linked tours are recomputed at once (at most :data:`MAX_RECOMPUTE`; the nightly
+``bk_price_recompute`` job does the rest), so they show as priced right after the publish. The maker-checker rule is
+the contract's (its writers never publish it, 403 ``maker_checker``); activating still needs ``supplier.activate``,
+so a publisher without it leaves the packages waiting (``waiting`` in the answer) for an approver.
 
 **Precedence** (:func:`effective`): a package and component pricing are never counted together for the same tour.
 A tour whose only component is its package is priced by the package. A tour with a package **and** other components
@@ -29,6 +39,7 @@ quote all take the decision through :func:`effective` on the same horizon, so th
 
 from __future__ import annotations
 
+import logging
 import uuid
 from collections.abc import Container, Mapping, Sequence
 from dataclasses import dataclass
@@ -38,14 +49,22 @@ from typing import Any
 import asyncpg
 
 from app import audit
+from app.auth import self_approval
 from app.auth.staff import Staff
 from app.catalog import cost_sheet
 from app.catalog.rate_horizon import rated_items
+
+log = logging.getLogger(__name__)
 
 PACKAGE = "package"
 SINGLE_SUPPLEMENT = "single_supplement"
 PACKAGE_DAY = 1
 TITLE_MAX = 200  # technical-constant: the services_title_chk bound (bk-010)
+MAX_RECOMPUTE = 50  # technical-constant: tours recomputed inside one publish request; the nightly job does the rest
+# A package service still waiting for its first approval: inactive, and no approver ever decided its status.
+WAITS_FIRST_APPROVAL = """s.status = 'inactive' AND NOT EXISTS (SELECT 1 FROM booking.audit_logs l
+    WHERE l.entity_type = 'service' AND l.entity_id = s.id AND l.action = ANY(ARRAY['service.activated',
+    'service.deactivated']))"""
 
 # The package component of each plan (the oldest when an old row left two) and whether the plan has other components.
 PLAN_PACKAGES_SQL = """
@@ -75,12 +94,19 @@ INSERT INTO booking.services (supplier_id, service_type, title, unit, source_sys
 VALUES ($1::uuid, 'package', $2, 'person', 'cis', $3, $5, $4, $4)
 RETURNING id::text, code
 """
-# The package services a contract has rates for.
-CONTRACT_PACKAGES_SQL = """
-SELECT DISTINCT s.id::text AS service_id FROM booking.supplier_rates x
+# The package services a contract has rates for, and whether each still waits for its first approval (AA-1380).
+CONTRACT_PACKAGES_SQL = f"""
+SELECT DISTINCT s.id::text AS service_id, s.code, s.title, s.status, s.source_id AS tour_key,
+       ({WAITS_FIRST_APPROVAL}) AS waiting
+FROM booking.supplier_rates x
 JOIN booking.services s ON s.id = x.service_id AND s.service_type = 'package'
 WHERE x.supplier_contract_id = $1::uuid
 ORDER BY 1
+"""  # noqa: S608 — WAITS_FIRST_APPROVAL is a constant
+LINKED_PLANS_SQL = """
+SELECT DISTINCT p.id::text AS id FROM booking.services s
+JOIN booking.trip_plans p ON p.source_system = 'cis' AND p.source_id = s.source_id
+WHERE s.id = ANY($1::uuid[]) ORDER BY 1
 """
 SERVICE_SQL = """
 SELECT s.id::text AS service_id, s.supplier_id::text AS supplier_id, s.source_id, s.status, s.service_type,
@@ -212,20 +238,81 @@ def new_status(staff: Staff, supplier: Mapping[str, Any]) -> str:
     return "active" if staff.can("supplier.activate") and supplier.get("status") == "active" else "inactive"
 
 
-async def link_contract(conn: asyncpg.Connection, staff: Staff, contract_id: str) -> list[str]:
-    """After ``contract_id`` is published: link each of its ready package services to its tour (:func:`link_ready`).
-    Returns the ids of the services newly linked."""
-    linked = []
-    for row in await conn.fetch(CONTRACT_PACKAGES_SQL, contract_id):
-        if await link_ready(conn, staff, row["service_id"]):
+async def publish_contract(
+    conn: asyncpg.Connection, staff: Staff, contract: Mapping[str, Any], *, flagged: bool
+) -> dict[str, int]:
+    """After ``contract`` is published (same transaction; AA-1380, see the module doc): activate its packages still
+    waiting for their first approval (the publisher needs ``supplier.activate``; ``flagged`` = the publish was a
+    business-owner self-approval, recorded on each package's row), link each ready package to its tour, recompute the
+    linked tours. Returns the counts (``activated``, ``linked``, ``waiting``, ``recomputed``)."""
+    rows = await conn.fetch(CONTRACT_PACKAGES_SQL, contract["id"])
+    may_activate = staff.can("supplier.activate")
+    activated: set[str] = set()
+    linked: list[str] = []
+    for row in rows:
+        if row["waiting"] and may_activate:
+            await _activate(conn, staff, row, contract, flagged)
+            activated.add(row["service_id"])
+        # One row per package: the activation carries the self-approval flag, else the link does.
+        extra = {"with_contract": contract["id"]}
+        if row["service_id"] not in activated:
+            extra |= self_approval.flag(flagged)
+        if await link_ready(conn, staff, row["service_id"], audit_extra=extra):
             linked.append(row["service_id"])
-    return linked
+    waiting = sum(1 for r in rows if r["waiting"] and r["service_id"] not in activated)
+    recomputed = await _recompute(conn, linked)
+    return {"activated": len(activated), "linked": len(linked), "waiting": waiting, "recomputed": recomputed}
 
 
-async def link_ready(conn: asyncpg.Connection, staff: Staff, service_id: str) -> bool:
+async def _activate(
+    conn: asyncpg.Connection, staff: Staff, row: Mapping[str, Any], contract: Mapping[str, Any], flagged: bool
+) -> None:
+    """A waiting package goes live with its contract's publish (the second person's approval of both)."""
+    await conn.execute(
+        "UPDATE booking.services SET status = 'active', updated_by = $2 WHERE id = $1::uuid",
+        row["service_id"],
+        staff.cis_user_id,
+    )
+    await audit.record(
+        conn,
+        actor_type="staff",
+        actor_ref=staff.cis_user_id,
+        action="service.activated",
+        entity_type="service",
+        entity_id=row["service_id"],
+        before={"status": row["status"]},
+        after={"status": "active", "with_contract": contract["id"], **self_approval.flag(flagged)},
+        entity_label=f"{row['code']} {row['title']}"[:200],
+        summary=f"Activated with the publish of contract {contract.get('title') or contract['id']}"
+        + (" (business-owner self-approval)" if flagged else ""),
+    )
+
+
+async def _recompute(conn: asyncpg.Connection, service_ids: Sequence[str]) -> int:
+    """Recompute the tours of the newly linked packages now (each in a savepoint: a failure leaves that tour to the
+    nightly ``bk_price_recompute`` job and never undoes the publish). Returns how many were recomputed."""
+    if not service_ids:
+        return 0
+    plans = [r["id"] for r in await conn.fetch(LINKED_PLANS_SQL, list(service_ids))][:MAX_RECOMPUTE]
+    pricing = await cost_sheet.load_pricing(conn, cost_sheet.today())
+    done = 0
+    for plan_id in plans:
+        try:
+            async with conn.transaction():
+                await cost_sheet.recompute_plan(conn, plan_id, pricing)
+            done += 1
+        except Exception as exc:  # noqa: BLE001 — the publish stands; the nightly job retries this tour
+            log.warning("package publish recompute skipped plan=%s: %s", plan_id, type(exc).__name__)
+    return done
+
+
+async def link_ready(
+    conn: asyncpg.Connection, staff: Staff, service_id: str, *, audit_extra: Mapping[str, Any] | None = None
+) -> bool:
     """Link a package service to its tour as the tour's package component when it is ready: active, its tour is a
     trip plan of the catalog, and it has a published adult rate on a day from today to the readiness horizon. An
-    older package link (another DMC's) is replaced, audited. True when the link changed. Call inside a transaction."""
+    older package link (another DMC's) is replaced, audited (``audit_extra`` added to the row's ``after``). True when
+    the link changed. Call inside a transaction."""
     svc = await conn.fetchrow(SERVICE_SQL, service_id)
     if svc is None or not is_package(svc["service_type"]) or svc["status"] != "active" or svc["plan_id"] is None:
         return False
@@ -233,11 +320,11 @@ async def link_ready(conn: asyncpg.Connection, staff: Staff, service_id: str) ->
     if service_id not in rated_items(spans, cost_sheet.today()):
         return False
     return await _link(conn, staff, plan_id=svc["plan_id"], service_id=service_id, supplier_id=svc["supplier_id"],
-                       tour_key=svc["source_id"])  # fmt: skip
+                       tour_key=svc["source_id"], extra=audit_extra or {})  # fmt: skip
 
 
 async def _link(conn: asyncpg.Connection, staff: Staff, *, plan_id: str, service_id: str, supplier_id: str,
-                tour_key: str) -> bool:  # fmt: skip
+                tour_key: str, extra: Mapping[str, Any]) -> bool:  # fmt: skip
     await conn.execute("SELECT 1 FROM booking.trip_plans WHERE id = $1::uuid FOR UPDATE", plan_id)
     links = await conn.fetch(PLAN_LINKS_SQL, plan_id)
     if [r["service_id"] for r in links] == [service_id]:
@@ -260,7 +347,7 @@ async def _link(conn: asyncpg.Connection, staff: Staff, *, plan_id: str, service
         entity_type="trip_plan",
         entity_id=plan_id,
         before={"package_service_ids": [r["service_id"] for r in links]},
-        after={"package_service_id": service_id, "supplier_id": supplier_id, "source_id": tour_key},
+        after={"package_service_id": service_id, "supplier_id": supplier_id, "source_id": tour_key, **extra},
         entity_label=tour_key[:80],
         summary="DMC package rate set as the tour's price source",
     )
