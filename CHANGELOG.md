@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.23.0](https://github.com/AdventureAsia365-Ecosys/AA-Booking/compare/v0.22.0...v0.23.0) (2026-12-07)
+
+
+### Features
+
+* a released, expired or cancelled agency hold withdraws its supplier requests ([#423](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/423)) ([4650b30](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/4650b30d0718506560a446edb8f26b0db4e5c062))
+* DMC commercial rules per supplier contract over the AA defaults (resolver, API, request basis, auto-accept, staff UI) ([#420](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/420)) ([e4cbd6c](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/e4cbd6c083108b33dd7a5c845bca684825dbdbe0))
+* kit scale rules and axe in the staff admin, both only shrink ([#424](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/424)) ([fa887a7](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/fa887a7530f330420da42546a164485fa1f21564))
+* migration bk-087 DMC commercial rules on contract terms and the rules a supplier request was sent under ([#419](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/419)) ([66e238d](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/66e238d5528ad9e12ad737772f3e744aa96d5442))
+
+
+### Bug Fixes
+
+* payout-gate test counts due dates from the ops day, not the UTC day ([#425](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/425)) ([34d63bc](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/34d63bc6e496d36a61c59850dc0f822e20b7dbf3))
+
 ## [0.22.0](https://github.com/AdventureAsia365-Ecosys/AA-Booking/compare/v0.21.0...v0.22.0) (2026-12-05)
 
 
