@@ -23,11 +23,20 @@ test("a package reads as new, replacing another DMC's, or new rates for the exis
 
 test("each package row shows the tour title with its key, else the key alone", () => {
   assert.deepEqual(packageRows([pkg(), pkg({ tour_key: "T-2", title: null, package_status: "inactive", rates: 1 })]), [
-    { key: "T-1", label: "Invented Lake Loop", keyNote: "T-1", kind: "new", waitsForApproval: false, rates: 3 },
-    { key: "T-2", label: "T-2", keyNote: null, kind: "new", waitsForApproval: true, rates: 1 },
+    { key: "T-1", label: "Invented Lake Loop", keyNote: "T-1", kind: "new", waitsForApproval: false,
+      goesLiveOnPublish: false, replacesComponents: false, rates: 3 },
+    { key: "T-2", label: "T-2", keyNote: null, kind: "new", waitsForApproval: true, goesLiveOnPublish: false,
+      replacesComponents: false, rates: 1 },
   ]);
   assert.deepEqual(packageRows(undefined), []);
   assert.deepEqual(packageRows([pkg({ title: "   " })])[0].label, "T-1");
+});
+
+test("AA-1380: a package the publish switches on goes live with it, not after a separate approval", () => {
+  const [row] = packageRows([pkg({ package_status: "inactive", activates_on_publish: true, replaces_components: true })]);
+  assert.equal(row.waitsForApproval, false);
+  assert.equal(row.goesLiveOnPublish, true);
+  assert.equal(row.replacesComponents, true);
 });
 
 test("the drawer lists the packages, and its intro names the Package sheet in English and Vietnamese", () => {

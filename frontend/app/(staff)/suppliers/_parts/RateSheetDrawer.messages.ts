@@ -47,6 +47,8 @@ export const MSG = phrasebook(
     "New package": "New package",
     "Replaces another DMC's package once published": "Replaces another DMC's package once published",
     "New rates for the existing package": "New rates for the existing package",
+    "Goes live when the contract is published": "Goes live when the contract is published",
+    "Replaces the tour's hotels and services once live": "Replaces the tour's hotels and services once live",
   },
   {
     "{0} would price from rates.": (...a: unknown[]) => `${a[0]} sẽ tính giá từ bảng giá.`,
@@ -89,6 +91,8 @@ export const MSG = phrasebook(
     "New package": "Gói mới",
     "Replaces another DMC's package once published": "Thay gói của DMC khác khi được công bố",
     "New rates for the existing package": "Giá mới cho gói hiện có",
+    "Goes live when the contract is published": "Hoạt động khi hợp đồng được công bố",
+    "Replaces the tour's hotels and services once live": "Thay khách sạn và dịch vụ của tour khi hoạt động",
   },
   ),
 );

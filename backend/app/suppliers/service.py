@@ -15,9 +15,8 @@ Contracts
     Terms of one supplier for a period: validity, the supplier currency, payment terms, cancellation policy.
     ``draft`` (editable) → ``published`` (fixed; by a second person: maker-checker, ADR 0005 d8 — AA-1158 R4: by no
     one in ``writers``, every staff key that wrote the draft, kept by the bk-064 trigger; the business owner may
-    publish her own draft, flagged) → ``expired``.
-    New terms are a new contract (ADR 0005 d2 "never overwrite"). The DB enforces the same rules (bk-008 CHECK and
-    lock trigger); the API answers first with 403 / 409. A publish links its ready DMC packages (AA-1360).
+    publish her own draft, flagged) → ``expired``. New terms are a new contract (ADR 0005 d2). The DB enforces the
+    same rules (bk-008 CHECK, lock trigger). A publish activates and links its new DMC packages (AA-1360, AA-1380).
 
 ``phase`` (computed, UTC day): draft | upcoming | in_force | ended | expired. Every write adds one audit row.
 """
@@ -787,14 +786,15 @@ async def _move(
         entity_type="supplier_contract",
         entity_id=current["id"],
         before={"status": current["status"]},
-        after={"status": status, **({"owner_self_approved": True} if flagged else {})},
+        after={"status": status, **self_approval.flag(flagged)},
         entity_label=_contract_label(supplier, current["title"]),
         summary=("Published" if status == "published" else "Expired")
         + f" contract {current['title']}"
         + (" (business-owner self-approval)" if flagged else ""),
     )
-    if status == "published":  # AA-1360: a ready DMC package of this contract now prices its tour (never a draft)
-        from app.catalog import package_rates  # noqa: PLC0415 — circular: package_rates imports the supply modules
+    if status != "published":
+        return {**(await get_contract(conn, current["id"])), "changed": ["status"]}
+    from app.catalog import package_rates  # noqa: PLC0415 — circular: package_rates imports the supply modules
 
-        await package_rates.link_contract(conn, staff, current["id"])
-    return {**(await get_contract(conn, current["id"])), "changed": ["status"]}
+    done = await package_rates.publish_contract(conn, staff, current, flagged=flagged)  # AA-1380: packages go live
+    return {**(await get_contract(conn, current["id"])), "changed": ["status"], "packages": done}

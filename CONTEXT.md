@@ -356,7 +356,10 @@ backend/
                            or the components price a tour, never both: effective(); link_ready); package_sheet.py:
                            the cost sheet of a package tour; app/b2b/package_quote.py: the quote entry point
                            (price_lines) and a package line's nets and sell price; app/supply/rate_sheet_package.py:
-                           the rate sheet's Package sheet
+                           the rate sheet's Package sheet; AA-1379: app/supply/rate_sheet_grid.py the Package grid
+                           sheet (one tour per row, split into package rates), package_grid_export.py the per-DMC
+                           download, package_grid.py a grid re-import replacing its draft; AA-1380:
+                           package_rates.publish_contract (the publish activates and links the new packages)
   app/catalog/price_history.py  AA-1029 (bk-039): dated price history (close open rows, insert the new set; as_of)
   app/catalog/price_versions.py  AA-1091 (bk-054): price list versions (draft / submit with frozen diff + impact /
                            approve / reject / withdraw + preview, maker-checker; workbook import drafts)
@@ -873,7 +876,8 @@ marker; `docs/adr/0002-three-person-approval-rules.md`; implementation notes `do
   The detail answers `actions.activate` (`allowed`, `self_approval`, `blockers`); `GET /suppliers?approvable=me`.
 - **Contracts (R4)**: `supplier_contracts.writers` lists every staff key that wrote the draft (kept by a trigger: the
   creator, then each `updated_by` while a draft, a rate write included); none of them publishes it
-  (`supplier_contracts_maker_checker_chk`). Each draft answers `actions.publish`.
+  (`supplier_contracts_maker_checker_chk`). Each draft answers `actions.publish`. AA-1380: the publish is also the one
+  approval of the draft's new DMC packages (see "DMC package rate").
 - **Bills and payouts (R3 / Q4)**: the bill's creator and facts editor never approve it nor pay it; its approver never
   records its payout, except the business owner, whose payout is flagged `same_approver_payer` (DB
   `supplier_payouts_guard`). The tech lead is the fallback payer; `payout.write` stays admin only.
@@ -1323,7 +1327,8 @@ forms' services.
 - **Staff UI**: `/pricing/workbench` (KPIs, a step rail over the table that filters it by next step (AA-1260), the
   checks per tour with its components without a rate, "Can operate" with the administrator's "Allow sale", next step
   links, the readiness CSV, row selection for the bulk actions,
-  the import drawer with Check then Import, the hotels & services drawer) and the trip plan's "Hotels & services" tab
+  the import drawer with Check then Import, the hotels & services drawer, AA-1379 the "DMC package prices" drawer for
+  `supply.write` holders: pick a DMC, download its package grid, Check, Import as draft) and the trip plan's "Hotels & services" tab
   (the same drawer). AA-1258: the tour drawer is in the URL (`?tour=<tour key>&tab=components|versions`, kept across a
   reload and the list page), both tabs share one width and title, and its can-operate check shows nights without a
   hotel that follow each other as one line ("Nights 1 to 14 have no hotel", no rule codes) with the "No hotel needed"
@@ -1440,7 +1445,26 @@ package, with no day-by-day hotels and services (`app.catalog.package_rates`):
   links the package. `package_rates.link_ready` links it (and replaces another DMC's link) only when it is ready
   (active and with a published adult rate in today..+365), checked when a second person publishes the contract
   (`suppliers.service._move`) and when an approver activates the package service (`records.set_status`). The template
-  and the contract export carry the sheet. The component editor and the price workbook's Components sheet never list,
+  and the contract export carry the sheet. **Package grid (AA-1379)**: Price setup › DMC package prices downloads one
+  workbook per DMC (`GET /booking/suppliers/{ref}/package-grid`, `supply.read`; `app.supply.package_grid_export`): a
+  `Contract` sheet with a currency dropdown (USD, the currencies with an approved FX rate, the DMC's earlier contract
+  currencies), a `Package grid` sheet prefilled with one row per tour of the DMC (its commercial plans, the tours of its
+  package services and the plans using one of its services, still in the catalog; tour key, SKU and name read only, the
+  price source today), one net per person column per group size of the pricing policy `price_pax_bands` in force, the
+  single supplement and the child net with its ages, and a `Tour list` of every live tour. Imported through the same
+  `POST …/rate-sheets` (`app.supply.rate_sheet_grid`): each priced row becomes one adult rate per group-size cell (the
+  band read from the header), a single supplement and a child rate; an unpriced row is skipped; every problem names the
+  grid row and column; the same tour twice for overlapping dates is refused (`tour_twice`). A grid whose Title + Valid
+  from match a package-only draft of the DMC replaces that draft (rates, seasons, terms and its import record; audited
+  `supplier_contract.rates_replaced`; a draft holding other prices: `draft_not_package_only`), so a re-import never
+  duplicates. The dry run's `packages` add `activates_on_publish` and `replaces_components`. **One-step approval
+  (AA-1380)**: the publish runs `package_rates.publish_contract` in its transaction: each package of the contract still
+  waiting for its first approval (inactive, no `service.activated` / `service.deactivated` audit row: an approver's
+  deactivation is never undone) becomes active (`service.activated` with `with_contract`, `owner_self_approved` on a
+  business-owner self-approval, else that flag rides on the package's link row: one row per package), the ready ones
+  are linked and their tours recomputed at once (at most 50; the nightly job does the rest). Activating needs
+  `supplier.activate`; a publisher without it leaves them `waiting`. The PATCH answer carries `packages` (`activated`,
+  `linked`, `waiting`, `recomputed`) and the contract review lists the packages (`activates_on_publish`). The component editor and the price workbook's Components sheet never list,
   replace or remove the package; the generic service editor refuses to change a package's type, unit, tour key or
   title (422 `package_managed_by_rate_sheet`; status and notes stay editable); the B2B products feed lists a package
   tour as `tp:` only. A single supplement rate is refused on any service that is not a package, on create, on PATCH

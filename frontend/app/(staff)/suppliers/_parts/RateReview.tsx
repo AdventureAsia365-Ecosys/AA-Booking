@@ -7,6 +7,7 @@
 // with a warning pill when a term sells less than before (an allotment cut, released sooner, on request).
 // S303 (AA-1360): the diff says that publishing never removes or expires the previous contract (the publish only sets
 // this draft's status; expiring is its own action in the Contracts table).
+// AA-1380: the publish dialog lists the DMC packages the publish switches on (one approval for contract and packages).
 
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -143,6 +144,27 @@ export function SheetReview({ preview }: { preview: RateSheetResult | null }) {
   );
 }
 
+/** AA-1380: the DMC packages the publish switches on (they go live with the contract, no separate activation). */
+function PublishPackages({ packages }: { packages: { code: string; title: string; activates_on_publish: boolean }[] | undefined }) {
+  const t = useT(MSG);
+  const tx = useTx();
+  const live = (packages ?? []).filter((p) => p.activates_on_publish);
+  if (!live.length) return null;
+  return (
+    <div className="flex flex-col gap-1 rounded-md border border-line p-3 text-xs text-body" data-testid="publish-packages">
+      <p className="font-medium text-ink">{t("Publishing switches on {0} DMC package(s); their tours price from them at once:", live.length)}</p>
+      <ul className="flex flex-col gap-0.5 text-muted">
+        {live.slice(0, LISTED).map((p) => (
+          <li key={p.code}>
+            {p.code} {tx(p.title)}
+          </li>
+        ))}
+        {live.length > LISTED && <li>{t("… and {0} more", live.length - LISTED)}</li>}
+      </ul>
+    </div>
+  );
+}
+
 /** The live review of a draft in the publish dialog; ``onAcknowledge`` is told whether publishing may go ahead. */
 export function ContractPublishReview({
   contract,
@@ -166,6 +188,7 @@ export function ContractPublishReview({
   const r = q.data;
   return (
     <div className="mt-3 flex flex-col gap-2">
+      <PublishPackages packages={r.packages} />
       <RateDiffSummary diff={r.diff} />
       {r.checks.length > 0 && <RateChecks checks={r.checks} />}
       {r.acknowledge && (

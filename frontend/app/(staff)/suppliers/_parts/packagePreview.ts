@@ -1,6 +1,7 @@
 // app/(staff)/suppliers/_parts/packagePreview.ts — AA-1360 (S303 live check): the rate-sheet Check lists the DMC
-// packages of the Package sheet (one per tour) the API's dry run returns in `packages`. Pure (no React), so
-// lib/rateSheetPackages.test.mjs runs it with node --test.
+// packages of the Package sheet (one per tour) the API's dry run returns in `packages`. AA-1379 / AA-1380: the
+// Package grid's too, with whether each goes live with the publish and replaces the tour's hotels and services. Pure
+// (no React), so lib/rateSheetPackages.test.mjs runs it with node --test.
 import type { RateSheetPackage } from "@/lib/api/suppliers";
 
 export type PackageKind = "new" | "replaces" | "existing";
@@ -12,8 +13,12 @@ export interface PackageRow {
   /** the key, shown beside a title (null when the label already is the key) */
   keyNote: string | null;
   kind: PackageKind;
-  /** the package waits for an approver before it can price the tour */
+  /** the package is inactive and stays so after the publish: an approver activates it on its own page */
   waitsForApproval: boolean;
+  /** AA-1380: the package goes live with the contract's publish (the one approval) */
+  goesLiveOnPublish: boolean;
+  /** AA-1379: the tour is priced by hotels and services today; the package replaces them once it is ready */
+  replacesComponents: boolean;
   rates: number;
 }
 
@@ -32,7 +37,9 @@ export function packageRows(packages: RateSheetPackage[] | null | undefined): Pa
       label: title || p.tour_key,
       keyNote: title ? p.tour_key : null,
       kind: packageKind(p),
-      waitsForApproval: p.package_status !== "active",
+      waitsForApproval: p.package_status !== "active" && !p.activates_on_publish,
+      goesLiveOnPublish: !!p.activates_on_publish,
+      replacesComponents: !!p.replaces_components,
       rates: p.rates,
     };
   });

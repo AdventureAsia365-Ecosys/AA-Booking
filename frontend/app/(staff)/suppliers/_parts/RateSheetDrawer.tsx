@@ -9,6 +9,7 @@
 // AA-1153: optional Seasons and Hotel children sheets; hotels are matched by the supplier's own code for them too; the
 // Check lists the business checks (errors stop the import) and the diff against the supplier's previous contract.
 // AA-1360 (S303): the Check lists the Package sheet's DMC packages (tour, new / replaces / existing, approval, rates).
+// AA-1380: a package that goes live with the publish says so (no separate activation step).
 
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -86,8 +87,9 @@ const PACKAGE_KIND = {
   existing: "New rates for the existing package",
 } as const satisfies Record<PackageKind, string>;
 
-/** AA-1360: the DMC packages of the Package sheet, one per tour (dry run; nothing is written by a check). */
-function Packages({ preview }: { preview: RateSheetResult | null }) {
+/** AA-1360: the DMC packages of the Package sheet, one per tour (dry run; nothing is written by a check). AA-1379 /
+ * AA-1380: the Package grid's too (Price setup's DMC package prices drawer reuses it). */
+export function Packages({ preview }: { preview: RateSheetResult | null }) {
   const t = useT(MSG);
   const rows = packageRows(preview?.packages);
   if (!rows.length) return null;
@@ -105,9 +107,15 @@ function Packages({ preview }: { preview: RateSheetResult | null }) {
                   {t("Inactive until approved")}
                 </Pill>
               )}
+              {p.goesLiveOnPublish && (
+                <Pill tone="neutral" dot={false}>
+                  {t("Goes live when the contract is published")}
+                </Pill>
+              )}
             </span>
             <span className="text-muted">
               {t(PACKAGE_KIND[p.kind])} · {t("{0} rate(s)", p.rates)}
+              {p.replacesComponents ? ` · ${t("Replaces the tour's hotels and services once live")}` : ""}
             </span>
           </li>
         ))}

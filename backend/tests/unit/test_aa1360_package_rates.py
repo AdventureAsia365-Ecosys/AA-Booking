@@ -222,10 +222,17 @@ def test_the_dry_run_lists_one_package_per_tour() -> None:
     matched[0]["tour_title"] = matched[1]["tour_title"] = "Invented Lake Loop"
     assert rate_sheet_package.preview(matched, "active") == [
         {"tour_key": "T-1", "title": "Invented Lake Loop", "package_new": True, "package_status": "active",
-         "replaces_supplier_id": None, "rates": 2},
+         "activates_on_publish": False, "replaces_supplier_id": None, "replaces_components": False, "rates": 2},
         {"tour_key": "T-2", "title": None, "package_new": False, "package_status": "inactive",
-         "replaces_supplier_id": "other", "rates": 1},
+         "activates_on_publish": False, "replaces_supplier_id": "other", "replaces_components": False, "rates": 1},
     ]  # fmt: skip
+    # AA-1380: a new package an importer cannot activate goes live with the publish; so does one still waiting.
+    waiting = [{**matched[2], "package_waiting": True, "replaces_components": True}]
+    assert rate_sheet_package.preview(matched[:1], "inactive")[0]["activates_on_publish"] is True
+    assert rate_sheet_package.preview(waiting, "active")[0] | {"title": None} == {
+        "tour_key": "T-2", "title": None, "package_new": False, "package_status": "inactive",
+        "activates_on_publish": True, "replaces_supplier_id": "other", "replaces_components": True, "rates": 1,
+    }  # fmt: skip
 
 
 class _TourConn:

@@ -4,10 +4,11 @@ Permissions: ``supply.read`` (admin, contracting, sales, finance) for every GET;
 for every write. AA-1150: activating a supplier also needs ``supplier.activate`` and publishing a contract
 ``contract.publish`` (admin, contracting; checked in ``app.suppliers.service``, 403 ``forbidden``). AA-1029: ``GET
 /booking/rate-sheets/template`` and ``POST /booking/suppliers/{ref}/rate-sheets`` (the Excel import into a draft
-contract, ``app/supply/rate_sheet.py``). Publishing a contract also needs a second person (maker-checker, ADR 0005 d8):
-403 ``maker_checker``. AA-1187: ``GET /booking/supplier-packs/template`` and ``POST /booking/supplier-packs`` (one
-workbook per supplier: the supplier pending, its hotels, room types, services, a draft contract with its rates and
-terms; ``app/suppliers/pack_import.py``), Check (``dry_run``) then Import.
+contract, ``app/supply/rate_sheet.py``); AA-1379: ``GET /booking/suppliers/{ref}/package-grid`` (the DMC's package
+grid, ``app/supply/package_grid_export.py``). Publishing a contract also needs a second person (maker-checker, ADR
+0005 d8): 403 ``maker_checker``. AA-1187: ``GET /booking/supplier-packs/template`` and ``POST
+/booking/supplier-packs`` (one workbook per supplier: the supplier pending, its hotels, room types, services, a draft
+contract with its rates and terms; ``app/suppliers/pack_import.py``), Check (``dry_run``) then Import.
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ from app.auth.staff import Staff, get_pool, require
 from app.errors import Invalid
 from app.routers.trip_cases import Email
 from app.suppliers import pack_import, pack_template, service
-from app.supply import rate_review, rate_sheet, rate_sheet_export
+from app.supply import package_grid_export, rate_review, rate_sheet, rate_sheet_export
 
 router = APIRouter(prefix="/booking", tags=["suppliers"])
 
@@ -275,6 +276,16 @@ async def contract_rate_sheet(contract_id: ContractId, _: CanRead, pool: Pool) -
     import it back as a new draft contract (DRY RUN first; a second person publishes it)."""
     async with pool.acquire() as conn:
         data, name = await rate_sheet_export.export(conn, contract_id)
+    return Response(content=data, media_type=XLSX, headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@router.get("/suppliers/{supplier_ref}/package-grid")
+async def package_grid(supplier_ref: SupplierRef, _: CanRead, pool: Pool) -> Response:
+    """AA-1379: the DMC's package grid (one tour per row, prefilled with the DMC's tours, a net per group size, the
+    single supplement and child net, a currency list). Filled, it is imported like any rate sheet (``POST
+    /booking/suppliers/{ref}/rate-sheets``, DRY RUN first); importing it again replaces its draft."""
+    async with pool.acquire() as conn:
+        data, name = await package_grid_export.export(conn, supplier_ref)
     return Response(content=data, media_type=XLSX, headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 

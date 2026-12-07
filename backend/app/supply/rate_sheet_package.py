@@ -7,11 +7,15 @@ Columns (row 1, matched by name, any order; the other optional columns of every 
 twin room, the default; ``single supplement`` = the extra per traveller in a single room; ``child`` / ``infant``
 with ``Age min`` / ``Age max``), ``Net`` (or ``Published`` + ``Commission %``), ``Notes``.
 
+- AA-1379: the ``Package grid`` sheet (:mod:`app.supply.rate_sheet_grid`, one tour per row) is read into the same
+  package rows; everything below applies to both sheets (:data:`SHEETS`).
 - A row's tour must be a trip plan of the catalog (``unknown_tour`` otherwise); the contract's supplier is the DMC.
 - A dry run lists every package (``packages``: the tour key and its catalog title (``title``, null when the catalog
   cannot be read), whether its package service is new, its status (a new one: the status it will get), and the DMC
   package it will replace when the tour has another DMC's); a new package service gets a preview id there, never
-  stored.
+  stored. AA-1380: ``activates_on_publish`` = the package waits for its first approval, which the contract's publish
+  gives (:func:`app.catalog.package_rates.publish_contract`); ``replaces_components`` = the tour is priced by hotels
+  and services today, which the package replaces once it is ready (AA-1378 conclusion 3).
 - The import creates the DMC's package service for each tour when missing (:func:`app.catalog.package_rates.
   ensure_service`: titled "Package: <tour title>" (the key when the title is unknown), ``active`` only for a holder of
   ``supplier.activate``, audited ``service.created``; an existing one keeps its status and its title) and writes
@@ -32,22 +36,27 @@ from app.auth.staff import Staff
 from app.catalog import package_rates
 
 SHEET = "Package"
+GRID_SHEET = "Package grid"  # AA-1379: one tour per row (app.supply.rate_sheet_grid)
+SHEETS = frozenset({SHEET, GRID_SHEET})
 KEY_COLUMN = "Tour key"
 SINGLE_LABELS = {"single supplement", "single_supplement", "single"}
 
 # The catalog's trip plans for the sheet's tour keys (case ignored), with this DMC's package service and the
 # package component the tour has today (any DMC).
-TOURS_SQL = """
+TOURS_SQL = f"""
 SELECT upper(p.source_id) AS key, p.id::text AS plan_id, p.source_id,
-       s.id::text AS service_id, s.status AS service_status,
+       s.id::text AS service_id, s.status AS service_status, coalesce({package_rates.WAITS_FIRST_APPROVAL}, false)
+       AS waiting,
        (SELECT os.supplier_id::text FROM booking.trip_plan_components c
           JOIN booking.services os ON os.id = c.service_id AND os.service_type = 'package'
-         WHERE c.trip_plan_id = p.id ORDER BY c.created_at LIMIT 1) AS linked_supplier_id
+         WHERE c.trip_plan_id = p.id ORDER BY c.created_at LIMIT 1) AS linked_supplier_id,
+       EXISTS (SELECT 1 FROM booking.trip_plan_components c LEFT JOIN booking.services os ON os.id = c.service_id
+               WHERE c.trip_plan_id = p.id AND os.service_type IS DISTINCT FROM 'package') AS has_components
 FROM booking.trip_plans p
 LEFT JOIN booking.services s
        ON s.supplier_id = $1::uuid AND s.service_type = 'package' AND s.source_id = p.source_id
 WHERE p.source_system = 'cis' AND upper(p.source_id) = ANY($2::text[])
-"""
+"""  # noqa: S608 — WAITS_FIRST_APPROVAL is a constant
 
 
 def pax_type(text: str) -> str | None:
@@ -71,6 +80,8 @@ async def targets(conn: asyncpg.Connection, supplier_id: str, keys: set[str]) ->
             "tour_title": titles.get(r["source_id"]),
             "package_new": r["service_id"] is None,
             "package_status": r["service_status"],
+            "package_waiting": bool(r.get("waiting")),
+            "replaces_components": bool(r.get("has_components")),
             "replaces_supplier_id": r["linked_supplier_id"]
             if r["linked_supplier_id"] not in (None, supplier_id)
             else None,
@@ -92,17 +103,23 @@ def preview(matched: list[dict[str, Any]], new_status: str) -> list[dict[str, An
     tour only after an approver activates it."""
     seen: dict[str, dict[str, Any]] = {}
     for rate in matched:
-        if rate.get("sheet") == SHEET and rate["tour_key"] not in seen:
+        if rate.get("sheet") not in SHEETS:
+            continue
+        if rate["tour_key"] not in seen:
+            status = rate.get("package_status") or new_status
             seen[rate["tour_key"]] = {
                 "tour_key": rate["tour_key"],
                 "title": rate.get("tour_title"),
                 "package_new": rate["package_new"],
-                "package_status": rate.get("package_status") or new_status,
+                "package_status": status,
+                "activates_on_publish": bool(
+                    rate.get("package_waiting") or (rate["package_new"] and status != "active")
+                ),
                 "replaces_supplier_id": rate["replaces_supplier_id"],
+                "replaces_components": bool(rate.get("replaces_components")),
                 "rates": 0,
             }
-        if rate.get("sheet") == SHEET:
-            seen[rate["tour_key"]]["rates"] += 1
+        seen[rate["tour_key"]]["rates"] += 1
     return list(seen.values())
 
 
@@ -113,7 +130,7 @@ async def write(
     transaction, before the rates are written). Never links it to the tour (that waits for the publish)."""
     done: dict[str, str] = {}
     for rate in matched:
-        if rate.get("sheet") != SHEET:
+        if rate.get("sheet") not in SHEETS:
             continue
         if rate["tour_key"] not in done:
             done[rate["tour_key"]] = await package_rates.ensure_service(

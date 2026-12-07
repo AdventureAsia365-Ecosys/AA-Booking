@@ -13,6 +13,7 @@ from typing import Any
 import asyncpg
 
 from app.auth.staff import Staff
+from app.catalog import package_rates
 from app.errors import Conflict, Invalid
 from app.pricing import policy_values
 from app.pricing.policy_params_hotels import JUMP_WARN_PCT
@@ -255,8 +256,21 @@ async def review(conn: asyncpg.Connection, contract_id: str) -> dict[str, Any]:
         " ORDER BY h.code, p.meal_plan NULLS FIRST, p.age_min",
         contract["id"],
     )
+    # AA-1380: the DMC packages of the draft and which of them its publish switches on (they wait for that approval).
+    packages = await conn.fetch(package_rates.CONTRACT_PACKAGES_SQL, contract["id"])
     return {
         "contract": {k: contract[k] for k in ("id", "title", "status", "valid_from", "valid_to", "currency")},
+        "packages": [
+            {
+                "service_id": r["service_id"],
+                "code": r["code"],
+                "title": r["title"],
+                "tour_key": r["tour_key"],
+                "status": r["status"],
+                "activates_on_publish": bool(r["waiting"]),
+            }
+            for r in packages
+        ],  # fmt: skip
         "previous_contract": previous,
         "checks": findings,
         "diff": diff,

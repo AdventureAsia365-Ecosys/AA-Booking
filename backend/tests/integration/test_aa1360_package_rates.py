@@ -173,7 +173,7 @@ async def test_a_tour_priced_by_its_dmc_package_quotes_and_is_ready(
         preview = await rate_sheet.import_sheet(conn, _person(MAKER, "contracting"), dmc, data, dry_run=True)
     assert preview["packages"] == [
         {"tour_key": SOURCE_ID, "title": "Hanoi 1D", "package_new": True, "package_status": "active",
-         "replaces_supplier_id": None, "rates": 3}
+         "activates_on_publish": False, "replaces_supplier_id": None, "replaces_components": True, "rates": 3}
     ]  # fmt: skip
     assert {r["pax_type"] for r in preview["rates"]} == {None, "single_supplement", "child"}
     assert await admin.fetchval("SELECT count(*) FROM booking.services WHERE supplier_id = $1::uuid", dmc) == 0
