@@ -5439,6 +5439,18 @@
               }
             ]
           },
+          "hold_kept_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold Kept Until"
+          },
           "increase_pct": {
             "anyOf": [
               {
@@ -5753,9 +5765,50 @@
             "title": "Direction",
             "type": "string"
           },
+          "dmc_not_stated": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "New-net requests whose DMC stated no price hold",
+            "title": "Dmc Not Stated"
+          },
           "final_total": {
             "title": "Final Total",
             "type": "string"
+          },
+          "hold_kept_by": {
+            "anyOf": [
+              {
+                "enum": [
+                  "agency",
+                  "hold",
+                  "dmc",
+                  "departure"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold Kept By"
+          },
+          "hold_kept_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold Kept Until"
           },
           "provisional_total": {
             "title": "Provisional Total",
@@ -5945,6 +5998,12 @@
             "description": "Nights of a room or service line; null for a tour",
             "title": "Nights"
           },
+          "price_hold_lapsed": {
+            "default": false,
+            "description": "A DMC price hold for a new net lapsed: withdraw the request and ask it again",
+            "title": "Price Hold Lapsed",
+            "type": "boolean"
+          },
           "requests": {
             "items": {
               "$ref": "#/components/schemas/GateRequest"
@@ -6038,6 +6097,34 @@
             "format": "date-time",
             "title": "Due At",
             "type": "string"
+          },
+          "price_hold": {
+            "anyOf": [
+              {
+                "enum": [
+                  "held",
+                  "lapsed",
+                  "not_stated"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Hold"
+          },
+          "price_hold_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Hold Until"
           },
           "status": {
             "enum": [

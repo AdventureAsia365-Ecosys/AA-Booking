@@ -110,7 +110,8 @@ async def test_the_final_quote_of_a_hold_never_carries_supplier_data() -> None:
         "id": "f1", "hold_id": HOLD, "provisional_quote_id": "q-prov", "final_quote_id": "q-final", "currency": "USD",
         "provisional_total": Decimal("700.00"), "final_total": Decimal("760.00"), "direction": "higher",
         "status": "applied", "created_at": NOW, "final_hash": "d" * 64, "stage": "after_hold",
-        "held_total": Decimal("700.00"), "increase_pct": Decimal("8.5715"), **SUPPLIER,
+        "held_total": Decimal("700.00"), "increase_pct": Decimal("8.5715"), "hold_kept_until": NOW,
+        "terms_basis": '{"limited_by": "dmc", "dmc": {"value": 24, "source": "contract", "ref": "k1"}}', **SUPPLIER,
     }  # fmt: skip
     prices = {
         "q-final": [{"line_ref": "L1", "b2b_price": Decimal("760.00"), **SUPPLIER}],
@@ -124,6 +125,9 @@ async def test_the_final_quote_of_a_hold_never_carries_supplier_data() -> None:
     part = await fq.hold_part(conn, HOLD)
     assert part is not None and part["total_b2b_price"] == {"amount": "760.00", "currency": "USD"}
     assert _leaks(part) == [] and "free_cancel" not in part
+    # AA-1355 (bk-089): the agency sees the time its hold is kept until, never the DMC basis behind it.
+    assert part["hold_kept_until"] == NOW.isoformat().replace("+00:00", "Z")
+    assert "terms_basis" not in part and "hold_kept_by" not in part
 
 
 @pytest.mark.asyncio

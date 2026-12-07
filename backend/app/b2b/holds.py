@@ -14,8 +14,8 @@
   (each hold of a departure after a hold of it placed the same day was let go, whatever the proposal ref, so a fresh
   ref per hold does not get around the limit).
 - **Extend** (AA-974, Fix A8, ``POST /holds/{id}/extend``): at most ``b2b_hold_max_extensions`` times per hold (the
-  table allows 0 or 1; 0 = never), + ``b2b_hold_extend_hours`` capped by the departure start; one more is 409
-  ``extend_limit`` (a retry with the same key returns the hold).
+  table allows 0 or 1; 0 = never), + ``b2b_hold_extend_hours`` capped by the departure start and the DMC price hold
+  (AA-1355); one more is 409 ``extend_limit`` (a retry with the same key returns the hold).
 - **Policy values** (S279 L3, bk-056): the four hold values above are pricing policy parameters
   (:mod:`app.pricing.policy_values`, the value in force on the UTC day); a missing one is 503 ``unavailable``.
 - **Read / release** (``GET``, ``DELETE /holds/{id}``): another partner's hold is 404. An ``active`` hold past
@@ -42,7 +42,9 @@
 - **Final quote** (AA-1359, PR-33 R3, :mod:`app.b2b.final_quote`): once every supplier said yes and one gave a new
   net, Booking prices the hold's quote again (same margin) and re-points the hold at the final quote at once, lower
   or higher (business owner decision D4b = C; the agency is told by the event ``hold.final_quote``). A confirm
-  presenting the provisional hash books at the final quote. A hold placed on a quote whose suppliers already answered
+  presenting the provisional hash books at the final quote after a fall; a rise is 409 ``final_quote_changed`` (AA-1355,
+  ADR 0024 7d). The hold is kept at the new price ``b2b_hold_after_price_change_hours``, never past the DMC price hold
+  (:mod:`app.terms.price_hold`, bk-089). A hold placed on a quote whose suppliers already answered
   is priced again at the place. Every ``Hold`` answer carries ``final_quote`` (1.18; null when the hold was never
   priced again).
 
@@ -78,6 +80,7 @@ from app.b2b import (
 from app.b2b.components import PREFIX_PLAN, PREFIX_ROOM, PREFIX_SERVICE, parse_component
 from app.b2b.errors import B2BError
 from app.pricing import policy_values
+from app.terms import price_hold
 
 log = logging.getLogger(__name__)
 
@@ -582,7 +585,9 @@ async def extend_hold(
     """``POST /holds/{id}/extend`` (scope ``hold``): an active hold gains ``b2b_hold_extend_hours`` on its expiry,
     capped by the earliest departure start, at most ``b2b_hold_max_extensions`` times (0 or 1). A retry with the same
     ``Idempotency-Key`` returns the hold; any other extend past the limit is 409 ``extend_limit``, as is an extend that
-    would not move the expiry (the hold already runs until its departure starts). Expired / released → 410
+    would not move the expiry (the hold already runs until its departure starts, or, once a final quote passed a new
+    price on, until the DMC price hold that final quote was kept on lapses:
+    :func:`app.terms.price_hold.capped_extension`). Expired / released → 410
     ``hold_expired``; confirmed → 422.
 
     Like confirm, it locks the hold, then its departures, and judges expiry on the clock read after the locks: a hold
@@ -609,6 +614,10 @@ async def extend_hold(
             new_expiry = min(new_expiry, departures.start_of(row["start_date"]))
         if new_expiry <= hold["expires_at"]:
             raise B2BError("extend_limit", "the hold already runs until its departure starts; it cannot be extended")
+        # AA-1355 (root ADR 0024 decision 12): after a price change, never past the DMC price hold it was kept on.
+        new_expiry = await price_hold.capped_extension(
+            conn, hold["id"], hold["quote_id"], hold["expires_at"], new_expiry
+        )
         await conn.execute(
             "UPDATE booking.b2b_holds SET expires_at = $2, extended_count = extended_count + 1, extended_at = now(),"
             " extend_reason = $3,"
@@ -700,14 +709,17 @@ async def confirm_in(
     Returns the contract ``Booking`` body and the trip case code. ``supplier_override``: see ``confirm_gate``."""
     hold = await _find(conn, caller, hold_id, lock=True)
     quote = await _quote(conn, caller, hold["quote_id"])
-    # AA-1359 (D4b = C): the provisional hash of a hold priced again still confirms, at the final quote it holds.
+    # AA-1359 (D4b = C): the provisional hash of a hold priced again still confirms, at the final quote it holds,
+    # unless the final price is higher than the one that hash names (ADR 0024 7d: 409 final_quote_changed).
     replaced = await final_quote.replaced_hashes(conn, hold["id"]) if quote["price_hash"] != price_hash else set()
     _same_hash(quote, price_hash, replaced)
     if hold["stored_status"] == "confirmed":
         out = await _booking_out(conn, hold)
         return out, out["trip_case_code"]
-    if hold["status"] != "active":
+    if hold["status"] != "active":  # 410 before the unseen-rise 409 (an unknown hash was 409 price_changed above)
         raise B2BError("hold_expired", f"the hold is {hold['status']}; place a new hold")
+    if price_hash in replaced:  # a live hold only: a rise the agency has not seen (ADR 0024 7d)
+        await final_quote.refuse_unseen_rise(conn, hold["id"], price_hash, quote)
     lines = await conn.fetch(QUOTE_LINES_SQL, quote["id"])
     # AA-986 L5: never sell a tour that left the catalog (AA-1189 D2: nor outside the agency's assortment).
     await served.require_served(conn, [(r["line_ref"], r["component_id"]) for r in lines], sale=caller)

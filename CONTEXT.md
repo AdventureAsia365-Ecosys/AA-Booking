@@ -2342,9 +2342,31 @@ Decisions in `docs/implementation-notes/AA-1359.md`; code `app/b2b/final_quote.p
 - **Every final price applies at once, lower or higher** (business owner meeting 04/12/2026, decision D4b = C: apply
   the DMC's change at once and report it to the agency, up or down; no acceptance step): the hold is re-pointed at the
   final quote (`b2b_holds.quote_id`), so its answer, the confirm, the trip case total and costs, the cancellation fee
-  and the vouchers follow it. A confirm presenting the provisional hash still books, at the final quote
-  (`final_quote.replaced_hashes`); any other stale hash is 409 `price_changed`. A replay of `POST /holds` naming the
-  provisional quote answers the same hold.
+  and the vouchers follow it. After a fall (or no change) a confirm presenting the provisional hash still books, at the
+  final quote (`final_quote.replaced_hashes`); **after a rise it is 409 `final_quote_changed`** with the final quote
+  and its `price_hash` in the body (AA-1355, root ADR 0024 decision 7d, contract 1.20: a rise is never confirmed
+  unseen; `final_quote.stale_rise` compares the final total with the total of the quote the hash names); any other
+  stale hash is 409 `price_changed`. A replay of `POST /holds` naming the provisional quote answers the same hold.
+- **The hold is kept at the new price** (AA-1355, bk-089, root ADR 0024 decisions 5, 7c and 12;
+  `app/terms/price_hold.py`, notes `docs/implementation-notes/AA-1355-hold-kept-409.md`): every final quote moves the
+  hold's `expires_at` to at least `b2b_hold_after_price_change_hours` (Pricing > Policy, seeded 48, editable) from now
+  (a later expiry the agency already had stays), never later than the earliest lapse of the DMC price holds behind the
+  price: each new-net request's `price_hold_hours` (frozen on its `terms_basis`) **counted from that DMC's answer**
+  (`supplier_requests.answered_at`), over every new-net request the hold's quote carries (an earlier final quote's
+  too; a hand-priced tour's first net left out). It may shorten the hold: AA carries no gap. A DMC that stated none
+  adds no limit, is counted in the basis (`dmc_not_stated`) and is flagged to staff. A hold's growth never passes the
+  first departure start. The extension fields stay untouched; once a final quote passed a price on, an agency
+  extension never passes the DMC lapse that final quote was kept on (`terms_basis.dmc.until`; 409 `extend_limit` when
+  the hold already runs until it). Before that (the provisional price, some suppliers still pending) no DMC hold caps
+  an extension: the agency has seen no new price (ADR 0024 caps only the hold after a price change). Decision 12 wins
+  over 7c's "never shorter" (ADR 0024 Note S307). Releasing the hold stays free. The final quote row stores
+  `hold_kept_until` and `terms_basis` (the agency value and source, the binding DMC hold with its contract, request,
+  answer time and lapse, `dmc_not_stated`, `limited_by` = agency / hold / dmc / departure). No policy value in force
+  is 503 `unavailable` on the staff answer, like a missing FX rate.
+- **A DMC price hold that lapsed is not passed on** (ADR 0024 decision 12): no final quote is made, and the supplier
+  gate blocks the confirm on that DMC's lines (`confirm_gate.mark_lapsed`; the agency reads the line `waiting` with no
+  due time, staff see "Supplier's price hold lapsed") until staff withdraw the request and ask the DMC again from
+  "Waiting for suppliers". An expired or released hold is 410 `hold_expired` before any unseen-rise check.
 - **When**: in the staff answer's transaction for every live hold whose quote carries the request, when the agency
   places a hold on a quote whose suppliers already answered, after staff withdraw a request (best effort), and as a
   backstop just before every agency confirm (its own transaction). A staff desk booking is not re-priced.
@@ -2357,11 +2379,14 @@ Decisions in `docs/implementation-notes/AA-1359.md`; code `app/b2b/final_quote.p
   unused (false / NULL, never written) and the Pricing > Policy value `final_quote_free_cancel_increase_pct` is
   retired (`policy_params.RETIRED`; its rows stay as history).
 - **Agency view**: every `Hold` answer carries `final_quote` (status `applied`, direction, provisional quote id, final
-  quote id, hash, both totals, each line's final and provisional price, `stage`, `held_total`, `increase_pct`; null
+  quote id, hash, both totals, each line's final and provisional price, `stage`, `held_total`, `increase_pct`, and
+  since 1.20 `hold_kept_until` = the hold's `expires_at` after the final quote, never the basis; null
   when never priced again; contract 1.19: `free_cancel` / `free_cancel_above_pct` and `fee_basis.free_cancel`
   deprecated, never sent); event `hold.final_quote` (`quote_id`, `final_status`), which the CRM shows on the AA line
   and rings its bell for. Never a net, margin or supplier. Staff: "Waiting for suppliers" shows "Final price applied,
-  agency told: provisional → final".
+  agency told: provisional → final" and "Agency holds this price until <time> · <the rule that set it>"
+  (`final_quote.hold_kept_until`, `hold_kept_by`, `dmc_not_stated`), and on each new-net request its DMC price hold
+  (`price_hold`: held until `price_hold_until`, lapsed, or not stated).
 - **Data filter, both ways** (root `docs/architecture/data-standards/02-data-management.md`, "B2B data filter
   policy"): agency to DMC, a supplier request and its reminders carry party size, ages, dates, room set-up and
   services, never a traveller's name, e-mail, phone, passport or address, nor the agency's free text

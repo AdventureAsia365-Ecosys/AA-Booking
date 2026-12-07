@@ -5,7 +5,9 @@
   names; the agency never does). ``blocked`` (default) keeps the holds AA cannot confirm yet. Each line carries the
   name staff read on the case (:func:`app.b2b.holds.line_titles`: the CIS tour title, "hotel · room type" or the
   service title), its service date, nights or tour days, and the hold its title and travel dates (:func:`labels`),
-  so the tab never prints a line id or the agency's raw reference as the only label.
+  so the tab never prints a line id or the agency's raw reference as the only label. AA-1355: a new-net request
+  says how its DMC price hold stands (``price_hold``: held until ``price_hold_until``, lapsed, or not stated) and a
+  line whose DMC price hold lapsed is blocking (``price_hold_lapsed``: withdraw the request and ask again).
 - **Ask the suppliers of a hold** (:func:`ask_for_hold`, ``b2b_desk.write``): a hold whose quote never asked (a quote
   made before the CRM sent ``request_suppliers``, or a room the quote answered available that the hold held on
   request because its allotment was used up meanwhile) gets its supplier requests now
@@ -30,6 +32,7 @@ from app.b2b import confirm_gate, desk_filters, final_quote, holds, plan_span, q
 from app.b2b.errors import B2BError
 from app.errors import Conflict, Invalid, NotFound, Unavailable
 from app.pricing import policy_values
+from app.terms import price_hold
 
 log = logging.getLogger(__name__)
 
@@ -57,7 +60,7 @@ SELECT line_no, line_ref, held_as, departure_id::text AS departure_id
 FROM booking.b2b_hold_lines WHERE hold_id = $1::uuid ORDER BY line_no
 """
 REQUESTS_SQL = """
-SELECT DISTINCT i.line_ref, r.code, r.status, r.due_at, s.company_name AS supplier_name
+SELECT DISTINCT i.line_ref, r.id::text AS id, r.code, r.status, r.due_at, s.company_name AS supplier_name
 FROM booking.supplier_request_items i
 JOIN booking.supplier_requests r ON r.id = i.supplier_request_id
 JOIN booking.suppliers s ON s.id = r.supplier_id
@@ -121,18 +124,35 @@ def _line_out(v: confirm_gate.Verdict, requests: list[dict[str, Any]], label: di
         "supplier_state": v.state,
         "due_at": v.due_at if v.state == "waiting" else None,
         "blocking": v.blocking,
+        "price_hold_lapsed": v.lapsed,
         "requests": requests,
+    }
+
+
+def _request_out(r: Any, held: dict[str, price_hold.DmcHold], now: datetime) -> dict[str, Any]:
+    """A request behind a line; a new-net one also says how its DMC price hold stands (AA-1355: held until a time,
+    lapsed, or not stated: staff ask the DMC again before the price is passed on)."""
+    dmc = held.get(r["id"])
+    return {
+        "code": r["code"],
+        "status": r["status"],
+        "due_at": r["due_at"],
+        "supplier_name": r["supplier_name"],
+        "price_hold": dmc.state(now) if dmc is not None else None,
+        "price_hold_until": dmc.until(now) if dmc is not None else None,
     }
 
 
 async def hold_view(conn: asyncpg.Connection, hold: Any) -> dict[str, Any]:
     """One hold with each line's gate verdict and the supplier requests behind it."""
+    now = datetime.now(UTC)
     found = await confirm_gate.verdicts(conn, hold["quote_id"], await conn.fetch(HELD_SQL, hold["id"]))
+    holds = await price_hold.quote_holds(conn, hold["quote_id"])  # read once: the lapsed lines and the requests
+    found = await confirm_gate.mark_lapsed(conn, hold["quote_id"], found, now, holds)
+    held = {h.request_id: h for h in holds}
     by_line: dict[str, list[dict[str, Any]]] = {}
     for r in await conn.fetch(REQUESTS_SQL, hold["quote_id"]):
-        by_line.setdefault(r["line_ref"], []).append(
-            {"code": r["code"], "status": r["status"], "due_at": r["due_at"], "supplier_name": r["supplier_name"]}
-        )
+        by_line.setdefault(r["line_ref"], []).append(_request_out(r, held, now))
     per_line, span = await labels(conn, hold["quote_id"])
     lines = [_line_out(v, by_line.get(v.line_ref, []), per_line.get(v.line_no, NO_LABEL)) for v in found]
     final = final_quote.staff_part(await final_quote.latest(conn, hold["id"]))  # AA-1359

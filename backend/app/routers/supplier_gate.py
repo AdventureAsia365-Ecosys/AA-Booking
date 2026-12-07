@@ -41,6 +41,9 @@ class GateRequest(Strict):
     status: Literal["open", "confirmed", "confirmed_new_net", "declined", "cancelled"]
     due_at: datetime
     supplier_name: str
+    # AA-1355 (ADR 0024 decision 12): a new-net request's DMC price hold, counted from its answer (null otherwise).
+    price_hold: Literal["held", "lapsed", "not_stated"] | None = None
+    price_hold_until: datetime | None = None
 
 
 class GateLine(Strict):
@@ -53,6 +56,9 @@ class GateLine(Strict):
     supplier_state: Literal["waiting", "confirmed", "price_changed", "declined", "not_requested"] | None
     due_at: datetime | None
     blocking: bool
+    price_hold_lapsed: bool = Field(
+        default=False, description="A DMC price hold for a new net lapsed: withdraw the request and ask it again"
+    )
     requests: list[GateRequest]
 
 
@@ -64,6 +70,10 @@ class GateFinalQuote(Strict):
     currency: str
     provisional_total: str
     final_total: str
+    # AA-1355 (bk-089): the hold kept at this price, and which rule set it (agency, hold, dmc, departure).
+    hold_kept_until: datetime | None = None
+    hold_kept_by: Literal["agency", "hold", "dmc", "departure"] | None = None
+    dmc_not_stated: int | None = Field(default=None, description="New-net requests whose DMC stated no price hold")
 
 
 class GateHold(Strict):

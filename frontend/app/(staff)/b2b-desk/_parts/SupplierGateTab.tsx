@@ -19,7 +19,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { ApiError } from "@/lib/api/client";
 import { lineLength, shortRef, waitingLines } from "@/lib/gateLabels";
-import { supplierGateApi, type GateBasis, type GateHold, type GateLine, type GateState } from "@/lib/api/supplierGate";
+import {
+  supplierGateApi,
+  type GateBasis,
+  type GateHold,
+  type GateKeptBy,
+  type GateLine,
+  type GateRequest,
+  type GateState,
+} from "@/lib/api/supplierGate";
 import { Button, DataTable, DateText, Pill, SegmentedControl, useCan, useToast, useUrlFilters, type BookingTone } from "@/ui";
 import { useT } from "@/ui/core/useI18n";
 import { MSG } from "./SupplierGateTab.messages";
@@ -60,6 +68,7 @@ function basisLabels(t: T): Record<GateBasis, string> {
 /** One line's pill: its supplier state, or what it rests on when no supplier is asked (pure). */
 export function linePill(t: T, l: GateLine): { tone: BookingTone; label: string } {
   if (l.basis !== "supplier") return { tone: "neutral", label: basisLabels(t)[l.basis] };
+  if (l.price_hold_lapsed) return { tone: "danger", label: t("Supplier's price hold lapsed") };
   const state = l.supplier_state ?? "not_requested";
   return { tone: STATE_TONE[state], label: stateLabels(t)[state] };
 }
@@ -94,8 +103,36 @@ function LineFacts({ line }: { line: GateLine }) {
       {line.requests.map((r) => (
         <span key={r.code} title={r.supplier_name}>
           {r.code} · {r.supplier_name}
+          <PriceHoldNote request={r} />
         </span>
       ))}
+    </span>
+  );
+}
+
+/** AA-1355 (pure): what staff do about a new-net request's DMC price hold, or null when it needs nothing said. */
+export function priceHoldText(t: T, r: GateRequest): string | null {
+  if (r.price_hold === "lapsed") return t("price hold lapsed: withdraw the request and ask again");
+  if (r.price_hold === "not_stated") return t("DMC stated no price hold: ask it how long it holds this price");
+  return null;
+}
+
+function PriceHoldNote({ request }: { request: GateRequest }) {
+  const t = useT(MSG);
+  const text = priceHoldText(t, request);
+  if (request.price_hold === "held" && request.price_hold_until) {
+    return (
+      <span data-testid="supplier-gate-request-price-hold">
+        {" · "}
+        {t("price held until")} <DateText value={request.price_hold_until} withTime />
+      </span>
+    );
+  }
+  if (!text) return null;
+  return (
+    <span className={request.price_hold === "lapsed" ? "text-danger" : "text-warning"} data-testid="supplier-gate-request-price-hold">
+      {" · "}
+      {text}
     </span>
   );
 }
@@ -134,9 +171,26 @@ export function finalPriceText(t: T, hold: GateHold): string | null {
   return `${t("Final price applied, agency told")}: ${prices}`;
 }
 
+/** AA-1355: why the agency's hold at the final price runs until that time (the rule that set it). */
+const KEPT_BY: Record<GateKeptBy, string> = {
+  agency: "hold after a price change (Pricing policy)",
+  hold: "the hold already ran longer",
+  dmc: "the DMC's stated price hold",
+  departure: "the departure starts",
+};
+
+/** AA-1355 (pure): the reason text of a kept hold, or null when the final quote predates it. */
+export function keptByText(t: T, hold: GateHold): string | null {
+  const by = hold.final_quote?.hold_kept_by;
+  return by ? t(KEPT_BY[by]) : null;
+}
+
 function StatusCell({ hold }: { hold: GateHold }) {
   const t = useT(MSG);
   const price = finalPriceText(t, hold);
+  const kept = hold.final_quote?.hold_kept_until;
+  const keptBy = keptByText(t, hold);
+  const notStated = hold.final_quote?.dmc_not_stated ?? 0;
   // Desk UX: nothing is left for AA once every supplier said yes; the agency confirms in its CRM before the hold ends.
   const pill = hold.ready ? (
     <span className="flex flex-col items-start gap-0.5" data-testid="supplier-gate-agency">
@@ -156,6 +210,17 @@ function StatusCell({ hold }: { hold: GateHold }) {
           {price}
         </span>
       )}
+      {kept && (
+        <span className="text-xs text-muted" data-testid="supplier-gate-price-held">
+          {t("Agency holds this price until")} <DateText value={kept} withTime />
+          {keptBy ? ` · ${keptBy}` : ""}
+        </span>
+      )}
+      {notStated ? (
+        <span className="text-xs text-warning" data-testid="supplier-gate-dmc-not-stated">
+          {t("{0} DMCs stated no price hold: ask them before the agency confirms", notStated)}
+        </span>
+      ) : null}
     </span>
   );
 }

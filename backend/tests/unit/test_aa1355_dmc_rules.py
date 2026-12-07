@@ -86,8 +86,9 @@ def test_the_two_new_defaults_are_policy_parameters_with_a_seed() -> None:
     after = policy_params.PARAMS["b2b_hold_after_price_change_hours"]
     assert (accept.type, accept.group, accept.section, accept.used_by) == ("boolean", "pricing", "desk",
                                                                            "app.terms.registry")  # fmt: skip
-    assert (after.type, after.unit, after.section, after.used_by) == ("integer", "hours", "holds", "stored")
-    assert after.pending and (after.minimum, after.maximum) == (D("1"), D("720"))
+    assert (after.type, after.unit, after.section, after.used_by) == ("integer", "hours", "holds",
+                                                                      "app.terms.price_hold")  # fmt: skip
+    assert not after.pending and (after.minimum, after.maximum) == (D("1"), D("720"))  # AA-1355 bk-089: in use
     assert json.loads(POLICY_SEED["b2b_auto_accept_full_confirm"]) is True
     assert json.loads(POLICY_SEED["b2b_hold_after_price_change_hours"]) == 48
     assert policy_params.PARAMS[sr_params.ANSWER_HOURS].used_by == "app.terms.registry"

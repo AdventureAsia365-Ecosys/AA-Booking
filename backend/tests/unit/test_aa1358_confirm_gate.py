@@ -235,7 +235,14 @@ def _gate_conn(states: list[dict[str, Any]]) -> ScriptedConn:
     conn.on("FROM booking.b2b_holds h WHERE h.id = $1::uuid", hold)
     conn.on("FROM booking.b2b_hold_lines WHERE hold_id = $1::uuid ORDER BY line_no", HELD_LINES)
     conn.on(STATES, states)
-    request = {"line_ref": "L2", "code": "SR-000009", "status": "open", "due_at": NOW, "supplier_name": "Red River DMC"}
+    request = {
+        "line_ref": "L2",
+        "id": "r-9",
+        "code": "SR-000009",
+        "status": "open",
+        "due_at": NOW,
+        "supplier_name": "Red River DMC",
+    }
     conn.on("FROM booking.supplier_request_items i JOIN booking.supplier_requests r", [request])
     conn.on("SELECT line_no, line_ref, component_id, component_kind, service_date, nights FROM booking.b2b_quote_lines",
             QUOTE_LINES)  # fmt: skip
