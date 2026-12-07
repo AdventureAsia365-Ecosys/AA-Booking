@@ -323,7 +323,7 @@ function Workbench() {
         return (
           <span className="flex flex-col items-start gap-1">
             <Pill tone={STEP_TONE[r.next_step] ?? "warning"}>{t(`step_${r.next_step}` as MessageKey) as string}</Pill>
-            <span className="flex flex-wrap gap-x-3 gap-y-1 text-[13px]">
+            <span className="flex flex-wrap gap-x-3 gap-y-2 text-[13px]">
               {served && (
                 <LinkButton
                   onClick={(e) => {
