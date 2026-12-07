@@ -359,7 +359,10 @@ backend/
                            the rate sheet's Package sheet; AA-1379: app/supply/rate_sheet_grid.py the Package grid
                            sheet (one tour per row, split into package rates), package_grid_export.py the per-DMC
                            download, package_grid.py a grid re-import replacing its draft; AA-1380:
-                           package_rates.publish_contract (the publish activates and links the new packages)
+                           package_rates.publish_contract (the publish activates and links the new packages);
+                           AA-1381: app/supply/package_price.py the one-tour package price form (a grid row into the
+                           DMC's open package draft), app/suppliers/quick_add.py Quick add DMC,
+                           app/routers/package_price.py their routes
   app/catalog/price_history.py  AA-1029 (bk-039): dated price history (close open rows, insert the new set; as_of)
   app/catalog/price_versions.py  AA-1091 (bk-054): price list versions (draft / submit with frozen diff + impact /
                            approve / reject / withdraw + preview, maker-checker; workbook import drafts)
@@ -382,6 +385,10 @@ backend/
                            a net; summary per status and country; staff CSV) + the rate-sheet dry-run impact
   app/supply/rate_sheet.py AA-1029: supplier rate-sheet Excel import (openpyxl, read-only) into a draft contract
                            (the dry run adds `impact`: the plans that use the sheet's items, priced once it is published)
+  app/supply/workbook_lists.py  AA-1382: the dropdowns (Excel list validation over a Lists sheet) and the "Advanced
+                           file. Pilot FIT: use the Package grid" Read me line of the item-by-item templates;
+                           template_lists.py: which code column of the rate sheet, the supplier pack and the tour price
+                           workbook gets which list, and the lists from the database
   app/suppliers/pack_import.py  AA-1187: the supplier pack (one workbook per supplier -> the supplier pending, its
                            hotels, room types, services, a draft contract with rates and terms; Check then Import);
                            pack_sheet.py reads the workbook, pack_template.py builds the blank one, pack_activation.py
@@ -1209,6 +1216,14 @@ Staff: the commercial drawer shows the from price, the reference (Mark reviewed)
 (`POST …/prices/recompute`); cost sheet rows carry a badge; the b2b rule takes the RRP markup; suppliers have
 "Import rate sheet".
 
+**Item-by-item templates are Advanced (AA-1382).** The rate sheet (now with a `Read me` first), the supplier pack and the
+tour price workbook carry a dropdown on every code column (type, unit, payment basis / method, meal plan, channel, pax
+type, currency, country, yes / no, departure status, inventory kind; `app/supply/template_lists.py`), backed by a
+visible `Lists` sheet the importers skip silently; codes-only columns use Excel's stop style, columns that also take
+another spelling (a country or board name, comma separated categories) the warning style. Each Read me opens with
+"Advanced file. Pilot FIT: use the Package grid"; the three drawers (Import workbook, Import supplier pack, Import rate
+sheet) show an "Advanced" note pointing to the DMC package prices of Price setup.
+
 **Price readiness** (`app/catalog/price_readiness.py`, `GET /booking/catalog/price-readiness`, `pricing.read`; since
 AA-1260 no page of its own: `/pricing/readiness` redirects to Price setup, which shows the same statuses, the
 can-operate check and this report's CSV): one status per trip plan so staff see which tours price and what
@@ -1464,7 +1479,24 @@ package, with no day-by-day hotels and services (`app.catalog.package_rates`):
   business-owner self-approval, else that flag rides on the package's link row: one row per package), the ready ones
   are linked and their tours recomputed at once (at most 50; the nightly job does the rest). Activating needs
   `supplier.activate`; a publisher without it leaves them `waiting`. The PATCH answer carries `packages` (`activated`,
-  `linked`, `waiting`, `recomputed`) and the contract review lists the packages (`activates_on_publish`). The component editor and the price workbook's Components sheet never list,
+  `linked`, `waiting`, `recomputed`) and the contract review lists the packages (`activates_on_publish`). **One-tour
+  form (AA-1381)**: Price setup › a tour › "Package price" (`supply.write`; `GET` / `POST
+  /booking/suppliers/{ref}/package-price[?dry_run=true]`, `app.supply.package_price`): pick the DMC (active, or pending
+  after Quick add), type the net per person per group size in force, the single supplement and the child net with its
+  ages (the package grid's row, read by `rate_sheet_grid.read_record`, so the same rules and codes; 422
+  `package_price_invalid` with each problem's form `field`). The save writes into the DMC's **open package draft** (its
+  newest draft holding only package rates; created as `Package prices <year>` when missing, its currency fixed:
+  `currency_mismatch`) and replaces only that tour's package rates there (`delete_rate` / `create_rate`, one audit row
+  each), so one draft per DMC collects its tours for the one approval; the GET prefills from that draft, else from the
+  newest published contract pricing the package today (`periods` = date ranges there; the form edits the first). A
+  package grid re-imported with the open draft's Title + Valid from still replaces the whole draft. **Quick add DMC**
+  (Suppliers and Price setup, `supply.write`; `POST /booking/suppliers/quick-add`, choices from `GET
+  …/quick-add/options`): company name, country, contact e-mail, currency, payment terms (an active `terms_basis` the
+  contract mapping knows) create the supplier **pending** (category `dmc`, `create_supplier`) and its open package draft
+  (valid from today, the currency) with the terms on the draft (`contract_terms.from_profile` + `put_terms`: contract
+  terms are the only supplier payment terms since bk-086); the form may price a pending DMC (its package starts
+  inactive and goes live with the supplier's activation, like a supplier pack record). AA-1382: the `Tour key` of the
+  Package sheet (and the grid) also takes the tour's CIS SKU (unique SKU only; `catalog.v_tour`, fail soft). The component editor and the price workbook's Components sheet never list,
   replace or remove the package; the generic service editor refuses to change a package's type, unit, tour key or
   title (422 `package_managed_by_rate_sheet`; status and notes stay editable); the B2B products feed lists a package
   tour as `tp:` only. A single supplement rate is refused on any service that is not a package, on create, on PATCH
@@ -2007,7 +2039,8 @@ download the blank pack, Check, Import, a results table), `supply.write`.
 
 - **Routes**: `GET /booking/supplier-packs/template` (`supply.read`: Read me, Supplier, Hotels & room types, Services,
   Rates, Terms, and a Lists sheet of the live codes: active countries, payment basis / method choices of bk-067, the
-  fixed vocabularies; no example data) and `POST /booking/supplier-packs[?dry_run=true]` (`supply.write`, the .xlsx as
+  fixed vocabularies, AA-1382 the supplier currencies; no example data; AA-1382: a dropdown on every code column,
+  `template_lists.PACK_PLAN`, and the Read me opens with "Advanced file. Pilot FIT: use the Package grid") and `POST /booking/supplier-packs[?dry_run=true]` (`supply.write`, the .xlsx as
   base64 JSON like a rate sheet; the staff BFF allows the 2 MB upload). Sheets: see the `pack_sheet` docstring.
   `Rates` is read by the rate sheet's own row reader (a row names Hotel code + Room type, or Service code) and
   `Terms` by its contract reader plus `contract_terms.parse` (Cancellation tiers `60:0, 30:25, 0:100`, deposit,

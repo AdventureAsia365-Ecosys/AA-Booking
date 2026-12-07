@@ -68,6 +68,7 @@ import io
 import json
 import re
 import zipfile
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
@@ -92,6 +93,8 @@ from app.supply import (
     rate_sheet_package,
     rates,
     restrictions,
+    template_lists,
+    workbook_lists,
 )
 from app.supply.rate_sheet_cells import (  # noqa: F401 — re-exported: activity_import reads the cell helpers here
     AGE_MAX,
@@ -733,10 +736,12 @@ def build_workbook(
     season_rows: list[tuple[Any, ...]] | None = None,
     child_rows: list[tuple[Any, ...]] | None = None,
     inventory_rows: list[tuple[Any, ...]] | None = None,
+    currencies: Sequence[str] = (),
 ) -> bytes:
     """An AA rate-sheet workbook: the empty template, or one filled with the given rows (tests, fixtures, and the
     export of a contract, :mod:`app.supply.rate_sheet_export`; AA-1153: with the Seasons, Hotel children and
-    Inventory sheets). Text cells never become formulas (:func:`_append`)."""
+    Inventory sheets). Text cells never become formulas (:func:`_append`). AA-1382: a Read me first and a dropdown on
+    every code column (``currencies`` = the Contract sheet's currency list; empty = no currency dropdown)."""
     wb = Workbook()
     ws = wb.active
     ws.title = CONTRACT_SHEET
@@ -761,10 +766,13 @@ def build_workbook(
         sheet.append(list(columns))
         for row in extra or []:
             _append(sheet, list(row))
+    workbook_lists.add_readme(wb, rate_sheet_grid.README, template_lists.RATE_SHEET_README)
+    lists = workbook_lists.write_lists(wb, template_lists.rate_sheet_lists(currencies))
+    workbook_lists.apply(wb, template_lists.RATE_SHEET_PLAN, lists)
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
 
 
-def template() -> bytes:
-    return build_workbook()
+def template(currencies: Sequence[str] = ()) -> bytes:
+    return build_workbook(currencies=currencies)

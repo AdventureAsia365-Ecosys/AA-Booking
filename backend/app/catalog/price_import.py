@@ -94,6 +94,7 @@ from app.catalog.price_import_rows import (  # noqa: F401
 from app.errors import Forbidden, Invalid
 from app.pricing import engine
 from app.supply import rate_sheet as rs
+from app.supply import template_lists, workbook_lists
 from app.supply.rate_sheet import Problem
 
 MAX_BYTES = rs.MAX_BYTES
@@ -144,6 +145,7 @@ REQUIRED: dict[str, tuple[str, ...]] = {
     **pack.REQUIRED,
 }
 README_LINES = (
+    workbook_lists.PILOT_LINE,  # AA-1382: this workbook is Advanced; a pilot FIT tour uses the package grid
     "AA price setup workbook: many tours at once.",
     "Tour key = the tour's catalog key (Price setup page, or this file prefilled). Title and Country are for reading.",
     "Tours: Sellable yes / no (empty = unchanged). A sellable tour needs its components (hotels and services), or a "
@@ -303,7 +305,7 @@ def parse(data: bytes) -> Sheets:
                 getattr(sheets, attr).extend(_rows(wb[name], sheet, sheets.problems, budget))
             elif key == rs._key(pack.BASE):
                 sheets.base = pack.read_base(wb[name], MAX_ROWS)
-            elif key != rs._key(README):
+            elif key not in (rs._key(README), rs._key(workbook_lists.LISTS)):
                 sheets.ignored_sheets.append(name)
     finally:
         wb.close()
@@ -860,10 +862,11 @@ def build_workbook(
     notes: Sequence[str] = (),
     meetings: Sequence[Mapping[str, Any]] = (),
     export_base: bool = False,
+    lists: Mapping[str, Sequence[str]] | None = None,
 ) -> bytes:
     """The workbook: empty, or prefilled with the given rows (dicts keyed like the database rows); ``notes`` = more
     README lines (AA-1175: the group sizes of the computed prices in force); ``export_base`` = the hidden sheet of the
-    tour pack values at export (AA-1187: a cell the maker leaves as exported never reverts a newer form edit)."""
+    tour pack values at export (AA-1187); ``lists`` = AA-1382 the dropdowns' Lists sheet (``template_lists``)."""
     wb = Workbook()
     ws = wb.active
     ws.title = README
@@ -929,17 +932,24 @@ def build_workbook(
                     cell.number_format = "yyyy-mm-dd"
                 elif isinstance(cell.value, str) and cell.value.startswith(FORMULA_START):
                     _as_text(cell)
+    if lists:
+        workbook_lists.apply(wb, template_lists.PRICE_PLAN, workbook_lists.write_lists(wb, lists))
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
 
 
-def template(notes: Sequence[str] = ()) -> bytes:
-    return build_workbook(notes=notes)
+def template(notes: Sequence[str] = (), lists: Mapping[str, Sequence[str]] | None = None) -> bytes:
+    return build_workbook(notes=notes, lists=lists)
 
 
 async def prefilled(
-    conn: asyncpg.Connection, items: Sequence[Mapping[str, Any]], *, today: date, notes: Sequence[str] = ()
+    conn: asyncpg.Connection,
+    items: Sequence[Mapping[str, Any]],
+    *,
+    today: date,
+    notes: Sequence[str] = (),
+    lists: Mapping[str, Sequence[str]] | None = None,
 ) -> bytes:
     """The workbook prefilled with the current state of the given workbench rows (at most :data:`MAX_TOURS`)."""
     chosen = list(items[:MAX_TOURS])
@@ -958,6 +968,7 @@ async def prefilled(
         notes=(*notes, note) if note else notes,
         meetings=await pack.export_meetings(conn, keys, today),
         export_base=True,
+        lists=lists,
     )
 
 

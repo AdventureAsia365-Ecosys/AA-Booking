@@ -20,6 +20,7 @@ import {
 } from "@/lib/api/priceWorkbench";
 import { problemLine, problemsBySheet } from "@/ui/booking/priceWorkbench";
 import { Button, Drawer, LightTable, LinkButton, Pill, useT, useToast, type LightColumn } from "@/ui";
+import { AdvancedTemplateNote } from "@/app/(staff)/_parts/AdvancedTemplateNote";
 import { PackChanges, PackTotals, packParts } from "./ImportPackPreview";
 import { M, type MessageKey } from "./messages";
 
@@ -149,6 +150,7 @@ export function ImportDrawer({ filters, onClose }: { filters: WorkbenchFilters; 
       }
     >
       <div className="flex min-w-0 flex-col gap-4" data-testid="price-import-drawer">
+        <AdvancedTemplateNote showLink={false} />
         <p className="text-[13px] text-muted">{t("importIntro")}</p>
         <div className="flex flex-wrap gap-3">
           <LinkButton onClick={() => download(false)}>

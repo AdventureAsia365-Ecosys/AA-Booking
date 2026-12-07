@@ -17,6 +17,7 @@ import { Download, FileSpreadsheet } from "lucide-react";
 import { ApiError } from "@/lib/api/client";
 import { suppliersApi, type RateSheetImpact, type RateSheetProblem, type RateSheetResult } from "@/lib/api/suppliers";
 import { Button, FormDrawer, LinkButton, Pill, PriceReadinessBadge, useToast } from "@/ui";
+import { AdvancedTemplateNote } from "@/app/(staff)/_parts/AdvancedTemplateNote";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
 import { useBookingFormat } from "@/ui/local/useBookingFormat";
@@ -182,6 +183,7 @@ export function RateSheetDrawer({ supplierRef, onClose }: { supplierRef: string;
       error={error ?? (problems.length ? t("{0} problem(s) in the sheet: nothing was imported.", problems.length) : null)}
       width={560}
     >
+      <AdvancedTemplateNote />
       <p className="text-[13px] text-muted">
         {t("One sheet per service type (Hotel, Transport, Guide, Entrance, Activity, Meal) and a Contract sheet. Items are matched by their hotel code and room type, or their service code. The import creates a draft contract; a second person publishes it.")}{" "}
         {t("Optional sheets: Seasons, Hotel children, Inventory (allotment, free sale, on request) and Package (a DMC's net price of a whole tour, by tour key). To change a contract, download it from the Rates tab (Excel), edit it and import it here.")}

@@ -70,6 +70,7 @@ from app.supply import (
     rate_sheet_match,
     rates,
     records,
+    template_lists,
 )
 from app.supply.rate_sheet_cells import Problem
 
@@ -674,4 +675,6 @@ async def lists(conn: asyncpg.Connection) -> dict[str, list[str]]:
             r["code"] for r in options if r["kind"] == "terms_basis" and r["code"] in contract_terms.PROFILE_BASES
         ],
         "Payment method": [r["code"] for r in options if r["kind"] == "terms_method"],
+        "Currencies": await template_lists.supplier_currencies(conn),  # AA-1382: the Rates / Terms dropdowns
+        "Yes / no": list(template_lists.YES_NO),
     }

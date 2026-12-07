@@ -27,7 +27,7 @@ from app.auth.staff import Staff, get_pool, require
 from app.errors import Invalid
 from app.routers.trip_cases import Email
 from app.suppliers import pack_import, pack_template, service
-from app.supply import package_grid_export, rate_review, rate_sheet, rate_sheet_export
+from app.supply import package_grid_export, rate_review, rate_sheet, rate_sheet_export, template_lists
 
 router = APIRouter(prefix="/booking", tags=["suppliers"])
 
@@ -261,10 +261,13 @@ RATE_SHEET_B64_MAX = (rate_sheet.MAX_BYTES * 4) // 3 + 4
 
 
 @router.get("/rate-sheets/template")
-async def rate_sheet_template(_: CanRead) -> Response:
-    """The empty AA rate-sheet workbook (Contract sheet + one sheet per service type)."""
+async def rate_sheet_template(_: CanRead, pool: Pool) -> Response:
+    """The empty AA rate-sheet workbook (Read me, Contract sheet, one sheet per service type; AA-1382: dropdowns on
+    the code columns from a Lists sheet)."""
+    async with pool.acquire() as conn:
+        currencies = await template_lists.supplier_currencies(conn)
     return Response(
-        content=rate_sheet.template(),
+        content=rate_sheet.template(currencies),
         media_type=XLSX,
         headers={"Content-Disposition": 'attachment; filename="aa-rate-sheet-template.xlsx"'},
     )

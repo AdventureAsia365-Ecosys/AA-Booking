@@ -153,8 +153,9 @@ def test_the_grid_rows_count_against_the_row_cap() -> None:
     assert len(rs.parse(_book(rows), max_rows=27).rows) == 27
 
 
-def test_a_full_rate_sheet_still_lists_its_read_me_as_not_read() -> None:
-    assert grid.not_read(["Read me", "Notes"], {"contract": "Contract"}) == ["Read me", "Notes"]
+def test_the_templates_own_help_sheets_are_never_listed_as_not_read() -> None:
+    # AA-1382: every rate sheet template has a Read me and a Lists sheet; a Tour list is only the grid's help.
+    assert grid.not_read(["Read me", "Notes", "Lists", "Tour list"], {"contract": "Contract"}) == ["Notes", "Tour list"]
     assert grid.not_read(["Read me", "Notes", "Lists"], {"package grid": "Package grid"}) == ["Notes"]
 
 

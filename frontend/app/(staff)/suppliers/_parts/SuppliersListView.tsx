@@ -25,6 +25,7 @@ import { useSupplierActions } from "./useSupplierActions";
 import { SupplierProfileChoices } from "./SupplierProfileChoices";
 import { ExpiringContracts } from "./ExpiringContracts";
 import { SupplierPackDrawer } from "./SupplierPackDrawer";
+import { QuickAddDmcButton } from "./QuickAddDmcDrawer";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
 import { MSG } from "./SuppliersListView.messages";
@@ -262,6 +263,7 @@ function ListActions({ canWrite }: { canWrite: boolean }) {
           <ListChecks size={15} /> {t("Profile choices")}
         </Button>
       )}
+      <QuickAddDmcButton />
       {canWrite && (
         <Button variant="secondary" onClick={() => setPackOpen(true)}>
           <FileSpreadsheet size={15} /> {t("Import supplier pack")}

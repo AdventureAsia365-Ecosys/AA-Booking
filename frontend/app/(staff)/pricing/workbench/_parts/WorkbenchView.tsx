@@ -64,6 +64,8 @@ import { ComponentsDrawer } from "./ComponentsDrawer";
 import { VersionsDrawer } from "./VersionsDrawer";
 import { ImportDrawer } from "./ImportDrawer";
 import { PackageGridButton } from "./PackageGridDrawer";
+import { PackagePriceHost, PackagePriceLink } from "./PackagePriceDrawer";
+import { QuickAddDmcButton } from "../../../suppliers/_parts/QuickAddDmcDrawer";
 import { OPERABLE_META, OperableCell } from "./OperableCell";
 import { useTx } from "@/ui/local/useTx";
 import { M, type MessageKey } from "./messages";
@@ -250,6 +252,7 @@ function Workbench() {
   const openTour = (tourKey: string, tab: DrawerTab) => setMany({ ...drawerQuery({ tourKey, tab }), ...keepPage });
   const closeTour = () => setMany({ ...drawerQuery(null), ...keepPage });
   const [downloading, setDownloading] = useState(false);
+  const [packageTour, setPackageTour] = useState<string | null>(null); // AA-1381: the one-tour DMC package price drawer
   const tx = useTx();
 
   const report = useQuery({
@@ -320,7 +323,7 @@ function Workbench() {
         return (
           <span className="flex flex-col items-start gap-1">
             <Pill tone={STEP_TONE[r.next_step] ?? "warning"}>{t(`step_${r.next_step}` as MessageKey) as string}</Pill>
-            <span className="flex flex-wrap gap-x-3 gap-y-1 text-[13px]">
+            <span className="flex flex-wrap gap-x-3 gap-y-2 text-[13px]">
               {served && (
                 <LinkButton
                   onClick={(e) => {
@@ -339,6 +342,7 @@ function Workbench() {
               >
                 {t("openVersions")}
               </LinkButton>
+              <PackagePriceLink tourKey={r.tour_key} onOpen={setPackageTour} />
               {!opensDrawer && href && (
                 <Link
                   href={href}
@@ -378,6 +382,7 @@ function Workbench() {
           >
             <Download size={13} /> {t("downloadWorkbook")}
           </Button>
+          <QuickAddDmcButton size="sm" onAdded={() => undefined} />
           <PackageGridButton />
           {canEdit && (
             <Button variant="primary" size="sm" onClick={() => setImporting(true)}>
@@ -527,7 +532,7 @@ function Workbench() {
           onTab={(tab) => openTour(drawer.tourKey, tab)}
         />
       )}
-
+      <PackagePriceHost tourKey={packageTour} titleOf={(key) => tourTitle(key, items)} onClose={() => setPackageTour(null)} />
     </PageFrame>
   );
 }
