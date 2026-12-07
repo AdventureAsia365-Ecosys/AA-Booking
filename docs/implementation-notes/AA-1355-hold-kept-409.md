@@ -32,16 +32,31 @@ migration-only PR before this one adds `b2b_final_quotes.hold_kept_until` and `t
   hold lapsed" on the line and "price hold lapsed: withdraw the request and ask again" on the request; the existing
   withdraw then "Ask suppliers" path asks the DMC again, and the withdraw already prices the hold from the remaining
   answers.
-- **Extensions never outlast the DMC** (review fix, ADR 0024 consequences): `extend_hold` caps the new expiry at the
-  earliest DMC lapse behind the hold's current price (`price_hold.capped_extension`, the same rule as the final
-  quote, read live from the quote's new-net requests rather than from the stored basis, so it also covers a hold whose
-  final quote was not made yet); when the hold already runs until then it is 409 `extend_limit` (existing code). A
-  hold with no new net (or none stated) extends as before.
+- **Extensions never outlast the DMC after a price change** (review fix, ADR 0024 consequences): `extend_hold` caps
+  the new expiry at the DMC lapse the hold's final quote was kept on (`price_hold.capped_extension` →
+  `extend_ceiling`: `b2b_final_quotes.terms_basis.dmc.until` of the row whose `final_quote_id` is the hold's quote);
+  when the hold already runs until then it is 409 `extend_limit` (existing code). **Review round 2 fix:** round 1 read
+  the cap live from every new-net request of the hold's quote, which also capped a hold still on its provisional
+  quote (other suppliers pending): the agency was refused (409 naming "the supplier holds this price only until …")
+  for a price it never saw, and the hold could expire (AA-1383 withdraws every request) while AA re-asked the DMC.
+  ADR 0024 caps only "the agency's hold after a price change", so a provisional hold now extends as before; the gate
+  already keeps a lapsed DMC price from being passed on, and the final quote made later sets its own ceiling. The
+  stored basis is exactly "the requests inside the price the agency holds" (answered before that final quote). A hold
+  with no final quote, one kept on no DMC hold, or a final quote made before bk-093 extends as before.
+- **Which rule wins, 7c or 12** (review round 2): 7c says the kept expiry is never shorter than the hold had
+  (`max(expires_at, now + hours)`); 12 says never later than the DMC hold. When both apply, 12 wins (the hold may be
+  shortened: AA carries no gap). Recorded as root ADR 0024 "Note S307" with the contract text.
 - **"DMC stated no price hold"** (spec gap, ADR 0024 decision 12 "asked again before the price is passed on"): shown,
   not blocking. Staff see "DMC stated no price hold: ask it how long it holds this price" on the request and "N DMCs
-  stated no price hold: ask them before the agency confirms" under the hold's final price. Blocking would never clear:
-  a supplier answer has no field for the hours, and the contract simply has none. Tech lead to decide whether the
-  answer form should gain a "price held for N hours" field (then the gate can block on it).
+  stated no price hold: ask them before the agency confirms" under the hold's final price. **Corrected reasoning
+  (review round 2):** round 1 said a block could never clear. It can: `terms_basis` is frozen when a request is sent,
+  so staff can publish `price_hold_hours` on the DMC's contract, withdraw the request and ask again; the new request
+  carries the stated hours and the block clears. The real cost is reach: every Dev DMC resolves `not_stated` today (no
+  AA default, by design), so blocking would hold back every new net until each DMC contract is filled in, and until
+  then the DMC cap is inert and AA can carry exactly the gap decision 12 forbids. **Tech lead question** (options):
+  (a) block in the supplier gate like a lapsed hold (route above clears it; staff work per DMC contract first);
+  (b) a "price held for N hours" field on the supplier answer form (then the gate blocks until it is filled);
+  (c) keep flagging (today). Default kept: (c), because (a) would stop every Dev final quote at once.
 - **Where the DMC hold comes from**: the request's frozen `terms_basis` (decision 5), never today's contract.
 - **Basis** (decision 5) on the final quote row: agency key / value / source (`default` until per-agency terms exist),
   the binding DMC hold (value, source, contract, request), how many requests stated none, the previous expiry and
@@ -84,6 +99,13 @@ migration-only PR before this one adds `b2b_final_quotes.hold_kept_until` and `t
   fall still books);
   `test_aa1359_final_quote.py` updated (a rise now needs the final hash), fixtures in two unit tests.
 - Docs: `CONTEXT.md` (final quote section), `docs/api/openapi.json`, the gap table in `AA-1355-dmc-commercial-rules.md`.
+- Review round 2: `price_hold.extend_ceiling` reads the held final quote's `terms_basis.dmc.until` (`KEPT_DMC_UNTIL_SQL`,
+  none on a provisional quote), `price_hold.lapsed_in` (pure), `confirm_gate.mark_lapsed(holds=…)` and
+  `gate_desk.hold_view` (one read per hold), `final_quote.settle_hold` (audit row on a lapsed price), docstrings and
+  `CONTEXT.md` (extension cap, ADR 0024 Note S307, confirm order). Tests: unit
+  `test_the_extend_ceiling_is_the_dmc_lapse_the_final_quote_was_kept_on`; integration
+  `test_an_extension_before_any_price_change_is_not_capped_by_a_dmc_hold` (new) and the lapsed case now extends
+  (`payment_claimed`) instead of asserting 409.
 
 ## Tradeoffs
 
@@ -115,4 +137,17 @@ migration-only PR before this one adds `b2b_final_quotes.hold_kept_until` and `t
   (AA default only today); (2) a DMC that stated no price hold is flagged, not blocked; (3) the brief's "409 when the
   hold expired" is kept as the existing 410 `hold_expired`.
 - The supplier gate now reads one more query per check (`price_hold.QUOTE_REQUESTS_SQL`, one indexed join per quote);
-  the staff tab runs it per listed hold (at most 100).
+  the staff tab runs it once per listed hold (at most 100; review round 2: `hold_view` reads the holds once and passes
+  them to `mark_lapsed`, it used to read them twice).
+- `settle_hold` still swallows `PriceHoldLapsed` (a last guard: `ready()` and `_store()` share `now`), and now also
+  writes an audit row `b2b_hold.final_quote_price_hold_lapsed` (request id and lapse time) so staff see it in the audit
+  log when only that path fires (review round 2 nit).
+- **Migration order (review round 2, checked in AA-CIS-Infra `db/run_migration.py` `plan_pending`):** readiness is a
+  set check, not a max (`app/db.py` `REQUIRED_SCHEMA_VERSIONS`, `/booking/health/ready` lists `missing_schema_versions`),
+  so a lower key applied later never breaks readiness. Migration Apply (apply-pending) is strict number order (root
+  ADR 0017 d5): while bk-089 to bk-092 are neither registered nor copied, bk-093 is a `gap` stop, and a bk-089..092
+  copied after bk-093 is registered is an `out-of-order` stop. Both cases are applied by hand: DB Migrate `check`
+  then `apply` with `migration=booking/093_final_quote_hold_kept.sql` (and the same for each later lower key). Simplest:
+  ship bk-089..092 first when they are ready; otherwise apply bk-093 by hand and tell the other lanes.
+- Confirm order (contract 1.20): an unknown hash (no quote of the hold) is 409 `price_changed` first (as since 1.0),
+  then a confirmed hold returns its booking, then an expired / released hold is 410, then the unseen-rise 409.

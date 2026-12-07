@@ -15,16 +15,24 @@ agency keeps its hold at the new price for a while, and releasing it stays free 
   (:func:`app.b2b.final_quote.unpriced_tour_requests`: never passed on). The earliest lapse limits the agency's hold.
 - **A DMC that stated no hold** adds no limit: it is counted in the basis (``dmc_not_stated``) and shown to staff on
   "Waiting for suppliers" ("stated no price hold"), the contract drawer already warns ``price_hold_not_stated``.
-  ADR 0024's "asked again before the price is passed on" stays a staff step: a supplier answer has no field for the
-  hours, so blocking on it could never clear (recorded in the implementation notes as a tech lead question).
+  ADR 0024's "asked again before the price is passed on" is not enforced yet (a tech lead question in the
+  implementation notes): a block could clear (staff publish ``price_hold_hours`` on the DMC contract, withdraw the
+  request and ask again: the new request freezes the new terms), but every Dev DMC states none today, so it would
+  hold back every new net until each contract is filled in.
 - **A DMC price hold that already lapsed** (:func:`lapsed_lines`): its price is no longer held, so AA does not pass it
   on (no final quote, :func:`kept_until` raises :class:`PriceHoldLapsed`) and the supplier gate blocks the confirm on
   its lines (:mod:`app.b2b.confirm_gate`) until staff ask the DMC again (withdraw the request, then "Ask suppliers").
 - **The new expiry** (:func:`kept_until`): at least the agency hours from now (the hold is never cut short by the
   agency rule: a later expiry the agency already had stays), then never later than the earliest DMC price lapse (that
   one may shorten the hold), and a hold's growth never passes the first departure start (like the hold and its
-  extension). The extension fields are never touched (``b2b_holds_extend_chk``); an extension never passes the DMC
-  lapse either (:func:`extend_ceiling`, ADR 0024 consequences).
+  extension). The extension fields are never touched (``b2b_holds_extend_chk``). Once a final quote passed a new
+  price on, an extension never passes the DMC lapse that final quote was kept on either (:func:`extend_ceiling`,
+  ADR 0024 consequences: "the agency's hold after a price change"). Before any price was passed on (the hold still
+  holds its provisional quote, some suppliers may still be pending) nothing caps an extension: the agency has seen no
+  new price, the supplier gate already keeps a lapsed DMC price from being passed on, and the final quote made later
+  sets its own ceiling.
+- **Which rule wins** (ADR 0024, Note S307): 7c's "never shorter" yields to decision 12: the DMC lapse may shorten a
+  longer expiry the hold already had, because AA never carries a gap.
 
 The result and the values it came from are stored on the final quote row (``hold_kept_until``, ``terms_basis``;
 decision 5): the agency sees the time (contract ``FinalQuote.hold_kept_until``), staff also see the basis.
@@ -66,6 +74,12 @@ JOIN booking.supplier_request_items i ON i.supplier_request_id = r.id
 WHERE r.status = 'confirmed_new_net' AND i.quote_id = $1::uuid
 GROUP BY r.id, r.terms_basis, r.answered_at
 ORDER BY r.id
+"""
+# The DMC price lapse a final quote kept the agency's hold on (bk-093; NULL: none stated, or made before bk-093). A
+# provisional quote has no row here: no ceiling.
+KEPT_DMC_UNTIL_SQL = """
+SELECT terms_basis -> 'dmc' ->> 'until' FROM booking.b2b_final_quotes WHERE final_quote_id = $1::uuid
+ORDER BY created_at DESC, id DESC LIMIT 1
 """
 DEPARTURE_START_SQL = """
 SELECT min(d.start_date) FROM booking.b2b_hold_lines l JOIN booking.departures d ON d.id = l.departure_id
@@ -205,22 +219,30 @@ async def quote_holds(conn: asyncpg.Connection, quote_id: str) -> list[DmcHold]:
     ]
 
 
+def lapsed_in(holds: Iterable[DmcHold], now: datetime) -> set[int]:
+    """The lines of ``holds`` whose DMC price hold for a new net already lapsed (pure)."""
+    return {n for h in holds if h.lapsed(now) for n in h.line_nos}
+
+
 async def lapsed_lines(conn: asyncpg.Connection, quote_id: str, now: datetime) -> set[int]:
     """The quote lines whose DMC price hold for a new net already lapsed (the supplier gate blocks them)."""
-    return {n for h in await quote_holds(conn, quote_id) if h.lapsed(now) for n in h.line_nos}
+    return lapsed_in(await quote_holds(conn, quote_id), now)
 
 
-async def extend_ceiling(conn: asyncpg.Connection, quote_id: str, now: datetime) -> datetime | None:
-    """The latest time an extension may run the hold of ``quote_id`` to: the earliest DMC price lapse behind its
-    price (None: no DMC stated one). ADR 0024: the agency's hold after a price change never outlasts it."""
-    first = first_lapse(await quote_holds(conn, quote_id), now)
-    return first.until(now) if first is not None else None
+async def extend_ceiling(conn: asyncpg.Connection, quote_id: str) -> datetime | None:
+    """The latest time an extension may run a hold holding ``quote_id`` to: when ``quote_id`` is a final quote, the
+    DMC price lapse it was kept on (its ``terms_basis.dmc.until``: the earliest lapse among the new nets inside the
+    price the agency holds). None: the hold still holds its provisional quote (no price was passed on; ADR 0024 caps
+    only "the agency's hold after a price change"), the final quote was kept on no DMC hold (none stated), or it was
+    made before bk-093 (no basis)."""
+    stored = await conn.fetchval(KEPT_DMC_UNTIL_SQL, quote_id)
+    return datetime.fromisoformat(stored) if stored else None
 
 
 async def capped_extension(conn: asyncpg.Connection, quote_id: str, expires_at: datetime, wanted: datetime) -> datetime:
     """An extension's new expiry ``wanted`` (already capped by the departure start), never past
     :func:`extend_ceiling`; 409 ``extend_limit`` when the hold already runs until the DMC's price lapses."""
-    ceiling = await extend_ceiling(conn, quote_id, datetime.now(UTC))
+    ceiling = await extend_ceiling(conn, quote_id)
     if ceiling is None or wanted <= ceiling:
         return wanted
     if ceiling <= expires_at:

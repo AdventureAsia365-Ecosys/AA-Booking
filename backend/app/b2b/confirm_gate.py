@@ -149,10 +149,18 @@ async def verdicts(conn: asyncpg.Connection, quote_id: str, held: list[Any]) -> 
 
 
 async def mark_lapsed(
-    conn: asyncpg.Connection, quote_id: str, found: list[Verdict], now: datetime | None = None
+    conn: asyncpg.Connection,
+    quote_id: str,
+    found: list[Verdict],
+    now: datetime | None = None,
+    holds: list[price_hold.DmcHold] | None = None,
 ) -> list[Verdict]:
-    """``found`` with each ``supplier`` line whose DMC price hold for a new net lapsed marked ``lapsed`` (blocking)."""
-    lapsed = await price_hold.lapsed_lines(conn, quote_id, now or datetime.now(UTC))
+    """``found`` with each ``supplier`` line whose DMC price hold for a new net lapsed marked ``lapsed`` (blocking).
+    ``holds``: the quote's DMC price holds when the caller already read them (:func:`price_hold.quote_holds`)."""
+    now = now or datetime.now(UTC)
+    if holds is None:
+        holds = await price_hold.quote_holds(conn, quote_id)
+    lapsed = price_hold.lapsed_in(holds, now)
     if not lapsed:
         return found
     return [replace(v, lapsed=True) if v.basis == "supplier" and v.line_no in lapsed else v for v in found]

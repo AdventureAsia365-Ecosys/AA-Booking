@@ -2322,8 +2322,11 @@ Decisions in `docs/implementation-notes/AA-1359.md`; code `app/b2b/final_quote.p
   (`supplier_requests.answered_at`), over every new-net request the hold's quote carries (an earlier final quote's
   too; a hand-priced tour's first net left out). It may shorten the hold: AA carries no gap. A DMC that stated none
   adds no limit, is counted in the basis (`dmc_not_stated`) and is flagged to staff. A hold's growth never passes the
-  first departure start. The extension fields stay untouched; an agency extension never passes the DMC lapse either
-  (409 `extend_limit` when the hold already runs until it). Releasing the hold stays free. The final quote row stores
+  first departure start. The extension fields stay untouched; once a final quote passed a price on, an agency
+  extension never passes the DMC lapse that final quote was kept on (`terms_basis.dmc.until`; 409 `extend_limit` when
+  the hold already runs until it). Before that (the provisional price, some suppliers still pending) no DMC hold caps
+  an extension: the agency has seen no new price (ADR 0024 caps only the hold after a price change). Decision 12 wins
+  over 7c's "never shorter" (ADR 0024 Note S307). Releasing the hold stays free. The final quote row stores
   `hold_kept_until` and `terms_basis` (the agency value and source, the binding DMC hold with its contract, request,
   answer time and lapse, `dmc_not_stated`, `limited_by` = agency / hold / dmc / departure). No policy value in force
   is 503 `unavailable` on the staff answer, like a missing FX rate.

@@ -8,9 +8,11 @@
   gap. With two DMCs answered at different times the earlier lapse wins; a DMC price hold that already lapsed is not
   passed on (no final quote, the confirm is 409 ``supplier_not_confirmed`` with the line ``waiting``, staff see
   "lapsed"), until staff withdraw that request; the price is then passed on from the other DMC's net.
-- The extension fields stay untouched, and an extension never passes the DMC's price hold (409 ``extend_limit``).
+- The extension fields stay untouched, and once a price was passed on an extension never passes the DMC price hold
+  that final quote was kept on (409 ``extend_limit``); before that (provisional price, suppliers pending) the DMC
+  hold caps no extension.
 - A confirm with the provisional hash after a rise is 409 ``final_quote_changed`` carrying the final quote; after a
-  fall it still books at the final price; an expired hold is 410 ``hold_expired`` whatever hash it presents.
+  fall it still books at the final price; an expired hold is 410 ``hold_expired`` before the unseen-rise 409.
 
 All names are invented."""
 
@@ -238,9 +240,12 @@ async def test_a_lapsed_dmc_price_hold_is_asked_again_before_the_price_is_passed
     assert item["ready"] is False and gline["blocking"] and gline["price_hold_lapsed"]
     states = {r["code"]: r["price_hold"] for r in gline["requests"]}
     assert states == {first: "lapsed", second: "held"}
-    # No extension past a lapsed price either.
-    extend = await c.post(f"{url}/extend", json={"reason": "client_recheck"}, headers=_m2m(m2m, "hk-lapse-ext"))
-    _problem(extend, 409, "extend_limit")
+    # No price was passed on: the agency still holds the provisional price, so the extension is not capped by A's
+    # lapsed hold (ADR 0024 caps only the hold after a price change), it gives AA time to ask A again.
+    before = (await _ok(await c.get(url, headers=_m2m(m2m))))["expires_at"]
+    extended = await _ok(await c.post(f"{url}/extend", json={"reason": "payment_claimed"},
+                                      headers=_m2m(m2m, "hk-lapse-ext")))  # fmt: skip
+    assert _at(extended["expires_at"]) > _at(before) > datetime.now(UTC)
     # Staff withdraw A (to ask it again): B's net is passed on at once, kept until B's price lapses.
     await _ok(await c.post(f"/b2b-desk/supplier-requests/{first}/withdraw", headers=sales))
     held = await _ok(await c.get(url, headers=_m2m(m2m)))
@@ -254,6 +259,29 @@ async def test_a_lapsed_dmc_price_hold_is_asked_again_before_the_price_is_passed
     assert basis["dmc"]["request_id"] == b_id
     booked = await c.post(f"{url}/confirm", json={"price_hash": held["price_hash"]}, headers=_m2m(m2m, "hk-lapse-2"))
     await _ok(booked, 201)
+
+
+async def test_an_extension_before_any_price_change_is_not_capped_by_a_dmc_hold(
+    client: Client, admin: asyncpg.Connection, requests_env: dict[str, str]
+) -> None:
+    """The reviewer's case: A confirmed a new net with a 12 h price hold, B is still pending. The agency holds the
+    provisional 48 h hold and has seen no price change: its extension (``payment_claimed``) moves the hold on, never
+    409 ``extend_limit`` naming a price it never saw (the A-lapsed variant is in the next test)."""
+    c, cis, m2m, _ = client
+    quote, hold = await _quote_and_hold(c, m2m, requests_env, "HK-PEND")
+    second = await _second_open_request(admin, quote["quote_id"])
+    first = await _request_code_of(admin, quote["quote_id"], second)
+    await _dmc_price_hold(admin, first, 12)
+    assert (await _answer_new_net(c, cis, first, "1200000.00"))["final_quotes"] == 0  # B still open
+    url = f"/b2b/v1/holds/{hold['hold_id']}"
+    before = _at((await _ok(await c.get(url, headers=_m2m(m2m))))["expires_at"])
+    assert before > datetime.now(UTC) + timedelta(hours=12)  # the old cap would have refused (A lapses sooner)
+    extended = await _ok(await c.post(f"{url}/extend", json={"reason": "payment_claimed"},
+                                      headers=_m2m(m2m, "hk-pend-ext")))  # fmt: skip
+    assert extended["final_quote"] is None and _at(extended["expires_at"]) > before
+    row = await admin.fetchrow("SELECT extended_count, extend_reason FROM booking.b2b_holds WHERE id = $1::uuid",
+                               hold["hold_id"])  # fmt: skip
+    assert (row["extended_count"], row["extend_reason"]) == (1, "payment_claimed")
 
 
 async def test_an_expired_hold_is_410_even_with_the_hash_from_before_a_rise(

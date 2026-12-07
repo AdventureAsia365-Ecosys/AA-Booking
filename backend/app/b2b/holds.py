@@ -587,7 +587,8 @@ async def extend_hold(
     """``POST /holds/{id}/extend`` (scope ``hold``): an active hold gains ``b2b_hold_extend_hours`` on its expiry,
     capped by the earliest departure start, at most ``b2b_hold_max_extensions`` times (0 or 1). A retry with the same
     ``Idempotency-Key`` returns the hold; any other extend past the limit is 409 ``extend_limit``, as is an extend that
-    would not move the expiry (the hold already runs until its departure starts, or until the DMC's price lapses:
+    would not move the expiry (the hold already runs until its departure starts, or, once a final quote passed a new
+    price on, until the DMC price hold that final quote was kept on lapses:
     :func:`app.terms.price_hold.capped_extension`). Expired / released → 410
     ``hold_expired``; confirmed → 422.
 
@@ -615,7 +616,7 @@ async def extend_hold(
             new_expiry = min(new_expiry, departures.start_of(row["start_date"]))
         if new_expiry <= hold["expires_at"]:
             raise B2BError("extend_limit", "the hold already runs until its departure starts; it cannot be extended")
-        # AA-1355 (root ADR 0024 decision 12): never past the DMC's price hold behind the price.
+        # AA-1355 (root ADR 0024 decision 12): after a price change, never past the DMC price hold it was kept on.
         new_expiry = await price_hold.capped_extension(conn, hold["quote_id"], hold["expires_at"], new_expiry)
         await conn.execute(
             "UPDATE booking.b2b_holds SET expires_at = $2, extended_count = extended_count + 1, extended_at = now(),"
@@ -715,7 +716,7 @@ async def confirm_in(
     if hold["stored_status"] == "confirmed":
         out = await _booking_out(conn, hold)
         return out, out["trip_case_code"]
-    if hold["status"] != "active":  # an expired or released hold is 410 first, whatever hash it presents
+    if hold["status"] != "active":  # 410 before the unseen-rise 409 (an unknown hash was 409 price_changed above)
         raise B2BError("hold_expired", f"the hold is {hold['status']}; place a new hold")
     if price_hash in replaced:  # a live hold only: a rise the agency has not seen (ADR 0024 7d)
         await final_quote.refuse_unseen_rise(conn, hold["id"], price_hash, quote)

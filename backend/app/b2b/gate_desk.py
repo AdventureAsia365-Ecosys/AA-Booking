@@ -147,8 +147,9 @@ async def hold_view(conn: asyncpg.Connection, hold: Any) -> dict[str, Any]:
     """One hold with each line's gate verdict and the supplier requests behind it."""
     now = datetime.now(UTC)
     found = await confirm_gate.verdicts(conn, hold["quote_id"], await conn.fetch(HELD_SQL, hold["id"]))
-    found = await confirm_gate.mark_lapsed(conn, hold["quote_id"], found, now)
-    held = {h.request_id: h for h in await price_hold.quote_holds(conn, hold["quote_id"])}
+    holds = await price_hold.quote_holds(conn, hold["quote_id"])  # read once: the lapsed lines and the requests
+    found = await confirm_gate.mark_lapsed(conn, hold["quote_id"], found, now, holds)
+    held = {h.request_id: h for h in holds}
     by_line: dict[str, list[dict[str, Any]]] = {}
     for r in await conn.fetch(REQUESTS_SQL, hold["quote_id"]):
         by_line.setdefault(r["line_ref"], []).append(_request_out(r, held, now))

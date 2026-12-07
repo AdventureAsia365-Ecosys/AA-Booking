@@ -48,15 +48,16 @@ prices the quote again: the **final quote**, a new ``booking.b2b_quotes`` row wi
   price holds the DMCs behind its new nets stated on their contract (each counted from that DMC's answer), and stores
   the time (``hold_kept_until``) with the values it came from (``terms_basis``). A DMC price hold that already lapsed
   is never passed on: no final quote, and the supplier gate blocks the confirm until staff ask the DMC again
-  (:func:`ready`). The extension fields are never touched, and an extension never passes the DMC lapse; releasing the
-  hold stays free. The agency reads the time in ``final_quote.hold_kept_until`` and the hold's ``expires_at``; staff
-  see it on "Waiting for suppliers".
+  (:func:`ready`). The extension fields are never touched, and an extension never passes the DMC lapse the final quote
+  was kept on (none before a price was passed on); releasing the hold stays free. The agency reads the time in
+  ``final_quote.hold_kept_until`` and the hold's ``expires_at``; staff see it on "Waiting for suppliers".
 - **A rise is never confirmed unseen** (ADR 0024 decision 7d, contract 1.20): a confirm presenting the hash of a quote
   a final quote replaced books at the final quote only when the final total is not higher than the total of the quote
   that hash names (:func:`stale_rise`); after a rise it is 409 ``final_quote_changed`` with the final quote in the body,
   so the agency re-reads the hold and confirms with the new hash. Totals are compared, not lines: a total that fell
   while one line rose still books with the old hash (the CRM shows every line's change). An expired or released hold
-  is 410 ``hold_expired`` first, whatever hash it presents.
+  is 410 ``hold_expired`` before the unseen-rise check (a hash that names no quote of the hold is still 409
+  ``price_changed`` first, as before).
 - **Never to the agency**: a net, a margin or a supplier. The final quote answer carries prices and the hash only.
 """
 
@@ -467,7 +468,21 @@ async def settle_hold(
     try:
         return await _store(conn, hold, quote, priced, request_ratios(items, new_net), actor, now, stage)
     except price_hold.PriceHoldLapsed as exc:  # ready() saw it first; kept as the last word before any write
+        # Raised before any write; ready() and _store() share ``now``, so this is defensive only. Staff still see it
+        # in the audit log when only this path fires (the price was not passed on).
         log.warning("b2b_final_quote_price_hold_lapsed hold=%s request=%s", hold["id"], exc.hold.request_id)
+        await audit.record(
+            conn,
+            actor_type="system",
+            actor_ref=actor[:128],
+            action="b2b_hold.final_quote_price_hold_lapsed",
+            entity_type="b2b_hold",
+            entity_id=hold["id"],
+            after={"quote_id": hold["quote_id"], "request_id": exc.hold.request_id,
+                   "lapsed_at": _iso(exc.hold.until(now))},
+            entity_label=f"hold {hold['id'][:8]}",
+            summary="Final quote not made: a supplier's price hold for its new net lapsed; ask the supplier again",
+        )  # fmt: skip
         return None
 
 

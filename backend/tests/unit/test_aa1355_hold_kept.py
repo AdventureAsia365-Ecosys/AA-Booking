@@ -7,7 +7,8 @@ change and the stale-hash 409.
   source and which rule set the time; a DMC price hold that already lapsed is never passed on (``PriceHoldLapsed``);
 - the DMC price hold read from a request's stored ``terms_basis`` (none stated, none stored: no limit; 0 hours is
   refused, never "held until its answer");
-- the quote's new-net requests (a hand-priced tour's first net left out), the lapsed lines and the extend ceiling;
+- the quote's new-net requests (a hand-priced tour's first net left out) and the lapsed lines; the extend ceiling is
+  the DMC lapse the held final quote was kept on, none before a price was passed on;
 - the supplier gate marks a line whose DMC price hold lapsed as blocking (the agency reads ``waiting``);
 - the policy value is the one Pricing > Policy holds (the fake seed 48), never a code literal;
 - :func:`app.b2b.final_quote.stale_rise`: a rise over the total the presented hash names is refused, a fall or no
@@ -151,17 +152,40 @@ def _rows() -> list[dict]:
 
 
 @pytest.mark.asyncio
-async def test_quote_holds_lapsed_lines_and_the_extend_ceiling() -> None:
+async def test_quote_holds_and_lapsed_lines() -> None:
     conn = ScriptedConn().on(QUOTE_REQUESTS, _rows())
     holds = await ph.quote_holds(conn, "q1")
     assert [h.request_id for h in holds] == ["r1", "r2"]
     assert conn.sql(QUOTE_REQUESTS)[0] == ("q1",)
     assert await ph.lapsed_lines(conn, "q1", NOW) == {2, 3}
-    assert await ph.extend_ceiling(conn, "q1", NOW) == NOW - timedelta(hours=2)  # r2's lapse: no extension at all
+    assert ph.lapsed_in(holds, NOW) == {2, 3}
     fresh = ScriptedConn().on(QUOTE_REQUESTS, _rows()[:1])
     assert await ph.lapsed_lines(fresh, "q1", NOW) == set()
-    assert await ph.extend_ceiling(fresh, "q1", NOW) == NOW + timedelta(hours=18)
-    assert await ph.extend_ceiling(ScriptedConn(), "q1", NOW) is None  # no new net: no DMC ceiling
+
+
+KEPT_DMC_UNTIL = "terms_basis -> 'dmc' ->> 'until' FROM booking.b2b_final_quotes"
+
+
+@pytest.mark.asyncio
+async def test_the_extend_ceiling_is_the_dmc_lapse_the_final_quote_was_kept_on() -> None:
+    """ADR 0024 caps only the agency's hold after a price change: the ceiling is the DMC lapse stored on the final
+    quote the hold holds. A provisional quote (no price passed on yet, other suppliers may still be pending) has no
+    ceiling, even when one of its new nets already has a stated (or lapsed) price hold: the supplier gate keeps that
+    price from being passed on, and the final quote made later sets its own ceiling."""
+    until = NOW + timedelta(hours=18)
+    final = ScriptedConn().on(KEPT_DMC_UNTIL, until.isoformat())
+    assert await ph.extend_ceiling(final, "fq1") == until
+    assert final.sql(KEPT_DMC_UNTIL) == [("fq1",)]
+    assert not final.sql(QUOTE_REQUESTS)  # never the provisional quote's open requests
+    provisional = ScriptedConn().on(QUOTE_REQUESTS, _rows())  # r2 lapsed, but nothing was passed on
+    assert await ph.extend_ceiling(provisional, "q1") is None
+    # The extension runs past it untouched; under a final quote it stops at the DMC lapse, or is 409 at it.
+    wanted = NOW + timedelta(hours=24)
+    assert await ph.capped_extension(provisional, "q1", NOW + timedelta(hours=2), wanted) == wanted
+    assert await ph.capped_extension(final, "fq1", NOW + timedelta(hours=2), wanted) == until
+    with pytest.raises(errors.B2BError) as caught:
+        await ph.capped_extension(final, "fq1", until, wanted)
+    assert caught.value.error == "extend_limit"
 
 
 @pytest.mark.asyncio
