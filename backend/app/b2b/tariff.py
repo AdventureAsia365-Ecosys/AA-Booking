@@ -118,6 +118,7 @@ from app.b2b.components import (
 )
 from app.b2b.errors import B2BError
 from app.b2b.package_quote import price_lines
+from app.b2b.tariff_rows import ROWS_SQL
 from app.catalog import cost_sheet, liveness
 from app.catalog.destinations import CATALOG_ERRORS
 from app.pricing import engine, repository, seasons
@@ -132,21 +133,6 @@ MAX_ROWS = 3000  # matrix rows per tariff (the read stops there and says so: ``t
 MAX_CELLS = 6000  # tariff rows once the windows are cut at rate changes (``truncated`` too)
 # Rate lookups a tp: line of the plan needs for the band's party: one per service, up to two room mixes per room.
 LOOKUPS_PER_COMPONENT = 2
-
-ROWS_SQL = """
-SELECT DISTINCT ON (p.source_id, pr.valid_from, pr.valid_to, pr.pax_min, pr.pax_max)
-       p.id::text AS plan_id, p.source_id, t.title, t.country, t.duration_days,
-       (SELECT count(*) FROM booking.trip_plan_components c WHERE c.trip_plan_id = p.id) AS components,
-       pr.season, pr.peak, pr.valid_from, pr.valid_to, pr.pax_min, pr.pax_max,
-       pr.rrp_amount, pr.currency::text AS rrp_currency, pr.computed, pr.overridden
-FROM booking.trip_plans p
-JOIN booking.trip_plan_prices pr ON pr.trip_plan_id = p.id AND pr.channel = 'b2b' AND pr.valid_to >= $1
-JOIN LATERAL (SELECT t.title, t.country, t.duration_days FROM catalog.v_tour t
-              WHERE t.source_system = p.source_system AND t.source_id = p.source_id LIMIT 1) t ON true
-WHERE p.sellable AND p.source_system = 'cis' AND ($2::text IS NULL OR p.source_id = $2)
-ORDER BY p.source_id, pr.valid_from, pr.valid_to, pr.pax_min, pr.pax_max, (pr.currency = 'USD') DESC, pr.currency
-LIMIT $3
-"""
 
 # 1.12 (AA-1188): the served catalog's size, for "Priced tours N of M".
 CATALOG_TOURS_SQL = "SELECT count(DISTINCT t.source_id) FROM catalog.v_tour t WHERE t.source_system = 'cis'"
