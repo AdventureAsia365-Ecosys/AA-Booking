@@ -15,6 +15,19 @@ holds the checks kept out of that file so it stays within the code-health size c
   (:data:`SUPPLIER_REQUEST_SYNTHETIC_SQL`), so a real DMC's answer is never invented and no real agency's price moves.
   A10e-8 (AA-1383, S306): the staff identity's withdraw of a request
   (:data:`app.auth.e2e_staff.SUPPLIER_REQUEST_WITHDRAW`) takes the same check.
+- A10e-9 (AA-1381, S307): the pricing maker's one-tour DMC package price (:data:`app.auth.e2e_staff.PACKAGE_PRICE`,
+  ``?dry_run=true`` included) needs the path's DMC to be its synthetic supply (the A10e-3 rule: created by the maker,
+  name still marked; a Quick add DMC of the maker is one) AND the body's tour key to be a synthetic trip plan
+  (:func:`app.auth.e2e_staff.plans_synthetic`, the A10e-2 rule: no real agency has a quote, hold, allotment or fee on
+  it), so its draft never prices a tour a real agency uses once the checker publishes it. The tour key must be the
+  plan's UUID in its canonical form (a CIS SKU or any other spelling is not resolved here: refused, fail closed). And
+  the plan must have no component other than a package of the maker's synthetic supply
+  (:data:`PACKAGE_PLAN_OPEN_SQL`): the publish relinks the tour's package (``package_rates._link`` deletes the old
+  package component and reprices the tour), so a tour a real DMC's package or a real supplier's component prices is
+  refused. The checker's publish of the maker's draft (:data:`app.auth.e2e_staff.CONTRACT_STATUS`, status
+  ``published``) checks the same two rules again for every tour the contract has a package rate for
+  (:data:`CONTRACT_TOURS_OPEN_SQL`): that covers a real link made after the save and the package grid of a rate sheet
+  import (A10e-3, supplier-only check). An expire (the cleanup) keeps the A10e-3 supplier rule only.
 """
 
 from __future__ import annotations
@@ -28,11 +41,15 @@ from fastapi import HTTPException
 
 from app.auth import e2e_staff_bodies as bodies
 from app.auth.e2e_staff import (
+    CONTRACT_STATUS,
+    CONTRACT_SYNTHETIC_SQL,
     DESK_ENTRY,
     E2E_PRICING_MAKER_EMAIL,
     E2E_READ_ONLY,
     HOTEL_SUPPLIER_LINK,
     HOTEL_SYNTHETIC_SQL,
+    PACKAGE_PRICE,
+    PLAN_SYNTHETIC_EXPR,
     SUPPLIER_REQUEST_ANSWER,
     SUPPLIER_REQUEST_WITHDRAW,
     SUPPLIER_SYNTHETIC_SQL,
@@ -40,6 +57,7 @@ from app.auth.e2e_staff import (
     _lookup,
     _uuid,
     log,
+    plans_synthetic,
 )
 
 # Each imported row queues a paid CIS draft job, so an E2E session imports at most this many.
@@ -95,6 +113,36 @@ SUPPLIER_REQUEST_SYNTHETIC_SQL = (
 SUPPLIER_REQUEST_BY_CODE_SQL = SUPPLIER_REQUEST_SYNTHETIC_SQL.replace("WHERE r.id = $1::uuid", "WHERE r.code = $1")
 REQUEST_CODE = re.compile(r"SR-[0-9]{6,12}")
 
+# A10e-9: the plan ``tp`` has a component other than a package service of the maker's ($2) synthetic supply. A hotel
+# room line, a non-package service or another DMC's package all count (the LEFT JOINs leave the supplier NULL, which
+# _MAKERS answers false). A package publish relinks the tour (``package_rates._link`` deletes the old package component
+# and reprices the tour), so such a plan stays out of the E2E reach.
+_PLAN_PRICED_ELSEWHERE = (
+    "EXISTS (SELECT 1 FROM booking.trip_plan_components c"  # noqa: S608 — constant fragments
+    " LEFT JOIN booking.services sv ON sv.id = c.service_id AND sv.service_type = 'package'"
+    " LEFT JOIN booking.suppliers cs ON cs.id = sv.supplier_id"
+    " LEFT JOIN booking.staff_users cu ON cu.cis_user_id = cs.created_by"
+    " WHERE c.trip_plan_id = tp.id AND NOT " + _MAKERS.format(u="cu", a="cs").replace("$3", "$2") + ")"
+)
+# $1 the tour key (canonical UUID text), $2 the maker's address: True when no trip plan of that key (case ignored, as
+# the package price route matches it) is priced elsewhere. A key with no plan answers True here; plans_synthetic
+# refuses it.
+PACKAGE_PLAN_OPEN_SQL = (
+    "SELECT NOT EXISTS (SELECT 1 FROM booking.trip_plans tp"  # noqa: S608 — constant fragments
+    " WHERE tp.source_system = 'cis' AND upper(tp.source_id) = upper($1)"
+    " AND " + _PLAN_PRICED_ELSEWHERE + ") AS plan_open"
+)
+# $1 the contract (id), $2 the maker's address: True when no tour the contract has a package rate for is a trip plan
+# that a real agency used (A10e-2 rule) or that is priced elsewhere. The plans as ``package_rates.LINKED_PLANS_SQL``
+# finds them (exact tour key). Covers the package grid of a rate sheet import (A10e-3) as well as the A10e-9 form.
+CONTRACT_TOURS_OPEN_SQL = (
+    "SELECT NOT EXISTS (SELECT 1 FROM booking.supplier_rates sr"  # noqa: S608 — constant fragments
+    " JOIN booking.services ps ON ps.id = sr.service_id AND ps.service_type = 'package'"
+    " JOIN booking.trip_plans tp ON tp.source_system = 'cis' AND tp.source_id = ps.source_id"
+    " WHERE sr.supplier_contract_id = $1::uuid"
+    " AND (NOT (" + PLAN_SYNTHETIC_EXPR.format(plan="tp.id") + ") OR " + _PLAN_PRICED_ELSEWHERE + ")) AS tours_open"
+)
+
 
 async def _fetch(conn: asyncpg.Connection | asyncpg.Pool, route: str, sql: str, *args: Any) -> bool:
     try:
@@ -143,6 +191,39 @@ async def _answer_synthetic(
     return await _fetch(conn, route, sql, key, E2E_PRICING_MAKER_EMAIL)
 
 
+async def _package_price_synthetic(
+    conn: asyncpg.Connection | asyncpg.Pool, params: Mapping[str, Any], body: Any
+) -> bool:
+    """A10e-9: the DMC of the path (UUID or ``SUP-`` code) is the maker's synthetic supply, the body's tour key is a
+    synthetic trip plan (by canonical UUID, case ignored) and no real supplier prices that plan today
+    (:data:`PACKAGE_PLAN_OPEN_SQL`)."""
+    dmc = _lookup("supplier_ref", SUPPLIER_SYNTHETIC_SQL, params.get("supplier_ref"))
+    raw = body.get(bodies.PACKAGE_TOUR_KEY) if isinstance(body, dict) else None
+    tour = raw.lower() if isinstance(raw, str) else None  # no blanks, braces, urn: or bare hex: fail closed
+    if dmc is None or tour is None or tour != _uuid(tour):
+        return False
+    route = PACKAGE_PRICE[1]
+    return (
+        await _fetch(conn, route, *dmc, E2E_PRICING_MAKER_EMAIL)
+        and await plans_synthetic(conn, [tour])
+        and await _fetch(conn, route, PACKAGE_PLAN_OPEN_SQL, tour, E2E_PRICING_MAKER_EMAIL)
+    )
+
+
+async def _contract_synthetic(conn: asyncpg.Connection | asyncpg.Pool, params: Mapping[str, Any], body: Any) -> bool:
+    """A10e-3 / A10e-9: the contract of the path (UUID only) is the maker's synthetic supply's; a publish also needs
+    every tour it has a package rate for to stay in reach (:data:`CONTRACT_TOURS_OPEN_SQL`), checked at publish time
+    so a real link made after the draft was saved is not replaced either. An expire (cleanup) needs only the contract.
+    """
+    contract = _uuid(params.get("contract_id"))
+    route = CONTRACT_STATUS[1]
+    if contract is None or not await _fetch(conn, route, CONTRACT_SYNTHETIC_SQL, contract, E2E_PRICING_MAKER_EMAIL):
+        return False
+    if not (isinstance(body, dict) and body.get("status") == "published"):
+        return True
+    return await _fetch(conn, route, CONTRACT_TOURS_OPEN_SQL, contract, E2E_PRICING_MAKER_EMAIL)
+
+
 async def check_record(
     conn: asyncpg.Connection | asyncpg.Pool, route: str, params: Mapping[str, Any], body: Any
 ) -> bool:
@@ -153,4 +234,8 @@ async def check_record(
         return await _desk_entry_synthetic(conn, body)
     if route in (SUPPLIER_REQUEST_ANSWER[1], SUPPLIER_REQUEST_WITHDRAW[1]):
         return await _answer_synthetic(conn, params, route)
+    if route == PACKAGE_PRICE[1]:
+        return await _package_price_synthetic(conn, params, body)
+    if route == CONTRACT_STATUS[1]:
+        return await _contract_synthetic(conn, params, body)
     return False

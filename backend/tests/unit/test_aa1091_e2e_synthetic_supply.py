@@ -39,6 +39,7 @@ SERVICE = "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e"
 CONTRACT = "3c4d5e6f-7a8b-4c9d-8e1f-2a3b4c5d6e7f"
 PLACE = "4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f7a"
 GUARD = "s.company_name LIKE 'SYNTHETIC%' AS is_synthetic"
+TOURS_GUARD = "AS tours_open"  # app.auth.e2e_staff_supply.CONTRACT_TOURS_OPEN_SQL (A10e-9)
 
 SUPPLIER_BODY = {"company_name": "SYNTHETIC supply S280 (not real)", "categories": ["hotel", "activity"]}
 HOTEL_BODY = {"supplier_id": SUPPLIER, "name": "SYNTHETIC hotel 1 (not real)", "destination_id": PLACE}
@@ -157,7 +158,8 @@ def test_every_supply_record_is_bound_to_the_pricing_maker() -> None:
             assert e2e_staff.SYNTHETIC_SQL_ARGS[route] == (MAKER,), route
             assert GUARD in " ".join(sql.split())
     assert dict(e2e_staff.BODY_SUPPLIER) == {"/booking/hotels": "supplier_id", "/booking/services": "supplier_id"}
-    assert e2e_staff.NEW_RECORD == {"/booking/suppliers"}
+    # A10e-9 (AA-1381 S307): Quick add DMC too (marked name, example.invalid e-mail).
+    assert e2e_staff.NEW_RECORD == {"/booking/suppliers", "/booking/suppliers/quick-add"}
 
 
 @pytest.mark.asyncio
@@ -260,7 +262,8 @@ def test_allowed_supply_writes_on_the_makers_supplier_reach_the_route(email: str
     cis = LocalCis()
     writes = CHECKED if email == MAKER else [(PUBLISH, CONTRACT), (EXPIRE, CONTRACT), (ACTIVATE, SUPPLIER)]
     for (method, path, body), key in writes:
-        conn = ScriptedConn().on(GUARD, True).on(IDENTITY_SELECT, _row(email))
+        # A10e-9 (AA-1381): a publish also checks the tours its package rates relink (TOURS_GUARD, the contract's id).
+        conn = ScriptedConn().on(GUARD, True).on(TOURS_GUARD, True).on(IDENTITY_SELECT, _row(email))
         with _client(cis, conn) as c:
             r = c.request(method, path, json=body, headers=auth(_token(cis, email)))
         detail = _detail(r)
@@ -269,6 +272,7 @@ def test_allowed_supply_writes_on_the_makers_supplier_reach_the_route(email: str
         flat = [sql for sql, _ in conn.calls]
         first_staff = flat.index(_staff_calls(conn)[0])
         assert _guard(conn) == [(key, MAKER)]
+        assert conn.sql(TOURS_GUARD) == ([(CONTRACT, MAKER)] if (method, path, body) == PUBLISH else []), path
         assert flat.index(next(s for s in flat if GUARD in s)) < first_staff
         assert len(flat) > first_staff + 1, path  # the route ran past the staff dependency
 

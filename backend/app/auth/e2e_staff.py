@@ -70,6 +70,8 @@ agency payment recorded by one finance user and approved by another (maker-check
   reference), else 403 ``e2e_read_only``. The route's own audit row and ``answered_by`` name the identity.
   A10e-8 (AA-1383, S306): the staff identity also withdraws such a request (:data:`SUPPLIER_REQUEST_WITHDRAW`, the
   same record check, no body), the rehearsal cleanup's fallback when an ended hold did not close it.
+  A10e-9 (AA-1381, S307): the pricing maker's Quick add DMC (:data:`QUICK_ADD`, a :data:`NEW_RECORD`: marked name,
+  ``example.invalid`` e-mail) and one-tour package price (:data:`PACKAGE_PRICE`, in :mod:`app.auth.e2e_staff_supply`).
 
 - **Policy decisions and bills (A10e-6, AA-1175 / AA-1158 S290).** The checker approves or rejects only the E2E owner's
   (A10h) group-size band changes; the maker enters a bill only for its synthetic supplier on a synthetic agency's case,
@@ -193,6 +195,8 @@ BILL_APPROVE = ("POST", "/booking/supplier-bills/{bill}/approve")
 SUPPLIER_REQUEST_ANSWER = ("POST", "/booking/b2b-desk/supplier-requests/{ref}/answer")
 SUPPLIER_REQUEST_WITHDRAW = ("POST", "/booking/b2b-desk/supplier-requests/{ref}/withdraw")  # A10e-8 (S306)
 SUPPLIER_REQUEST_DESK = (SUPPLIER_REQUEST_ANSWER, SUPPLIER_REQUEST_WITHDRAW)  # the staff identity's desk writes
+QUICK_ADD = ("POST", "/booking/suppliers/quick-add")  # A10e-9 (AA-1381 S307): a marked pending DMC + its open draft
+PACKAGE_PRICE = ("POST", "/booking/suppliers/{supplier_ref}/package-price")  # A10e-9: its synthetic DMC, synthetic tour
 
 # Allowed writes whose body is fixed: anything else in the body is 403 e2e_read_only (no capacity, rule or status
 # change other than the cancel itself).
@@ -219,6 +223,8 @@ BODY_CHECKS: Mapping[tuple[str, str], Callable[[Any], bool]] = MappingProxyType(
         BILL_APPROVE: bodies.no_body,  # A10e-6
         SUPPLIER_REQUEST_ANSWER: bodies.answer_body_ok,  # A10e-7
         SUPPLIER_REQUEST_WITHDRAW: bodies.no_body,  # A10e-8
+        QUICK_ADD: bodies.quick_add_body_ok,  # A10e-9
+        PACKAGE_PRICE: bodies.package_price_body_ok,  # A10e-9
     }
 )
 
@@ -296,6 +302,8 @@ E2E_WRITERS: Mapping[str, E2EWriter] = MappingProxyType(
                     DESK_ENTRY,  # A10e-5: synthetic agency, room lines on synthetic hotels only
                     BILL_CREATE,  # A10e-6: its synthetic supplier, a synthetic agency's trip case
                     SUPPLIER_REQUEST_ANSWER,  # A10e-7: its synthetic supplier's request of a synthetic agency
+                    QUICK_ADD,  # A10e-9: a marked DMC (its own, so package price and deactivate reach it)
+                    PACKAGE_PRICE,  # A10e-9: its synthetic DMC's open package draft, a synthetic trip plan
                 }
             ),
             # A10e-5: entering a desk booking needs b2b_desk.book (admin, sales), held by this one request only.
@@ -461,7 +469,6 @@ SYNTHETIC_SQL: Mapping[str, tuple[str, str]] = MappingProxyType(
         SUPPLIER_ACTIVATE[1]: ("supplier_ref", SUPPLIER_SYNTHETIC_SQL),  # AA-1158: the pricing checker
         RATE_SHEET_IMPORT[1]: ("supplier_ref", SUPPLIER_SYNTHETIC_SQL),
         ACTIVITY_SHEET_IMPORT[1]: ("supplier_ref", SUPPLIER_SYNTHETIC_SQL),  # A10e-4 (+ e2e_staff_supply)
-        CONTRACT_STATUS[1]: ("contract_id", CONTRACT_SYNTHETIC_SQL),
         HOTEL_DEACTIVATE[1]: ("hotel_ref", HOTEL_SYNTHETIC_SQL),
         ROOM_TYPE_CREATE[1]: ("hotel_ref", HOTEL_SYNTHETIC_SQL),
         SERVICE_DEACTIVATE[1]: ("service_ref", SERVICE_SYNTHETIC_SQL),
@@ -489,15 +496,16 @@ BODY_SUPPLIER: Mapping[str, str] = MappingProxyType({HOTEL_CREATE[1]: "supplier_
 # A10e-3: a create of a record that does not exist yet and names no other record (the synthetic supplier): its body
 # check (:data:`BODY_CHECKS`: the marked name, no contact field) is its whole check; the record it makes is then
 # synthetic by its creator.
-NEW_RECORD: frozenset[str] = frozenset({SUPPLIER_CREATE[1]})
+NEW_RECORD: frozenset[str] = frozenset({SUPPLIER_CREATE[1], QUICK_ADD[1]})  # A10e-9: Quick add DMC too
 # Writes whose plans only the route knows (a workbook): the route calls check_import on the parsed file before it
 # writes or previews anything (app.routers.catalog.post_price_import).
 CHECKED_IN_ROUTE: frozenset[str] = frozenset({PRICE_IMPORT[1]})
 # A10e-5: writes checked by the path and the body together (app.auth.e2e_staff_supply.check_record).
 # A10e-7 (S305): the supplier request answer (the request's supplier and agency both synthetic).
 RECORD_CHECKED: frozenset[str] = frozenset(
-    {HOTEL_SUPPLIER_LINK[1], DESK_ENTRY[1], SUPPLIER_REQUEST_ANSWER[1], SUPPLIER_REQUEST_WITHDRAW[1]}  # A10e-8: same
-)
+    {HOTEL_SUPPLIER_LINK[1], DESK_ENTRY[1], SUPPLIER_REQUEST_ANSWER[1], SUPPLIER_REQUEST_WITHDRAW[1], PACKAGE_PRICE[1]}
+    | {CONTRACT_STATUS[1]}  # A10e-9: the contract (A10e-3 rule) and, for a publish, the tours it relinks
+)  # A10e-8: the withdraw as the answer; A10e-9: the package price (its DMC from the path, its tour from the body)
 # A10e-6: policy decisions and supplier bills (app.auth.e2e_staff_finance.check_record).
 FINANCE_CHECKED: frozenset[str] = frozenset({POLICY_APPROVE[1], POLICY_REJECT[1], BILL_CREATE[1], BILL_APPROVE[1]})
 _SUPPLY_BY_CODE_SQL = (SUPPLIER_BY_CODE_SQL, HOTEL_BY_CODE_SQL, SERVICE_BY_CODE_SQL)
