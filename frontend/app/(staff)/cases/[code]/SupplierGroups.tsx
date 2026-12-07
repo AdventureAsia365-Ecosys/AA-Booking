@@ -33,6 +33,7 @@ const SKIP_LABEL: Record<NonNullable<UnbookedPart["skip_reason"]>, string> = {
   supplier_not_active: "Supplier not active",
   item_not_active: "Room or service no longer active",
   sold_before_split: "Sold before tours were split: add by hand",
+  no_operating_dmc: "No operating DMC on the tour: add by hand", // AA-1362: a hand-priced tour, booked whole
 };
 const OPEN = new Set(["supplier_not_active", "item_not_active", null]);
 

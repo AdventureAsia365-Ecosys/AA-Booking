@@ -20364,6 +20364,25 @@
               "title": "Include Test",
               "type": "boolean"
             }
+          },
+          {
+            "description": "request code, proposal ref, supplier or agency (contains)",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "request code, proposal ref, supplier or agency (contains)",
+              "title": "Q"
+            }
           }
         ],
         "responses": {

@@ -206,9 +206,12 @@ async def list_requests(
     status: Literal["open", "overdue", "answered", "all"] = "open",
     limit: Annotated[int, Query(ge=1, le=500)] = 200,
     include_test: bool = False,
+    q: Annotated[
+        str | None, Query(max_length=100, description="request code, proposal ref, supplier or agency (contains)")
+    ] = None,
 ) -> dict[str, Any]:
     async with pool.acquire() as conn:
-        items = await desk_requests.list_requests(conn, status=status, limit=limit, include_test=include_test)
+        items = await desk_requests.list_requests(conn, status=status, limit=limit, include_test=include_test, q=q)
         return {
             "items": items,
             "time_zone": await lifecycle.ops_timezone(conn),

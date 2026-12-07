@@ -22,7 +22,8 @@ supplier with :func:`create_for_part`: the part's room type / service are then d
 supplier's room type or service if given, else only the description), ``item_not_active`` (the part's room type,
 hotel or service was deactivated since the sale: :func:`create_for_part` drops it the same way, with the same supplier
 or another one). A case sold before bk-065 has no parts: its
-tour lines are listed with ``sold_before_split`` (add the bookings by hand).
+tour lines are listed with ``sold_before_split`` (add the bookings by hand). A tour sold at a hand price (no parts
+either, but a price version) is booked whole with its operating DMC by :mod:`app.ops.hand_tour_bookings` (AA-1362).
 
 Component bookings are never linked to the hold line (the desk answers an on-request tour line itself), so confirming
 or declining one never answers the agency. :func:`create_for_part` books a part by hand (a replacement after a
@@ -40,6 +41,7 @@ import asyncpg
 from app import audit
 from app.auth.staff import Staff
 from app.errors import Conflict, Invalid
+from app.ops import hand_tour_bookings
 
 LIVE = ("pending", "requested", "confirmed")
 WAIVE_MIN, WAIVE_MAX = 20, 500
@@ -73,14 +75,15 @@ LEFT JOIN booking.trip_case_part_waivers w ON w.quote_part_id = qp.id
 WHERE bh.trip_case_id = $1::uuid AND bh.status = 'confirmed'
 ORDER BY qp.line_no, qp.part_no
 """
-# Tour lines of the confirmed hold with no part: sold before bk-065 (no snapshot); booked by hand.
+# Tour lines of the confirmed hold with no part: sold before bk-065 (no snapshot); booked by hand. A hand-priced tour
+# line (a price version, AA-1189 D3) has no part either: app.ops.hand_tour_bookings books it with its operating DMC.
 UNSPLIT_SQL = """
 SELECT ql.line_no, ql.line_ref, ql.service_date, l.status AS line_status
 FROM booking.b2b_holds bh
 JOIN booking.b2b_hold_lines l ON l.hold_id = bh.id
 JOIN booking.b2b_quote_lines ql ON ql.quote_id = bh.quote_id AND ql.line_no = l.line_no
 WHERE bh.trip_case_id = $1::uuid AND bh.status = 'confirmed' AND ql.component_kind = 'trip_plan'
-  AND ql.departure_id IS NULL AND l.status NOT IN ('declined', 'cancelled')
+  AND ql.departure_id IS NULL AND l.status NOT IN ('declined', 'cancelled') AND ql.price_version_id IS NULL
   AND NOT EXISTS (SELECT 1 FROM booking.b2b_quote_line_parts qp WHERE qp.quote_id = ql.quote_id
                    AND qp.line_no = ql.line_no)
 ORDER BY ql.line_no
@@ -190,6 +193,7 @@ async def generate(conn: asyncpg.Connection, staff: Staff, case_id: str) -> list
             new_id = await _insert(conn, staff, case_id, _row(part))
             if new_id is not None:
                 created.append(new_id)
+    created += await hand_tour_bookings.generate(conn, staff, case_id)  # AA-1362: a hand-priced tour, whole
     return created
 
 
@@ -211,11 +215,12 @@ def _unbooked_part(part: Any) -> dict[str, Any]:
 
 
 async def unbooked(conn: asyncpg.Connection, case: Any) -> list[dict[str, Any]]:
-    """The tour components of the case without a live booking (waived ones included, marked), then the tour lines
-    sold before the split."""
+    """The tour components of the case without a live booking (waived ones included, marked), the hand-priced tour
+    lines without one (AA-1362), then the tour lines sold before the split."""
     if case["channel"] != "b2b":
         return []
     out = [_unbooked_part(p) for p in await parts(conn, case["id"]) if p["live_booking"] is None]
+    out += await hand_tour_bookings.unbooked(conn, case["id"])
     for line in await conn.fetch(UNSPLIT_SQL, case["id"]):
         out.append(
             {

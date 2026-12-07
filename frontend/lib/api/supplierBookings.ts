@@ -109,7 +109,8 @@ export interface UnbookedItem {
 }
 
 /** AA-1149: a component of a sold tour (the quote's snapshot) without a live booking, or a tour line sold before
- *  tours were split (skip reason sold_before_split, no part). */
+ *  tours were split (skip reason sold_before_split, no part). AA-1362: a tour sold at a hand price is one row (no
+ *  part; Generate books it whole with its operating DMC, skip reason no_operating_dmc when the plan names none). */
 export interface UnbookedPart {
   version_item_id: null;
   quote_part_id: string | null;
@@ -128,6 +129,7 @@ export interface UnbookedPart {
     | "supplier_not_active"
     | "item_not_active"
     | "sold_before_split"
+    | "no_operating_dmc"
     | null;
   waive_reason: string | null;
 }

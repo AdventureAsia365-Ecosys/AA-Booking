@@ -14,8 +14,8 @@ from tests.unit.test_b2b_desk import SALES, staff_client
 
 
 def test_the_list_carries_the_ops_time_zone(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def listed(conn: Any, *, status: str, limit: int, include_test: bool) -> list[dict[str, Any]]:
-        assert (status, limit, include_test) == ("open", 200, False)
+    async def listed(conn: Any, *, status: str, limit: int, include_test: bool, q: str | None) -> list[dict[str, Any]]:
+        assert (status, limit, include_test, q) == ("open", 200, False, None)
         return []
 
     async def counted(conn: Any, *, include_test: bool) -> dict[str, int]:

@@ -165,8 +165,9 @@ export interface RemindMany {
 }
 
 export const supplierRequestsApi = {
-  list: (status: SupplierRequestFilter, includeTest = false) =>
-    bkGet<SupplierRequestList>("b2b-desk/supplier-requests", { status, include_test: includeTest }),
+  /** AA-1362: `q` = the tab's search box (request code, proposal ref, supplier or agency). */
+  list: (status: SupplierRequestFilter, includeTest = false, q?: string) =>
+    bkGet<SupplierRequestList>("b2b-desk/supplier-requests", { status, include_test: includeTest, ...(q ? { q } : {}) }),
   get: (ref: string) => bkGet<SupplierRequestDetail>(`b2b-desk/supplier-requests/${enc(ref)}`),
   answer: (ref: string, body: SupplierAnswer) =>
     bkSend<SupplierRequestAction>(`b2b-desk/supplier-requests/${enc(ref)}/answer`, { body }),
