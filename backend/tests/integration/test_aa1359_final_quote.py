@@ -133,9 +133,14 @@ async def test_a_higher_net_applies_at_once_and_aa_confirms_at_it(
                                headers=_m2m(m2m))  # fmt: skip
         assert missing.status_code in (404, 405)
 
-    # The CRM may still present the provisional hash: AA books at the final price it reported.
+    # AA-1355 (ADR 0024 7d, contract 1.20): the provisional hash after a rise is 409 final_quote_changed with the final
+    # quote in the body (a rise is never confirmed unseen); the agency confirms with the hash it now holds.
+    stale = await c.post(f"{url}/confirm", json={"price_hash": quote["price_hash"]}, headers=_m2m(m2m, "r3-up-stale"))
+    refused = _problem(stale, 409, "final_quote_changed")
+    assert refused["price_hash"] == final["price_hash"] and refused["final_quote"]["quote_id"] == final["quote_id"]
+    assert refused["final_quote"]["hold_kept_until"] == final["hold_kept_until"]
     booking = await _ok(
-        await c.post(f"{url}/confirm", json={"price_hash": quote["price_hash"]}, headers=_m2m(m2m, "r3-up-confirm")),
+        await c.post(f"{url}/confirm", json={"price_hash": final["price_hash"]}, headers=_m2m(m2m, "r3-up-confirm")),
         201,
     )
     total = await admin.fetchval(
@@ -290,12 +295,14 @@ async def test_the_confirm_prices_the_hold_when_nothing_else_did(
         )
     url = f"/b2b/v1/holds/{hold['hold_id']}"
     assert (await _ok(await c.get(url, headers=_m2m(m2m))))["final_quote"] is None  # nothing priced it yet
-    booked = await c.post(
-        f"{url}/confirm", json={"price_hash": quote["price_hash"]}, headers=_m2m(m2m, "r3-bs-confirm")
-    )
-    booking = await _ok(booked, 201)
+    stale = await c.post(f"{url}/confirm", json={"price_hash": quote["price_hash"]}, headers=_m2m(m2m, "r3-bs-stale"))
+    # AA-1355 (ADR 0024 7d): the backstop's rise is kept (its own transaction) and the stale hash is refused.
+    refused = _problem(stale, 409, "final_quote_changed")
     held = await _ok(await c.get(url, headers=_m2m(m2m)))
     final = held["final_quote"]
+    assert refused["price_hash"] == held["price_hash"] == final["price_hash"]
+    booked = await c.post(f"{url}/confirm", json={"price_hash": held["price_hash"]}, headers=_m2m(m2m, "r3-bs-confirm"))
+    booking = await _ok(booked, 201)
     assert final["status"] == "applied" and final["direction"] == "higher"
     total = await admin.fetchval(
         "SELECT v.total_price FROM booking.trip_case_versions v WHERE v.trip_case_id = $1::uuid",
@@ -356,7 +363,8 @@ async def test_a_final_quote_is_never_priced_again_from_its_own_copied_nets(
     # The rounding residue of a multi-item request, made explicit on the final quote's copied item.
     await _as_owner(admin, "UPDATE booking.supplier_request_items SET net_amount = net_amount - 0.01"
                            " WHERE quote_id = $1::uuid", held["final_quote"]["quote_id"])  # fmt: skip
-    booked = await c.post(f"{url}/confirm", json={"price_hash": quote["price_hash"]}, headers=_m2m(m2m, "r3-once-cf"))
+    # AA-1355: after a rise the agency confirms with the final hash it holds (the provisional one is 409).
+    booked = await c.post(f"{url}/confirm", json={"price_hash": held["price_hash"]}, headers=_m2m(m2m, "r3-once-cf"))
     booking = await _ok(booked, 201)
     await _priced_once(c, m2m, admin, hold, final_total, booking["booking_id"])
 

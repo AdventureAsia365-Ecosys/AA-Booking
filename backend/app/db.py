@@ -103,6 +103,7 @@ REQUIRED_SCHEMA_VERSIONS: tuple[str, ...] = (
     "bk-086",  # AA-1362: supplier_bills.bill_kind + early payout, profile payment terms copied to contracts; MIG-4
     "bk-087",  # AA-1355: DMC commercial rules on contract terms, supplier_requests.terms_basis, 2 defaults; MIG-4
     "bk-088",  # AA-1383: supplier_requests.cancel_reason hold_released / hold_expired / booking_cancelled; MIG-4
+    "bk-093",  # AA-1355: b2b_final_quotes.hold_kept_until + terms_basis (hold kept after a price change); MIG-4
 )
 REQUIRED_SCHEMA_VERSION = max(REQUIRED_SCHEMA_VERSIONS)
 

@@ -42,6 +42,16 @@ prices the quote again: the **final quote**, a new ``booking.b2b_quotes`` row wi
   backstop). Each emits ``hold.final_quote`` (``quote_id`` = the final quote, ``final_status`` applied) to the agency's
   feed, which the CRM shows next to the AA line and rings its bell for. A staff desk booking (AA-1075) books its keyed
   quote and is not re-priced.
+- **The hold is kept at the new price** (root ADR 0024 decisions 7c and 12, AA-1355, bk-093;
+  :mod:`app.terms.price_hold`): every final quote moves the hold's ``expires_at`` to at least
+  ``b2b_hold_after_price_change_hours`` (Pricing > Policy, 48) from now, never later than the shortest price hold the
+  DMCs whose new net made it stated on their contract, and stores the time (``hold_kept_until``) with the values it
+  came from (``terms_basis``). The extension fields are never touched; releasing the hold stays free. The agency reads
+  the time in ``final_quote.hold_kept_until`` and the hold's ``expires_at``; staff see it on "Waiting for suppliers".
+- **A rise is never confirmed unseen** (ADR 0024 decision 7d, contract 1.20): a confirm presenting the hash of a quote
+  a final quote replaced books at the final quote only when the final total is not higher than the total of the quote
+  that hash names (:func:`stale_rise`); after a rise it is 409 ``final_quote_changed`` with the final quote in the body,
+  so the agency re-reads the hold and confirms with the new hash.
 - **Never to the agency**: a net, a margin or a supplier. The final quote answer carries prices and the hash only.
 """
 
@@ -61,7 +71,8 @@ import asyncpg
 from app import audit
 from app.b2b import agency_pricing, confirm_gate, quotes
 from app.b2b.errors import B2BError
-from app.pricing import engine, repository
+from app.pricing import engine, policy_values, repository
+from app.terms import price_hold
 
 log = logging.getLogger(__name__)
 
@@ -116,8 +127,8 @@ MADE_AT_SQL = "SELECT created_at FROM booking.b2b_final_quotes WHERE final_quote
 FINAL_SQL = """
 SELECT ff.id::text AS id, ff.hold_id::text AS hold_id, ff.provisional_quote_id::text AS provisional_quote_id,
        ff.final_quote_id::text AS final_quote_id, ff.currency::text AS currency, ff.provisional_total, ff.final_total,
-       ff.direction, ff.status, ff.created_at, ff.stage, ff.held_total, ff.increase_pct,
-       fq.price_hash::text AS final_hash
+       ff.direction, ff.status, ff.created_at, ff.stage, ff.held_total, ff.increase_pct, ff.hold_kept_until,
+       ff.terms_basis, fq.price_hash::text AS final_hash
 FROM booking.b2b_final_quotes ff JOIN booking.b2b_quotes fq ON fq.id = ff.final_quote_id
 """
 INSERT_QUOTE_SQL = """
@@ -177,8 +188,8 @@ WHERE i.quote_id = $1::uuid
 INSERT_FINAL_SQL = """
 INSERT INTO booking.b2b_final_quotes
     (hold_id, partner_id, provisional_quote_id, final_quote_id, currency, provisional_total, final_total, direction,
-     status, created_by, stage, held_total, increase_pct)
-VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+     status, created_by, stage, held_total, increase_pct, hold_kept_until, terms_basis)
+VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb)
 RETURNING id::text
 """
 # The total the agency held at: carried by the hold's newest final quote row (none yet: the hold's own quote total).
@@ -189,7 +200,9 @@ EVENT_SQL = """
 INSERT INTO booking.outbox (stream, event_type, partner_id, hold_id, quote_id, final_status)
 VALUES ('b2b', 'hold.final_quote', $1::uuid, $2::uuid, $3::uuid, $4)
 """
-REPOINT_SQL = "UPDATE booking.b2b_holds SET quote_id = $2::uuid WHERE id = $1::uuid"
+# D4b = C: the hold holds the final quote at once; ADR 0024 7c / 12: and runs until the kept time (never the extension
+# fields, b2b_holds_extend_chk).
+REPOINT_SQL = "UPDATE booking.b2b_holds SET quote_id = $2::uuid, expires_at = $3 WHERE id = $1::uuid"
 # The line prices of a quote (the final one, and the provisional one the agency saw before), by line_ref.
 QUOTE_PRICES_SQL = """
 SELECT line_ref, b2b_price FROM booking.b2b_quote_lines WHERE quote_id = $1::uuid ORDER BY line_no
@@ -443,7 +456,7 @@ async def settle_hold(
         return None
     stage = AT_HOLD if at_placement else AFTER_HOLD
     return await _store(
-        conn, hold, quote, priced, request_ratios(items, new_net), actor, now or datetime.now(UTC), stage
+        conn, hold, quote, priced, request_ratios(items, new_net), actor, now or datetime.now(UTC), stage, list(new_net)
     )
 
 
@@ -464,13 +477,18 @@ async def _store(
     actor: str,
     now: datetime,
     stage: str,
+    requests: list[str],
 ) -> str:
     provisional = Decimal(quote["total_b2b_price"])
     total = sum((price for _, price, _ in priced), start=engine.ZERO)
     guard = await _guard(conn, hold, stage, provisional, total)
     digest = final_hash(quote["price_hash"], quote["currency"], [(line["line_ref"], p) for line, p, _ in priced], total)
     moved = direction(provisional, total)
-    final_id = await conn.fetchval(INSERT_QUOTE_SQL, quote["id"], total, digest, hold["expires_at"], now)
+    try:
+        kept = await price_hold.for_final_quote(conn, hold["id"], hold["expires_at"], requests, now)
+    except policy_values.PolicyUnavailable as exc:  # AA-side data missing: like a missing FX rate (503)
+        raise B2BError("unavailable", f"the hold after a price change cannot be set: {exc}") from None
+    final_id = await conn.fetchval(INSERT_QUOTE_SQL, quote["id"], total, digest, kept.until, now)
     await conn.execute(
         INSERT_LINES_SQL,
         quote["id"],
@@ -504,8 +522,10 @@ async def _store(
         guard.stage,
         guard.held_total,
         guard.increase_pct,
+        kept.until,
+        json.dumps(kept.basis, sort_keys=True),
     )
-    await conn.execute(REPOINT_SQL, hold["id"], final_id)  # D4b = C: it applies at once, up or down
+    await conn.execute(REPOINT_SQL, hold["id"], final_id, kept.until)  # D4b = C: it applies at once, up or down
     await conn.execute(EVENT_SQL, hold["partner_id"], hold["id"], final_id, APPLIED)
     await audit.record(
         conn,
@@ -514,12 +534,13 @@ async def _store(
         action=f"b2b_hold.final_quote_{APPLIED}",
         entity_type="b2b_hold",
         entity_id=hold["id"],
-        before={"quote_id": quote["id"], "total": str(provisional)},
+        before={"quote_id": quote["id"], "total": str(provisional), "expires_at": hold["expires_at"].isoformat()},
         after={"quote_id": final_id, "total": str(total), "direction": moved, "final_quote": row_id,
-               "stage": guard.stage, "held_total": str(guard.held_total)},
+               "stage": guard.stage, "held_total": str(guard.held_total), "expires_at": kept.until.isoformat(),
+               "hold_kept_by": kept.basis["limited_by"]},
         entity_label=f"hold {hold['id'][:8]}",
         summary=f"Final quote from the suppliers' confirmed nets applied: {provisional} -> {total} {quote['currency']}"
-        f" ({moved}; the agency is told)",
+        f" ({moved}; the agency is told; hold kept until {kept.until.isoformat(timespec='minutes')})",
     )  # fmt: skip
     log.info(
         "b2b_final_quote hold=%s final=%s direction=%s stage=%s",
@@ -564,7 +585,14 @@ async def hold_part(conn: asyncpg.Connection, hold_id: str) -> dict[str, Any] | 
         "stage": row["stage"],
         "held_total": quotes.money(Decimal(row["held_total"]), currency),
         "increase_pct": _pct(row["increase_pct"]) if row["stage"] == AFTER_HOLD else None,
+        # 1.20 (ADR 0024 7c / 12, bk-093): the time the agency's hold at this price runs until (null before bk-093).
+        "hold_kept_until": _iso(row["hold_kept_until"]),
     }
+
+
+def _iso(value: datetime | None) -> str | None:
+    """UTC with a ``Z``, as the routers serialise a datetime (the 409 body is built here, not by a response model)."""
+    return value.astimezone(UTC).isoformat().replace("+00:00", "Z") if value is not None else None
 
 
 def _line_out(ref: str, price: Any, provisional: Any, currency: str) -> dict[str, Any]:
@@ -584,7 +612,15 @@ def staff_part(row: Any) -> dict[str, Any] | None:
         "currency": row["currency"],
         "provisional_total": format(Decimal(row["provisional_total"]), "f"),
         "final_total": format(Decimal(row["final_total"]), "f"),
+        # AA-1355 (bk-093): the hold kept at this price, and which rule set it (agency / hold / dmc / departure).
+        "hold_kept_until": _iso(row["hold_kept_until"]),
+        "hold_kept_by": _basis(row["terms_basis"]).get("limited_by"),
     }
+
+
+def _basis(value: Any) -> dict[str, Any]:
+    stored = json.loads(value) if isinstance(value, str) else value
+    return stored if isinstance(stored, dict) else {}
 
 
 async def provisional_of(conn: asyncpg.Connection, hold_id: str) -> set[str]:
@@ -604,3 +640,31 @@ async def replaced_hashes(conn: asyncpg.Connection, hold_id: str) -> set[str]:
         hold_id,
     )
     return {r["price_hash"] for r in rows}
+
+
+STALE_SQL = """
+SELECT q.total_b2b_price FROM booking.b2b_final_quotes ff JOIN booking.b2b_quotes q ON q.id = ff.provisional_quote_id
+WHERE ff.hold_id = $1::uuid AND q.price_hash = $2
+ORDER BY ff.created_at DESC LIMIT 1
+"""
+
+
+async def refuse_unseen_rise(conn: asyncpg.Connection, hold_id: str, price_hash: str, quote: Any) -> None:
+    """409 ``final_quote_changed`` (ADR 0024 7d, contract 1.20) when :func:`stale_rise`: the body carries the hold's
+    current ``price_hash`` and its ``final_quote`` (as ``Hold.final_quote``), so the agency re-reads and confirms."""
+    if await stale_rise(conn, hold_id, price_hash, quote["total_b2b_price"]):
+        raise B2BError(
+            "final_quote_changed",
+            "AA's final price for this hold is higher than the price this hash names; read the hold and confirm with"
+            " its current price_hash",
+            price_hash=quote["price_hash"],
+            final_quote=await hold_part(conn, hold_id),
+        )
+
+
+async def stale_rise(conn: asyncpg.Connection, hold_id: str, price_hash: str, current_total: Any) -> bool:
+    """ADR 0024 decision 7d: the confirm presents the hash of a quote a final quote of the hold replaced, and the hold's
+    current total is higher than that quote's: a rise the agency has not seen (409 ``final_quote_changed``). After a
+    fall (or no change) the old hash still books at the final quote."""
+    seen = await conn.fetchval(STALE_SQL, hold_id, price_hash)
+    return seen is not None and Decimal(current_total) > Decimal(seen)

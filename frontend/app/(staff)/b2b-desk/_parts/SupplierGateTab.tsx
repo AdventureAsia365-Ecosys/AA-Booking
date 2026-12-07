@@ -19,7 +19,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { ApiError } from "@/lib/api/client";
 import { lineLength, shortRef, waitingLines } from "@/lib/gateLabels";
-import { supplierGateApi, type GateBasis, type GateHold, type GateLine, type GateState } from "@/lib/api/supplierGate";
+import {
+  supplierGateApi,
+  type GateBasis,
+  type GateHold,
+  type GateKeptBy,
+  type GateLine,
+  type GateState,
+} from "@/lib/api/supplierGate";
 import { Button, DataTable, DateText, Pill, SegmentedControl, useCan, useToast, useUrlFilters, type BookingTone } from "@/ui";
 import { useT } from "@/ui/core/useI18n";
 import { MSG } from "./SupplierGateTab.messages";
@@ -134,9 +141,25 @@ export function finalPriceText(t: T, hold: GateHold): string | null {
   return `${t("Final price applied, agency told")}: ${prices}`;
 }
 
+/** AA-1355: why the agency's hold at the final price runs until that time (the rule that set it). */
+const KEPT_BY: Record<GateKeptBy, string> = {
+  agency: "hold after a price change (Pricing > Policy)",
+  hold: "the hold already ran longer",
+  dmc: "the DMC's stated price hold",
+  departure: "the departure starts",
+};
+
+/** AA-1355 (pure): the reason text of a kept hold, or null when the final quote predates it. */
+export function keptByText(t: T, hold: GateHold): string | null {
+  const by = hold.final_quote?.hold_kept_by;
+  return by ? t(KEPT_BY[by]) : null;
+}
+
 function StatusCell({ hold }: { hold: GateHold }) {
   const t = useT(MSG);
   const price = finalPriceText(t, hold);
+  const kept = hold.final_quote?.hold_kept_until;
+  const keptBy = keptByText(t, hold);
   // Desk UX: nothing is left for AA once every supplier said yes; the agency confirms in its CRM before the hold ends.
   const pill = hold.ready ? (
     <span className="flex flex-col items-start gap-0.5" data-testid="supplier-gate-agency">
@@ -154,6 +177,12 @@ function StatusCell({ hold }: { hold: GateHold }) {
       {price && (
         <span className="text-xs text-body" data-testid="supplier-gate-final-price">
           {price}
+        </span>
+      )}
+      {kept && (
+        <span className="text-xs text-muted" data-testid="supplier-gate-price-held">
+          {t("Agency holds this price until")} <DateText value={kept} withTime />
+          {keptBy ? ` · ${keptBy}` : ""}
         </span>
       )}
     </span>

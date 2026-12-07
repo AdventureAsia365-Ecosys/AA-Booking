@@ -157,15 +157,22 @@ def test_final_hash_is_deterministic_and_price_sensitive() -> None:
 
 
 def test_the_staff_view_carries_both_totals() -> None:
+    kept = datetime(2026, 12, 9, 10, 0, tzinfo=UTC)
     row = {"status": "applied", "direction": "higher", "currency": "USD",
-           "provisional_total": D("500.00"), "final_total": D("550.00")}  # fmt: skip
+           "provisional_total": D("500.00"), "final_total": D("550.00"), "hold_kept_until": kept,
+           "terms_basis": '{"limited_by": "dmc"}'}  # fmt: skip
     assert fq.staff_part(row) == {
         "status": "applied",
         "direction": "higher",
         "currency": "USD",
         "provisional_total": "500.00",
         "final_total": "550.00",
+        "hold_kept_until": kept.isoformat().replace("+00:00", "Z"),
+        "hold_kept_by": "dmc",
     }
+    # A row made before bk-093: no time, no basis.
+    old = {**row, "hold_kept_until": None, "terms_basis": None}
+    assert fq.staff_part(old)["hold_kept_until"] is None and fq.staff_part(old)["hold_kept_by"] is None
     assert fq.staff_part(None) is None
 
 
@@ -178,7 +185,7 @@ async def test_the_hold_answer_names_each_line_before_and_after() -> None:
         "id": "f1", "hold_id": HOLD, "provisional_quote_id": "q-prov", "final_quote_id": "q-final", "currency": "USD",
         "provisional_total": D("700.00"), "final_total": D("760.00"), "direction": "higher", "status": "applied",
         "created_at": None, "final_hash": "d" * 64, "stage": "after_hold", "held_total": D("700.00"),
-        "increase_pct": D("8.5715"),
+        "increase_pct": D("8.5715"), "hold_kept_until": None, "terms_basis": None,
     }  # fmt: skip
     prices = {
         "q-final": [{"line_ref": "L1", "b2b_price": D("560.00")}, {"line_ref": "L2", "b2b_price": D("200.00")}],
@@ -206,6 +213,7 @@ async def test_the_hold_answer_names_each_line_before_and_after() -> None:
         "stage": "after_hold",
         "held_total": {"amount": "700.00", "currency": "USD"},
         "increase_pct": "8.5715",
+        "hold_kept_until": None,
     }  # fmt: skip
     assert "net" not in str(part) and "margin" not in str(part) and "free_cancel" not in str(part)
 

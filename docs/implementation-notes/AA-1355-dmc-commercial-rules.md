@@ -18,14 +18,14 @@ Source: root ADR 0024 (Accepted S305), the S305 counterparty-policy and approval
 | d4 | One resolver in Booking; lint against direct reads of contractable keys | none | pure merge + DMC loader + lint |
 | d5 | A decision keeps its terms (basis on hold, quote, final quote, request, cancellation) | none | supplier request only (`terms_basis`) |
 | d8 | Back-to-back warnings | none | DMC side, against agency AA defaults |
-| d12 | DMC states its price hold; agency hold ends at the earlier | none | `price_hold_hours` stored + warning; the hold cap is not built |
+| d12 | DMC states its price hold; agency hold ends at the earlier | none | `price_hold_hours` stored + warning; the hold cap **built S307** (`app/terms/price_hold.py`, bk-093) |
 | d3 / d6 | Agency rules on `billing_terms`, maker-checked change requests (`counterparty_terms_changes`), guard trigger | none | **not built** |
 | d3 | Agency cancellation schedule (`cancellation_policies.partner_id`) | none | **not built** |
-| d7c | Hold kept ≥ 48 h after a price change (`hold_kept_until`), capped by the DMC price hold | none | **not built** (default 48 seeded) |
-| d7d | Confirm after a rise must present the new hash (409 `final_quote_changed`) | none | **not built** |
+| d7c | Hold kept ≥ 48 h after a price change (`hold_kept_until`), capped by the DMC price hold | none | **built S307** (bk-093, `AA-1355-hold-kept-409.md`; agency value = AA default until the per-agency slice) |
+| d7d | Confirm after a rise must present the new hash (409 `final_quote_changed`) | none | **built S307** (Booking + CRM, contract 1.20) |
 | d7f | Surcharge clause per agency (notice ≥ 20 d, free cancel above X %) | global values, not enforced | DMC values stored; agency side and enforcement **not built** |
-| d5 | Hold `terms_snapshot`, basis on quote / final quote / cancellation | none | **not built** |
-| d10 | `GET /terms` of `booking.b2b.v1` 1.19, `hold_kept_until` in payloads, CRM `AaTermsPanel` | contract drafted | **not built** (CRM half is AA-Partner) |
+| d5 | Hold `terms_snapshot`, basis on quote / final quote / cancellation | none | final quote basis **built S307** (`b2b_final_quotes.terms_basis`, bk-093); the rest **not built** |
+| d10 | `GET /terms` of `booking.b2b.v1` 1.19, `hold_kept_until` in payloads, CRM `AaTermsPanel` | contract drafted | `hold_kept_until` + the 409 **built S307** (contract 1.20, CRM shows both); `GET /terms` and `AaTermsPanel` **not built** |
 | d11 | Agency Commercial Schedule + DMC schedule templates, renderer, hash | none | registry carries each DMC line text; templates **not built** |
 | d13 | Voucher issued only once paid and close to departure (policy, default 7 days) | none | **not built** |
 | - | Pricing > Policy "overridden by N contracts", explain page | none | **not built** |

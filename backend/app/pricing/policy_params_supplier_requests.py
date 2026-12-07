@@ -21,7 +21,7 @@ the interval only spaces reminders after the second one while the answer is not 
   (tech lead decisions of 05/12/2026): ``b2b_auto_accept_full_confirm`` (true; a line is accepted with no staff step
   when its suppliers confirm every item, unless the DMC contract says otherwise; read through
   :mod:`app.terms.registry`) and ``b2b_hold_after_price_change_hours`` (48; the agency's hold after a supplier's final
-  price changes it; the hold is a later slice, only the DMC contract warnings read it until then: ``stored``).
+  price changes it; read by :mod:`app.terms.price_hold` since bk-093, and by the DMC contract warnings).
 
 :mod:`app.pricing.policy_params` builds a :class:`~app.pricing.policy_params.Param` from each spec here (plain data,
 so this module imports nothing from it).
@@ -43,9 +43,6 @@ CADENCE_KEYS = (FIRST_REMINDER_HOURS, SECOND_REMINDER_HOURS, REMINDER_EVERY_HOUR
 
 AUTO_ACCEPT_FULL_CONFIRM = "b2b_auto_accept_full_confirm"  # AA-1355 (bk-087)
 HOLD_AFTER_PRICE_CHANGE_HOURS = "b2b_hold_after_price_change_hours"  # AA-1355 (bk-087)
-HOLD_PENDING = (
-    "The hold is not kept after a price change yet; the DMC contract warnings compare the DMC's price hold with it."
-)
 
 _SENDER = "app.b2b.supplier_requests"
 _REMINDER = "app.b2b.supplier_request_mail"
@@ -129,11 +126,10 @@ SPECS: tuple[dict[str, Any], ...] = (
         "label": "Hold kept after a price change",
         "help": "Hours an agency keeps its hold after a supplier's final price changes it; never longer than the "
         "DMC's stated price hold.",
-        "used_by": "stored",
+        "used_by": "app.terms.price_hold",  # AA-1355 (bk-093): a final quote keeps the agency's hold this long
         "section": "holds",
         "minimum": Decimal("1"),
         "maximum": Decimal("720"),
-        "pending": HOLD_PENDING,
     },
     {
         "key": AUTO_ACCEPT_FULL_CONFIRM,

@@ -15,6 +15,9 @@
 //
 // AA-1359: `final_quote` is the hold's final quote from the suppliers' confirmed nets (null when the price never
 // changed); it applies at once, lower or higher (business owner decision D4b = C), and the agency is told.
+// AA-1355 (root ADR 0024 decisions 7c and 12, bk-093): `hold_kept_until` is the time the agency's hold at the final
+// price runs until (the hold-after-change hours of Pricing > Policy, never past the DMC's stated price hold) and
+// `hold_kept_by` which rule set it; both null for a final quote made before bk-093.
 
 import { bkGet, bkSend } from "./client";
 import type { IsoDate, IsoDateTime } from "./types";
@@ -50,7 +53,13 @@ export interface GateFinalQuote {
   currency: string;
   provisional_total: string;
   final_total: string;
+  hold_kept_until?: IsoDateTime | null;
+  hold_kept_by?: GateKeptBy | null;
 }
+
+/** AA-1355: which rule set the hold kept at the final price (the agency hours, the hold's own later end, the DMC's
+ * stated price hold, or the first departure start). */
+export type GateKeptBy = "agency" | "hold" | "dmc" | "departure";
 
 export interface GateHold {
   hold_id: string;

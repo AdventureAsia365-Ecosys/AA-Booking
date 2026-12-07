@@ -42,7 +42,11 @@
 - **Final quote** (AA-1359, PR-33 R3, :mod:`app.b2b.final_quote`): once every supplier said yes and one gave a new
   net, Booking prices the hold's quote again (same margin) and re-points the hold at the final quote at once, lower
   or higher (business owner decision D4b = C; the agency is told by the event ``hold.final_quote``). A confirm
-  presenting the provisional hash books at the final quote. A hold placed on a quote whose suppliers already answered
+  presenting the provisional hash books at the final quote after a fall; after a rise it is 409
+  ``final_quote_changed`` with the final quote in the body (AA-1355, root ADR 0024 decision 7d, contract 1.20: a rise
+  is never confirmed unseen). Every final quote keeps the hold at the new price for the Pricing > Policy hours
+  ``b2b_hold_after_price_change_hours``, never past the DMC's stated price hold (:mod:`app.terms.price_hold`, bk-093).
+  A hold placed on a quote whose suppliers already answered
   is priced again at the place. Every ``Hold`` answer carries ``final_quote`` (1.18; null when the hold was never
   priced again).
 
@@ -700,9 +704,12 @@ async def confirm_in(
     Returns the contract ``Booking`` body and the trip case code. ``supplier_override``: see ``confirm_gate``."""
     hold = await _find(conn, caller, hold_id, lock=True)
     quote = await _quote(conn, caller, hold["quote_id"])
-    # AA-1359 (D4b = C): the provisional hash of a hold priced again still confirms, at the final quote it holds.
+    # AA-1359 (D4b = C): the provisional hash of a hold priced again still confirms, at the final quote it holds,
+    # unless the final price is higher than the one that hash names (ADR 0024 7d: 409 final_quote_changed).
     replaced = await final_quote.replaced_hashes(conn, hold["id"]) if quote["price_hash"] != price_hash else set()
     _same_hash(quote, price_hash, replaced)
+    if price_hash in replaced and hold["stored_status"] != "confirmed":
+        await final_quote.refuse_unseen_rise(conn, hold["id"], price_hash, quote)
     if hold["stored_status"] == "confirmed":
         out = await _booking_out(conn, hold)
         return out, out["trip_case_code"]
