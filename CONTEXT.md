@@ -3677,6 +3677,16 @@ the migration and approved by another actor: `b2b_desk_hold_ends_soon_hours` = 2
 desk, pricing group): a live agency hold that ends within it is listed on the B2B desk inbox as "Hold ends soon". No
 new table, no personal data. The running code does not read the key until the code PR.
 
+### `bk-093` (AA-1389: the switch and limits of the cross-app counts route — needs `bk-005`)
+
+A **contract** file (MIG-4; the code PR raises readiness to bk-093). One `booking.settings` row, key `workqueue`,
+value `{"serve_enabled": true, "serve_per_minute": 30, "serve_per_client_per_minute": 300}` (root ADR 0025 decision
+6.7: a dedicated settings row, one admin action, never the maker-checker pricing policy). CHECK
+`settings_workqueue_shape_chk`: that row is exactly those three keys, a boolean and whole numbers within 1-120 and
+10-3000. Role `booking` gains `UPDATE (value, updated_at)` on `booking.settings`, and the trigger
+`settings_update_guard` refuses it any row but `workqueue` (every other row stays read-only to the app). No new table,
+no personal data. The running code does not read the row until the code PR.
+
 ## Out of scope today
 
 A payment provider (money is marked by hand, AA-682 D6), tax lines / the legal VAT e-invoice on the B2C invoices
