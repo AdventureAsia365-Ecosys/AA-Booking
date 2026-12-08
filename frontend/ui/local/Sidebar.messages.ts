@@ -7,8 +7,8 @@ import { phrasebook } from "@/ui/local/phrasebook";
 export const MSG = phrasebook(
   defineMessages(
   {
-    "Adventure Asia Booking: Dashboard": "Adventure Asia Booking: Dashboard",
-    "Adventure Asia Booking, go to Dashboard": "Adventure Asia Booking, go to Dashboard",
+    "Adventure Asia Booking: Today": "Adventure Asia Booking: Today",
+    "Adventure Asia Booking, go to Today": "Adventure Asia Booking, go to Today",
     "Booking": "Booking",
     "Primary": "Primary",
     "Sign out": "Sign out",
@@ -19,8 +19,8 @@ export const MSG = phrasebook(
     "Collapse": "Collapse",
   },
   {
-    "Adventure Asia Booking: Dashboard": "Adventure Asia Booking: Bảng điều khiển",
-    "Adventure Asia Booking, go to Dashboard": "Adventure Asia Booking, tới Bảng điều khiển",
+    "Adventure Asia Booking: Today": "Adventure Asia Booking: Hôm nay",
+    "Adventure Asia Booking, go to Today": "Adventure Asia Booking, tới Hôm nay",
     "Booking": "Booking",
     "Primary": "Điều hướng chính",
     "Sign out": "Đăng xuất",

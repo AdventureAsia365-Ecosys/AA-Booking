@@ -239,6 +239,11 @@ export interface ProfitTotals {
   profit_usd: DecimalString;
   margin: DecimalString | null;
   fx_missing: boolean;
+  /** AA-1318 (case totals only): cases with a known cost (cancelled, or cost above zero) and the others. */
+  costed?: number;
+  uncosted?: number;
+  /** AA-1318: the margin of the costed cases alone (a case with no cost yet reads as a 100 % margin). */
+  margin_costed_only?: DecimalString | null;
 }
 
 type Window = { from?: string; to?: string; limit?: number; offset?: number };

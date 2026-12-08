@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from collections.abc import Callable, Iterable, Mapping
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
@@ -86,6 +87,41 @@ def _loads(raw: str | None) -> Any:
     return None if raw is None else json.loads(raw)
 
 
+def activity(rows: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """The "recent activity" items of a record page (supplier, hotel, service) from ``booking.audit_logs`` rows
+    selected with ``id``, ``at``, ``action``, ``entity_type``, ``entity_label``, ``summary``, ``actor_ref`` and
+    ``actor_name``."""
+    return [
+        {
+            **{k: r[k] for k in ("id", "at", "action", "entity_type", "entity_label", "summary")},
+            "actor": {"id": r["actor_ref"], "name": r["actor_name"]},
+        }
+        for r in rows
+    ]
+
+
+def _record_filters(
+    add: Callable[[str, Any], None],
+    *,
+    actor: str | None,
+    entity_type: str | None,
+    entity_id: str | None,
+    date_from: date | None,
+    date_to: date | None,
+) -> None:
+    """The who / what / when filters of :func:`list_logs` (``date_to`` inclusive)."""
+    if actor:
+        add("l.actor_ref = {p}", actor)
+    if entity_type:
+        add("l.entity_type = {p}", entity_type)
+    if entity_id:
+        add("l.entity_id = {p}::uuid", entity_id)
+    if date_from:
+        add("l.created_at >= {p}", _day_start(date_from))
+    if date_to:
+        add("l.created_at < {p}", _day_start(date_to + timedelta(days=1)))
+
+
 async def list_logs(
     conn: asyncpg.Connection,
     *,
@@ -98,6 +134,7 @@ async def list_logs(
     before: str | None = None,
     limit: int = 50,
     owner_self_approved: bool | None = None,
+    hidden_families: tuple[str, ...] = (),
 ) -> dict[str, Any]:
     """Newest first, keyset-paged (``before`` = the ``next_before`` of the previous page, ``app.paging``).
 
@@ -106,7 +143,10 @@ async def list_logs(
     (AA-1158): only the business-owner self-approvals (``after.owner_self_approved``; index bk-064).
 
     ``names`` (AA-1226): ``{id: display name}`` for the page's record ids and the ids inside its diffs, resolved now
-    (``app.audit_names``), so the UI never shows an id as a record's label."""
+    (``app.audit_names``), so the UI never shows an id as a record's label.
+
+    ``hidden_families`` (AA-1393): action families (the part before the first dot) the reader may not see, left out
+    before the limit, e.g. ``supplier_bank_account`` for a reader who may not list a supplier's bank accounts."""
     where: list[str] = []
     args: list[Any] = []
 
@@ -114,18 +154,13 @@ async def list_logs(
         args.append(value)
         where.append(fragment.format(p=f"${len(args)}"))
 
-    if actor:
-        add("l.actor_ref = {p}", actor)
-    if entity_type:
-        add("l.entity_type = {p}", entity_type)
-    if entity_id:
-        add("l.entity_id = {p}::uuid", entity_id)
-    if date_from:
-        add("l.created_at >= {p}", _day_start(date_from))
-    if date_to:
-        add("l.created_at < {p}", _day_start(date_to + timedelta(days=1)))
+    _record_filters(
+        add, actor=actor, entity_type=entity_type, entity_id=entity_id, date_from=date_from, date_to=date_to
+    )
     if owner_self_approved:
         where.append(OWNER_SELF)
+    if hidden_families:
+        add("split_part(l.action, '.', 1) <> ALL({p}::text[])", list(hidden_families))
     if q and q.strip():
         add(
             "(l.summary ILIKE {p} OR l.action ILIKE {p} OR l.entity_label ILIKE {p} OR s.name ILIKE {p})",

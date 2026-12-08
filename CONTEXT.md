@@ -696,6 +696,26 @@ e-mail (`bk_notify_email`), the customer payment reminders, customer payment evi
   `cis-custom` + `booking-custom`): the custom-role maker creates and deactivates its own SYNTHETIC supplier; every
   approve-class write it sends (a route gate in the approve class, or supplier / hotel / service activate, contract
   publish, stop-sale review) is answered 403 `forbidden` from its capabilities before any record is read.
+  **Seeded custom roles**: `custom_product_ops_accounting` "Product, ops & accounting" (bk-062, based on contracting)
+  and `custom_b2b_desk` "B2B desk" (bk-092, AA-1393, based on sales): exactly Sales minus `bill.read`, so the content
+  staff member works the B2B desk, trip cases, customers and supplier requests and never sees supplier bills, payouts
+  or supplier bank accounts. The CIS preset "Content + B2B desk" (CIS 532) grants it.
+  **Supplier bank account list**: even the masked list (bank, last 4, call-back note) needs `supply.read` and one of
+  `bill.read` / `supplier_bank.read|write|approve` (`app.suppliers.bank_accounts.LIST_NEEDS_ANY`, AA-1393); every
+  built-in supply reader holds `bill.read`, so only such custom roles (and Preview sessions) are refused, and the
+  supplier page hides the Bills and Bank accounts tabs from them (`frontend/lib/supplierTabs.ts`). The same rule
+  (`bank_accounts.hidden_audit_families`) leaves the `supplier_bank_account.*` audit rows (bank, last 4, status, who
+  approved or viewed) out of the supplier's recent activity (`GET /suppliers/{ref}`, before the 20-row limit) and out
+  of the admin audit log (`GET /audit-logs`) for such a reader.
+  **Money rows of the staff notification feed** (AA-1393): every staff member reads the shared queue, so a row whose
+  type family carries money shows (feed, bell count, mark-read) only with the capability in
+  `app.notifications.service.FAMILY_CAPABILITY`: `supplier_bill.*` / `supplier_payout.*` / `payout.*` need
+  `bill.read`, `supplier_bank.*` `supplier_bank.read`, `agency_billing.*` / `agency_payment.*` / `agency_invoice.*` /
+  `billing_entity.*` / `billing_terms.*` `agency_billing.read`, `invoice.*` / `payment.*` `billing.read`, and the
+  supplier cost / net rate families `supplier_cost.*` / `departure_cost.*` / `case_cost.*` / `supplier_net.*` (none
+  written yet) `bill.read`. A family that matches `MONEY_FAMILY` (bill, payout, bank, payment, invoice, refund, cost,
+  margin, profit, `net` as a whole word of the family, ...) but is not in the map shows to nobody (default deny); a
+  unit test keeps every type the code writes mapped.
 - **Dev-only E2E owner (AA-1176, root ADR 0006a A10h; `app/auth/e2e_owner.check_session`).** The WORKFORCE
   address `e2e-owner@e2e-mail.lumiguides.it.com` with exactly `cis-admin` + `booking-admin` is the agent's
   administrator "like the tech lead": a plain `admin` session, NOT read-only and not an E2E writer (no allow-list, no
@@ -946,8 +966,9 @@ marker; `docs/adr/0002-three-person-approval-rules.md`; implementation notes `do
   (not the enterer) or withdraw (the enterer); a newer approval supersedes the old account. The details (holder, number /
   IBAN, SWIFT / BIC, bank code, address) are AES-256-GCM ciphertext under a per-row data key that KMS wraps
   (`SUPPLIER_BANK_KMS_KEY_ID`, AA-CIS-Infra `booking_supplier_bank.tf`; context `{purpose: supplier_bank_account,
-  supplier_id}`; associated data supplier id + row id); only the Booking task role can unwrap it. Every reader sees the
-  masked list (`•••• 1234`); `supplier_bank.read` (admin, finance) opens the details one at a time, audited
+  supplier_id}`; associated data supplier id + row id); only the Booking task role can unwrap it. A supplier reader
+  who also holds `bill.read` or a `supplier_bank.*` capability sees the masked list (`•••• 1234`; AA-1393: `supply.read`
+  alone gets 403); `supplier_bank.read` (admin, finance) opens the details one at a time, audited
   (`supplier_bank_account.revealed`, the last 4 only), only of a pending or approved row (409 `bank_account_closed`). No key configured: entry and reveal answer 503
   `bank_crypto_unavailable`. **Payout lock**: no payout to the supplier while a change is pending (409
   `bank_account_pending`) or within `supplier_bank_payout_lock_hours` (Pricing > Policy, security, admin; 24) of the
@@ -2223,7 +2244,9 @@ our own code). Staff page `/finance` "Costs & profit" (tabs by permission), the 
 - **Profit** (`v_case_profit`, `v_departure_profit`, `v_agency_profit_month`; `GET /finance/profit/cases | departures |
   agencies`, permission **`profit.read`** = admin, finance; proposed default): revenue = the confirmed quote total (or
   the cancellation fee), costs = billed, else planned, else the quote while nothing is booked; margin = profit /
-  revenue. Never in `booking.b2b.v1`.
+  revenue. Never in `booking.b2b.v1`. AA-1318: the case totals add `costed` / `uncosted` (a case is costed when it is
+  cancelled or its cost is above zero) and `margin_costed_only` (the margin of the costed cases alone); the Costs &
+  profit Margin tile and the Today profit tile say "N with no cost yet" with that margin.
 - Permissions: costs read `bill.read`, orders read `ops.read`, writes `ops.write`; both also need `pricing.read`.
 
 ## Supplier requests before the agency quotes (AA-1357, bk-081; Jira PR-33 pipeline steps 1 to 3)
@@ -3836,7 +3859,40 @@ on a Bedrock / vendor SDK call, a vendor SDK import or a vendor endpoint in `bac
   the header shows the supply badge ("Suppliers n/m" or "Confirmed & Booked"), "Change status" never offers a post-sale
   status, the supplier **Bookings** tab lists its bookings (link to the case), the dashboard has a "Supplier answers
   pending" tile, and the B2B desk links a line covered by a supplier booking to the case instead of Accept / Decline;
-  AA-1159: the dashboard opens with a **My work** band (`GET /booking/my-work/summary`, `app/my_work.py`): one tile per
+  AA-1318 (root ADR 0025 slice 4): the landing page is **Today** (`/today`; `/` answers 307 to it with the query kept,
+  in `proxy.ts` so the redirect carries the nonce CSP): "Needs you now" (kit NeedsYouNow over the My work summary read
+  with `?items=5`, bands Late / Due today / Waiting / Keep an eye on; a queue whose items all came is drawn by name,
+  a larger one is one row with its filtered link, `lib/todayRows.ts`), then at most four KPI tiles (Profit for trips
+  this month with the costed-only flag `profit.read`, In progress, Proposals sent, Supplier answers pending, Inactive
+  staff, in that order by capability), the price setup card ("N sellable of M served tours (K not served)", step
+  "Ready to make sellable"; the price setup page says "Sellable" for done) and the sales block. My work v2
+  (`open_items.v1`, `app/my_work_open_items.py`): each tile also answers `band` (late / due_today / decide / do /
+  watch), `severity`, `late` / `due_today` (from the tile's own due column, ops time zone `b2b_ops_timezone`; null
+  when the queue has no due date), `due_at`, `counts_toward_total` (false only for the self-approvals) and with
+  `?items=N` (0-5) the first named items, read with the list's WHERE (on-request lines by answer deadline). Overdue
+  trip checks (the tiles and the /trip-checks Overdue badge) count only trips that have not departed, and the Overdue
+  tab lists them with `upcoming=true`; my open cases needs `trip_case.write` (AA-1318). AA-1394 (root ADR 0025
+  decision 5, Note S308): the **business owner's Today**. `GET /booking/today/owner` (`app/owner_today/`, contract
+  `owner_today.v1`, read-only, no cache) answers `viewer` = `business_owner` (her CIS `is_business_owner` marker,
+  `app.auth.self_approval.is_business_owner`, read server side and uncached, fail closed), `preview` (`?preview=true`
+  from a holder of the platform owner marker `is_owner`, never from a Preview-only, inactive or view-as session; the
+  page asks for it with `/today?view=owner`) or null (only `{contract, viewer, as_of}`, nothing else is read). For a
+  viewer it adds `decide`, the "Only you decide" queues in order (supplier payouts `payout.write`, supplier bills
+  `bill.approve`, supplier bank changes `supplier_bank.approve`, all three counted by the My work tile's own counter;
+  agency terms clauses `terms_clause.approve`, the drafts she did not last edit; agency prices `pricing.approve`, the
+  tier discounts, rate cards and assortment rules the staff lists mark pending with `can_approve`; billing-detail
+  changes `billing_config.approve`, count only), each with up to 5 named rows (`{id, kind, ref, label, detail, amount
+  {value, currency, usd}, change {before, after}, since, due_at, href}`; a bank account only as bank name and last 4
+  digits), `funnel` (quotes, holds and agency trip cases of the calendar month, `b2b_desk.read` + `trip_case.read`; the
+  booked count uses the case list's WHERE), `sellable` (per country from the price workbench rows, `pricing.read`) and
+  `pilots` (the B2B partners of the pilot tenants with holds, bookings and invoices open / overdue,
+  `agency_billing.read`). A row opens a drawer (the bill drawer, the supplier's bank card, or a price / clause card
+  whose Approve posts to the row's own approve endpoint, which re-checks everything); nothing on the page approves from
+  a row. Money this month = the Today profit tile (costed-only flag) plus revenue, cost and overdue agency invoices.
+  The "Tour content to approve (CIS)" row links to the CIS review queue without a number until the cross-app counts
+  ship. Her sidebar leaves out the engineering entries (Staff, Roles; `NavEntry.engineering`), display only. Before AA-1318 (the band on
+  the dashboard), AA-1159: the dashboard opened with a **My work** band (`GET /booking/my-work/summary`,
+  `app/my_work.py`): one tile per
   work queue the caller's capabilities allow, never per person (my open cases `trip_case.read`, overdue trip checks
   `ops.read`, open on-request lines `b2b_desk.read`, supplier bills overdue / due soon `bill.read`, agency invoices
   overdue `agency_billing.read`, supplier contracts ending soon `supply.write` (AA-1177, the policy window

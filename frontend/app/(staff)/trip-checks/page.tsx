@@ -82,6 +82,22 @@ function dueBefore(key: string): string | undefined {
   return d.toISOString().slice(0, 10);
 }
 
+/** The list read of the URL filters. AA-1318: the Overdue tab lists only the trips that have not departed, the rows
+ *  its count (and the Today list's overdue checks) counts. */
+function listQuery(get: (key: string) => string, status: string, paging: { limit: number; offset: number }) {
+  const due = get("due");
+  return {
+    status,
+    q: get("q") || undefined,
+    assignee: get("owner") || undefined,
+    code: get("check") || undefined,
+    due_before: dueBefore(due),
+    upcoming: due === "overdue" ? true : undefined,
+    limit: paging.limit,
+    offset: paging.offset,
+  };
+}
+
 // AA-996 (Figma audit, deviation 8): the list fits 1440 px with its Status column in view (it was cut at the card edge):
 // the free-text cells (check, customer, owner) truncate with the full text in the tooltip.
 /** A check's title: a standard check's name in the UI language, a custom check's title as typed. */
@@ -198,15 +214,7 @@ export default function TripChecksPage() {
     if (key === "overdue") setMany({ status: null, due: "overdue" });
     else setMany({ status: key === "open" ? null : key, due });
   };
-  const query = {
-    status,
-    q: get("q") || undefined,
-    assignee: get("owner") || undefined,
-    code: get("check") || undefined,
-    due_before: dueBefore(get("due")),
-    limit: paging.limit,
-    offset: paging.offset,
-  };
+  const query = listQuery(get, status, paging);
   const list = useQuery({ queryKey: ["trip-checks", "list", query], queryFn: () => tripChecksApi.list(query), enabled: canRead });
   const open = list.data?.items.find((c) => c.id === openId) ?? null;
   // The counts arrive with the list; keep the last ones while a new page / filter loads (no flicker).

@@ -12,6 +12,10 @@ Reads of the bk-045 views (owner ``bk_owner``, ``conf:commercial``, staff only, 
   profit per sold seat, margin. Each row also carries ``tour_title`` (CIS catalog, by ``trip_plan_source_id``).
 - ``v_agency_profit_month``: per agency (B2B partner) and travel month (trip start).
 
+AA-1318: the case totals also carry ``costed`` / ``uncosted`` (cases with / without a known cost, :func:`costed`) and
+``margin_costed_only`` (the margin over the costed cases only), so a page never shows a margin lifted by cases with no
+cost yet without saying so.
+
 Every USD figure is a sum of per-line cents (:mod:`app.pricing.fx`). ``fx_missing`` flags a row whose currency had no
 approved FX rate (its USD part is then left out of the totals). Permission ``profit.read`` (admin, finance).
 """
@@ -83,6 +87,23 @@ def totals(rows: list[dict[str, Any]], keys: tuple[str, ...]) -> dict[str, Any]:
     return out
 
 
+def costed(row: dict[str, Any]) -> bool:
+    """AA-1318: a case whose cost is known: a cancelled case (its fee is the revenue, no supplier cost is due) or one
+    with a cost above zero (billed, planned or from the quote). A live case with no cost yet would read as 100 %
+    margin and pull the average up (S308: 54.7 % with uncosted cases)."""
+    return bool(row.get("cancelled")) or Decimal(str(row.get("cost_usd") or 0)) > 0
+
+
+def costed_totals(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """``costed`` / ``uncosted`` case counts and ``margin_costed_only`` (the margin of the sums of the costed cases)."""
+    known = [r for r in rows if costed(r)]
+    return {
+        "costed": len(known),
+        "uncosted": len(rows) - len(known),
+        "margin_costed_only": totals(known, ("revenue_usd", "profit_usd"))["margin"],
+    }
+
+
 async def cases(
     conn: asyncpg.Connection,
     *,
@@ -101,7 +122,10 @@ async def cases(
             "total": len(rows),
             "limit": limit,
             "offset": offset,
-            "totals": totals(rows, ("revenue_usd", "planned_cost_usd", "actual_cost_usd", "cost_usd", "profit_usd")),
+            "totals": {
+                **totals(rows, ("revenue_usd", "planned_cost_usd", "actual_cost_usd", "cost_usd", "profit_usd")),
+                **costed_totals(rows),
+            },
         }
     )
 

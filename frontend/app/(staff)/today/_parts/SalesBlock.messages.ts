@@ -1,5 +1,5 @@
-// app/(staff)/page.messages.ts
-// AA-1128 (B5): the English and Vietnamese text of page.tsx (kit core/i18n.ts). The keys are the English
+// app/(staff)/today/_parts/SalesBlock.messages.ts
+// AA-1128 (B5): the English and Vietnamese text of SalesBlock.tsx (AA-1318: was the Dashboard page.tsx) (kit core/i18n.ts). The keys are the English
 // text; the phrasebook registers the Vietnamese side for text kept in module-level tables (ui/local/phrasebook.ts).
 import { defineMessages } from "@/ui/core/i18n";
 import { phrasebook } from "@/ui/local/phrasebook";
@@ -7,28 +7,9 @@ import { phrasebook } from "@/ui/local/phrasebook";
 export const MSG = phrasebook(
   defineMessages(
   {
-    "Dashboard": "Dashboard",
-    "Welcome back, {0}. Here is what needs your attention today.": (...a: unknown[]) => `Welcome back, ${a[0]}. Here is what needs your attention today.`,
     "You do not have access to this": "You do not have access to this",
     "Your Booking role cannot see {0}. Ask a Booking admin if you need it.": (...a: unknown[]) => `Your Booking role cannot see ${a[0]}. Ask a Booking admin if you need it.`,
-    "Supplier answers pending: open the cases booking suppliers": "Supplier answers pending: open the cases booking suppliers",
-    "Supplier answers pending": "Supplier answers pending",
-    "Could not load supplier bookings": "Could not load supplier bookings",
-    "{0} waiting more than {1} days": (...a: unknown[]) => `${a[0]} waiting more than ${a[1]} days`,
-    "{0} still to request": (...a: unknown[]) => `${a[0]} still to request`,
-    "Nothing late": "Nothing late",
     "trip cases": "trip cases",
-    "In progress: open the cases being worked on": "In progress: open the cases being worked on",
-    "In progress": "In progress",
-    "In discovery or building": "In discovery or building",
-    "Proposals sent: open the cases waiting for the customer": "Proposals sent: open the cases waiting for the customer",
-    "Proposals sent": "Proposals sent",
-    "Waiting for the customer": "Waiting for the customer",
-    "Inactive staff: open staff": "Inactive staff: open staff",
-    "Inactive staff": "Inactive staff",
-    "Could not load staff": "Could not load staff",
-    "Not active: never signed in or deactivated": "Not active: never signed in or deactivated",
-    "Nobody waiting": "Nobody waiting",
     "The dashboard counts could not load. {0}": (...a: unknown[]) => `The dashboard counts could not load. ${a[0]}`,
     "Recent trip cases": "Recent trip cases",
     "The five cases updated most recently.": "The five cases updated most recently.",
@@ -66,28 +47,9 @@ export const MSG = phrasebook(
     "Unassigned": "Unassigned",
   },
   {
-    "Dashboard": "Bảng điều khiển",
-    "Welcome back, {0}. Here is what needs your attention today.": (...a: unknown[]) => `Chào mừng trở lại, ${a[0]}. Đây là những việc cần bạn chú ý hôm nay.`,
     "You do not have access to this": "Bạn không có quyền xem mục này",
     "Your Booking role cannot see {0}. Ask a Booking admin if you need it.": (...a: unknown[]) => `Vai trò Booking của bạn không xem được ${a[0]}. Hãy hỏi quản trị viên Booking nếu bạn cần.`,
-    "Supplier answers pending: open the cases booking suppliers": "Chờ nhà cung cấp trả lời: mở các hồ sơ đang đặt nhà cung cấp",
-    "Supplier answers pending": "Chờ nhà cung cấp trả lời",
-    "Could not load supplier bookings": "Không tải được đặt chỗ nhà cung cấp",
-    "{0} waiting more than {1} days": (...a: unknown[]) => `${a[0]} chờ quá ${a[1]} ngày`,
-    "{0} still to request": (...a: unknown[]) => `${a[0]} chưa gửi yêu cầu`,
-    "Nothing late": "Không có gì trễ",
     "trip cases": "hồ sơ chuyến đi",
-    "In progress: open the cases being worked on": "Đang xử lý: mở các hồ sơ đang làm",
-    "In progress": "Đang xử lý",
-    "In discovery or building": "Đang tìm hiểu hoặc đang lên lịch trình",
-    "Proposals sent: open the cases waiting for the customer": "Đề xuất đã gửi: mở các hồ sơ đang chờ khách",
-    "Proposals sent": "Đề xuất đã gửi",
-    "Waiting for the customer": "Đang chờ khách",
-    "Inactive staff: open staff": "Nhân viên chưa hoạt động: mở trang nhân viên",
-    "Inactive staff": "Nhân viên chưa hoạt động",
-    "Could not load staff": "Không tải được nhân viên",
-    "Not active: never signed in or deactivated": "Chưa hoạt động: chưa đăng nhập lần nào hoặc đã bị ngưng",
-    "Nobody waiting": "Không ai đang chờ",
     "The dashboard counts could not load. {0}": (...a: unknown[]) => `Không tải được số liệu bảng điều khiển. ${a[0]}`,
     "Recent trip cases": "Hồ sơ chuyến đi gần đây",
     "The five cases updated most recently.": "Năm hồ sơ được cập nhật gần nhất.",

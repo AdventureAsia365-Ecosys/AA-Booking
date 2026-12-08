@@ -163,7 +163,7 @@ async def test_feed_filters_and_mark_read() -> None:
     )
     assert out["unread_count"] == 3 and out["items"][0]["data"] == {"code": "TC-1"} and out["next_before"]
     sql = conn.sql("ORDER BY n.created_at DESC")[0]
-    assert sql[0] == "u-1" and sql[1] == "trip_case.assigned" and sql[2] == "%tc%"
+    assert sql[0] == "u-1" and sql[2] == "trip_case.assigned" and sql[3] == "%tc%"
     read = await notifications.list_feed(ScriptedConn(), SALES, unread=False)
     assert read["items"] == [] and read["next_before"] is None
 

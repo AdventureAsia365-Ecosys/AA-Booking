@@ -1,7 +1,8 @@
 """Supplier bank account endpoints (AA-1158 part 2, bk-067; :mod:`app.suppliers.bank_accounts`).
 
-- ``GET /booking/suppliers/{ref}/bank-accounts`` (``supply.read``): the masked list, the payout lock, what the caller
-  may do. Never a full account number.
+- ``GET /booking/suppliers/{ref}/bank-accounts`` (``supply.read`` and one of ``bill.read`` / ``supplier_bank.*``,
+  checked in the service, AA-1393): the masked list, the payout lock, what the caller may do. Never a full account
+  number.
 - ``POST /booking/suppliers/{ref}/bank-accounts`` (``supplier_bank.write``): enter one, pending.
 - ``POST /booking/supplier-bank-accounts/{id}/decision`` (``approve`` with a call-back note / ``reject`` with a reason:
   ``supplier_bank.approve``, never the person who entered it unless the business owner, flagged; ``withdraw``: the

@@ -79,7 +79,7 @@ export interface PageRule {
 // Most specific first: the first match wins. Read-only access ("r" in spec §3) is a page concern: a page opens with the
 // read capability and hides the write actions the profile lacks (useCan).
 export const PAGE_RULES: readonly PageRule[] = [
-  { pattern: "/", perms: ANY },
+  { pattern: "/today", perms: ANY }, // AA-1318: the landing page; "/" redirects here (proxy.ts)
   { pattern: "/notifications", perms: ANY },
   { pattern: "/settings", perms: ANY },
   // Sales (W1). S301: `/cases/new` is retired (a staff-made case was a B2C case, root ADR 0019 d8): no rule, the route

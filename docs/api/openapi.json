@@ -30519,6 +30519,22 @@
     "/booking/my-work/summary": {
       "get": {
         "operationId": "my_work_summary_booking_my_work_summary_get",
+        "parameters": [
+          {
+            "description": "named items per queue (Today page; 0 = counts only)",
+            "in": "query",
+            "name": "items",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "named items per queue (Today page; 0 = counts only)",
+              "maximum": 5,
+              "minimum": 0,
+              "title": "Items",
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -30531,6 +30547,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "security": [
@@ -40133,6 +40159,58 @@
         ]
       }
     },
+    "/booking/today/owner": {
+      "get": {
+        "operationId": "owner_today_booking_today_owner_get",
+        "parameters": [
+          {
+            "description": "the tech lead's preview of the business owner's Today",
+            "in": "query",
+            "name": "preview",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "the tech lead's preview of the business owner's Today",
+              "title": "Preview",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Owner Today Booking Today Owner Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Owner Today",
+        "tags": [
+          "my-work"
+        ]
+      }
+    },
     "/booking/tour-terms/{source_id}": {
       "delete": {
         "operationId": "delete_tour_terms_booking_tour_terms__source_id__delete",
@@ -42021,6 +42099,18 @@
               "minimum": 0,
               "title": "Offset",
               "type": "integer"
+            }
+          },
+          {
+            "description": "only trips that have not departed (the Overdue tab)",
+            "in": "query",
+            "name": "upcoming",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "only trips that have not departed (the Overdue tab)",
+              "title": "Upcoming",
+              "type": "boolean"
             }
           }
         ],

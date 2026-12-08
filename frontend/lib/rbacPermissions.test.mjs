@@ -17,7 +17,7 @@ const ALL = ["admin", "sales", "contracting", "content_creator", "finance"];
 const [A, S, C, F] = ["admin", "sales", "contracting", "finance"];
 // The role-name rules of lib/rbac.ts before AA-1155 T7 (S286 main), plus the role editor (new: admin, as /staff).
 const BEFORE = {
-  "/": ALL,
+  "/today": ALL, // AA-1318: the landing page (was "/", which now redirects here)
   "/notifications": ALL,
   "/settings": ALL,
   "/cases": [A, S, C, F],
@@ -84,16 +84,16 @@ test("every capability a rule names exists in the backend matrix", () => {
 test("the seeded custom role opens its pages and no admin page", () => {
   const perms = MATRIX.custom.custom_product_ops_accounting;
   for (const path of ["/suppliers", "/billing", "/agency-billing", "/suppliers/new", "/pricing/rules", "/cases",
-    "/b2b-desk", "/departures", "/trip-checks", "/finance", "/stop-sales", "/catalog/trip-plans", "/"]) {
+    "/b2b-desk", "/departures", "/trip-checks", "/finance", "/stop-sales", "/catalog/trip-plans", "/today"]) {
     assert.ok(canSeePage(perms, path), path);
   }
   for (const path of ["/staff", "/audit-log", "/roles", "/pricing/policy"]) assert.ok(!canSeePage(perms, path), path);
 });
 
 test("no capabilities or an unknown page open nothing but the open pages", () => {
-  assert.equal(canSeePage(null, "/"), false);
+  assert.equal(canSeePage(null, "/today"), false);
   assert.equal(canSeePage(undefined, "/suppliers"), false);
-  assert.equal(canSeePage([], "/"), true);
+  assert.equal(canSeePage([], "/today"), true);
   assert.equal(canSeePage([], "/suppliers"), false);
   assert.equal(canSeePage(MATRIX.builtin.admin, "/no-such-page"), false);
 });

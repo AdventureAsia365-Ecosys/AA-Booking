@@ -1,0 +1,95 @@
+// lib/todayRows.test.mjs — AA-1318: the My work v2 summary as the rows of the kit NeedsYouNow on the Today page.
+// Run: node --test lib/todayRows.test.mjs (`npm run test:unit` runs every lib/*.test.mjs; TZ=America/Los_Angeles).
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+const { kitBand, itemBand, showsItems, tileRows, todayRows, countsTakenAt, dueMs } = await import(
+  new URL("./todayRows.ts", import.meta.url).href
+);
+
+const NOW = new Date(2026, 11, 8, 10, 0).getTime(); // 10:00 local on 8 Dec
+const LABELS = { label: (s) => s.label, itemType: (s) => s.itemType, open: "Open" };
+const spec = (key, extra = {}) => ({ key, capability: "x", group: "work", path: "/x", label: `L ${key}`, aria: "", empty: "", ...extra });
+const tile = (key, extra = {}) => ({
+  key, capability: "x", group: "work", filter: {}, available: true, count: 2, oldest_at: null, earliest_due: null, days: null,
+  band: "do", ...extra,
+});
+const item = (id, due) => ({ id, label: `TC-${id}`, reason: "why", href: `/cases/TC-${id}`, since: "2026-12-01T00:00:00Z", due_at: due });
+
+test("the API bands map to the kit bands; decide and do wait", () => {
+  assert.equal(kitBand("late"), "late");
+  assert.equal(kitBand("due_today"), "due_today");
+  assert.equal(kitBand("watch"), "watch");
+  assert.equal(kitBand("decide"), "waiting");
+  assert.equal(kitBand("do"), "waiting");
+  assert.equal(kitBand(undefined), "waiting");
+});
+
+test("an item is late past its due, due today before the day ends, else its queue's band", () => {
+  assert.equal(itemBand({ due_at: "2026-12-08T02:00:00.000Z" }, "waiting", NOW + 24 * 3600e3), "late");
+  assert.equal(itemBand({ due_at: new Date(2026, 11, 8, 17, 0).toISOString() }, "waiting", NOW), "due_today");
+  assert.equal(itemBand({ due_at: "2026-12-08" }, "waiting", NOW), "due_today"); // a day is due at its end
+  assert.equal(itemBand({ due_at: "2026-12-07" }, "waiting", NOW), "late");
+  assert.equal(itemBand({ due_at: "2026-12-20" }, "late", NOW), "waiting"); // this line is on time
+  assert.equal(itemBand({ due_at: null }, "waiting", NOW), "waiting");
+  assert.equal(itemBand({ due_at: "2026-12-07" }, "watch", NOW), "watch");
+  assert.equal(dueMs("nonsense"), null);
+});
+
+test("a queue whose named items are all here is drawn as those items", () => {
+  const t = tile("b2b_on_request", { count: 2, band: "late", items: [item("1", "2026-12-07"), item("2", "2026-12-20")] });
+  assert.equal(showsItems(t), true);
+  const rows = tileRows(spec("b2b_on_request", { itemType: "On-request line" }), t, "/b2b-desk", NOW, LABELS);
+  assert.deepEqual(rows.map((r) => [r.kind, r.id, r.band, r.type, r.title, r.action.href]), [
+    ["item", "b2b_on_request:1", "late", "On-request line", "TC-1", "/cases/TC-1"],
+    ["item", "b2b_on_request:2", "waiting", "On-request line", "TC-2", "/cases/TC-2"],
+  ]);
+});
+
+test("a larger queue is one row with its count, earliest due and filtered link", () => {
+  const t = tile("supplier_bills_overdue", { count: 9, band: "late", due_at: "2026-12-01", items: [item("1", "2026-12-01")] });
+  assert.equal(showsItems(t), false);
+  const [row] = tileRows(spec("supplier_bills_overdue"), t, "/billing?bill_due=overdue", NOW, LABELS);
+  assert.deepEqual(
+    { kind: row.kind, id: row.id, band: row.band, count: row.count, dueAt: row.dueAt, href: row.href, label: row.label },
+    { kind: "queue", id: "supplier_bills_overdue", band: "late", count: 9, dueAt: "2026-12-01", href: "/billing?bill_due=overdue", label: "L supplier_bills_overdue" },
+  );
+});
+
+test("an unreadable tile is not available (never 0); a watch tile never counts toward the total", () => {
+  const [gone] = tileRows(spec("a"), tile("a", { available: false, count: null }), "/a", NOW, LABELS);
+  assert.equal(gone.available, false);
+  assert.equal(gone.count, null);
+  const [watched] = tileRows(spec("w"), tile("w", { band: "watch", counts_toward_total: false, count: 3 }), "/w", NOW, LABELS);
+  assert.equal(watched.band, "watch");
+  assert.equal(watched.countsTowardTotal, false);
+  // an older API without the v2 fields: a waiting queue with the tile's earliest due
+  const [old] = tileRows(spec("o"), { ...tile("o"), band: undefined, earliest_due: "2026-12-10" }, "/o", NOW, LABELS);
+  assert.equal(old.band, "waiting");
+  assert.equal(old.dueAt, "2026-12-10");
+});
+
+test("todayRows keeps the API's order and drops unknown keys; the clock is the summary's", () => {
+  const rows = todayRows(
+    { tiles: [tile("known"), tile("unknown")] },
+    (k) => (k === "known" ? spec("known") : undefined),
+    (s) => s.path,
+    NOW,
+    LABELS,
+  );
+  assert.deepEqual(rows.map((r) => r.id), ["known"]);
+  assert.equal(countsTakenAt({ as_of: "2026-12-08T01:00:00Z", generated_at: "x" }, 0), Date.parse("2026-12-08T01:00:00Z"));
+  assert.equal(countsTakenAt({ generated_at: "2026-12-08T02:00:00Z" }, 0), Date.parse("2026-12-08T02:00:00Z"));
+  assert.equal(countsTakenAt(undefined, 42), 42);
+});
+
+test("the old Dashboard address lands on Today, and Today opens for every signed-in staff member", async () => {
+  const { readFileSync } = await import("node:fs");
+  const proxy = readFileSync(new URL("../proxy.ts", import.meta.url), "utf8");
+  assert.ok(proxy.includes('export const LANDING_PATH = "/today";'));
+  const gate = proxy.slice(proxy.indexOf("function gate("));
+  // the redirect comes first (signed in or not), so it carries the proxy's nonce CSP
+  assert.ok(gate.indexOf('pathname === "/"') < gate.indexOf("request.cookies.get"));
+  const { canSeePage } = await import(new URL("./rbac.ts", import.meta.url).href);
+  assert.equal(canSeePage([], "/today"), true);
+});

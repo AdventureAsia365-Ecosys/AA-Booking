@@ -2,7 +2,8 @@
 
 - ``GET /my-work/summary``: one tile per work queue the caller's capabilities allow (count, oldest / earliest due, the
   target list's filter). Any staff role holding at least one tile capability; none is 403 ``forbidden``. Read-only, so a
-  preview or E2E session reads it with its capped permissions.
+  preview or E2E session reads it with its capped permissions. AA-1318: every tile carries the ``open_items.v1`` fields
+  (band, severity, late, due_today, due_at, counts_toward_total); ``?items=N`` (0-5) adds the first named items.
 - ``GET /my-work/price-setup`` (AA-1190): the price setup progress card, the trip plans per next step of the price
   workbench. ``price_version.write`` with ``pricing.read``; others 403 ``forbidden``. Loaded on its own, so the tiles
   never wait for the workbench build.
@@ -13,9 +14,10 @@ from __future__ import annotations
 from typing import Annotated, Any
 
 import asyncpg
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 
 from app import my_work
+from app import my_work_open_items as open_items
 from app.auth.staff import Staff, current_staff, get_pool
 
 router = APIRouter(prefix="/booking", tags=["my-work"])
@@ -25,10 +27,16 @@ Caller = Annotated[Staff, Depends(current_staff)]
 
 
 @router.get("/my-work/summary")
-async def my_work_summary(staff: Caller, pool: Pool) -> dict[str, Any]:
+async def my_work_summary(
+    staff: Caller,
+    pool: Pool,
+    items: Annotated[
+        int, Query(ge=0, le=open_items.MAX_ITEMS, description="named items per queue (Today page; 0 = counts only)")
+    ] = 0,
+) -> dict[str, Any]:
     my_work.require_any(staff)
     async with pool.acquire() as conn:
-        return await my_work.summary(conn, staff)
+        return await my_work.summary(conn, staff, items=items)
 
 
 @router.get("/my-work/price-setup")

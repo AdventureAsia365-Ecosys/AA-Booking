@@ -5,7 +5,7 @@ tile is the number of items waiting in one queue, when the oldest of them entere
 due date among them (``earliest_due``), and the query string of the list page that shows exactly those items:
 
     key                         needs                   group     target page (filter)
-    my_open_cases               trip_case.read          work      /cases?tab=mine&status=<every open status>
+    my_open_cases               trip_case.write         work      /cases?tab=mine&status=<every open status>
     trip_checks_overdue         ops.read                work      /trip-checks?due=overdue&owner=me (AA-1190: yours)
     trip_checks_unassigned      ops.write               work      /trip-checks?due=overdue&owner=none
     b2b_on_request              b2b_desk.read           work      /b2b-desk (its default: On request, open)
@@ -26,6 +26,10 @@ due date among them (``earliest_due``), and the query string of the list page th
     holiday_events_to_approve   season.approve          approve   /pricing/holiday-events?approvable=me
     contracts_ending_soon       supply.write            work      /suppliers?contracts=ending (the expiring list)
     owner_self_approvals        audit.read              work      /audit-log?owner_self_approved=true&from=<month start>
+
+AA-1318 (root ADR 0025 decision 2, My work v2): ``my_open_cases`` needs ``trip_case.write`` (a reader of cases, such as
+finance, has no case of its own to work). Each tile also answers its ``open_items.v1`` fields (band, severity, late,
+due_today, due_at, counts_toward_total and, with ``?items=N``, the first named items): :mod:`app.my_work_open_items`.
 
 AA-1177: ``contracts_ending_soon`` counts the published supplier contracts of every kind that end within the policy
 value ``contract_expiry_alert_days`` (``app.supply.contract_expiry``, the list the Suppliers page shows with that
@@ -72,6 +76,7 @@ from typing import Any
 import asyncpg
 
 from app import audit
+from app import my_work_open_items as open_items
 from app.agency_billing import entity_changes
 from app.agency_billing import invoices as agency_invoices
 from app.agency_billing import payments as agency_payments
@@ -116,13 +121,21 @@ async def _b2b_on_request(conn: asyncpg.Connection, _: Staff) -> dict[str, Any]:
     return await desk.on_request_queue(conn, state="open")
 
 
-async def _bills_overdue(conn: asyncpg.Connection, _: Staff) -> dict[str, Any]:
-    return await supplier_bills.queue(conn, status="open", overdue=True)
+async def _overdue_bill_filter(_conn: asyncpg.Connection, _: Staff) -> dict[str, Any]:
+    return {"status": "open", "overdue": True}
 
 
-async def _bills_due_soon(conn: asyncpg.Connection, _: Staff) -> dict[str, Any]:
-    days = await bill_filters.due_soon_days(conn)
-    return {**await supplier_bills.queue(conn, status="open", due_soon_days=days), "days": days}
+async def _due_soon_bill_filter(conn: asyncpg.Connection, _: Staff) -> dict[str, Any]:
+    return {"status": "open", "due_soon_days": await bill_filters.due_soon_days(conn)}
+
+
+async def _bills_overdue(conn: asyncpg.Connection, staff: Staff) -> dict[str, Any]:
+    return await supplier_bills.queue(conn, **await _overdue_bill_filter(conn, staff))
+
+
+async def _bills_due_soon(conn: asyncpg.Connection, staff: Staff) -> dict[str, Any]:
+    filters = await _due_soon_bill_filter(conn, staff)
+    return {**await supplier_bills.queue(conn, **filters), "days": filters["due_soon_days"]}
 
 
 async def _agency_invoices_overdue(conn: asyncpg.Connection, _: Staff) -> dict[str, Any]:
@@ -134,18 +147,29 @@ async def _agency_invoices_overdue(conn: asyncpg.Connection, _: Staff) -> dict[s
 # subset (``approvable=me`` / ``review=me``), so the tile still equals its list.
 
 
+def _actionable_bill_filter(status: str) -> Callable[[asyncpg.Connection, Staff], Awaitable[dict[str, Any]]]:
+    async def _filter(conn: asyncpg.Connection, staff: Staff) -> dict[str, Any]:
+        owner = await bill_approvals.owner_paths(conn, staff)
+        return {
+            "status": status,
+            "actionable_by": staff.cis_user_id,
+            "owner_approve": owner.approve,
+            "owner_pay": owner.pay,
+        }
+
+    return _filter
+
+
+_to_approve_bill_filter = _actionable_bill_filter("received")
+_to_pay_bill_filter = _actionable_bill_filter("approved")
+
+
 async def _bills_to_approve(conn: asyncpg.Connection, staff: Staff) -> dict[str, Any]:
-    owner = await bill_approvals.owner_paths(conn, staff)
-    return await supplier_bills.queue(
-        conn, status="received", actionable_by=staff.cis_user_id, owner_approve=owner.approve, owner_pay=owner.pay
-    )
+    return await supplier_bills.queue(conn, **await _to_approve_bill_filter(conn, staff))
 
 
 async def _bills_to_pay(conn: asyncpg.Connection, staff: Staff) -> dict[str, Any]:
-    owner = await bill_approvals.owner_paths(conn, staff)
-    return await supplier_bills.queue(
-        conn, status="approved", actionable_by=staff.cis_user_id, owner_approve=owner.approve, owner_pay=owner.pay
-    )
+    return await supplier_bills.queue(conn, **await _to_pay_bill_filter(conn, staff))
 
 
 async def _agency_payments_to_approve(conn: asyncpg.Connection, staff: Staff) -> dict[str, Any]:
@@ -207,7 +231,7 @@ class Tile:
 TILES: tuple[Tile, ...] = (
     Tile(
         "my_open_cases",
-        "trip_case.read",
+        "trip_case.write",
         WORK,
         _my_open_cases,
         {"tab": "mine", "status": ",".join(OPEN_CASE_STATUSES)},
@@ -292,7 +316,8 @@ def _iso(value: Any) -> str | None:
     return value.isoformat() if value is not None else None
 
 
-async def _one(conn: asyncpg.Connection, staff: Staff, tile: Tile) -> dict[str, Any]:
+async def _one(conn: asyncpg.Connection, staff: Staff, tile: Tile) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """The v1 answer of one tile and its counter's raw result (None when the tile could not be read)."""
     base: dict[str, Any] = {
         "key": tile.key,
         "capability": tile.capability,
@@ -303,8 +328,9 @@ async def _one(conn: asyncpg.Connection, staff: Staff, tile: Tile) -> dict[str, 
         got = await tile.count(conn, staff)
     except (asyncpg.UndefinedTableError, asyncpg.UndefinedColumnError, Unavailable) as exc:
         log.warning("my_work_tile_unavailable tile=%s error=%s", tile.key, type(exc).__name__)
-        return {**base, "available": False, "count": None, "oldest_at": None, "earliest_due": None, "days": None}
-    return {
+        empty = {"available": False, "count": None, "oldest_at": None, "earliest_due": None, "days": None}
+        return {**base, **empty}, None
+    answer = {
         **base,
         "available": True,
         "count": int(got["count"] or 0),
@@ -313,13 +339,64 @@ async def _one(conn: asyncpg.Connection, staff: Staff, tile: Tile) -> dict[str, 
         "days": got.get("days"),
         **({"filter": {**base["filter"], **got["filter"]}} if got.get("filter") else {}),
     }
+    return answer, got
 
 
-async def summary(conn: asyncpg.Connection, staff: Staff) -> dict[str, Any]:
-    """The caller's tiles (``GET /booking/my-work/summary``)."""
+def tile_of(key: str) -> Tile | None:
+    """The tile of ``key`` (AA-1394: the business-owner Today reuses the approval tiles' counts)."""
+    return next((t for t in TILES if t.key == key), None)
+
+
+async def count_tile(conn: asyncpg.Connection, staff: Staff, key: str) -> dict[str, Any] | None:
+    """AA-1394: the v1 answer of one tile for ``staff`` (count, oldest, filter, available), or None when ``staff`` does
+    not hold its capability. The same counter as the summary, so the owner's decision band equals My work and the list
+    page."""
+    tile = tile_of(key)
+    if tile is None or not staff.can(tile.capability):
+        return None
+    answer, _ = await _one(conn, staff, tile)
+    return answer
+
+
+# AA-1394: the bill filters of the two bill approval tiles (the owner's decision band lists the same bills).
+BILL_FILTERS = {"supplier_bills_to_approve": _to_approve_bill_filter, "supplier_bills_to_pay": _to_pay_bill_filter}
+
+
+# AA-1318: the tiles whose first items Today lists by name (the others are one queue row each).
+ITEMS: dict[str, open_items.ItemsFn] = {
+    **open_items.ITEMS,
+    "supplier_bills_overdue": open_items.bill_items(_overdue_bill_filter),
+    "supplier_bills_due_soon": open_items.bill_items(_due_soon_bill_filter),
+    "supplier_bills_to_approve": open_items.bill_items(_to_approve_bill_filter),
+    "supplier_bills_to_pay": open_items.bill_items(_to_pay_bill_filter),
+}
+
+
+async def _tile(conn: asyncpg.Connection, staff: Staff, tile: Tile, at: open_items.Clock, items: int) -> dict[str, Any]:
+    answer, raw = await _one(conn, staff, tile)
+    try:
+        return await open_items.extend(conn, staff, answer, raw, at, items, ITEMS.get(tile.key))
+    except (asyncpg.UndefinedTableError, asyncpg.UndefinedColumnError, Unavailable) as exc:
+        # the count is right; only its due split or its items could not be read
+        log.warning("my_work_tile_extension_unavailable tile=%s error=%s", tile.key, type(exc).__name__)
+        return await open_items.extend(conn, staff, {**answer, "available": False}, None, at, items, None)
+
+
+async def summary(conn: asyncpg.Connection, staff: Staff, items: int = 0) -> dict[str, Any]:
+    """The caller's tiles (``GET /booking/my-work/summary``); AA-1318: each with its open_items.v1 fields, and with
+    ``items`` > 0 the first ``items`` named items of the queues that list them (at most ``open_items.MAX_ITEMS``)."""
     require_any(staff)
-    tiles = [await _one(conn, staff, t) for t in tiles_for(staff)]
-    return {"role": staff.role, "tiles": tiles, "generated_at": datetime.now(UTC).isoformat()}
+    items = max(0, min(items, open_items.MAX_ITEMS))
+    at = await open_items.clock(conn)
+    tiles = [await _tile(conn, staff, t, at, items) for t in tiles_for(staff)]
+    return {
+        "contract": open_items.CONTRACT,
+        "app": open_items.APP,
+        "as_of": open_items.as_of(at),
+        "role": staff.role,
+        "tiles": tiles,
+        "generated_at": datetime.now(UTC).isoformat(),
+    }
 
 
 # ── Price setup progress (AA-1190) ───────────────────────────────────────────
@@ -348,6 +425,8 @@ async def price_setup(conn: asyncpg.Connection, staff: Staff) -> dict[str, Any]:
         "steps": list(price_workbench.NEXT_STEPS),
         "by_next_step": summary["by_next_step"],
         "total": len(rows),
+        # AA-1318: the plans an agency can be served (the card's "of N served"; total - not_served)
+        "served_total": len(rows) - summary["by_next_step"].get(price_workbench.NOT_SERVED, 0),
         "degraded": bool(facts.degraded),
         "generated_at": datetime.now(UTC).isoformat(),
     }

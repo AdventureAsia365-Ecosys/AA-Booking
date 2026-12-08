@@ -9,7 +9,6 @@ export const MSG = phrasebook(
   {
     "Open navigation menu": "Open navigation menu",
     "Booking": "Booking",
-    "Open search": "Open search",
     "Search pages, trip cases, customers…": "Search pages, trip cases, customers…",
     "Ctrl K": "Ctrl K",
     "Search": "Search",
@@ -29,7 +28,6 @@ export const MSG = phrasebook(
   {
     "Open navigation menu": "Mở menu điều hướng",
     "Booking": "Booking",
-    "Open search": "Mở tìm kiếm",
     "Search pages, trip cases, customers…": "Tìm trang, hồ sơ chuyến đi, khách hàng…",
     "Ctrl K": "Ctrl K",
     "Search": "Tìm kiếm",

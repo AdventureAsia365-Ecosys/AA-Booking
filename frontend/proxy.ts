@@ -28,6 +28,11 @@ import { NONCE_HEADER, contentSecurityPolicy, newNonce, sentryOrigin } from "./l
 
 const PUBLIC_PATHS = ["/login"];
 
+// AA-1318 (root ADR 0025 decision 5): every staff member lands on Today; the old Dashboard address "/" answers a 307 to
+// it with the query kept. Done here, not in next.config.ts redirects(), so the redirect carries the nonce CSP like
+// every other response of this proxy (a config redirect runs before the proxy).
+export const LANDING_PATH = "/today";
+
 // The paths the matcher used to leave out (besides /api and the build chunks): static files, no session gate.
 // AA-1185 (S295 audit SA-73): plus public/.well-known/security.txt, the vulnerability contact (RFC 9116), which a
 // signed-out visitor must read without a sign-in redirect.
@@ -70,9 +75,19 @@ export function proxy(request: NextRequest) {
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set(NONCE_HEADER, nonce);
   requestHeaders.set("Content-Security-Policy", csp);
-  const res = gate(request, () => NextResponse.next({ request: { headers: requestHeaders } }));
+  const res =
+    request.nextUrl.pathname === "/"
+      ? toLanding(request)
+      : gate(request, () => NextResponse.next({ request: { headers: requestHeaders } }));
   res.headers.set("Content-Security-Policy", csp);
   return res;
+}
+
+/** "/" → LANDING_PATH (307, query kept). */
+function toLanding(request: NextRequest): NextResponse {
+  const url = request.nextUrl.clone();
+  url.pathname = LANDING_PATH;
+  return NextResponse.redirect(url, 307);
 }
 
 function gate(request: NextRequest, pass: () => NextResponse): NextResponse {

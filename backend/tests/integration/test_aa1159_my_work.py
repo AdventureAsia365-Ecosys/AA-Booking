@@ -8,6 +8,7 @@
   one of them approved), and give one person an open case.
 - The approval tiles count only what the caller may act on (maker-checker): the maker of every bill sees none to
   approve, the checker sees them all; stop-sales the caller entered or asked to end are left out too.
+- AA-1318: "my open cases" needs trip_case.write (admin, sales), so ADMIN is on the fixture case too.
 - AA-1190: overdue trip checks split into the caller's own and the unowned ones; the price version, add-on, season
   and holiday tiles equal their lists; the price setup card equals the price workbench's summary.
 """
@@ -134,6 +135,12 @@ async def _seed(conn: asyncpg.Connection) -> dict[str, str]:
         " VALUES ($1::uuid, $2, 'sales', $3)",
         case["id"],
         MAKER,
+        ADMIN,
+    )
+    await conn.execute(  # AA-1318: ADMIN (a case writer) is on the case too, so "my open cases" has one
+        "INSERT INTO booking.staff_assignments (trip_case_id, staff_user_id, role, assigned_by)"
+        " VALUES ($1::uuid, $2, 'contracting', $2)",
+        case["id"],
         ADMIN,
     )
     await conn.execute(
@@ -334,10 +341,10 @@ async def test_tiles_follow_capabilities_and_equal_their_lists(client: Client, a
     assert all(t["available"] for t in tiles.values()), tiles
     assert {t["group"] for k, t in tiles.items() if k in APPROVE_TILES} == {"approve"}
 
-    # Contracting (Product & operations): no payouts, no agency billing.
+    # Contracting (Product & operations): no payouts, no agency billing; AA-1318: no "my open cases" (it needs
+    # trip_case.write).
     tiles = _tiles(await _ok(await c.get("/my-work/summary", headers=_as(cis, MAKER))))
     assert list(tiles) == [
-        "my_open_cases",
         "trip_checks_overdue",
         "trip_checks_unassigned",  # AA-1190
         "b2b_on_request",
@@ -356,7 +363,6 @@ async def test_tiles_follow_capabilities_and_equal_their_lists(client: Client, a
     # Finance: reads cases, operations and bills; agency billing and its payment approvals; no bill approval.
     tiles = _tiles(await _ok(await c.get("/my-work/summary", headers=_as(cis, FINANCE))))
     assert list(tiles) == [
-        "my_open_cases",
         "trip_checks_overdue",
         "supplier_bills_overdue",
         "supplier_bills_due_soon",
@@ -378,8 +384,10 @@ async def test_tiles_follow_capabilities_and_equal_their_lists(client: Client, a
     # The fixture numbers: mine is per person; the bill tiles are told apart.
     mine = _tiles(await _ok(await c.get("/my-work/summary", headers=_as(cis, MAKER))))
     other = _tiles(await _ok(await c.get("/my-work/summary", headers=_as(cis, CHECKER))))
-    assert mine["my_open_cases"]["count"] == 1 and other["my_open_cases"]["count"] == 0
-    assert mine["my_open_cases"]["oldest_at"] is not None
+    # AA-1318: my open cases is a case writer's tile; ADMIN is assigned to the fixture case (as contracting)
+    own = _tiles(await _ok(await c.get("/my-work/summary", headers=_as(cis, ADMIN))))
+    assert own["my_open_cases"]["count"] == 1 and own["my_open_cases"]["oldest_at"] is not None
+    assert "my_open_cases" not in mine and "my_open_cases" not in other
     # AA-1190: MAKER owns one overdue check (due yesterday); CHECKER owns none; the unowned one is in "no owner"
     assert mine["trip_checks_overdue"]["count"] == 1 and other["trip_checks_overdue"]["count"] == 0
     assert mine["trip_checks_overdue"]["earliest_due"] == (date.today() - timedelta(days=1)).isoformat()

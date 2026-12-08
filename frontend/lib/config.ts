@@ -42,6 +42,13 @@ export const CIS_CONSOLE_URL = `${CIS_ADMIN_URL}${CIS_CONSOLE_PATH}`;
 /** AA-1159: the CIS half of My work (content queues, AA-1156); the Booking half is the dashboard's My work band. */
 export const CIS_MY_WORK_PATH = "/admin/my-work";
 
+/** AA-1394: the CIS review queue, where the tour content the staff wrote waits for the business owner's approval (the
+ *  "Tour content to approve (CIS)" row of her Today; a link without a number until the cross-app counts ship). */
+export const CIS_REVIEW_PATH = "/admin/review";
+
+/** AA-1394: CIS Tenant 360 of one agency (`/admin/tenants/<tenant id>`), linked from the pilot agencies of her Today. */
+export const cisTenantPath = (tenantId: string) => `/admin/tenants/${encodeURIComponent(tenantId)}`;
+
 /** CIS public API base for catalog photos (contract catalog.tour.v1: GET {base}{path}?size=small|large, no auth).
  *  A constant on Dev; it becomes configurable together with the production hostnames (AA-818). */
 export const CIS_MEDIA_URL = DEV_CIS_API_URL;
