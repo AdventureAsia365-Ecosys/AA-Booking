@@ -4,14 +4,16 @@ root ADR 0025 decision 6, contract ``workqueue.counts.v1``; route class ``workqu
 Steps, in order:
 
 1. a query string -> 400 ``no_params`` (GET only: any other method is 405);
-2. the serve switch off -> 503 ``workqueue_disabled`` (:class:`app.workqueue.Limits`);
+2. the serve switch off -> 503 ``workqueue_disabled`` (:class:`app.workqueue.Limits`: the bk-092 settings row, off when
+   unreadable, and off outside dev / test / local until root ADR 0025 Phase B);
 3. no Bearer -> 401 ``missing_bearer_token``; a view-as header (any ``*-view-as``) -> 403 ``view_as_refused``;
 4. the token, on the route's OWN verifier (WORKFORCE x {cis-admin, crm-staff},
    :func:`app.auth.identity_config.build_workqueue_verifier`; never the staff verifier): 401 ``invalid_token`` unless
    it verifies; a verified token of another client of the pool (``booking-staff``, ``breakglass``, ``academy-web``, a
    preview client) or a token of another Cognito pool -> 403 ``wrong_audience``; the self-service scope
    ``aws.cognito.signin.user.admin`` -> 403 ``scope_refused``; no key set or no verifier -> 503 ``auth_unavailable``;
-5. per person ``(iss, sub)`` and per peer client and minute -> 429 ``rate_limited`` with Retry-After;
+5. per person ``(iss, sub)`` and per peer client and minute -> 429 ``rate_limited`` with Retry-After (both windows
+   checked before either is counted);
 6. the person, read only (:func:`app.workqueue.resolve_serve`), then the counts (:func:`app.workqueue.count_queues`).
 
 No outbound HTTP (T2); identity from the token only, ``x-admin-*`` and forwarding headers ignored (T3);
@@ -93,6 +95,18 @@ async def _verify(request: Request, token: str) -> tuple[object | None, JSONResp
         return None, _refuse(503, "auth_unavailable")
 
 
+async def _pool_or_none(request: Request) -> object | None:
+    """The pool for the settings row, or None (no database: the switch reads as off)."""
+    db = request.app.state.db
+    if not db.configured:
+        return None
+    try:
+        return await db.pool()
+    except Exception as exc:  # noqa: BLE001 — the switch then reads as off (503 workqueue_disabled), never a 500
+        log.warning("workqueue_counts_pool_unavailable error=%s", type(exc).__name__)
+        return None
+
+
 @router.get(
     "/counts",
     response_model=wq.WorkqueueCounts,
@@ -103,7 +117,7 @@ async def workqueue_counts(request: Request) -> JSONResponse:
     if request.url.query:
         return _refuse(400, "no_params")
     settings = request.app.state.settings
-    limits = wq.Limits.current(settings.environment)
+    limits = await wq.Limits.current(settings.environment, await _pool_or_none(request))
     if not limits.serve_enabled:
         return _refuse(503, "workqueue_disabled")
     token = _bearer(request)

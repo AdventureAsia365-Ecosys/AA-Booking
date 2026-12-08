@@ -16469,6 +16469,34 @@
         "title": "WorkqueueCounts",
         "type": "object"
       },
+      "WorkqueueSettingsIn": {
+        "additionalProperties": false,
+        "properties": {
+          "serve_enabled": {
+            "title": "Serve Enabled",
+            "type": "boolean"
+          },
+          "serve_per_client_per_minute": {
+            "maximum": 3000.0,
+            "minimum": 10.0,
+            "title": "Serve Per Client Per Minute",
+            "type": "integer"
+          },
+          "serve_per_minute": {
+            "maximum": 120.0,
+            "minimum": 1.0,
+            "title": "Serve Per Minute",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "serve_enabled",
+          "serve_per_minute",
+          "serve_per_client_per_minute"
+        ],
+        "title": "WorkqueueSettingsIn",
+        "type": "object"
+      },
       "app__routers__price_versions__ApproveBody": {
         "additionalProperties": false,
         "properties": {
@@ -42420,6 +42448,80 @@
         "summary": "End View",
         "tags": [
           "staff"
+        ]
+      }
+    },
+    "/booking/workqueue-settings": {
+      "get": {
+        "operationId": "get_workqueue_settings_booking_workqueue_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Workqueue Settings Booking Workqueue Settings Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Cross-app counts: the serve switch and limits in force (admin)",
+        "tags": [
+          "workqueue"
+        ]
+      },
+      "put": {
+        "operationId": "put_workqueue_settings_booking_workqueue_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkqueueSettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Put Workqueue Settings Booking Workqueue Settings Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Cross-app counts: change the serve switch or limits (admin, audited, at once)",
+        "tags": [
+          "workqueue"
         ]
       }
     },

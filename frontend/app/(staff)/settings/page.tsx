@@ -49,6 +49,7 @@ import {
   signOut,
 } from "@/ui";
 import { SavedTabs } from "@/app/(staff)/_parts/SavedTabs";
+import { WorkqueueSwitch } from "@/app/(staff)/_parts/WorkqueueSwitch";
 import { retryUnlessClientError } from "@/ui/booking/QueryProvider";
 import { useBookingFormat } from "@/ui/local/useBookingFormat";
 import { useLang, useSetLang, useT } from "@/ui/core/useI18n";
@@ -142,6 +143,7 @@ function GeneralTab() {
   // S280: the commercial values come from the pricing policy (pricing_policy.read: every role that prices or bills).
   // A role outside it (content creators) does not see the block, rather than an access error on its own settings.
   const canReadPolicy = useCan("pricing_policy.read");
+  const canWorkqueue = useCan("workqueue.approve"); // AA-1389: the cross-app counts switch (admin only)
   return (
     <div className="flex flex-col gap-8">
       <Block
@@ -204,6 +206,7 @@ function GeneralTab() {
           <CommercialDefaults />
         </Block>
       )}
+      {canWorkqueue && <WorkqueueSwitch />}
     </div>
   );
 }

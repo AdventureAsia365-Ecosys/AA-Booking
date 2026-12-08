@@ -23,6 +23,7 @@ from jsonschema import Draft202012Validator
 
 from app import my_work
 from app import workqueue as wq
+from app import workqueue_settings as ws
 from app.auth import admin_mfa, identity_config
 from app.auth.staff import PERMISSIONS, Staff
 from app.main import create_app
@@ -90,9 +91,11 @@ def counted(monkeypatch):
 
     monkeypatch.setattr(my_work, "tiles_for", fake)
     wq.LIMITER.clear()
+    ws.clear_cache()
     admin_mfa._switch.update(at=None, value=None)
     yield seen
     wq.LIMITER.clear()
+    ws.clear_cache()
 
 
 def _client(cis: LocalCis, conn: ScriptedConn, environment: str = "test", **overrides: Any) -> TestClient:
@@ -110,9 +113,22 @@ def _client(cis: LocalCis, conn: ScriptedConn, environment: str = "test", **over
     return TestClient(app)
 
 
-def _conn(row: dict | None = None) -> SpyConn:
+SETTINGS_FRAGMENT = "FROM booking.settings WHERE key = $1"
+
+
+def _settings_row(**values: Any) -> dict[str, Any]:
+    return {"value": json.dumps({**ws.SEED, **values}), "updated_at": datetime(2026, 12, 8, tzinfo=UTC)}
+
+
+def _person_calls(conn: SpyConn) -> list[tuple[str, tuple[Any, ...]]]:
+    """The statements of a request apart from the switch read (bk-092 row, the same for every caller)."""
+    return [c for c in conn.calls if SETTINGS_FRAGMENT not in c[0]]
+
+
+def _conn(row: dict | None = None, **settings: Any) -> SpyConn:
     conn = SpyConn()
     conn.on(ROW_FRAGMENT, row if row is not None else _row())
+    conn.on(SETTINGS_FRAGMENT, _settings_row(**settings))
     return conn
 
 
@@ -195,7 +211,7 @@ def test_the_apps_own_clients_and_others_are_wrong_audience(counted, client):
     with _client(cis, conn) as c:
         r = c.get(PATH, headers=auth(_token(cis, client=client)))
     assert r.status_code == 403 and r.json() == {"detail": "wrong_audience"}
-    assert conn.calls == []
+    assert _person_calls(conn) == []
 
 
 def test_a_token_of_another_pool_is_wrong_audience(counted):
@@ -212,7 +228,7 @@ def test_id_expired_or_foreign_tokens_are_401(counted, extra):
     with _client(cis, conn) as c:
         r = c.get(PATH, headers=auth(_token(cis, **extra)))
     assert r.status_code == 401 and r.json()["detail"] == "invalid_token"
-    assert conn.calls == []
+    assert _person_calls(conn) == []
 
 
 def test_no_bearer_and_a_forged_signature_are_401(counted):
@@ -249,7 +265,7 @@ def test_the_self_service_scope_is_refused(counted):
     with _client(cis, conn) as c:
         r = c.get(PATH, headers=auth(_token(cis, scope="openid aws.cognito.signin.user.admin")))
     assert r.status_code == 403 and r.json()["detail"] == "scope_refused"
-    assert conn.calls == []
+    assert _person_calls(conn) == []
 
 
 @pytest.mark.parametrize("header", ["x-booking-view-as", "x-staff-view-as"])
@@ -258,7 +274,7 @@ def test_a_view_as_header_is_refused(counted, header):
     conn = _conn()
     with _client(cis, conn) as c:
         r = c.get(PATH, headers={**auth(_token(cis)), header: "s-1"})
-    assert r.status_code == 403 and r.json()["detail"] == "view_as_refused" and conn.calls == []
+    assert r.status_code == 403 and r.json()["detail"] == "view_as_refused" and _person_calls(conn) == []
 
 
 def test_a_query_string_is_400_and_other_methods_405(counted):
@@ -277,12 +293,12 @@ def test_no_booking_group_is_200_none(counted, caplog):
     with caplog.at_level(logging.INFO), _client(cis, conn) as c:
         r = c.get(PATH, headers=auth(_token(cis, ("cis-admin",))))
     assert r.status_code == 200 and r.json()["access"] == "none" and r.json()["queues"] == []
-    assert "workqueue_counts_refused" not in caplog.text and counted == [] and conn.calls == []
+    assert "workqueue_counts_refused" not in caplog.text and counted == [] and _person_calls(conn) == []
 
 
 def test_never_signed_in_to_booking_is_link_required_and_nothing_is_written(counted):
     cis = LocalCis()
-    conn = SpyConn()  # no staff row
+    conn = SpyConn().on(SETTINGS_FRAGMENT, _settings_row())  # no staff row
     with _client(cis, conn) as c:
         body = c.get(PATH, headers=auth(_token(cis))).json()
     assert body["access"] == "link_required" and body["queues"] == []
@@ -366,11 +382,10 @@ def test_logs_carry_no_token_email_or_name(counted, caplog):
 # ── T12 limits, T17 switch ───────────────────────────────────────────────────────────────────────────────────
 
 
-def test_the_person_limit_answers_429(counted, monkeypatch):
-    monkeypatch.setattr(wq.Limits, "current", classmethod(lambda cls, env: cls(True, 2, 300)))
+def test_the_person_limit_answers_429(counted):
     cis = LocalCis()
     token = _token(cis)
-    with _client(cis, _conn()) as c:
+    with _client(cis, _conn(serve_per_minute=2)) as c:
         assert [c.get(PATH, headers=auth(token)).status_code for _ in range(2)] == [200, 200]
         r = c.get(PATH, headers=auth(token))
     assert r.status_code == 429 and r.json()["detail"] == "rate_limited" and int(r.headers["retry-after"]) >= 1

@@ -19,9 +19,16 @@ queue whose items are all overdue answers ``late`` = ``counted``; the others hav
 **Read only.** One ``READ ONLY`` transaction with ``statement_timeout`` :data:`STATEMENT_TIMEOUT_MS`, one savepoint
 per counter: a counter that times out or fails answers ``available: false``, the others still count.
 
-**Switch and limits** (:class:`Limits`): serve on in dev / test / local only until the workqueue settings row
-exists (ADR 0025 6.7, a later slice), per person 30 and per peer client 300 requests a minute; the window is in memory
-per ECS task (the effective limit is the number of tasks times the value).
+**One deadline** (:data:`COUNT_DEADLINE_MS`): the counters share one budget a little under the relay's 2 s timeout;
+each counter's ``statement_timeout`` is the smaller of :data:`STATEMENT_TIMEOUT_MS` and what is left, and a counter that
+would start after the deadline is not run (``available: false``).
+
+**Switch and limits** (:class:`Limits`): the dedicated settings row ``booking.settings`` ``workqueue`` (bk-092,
+:mod:`app.workqueue_settings`: admin only, audited, one action, clamped). **Phase B fence:** outside dev / test / local
+the switch reads as off whatever the row says until :data:`PHASE_B_LIVE` (root ADR 0025 Phase B: the audience-bound
+token and ``forbid_aud`` live in every verifier copy). The rate windows are in memory per ECS task (the effective limit
+is the number of tasks times the value); both are checked before either is counted, so one person over their limit
+never spends the peer client's budget.
 """
 
 from __future__ import annotations
@@ -36,7 +43,7 @@ import asyncpg
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from app import my_work
+from app import my_work, workqueue_settings
 from app.auth import admin_mfa, custom_roles, e2e_owner, e2e_staff, pilot_fence
 from app.auth import staff as staff_auth
 from app.errors import Unavailable
@@ -49,6 +56,12 @@ GRANTED, NONE, LINK_REQUIRED, MFA_REQUIRED = "granted", "none", "link_required",
 STATEMENT_TIMEOUT_MS = 1500  # technical-constant: one counter statement (ADR 0025 6.4); the relay waits 2 s
 MAX_COUNT = 100_000  # technical-constant: the contract's bound on one count (workqueue.counts.v1)
 DEV_ENVIRONMENTS = frozenset({"dev", "test", "local"})
+# technical-constant: every counter of one request together, under the relay's 2 s timeout (the rest answer unavailable)
+COUNT_DEADLINE_MS = 1800
+MIN_COUNTER_MS = 50  # technical-constant: below this many milliseconds left a counter is not started
+# Root ADR 0025 Phase B (audience-bound token, forbid_aud live in all four verifier copies): until it is live, the serve
+# switch reads as off outside dev / test / local, whatever the settings row says. True only in the Phase B PR set.
+PHASE_B_LIVE = False
 
 # The Booking block of the root registry: key -> (band, every item counted is late).
 QUEUES: dict[str, tuple[str, bool]] = {
@@ -114,8 +127,15 @@ class Limits:
     per_client: int
 
     @classmethod
-    def current(cls, environment: str) -> Limits:
-        return cls(serve_enabled=(environment or "").strip().lower() in DEV_ENVIRONMENTS, per_person=30, per_client=300)
+    async def current(cls, environment: str, pool: asyncpg.Pool | None) -> Limits:
+        """The settings row in force (off when unreadable); off outside Dev until Phase B."""
+        values = await workqueue_settings.read(pool)
+        dev = (environment or "").strip().lower() in DEV_ENVIRONMENTS
+        return cls(
+            serve_enabled=values.serve_enabled and (dev or PHASE_B_LIVE),
+            per_person=values.serve_per_minute,
+            per_client=values.serve_per_client_per_minute,
+        )
 
 
 class MinuteWindow:
@@ -127,17 +147,24 @@ class MinuteWindow:
         self._clock = clock
 
     def hit(self, key: str, limit: int) -> int | None:
-        """None when allowed, else the seconds until the window ends (Retry-After)."""
+        """None when allowed (counted), else the seconds until the window ends (Retry-After)."""
+        return self.hit_all([(key, limit)])
+
+    def hit_all(self, limits: list[tuple[str, int]]) -> int | None:
+        """Every window checked first, then all counted: None when all allow, else the seconds until the minute ends
+        and NO window counted (a refused request uses no slot anywhere)."""
         now = self._clock()
         minute = int(now // 60)
-        window, count = self._counts.get(key, (minute, 0))
-        if window != minute:
-            window, count = minute, 0
-        if count >= limit:
-            return max(1, 60 - int(now) % 60)
-        if len(self._counts) >= self._max and key not in self._counts:
+        current: dict[str, int] = {}
+        for key, limit in limits:
+            window, count = self._counts.get(key, (minute, 0))
+            current[key] = count if window == minute else 0
+            if current[key] >= limit:
+                return max(1, 60 - int(now) % 60)
+        if len(self._counts) + len(limits) > self._max:
             self._counts.clear()
-        self._counts[key] = (window, count + 1)
+        for key, _limit in limits:
+            self._counts[key] = (minute, current[key] + 1)
         return None
 
     def clear(self) -> None:
@@ -148,9 +175,9 @@ LIMITER = MinuteWindow()
 
 
 def rate_limited(iss: str, sub: str, client_id: str, limits: Limits) -> int | None:
-    return LIMITER.hit(f"client|{client_id}", limits.per_client) or LIMITER.hit(
-        f"person|{iss}|{sub}", limits.per_person
-    )
+    """Retry-After seconds when the person or the peer client is over its limit this minute, else None (the person's
+    window first; a refusal counts in neither)."""
+    return LIMITER.hit_all([(f"person|{iss}|{sub}", limits.per_person), (f"client|{client_id}", limits.per_client)])
 
 
 @dataclass(frozen=True)
@@ -228,9 +255,15 @@ async def count_queues(pool: asyncpg.Pool, staff: staff_auth.Staff) -> list[dict
         return []
     custom_roles.VIEWING.set(False)
     out: list[dict[str, Any]] = []
+    deadline = time.monotonic() + COUNT_DEADLINE_MS / 1000
     async with pool.acquire() as conn, conn.transaction(readonly=True):
-        await conn.execute(f"SET LOCAL statement_timeout = {STATEMENT_TIMEOUT_MS}")
         for tile in tiles:
+            left_ms = int((deadline - time.monotonic()) * 1000)
+            if left_ms < MIN_COUNTER_MS:
+                log.warning("workqueue_counts_queue_unavailable app=%s queue=%s error=deadline", APP, tile.key)
+                out.append(_queue(tile.key, None, False))
+                continue
+            await conn.execute(f"SET LOCAL statement_timeout = {min(STATEMENT_TIMEOUT_MS, left_ms)}")
             try:
                 async with conn.transaction():
                     got = await tile.count(conn, staff)

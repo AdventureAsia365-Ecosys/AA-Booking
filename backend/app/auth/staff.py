@@ -206,6 +206,9 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "audit.read": frozenset({"admin"}),
     # Retention runs and their status (AA-825): DRY RUN / live delete and redaction of Booking rows.
     "retention.admin": frozenset({"admin"}),
+    # AA-1389 (root ADR 0025 6.7, T17): the cross-app counts switch and limits (bk-092 settings row). Admin only; named
+    # in the approve class so a custom role can never hold it (custom_roles.APPROVE_SUFFIX, bk-062 CHECK).
+    "workqueue.approve": frozenset({"admin"}),
     # B2B partners (bk-019, AA-972): which agencies may call booking.b2b.v1 and through which M2M client.
     "b2b.admin": frozenset({"admin"}),
     # B2B desk (bk-022, AA-975): on-request lines to accept / decline and incidents on departures. Every operational

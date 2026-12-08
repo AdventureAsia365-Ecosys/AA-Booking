@@ -99,6 +99,7 @@ from app.routers import (
     trip_cases,
     trip_checks,
     workqueue,
+    workqueue_settings,
 )
 from app.settings import Settings, load_settings
 from app.suppliers import bank_crypto
@@ -298,6 +299,7 @@ def create_app(
     app.include_router(finance.router)  # AA-1074: departure costs, purchase orders, profit (bk-045)
     app.include_router(my_work.router)  # AA-1159: the My work band of the staff dashboard
     app.include_router(workqueue.router)  # AA-1389: GET /booking/workqueue/v1/counts (other apps' staff, counts only)
+    app.include_router(workqueue_settings.router)  # AA-1389: its switch and limits (admin, bk-092)
     return app
 
 
