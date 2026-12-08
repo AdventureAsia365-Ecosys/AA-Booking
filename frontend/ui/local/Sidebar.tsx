@@ -145,6 +145,9 @@ export function Sidebar({ onNavigate, drawerOpen = false }: { onNavigate?: () =>
             >
               Adventure Asia
             </span>
+            {/* The space keeps "Adventure Asia" and "Booking" two words in the visible text, so the aria-label holds
+                them (WCAG 2.5.3, axe label-content-name-mismatch read "AsiaBooking"). */}
+            {" "}
             <span
               style={{
                 display: "block",
@@ -227,7 +230,9 @@ export function Sidebar({ onNavigate, drawerOpen = false }: { onNavigate?: () =>
               display: "grid",
               placeItems: "center",
               background: alpha(K.accent, 22),
-              color: K.accent,
+              // sideTitle, not the accent: accent on its own 22 % tint over the dark sidebar was 4.04:1 in the light
+              // theme (axe color-contrast).
+              color: K.sideTitle,
               fontSize: 12,
               fontWeight: 700,
               fontFamily: sans,

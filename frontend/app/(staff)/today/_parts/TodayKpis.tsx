@@ -48,11 +48,14 @@ export function kpiKeys(permissions: readonly string[]): KpiKey[] {
     .slice(0, MAX_TILES);
 }
 
+/** A KPI tile that opens its list. The link's name is the tile's visible text (label, number, hint); `label` says where
+ *  it goes and is the title (the description a screen reader reads after the name, and the mouse tooltip). An
+ *  aria-label there hid the number and the hint from the name (WCAG 2.5.3, axe label-content-name-mismatch). */
 export function TileLink({ href, label, children }: { href: string; label: string; children: ReactNode }) {
   return (
     <Link
       href={href}
-      aria-label={label}
+      title={label}
       className="block min-w-0 rounded-lg outline-none [&>div]:h-full transition hover:-translate-y-px hover:shadow-kit-md focus-visible:ring-2 focus-visible:ring-accent-border"
     >
       {children}

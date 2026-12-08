@@ -57,7 +57,6 @@ export function PriceSetupCard({ q }: { q: UseQueryResult<PriceSetupProgress, un
               <Link
                 key={s.step}
                 href={workbenchStepHref(s.step)}
-                aria-label={tx(s.label)}
                 data-testid={`today-price-setup-${s.step}`}
                 className="block min-w-0 rounded-lg outline-none [&>div]:h-full transition hover:-translate-y-px hover:shadow-kit-md focus-visible:ring-2 focus-visible:ring-accent-border"
               >

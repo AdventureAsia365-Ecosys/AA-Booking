@@ -111,7 +111,7 @@ export function OwnerFunnelCard({ funnel }: { funnel: OwnerFunnel }) {
         <div className="flex flex-wrap gap-3">
           <Stat label={tr("Quotes priced")} value={quotes} />
           <Stat label={tr("Holds placed")} value={funnel.holds ?? 0} />
-          <Stat label={tr("Booked")} value={<Link href={funnel.booked_href ?? "/cases"} className={LINK} aria-label={tr("Booked: open the agency trip cases of this month")}>{booked}</Link>}>
+          <Stat label={tr("Booked")} value={<Link href={funnel.booked_href ?? "/cases"} className={LINK} aria-label={`${booked}, ${tr("Booked: open the agency trip cases of this month")}`}>{booked}</Link>}>
             {rate && <span className="text-type-caption text-muted">{tr("{0} of quotes", rate)}</span>}
           </Stat>
         </div>
@@ -137,7 +137,8 @@ function SellableLink({ c }: { c: SellableCountry }) {
   const tr = useT(MSG);
   const tx = useTx();
   return (
-    <Link href={c.href} className={LINK} aria-label={tr("{0}: open its sellable tours", tx(c.country))}>
+    // The name starts with the visible number (WCAG 2.5.3 label in name), then what it opens.
+    <Link href={c.href} className={LINK} aria-label={`${c.sellable}, ${tr("{0}: open its sellable tours", tx(c.country))}`}>
       {c.sellable}
     </Link>
   );

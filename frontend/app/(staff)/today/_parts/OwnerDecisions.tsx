@@ -59,7 +59,6 @@ function DecisionRow({ d, now, onOpen }: { d: Decision; now: number; onOpen: (d:
     <li>
       <Pressable
         onClick={() => onOpen(d)}
-        aria-label={tr("Open: {0}", tx(d.label))}
         testId={`owner-decision-${d.id}`}
         className="border-b border-line transition hover:bg-panel"
       >
@@ -81,6 +80,8 @@ function QueueHeader({ q }: { q: DecisionQueue }) {
   const tx = useTx();
   const title = tx(QUEUE_TITLES[q.key] ?? q.key);
   const more = q.items.length ? moreInQueue(q) : 0;
+  // The link's name starts with its visible words, then the queue (WCAG 2.5.3 label in name).
+  const shown = more > 0 ? tr("{0} more in the list", more) : tr("Open all {0}", q.count);
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-2 bg-panel px-4 py-2">
       <h3 className="text-type-caption font-semibold uppercase tracking-wide text-muted">
@@ -88,8 +89,8 @@ function QueueHeader({ q }: { q: DecisionQueue }) {
         {q.available && q.count ? <span className="ml-2 text-ink">{q.count}</span> : null}
       </h3>
       {q.available && q.count ? (
-        <Link href={q.href} className="text-type-caption font-semibold text-accent-deep hover:underline" aria-label={`${title}: ${tr("Open all {0}", q.count)}`}>
-          {more > 0 ? tr("{0} more in the list", more) : tr("Open all {0}", q.count)}
+        <Link href={q.href} className="text-type-caption font-semibold text-accent-deep hover:underline" aria-label={`${shown} – ${title}`}>
+          {shown}
         </Link>
       ) : null}
       {!q.available && <span className="text-type-caption text-danger">{tr("Could not count this queue")}</span>}
