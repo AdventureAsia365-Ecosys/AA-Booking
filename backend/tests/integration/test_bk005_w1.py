@@ -613,6 +613,8 @@ async def test_http_w1_routes_and_roles(migrated_booking_dsn: str, admin: asyncp
         "b2b_ops_contact": {},  # bk-047 (AA-1075): the voucher's ops desk line, empty until set
         "b2b_child_age_max": 11,
         "b2b_infant_age_max": 1,
+        # bk-093 (AA-1389): the cross-app counts switch and limits (its own admin route; listed here like every row)
+        "workqueue": {"serve_enabled": True, "serve_per_minute": 30, "serve_per_client_per_minute": 300},
     }
     assert {"iso2": "VN", "name": "Vietnam"} in countries.json()["items"]
     assert audit_denied.status_code == 403 and audit_ok.status_code == 200 and audit_ok.json()["items"]
