@@ -97,6 +97,8 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(action(page, "supplier_bills_to_approve")).toHaveAttribute("href", "/billing?bill_status=received&approvable=me");
       // the self-approvals are watched, never counted; an unreadable queue never reads as 0
       await expect(row(page, "owner_self_approvals")).toHaveAttribute("data-band", "watch");
+      // (it sorts after the queues with work in its band: open the band's "Show N more" first)
+      for (const more of await page.locator('[data-testid^="kit-needs-more-"]').all()) await more.click();
       await expect(row(page, "agency_invoices_overdue")).toContainText("Not available yet");
       // the three empty queues fold into one line
       await expect(page.getByTestId("kit-needs-empty-toggle")).toContainText("Nothing waiting in 3 queues");
@@ -224,6 +226,9 @@ function recorder(page: Page, origin: string) {
   return {
     // the quiet window starts now: a page whose first read only starts after hydration is still waited for
     start() { seen.length = 0; on = true; last = Date.now(); },
+    // the quiet window starts again (keeps what was seen): after a client navigation, whose reads start only once
+    // the new page has mounted, which can take longer than the quiet window on a loaded machine
+    restartQuiet() { last = Date.now(); },
     async settle(): Promise<string[]> {
       const t0 = Date.now();
       while (Date.now() - t0 < SETTLE_CAP_MS && (inflight > 0 || Date.now() - last < QUIET_MS)) await page.waitForTimeout(100);
@@ -257,6 +262,7 @@ for (const t of QUEUE_ROWS) {
     rec.start();
     await link.click();
     await page.waitForURL((u) => `${u.pathname}${u.search}` === target, { timeout: 20_000 });
+    rec.restartQuiet();
     const clicked = await rec.settle();
 
     rec.start();

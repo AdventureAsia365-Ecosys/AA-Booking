@@ -14,7 +14,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
+import { type UseQueryResult, useQuery } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { ArrowRight, ChevronDown, ChevronRight, Lock } from "lucide-react";
 import { ApiError, api } from "@/lib/api/client";
@@ -100,9 +100,6 @@ function NoAccess({ what }: { what: string }) {
 
 function SalesDashboard() {
   const tr = useT(MSG);
-  const tx = useTx();
-  const router = useRouter();
-  const isPhone = useIsPhone();
 
   const summary = useQuery({ queryKey: ["trip-cases", "summary"], queryFn: api.tripCases.summary, retry: retryUnlessClientError });
   const recent = useQuery({
@@ -132,55 +129,66 @@ function SalesDashboard() {
         </Section>
       )}
 
-      <Section
-        title={tr("Recent trip cases")}
-        description={tr("The five cases updated most recently.")}
-        padded={false}
-        actions={
-          <Link
-            href="/cases"
-            className="inline-flex items-center gap-1 rounded-full border border-accent-border px-3.5 py-1.5 text-xs font-semibold text-accent-deep hover:bg-accent-tint"
-          >
-            {tr("View all cases")} <ArrowRight size={13} />
-          </Link>
-        }
-      >
-        {isForbidden(recent.error) ? (
-          <NoAccess what={tr("trip cases")} />
-        ) : isPhone ? (
-          <RecentCards
-            items={recent.data?.items}
-            loading={recent.isLoading}
-            error={recent.isError ? (recent.error as Error).message : null}
-            onRetry={() => recent.refetch()}
-          />
-        ) : (
-          <div className="p-5">
-            <DataTable<TripCaseListItem>
-              searchable={false}
-              tableId="dashboard-recent-cases"
-              data={recent.data?.items ?? []}
-              columns={RECENT_COLUMNS}
-              getRowId={(r) => r.id}
-              loading={recent.isLoading}
-              error={recent.isError ? (recent.error as Error).message : null}
-              onRetry={() => recent.refetch()}
-              pageSize={5}
-              pageSizeOptions={[5]}
-              emptyTitle={tr("No trip cases yet")}
-              emptyDescription={tx(EMPTY_CASES)}
-              onRowClick={(r) => router.push(`/cases/${encodeURIComponent(r.code)}`)}
-              tableMinWidth={760}
-            />
-          </div>
-        )}
-      </Section>
+      <RecentCases recent={recent} />
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <PipelineCard summary={s} loading={summary.isLoading} failed={summary.isError} />
         <MyQueue />
       </div>
     </>
+  );
+}
+
+/** The five cases updated most recently: cards on a phone, a table elsewhere. */
+function RecentCases({ recent }: { recent: UseQueryResult<Awaited<ReturnType<typeof api.tripCases.list>>, unknown> }) {
+  const tr = useT(MSG);
+  const tx = useTx();
+  const router = useRouter();
+  const isPhone = useIsPhone();
+  return (
+    <Section
+      title={tr("Recent trip cases")}
+      description={tr("The five cases updated most recently.")}
+      padded={false}
+      actions={
+        <Link
+          href="/cases"
+          className="inline-flex items-center gap-1 rounded-full border border-accent-border px-3.5 py-1.5 text-xs font-semibold text-accent-deep hover:bg-accent-tint"
+        >
+          {tr("View all cases")} <ArrowRight size={13} />
+        </Link>
+      }
+    >
+      {isForbidden(recent.error) ? (
+        <NoAccess what={tr("trip cases")} />
+      ) : isPhone ? (
+        <RecentCards
+          items={recent.data?.items}
+          loading={recent.isLoading}
+          error={recent.isError ? (recent.error as Error).message : null}
+          onRetry={() => recent.refetch()}
+        />
+      ) : (
+        <div className="p-5">
+          <DataTable<TripCaseListItem>
+            searchable={false}
+            tableId="dashboard-recent-cases"
+            data={recent.data?.items ?? []}
+            columns={RECENT_COLUMNS}
+            getRowId={(r) => r.id}
+            loading={recent.isLoading}
+            error={recent.isError ? (recent.error as Error).message : null}
+            onRetry={() => recent.refetch()}
+            pageSize={5}
+            pageSizeOptions={[5]}
+            emptyTitle={tr("No trip cases yet")}
+            emptyDescription={tx(EMPTY_CASES)}
+            onRowClick={(r) => router.push(`/cases/${encodeURIComponent(r.code)}`)}
+            tableMinWidth={760}
+          />
+        </div>
+      )}
+    </Section>
   );
 }
 

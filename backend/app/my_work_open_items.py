@@ -48,7 +48,7 @@ from app.trip_cases import service as trip_cases
 
 CONTRACT = "open_items.v1"
 APP = "booking"
-MAX_ITEMS = 5
+MAX_ITEMS = 5  # technical-constant: open_items.v1 caps items[] at 5 per queue (root ADR 0025 decision 2 rule 2)
 
 LATE, DUE_TODAY, DECIDE, DO, WATCH = "late", "due_today", "decide", "do", "watch"
 BANDS = (LATE, DUE_TODAY, DECIDE, DO, WATCH)

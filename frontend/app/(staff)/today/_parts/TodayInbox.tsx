@@ -30,6 +30,13 @@ const NextKitLink: KitLinkComponent = ({ href, children, ...rest }: KitLinkProps
   </Link>
 );
 
+/** The one source of this list (the Booking API): its state, check time and Retry. */
+function bookingSource(q: UseQueryResult<MyWorkSummary, unknown>): NeedsSource[] {
+  const d = q.data;
+  const state = q.isFetching && !d ? "loading" : q.isError ? "error" : "ok";
+  return [{ id: "booking", label: "Booking", state, checkedAt: d?.as_of ?? d?.generated_at ?? null, onRetry: () => void q.refetch() }];
+}
+
 /** Rows the list keeps room for while loading (and at least once loaded). */
 const RESERVED_ROWS = 5;
 
@@ -49,15 +56,7 @@ export function TodayInbox({ q }: { q: UseQueryResult<MyWorkSummary, unknown> })
     : q.isError
       ? []
       : undefined;
-  const sources: NeedsSource[] = [
-    {
-      id: "booking",
-      label: "Booking",
-      state: q.isFetching && !d ? "loading" : q.isError ? "error" : "ok",
-      checkedAt: d?.as_of ?? d?.generated_at ?? null,
-      onRetry: () => void q.refetch(),
-    },
-  ];
+  const sources = bookingSource(q);
   return (
     <NeedsYouNow
       testId="today-needs"

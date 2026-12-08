@@ -22,6 +22,7 @@ import { supplierBookingsApi } from "@/lib/api/supplierBookings";
 import type { TripCaseStatus, TripCaseSummary } from "@/lib/api/types";
 import { KpiTile, Money, periodWindow, useStaff } from "@/ui";
 import { retryUnlessClientError } from "@/ui/booking/QueryProvider";
+import type { Translator } from "@/ui/core/i18n";
 import { useT } from "@/ui/core/useI18n";
 import { MSG } from "./TodayKpis.messages";
 
@@ -72,6 +73,20 @@ export function TodayKpis() {
   );
 }
 
+type Tr = Translator<typeof MSG.en>;
+type Tone = "neutral" | "warning" | "danger";
+type ProfitTotals = Awaited<ReturnType<typeof financeApi.profitCases>>["totals"];
+
+/** The profit tile's hint: the costed-only margin and how many cases have no cost yet, else the plain margin. */
+function profitHint(tr: Tr, t: ProfitTotals | undefined, failed: boolean): { hint?: string; tone: Tone } {
+  if (failed) return { hint: tr("Could not load the profit"), tone: "danger" };
+  if (!t) return { tone: "neutral" };
+  const uncosted = t.uncosted ?? 0;
+  if (uncosted <= 0) return { hint: tr("Margin {0}", marginLabel(t.margin)), tone: "neutral" };
+  const margin = marginLabel(t.margin_costed_only ?? null);
+  return { hint: tr("Margin {0} on {1} costed cases · {2} with no cost yet", margin, t.costed ?? 0, uncosted), tone: "warning" };
+}
+
 function ProfitTile() {
   const tr = useT(MSG);
   const span = periodWindow("this_month", new Date());
@@ -81,24 +96,18 @@ function ProfitTile() {
     retry: retryUnlessClientError,
   });
   const t = q.data?.totals;
-  const uncosted = t?.uncosted ?? 0;
-  const hint = q.isError
-    ? tr("Could not load the profit")
-    : t
-      ? uncosted > 0
-        ? tr("Margin {0} on {1} costed cases · {2} with no cost yet", marginLabel(t.margin_costed_only ?? null), t.costed ?? 0, uncosted)
-        : tr("Margin {0}", marginLabel(t.margin))
-      : undefined;
+  const { hint, tone } = profitHint(tr, t, q.isError);
+  const value = t ? <Money amount={t.profit_usd} currency="USD" /> : q.isError ? null : undefined;
   return (
     <TileLink href="/finance?tab=profit&period=this_month" label={tr("Profit, trips this month: open the profit by case")}>
       <KpiTile
         testId="today-kpi-profit"
         label={tr("Profit, trips this month")}
         icon={<CircleDollarSign size={16} />}
-        value={t ? <Money amount={t.profit_usd} currency="USD" /> : q.isError ? null : undefined}
+        value={value}
         valueTone={t && Number(t.profit_usd) < 0 ? "danger" : undefined}
         hint={hint}
-        hintTone={q.isError ? "danger" : uncosted > 0 ? "warning" : "neutral"}
+        hintTone={tone}
         reserveHint
       />
     </TileLink>
@@ -142,21 +151,24 @@ function CaseTiles() {
   );
 }
 
+type SupplierSummary = Awaited<ReturnType<typeof supplierBookingsApi.summary>>;
+
+/** The supplier answers tile's hint: late answers first, then bookings still to request. */
+function supplierHint(tr: Tr, d: SupplierSummary | undefined, failed: boolean): { hint?: string; tone: Tone } {
+  if (failed) return { hint: tr("Could not load supplier bookings"), tone: "danger" };
+  if (!d) return { tone: "neutral" };
+  if (d.overdue > 0) return { hint: tr("{0} waiting more than {1} days", d.overdue, d.answer_days), tone: "danger" };
+  if (d.pending > 0) return { hint: tr("{0} still to request", d.pending), tone: "warning" };
+  return { hint: tr("Nothing late"), tone: "neutral" };
+}
+
 /** AA-682 S1: supplier bookings waiting for the supplier's answer (requested), the late ones (past the
  *  supplier_answer_days setting) and those not yet requested. Opens the cases in Supplier confirming. */
 function SupplierAnswersTile() {
   const tr = useT(MSG);
   const q = useQuery({ queryKey: ["supplier-bookings", "summary"], queryFn: supplierBookingsApi.summary, retry: retryUnlessClientError });
   const d = q.data;
-  const hint = q.isError
-    ? tr("Could not load supplier bookings")
-    : d
-      ? d.overdue > 0
-        ? tr("{0} waiting more than {1} days", d.overdue, d.answer_days)
-        : d.pending > 0
-          ? tr("{0} still to request", d.pending)
-          : tr("Nothing late")
-      : undefined;
+  const { hint, tone } = supplierHint(tr, d, q.isError);
   return (
     <TileLink href={casesHref(["confirmed", "supplier_confirming"])} label={tr("Supplier answers pending: open the cases booking suppliers")}>
       <KpiTile
@@ -165,7 +177,7 @@ function SupplierAnswersTile() {
         icon={<Hotel size={16} />}
         value={d ? d.requested : q.isError ? null : undefined}
         hint={hint}
-        hintTone={q.isError || (d && d.overdue > 0) ? "danger" : d && d.pending > 0 ? "warning" : "neutral"}
+        hintTone={tone}
         reserveHint
       />
     </TileLink>

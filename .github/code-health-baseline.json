@@ -109,8 +109,6 @@
   "frontend/app/(staff)/hotels/_parts/RoomTypeDrawer.tsx::RoomTypeDrawer": 13,
   "frontend/app/(staff)/notifications/page.tsx::NotificationRow": 14,
   "frontend/app/(staff)/notifications/page.tsx::NotificationsPage": 26,
-  "frontend/app/(staff)/page.tsx::SalesDashboard": 25,
-  "frontend/app/(staff)/page.tsx::SupplierAnswers": 12,
   "frontend/app/(staff)/pricing/agency-tiers/_parts/AgencyDrawers.tsx::NewRateCardDrawer": 16,
   "frontend/app/(staff)/pricing/agency-tiers/_parts/AgencyDrawers.tsx::NewRateCardDrawer.submit": 12,
   "frontend/app/(staff)/pricing/agency-tiers/_parts/AgencyTiersView.tsx::AgencyTiersView": 36,

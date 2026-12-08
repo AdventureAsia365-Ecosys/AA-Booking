@@ -75,18 +75,23 @@ export function proxy(request: NextRequest) {
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set(NONCE_HEADER, nonce);
   requestHeaders.set("Content-Security-Policy", csp);
-  const res = gate(request, () => NextResponse.next({ request: { headers: requestHeaders } }));
+  const res =
+    request.nextUrl.pathname === "/"
+      ? toLanding(request)
+      : gate(request, () => NextResponse.next({ request: { headers: requestHeaders } }));
   res.headers.set("Content-Security-Policy", csp);
   return res;
 }
 
+/** "/" → LANDING_PATH (307, query kept). */
+function toLanding(request: NextRequest): NextResponse {
+  const url = request.nextUrl.clone();
+  url.pathname = LANDING_PATH;
+  return NextResponse.redirect(url, 307);
+}
+
 function gate(request: NextRequest, pass: () => NextResponse): NextResponse {
   const { pathname } = request.nextUrl;
-  if (pathname === "/") {
-    const url = request.nextUrl.clone();
-    url.pathname = LANDING_PATH;
-    return NextResponse.redirect(url, 307);
-  }
   if (isStaticFile(pathname) || PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(p + "/"))) {
     return pass();
   }
