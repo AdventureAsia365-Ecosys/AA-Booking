@@ -1,8 +1,8 @@
--- Migration bk-094: AA-1322 (B2B desk inbox, UI/UX audit of 01/12/2026 §7.4) — the pricing policy parameter that
+-- Migration bk-091: AA-1322 (B2B desk inbox, UI/UX audit of 01/12/2026 §7.4) — the pricing policy parameter that
 -- says when an agency's hold counts as "ending soon" on the B2B desk inbox.
 --
 -- Owner: AA-Booking (key bk-NNN). AA-CIS-Infra Migration Sync copies it byte for byte to
--- db/migrations/booking/094_desk_hold_ends_soon_policy.sql and Migration Apply applies it on Dev as bk_owner once
+-- db/migrations/booking/091_desk_hold_ends_soon_policy.sql and Migration Apply applies it on Dev as bk_owner once
 -- every job table is idle (root ADR 0017a). Never run it from a laptop.
 --
 -- Why: the B2B desk inbox lists, in one place, every case where the next move is AA's and the agency waits. One row
@@ -15,18 +15,18 @@
 -- Key, type, bounds and approver group: backend/app/pricing/policy_params_supplier_requests.py (section desk, approved
 -- by the pricing group like the on-request due-soon hours).
 --
--- What: one version 1, made by the migration ('seed:bk-094'), submitted and approved by another actor.
+-- What: one version 1, made by the migration ('seed:bk-091'), submitted and approved by another actor.
 -- Class: contract (root ADR 0017 d3): config rows into existing tables. Migration-only PR first (MIG-4), then the code
--- PR raises readiness to bk-094. On Dev: Infra Migration Apply once every job table is idle (root ADR 0017a). The
+-- PR raises readiness to bk-091. On Dev: Infra Migration Apply once every job table is idle (root ADR 0017a). The
 -- running code before the code PR does not read this key (app.pricing.policy_values ignores a key the code does not
 -- know), so nothing changes here.
 -- DM-6.1: no personal data (a number of hours). DM-7.1: no new table.
 -- Locks: row inserts only; lock_timeout 5s.
 -- Re-runnable (the Integration Tests replay every file): ON CONFLICT DO NOTHING.
--- Number: assigned to this lane (bk-089 on main; bk-090 to bk-093 kept for other lanes of the same session). If it
--- moves, renumber: file name, this header, the post-check, the registration, the ids (…b94000…) and the tests that
--- name it (git grep '094_' and 'bk-094').
--- Undo (a later bk- file, after the code is reverted): DELETE the seed:bk-094 events, then the version.
+-- Number: bk-091, right after bk-090 (the voucher migration of another S308 lane, merged first; bk-089 is on main).
+-- Renumbered from bk-094 so the bk- keys stay contiguous. If it moves again, renumber: file name, this header, the
+-- post-check, the registration, the ids (…b91000…) and the tests that name it (git grep '091_' and 'bk-091').
+-- Undo (a later bk- file, after the code is reverted): DELETE the seed:bk-091 events, then the version.
 
 BEGIN;
 
@@ -36,23 +36,23 @@ SET LOCAL lock_timeout = '5s';
 
 INSERT INTO booking.pricing_policy (id, param_key, version_no, value, unit, effective_from, reason, created_by)
 VALUES
-    ('00000000-0000-4000-8000-0000b9400000', 'b2b_desk_hold_ends_soon_hours', 1, '24'::jsonb, 'hours',
+    ('00000000-0000-4000-8000-0000b9100000', 'b2b_desk_hold_ends_soon_hours', 1, '24'::jsonb, 'hours',
      DATE '2026-01-01',
      'UI/UX audit 01/12/2026: the B2B desk inbox lists a live agency hold that ends within 24 hours.',
-     'seed:bk-094')
+     'seed:bk-091')
 ON CONFLICT DO NOTHING;
 
 INSERT INTO booking.pricing_policy_events (id, policy_id, maker, event, actor)
 SELECT (substr(p.id::text, 1, 35) || '1')::uuid, p.id, p.created_by, 'submitted', p.created_by
 FROM booking.pricing_policy p
-WHERE p.created_by = 'seed:bk-094' AND p.version_no = 1
+WHERE p.created_by = 'seed:bk-091' AND p.version_no = 1
 ON CONFLICT DO NOTHING;
 
 INSERT INTO booking.pricing_policy_events (id, policy_id, maker, event, actor)
 SELECT (substr(p.id::text, 1, 35) || '2')::uuid, p.id, p.created_by, 'approved',
        'tech lead S279 (thresholds rule: seeded defaults, editable on Pricing > Policy)'
 FROM booking.pricing_policy p
-WHERE p.created_by = 'seed:bk-094' AND p.version_no = 1
+WHERE p.created_by = 'seed:bk-091' AND p.version_no = 1
 ON CONFLICT DO NOTHING;
 
 -- ── 2. Post-check: the parameter has an approved version 1 ───────────────────────────────────────────────────────
@@ -66,14 +66,14 @@ BEGIN
     JOIN booking.pricing_policy_events a ON a.policy_id = p.id AND a.event = 'approved'
     WHERE p.version_no = 1 AND p.param_key IN ('b2b_desk_hold_ends_soon_hours');
     IF n <> 1 THEN
-        RAISE EXCEPTION 'bk-094: % of the 1 seeded parameter has an approved version 1', n
+        RAISE EXCEPTION 'bk-091: % of the 1 seeded parameter has an approved version 1', n
             USING HINT = 'The key already had a version 1 made by someone else; the seed must not overwrite it.';
     END IF;
 END
 $$;
 
 INSERT INTO shared.schema_versions (version, applied_at, description)
-VALUES ('bk-094', now(), 'AA-1322: b2b_desk_hold_ends_soon_hours, when a live agency hold is listed as ending soon on the B2B desk inbox')
+VALUES ('bk-091', now(), 'AA-1322: b2b_desk_hold_ends_soon_hours, when a live agency hold is listed as ending soon on the B2B desk inbox')
 ON CONFLICT (version) DO NOTHING;
 
 COMMIT;

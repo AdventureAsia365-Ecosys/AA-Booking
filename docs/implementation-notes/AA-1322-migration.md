@@ -1,4 +1,4 @@
-# AA-1322 — migration bk-094 (when an agency hold counts as ending soon on the B2B desk inbox)
+# AA-1322 — migration bk-091 (when an agency hold counts as ending soon on the B2B desk inbox)
 
 Migration-only PR of the MIG-4 chain (lane ui stage 1, S308). The code PR's note is `AA-1322.md` (the inbox API, the
 page, the Agency bookings route, the "service date passed" state).
@@ -11,12 +11,12 @@ page, the Agency bookings route, the "service date passed" state).
 - **24 hours**: one working day, the same horizon as the supplier answer window (`supplier_request_answer_hours`, 24):
   a hold that ends within it can still be saved by one chase of a supplier or one reminder to the agency. Bounds in
   the code PR: 1 to 168 hours.
-- Version 1 made by `seed:bk-094`, approved by another actor (maker-checker), like bk-072 / bk-074.
+- Version 1 made by `seed:bk-091`, approved by another actor (maker-checker), like bk-072 / bk-074.
 
 ## Changed
 
-- `migrations/094_desk_hold_ends_soon_policy.sql` (contract class), `backend/tests/integration/test_bk094_schema.py`,
-  `CONTEXT.md` (the bk-094 entry).
+- `migrations/091_desk_hold_ends_soon_policy.sql` (contract class), `backend/tests/integration/test_bk091_schema.py`,
+  `CONTEXT.md` (the bk-091 entry).
 
 ## Tradeoffs
 
@@ -26,10 +26,10 @@ page, the Agency bookings route, the "service date passed" state).
 
 ## Should know
 
-- Number: bk-094 was assigned to this lane by the S308 coordinator (bk-090 to bk-093 for other lanes). If those lanes
-  need no migration, renumber to the next free key before any copy to AA-CIS-Infra or apply: file name, header,
-  post-check, registration, ids (`…b94000…`), test, CONTEXT.md and the code PR's readiness key.
+- Number: first assigned bk-094 by the S308 coordinator (bk-090 to bk-093 held for other lanes), then renumbered to
+  bk-091 (file, header, post-check, registration, ids `…b91000…`, test file `test_bk091_schema.py`, CONTEXT.md and the
+  code PR's readiness key) once only one other lane needed a migration: bk-090 is that lane's voucher migration, which
+  merges first. If the number moves again, rename the same places before any copy to AA-CIS-Infra or apply.
 - Nothing changes at apply: the running code does not know the key (`policy_values` ignores it).
-- `test_migration_numbers_are_unique_and_contiguous` fails on this branch alone (gap bk-090 to bk-093) until the other
-  lanes' migration PRs are on main; merge this PR after them (or renumber, above). Every other migration guard test
-  passes.
+- `test_migration_numbers_are_unique_and_contiguous` fails on this branch alone (gap at bk-090) until the voucher
+  migration PR (bk-090) is on main; merge this PR after it, then rebase. Every other migration guard test passes.
