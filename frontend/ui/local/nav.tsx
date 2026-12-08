@@ -60,6 +60,9 @@ export interface NavEntry extends NavMatch {
   tab?: string;
   /** AA-1037: the entry of the page itself is not active on these tabs (another entry stands for them). */
   notTabs?: string[];
+  /** AA-1394 (root ADR 0025 decision 3): a platform-administration page (staff accounts, role editor), hidden from the
+   *  business owner's sidebar (display only: the page and Ctrl-K stay, permissions are unchanged). */
+  engineering?: boolean;
 }
 
 export interface NavGroup {
@@ -153,9 +156,9 @@ export function navGroups(): NavGroup[] {
     {
       label: "Admin",
       items: [
-        { href: "/staff", label: "Staff", icon: <Shield size={ICON} />, wave: 1, shipped: true },
+        { href: "/staff", label: "Staff", icon: <Shield size={ICON} />, wave: 1, shipped: true, engineering: true },
         // AA-1155 T7: custom staff roles (clone a built-in role, tick capabilities; owners change, admins read).
-        { href: "/roles", label: "Roles", icon: <KeyRound size={ICON} />, wave: 3, shipped: true },
+        { href: "/roles", label: "Roles", icon: <KeyRound size={ICON} />, wave: 3, shipped: true, engineering: true },
         { href: "/audit-log", label: "Audit Log", icon: <ClipboardList size={ICON} />, wave: 2, shipped: true },
       ],
     },
@@ -193,11 +196,11 @@ export function isVisible(entry: NavEntry, permissions: Permissions): boolean {
   return entry.shipped && canSeePage(permissions, hrefPath(entry.href));
 }
 
-/** Nav groups filtered for the profile's capabilities (empty groups dropped). */
-export function visibleGroups(permissions: Permissions): NavGroup[] {
-  return NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => isVisible(i, permissions)) })).filter(
-    (g) => g.items.length > 0,
-  );
+/** Nav groups filtered for the profile's capabilities (empty groups dropped). AA-1394: `businessOwner` also leaves out
+ *  the engineering entries (the sidebar of the business owner; the command palette keeps every page she may open). */
+export function visibleGroups(permissions: Permissions, opts: { businessOwner?: boolean } = {}): NavGroup[] {
+  const shown = (i: NavEntry) => isVisible(i, permissions) && !(opts.businessOwner && i.engineering);
+  return NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter(shown) })).filter((g) => g.items.length > 0);
 }
 
 /** Flat list of visible entries plus Notifications and Settings (command palette). */

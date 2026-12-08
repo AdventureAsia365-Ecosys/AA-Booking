@@ -48,7 +48,7 @@ export function kpiKeys(permissions: readonly string[]): KpiKey[] {
     .slice(0, MAX_TILES);
 }
 
-function TileLink({ href, label, children }: { href: string; label: string; children: ReactNode }) {
+export function TileLink({ href, label, children }: { href: string; label: string; children: ReactNode }) {
   return (
     <Link
       href={href}
@@ -87,14 +87,20 @@ function profitHint(tr: Tr, t: ProfitTotals | undefined, failed: boolean): { hin
   return { hint: tr("Margin {0} on {1} costed cases · {2} with no cost yet", margin, t.costed ?? 0, uncosted), tone: "warning" };
 }
 
-function ProfitTile() {
-  const tr = useT(MSG);
+/** The profit of the trips travelling this month (the Costs & profit page's own read, shared by the owner's money
+ *  tiles: one request for the page). */
+export function useMonthProfit() {
   const span = periodWindow("this_month", new Date());
-  const q = useQuery({
+  return useQuery({
     queryKey: ["finance", "profit", "cases", "today", span],
     queryFn: () => financeApi.profitCases({ ...span, limit: 1 }),
     retry: retryUnlessClientError,
   });
+}
+
+export function ProfitTile() {
+  const tr = useT(MSG);
+  const q = useMonthProfit();
   const t = q.data?.totals;
   const { hint, tone } = profitHint(tr, t, q.isError);
   const value = t ? <Money amount={t.profit_usd} currency="USD" /> : q.isError ? null : undefined;

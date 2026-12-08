@@ -1,0 +1,230 @@
+"use client";
+// app/(staff)/today/_parts/OwnerBusiness.tsx
+// AA-1394 (root ADR 0025 decision 5, Note S308) — the business half of the business owner's Today, under her lists:
+//   Money this month    four KPI tiles (decision 1: at most four): profit with the costed-only flag (the Today
+//                       ProfitTile), revenue and cost of the same read (GET /booking/finance/profit/cases, the Costs &
+//                       profit page's), overdue agency invoices (the My work tile, same count as the invoice list)
+//   B2B funnel          quotes priced, holds placed, booked (GET /booking/today/owner `funnel`); booked opens the
+//                       agency trip cases of the month, quotes and holds have no list page yet (no link)
+//   Sellable tours      per country, each sellable count opening the price setup on that country and step "done"
+//   Pilot agencies      Booking's own data per pilot agency (holds, bookings, invoices) and a link to CIS Tenant 360
+// Every number links to the list it counts, filtered so the totals agree. USD only.
+
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { Banknote, FileWarning, Receipt } from "lucide-react";
+import type { MyWorkTile } from "@/lib/api/myWork";
+import type { OwnerFunnel, OwnerSellable, PilotAgency, SellableCountry } from "@/lib/api/ownerToday";
+import { CIS_ADMIN_URL, cisTenantPath } from "@/lib/config";
+import { DataTable, KpiTile, Money, Section, useStaff, type ColumnDef } from "@/ui";
+import { useT } from "@/ui/core/useI18n";
+import { useTx } from "@/ui/local/useTx";
+import { ProfitTile, TileLink, useMonthProfit } from "./TodayKpis";
+import { MSG } from "./OwnerToday.messages";
+
+const PROFIT_HREF = "/finance?tab=profit&period=this_month";
+const LINK = "font-semibold text-accent-deep hover:underline";
+
+function RevenueCostTiles() {
+  const tr = useT(MSG);
+  const q = useMonthProfit();
+  const t = q.data?.totals;
+  const value = (v: string | null | undefined) => (t ? <Money amount={v ?? "0"} currency="USD" /> : q.isError ? null : undefined);
+  const uncosted = t?.uncosted ?? 0;
+  const costHint = !t ? undefined : uncosted > 0 ? tr("{0} cases with no cost yet", uncosted) : tr("Every case has a cost");
+  return (
+    <>
+      <TileLink href={PROFIT_HREF} label={tr("Revenue, trips this month: open the profit by case")}>
+        <KpiTile testId="owner-kpi-revenue" label={tr("Revenue, trips this month")} icon={<Banknote size={16} />} value={value(t?.revenue_usd)} hint={q.isError ? tr("Could not load") : undefined} hintTone={q.isError ? "danger" : "neutral"} reserveHint />
+      </TileLink>
+      <TileLink href={PROFIT_HREF} label={tr("Cost, trips this month: open the profit by case")}>
+        <KpiTile testId="owner-kpi-cost" label={tr("Cost, trips this month")} icon={<Receipt size={16} />} value={value(t?.cost_usd)} hint={q.isError ? tr("Could not load") : costHint} hintTone={q.isError ? "danger" : uncosted > 0 ? "warning" : "neutral"} reserveHint />
+      </TileLink>
+    </>
+  );
+}
+
+function OverdueInvoicesTile({ tile, href }: { tile: MyWorkTile | undefined; href: string }) {
+  const tr = useT(MSG);
+  const n = tile?.available ? tile.count : null;
+  const hint = !tile ? undefined : !tile.available ? tr("Could not count this queue") : n ? tr("Agencies to remind") : tr("Nothing overdue");
+  return (
+    <TileLink href={href} label={tr("Overdue agency invoices: open them")}>
+      <KpiTile
+        testId="owner-kpi-overdue-invoices"
+        label={tr("Overdue agency invoices")}
+        icon={<FileWarning size={16} />}
+        value={tile ? n : undefined}
+        hint={hint}
+        hintTone={n || (tile && !tile.available) ? "danger" : "neutral"}
+        reserveHint
+      />
+    </TileLink>
+  );
+}
+
+export function OwnerMoney({ invoices, invoicesHref }: { invoices: MyWorkTile | undefined; invoicesHref: string }) {
+  const tr = useT(MSG);
+  const perms = useStaff().permissions;
+  const profit = perms.includes("profit.read");
+  const billing = perms.includes("agency_billing.read");
+  if (!profit && !billing) return null;
+  return (
+    <Section testId="owner-money" title={tr("Money this month")} description={tr("Trips travelling this month, in USD. Each number opens the list it counts.")}>
+      <div className="aa-kpi-grid grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        {profit && <ProfitTile />}
+        {profit && <RevenueCostTiles />}
+        {billing && <OverdueInvoicesTile tile={invoices} href={invoicesHref} />}
+      </div>
+    </Section>
+  );
+}
+
+function Stat({ label, value, children }: { label: string; value: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="flex min-w-[120px] flex-1 flex-col gap-1 rounded-lg border border-line bg-card p-3">
+      <span className="text-type-caption text-muted">{label}</span>
+      <span className="text-type-h2 font-semibold tabular-nums text-ink">{value}</span>
+      {children}
+    </div>
+  );
+}
+
+export function OwnerFunnelCard({ funnel }: { funnel: OwnerFunnel }) {
+  const tr = useT(MSG);
+  const quotes = funnel.quotes ?? 0;
+  const booked = funnel.booked ?? 0;
+  const rate = quotes > 0 ? `${Math.round((booked / quotes) * 100)} %` : null;
+  return (
+    <Section testId="owner-funnel" title={tr("B2B funnel this month")} description={tr("Agency quotes, holds and bookings from {0} to {1}. Quotes and holds have no list page yet.", funnel.from, funnel.to)}>
+      {funnel.available ? (
+        <div className="flex flex-wrap gap-3">
+          <Stat label={tr("Quotes priced")} value={quotes} />
+          <Stat label={tr("Holds placed")} value={funnel.holds ?? 0} />
+          <Stat label={tr("Booked")} value={<Link href={funnel.booked_href ?? "/cases"} className={LINK} aria-label={tr("Booked: open the agency trip cases of this month")}>{booked}</Link>}>
+            {rate && <span className="text-type-caption text-muted">{tr("{0} of quotes", rate)}</span>}
+          </Stat>
+        </div>
+      ) : (
+        <p className="text-type-small text-danger">{tr("The funnel could not load.")}</p>
+      )}
+    </Section>
+  );
+}
+
+const SELLABLE_COLUMNS: ColumnDef<SellableCountry, unknown>[] = [
+  { id: "country", header: "Country", accessorKey: "country" },
+  {
+    id: "sellable",
+    header: "Sellable",
+    accessorKey: "sellable",
+    cell: ({ row }) => <SellableLink c={row.original} />,
+  },
+  { id: "served", header: "Served", accessorKey: "served" },
+];
+
+function SellableLink({ c }: { c: SellableCountry }) {
+  const tr = useT(MSG);
+  const tx = useTx();
+  return (
+    <Link href={c.href} className={LINK} aria-label={tr("{0}: open its sellable tours", tx(c.country))}>
+      {c.sellable}
+    </Link>
+  );
+}
+
+function SellableTable({ s }: { s: OwnerSellable }) {
+  const tr = useT(MSG);
+  return (
+    <DataTable<SellableCountry>
+      searchable={false}
+      tableId="owner-sellable-countries"
+      data={s.countries}
+      columns={SELLABLE_COLUMNS}
+      getRowId={(r) => r.country}
+      pageSize={10}
+      pageSizeOptions={[10, 25]}
+      emptyTitle={tr("No tour is served to agencies yet.")}
+    />
+  );
+}
+
+export function OwnerSellableCard({ sellable }: { sellable: OwnerSellable }) {
+  const tr = useT(MSG);
+  const head = sellable.available ? tr("{0} sellable of {1} served tours", sellable.sellable ?? 0, sellable.served ?? 0) : undefined;
+  return (
+    <Section testId="owner-sellable" title={tr("Sellable tours by country")} description={head}>
+      {!sellable.available ? (
+        <p className="text-type-small text-danger">{tr("The sellable tours could not load.")}</p>
+      ) : (
+        <>
+          {sellable.degraded && <p className="mb-2 text-type-caption text-warning">{tr("Some price facts could not be read; the numbers may be low.")}</p>}
+          <SellableTable s={sellable} />
+        </>
+      )}
+    </Section>
+  );
+}
+
+function AgencyCell({ a }: { a: PilotAgency }) {
+  const tr = useT(MSG);
+  return (
+    <span>
+      <span className="font-semibold text-ink">{a.agency_name}</span>{" "}
+      <a href={`${CIS_ADMIN_URL}${cisTenantPath(a.tenant_id)}`} target="_blank" rel="noopener noreferrer" className={`text-type-caption ${LINK}`}>
+        {tr("Tenant 360")}
+      </a>
+    </span>
+  );
+}
+
+function CountLink({ v, danger = false }: { v: { count: number; href: string }; danger?: boolean }) {
+  return (
+    <Link href={v.href} className={danger && v.count ? `${LINK} text-danger` : LINK}>
+      {v.count}
+    </Link>
+  );
+}
+
+const PILOT_COLUMNS: ColumnDef<PilotAgency, unknown>[] = [
+  { id: "agency", header: "Agency", accessorKey: "agency_name", cell: ({ row }) => <AgencyCell a={row.original} /> },
+  { id: "holds", header: "Holds active", accessorKey: "holds_active" },
+  { id: "bookings", header: "Bookings", accessorKey: "bookings" },
+  {
+    id: "open",
+    header: "Invoices open",
+    accessorFn: (r) => r.invoices_open.count,
+    cell: ({ row }) => <CountLink v={row.original.invoices_open} />,
+  },
+  {
+    id: "overdue",
+    header: "Invoices overdue",
+    accessorFn: (r) => r.invoices_overdue.count,
+    cell: ({ row }) => <CountLink v={row.original.invoices_overdue} danger />,
+  },
+];
+
+export function OwnerPilots({ pilots }: { pilots: { available: boolean; agencies: PilotAgency[] } }) {
+  const tr = useT(MSG);
+  return (
+    <Section testId="owner-pilots" title={tr("Pilot agencies")} description={tr("The agencies in the pilot: their holds, bookings and invoices in Booking. Agency activity in the CRM is on Tenant 360 in CIS.")}>
+      {!pilots.available ? (
+        <p className="text-type-small text-danger">{tr("The pilot agency could not be read.")}</p>
+      ) : !pilots.agencies.length ? (
+        <p className="text-type-small text-muted">{tr("No pilot agency yet.")}</p>
+      ) : (
+        <DataTable<PilotAgency>
+          searchable={false}
+          tableId="owner-pilot-agencies"
+          data={pilots.agencies}
+          columns={PILOT_COLUMNS}
+          getRowId={(r) => r.partner_id}
+          pageSize={10}
+          pageSizeOptions={[10]}
+          emptyTitle={tr("No pilot agency yet.")}
+          tableMinWidth={560}
+        />
+      )}
+    </Section>
+  );
+}

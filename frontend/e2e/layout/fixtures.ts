@@ -63,6 +63,7 @@ import type { Operability } from "../../lib/api/operability";
 import type { LifecycleRun, TripCheck, TripCheckPage } from "../../lib/api/tripChecks";
 import type { SupplierBookingSummary } from "../../lib/api/supplierBookings";
 import type { MyWorkSummary, PriceSetupProgress } from "../../lib/api/myWork";
+import type { Decision, OwnerToday } from "../../lib/api/ownerToday";
 import type { StopSale, StopSalePage } from "../../lib/api/stopSales";
 import type { AddonOffer, AddonPage, ExpiringContract } from "../../lib/api/addons";
 import type { SupplierBill, SupplierBillsSummary } from "../../lib/api/supplierBills";
@@ -2359,6 +2360,43 @@ function financeAnswer(p: string, seg: string[]): FixtureAnswer | null {
   return null;
 }
 
+// AA-1394: the business owner's Today. The layout fixture's admin is not the business owner (viewer null); the
+// preview (?preview=true, the page's /today?view=owner) answers her page with invented decisions, funnel and pilots.
+export const OWNER_NONE: OwnerToday = { contract: "owner_today.v1", viewer: null, as_of: CLOCK };
+const decision = (kind: Decision["kind"], ref: string, label: string, extra: Partial<Decision> = {}): Decision => ({
+  id: `${kind}:${ref}`, kind, ref, label, href: "/billing", detail: null, amount: null, change: null, version: null, text: null,
+  since: EARLIER, due_at: null, ...extra,
+});
+export const OWNER_TODAY: OwnerToday = {
+  ...OWNER_NONE,
+  viewer: "preview",
+  month: { from: "2026-10-01", to: "2026-10-31" },
+  decide: [
+    { key: "supplier_bills_to_pay", capability: "payout.write", available: true, count: 2, oldest_at: EARLIER, href: "/billing?bill_status=approved&approvable=me", items: [
+      decision("bill_pay", "SB-0912", "Riverside Lodge Company with a long invented trading name", { detail: "SB-0912 · RL-2026-118", amount: { value: "28500000.00", currency: "VND", usd: "1120.00" }, due_at: "2026-10-25" }),
+      decision("bill_pay", "SB-0913", "Coach Partners", { detail: "SB-0913 · CP-77", amount: { value: "640.00", currency: "THB", usd: null } }),
+    ] },
+    { key: "supplier_bills_to_approve", capability: "bill.approve", available: true, count: 0, oldest_at: null, href: "/billing?bill_status=received&approvable=me", items: [] },
+    { key: "supplier_bank_to_approve", capability: "supplier_bank.approve", available: true, count: 1, oldest_at: EARLIER, href: "/suppliers?bank=pending&approvable=me", items: [
+      decision("bank", "SUP-0042", "Lantern Bay Journeys", { href: "/suppliers/SUP-0042?tab=bank", detail: "VND", change: { before: "ACB •••• 1234", after: "Vietcombank •••• 6789" } }),
+    ] },
+    { key: "terms_clauses_to_approve", capability: "terms_clause.approve", available: true, count: 1, oldest_at: EARLIER, href: "/agency-billing?tab=settings", items: [
+      decision("terms_clause", "price_error", "Price errors", { href: "/agency-billing?tab=settings", detail: "Version 3", change: { before: null, after: "Price errors (version 3)" }, version: 3, text: "If a price shown to an agency is plainly wrong, AA may correct it before the booking is confirmed." }),
+    ] },
+    { key: "agency_prices_to_approve", capability: "pricing.approve", available: true, count: 7, oldest_at: EARLIER, href: "/pricing/agency-tiers", items: range(5).map((i) =>
+      decision("tier_discount", uuid("d", i), `Tier ${["Gold", "Silver", "Standard", "Gold", "Silver"][i]}`, { href: "/pricing/agency-tiers", detail: "From 2026-11-01", change: { before: `${i}%`, after: `${i + 3}%` } }),
+    ) },
+    { key: "billing_changes_to_approve", capability: "billing_config.approve", available: true, count: 1, oldest_at: EARLIER, href: "/agency-billing?tab=settings&approvable=me", items: [] },
+  ],
+  funnel: { available: true, from: "2026-10-01", to: "2026-10-31", quotes: 48, holds: 17, booked: 9, booked_href: "/cases?source=crm&from=2026-10-01&to=2026-10-31" },
+  sellable: { available: true, degraded: false, sellable: 41, served: 63, countries: ["Vietnam", "Cambodia", "Laos", "Thailand"].map((country, i) => ({
+    country, served: 24 - i * 5, sellable: 17 - i * 4, href: `/pricing/workbench?country=${country}&next_step=done`,
+  })) },
+  pilots: { available: true, agencies: [
+    { partner_id: uuid("a", 0), tenant_id: uuid("t", 0), agency_name: "Lanternfield Travel 1", status: "active", tier_code: "standard", holds_active: 3, bookings: 5, invoices_open: { count: 2, href: `/agency-billing?tab=invoices&status=issued&tenant=${uuid("t", 0)}` }, invoices_overdue: { count: 1, href: `/agency-billing?tab=invoices&status=overdue&tenant=${uuid("t", 0)}` } },
+  ] },
+};
+
 // AA-1159: the My work band (one tile per queue of the admin fixture's capabilities; invented numbers).
 // AA-1318 (My work v2, open_items.v1): every tile also carries its band, severity, late / due_today and due_at; the
 // Today read (?items=5) adds the named items of the queues that list them. The overdue checks (2 + 1 items) and the
@@ -2586,6 +2624,7 @@ export function answer(method: string, path: string, query: URLSearchParams): Fi
 
   if (p === "trip-checks") return ok({ items: range(ROWS).map(tripCheck), total: 73, limit: ROWS, offset: 0 } satisfies TripCheckPage);
   if (p === "case-lifecycle/runs") return ok({ items: LIFECYCLE_RUNS, scheduled_mode: "live", schedule_utc_hour: 1 });
+  if (p === "today/owner") return ok(query.get("preview") === "true" ? OWNER_TODAY : OWNER_NONE); // AA-1394
   if (p === "my-work/summary") return ok(MY_WORK);
   if (p === "my-work/price-setup") return ok(PRICE_SETUP);
   if (p === "supply/restrictions" && query.get("kind") === "stop_sale") {

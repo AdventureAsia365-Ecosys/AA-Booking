@@ -121,7 +121,7 @@ and would have shown a second, empty review page for a flow that exists. Its pag
 | `ITINERARY PREVIEW.png` | `/cases/[code]/proposals/[n]/preview` | built |  |
 | `NOTIFICATION.png` | `/notifications` | built |  |
 | `OVERVIEW-1.png` | Notification popover (topbar bell) | built |  |
-| `OVERVIEW.png` | `/today` Today | built | AA-1318: was the Dashboard at the root address, which redirects here; the queues by urgency band (kit NeedsYouNow), at most four KPI tiles, the price setup card and the sales block. |
+| `OVERVIEW.png` | `/today` Today | built | AA-1318: was the Dashboard at the root address, which redirects here; the queues by urgency band (kit NeedsYouNow), at most four KPI tiles, the price setup card and the sales block. AA-1394: for the business owner the page opens with "Only you decide" (decisions in a drawer), then money this month, the B2B funnel, sellable tours by country and the pilot agencies. |
 | `PAYMENT & INVOICE-1.png` | — | retired (ADR 0019) | Customer invoices and payments list (Was the Invoices / Payments tabs of `/billing`). `/billing` is now the supplier bills, which keep this layout (KPI row, filters, table, drawer). B2B counterpart: agency invoices and payments, `/agency-billing` and `/agency-billing/invoices/[ref]`. |
 | `PAYMENT & INVOICE-2.png` | — | retired (ADR 0019) | See `PAYMENT & INVOICE-1.png`. |
 | `PAYMENT & INVOICE-3.png` | — | retired (ADR 0019) | See `PAYMENT & INVOICE-1.png`. |

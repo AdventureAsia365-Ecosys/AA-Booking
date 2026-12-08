@@ -40,7 +40,14 @@ function bookingSource(q: UseQueryResult<MyWorkSummary, unknown>): NeedsSource[]
 /** Rows the list keeps room for while loading (and at least once loaded). */
 const RESERVED_ROWS = 5;
 
-export function TodayInbox({ q }: { q: UseQueryResult<MyWorkSummary, unknown> }) {
+export function TodayInbox({
+  q,
+  exclude,
+}: {
+  q: UseQueryResult<MyWorkSummary, unknown>;
+  /** AA-1394: queues another band of the page already shows (the business owner's "Only you decide"). */
+  exclude?: ReadonlySet<string>;
+}) {
   const tr = useT(MSG);
   const tx = useTx();
   const staff = useStaff();
@@ -51,8 +58,9 @@ export function TodayInbox({ q }: { q: UseQueryResult<MyWorkSummary, unknown> })
     itemType: (spec: { itemType?: string }) => (spec.itemType ? tx(spec.itemType) : undefined),
     open: tr("Open"),
   };
-  const rows = d
-    ? todayRows(d, tileSpec, (spec, tile) => tileHref(spec.path, tile.filter), now, labels)
+  const shown = d && exclude?.size ? { ...d, tiles: d.tiles.filter((t) => !exclude.has(t.key)) } : d;
+  const rows = shown
+    ? todayRows(shown, tileSpec, (spec, tile) => tileHref(spec.path, tile.filter), now, labels)
     : q.isError
       ? []
       : undefined;

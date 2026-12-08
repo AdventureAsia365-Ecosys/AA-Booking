@@ -11,9 +11,13 @@
 //     group of the current page open on arrival; the icon rail (collapsed, or the compact window) shows every item;
 //   - AA-1037: an entry may open one tab of a page (`tab` / `notTabs` in nav.tsx), so the active state reads `?tab=`;
 //   - AA-1131 (S283 UI audit): the footer (Settings, staff card, Collapse) is pinned: only the nav scrolls, so with the
-//     Supply group open at 1440 x 900 Collapse is no longer cut at the bottom edge.
+//     Supply group open at 1440 x 900 Collapse is no longer cut at the bottom edge;
+//   - AA-1394 (root ADR 0025 decision 3): the business owner's sidebar leaves out the engineering entries (Staff, Roles;
+//     her CIS marker read server side, GET /booking/staff/me/self-approval, only for a staff.admin holder).
 
 import { useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/lib/api/client";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ChevronsLeft, ChevronsRight, LogOut } from "lucide-react";
 import { K, alpha, sans, serif } from "../core/tokens";
@@ -30,6 +34,19 @@ import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
 import { MSG } from "./Sidebar.messages";
 
+/** AA-1394: is the signed-in person the business owner (her CIS marker, read by the API; display only)? Asked only of a
+ *  holder of staff.admin, the only one an engineering entry would show to. Fails closed (no answer = the full nav). */
+function useBusinessOwnerNav(permissions: readonly string[]): boolean {
+  const q = useQuery({
+    queryKey: ["staff", "self-approval"],
+    queryFn: api.staff.selfApproval,
+    staleTime: 60_000,
+    retry: false,
+    enabled: permissions.includes("staff.admin"),
+  });
+  return !!q.data?.is_business_owner;
+}
+
 export function Sidebar({ onNavigate, drawerOpen = false }: { onNavigate?: () => void; drawerOpen?: boolean }) {
   const tr = useT(MSG);
   const tx = useTx();
@@ -40,7 +57,7 @@ export function Sidebar({ onNavigate, drawerOpen = false }: { onNavigate?: () =>
   const staff = useStaff();
   const { name, initials, roleLabel } = staffDisplay(staff);
   const [collapsed, setCollapsed] = useSidebarCollapsed();
-  const groups = visibleGroups(staff.permissions);
+  const groups = visibleGroups(staff.permissions, { businessOwner: useBusinessOwnerNav(staff.permissions) });
   // The icon rail: collapsed, or the compact density window (forced rail, app/globals.css); never the phone drawer.
   const compact = useMediaQuery(COMPACT_QUERY);
   const rail = (collapsed || compact) && !drawerOpen;

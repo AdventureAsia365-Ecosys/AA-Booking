@@ -1,0 +1,177 @@
+// e2e/layout/owner-today.spec.ts
+// AA-1394 — the business owner's Today (/today, root ADR 0025 decision 5 and Note S308), against the same mocked API as
+// layout.spec.ts (fixtures.ts OWNER_TODAY; no real sign-in). Two ways in: her own session (GET /booking/today/owner
+// answers viewer "business_owner", and GET /booking/staff/me/self-approval says is_business_owner) and the tech lead's
+// preview (/today?view=owner → ?preview=true). Checks: "Only you decide" comes first, above her other queues; a row
+// shows the amount in USD, how long it waited and the change, and opens a drawer (a row never approves); Approve in the
+// drawer posts to the row's own approve endpoint; the CIS row "Tour content to approve (CIS)" is a link without a
+// number; money this month, the B2B funnel, sellable tours by country and the pilot agencies link to their lists; the
+// sidebar leaves out Staff and Roles for her (display only); a person who is not her gets the ordinary Today; no
+// sideways scroll at 390.
+// Screenshots (1440 light / dark, 390 light / dark, the drawer) land in $LAYOUT_SHOTS_DIR/owner-today-*.png.
+
+import path from "node:path";
+import { expect, test, type Page } from "@playwright/test";
+import { answer, CLOCK, OWNER_TODAY } from "./fixtures";
+import { OUT } from "./paths";
+
+function fakeAccessToken(): string {
+  const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
+  return `${b64({ alg: "none", typ: "JWT" })}.${b64({ token_use: "access", client_id: "layout-mock", sub: "u-layout", exp: 4102444800 })}.layout-mock`;
+}
+
+type Seen = { errors: string[]; ownerQueries: string[]; posts: string[] };
+
+/** `asOwner`: the signed-in person is the business owner (her own session, not the preview). */
+async function prepare(page: Page, baseURL: string, { asOwner = false } = {}): Promise<Seen> {
+  const seen: Seen = { errors: [], ownerQueries: [], posts: [] };
+  const origin = new URL(baseURL).origin;
+  await page.clock.setFixedTime(new Date(CLOCK));
+  await page.context().addCookies([{ name: "bk_access", value: fakeAccessToken(), url: origin }]);
+  page.on("console", (m) => {
+    if (m.type() === "error") seen.errors.push(m.text().slice(0, 300));
+  });
+  page.on("pageerror", (e) => seen.errors.push(`pageerror: ${String(e).slice(0, 300)}`));
+  await page.route("**/*", async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (url.origin !== origin) return route.fulfill({ status: 204, body: "" });
+    if (!url.pathname.startsWith("/api/booking/")) return route.continue();
+    const p = url.pathname.slice("/api/booking/".length);
+    if (req.method() === "POST") {
+      seen.posts.push(p);
+      return route.fulfill({ status: 200, json: {} });
+    }
+    if (p === "today/owner") seen.ownerQueries.push(url.search);
+    if (asOwner && p === "today/owner") return route.fulfill({ status: 200, json: { ...OWNER_TODAY, viewer: "business_owner" } });
+    if (asOwner && p === "staff/me/self-approval") {
+      return route.fulfill({ status: 200, json: { is_business_owner: true, approve: true, payout: true } });
+    }
+    const a = answer(req.method(), p, url.searchParams);
+    if (!a) return route.fulfill({ status: 501, json: { detail: "layout_mock_unmocked" } });
+    return route.fulfill({ status: a.status, json: a.body });
+  });
+  return seen;
+}
+
+const band = (page: Page) => page.getByTestId("owner-decisions");
+const decisionRow = (page: Page, id: string) => page.getByTestId(`owner-decision-${id}`);
+const PRICE_ROW = OWNER_TODAY.decide!.find((q) => q.key === "agency_prices_to_approve")!.items[0];
+
+/** The Admin group of the sidebar, unfolded (groups other than the current page's start folded). */
+async function adminItems(page: Page) {
+  const toggle = page.getByTestId("nav-group-admin-toggle");
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+  return page.getByTestId("nav-group-admin").getByRole("group");
+}
+
+async function noSidewaysScroll(page: Page): Promise<void> {
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+}
+
+for (const scheme of ["light", "dark"] as const) {
+  test.describe(`Owner Today (${scheme})`, () => {
+    test.use({ colorScheme: scheme });
+
+    test("1440: her decisions first, each opening a drawer, then money, funnel, sellable tours and pilots", async ({ page, baseURL }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      const seen = await prepare(page, baseURL!, { asOwner: true });
+      await page.goto("/today", { waitUntil: "domcontentloaded" });
+      await expect(band(page)).toBeVisible();
+      expect(seen.ownerQueries).toContain("");
+      // "Only you decide" is the first block of the page, above her other queues
+      const bandTop = (await band(page).boundingBox())!.y;
+      const needsTop = (await page.getByTestId("today-needs").boundingBox())!.y;
+      expect(bandTop).toBeLessThan(needsTop);
+      // 2 payouts + 1 bank change + 1 clause + 7 prices + 1 billing change (the empty bill queue is left out)
+      await expect(band(page)).toContainText("12 waiting");
+      await expect(page.getByTestId("owner-queue-supplier_bills_to_approve")).toHaveCount(0);
+      // a payout row: who, the amount in USD from the bill's rate, how long it waited
+      const pay = decisionRow(page, "bill_pay:SB-0912");
+      await expect(pay).toContainText("Riverside Lodge Company");
+      await expect(pay).toContainText("1,120");
+      await expect(pay).toContainText(/Waiting \d+ days/);
+      // a bill without a USD rate shows its own currency and says so
+      await expect(decisionRow(page, "bill_pay:SB-0913")).toContainText("no USD rate on the bill");
+      // a bank change names both accounts by bank and last four digits only
+      await expect(decisionRow(page, "bank:SUP-0042")).toContainText("now: ACB •••• 1234");
+      await expect(decisionRow(page, "bank:SUP-0042")).toContainText("new: Vietcombank •••• 6789");
+      // a queue with more than its named rows links to its list
+      await expect(page.getByTestId("owner-queue-agency_prices_to_approve").getByRole("link")).toHaveText("2 more in the list");
+      await expect(page.getByTestId("owner-queue-agency_prices_to_approve").getByRole("link")).toHaveAttribute("href", "/pricing/agency-tiers");
+      // no approval on a row: the band has no Approve button until a drawer opens
+      await expect(band(page).getByRole("button", { name: "Approve" })).toHaveCount(0);
+      // the CIS content row: a link, no number
+      const cis = page.getByTestId("owner-cis-content");
+      await expect(cis).toContainText("Tour content to approve (CIS)");
+      await expect(cis.getByRole("link")).toHaveAttribute("href", /\/admin\/review$/);
+      await expect(cis).not.toContainText(/\d/);
+      // money this month: at most four tiles, the profit tile with the costed-only flag
+      await expect(page.getByTestId("owner-money").locator("[data-testid^=today-kpi-], [data-testid^=owner-kpi-]")).toHaveCount(4);
+      await expect(page.getByTestId("today-kpi-profit")).toContainText("with no cost yet");
+      // an invoice queue that could not be counted never reads as "Nothing overdue"
+      await expect(page.getByTestId("owner-kpi-overdue-invoices")).toContainText("Could not count this queue");
+      // the funnel, the sellable tours and the pilot agencies link to their lists
+      await expect(page.getByTestId("owner-funnel").getByRole("link", { name: /Booked/ })).toHaveAttribute("href", "/cases?source=crm&from=2026-10-01&to=2026-10-31");
+      await expect(page.getByTestId("owner-sellable")).toContainText("41 sellable of 63 served tours");
+      await expect(page.getByTestId("owner-sellable").getByRole("link", { name: /Vietnam/ })).toHaveAttribute("href", "/pricing/workbench?country=Vietnam&next_step=done");
+      await expect(page.getByTestId("owner-pilots").getByRole("link", { name: "Tenant 360" })).toHaveAttribute("href", /\/admin\/tenants\//);
+      // her sidebar leaves out the engineering entries (display only)
+      const admin = await adminItems(page);
+      await expect(admin.getByRole("button", { name: "Audit Log", exact: true })).toBeVisible();
+      await expect(admin.getByRole("button", { name: "Staff", exact: true })).toHaveCount(0);
+      await expect(admin.getByRole("button", { name: "Roles", exact: true })).toHaveCount(0);
+      await page.screenshot({ path: path.join(OUT, `owner-today-1440-${scheme}.png`), fullPage: true });
+      await page.getByTestId("owner-funnel").scrollIntoViewIfNeeded();
+      await page.screenshot({ path: path.join(OUT, `owner-today-1440-business-${scheme}.png`) });
+
+      // a price row opens the drawer with the change; Approve there posts to the row's own endpoint
+      await decisionRow(page, PRICE_ROW.id).click();
+      const drawer = page.getByTestId("owner-decision-drawer");
+      await expect(drawer).toBeVisible();
+      await expect(page.getByTestId("owner-decision-change")).toContainText("0%");
+      await expect(page.getByTestId("owner-decision-change")).toContainText("3%");
+      if (scheme === "light") await page.screenshot({ path: path.join(OUT, "owner-today-drawer-1440.png") });
+      await page.getByTestId("owner-decision-approve").click();
+      await expect.poll(() => seen.posts).toContain(`pricing/partner-tier-discounts/${PRICE_ROW.ref}/approve`);
+      expect(seen.errors).toEqual([]);
+    });
+
+    test("390: the band stacks and the page never scrolls sideways", async ({ page, baseURL }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      const seen = await prepare(page, baseURL!, { asOwner: true });
+      await page.goto("/today", { waitUntil: "domcontentloaded" });
+      await expect(decisionRow(page, "bill_pay:SB-0912")).toBeVisible();
+      await expect(page.getByTestId("owner-pilots")).toBeVisible();
+      await noSidewaysScroll(page);
+      await page.screenshot({ path: path.join(OUT, `owner-today-390-${scheme}.png`), fullPage: true });
+      expect(seen.errors).toEqual([]);
+    });
+  });
+}
+
+test("the tech lead's preview: /today?view=owner asks for the preview and says so", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const seen = await prepare(page, baseURL!);
+  await page.goto("/today?view=owner", { waitUntil: "domcontentloaded" });
+  await expect(page.getByTestId("owner-preview-note")).toContainText("Preview of the business owner's Today");
+  await expect(band(page)).toBeVisible();
+  expect(seen.ownerQueries).toContain("?preview=true");
+  // his own sidebar is unchanged
+  await expect((await adminItems(page)).getByRole("button", { name: "Staff", exact: true })).toBeVisible();
+  await page.getByTestId("owner-preview-note").getByRole("link", { name: "Back to my Today" }).click();
+  await expect(page.getByTestId("today-needs")).toBeVisible();
+  await expect(band(page)).toHaveCount(0);
+  expect(seen.errors).toEqual([]);
+});
+
+test("a person who is not her gets the ordinary Today", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const seen = await prepare(page, baseURL!);
+  await page.goto("/today", { waitUntil: "domcontentloaded" });
+  await expect(page.getByTestId("today-needs")).toBeVisible();
+  await expect(page.getByTestId("today-price-setup-sellable")).toBeVisible();
+  await expect(band(page)).toHaveCount(0);
+  expect(seen.errors).toEqual([]);
+});
