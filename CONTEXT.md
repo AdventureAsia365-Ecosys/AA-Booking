@@ -696,6 +696,26 @@ e-mail (`bk_notify_email`), the customer payment reminders, customer payment evi
   `cis-custom` + `booking-custom`): the custom-role maker creates and deactivates its own SYNTHETIC supplier; every
   approve-class write it sends (a route gate in the approve class, or supplier / hotel / service activate, contract
   publish, stop-sale review) is answered 403 `forbidden` from its capabilities before any record is read.
+  **Seeded custom roles**: `custom_product_ops_accounting` "Product, ops & accounting" (bk-062, based on contracting)
+  and `custom_b2b_desk` "B2B desk" (bk-092, AA-1393, based on sales): exactly Sales minus `bill.read`, so the content
+  staff member works the B2B desk, trip cases, customers and supplier requests and never sees supplier bills, payouts
+  or supplier bank accounts. The CIS preset "Content + B2B desk" (CIS 532) grants it.
+  **Supplier bank account list**: even the masked list (bank, last 4, call-back note) needs `supply.read` and one of
+  `bill.read` / `supplier_bank.read|write|approve` (`app.suppliers.bank_accounts.LIST_NEEDS_ANY`, AA-1393); every
+  built-in supply reader holds `bill.read`, so only such custom roles (and Preview sessions) are refused, and the
+  supplier page hides the Bills and Bank accounts tabs from them (`frontend/lib/supplierTabs.ts`). The same rule
+  (`bank_accounts.hidden_audit_families`) leaves the `supplier_bank_account.*` audit rows (bank, last 4, status, who
+  approved or viewed) out of the supplier's recent activity (`GET /suppliers/{ref}`, before the 20-row limit) and out
+  of the admin audit log (`GET /audit-logs`) for such a reader.
+  **Money rows of the staff notification feed** (AA-1393): every staff member reads the shared queue, so a row whose
+  type family carries money shows (feed, bell count, mark-read) only with the capability in
+  `app.notifications.service.FAMILY_CAPABILITY`: `supplier_bill.*` / `supplier_payout.*` / `payout.*` need
+  `bill.read`, `supplier_bank.*` `supplier_bank.read`, `agency_billing.*` / `agency_payment.*` / `agency_invoice.*` /
+  `billing_entity.*` / `billing_terms.*` `agency_billing.read`, `invoice.*` / `payment.*` `billing.read`, and the
+  supplier cost / net rate families `supplier_cost.*` / `departure_cost.*` / `case_cost.*` / `supplier_net.*` (none
+  written yet) `bill.read`. A family that matches `MONEY_FAMILY` (bill, payout, bank, payment, invoice, refund, cost,
+  margin, profit, `net` as a whole word of the family, ...) but is not in the map shows to nobody (default deny); a
+  unit test keeps every type the code writes mapped.
 - **Dev-only E2E owner (AA-1176, root ADR 0006a A10h; `app/auth/e2e_owner.check_session`).** The WORKFORCE
   address `e2e-owner@e2e-mail.lumiguides.it.com` with exactly `cis-admin` + `booking-admin` is the agent's
   administrator "like the tech lead": a plain `admin` session, NOT read-only and not an E2E writer (no allow-list, no
@@ -946,8 +966,9 @@ marker; `docs/adr/0002-three-person-approval-rules.md`; implementation notes `do
   (not the enterer) or withdraw (the enterer); a newer approval supersedes the old account. The details (holder, number /
   IBAN, SWIFT / BIC, bank code, address) are AES-256-GCM ciphertext under a per-row data key that KMS wraps
   (`SUPPLIER_BANK_KMS_KEY_ID`, AA-CIS-Infra `booking_supplier_bank.tf`; context `{purpose: supplier_bank_account,
-  supplier_id}`; associated data supplier id + row id); only the Booking task role can unwrap it. Every reader sees the
-  masked list (`•••• 1234`); `supplier_bank.read` (admin, finance) opens the details one at a time, audited
+  supplier_id}`; associated data supplier id + row id); only the Booking task role can unwrap it. A supplier reader
+  who also holds `bill.read` or a `supplier_bank.*` capability sees the masked list (`•••• 1234`; AA-1393: `supply.read`
+  alone gets 403); `supplier_bank.read` (admin, finance) opens the details one at a time, audited
   (`supplier_bank_account.revealed`, the last 4 only), only of a pending or approved row (409 `bank_account_closed`). No key configured: entry and reveal answer 503
   `bank_crypto_unavailable`. **Payout lock**: no payout to the supplier while a change is pending (409
   `bank_account_pending`) or within `supplier_bank_payout_lock_hours` (Pricing > Policy, security, admin; 24) of the

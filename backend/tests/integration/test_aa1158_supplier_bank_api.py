@@ -57,6 +57,7 @@ ACCOUNT = {
     "swift_bic": "HRBLVNVX",
     "reason": "The supplier sent new bank details by letter",
 }
+AUDITOR_ROLE = "custom_it1158_auditor"  # AA-1393: reads the audit log, not supplier bills
 CALLBACK = "Called the accounts desk on the phone number in the signed contract; Ms Lantern confirmed"
 
 
@@ -94,6 +95,7 @@ async def _purge(admin: asyncpg.Connection) -> None:
         await admin.execute("DELETE FROM booking.supplier_profile_option WHERE created_by LIKE 'cog:d1158000-%'")
         await admin.execute("DELETE FROM booking.suppliers WHERE company_name LIKE 'it-1158p2 %'")
     await admin.execute("DELETE FROM shared.staff_booking_grant_stub WHERE cognito_sub LIKE 'd1158000-%'")
+    await admin.execute("DELETE FROM booking.staff_role WHERE code = $1", AUDITOR_ROLE)
     custom_roles.forget()
 
 
@@ -508,3 +510,91 @@ async def test_only_the_business_owner_or_the_tech_lead_approves(
     reject = {"action": "reject", "note": "The number does not match the call-back"}
     rejected = await _ok(await c.post(f"/supplier-bank-accounts/{newer['id']}/decision", json=reject, headers=other))
     assert rejected["status"] == "rejected"
+
+
+async def test_the_b2b_desk_role_never_reads_the_bank_list(
+    http: tuple[httpx.AsyncClient, LocalCis, FakeKms], admin: asyncpg.Connection
+) -> None:
+    """AA-1393 (bk-092): Sales without bill.read (the "B2B desk" custom role) reads the supplier but not even the masked
+    bank list (bank, last 4, call-back note); the built-in Sales role still reads it."""
+    c, cis, _ = http
+    desk_sub, sales_sub = "d1158000-0000-4000-8000-0000000000b2", "d1158000-0000-4000-8000-0000000000c5"
+    await admin.execute(
+        "INSERT INTO shared.staff_booking_grant_stub (cognito_sub, booking_role_code) VALUES ($1, 'custom_b2b_desk')",
+        desk_sub,
+    )
+    sid = (await ops.supply(admin, "it-1158p2 Desk"))["supplier"]
+    await _ok(await c.post(f"/suppliers/{sid}/bank-accounts", json=ACCOUNT, headers=admin_of(cis, LEAD_SUB)), 201)
+    desk = {"Authorization": "Bearer " + cis.workforce.token(["cis-custom", "booking-custom"], sub=desk_sub)}
+    sales = {"Authorization": "Bearer " + cis.workforce.token(["booking-sales"], sub=sales_sub)}
+
+    await _ok(await c.get(f"/suppliers/{sid}", headers=desk))  # supply.read: the supplier itself
+    _refused(await c.get(f"/suppliers/{sid}/bank-accounts", headers=desk), 403, "forbidden")
+    listed = await _ok(await c.get(f"/suppliers/{sid}/bank-accounts", headers=sales))
+    assert listed["items"][0]["account_masked"] == "•••• 1234" and listed["can_read_details"] is False
+
+
+async def test_the_b2b_desk_role_never_sees_bank_activity_on_the_supplier(
+    http: tuple[httpx.AsyncClient, LocalCis, FakeKms], admin: asyncpg.Connection
+) -> None:
+    """AA-1393: the supplier page's recent activity holds the bank account rows (bank, last 4, status, who approved or
+    viewed); the "B2B desk" role reads the supplier without them (the newest 20 are counted after the filter), the
+    approver and a bill reader (built-in Sales) see them. The admin audit log applies the same rule: a custom role
+    with ``audit.read`` but no bill or bank capability reads the supplier's log without the bank rows."""
+    c, cis, _ = http
+    desk_sub, sales_sub = "d1158000-0000-4000-8000-0000000000b3", "d1158000-0000-4000-8000-0000000000c6"
+    auditor_sub = "d1158000-0000-4000-8000-0000000000a7"
+    await admin.execute(
+        "INSERT INTO shared.staff_booking_grant_stub (cognito_sub, booking_role_code) VALUES ($1, 'custom_b2b_desk')",
+        desk_sub,
+    )
+    await admin.execute(
+        "INSERT INTO booking.staff_role (code, label, based_on, created_by, updated_by)"
+        " VALUES ($1, 'It auditor', 'sales', 'it-1158p2', 'it-1158p2')",
+        AUDITOR_ROLE,
+    )
+    await admin.execute(
+        "INSERT INTO booking.staff_role_capability (role_code, capability, created_by)"
+        " VALUES ($1, 'supply.read', 'it-1158p2'), ($1, 'audit.read', 'it-1158p2')",
+        AUDITOR_ROLE,
+    )
+    await admin.execute(
+        "INSERT INTO shared.staff_booking_grant_stub (cognito_sub, booking_role_code) VALUES ($1, $2)",
+        auditor_sub,
+        AUDITOR_ROLE,
+    )
+    sid = (await ops.supply(admin, "it-1158p2 Desk activity"))["supplier"]
+    lead, owner = admin_of(cis, LEAD_SUB), admin_of(cis, OWNER_SUB)
+    entered, decided = await _enter_and_approve(c, sid, lead, owner)
+    assert decided.status_code == 200, decided.text
+    await _ok(await c.post(f"/supplier-bank-accounts/{entered['id']}/reveal", headers=finance(cis)))
+    await _ok(await c.patch(f"/suppliers/{sid}", json={"internal_notes": "Pays within 30 days"}, headers=lead))
+    desk = {"Authorization": "Bearer " + cis.workforce.token(["cis-custom", "booking-custom"], sub=desk_sub)}
+    sales = {"Authorization": "Bearer " + cis.workforce.token(["booking-sales"], sub=sales_sub)}
+
+    def bank_rows(detail: dict[str, Any]) -> list[str]:
+        actions = (a["action"] for a in detail["recent_activity"])
+        return sorted(a for a in actions if a.startswith("supplier_bank_account."))
+
+    seen = await _ok(await c.get(f"/suppliers/{sid}", headers=desk))
+    assert bank_rows(seen) == [] and "•••• 1234" not in json.dumps(seen, default=str)
+    assert [a["action"] for a in seen["recent_activity"]] == ["supplier.updated"]  # the rest of the activity stays
+    for reader in (owner, sales):
+        assert bank_rows(await _ok(await c.get(f"/suppliers/{sid}", headers=reader))) == [
+            "supplier_bank_account.approved",
+            "supplier_bank_account.entered",
+            "supplier_bank_account.revealed",
+        ]
+
+    # The admin audit log of the supplier: the auditor role without the bank rows, the administrator with them.
+    auditor = {"Authorization": "Bearer " + cis.workforce.token(["cis-custom", "booking-custom"], sub=auditor_sub)}
+    logged = await _ok(await c.get("/audit-logs", params={"entity_id": sid}, headers=auditor))
+    assert [i["action"] for i in logged["items"]] == ["supplier.updated"]
+    assert "1234" not in json.dumps(logged, default=str)
+    in_full = await _ok(await c.get("/audit-logs", params={"entity_id": sid}, headers=owner))
+    assert sorted(i["action"] for i in in_full["items"]) == [
+        "supplier.updated",
+        "supplier_bank_account.approved",
+        "supplier_bank_account.entered",
+        "supplier_bank_account.revealed",
+    ]
