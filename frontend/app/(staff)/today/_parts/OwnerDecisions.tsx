@@ -80,7 +80,7 @@ function QueueHeader({ q }: { q: DecisionQueue }) {
   const tr = useT(MSG);
   const tx = useTx();
   const title = tx(QUEUE_TITLES[q.key] ?? q.key);
-  const more = moreInQueue(q);
+  const more = q.items.length ? moreInQueue(q) : 0;
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-2 bg-panel px-4 py-2">
       <h3 className="text-type-caption font-semibold uppercase tracking-wide text-muted">

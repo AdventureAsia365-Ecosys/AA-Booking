@@ -132,6 +132,9 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(drawer).toBeVisible();
       await expect(page.getByTestId("owner-decision-change")).toContainText("0%");
       await expect(page.getByTestId("owner-decision-change")).toContainText("3%");
+      // a queue with a count and no named rows links to its list by its count
+      await expect(page.getByTestId("owner-queue-billing_changes_to_approve").getByRole("link").first()).toHaveText("Open all 1");
+      await page.waitForTimeout(400); // the drawer's slide-in
       if (scheme === "light") await page.screenshot({ path: path.join(OUT, "owner-today-drawer-1440.png") });
       await page.getByTestId("owner-decision-approve").click();
       await expect.poll(() => seen.posts).toContain(`pricing/partner-tier-discounts/${PRICE_ROW.ref}/approve`);
