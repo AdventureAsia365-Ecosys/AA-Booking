@@ -41,7 +41,7 @@ from typing import Any
 
 import asyncpg
 
-from app import mailer
+from app import mail_roles, mailer
 from app.jobs.worker import PermanentError
 from app.pricing import policy_values
 from app.settings import Settings
@@ -49,6 +49,7 @@ from app.settings import Settings
 log = logging.getLogger(__name__)
 
 NOTIFICATION_TYPE = "contract.expiring"
+ROLE = mail_roles.KIND_ROLES["bk_contract_expiry_watch"]  # AA-1384: staff e-mail = technical (admin@)
 ROLES_KEY = "contract_expiry_mail_roles"
 # SES answers after which nothing at all can be sent: stop the run instead of refusing every address.
 STOP_CODES = frozenset({"AccountSuspendedException", "SendingPausedException"})
@@ -109,6 +110,8 @@ class Mailer:
     environment: str
     admin_url: str
     skip_reason: str | None = None
+    # AA-1384: the role mailboxes in force, read once per run (Reply-To admin@, the technical role).
+    boxes: mail_roles.Mailboxes | None = None
 
     @classmethod
     def from_settings(cls, settings: Settings, client_factory: Callable[[str], mailer.SesClient]) -> Mailer:
@@ -240,6 +243,7 @@ async def _send_one(mail: Mailer, row: Any, person: Recipient, record: Record, c
     """Send to one person and note the outcome on ``record``; False = a retry may still deliver it."""
     assert mail.send is not None  # noqa: S101 — checked by the caller (skip_reason)
     message = render(row, to=person.email, environment=mail.environment, admin_url=mail.admin_url)
+    message = mail_roles.route(message, ROLE, mail.boxes, environment=mail.environment)
     try:
         await mail.send(message)
     except mailer.MailError as exc:
@@ -289,6 +293,7 @@ async def run(
     SES cannot send at all; failed sends are counted (:func:`raise_if_failed` turns them into a retry)."""
     if mail.skip_reason:
         return {"outcome": "skipped", "reason": mail.skip_reason}
+    mail.boxes = await mail_roles.load(pool)
     async with pool.acquire() as conn:
         roles = list((await policy_values.require(conn, today, ROLES_KEY)).get(ROLES_KEY))
         pending = await conn.fetch(PENDING_SQL, today, today + timedelta(days=window_days), NOTIFICATION_TYPE)

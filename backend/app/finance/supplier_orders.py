@@ -34,7 +34,7 @@ from typing import Any
 
 import asyncpg
 
-from app import audit, mailer
+from app import audit, mail_roles, mailer
 from app.auth.staff import Staff
 from app.errors import Conflict, Forbidden, Invalid, NotFound
 from app.jobs import queue
@@ -606,6 +606,9 @@ async def run_send(
             text=render_text(view, redirect_note=note),
             html=render_html(view, draft=False, redirect_note=note),
         )
+        # AA-1384: Reply-To info@ (the supplier role mailbox) and, in prod, its blind copy.
+        boxes = await mail_roles.load(pool)
+        message = mail_roles.route(message, mail_roles.KIND_ROLES[KIND], boxes, environment=settings.environment)
         try:
             message_id = str(await send_mail(message))[:200]
         except mailer.MailError as exc:

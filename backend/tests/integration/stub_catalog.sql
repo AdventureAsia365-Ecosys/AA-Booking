@@ -227,3 +227,17 @@ CREATE TABLE IF NOT EXISTS catalog.v_pilot_fence_v1 (
 INSERT INTO catalog.v_pilot_fence_v1 (fence_on, version)
 SELECT false, 0 WHERE NOT EXISTS (SELECT 1 FROM catalog.v_pilot_fence_v1);
 GRANT SELECT ON catalog.v_pilot_fence_v1 TO booking;
+
+-- catalog.v_mail_role_mailboxes_v1 (CIS 530, AA-1384): the role mailboxes of system e-mail in force (mailboxes jsonb,
+-- version, effective_from), one row; here a plain table holding the CIS 529 default (version 0), so the mail jobs of
+-- the integration tests set Reply-To like on Dev.
+CREATE TABLE IF NOT EXISTS catalog.v_mail_role_mailboxes_v1 (
+    mailboxes       JSONB NOT NULL,
+    version         INTEGER NOT NULL,
+    effective_from  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+INSERT INTO catalog.v_mail_role_mailboxes_v1 (mailboxes, version)
+SELECT '{"technical": "admin@adventure.asia", "agency": "sales@adventure.asia", "supplier": "info@adventure.asia",
+         "copy_roles": ["agency", "supplier"]}'::jsonb, 0
+ WHERE NOT EXISTS (SELECT 1 FROM catalog.v_mail_role_mailboxes_v1);
+GRANT SELECT ON catalog.v_mail_role_mailboxes_v1 TO booking;

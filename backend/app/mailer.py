@@ -4,6 +4,10 @@ One function, :func:`send`, used by job handlers only (never from a request path
 only as the Terraform ``ses_from_address`` (IAM condition ``ses:FromAddress``), so the From address comes from
 settings and must match it exactly.
 
+AA-1384: ``Message.reply_to`` / ``Message.bcc`` (set by :func:`app.mail_roles.route` from the mail's role) become SES
+``ReplyToAddresses`` / ``BccAddresses``; the From stays ``SES_FROM_ADDRESS`` (the role mailboxes are not on the SES
+identity's domain).
+
 ``boto3`` is imported lazily: the API process imports this module at start-up, and tests inject a stub client
 (anything with ``send_email(**kwargs) -> {"MessageId": ...}``).
 """
@@ -50,6 +54,10 @@ class Message:
     subject: str
     text: str
     html: str
+    # AA-1384: set by app.mail_roles.route() from the message's role (Reply-To the role mailbox; in prod a blind copy
+    # for the copy roles). Empty = no Reply-To header / no copy.
+    reply_to: tuple[str, ...] = ()
+    bcc: tuple[str, ...] = ()
 
 
 def ses_client(region: str) -> SesClient:
@@ -72,9 +80,12 @@ async def send(client: SesClient, message: Message, *, sender: str, configuratio
     """Send one message; returns the SES ``MessageId``. Raises :class:`MailError` on an SES refusal.
 
     The boto3 call is blocking, so it runs in a thread: the job worker shares the event loop with the API."""
+    destination: dict[str, Any] = {"ToAddresses": [message.to]}
+    if message.bcc:
+        destination["BccAddresses"] = list(message.bcc)
     kwargs: dict[str, Any] = {
         "FromEmailAddress": sender,
-        "Destination": {"ToAddresses": [message.to]},
+        "Destination": destination,
         "Content": {
             "Simple": {
                 "Subject": {"Data": message.subject, "Charset": "UTF-8"},
@@ -85,6 +96,8 @@ async def send(client: SesClient, message: Message, *, sender: str, configuratio
             }
         },
     }
+    if message.reply_to:
+        kwargs["ReplyToAddresses"] = list(message.reply_to)
     if configuration_set:
         kwargs["ConfigurationSetName"] = configuration_set
     try:
