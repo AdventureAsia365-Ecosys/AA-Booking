@@ -5,7 +5,8 @@
 // published by a second person → expired; "Import rate sheet" fills a draft from the Excel template, AA-1029) and Rates
 // (net rates per contract, AA-823 bk-010) and Bookings (AA-682 S1, supplier bookings of sold trips) and Bills (AA-682
 // S4, bk-030: this supplier's bills, the bill drawer and payouts; bill.read) and Bank accounts (AA-1158 part 2, bk-067:
-// masked list, entry pending a second person's call-back approval, the payout pause). Reads need supply.read.
+// masked list, entry pending a second person's call-back approval, the payout pause). Reads need supply.read; Bills
+// and Bank accounts show only to their readers (lib/supplierTabs.ts, AA-1393).
 
 import { useState } from "react";
 import Link from "next/link";
@@ -27,6 +28,7 @@ import { SupplierBookingsTab } from "./SupplierBookingsTab";
 import { SupplierBankTab } from "./SupplierBankTab";
 import { LegalTermsFacts } from "./SupplierLegalTerms";
 import { SupplierBillsList } from "@/app/(staff)/billing/_parts/SupplierBills";
+import { supplierTabAllowed } from "@/lib/supplierTabs";
 import { CATEGORY_LABEL, ContractPhaseBadge, SupplierStatusBadge, locationText, supplierError, supplierHref } from "./shared";
 import { useSupplierActions } from "./useSupplierActions";
 import type { Translator } from "@/ui/core/i18n";
@@ -40,6 +42,7 @@ export function SupplierDetailView({ refParam }: { refParam: string }) {
   const ref = decodeURIComponent(refParam);
   const q = useQuery({ queryKey: ["supplier", ref], queryFn: () => suppliersApi.get(ref) });
   const actions = useSupplierActions();
+  const me = useStaff();
   const tabs = [
     { key: "profile", label: t("Profile") },
     { key: "contracts", label: t("Contracts"), count: q.data?.contract_counts.total },
@@ -47,7 +50,7 @@ export function SupplierDetailView({ refParam }: { refParam: string }) {
     { key: "bookings", label: t("Bookings") },
     { key: "bills", label: t("Bills") },
     { key: "bank", label: t("Bank accounts") },
-  ];
+  ].filter((tab) => supplierTabAllowed(tab.key, me.permissions)); // AA-1393: money tabs only for their readers
   const [tab, setTab] = useDetailTab(tabs);
 
   if (q.isLoading) return <DetailSkeleton label={t("Loading supplier")} />;

@@ -9,11 +9,17 @@ here: they were the traveller's feed of the retired B2C half (AA-1046), kept as 
 A notification is a row; these helpers send no e-mail (the staff "new inquiry" e-mail went with the inquiry intake).
 The feed never returns ``data.mail``, the contract expiry e-mail record of a ``contract.expiring`` row (staff keys of
 who was mailed, :mod:`app.supply.contract_expiry_mail`): every staff member reads the shared queue (S291).
+
+A row of a money type (supplier bills, payouts, supplier costs and net rates, supplier bank accounts, agency
+billing) shows only to staff holding the
+capability that reads that money (:data:`FAMILY_CAPABILITY`, AA-1393): the "B2B desk" custom role (Sales without
+``bill.read``) never sees ``supplier_bill.*`` rows in the feed, in the bell count or through mark-read.
 """
 
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 import asyncpg
@@ -49,10 +55,57 @@ CUSTOMER_TYPES = (
 )
 MAX_PAGE = 100
 
+# AA-1393 (S308 security review): every staff member reads the shared queue, so a row of a money type (bill codes,
+# amounts, currencies, supplier names, payout state, bank or agency billing details) shows only to staff who read that
+# money elsewhere. The one map, by type family (the part before the first dot) -> the capability that opens it; the
+# feed, the bell count and mark-read all apply it. A family that looks like money (MONEY_FAMILY) but is not in the map
+# shows to nobody until it is added (default deny); tests/unit/test_aa1393_feed_money.py keeps every type the code
+# writes mapped.
+FAMILY_CAPABILITY: dict[str, str] = {
+    "supplier_bill": "bill.read",  # supplier_bill.approved / .due / .early_payout_requested (bk-030)
+    "supplier_payout": "bill.read",
+    "payout": "bill.read",
+    # What AA pays a supplier (net rates, case and departure costs) reads with the bills (the case cost vs billed panel
+    # and the departure costs are bill.read); no row of these families is written yet.
+    "supplier_cost": "bill.read",
+    "departure_cost": "bill.read",
+    "case_cost": "bill.read",
+    "supplier_net": "bill.read",
+    "supplier_bank": "supplier_bank.read",
+    "agency_billing": "agency_billing.read",
+    "agency_payment": "agency_billing.read",
+    "agency_invoice": "agency_billing.read",
+    "billing_entity": "agency_billing.read",
+    "billing_terms": "agency_billing.read",
+    "invoice": "billing.read",  # the retired B2C money rows (AA-682 S3), kept as history
+    "payment": "billing.read",
+}
+# "net" only as a whole word of the family (supplier_net, net_rate), not inside one (network). Python re and the
+# PostgreSQL ``~`` operator read this pattern the same way.
+MONEY_FAMILY = (
+    "(bill|payout|bank|payment|invoice|refund|commission|payable|settlement|wallet|deposit|cost|margin|profit"
+    "|(^|_)net(_|$))"
+)
+
 VISIBLE = (
     "n.recipient_type = 'staff' AND ((n.recipient_ref IS NULL AND n.recipient_id IS NULL) OR n.recipient_ref = $1)"
+    f" AND (split_part(n.type, '.', 1) = ANY($2::text[]) OR split_part(n.type, '.', 1) !~ '{MONEY_FAMILY}')"
 )
 IS_READ = "EXISTS (SELECT 1 FROM booking.notification_reads r WHERE r.notification_id = n.id AND r.cis_user_id = $1)"
+
+
+def money_families(staff: Staff) -> list[str]:
+    """The money type families this staff member may read in the feed (``$2`` of :data:`VISIBLE`)."""
+    return sorted(family for family, capability in FAMILY_CAPABILITY.items() if staff.can(capability))
+
+
+def can_see_type(staff: Staff, type_: str) -> bool:
+    """:data:`VISIBLE`'s type rule in Python (tests and any caller that filters rows it already holds)."""
+    family = type_.split(".", 1)[0]
+    if re.search(MONEY_FAMILY, family) is None:
+        return True
+    capability = FAMILY_CAPABILITY.get(family)
+    return capability is not None and staff.can(capability)
 
 
 async def notify_staff(
@@ -121,6 +174,7 @@ async def unread_count(conn: asyncpg.Connection, staff: Staff) -> int:
     return await conn.fetchval(
         f"SELECT count(*) FROM booking.notifications n WHERE {VISIBLE} AND NOT {IS_READ}",  # noqa: S608 — constants
         staff.cis_user_id,
+        money_families(staff),
     )
 
 
@@ -134,7 +188,7 @@ async def list_feed(
     before: str | None = None,
     limit: int = 20,
 ) -> dict[str, Any]:
-    args: list[Any] = [staff.cis_user_id]
+    args: list[Any] = [staff.cis_user_id, money_families(staff)]
     where = [VISIBLE]
     if unread is True:
         where.append(f"NOT {IS_READ}")
@@ -180,15 +234,17 @@ async def mark_read(conn: asyncpg.Connection, staff: Staff, *, ids: list[str] | 
             ON CONFLICT DO NOTHING
             """,  # noqa: S608 — constants
             staff.cis_user_id,
+            money_families(staff),
         )
     else:
         status = await conn.execute(
             f"""
             INSERT INTO booking.notification_reads (notification_id, cis_user_id)
-            SELECT n.id, $1 FROM booking.notifications n WHERE {VISIBLE} AND n.id = ANY($2::uuid[])
+            SELECT n.id, $1 FROM booking.notifications n WHERE {VISIBLE} AND n.id = ANY($3::uuid[])
             ON CONFLICT DO NOTHING
             """,  # noqa: S608 — constants
             staff.cis_user_id,
+            money_families(staff),
             ids or [],
         )
     marked = _rowcount(status)

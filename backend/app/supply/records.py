@@ -437,13 +437,7 @@ async def get_record(conn: asyncpg.Connection, kind: Kind, ref: str) -> dict[str
         record["id"],
         kind.entity,
     )
-    record["recent_activity"] = [
-        {
-            **{k: r[k] for k in ("id", "at", "action", "entity_type", "entity_label", "summary")},
-            "actor": {"id": r["actor_ref"], "name": r["actor_name"]},
-        }
-        for r in activity
-    ]
+    record["recent_activity"] = audit.activity(activity)
     record["content"] = await content.read_content(conn, kind.entity, record["id"])
     return record
 

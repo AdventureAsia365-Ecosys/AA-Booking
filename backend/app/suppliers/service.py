@@ -359,6 +359,10 @@ async def activation(conn: asyncpg.Connection, staff: Staff | None, supplier: di
 
 
 async def get_supplier(conn: asyncpg.Connection, ref: str, staff: Staff | None = None) -> dict[str, Any]:
+    """The supplier, its actions, contract counts and the newest 20 activity rows (supplier, contracts, rates).
+    ``supplier_bank_account.*`` rows (bank, last 4, status, who approved or viewed) count only for a caller who may list
+    the bank accounts (:func:`app.suppliers.bank_accounts.can_list`, AA-1393); for anyone else they are left out before
+    the limit."""
     supplier = (await place_names(conn, [await resolve_supplier(conn, ref)]))[0]
     supplier["actions"] = {"activate": await activation(conn, staff, supplier)}
     if any((waiting := await pack_activation.waiting(conn, supplier, supplier_makers(supplier))).values()):
@@ -378,26 +382,22 @@ async def get_supplier(conn: asyncpg.Connection, ref: str, staff: Staff | None =
         SELECT l.id::text AS id, l.created_at AS at, l.actor_ref, st.name AS actor_name, l.action, l.entity_type,
                l.entity_label, l.summary
         FROM booking.audit_logs l LEFT JOIN booking.staff_users st ON st.cis_user_id = l.actor_ref
-        WHERE (l.entity_type = 'supplier' AND l.entity_id = $1::uuid)
+        WHERE ((l.entity_type = 'supplier' AND l.entity_id = $1::uuid)
            OR (l.entity_type = 'supplier_contract' AND l.entity_id IN (
                SELECT k.id FROM booking.supplier_contracts k WHERE k.supplier_id = $1::uuid))
            OR (l.entity_type = 'supplier_rate' AND (
                {RATE_ROOM_TYPE} IN (
                    SELECT t.id FROM booking.hotel_room_types t JOIN booking.hotels h ON h.id = t.hotel_id
                    WHERE h.supplier_id = $1::uuid)
-               OR {RATE_SERVICE} IN (SELECT sv.id FROM booking.services sv WHERE sv.supplier_id = $1::uuid)))
+               OR {RATE_SERVICE} IN (SELECT sv.id FROM booking.services sv WHERE sv.supplier_id = $1::uuid))))
+          AND split_part(l.action, '.', 1) <> ALL($2::text[])
         ORDER BY l.created_at DESC, l.id DESC
         LIMIT 20
         """,  # noqa: S608 — constants only
         supplier["id"],
+        list(bank_accounts.hidden_audit_families(staff)),  # AA-1393: bank rows only to who may list the accounts
     )
-    supplier["recent_activity"] = [
-        {
-            **{k: r[k] for k in ("id", "at", "action", "entity_type", "entity_label", "summary")},
-            "actor": {"id": r["actor_ref"], "name": r["actor_name"]},
-        }
-        for r in activity
-    ]
+    supplier["recent_activity"] = audit.activity(activity)
     return supplier
 
 

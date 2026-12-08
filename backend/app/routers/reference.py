@@ -14,6 +14,7 @@ from app.agency_billing import currencies
 from app.auth.staff import Staff, current_staff, get_pool, require
 from app.b2b import quotes
 from app.pricing import engine
+from app.suppliers import bank_accounts
 
 router = APIRouter(prefix="/booking", tags=["reference"])
 
@@ -56,7 +57,7 @@ async def list_currencies(_: Me, pool: Pool) -> dict[str, Any]:
 
 @router.get("/audit-logs")
 async def list_audit_logs(
-    _: CanReadAudit,
+    staff: CanReadAudit,
     pool: Pool,
     actor: Annotated[str | None, Query(max_length=128, description="CIS user id")] = None,
     entity_type: Annotated[str | None, Query(max_length=60)] = None,
@@ -82,4 +83,6 @@ async def list_audit_logs(
             before=before,
             limit=limit,
             owner_self_approved=owner_self_approved,
+            # AA-1393: the supplier bank account rows only to who may list the bank accounts (as on the supplier page)
+            hidden_families=bank_accounts.hidden_audit_families(staff),
         )

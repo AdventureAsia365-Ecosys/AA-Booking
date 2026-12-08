@@ -24,10 +24,16 @@ Where AA sends a supplier's money is the main payout fraud path, so a bank accou
   ``supplier_bank_payout_lock_hours`` (Pricing > Policy, 24 by default) after the newest approval: 409
   ``bank_account_pending`` / ``bank_payout_locked`` (:func:`check_payout`, called by the payout checks); the database
   refuses the same (``booking.supplier_payouts_bank_lock``). A supplier with no account on file is not locked.
-- **Read**: every reader of the supplier sees the masked list (bank, ``•••• 1234``, who and when); the full details
+- **Read**: the masked list (bank, ``•••• 1234``, who and when, the call-back note) is a supplier-money view: a
+  reader of the supplier sees it only when they also read supplier bills or handle bank accounts
+  (:data:`LIST_NEEDS_ANY`; AA-1393: ``supply.read`` alone, e.g. the "B2B desk" custom role = Sales without
+  ``bill.read``, gets 403); the full details
   only with ``supplier_bank.read`` (admin, finance; approve class, so never a custom role), only of a pending or
   approved row (409 ``bank_account_closed`` for a withdrawn, rejected or superseded one), one KMS Decrypt per request,
-  every read audited (``supplier_bank_account.revealed``, never the details themselves).
+  every read audited (``supplier_bank_account.revealed``, never the details themselves). The same rule hides the
+  ``supplier_bank_account.*`` rows (bank, last 4, status, who approved or viewed) of the supplier's recent activity
+  (:func:`app.suppliers.service.get_supplier`) and of the admin audit log from a reader who may not list the accounts
+  (:func:`hidden_audit_families`).
 
 Every step writes one audit row on the supplier (it shows in the supplier's activity); the audit never holds a detail
 beyond the last 4. Lock order: the supplier row, then the account (a payout share-locks the supplier).
@@ -51,6 +57,11 @@ from app.pricing.policy_params_security import BANK_LOCK_HOURS, CONTACT_CHANGE_D
 from app.suppliers import bank_crypto
 
 ACTIONS = ("approve", "reject", "withdraw")
+# AA-1393: who sees even the masked list (one of these on top of supply.read). Every built-in role with supply.read
+# holds bill.read, so only a custom role without bill.read and without a bank capability is refused.
+LIST_NEEDS_ANY = ("bill.read", "supplier_bank.read", "supplier_bank.write", "supplier_bank.approve")
+# The action family of every audit row this module writes (``supplier_bank_account.<step>``, entity ``supplier``).
+AUDIT_FAMILY = "supplier_bank_account"
 # Tech lead S289: who approves a bank account change (:func:`approver_kind`); anyone else is refused with this code.
 BUSINESS_OWNER, TECH_LEAD = "business_owner", "tech_lead"
 APPROVER_NOT_ALLOWED = "bank_approver_not_allowed"
@@ -266,7 +277,7 @@ async def _audit(
         conn,
         actor_type="staff",
         actor_ref=staff.cis_user_id,
-        action=f"supplier_bank_account.{action}",
+        action=f"{AUDIT_FAMILY}.{action}",
         entity_type="supplier",
         entity_id=supplier["id"],
         after=after,
@@ -403,8 +414,24 @@ async def queue(conn: asyncpg.Connection, staff: Staff) -> dict[str, Any]:
 # ── Reads ────────────────────────────────────────────────────────────────────
 
 
+def can_list(staff: Staff | None) -> bool:
+    """May ``staff`` see a supplier's masked bank account list and its ``supplier_bank_account.*`` activity rows
+    (AA-1393). No caller: no."""
+    if staff is None:
+        return False
+    return any(staff.can(c) for c in LIST_NEEDS_ANY)
+
+
+def hidden_audit_families(staff: Staff | None) -> tuple[str, ...]:
+    """The audit action families ``staff`` may not read (:func:`can_list`): this module's rows, or none (AA-1393)."""
+    return () if can_list(staff) else (AUDIT_FAMILY,)
+
+
 async def list_for(conn: asyncpg.Connection, staff: Staff, supplier_ref: str) -> dict[str, Any]:
-    """The supplier's accounts, newest first, masked; the payout lock; what the caller may do."""
+    """The supplier's accounts, newest first, masked; the payout lock; what the caller may do. 403 before any read
+    without one of :data:`LIST_NEEDS_ANY`."""
+    if not can_list(staff):
+        raise Forbidden("forbidden", "a supplier's bank accounts need supplier bills or a bank account capability")
     supplier = await _supplier(conn, supplier_ref)
     rows = await conn.fetch(
         f"SELECT {COLUMNS} FROM {FROM} WHERE a.supplier_id = $1::uuid ORDER BY a.entered_at DESC, a.id",  # noqa: S608
