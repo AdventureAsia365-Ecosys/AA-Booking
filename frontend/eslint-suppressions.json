@@ -14,11 +14,6 @@
       "count": 4
     }
   },
-  "app/(staff)/_parts/MyWorkBand.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 1
-    }
-  },
   "app/(staff)/_parts/SupplyContent.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 8
@@ -399,11 +394,6 @@
   "app/(staff)/notifications/page.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 3
-    }
-  },
-  "app/(staff)/page.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 9
     }
   },
   "app/(staff)/pricing/agency-tiers/_parts/AgencyDrawers.tsx": {

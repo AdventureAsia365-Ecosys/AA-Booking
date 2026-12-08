@@ -44,7 +44,7 @@ export const PAGES: VisualPage[] = [
   { slug: "kit-gallery", route: "/kit-gallery", path: "/kit-gallery", auth: "public", gallery: true },
   { slug: "selftest-document", route: "/kit-gallery", path: "/kit-gallery?plant=overflow", auth: "public", gallery: true, selftest: "document" },
   { slug: "selftest-frame", route: "/kit-gallery", path: "/kit-gallery?plant=frame", auth: "public", gallery: true, selftest: "frame" },
-  { slug: "dashboard", route: "/", path: "/", auth: "staff" },
+  { slug: "today", route: "/today", path: "/today", auth: "staff" }, // AA-1318: was the Dashboard at /
   // AA-1037: Agency billing, its four tabs, the one-agency deep link CIS Tenant 360 opens, and an agency invoice.
   { slug: "agency-billing", route: "/agency-billing", path: "/agency-billing", auth: "staff" },
   {

@@ -59,7 +59,7 @@ test("no client call reaches a retired route", () => {
 
 test("no entry point offers a new case for a customer", () => {
   assert.doesNotMatch(read("app/(staff)/cases/page.tsx"), /href="\/cases\/new"/);
-  assert.doesNotMatch(read("app/(staff)/page.tsx"), /label="New inquiries"/);
+  assert.doesNotMatch(read("app/(staff)/today/_parts/TodayKpis.tsx"), /New inquiries/); // AA-1318: the Today tiles
   const useModal = read("app/(staff)/catalog/trip-plans/_parts/UseForTripCaseModal.tsx");
   assert.doesNotMatch(useModal, /new_customer|customer_id|CustomerPicker/);
   assert.match(useModal, /tripPlansApi\.useForTripCase\(plan\.source_id, \{ trip_case: caseCode\.trim\(\)\.toUpperCase\(\) \}\)/);

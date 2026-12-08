@@ -98,7 +98,7 @@ export function navGroups(): NavGroup[] {
   return [
     {
       label: "Overview",
-      items: [{ href: "/", label: "Dashboard", icon: <LayoutGrid size={ICON} />, wave: 1, shipped: true }],
+      items: [{ href: "/today", label: "Today", icon: <LayoutGrid size={ICON} />, wave: 1, shipped: true }], // AA-1318
     },
     B2B_GROUP,
     {
@@ -215,5 +215,5 @@ export function pageTitle(pathname: string): string {
   }
   if (best) return best.label;
   const slug = pathname.split("/").filter(Boolean)[0] ?? "";
-  return slug ? slug.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) : "Dashboard";
+  return slug ? slug.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) : "Today";
 }

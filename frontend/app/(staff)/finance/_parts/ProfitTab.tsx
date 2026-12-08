@@ -18,6 +18,7 @@ import {
 import { tourLabel } from "@/ui/booking/financeLabels";
 import Link from "next/link";
 import { DataTable, DateText, FilterBar, KpiTile, Money, PERIOD_OPTIONS, Pill, Section, periodWindow, useUrlFilters } from "@/ui";
+import type { Translator } from "@/ui/core/i18n";
 import { useT } from "@/ui/core/useI18n";
 import { Phrase } from "@/ui/local/Phrase";
 import { useTx } from "@/ui/local/useTx";
@@ -26,6 +27,15 @@ import { MSG } from "./ProfitTab.messages";
 function errorText(e: unknown, fallback: string): string | null {
   if (!e) return null;
   return e instanceof ApiError ? e.message : fallback;
+}
+
+/** AA-1318: the margin's caveats: a currency without a rate, or cases with no cost yet (then the costed-only margin). */
+function marginHint(totals: ProfitTotals | undefined, t: Translator<typeof MSG.en>): string | undefined {
+  if (totals?.fx_missing) return t("A currency has no approved FX rate: its USD part is left out");
+  if (totals?.uncosted) {
+    return t("{0} with no cost yet; costed only: {1}", totals.uncosted, marginLabel(totals.margin_costed_only ?? null));
+  }
+  return undefined;
 }
 
 function Totals({ totals }: { totals: ProfitTotals | undefined }) {
@@ -43,8 +53,8 @@ function Totals({ totals }: { totals: ProfitTotals | undefined }) {
       <KpiTile
         label={t("Margin")}
         value={totals ? marginLabel(totals.margin) : loading}
-        hint={totals?.fx_missing ? t("A currency has no approved FX rate: its USD part is left out") : undefined}
-        hintTone={totals?.fx_missing ? "danger" : "neutral"}
+        hint={marginHint(totals, t)}
+        hintTone={totals?.fx_missing ? "danger" : totals?.uncosted ? "warning" : "neutral"}
       />
     </div>
   );

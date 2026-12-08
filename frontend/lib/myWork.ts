@@ -4,7 +4,8 @@
 // the earliest due date, and the target list's filter; this table keeps the page path, label and icon name of each key.
 // The keys and capabilities must stay those of backend app/my_work.py TILES (tests/unit/test_aa1159_my_work.py reads
 // this file). A tile opens `path` + the API's `filter` as the query string, the exact view its count was taken from.
-// AA-1190: tiles with work come first in their group; the tiles with nothing waiting fold into one line (splitTiles).
+// AA-1318: the Today page (app/(staff)/today) draws these queues with the kit NeedsYouNow (lib/todayRows.ts): bands by
+// urgency instead of the old tile groups; the queues with nothing waiting fold into one line there.
 
 export type MyWorkGroup = "work" | "approve";
 
@@ -19,6 +20,8 @@ export interface MyWorkTileSpec {
   aria: string;
   /** The hint when nothing waits. */
   empty: string;
+  /** AA-1318: what one named item of the queue is, shown before its title on Today ("On-request line"). */
+  itemType?: string;
 }
 
 export const MY_WORK_TILES: readonly MyWorkTileSpec[] = [
@@ -31,6 +34,7 @@ export const MY_WORK_TILES: readonly MyWorkTileSpec[] = [
     label: "My open cases",
     aria: "My open cases: open my open cases",
     empty: "Nothing assigned to you",
+    itemType: "Trip case",
   },
   {
     // AA-1190: the overdue checks you own (owner=me); the unowned ones are the next tile.
@@ -41,6 +45,7 @@ export const MY_WORK_TILES: readonly MyWorkTileSpec[] = [
     label: "Trip checks overdue: yours",
     aria: "Trip checks overdue: yours: open your overdue checks",
     empty: "Nothing overdue",
+    itemType: "Trip check",
   },
   {
     key: "trip_checks_unassigned",
@@ -50,6 +55,7 @@ export const MY_WORK_TILES: readonly MyWorkTileSpec[] = [
     label: "Trip checks overdue: no owner",
     aria: "Trip checks overdue: no owner: open the overdue checks nobody owns",
     empty: "Nothing overdue",
+    itemType: "Trip check",
   },
   {
     key: "b2b_on_request",
@@ -59,6 +65,7 @@ export const MY_WORK_TILES: readonly MyWorkTileSpec[] = [
     label: "On-request lines",
     aria: "On-request lines: open the lines waiting for an answer",
     empty: "Nothing waits for an answer",
+    itemType: "On-request line",
   },
   {
     key: "supplier_bills_overdue",
@@ -68,6 +75,7 @@ export const MY_WORK_TILES: readonly MyWorkTileSpec[] = [
     label: "Supplier bills overdue",
     aria: "Supplier bills overdue: open the overdue bills",
     empty: "Nothing overdue",
+    itemType: "Supplier bill",
   },
   {
     key: "supplier_bills_due_soon",
@@ -77,6 +85,7 @@ export const MY_WORK_TILES: readonly MyWorkTileSpec[] = [
     label: "Supplier bills due soon",
     aria: "Supplier bills due soon: open the bills falling due",
     empty: "Nothing due soon",
+    itemType: "Supplier bill",
   },
   {
     key: "agency_invoices_overdue",
@@ -86,6 +95,7 @@ export const MY_WORK_TILES: readonly MyWorkTileSpec[] = [
     label: "Agency invoices overdue",
     aria: "Agency invoices overdue: open the overdue invoices",
     empty: "Nothing overdue",
+    itemType: "Agency invoice",
   },
   {
     // AA-1177: published supplier contracts of every kind ending within Pricing > Policy contract_expiry_alert_days.
@@ -105,6 +115,7 @@ export const MY_WORK_TILES: readonly MyWorkTileSpec[] = [
     label: "Supplier bills to approve",
     aria: "Supplier bills to approve: open the bills waiting for approval",
     empty: "Nothing to approve",
+    itemType: "Supplier bill",
   },
   {
     key: "supplier_bills_to_pay",
@@ -114,6 +125,7 @@ export const MY_WORK_TILES: readonly MyWorkTileSpec[] = [
     label: "Supplier bills to pay",
     aria: "Supplier bills to pay: open the approved bills",
     empty: "Nothing to pay",
+    itemType: "Supplier bill",
   },
   {
     key: "agency_payments_to_approve",
@@ -225,23 +237,6 @@ export function tileHref(path: string, filter: Record<string, string>): string {
   return qs ? `${path}?${qs}` : path;
 }
 
-/** A tile with something to show: an available count above zero, or one that could not be read (it says so). */
-export function hasWork(tile: { available: boolean; count: number | null }): boolean {
-  return !tile.available || (tile.count ?? 0) > 0;
-}
-
-/** AA-1190: the rows of each group with work (in table order), and the rows with nothing waiting, folded into one
- *  line under the groups ("Nothing waiting in N queues"). Rows still loading (no tile) count as work (skeletons). */
-export function splitTiles<T extends { spec: { group: MyWorkGroup }; tile?: { available: boolean; count: number | null } }>(
-  rows: readonly T[],
-): { groups: { group: MyWorkGroup; rows: T[] }[]; empty: T[] } {
-  const busy = rows.filter((r) => !r.tile || hasWork(r.tile));
-  const groups = (["approve", "work"] as const)
-    .map((group) => ({ group, rows: busy.filter((r) => r.spec.group === group) }))
-    .filter((g) => g.rows.length > 0);
-  return { groups, empty: rows.filter((r) => r.tile && !hasWork(r.tile)) };
-}
-
 // ── Price setup progress (AA-1190) ───────────────────────────────────────────
 
 /** The steps the card shows, in the workbench's order, each opening /pricing/workbench?next_step=<step>. */
@@ -252,7 +247,8 @@ export const PRICE_SETUP_STEPS: readonly { step: string; label: string }[] = [
   { step: "approve_fx", label: "Need an FX rate" },
   { step: "approve_rule", label: "Need a pricing rule" },
   { step: "recompute", label: "Ready to recompute" },
-  { step: "make_sellable", label: "Ready to sell" },
+  // AA-1318: one vocabulary with the price setup page: "Sellable" = done, this step = the switch is the last thing left.
+  { step: "make_sellable", label: "Ready to make sellable" },
 ];
 
 /** Who gets the card: the price setup makers who may read the workbench (backend app/my_work.py). */

@@ -2,7 +2,7 @@
 // AA-682 S2 (bk-027) — typed calls for trip checks and the case lifecycle runs (backend routers/trip_checks.py,
 // app/ops/trip_checks.py, app/ops/lifecycle.py). Read ops.read, write ops.write (admin, sales, contracting).
 //
-//   GET   /booking/trip-checks?status&due_before&assignee&code&case&q&limit&offset   checks across open sold cases
+//   GET   /booking/trip-checks?status&due_before&assignee&code&case&q&limit&offset&upcoming   checks across open sold cases
 //   GET   /booking/trip-cases/{ref}/checks                                         one case: checks, board, derived
 //   POST  /booking/trip-cases/{ref}/checks                                         add a custom check
 //   PATCH /booking/trip-checks/{id}                                                status, assignee, due, note, contact
@@ -141,6 +141,8 @@ export const tripChecksApi = {
     q?: string;
     limit?: number;
     offset?: number;
+    /** AA-1318: only trips that have not departed (the Overdue tab, like its count). */
+    upcoming?: boolean;
   }) => bkGet<TripCheckPage>("trip-checks", q),
   forCase: (ref: string) => bkGet<CaseChecks>(`trip-cases/${enc(ref)}/checks`),
   create: (ref: string, body: { title: string; due_date?: IsoDate | null; assignee_ref?: string | null; note?: string | null }) =>

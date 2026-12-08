@@ -88,13 +88,13 @@ export function Sidebar({ onNavigate, drawerOpen = false }: { onNavigate?: () =>
         transition: "width .18s ease",
       }}
     >
-      {/* Brand → Dashboard */}
+      {/* Brand → Today (AA-1318) */}
       <div style={{ paddingBottom: 16, borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
         <button
-          onClick={() => go("/")}
+          onClick={() => go("/today")}
           data-testid="sidebar-logo"
-          title={tr("Adventure Asia Booking: Dashboard")}
-          aria-label={tr("Adventure Asia Booking, go to Dashboard")}
+          title={tr("Adventure Asia Booking: Today")}
+          aria-label={tr("Adventure Asia Booking, go to Today")}
           style={{
             display: "flex",
             alignItems: "center",
