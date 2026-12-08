@@ -23,7 +23,7 @@ per counter: a counter that times out or fails answers ``available: false``, the
 each counter's ``statement_timeout`` is the smaller of :data:`STATEMENT_TIMEOUT_MS` and what is left, and a counter that
 would start after the deadline is not run (``available: false``).
 
-**Switch and limits** (:class:`Limits`): the dedicated settings row ``booking.settings`` ``workqueue`` (bk-092,
+**Switch and limits** (:class:`Limits`): the dedicated settings row ``booking.settings`` ``workqueue`` (bk-093,
 :mod:`app.workqueue_settings`: admin only, audited, one action, clamped). **Phase B fence:** outside dev / test / local
 the switch reads as off whatever the row says until :data:`PHASE_B_LIVE` (root ADR 0025 Phase B: the audience-bound
 token and ``forbid_aud`` live in every verifier copy). The rate windows are in memory per ECS task (the effective limit

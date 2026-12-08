@@ -121,7 +121,7 @@ def _settings_row(**values: Any) -> dict[str, Any]:
 
 
 def _person_calls(conn: SpyConn) -> list[tuple[str, tuple[Any, ...]]]:
-    """The statements of a request apart from the switch read (bk-092 row, the same for every caller)."""
+    """The statements of a request apart from the switch read (bk-093 row, the same for every caller)."""
     return [c for c in conn.calls if SETTINGS_FRAGMENT not in c[0]]
 
 

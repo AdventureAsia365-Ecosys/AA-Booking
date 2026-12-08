@@ -2569,7 +2569,7 @@ singleton index). Runner rules since AA-751 (port of CIS `shared/jobs/queue.py`)
   tiles (`my_work.tiles_for`) whose keys are in the registry `docs/contracts/rules/workqueue.registry.v1.json` (byte
   copy of the root), counted in one READ ONLY transaction (`statement_timeout` 1500 ms, a savepoint per counter; a
   failed counter answers `available: false`; one 1.8 s deadline for all counters). Switch and limits: the dedicated
-  row `booking.settings` key `workqueue` (bk-092; `app/workqueue_settings.py`, admin route `GET|PUT
+  row `booking.settings` key `workqueue` (bk-093; `app/workqueue_settings.py`, admin route `GET|PUT
   /booking/workqueue-settings`, capability `workqueue.approve` = admin only, never a custom role; one action, audited
   in `booking.audit_logs`, clamped 1-120 per person and 10-3000 per peer client a minute; the admin edits it on
   Settings > General). Off when the row cannot be read, and off outside dev / test / local until root ADR 0025 Phase B

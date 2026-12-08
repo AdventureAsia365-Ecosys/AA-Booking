@@ -1,5 +1,5 @@
 """AA-1389 — the switch and the limits of GET /booking/workqueue/v1/counts (root ADR 0025 6.7, threat T17, required
-test 6.9 #12): one dedicated settings row (bk-092), changed by an administrator in one audited action that applies on
+test 6.9 #12): one dedicated settings row (bk-093), changed by an administrator in one audited action that applies on
 the next request; a non-admin cannot turn it on; values are clamped; off outside Dev until Phase B. Plus the review
 nits on this side: the rate windows (a refused person spends no client slot), one deadline for every counter, and the
 CRM peer client default in Dev only. Scripted DB, local keys."""
@@ -31,7 +31,7 @@ CRM_STAFF_CLIENT = "crmstaffclient000000000001"
 
 
 class Row:
-    """The bk-092 row as the scripted database holds it."""
+    """The bk-093 row as the scripted database holds it."""
 
     def __init__(self, **values: Any) -> None:
         self.value = json.dumps({**ws.SEED, **values})

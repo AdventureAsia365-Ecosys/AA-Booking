@@ -2,7 +2,7 @@
 // app/(staff)/_parts/WorkqueueSwitch.tsx — AA-1389 (root ADR 0025 6.7, T17): Settings > General, administrators only
 // (capability workqueue.approve). The switch and the two limits of GET /booking/workqueue/v1/counts, the route the CIS
 // and CRM Today pages read Booking's counts from. One action turns it off at once (no second approver); every change
-// writes an audit row (backend app/workqueue_settings.py, bk-092 settings row).
+// writes an audit row (backend app/workqueue_settings.py, bk-093 settings row).
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";

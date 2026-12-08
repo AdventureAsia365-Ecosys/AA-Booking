@@ -4,7 +4,7 @@ root ADR 0025 decision 6, contract ``workqueue.counts.v1``; route class ``workqu
 Steps, in order:
 
 1. a query string -> 400 ``no_params`` (GET only: any other method is 405);
-2. the serve switch off -> 503 ``workqueue_disabled`` (:class:`app.workqueue.Limits`: the bk-092 settings row, off when
+2. the serve switch off -> 503 ``workqueue_disabled`` (:class:`app.workqueue.Limits`: the bk-093 settings row, off when
    unreadable, and off outside dev / test / local until root ADR 0025 Phase B);
 3. no Bearer -> 401 ``missing_bearer_token``; a view-as header (any ``*-view-as``) -> 403 ``view_as_refused``;
 4. the token, on the route's OWN verifier (WORKFORCE x {cis-admin, crm-staff},

@@ -1,16 +1,16 @@
 """AA-1389 — the switch and the limits of ``GET /booking/workqueue/v1/counts`` (root ADR 0025 6.7, threat T17).
 
-One dedicated row, ``booking.settings`` key ``workqueue`` (bk-092), never the maker-checker pricing policy: turning
+One dedicated row, ``booking.settings`` key ``workqueue`` (bk-093), never the maker-checker pricing policy: turning
 the edge OFF is one administrator action that applies at once (no second approver, no effective date), so the tech
 lead cuts it without a deploy.
 
 - :func:`read`: the values in force, cached :data:`CACHE_S` seconds per task (the task that wrote them drops its cache
   at once; another task sees an "off" within the cache window). A missing row or a read error is **off** (fail
-  closed); the numbers are clamped to :data:`PERSON_BOUNDS` / :data:`CLIENT_BOUNDS` whatever is stored (bk-092's CHECK
+  closed); the numbers are clamped to :data:`PERSON_BOUNDS` / :data:`CLIENT_BOUNDS` whatever is stored (bk-093's CHECK
   holds the same bounds).
 - :func:`write`: an administrator's change (capability ``workqueue.approve``, admin only, never a custom role) in one
   transaction with its ``booking.audit_logs`` row (who, when, before, after). Role ``booking`` may update this one row
-  only (bk-092 trigger ``settings_update_guard``).
+  only (bk-093 trigger ``settings_update_guard``).
 """
 
 from __future__ import annotations
@@ -30,8 +30,8 @@ log = logging.getLogger(__name__)
 KEY = "workqueue"
 # technical-constant: how long a task may serve the switch it read; the writing task drops it at once (ADR 0025 6.7)
 CACHE_S = 10.0
-PERSON_BOUNDS = (1, 120)  # technical-constant: root ADR 0025 6.7 clamp of serve_per_minute (bk-092 CHECK)
-CLIENT_BOUNDS = (10, 3000)  # technical-constant: the per-client clamp, ten times the person range (bk-092 CHECK)
+PERSON_BOUNDS = (1, 120)  # technical-constant: root ADR 0025 6.7 clamp of serve_per_minute (bk-093 CHECK)
+CLIENT_BOUNDS = (10, 3000)  # technical-constant: the per-client clamp, ten times the person range (bk-093 CHECK)
 SEED = {"serve_enabled": True, "serve_per_minute": 30, "serve_per_client_per_minute": 300}
 AUDIT_ACTION = "workqueue_settings.updated"
 AUDIT_ENTITY = "workqueue_settings"
@@ -118,7 +118,7 @@ async def details(pool: asyncpg.Pool) -> dict[str, Any]:
 
 
 class NotConfigured(Exception):  # noqa: N818 — reads as an outcome
-    """bk-092 is not applied: there is no row to change (503)."""
+    """bk-093 is not applied: there is no row to change (503)."""
 
 
 async def write(pool: asyncpg.Pool, *, actor_ref: str, values: Values) -> dict[str, Any]:

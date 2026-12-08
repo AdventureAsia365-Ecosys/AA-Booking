@@ -1,5 +1,5 @@
 """``/booking/workqueue-settings`` — the switch and the limits of the cross-app open-item counts (AA-1389, root ADR 0025
-6.7, threat T17; bk-092; :mod:`app.workqueue_settings`).
+6.7, threat T17; bk-093; :mod:`app.workqueue_settings`).
 
 - ``GET``: the values in force, when they changed, the bounds. Capability ``workqueue.approve`` (admin only).
 - ``PUT``: new values, one administrator action that applies at once in this task (another task within
