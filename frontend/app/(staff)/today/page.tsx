@@ -46,13 +46,11 @@ function Waiting() {
   );
 }
 
-export default function TodayPage() {
-  const tr = useT(MSG);
-  const staff = useStaff();
-  const { name } = staffDisplay(staff);
-  const preview = wantsOwnerPreview(useSearchParams());
-  const inbox = hasMyWork(staff.permissions);
-  const pricing = hasPriceSetup(staff.permissions);
+/** The reads of the page: whose Today it is (owner read), the My work summary and the price setup progress. The price
+ *  setup waits for the owner read and is not asked for her (her page has no price setup card). */
+function useTodayReads(permissions: readonly string[], preview: boolean) {
+  const inbox = hasMyWork(permissions);
+  const pricing = hasPriceSetup(permissions);
   const owner = useQuery({
     queryKey: ["owner-today", preview],
     queryFn: () => ownerTodayApi.get(preview),
@@ -64,31 +62,22 @@ export default function TodayPage() {
     enabled: inbox,
     retry: retryUnlessClientError,
   });
-  const isOwner = !!owner.data?.viewer;
   const setup = useQuery({
     queryKey: ["my-work", "price-setup"],
     queryFn: myWorkApi.priceSetup,
-    enabled: pricing && !owner.isPending && !isOwner,
+    enabled: pricing && !owner.isPending && !owner.data?.viewer,
     retry: retryUnlessClientError,
   });
+  return { inbox, pricing, owner, work, setup };
+}
+
+type Reads = ReturnType<typeof useTodayReads>;
+
+/** The Today of everyone but the business owner (AA-1318). */
+function OrdinaryToday({ inbox, pricing, work, setup }: Reads) {
   const settled = (!inbox || !work.isPending) && (!pricing || !setup.isPending);
-  const description = tr("Welcome back, {0}. What waits on you, the most urgent first.", name);
-  if (owner.isPending) {
-    return (
-      <PageFrame title={tr("Today")} description={description}>
-        <Waiting />
-      </PageFrame>
-    );
-  }
-  if (isOwner) {
-    return (
-      <PageFrame title={tr("Today")} description={description}>
-        <OwnerToday owner={owner} work={work} inbox={inbox} />
-      </PageFrame>
-    );
-  }
   return (
-    <PageFrame title={tr("Today")} description={description}>
+    <>
       {inbox ? <TodayInbox q={work} /> : null}
       {settled ? (
         <>
@@ -97,6 +86,25 @@ export default function TodayPage() {
           <SalesBlock />
         </>
       ) : null}
+    </>
+  );
+}
+
+function TodayBody(reads: Reads) {
+  if (reads.owner.isPending) return <Waiting />;
+  const owner = reads.owner;
+  if (owner.isSuccess && owner.data.viewer) return <OwnerToday owner={owner} work={reads.work} inbox={reads.inbox} />;
+  return <OrdinaryToday {...reads} />;
+}
+
+export default function TodayPage() {
+  const tr = useT(MSG);
+  const staff = useStaff();
+  const { name } = staffDisplay(staff);
+  const reads = useTodayReads(staff.permissions, wantsOwnerPreview(useSearchParams()));
+  return (
+    <PageFrame title={tr("Today")} description={tr("Welcome back, {0}. What waits on you, the most urgent first.", name)}>
+      <TodayBody {...reads} />
     </PageFrame>
   );
 }

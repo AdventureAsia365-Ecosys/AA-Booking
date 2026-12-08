@@ -17,6 +17,7 @@ import type { MyWorkTile } from "@/lib/api/myWork";
 import type { OwnerFunnel, OwnerSellable, PilotAgency, SellableCountry } from "@/lib/api/ownerToday";
 import { CIS_ADMIN_URL, cisTenantPath } from "@/lib/config";
 import { DataTable, KpiTile, Money, Section, useStaff, type ColumnDef } from "@/ui";
+import type { Translator } from "@/ui/core/i18n";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
 import { ProfitTile, TileLink, useMonthProfit } from "./TodayKpis";
@@ -25,20 +26,29 @@ import { MSG } from "./OwnerToday.messages";
 const PROFIT_HREF = "/finance?tab=profit&period=this_month";
 const LINK = "font-semibold text-accent-deep hover:underline";
 
+type Tr = Translator<typeof MSG.en>;
+
+/** The cost tile's hint: how many cases still have no cost (the profit leaves them out), or a load error. */
+function costHint(tr: Tr, uncosted: number | undefined, failed: boolean): { hint?: string; tone: "danger" | "warning" | "neutral" } {
+  if (failed) return { hint: tr("Could not load"), tone: "danger" };
+  if (uncosted === undefined) return { tone: "neutral" };
+  return uncosted > 0 ? { hint: tr("{0} cases with no cost yet", uncosted), tone: "warning" } : { hint: tr("Every case has a cost"), tone: "neutral" };
+}
+
 function RevenueCostTiles() {
   const tr = useT(MSG);
   const q = useMonthProfit();
   const t = q.data?.totals;
   const value = (v: string | null | undefined) => (t ? <Money amount={v ?? "0"} currency="USD" /> : q.isError ? null : undefined);
-  const uncosted = t?.uncosted ?? 0;
-  const costHint = !t ? undefined : uncosted > 0 ? tr("{0} cases with no cost yet", uncosted) : tr("Every case has a cost");
+  const cost = costHint(tr, t ? (t.uncosted ?? 0) : undefined, q.isError);
+  const revenueHint = q.isError ? costHint(tr, undefined, true) : { tone: "neutral" as const };
   return (
     <>
       <TileLink href={PROFIT_HREF} label={tr("Revenue, trips this month: open the profit by case")}>
-        <KpiTile testId="owner-kpi-revenue" label={tr("Revenue, trips this month")} icon={<Banknote size={16} />} value={value(t?.revenue_usd)} hint={q.isError ? tr("Could not load") : undefined} hintTone={q.isError ? "danger" : "neutral"} reserveHint />
+        <KpiTile testId="owner-kpi-revenue" label={tr("Revenue, trips this month")} icon={<Banknote size={16} />} value={value(t?.revenue_usd)} hint={revenueHint.hint} hintTone={revenueHint.tone} reserveHint />
       </TileLink>
       <TileLink href={PROFIT_HREF} label={tr("Cost, trips this month: open the profit by case")}>
-        <KpiTile testId="owner-kpi-cost" label={tr("Cost, trips this month")} icon={<Receipt size={16} />} value={value(t?.cost_usd)} hint={q.isError ? tr("Could not load") : costHint} hintTone={q.isError ? "danger" : uncosted > 0 ? "warning" : "neutral"} reserveHint />
+        <KpiTile testId="owner-kpi-cost" label={tr("Cost, trips this month")} icon={<Receipt size={16} />} value={value(t?.cost_usd)} hint={cost.hint} hintTone={cost.tone} reserveHint />
       </TileLink>
     </>
   );

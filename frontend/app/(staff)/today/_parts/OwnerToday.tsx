@@ -8,7 +8,7 @@
 
 import Link from "next/link";
 import type { UseQueryResult } from "@tanstack/react-query";
-import type { MyWorkSummary } from "@/lib/api/myWork";
+import type { MyWorkSummary, MyWorkTile } from "@/lib/api/myWork";
 import { decisionKeys, type OwnerToday as OwnerTodayData } from "@/lib/api/ownerToday";
 import { tileHref, tileSpec } from "@/lib/myWork";
 import { useT } from "@/ui/core/useI18n";
@@ -33,30 +33,44 @@ function PreviewNote() {
   );
 }
 
+/** The overdue agency invoices tile of My work and the list it opens (the money tile counts the same queue). */
+function overdueInvoices(work: UseQueryResult<MyWorkSummary, unknown>): { tile: MyWorkTile | undefined; href: string } {
+  const tile = work.data?.tiles.find((t) => t.key === INVOICES_KEY);
+  const spec = tileSpec(INVOICES_KEY);
+  return { tile, href: spec && tile ? tileHref(spec.path, tile.filter) : "/agency-billing?status=overdue" };
+}
+
+/** Funnel, sellable tours and pilot agencies: each only when the read answered it (her capabilities). */
+function BusinessParts({ d }: { d: OwnerTodayData }) {
+  return (
+    <>
+      {d.funnel ? <OwnerFunnelCard funnel={d.funnel} /> : null}
+      {d.sellable ? <OwnerSellableCard sellable={d.sellable} /> : null}
+      {d.pilots ? <OwnerPilots pilots={d.pilots} /> : null}
+    </>
+  );
+}
+
 export function OwnerToday({
   owner,
   work,
   inbox,
 }: {
-  owner: UseQueryResult<OwnerTodayData, unknown>;
+  /** The owner read, answered with a viewer (the page draws this part only then). */
+  owner: UseQueryResult<OwnerTodayData, unknown> & { data: OwnerTodayData };
   work: UseQueryResult<MyWorkSummary, unknown>;
   /** The caller has My work queues (the ordinary list is shown under the band). */
   inbox: boolean;
 }) {
   const d = owner.data;
-  const now = Date.parse(d?.as_of ?? "") || 0;
-  const invoices = work.data?.tiles.find((t) => t.key === INVOICES_KEY);
-  const spec = tileSpec(INVOICES_KEY);
-  const invoicesHref = spec && invoices ? tileHref(spec.path, invoices.filter) : "/agency-billing?status=overdue";
+  const invoices = overdueInvoices(work);
   return (
     <>
-      {d?.viewer === "preview" && <PreviewNote />}
-      <OwnerDecisions queues={d?.decide ?? []} now={now} />
+      {d.viewer === "preview" && <PreviewNote />}
+      <OwnerDecisions queues={d.decide ?? []} now={Date.parse(d.as_of) || 0} />
       {inbox ? <TodayInbox q={work} exclude={decisionKeys(d)} /> : null}
-      <OwnerMoney invoices={invoices} invoicesHref={invoicesHref} />
-      {d?.funnel ? <OwnerFunnelCard funnel={d.funnel} /> : null}
-      {d?.sellable ? <OwnerSellableCard sellable={d.sellable} /> : null}
-      {d?.pilots ? <OwnerPilots pilots={d.pilots} /> : null}
+      <OwnerMoney invoices={invoices.tile} invoicesHref={invoices.href} />
+      <BusinessParts d={d} />
     </>
   );
 }
