@@ -1,7 +1,7 @@
 "use client";
 // ui/local/BottomNav.tsx (AA-994 S4b: moved from ui/, the Booking shell; not part of the kit core)
 // AA-683 — adapted copy of AA-CIS-App frontend/app/_kit/BottomNav.tsx (CIS commit 039bb250): fixed phone
-// nav (< 768 px, ui/local/shell.css). Booking items (UI spec §2.1): Dashboard, Cases, B2B desk, Notifications,
+// nav (< 768 px, ui/local/shell.css). Booking items (UI spec §2.1): Today (was Dashboard), Cases, B2B desk, Notifications,
 // More (opens the drawer with the full nav). Items the role cannot open are left out. AA-1037 / AA-1046: the B2B desk
 // took the place of Customers (retired with the B2C half of Booking).
 
@@ -16,7 +16,7 @@ import { useTx } from "@/ui/local/useTx";
 import { MSG } from "./BottomNav.messages";
 
 const ITEMS = [
-  { href: "/", label: "Dashboard", icon: LayoutGrid },
+  { href: "/today", label: "Today", icon: LayoutGrid }, // AA-1318
   { href: "/cases", label: "Cases", icon: Briefcase },
   { href: "/b2b-desk", label: "B2B desk", icon: Handshake },
   { href: "/notifications", label: "Alerts", icon: Bell },

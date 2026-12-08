@@ -212,11 +212,13 @@ async def list_checks(
     q: str | None = None,
     limit: int = 50,
     offset: int = 0,
+    upcoming: bool = False,
 ) -> dict[str, Any]:
     """Checks across the open sold cases (the /trip-checks page), soonest due first.
 
     ``status``: open (default), done, not_applicable or all. ``assignee``: a staff key, ``me`` or ``none``.
-    ``due_before``: due on or before that date (overdue and due soon). ``q``: case code or check title."""
+    ``due_before``: due on or before that date (overdue and due soon). ``q``: case code or check title.
+    ``upcoming`` (AA-1318): only the checks of trips that have not departed (the Overdue tab, :data:`OVERDUE`)."""
     if status not in (*STATUSES, "all", None):
         raise Invalid("unknown_status", f"status must be one of {', '.join((*STATUSES, 'all'))}")
     if code is not None and code not in CODES:
@@ -238,7 +240,7 @@ async def list_checks(
         " AND ($5::text IS NULL OR k.code = $5)"
         " AND ($6::text IS NULL OR tc.code = upper($6) OR tc.id::text = $6)"
         " AND ($7::text IS NULL OR tc.code ILIKE $7 OR k.title ILIKE $7)"
-    )
+    ) + (f" AND {UPCOMING}" if upcoming else "")
     args = [list(BOARD_STATUSES), status, due_before, who, code, (case or "").strip() or None, pattern]
     total = await conn.fetchval(f"SELECT count(*) {CHECK_FROM} WHERE {where}", *args)  # noqa: S608
     rows = await conn.fetch(
@@ -275,9 +277,13 @@ CASE_PROGRESS = """
       WHERE a.trip_case_id = k.trip_case_id AND a.role = 'sales' AND a.unassigned_at IS NULL
       ORDER BY a.assigned_at DESC LIMIT 1) AS sales_name
 """
-# Overdue = open with a due date before today, the board's definition (v_trip_check_board.checks_overdue).
+# Overdue = open with a due date before today, of a trip that has not departed yet (AA-1318, root ADR 0025 decision 2
+# rule 6: a check of a trip that already left can no longer be done before it, so it is not "overdue work"; the case
+# board v_trip_check_board.checks_overdue keeps counting every open check past its date). The Overdue tab lists the
+# same rows: the list's ``upcoming`` filter (:data:`UPCOMING`).
 COUNT_KEYS = ("open", "overdue", "done", "not_applicable", "all")
-OVERDUE = "k.status = 'open' AND k.due_date < current_date"
+UPCOMING = "(tc.start_date IS NULL OR tc.start_date >= current_date)"
+OVERDUE = f"k.status = 'open' AND k.due_date < current_date AND {UPCOMING}"
 COUNTS = f"""
     count(*) FILTER (WHERE k.status = 'open') AS open,
     count(*) FILTER (WHERE {OVERDUE}) AS overdue,

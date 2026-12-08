@@ -43,6 +43,14 @@ CONTENT = Staff("u-9", None, "Writer", "content_creator", True, "content")
 FRONTEND_TABLE = Path(__file__).resolve().parents[3] / "frontend" / "lib" / "myWork.ts"
 
 
+V1_KEYS = ("key", "capability", "group", "filter", "available", "count", "oldest_at", "earliest_due", "days")
+
+
+def _v1(tile: dict[str, Any]) -> dict[str, Any]:
+    """The v1 fields of a tile (AA-1318 adds the open_items.v1 fields next to them)."""
+    return {k: tile[k] for k in V1_KEYS}
+
+
 def _keys(staff: Staff) -> list[str]:
     return [t.key for t in my_work.tiles_for(staff)]
 
@@ -102,7 +110,6 @@ def test_open_case_statuses_leave_out_only_the_closed_ones() -> None:
         (
             CONTRACTING,
             [
-                "my_open_cases",
                 "trip_checks_overdue",
                 "trip_checks_unassigned",
                 "b2b_on_request",
@@ -132,7 +139,6 @@ def test_open_case_statuses_leave_out_only_the_closed_ones() -> None:
         (
             FINANCE,
             [
-                "my_open_cases",
                 "trip_checks_overdue",
                 "supplier_bills_overdue",
                 "supplier_bills_due_soon",
@@ -159,7 +165,7 @@ def test_a_capability_decides_a_tile_not_the_role_name(monkeypatch: pytest.Monke
 
 def test_a_preview_session_gets_only_the_tiles_of_its_capped_reads() -> None:
     preview = replace(ADMIN, preview=True)
-    assert _keys(preview) == ["my_open_cases", "trip_checks_overdue", "b2b_on_request"]
+    assert _keys(preview) == ["trip_checks_overdue", "b2b_on_request"]  # AA-1318: no trip_case.write
 
 
 def test_an_inactive_staff_member_has_no_tile() -> None:
@@ -264,7 +270,7 @@ def test_summary_answers_each_tile_with_its_filter(make_client, stubbed) -> None
     tiles = {t["key"]: t for t in body["tiles"]}
     assert body["role"] == "admin" and list(tiles) == _keys(ADMIN)
     assert tiles["my_open_cases"]["count"] == 2 and tiles["my_open_cases"]["oldest_at"] == "2026-11-02T08:00:00"
-    assert tiles["trip_checks_overdue"] | {"filter": None} == {
+    assert _v1(tiles["trip_checks_overdue"]) | {"filter": None} == {
         "key": "trip_checks_overdue",
         "capability": "ops.read",
         "group": "work",
@@ -295,7 +301,7 @@ def test_summary_answers_each_tile_with_its_filter(make_client, stubbed) -> None
     assert tiles["suppliers_to_activate"]["count"] == 7 and tiles["billing_changes_to_approve"]["count"] == 8
     assert tiles["supplier_bank_to_approve"]["count"] == 9
     assert tiles["supplier_bank_to_approve"]["filter"] == {"bank": "pending", "approvable": "me"}
-    assert tiles["contracts_ending_soon"] | {"capability": None} == {
+    assert _v1(tiles["contracts_ending_soon"]) | {"capability": None} == {
         "key": "contracts_ending_soon",
         "capability": None,
         "group": "work",
@@ -307,7 +313,7 @@ def test_summary_answers_each_tile_with_its_filter(make_client, stubbed) -> None
         "days": 60,
     }
     assert tiles["owner_self_approvals"]["filter"] == {"owner_self_approved": "true", "from": "2026-11-01"}
-    assert tiles["stop_sales_to_review"] | {"oldest_at": None} == {
+    assert _v1(tiles["stop_sales_to_review"]) | {"oldest_at": None} == {
         "key": "stop_sales_to_review",
         "capability": "stop_sale.approve",
         "group": "approve",
@@ -322,7 +328,8 @@ def test_summary_answers_each_tile_with_its_filter(make_client, stubbed) -> None
     assert [kw for name, kw in stubbed if name == "cases"] == [
         {"statuses": list(my_work.OPEN_CASE_STATUSES), "assignee": "a-1"}
     ]
-    bill_calls = [kw for name, kw in stubbed if name == "bills"]
+    # (AA-1318: the due-today split of the due-soon tile is one more call with due_before, tested on its own)
+    bill_calls = [kw for name, kw in stubbed if name == "bills" and "due_before" not in kw]
     assert bill_calls == [
         {"status": "open", "overdue": True},
         {"status": "open", "due_soon_days": 3},
@@ -375,6 +382,7 @@ def test_the_price_setup_card_counts_the_workbench_steps(make_client, monkeypatc
     body = make_client(CONTRACTING).get("/booking/my-work/price-setup").json()
     assert body["steps"] == list(price_workbench.NEXT_STEPS)
     assert body["total"] == 4 and body["degraded"] is False
+    assert body["served_total"] == 4  # AA-1318: no plan is "not served" here
     assert body["by_next_step"]["load_rates"] == 2 and body["by_next_step"]["add_components"] == 1
     assert body["by_next_step"]["done"] == 1 and body["by_next_step"]["recompute"] == 0
 

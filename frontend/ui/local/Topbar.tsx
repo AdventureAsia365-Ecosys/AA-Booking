@@ -101,7 +101,7 @@ export function Topbar({ onOpenSearch, onOpenMenu }: { onOpenSearch: () => void;
       <button
         className="aa-topbar-search"
         onClick={onOpenSearch}
-        aria-label={t("Open search")}
+        aria-keyshortcuts="Control+K Meta+K"
         style={{
           display: "flex",
           alignItems: "center",
@@ -284,7 +284,6 @@ function AccountMenu() {
     <div ref={ref} style={{ position: "relative" }}>
       <button
         onClick={() => setOpen((v) => !v)}
-        aria-label={t("Account menu")}
         aria-expanded={open}
         aria-haspopup="menu"
         style={{
@@ -321,6 +320,9 @@ function AccountMenu() {
           {initials}
         </span>
         <ChevronDown size={14} style={{ color: K.muted2 }} />
+        {/* The name is the visible role and initials, then these words (an aria-label "Account menu" hid the visible
+            text from the name: WCAG 2.5.3, axe label-content-name-mismatch). */}
+        <span className="sr-only">{t("Account menu")}</span>
       </button>
       {open && (
         <div

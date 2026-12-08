@@ -51,7 +51,7 @@ type PageCase = {
 // Countries card grid (AA-996) is measured with `noTable`. AA-996 audit slice 1 added the billing tabs and Trip checks
 // (the Figma audit found the Trip checks Status column cut at 1440 px).
 const PAGES: PageCase[] = [
-  { name: "dashboard", path: "/", phoneReady: "text=TC-000001" },
+  { name: "today", path: "/today", phoneReady: "text=TC-000001" }, // AA-1318: was the Dashboard at /
   { name: "cases", path: "/cases" },
   { name: "case-proposals", path: "/cases/TC-000001?tab=proposals" },
   { name: "proposals", path: "/proposals" },

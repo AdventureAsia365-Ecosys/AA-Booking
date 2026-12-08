@@ -63,6 +63,7 @@ import type { Operability } from "../../lib/api/operability";
 import type { LifecycleRun, TripCheck, TripCheckPage } from "../../lib/api/tripChecks";
 import type { SupplierBookingSummary } from "../../lib/api/supplierBookings";
 import type { MyWorkSummary, PriceSetupProgress } from "../../lib/api/myWork";
+import type { Decision, OwnerToday } from "../../lib/api/ownerToday";
 import type { StopSale, StopSalePage } from "../../lib/api/stopSales";
 import type { AddonOffer, AddonPage, ExpiringContract } from "../../lib/api/addons";
 import type { SupplierBill, SupplierBillsSummary } from "../../lib/api/supplierBills";
@@ -2347,7 +2348,8 @@ function orderLines(): OrderLine[] {
 
 function financeAnswer(p: string, seg: string[]): FixtureAnswer | null {
   const totals = { revenue_usd: "48200.00", cost_usd: "31060.00", profit_usd: "17140.00", margin: "0.3556", fx_missing: false };
-  if (p === "finance/profit/cases") return ok({ items: range(ROWS).map(caseProfit), total: 41, limit: 200, offset: 0, totals: { ...totals, planned_cost_usd: "30100.00", actual_cost_usd: "12880.00" } });
+  // AA-1318: the case totals say how many cases have a cost, and the margin of those alone
+  if (p === "finance/profit/cases") return ok({ items: range(ROWS).map(caseProfit), total: 41, limit: 200, offset: 0, totals: { ...totals, planned_cost_usd: "30100.00", actual_cost_usd: "12880.00", costed: 38, uncosted: 3, margin_costed_only: "0.3120" } });
   if (p === "finance/profit/departures") return ok({ items: range(12).map(departureProfit), total: 12, limit: 200, offset: 0, totals });
   if (p === "finance/profit/agencies")
     return ok({ items: range(8).map((i): AgencyProfitMonth => ({ partner_id: `p-${i % 4}`, agency_name: FIN_AGENCIES[i % 4]!, travel_month: i < 4 ? "2026-12-01" : "2027-01-01", cases: 3 + i, cancelled_cases: i % 3 === 1 ? 1 : 0, revenue_usd: "6200.00", cost_usd: "4100.00", profit_usd: "2100.00", margin: "0.3387", fx_missing: false })), total: 8, totals });  // prettier-ignore
@@ -2358,29 +2360,73 @@ function financeAnswer(p: string, seg: string[]): FixtureAnswer | null {
   return null;
 }
 
+// AA-1394: the business owner's Today. The layout fixture's admin is not the business owner (viewer null); the
+// preview (?preview=true, the page's /today?view=owner) answers her page with invented decisions, funnel and pilots.
+export const OWNER_NONE: OwnerToday = { contract: "owner_today.v1", viewer: null, as_of: CLOCK };
+const decision = (kind: Decision["kind"], ref: string, label: string, extra: Partial<Decision> = {}): Decision => ({
+  id: `${kind}:${ref}`, kind, ref, label, href: "/billing", detail: null, amount: null, change: null, version: null, text: null,
+  since: EARLIER, due_at: null, ...extra,
+});
+export const OWNER_TODAY: OwnerToday = {
+  ...OWNER_NONE,
+  viewer: "preview",
+  month: { from: "2026-10-01", to: "2026-10-31" },
+  decide: [
+    { key: "supplier_bills_to_pay", capability: "payout.write", available: true, count: 2, oldest_at: EARLIER, href: "/billing?bill_status=approved&approvable=me", items: [
+      decision("bill_pay", "SB-0912", "Riverside Lodge Company with a long invented trading name", { detail: "SB-0912 · RL-2026-118", amount: { value: "28500000.00", currency: "VND", usd: "1120.00" }, due_at: "2026-10-25" }),
+      decision("bill_pay", "SB-0913", "Coach Partners", { detail: "SB-0913 · CP-77", amount: { value: "640.00", currency: "THB", usd: null } }),
+    ] },
+    { key: "supplier_bills_to_approve", capability: "bill.approve", available: true, count: 0, oldest_at: null, href: "/billing?bill_status=received&approvable=me", items: [] },
+    { key: "supplier_bank_to_approve", capability: "supplier_bank.approve", available: true, count: 1, oldest_at: EARLIER, href: "/suppliers?bank=pending&approvable=me", items: [
+      decision("bank", "SUP-0042", "Lantern Bay Journeys", { href: "/suppliers/SUP-0042?tab=bank", detail: "VND", change: { before: "ACB •••• 1234", after: "Vietcombank •••• 6789" } }),
+    ] },
+    { key: "terms_clauses_to_approve", capability: "terms_clause.approve", available: true, count: 1, oldest_at: EARLIER, href: "/agency-billing?tab=settings", items: [
+      decision("terms_clause", "price_error", "Price errors", { href: "/agency-billing?tab=settings", detail: "Version 3", change: { before: null, after: "Price errors (version 3)" }, version: 3, text: "If a price shown to an agency is plainly wrong, AA may correct it before the booking is confirmed." }),
+    ] },
+    { key: "agency_prices_to_approve", capability: "pricing.approve", available: true, count: 7, oldest_at: EARLIER, href: "/pricing/agency-tiers", items: range(5).map((i) =>
+      decision("tier_discount", uuid("d", i), `Tier ${["Gold", "Silver", "Standard", "Gold", "Silver"][i]}`, { href: "/pricing/agency-tiers", detail: "From 2026-11-01", change: { before: `${i}%`, after: `${i + 3}%` } }),
+    ) },
+    { key: "billing_changes_to_approve", capability: "billing_config.approve", available: true, count: 1, oldest_at: EARLIER, href: "/agency-billing?tab=settings&approvable=me", items: [] },
+  ],
+  funnel: { available: true, from: "2026-10-01", to: "2026-10-31", quotes: 48, holds: 17, booked: 9, booked_href: "/cases?source=crm&from=2026-10-01&to=2026-10-31" },
+  sellable: { available: true, degraded: false, sellable: 41, served: 63, countries: ["Vietnam", "Cambodia", "Laos", "Thailand"].map((country, i) => ({
+    country, served: 24 - i * 5, sellable: 17 - i * 4, href: `/pricing/workbench?country=${country}&next_step=done`,
+  })) },
+  pilots: { available: true, agencies: [
+    { partner_id: uuid("a", 0), tenant_id: uuid("t", 0), agency_name: "Lanternfield Travel 1", status: "active", tier_code: "standard", holds_active: 3, bookings: 5, invoices_open: { count: 2, href: `/agency-billing?tab=invoices&status=issued&tenant=${uuid("t", 0)}` }, invoices_overdue: { count: 1, href: `/agency-billing?tab=invoices&status=overdue&tenant=${uuid("t", 0)}` } },
+  ] },
+};
+
 // AA-1159: the My work band (one tile per queue of the admin fixture's capabilities; invented numbers).
+// AA-1318 (My work v2, open_items.v1): every tile also carries its band, severity, late / due_today and due_at; the
+// Today read (?items=5) adds the named items of the queues that list them. The overdue checks (2 + 1 items) and the
+// overdue bill (1 item) are drawn by name; the larger queues are one row each.
 export const MY_WORK: MyWorkSummary = {
+  contract: "open_items.v1",
+  app: "booking",
+  as_of: "2026-10-23T01:55:00Z",
   role: "admin",
   generated_at: "2026-10-23T01:55:00Z",
   tiles: [
-    { key: "my_open_cases", capability: "trip_case.read", group: "work", filter: { tab: "mine", status: "discovery,building" }, available: true, count: 4, oldest_at: "2026-09-02T03:00:00Z", earliest_due: null, days: null },
-    { key: "trip_checks_overdue", capability: "ops.read", group: "work", filter: { due: "overdue", owner: "me" }, available: true, count: 2, oldest_at: null, earliest_due: "2026-10-12", days: null },
+    { key: "my_open_cases", capability: "trip_case.write", group: "work", filter: { tab: "mine", status: "discovery,building" }, available: true, count: 4, oldest_at: "2026-09-02T03:00:00Z", earliest_due: null, days: null, band: "do", severity: "info", late: null, due_today: null, due_at: null, counts_toward_total: true },
+    { key: "trip_checks_overdue", capability: "ops.read", group: "work", filter: { due: "overdue", owner: "me" }, available: true, count: 2, oldest_at: null, earliest_due: "2026-10-12", days: null, band: "late", severity: "danger", late: 2, due_today: 0, due_at: "2026-10-12", items: [{ id: "check:c-1", label: "TC-000001", reason: "Call the invented river lodge", href: "/cases/TC-000001?tab=checks", since: null, due_at: "2026-10-12" }, { id: "check:c-2", label: "TC-000002", reason: "Confirm the invented ferry", href: "/cases/TC-000002?tab=checks", since: null, due_at: "2026-10-20" }], counts_toward_total: true },
     // AA-1190: the overdue checks nobody owns
-    { key: "trip_checks_unassigned", capability: "ops.write", group: "work", filter: { due: "overdue", owner: "none" }, available: true, count: 1, oldest_at: null, earliest_due: "2026-10-10", days: null },
-    { key: "b2b_on_request", capability: "b2b_desk.read", group: "work", filter: {}, available: true, count: 0, oldest_at: null, earliest_due: null, days: null },
-    { key: "supplier_bills_overdue", capability: "bill.read", group: "work", filter: { bill_status: "open", bill_due: "overdue" }, available: true, count: 1, oldest_at: null, earliest_due: "2026-10-01", days: null },
-    { key: "supplier_bills_due_soon", capability: "bill.read", group: "work", filter: { bill_status: "open", bill_due: "soon" }, available: true, count: 3, oldest_at: null, earliest_due: "2026-10-24", days: 3 },
-    { key: "agency_invoices_overdue", capability: "agency_billing.read", group: "work", filter: { status: "overdue" }, available: false, count: null, oldest_at: null, earliest_due: null, days: null },
-    { key: "contracts_ending_soon", capability: "supply.write", group: "work", filter: { contracts: "ending" }, available: true, count: 2, oldest_at: null, earliest_due: "2026-12-31", days: 60 },
-    { key: "supplier_bills_to_approve", capability: "bill.approve", group: "approve", filter: { bill_status: "received", approvable: "me" }, available: true, count: 5, oldest_at: "2026-10-15T09:30:00Z", earliest_due: null, days: null },
-    { key: "supplier_bills_to_pay", capability: "payout.write", group: "approve", filter: { bill_status: "approved", approvable: "me" }, available: true, count: 2, oldest_at: null, earliest_due: "2026-11-05", days: null },
-    { key: "agency_payments_to_approve", capability: "agency_payment.approve", group: "approve", filter: { tab: "payments", approvable: "me" }, available: true, count: 1, oldest_at: "2026-10-21T02:00:00Z", earliest_due: null, days: null },
-    { key: "stop_sales_to_review", capability: "stop_sale.approve", group: "approve", filter: { review: "me" }, available: true, count: 2, oldest_at: "2026-10-20T04:00:00Z", earliest_due: null, days: null },
+    { key: "trip_checks_unassigned", capability: "ops.write", group: "work", filter: { due: "overdue", owner: "none" }, available: true, count: 1, oldest_at: null, earliest_due: "2026-10-10", days: null, band: "late", severity: "danger", late: 1, due_today: 0, due_at: "2026-10-10", items: [{ id: "check:c-3", label: "TC-000003", reason: "Travel insurance", href: "/cases/TC-000003?tab=checks", since: null, due_at: "2026-10-10" }], counts_toward_total: true },
+    { key: "b2b_on_request", capability: "b2b_desk.read", group: "work", filter: {}, available: true, count: 0, oldest_at: null, earliest_due: null, days: null, band: "do", severity: "none", late: 0, due_today: 0, due_at: null, items: [], counts_toward_total: true },
+    { key: "supplier_bills_overdue", capability: "bill.read", group: "work", filter: { bill_status: "open", bill_due: "overdue" }, available: true, count: 1, oldest_at: null, earliest_due: "2026-10-01", days: null, band: "late", severity: "danger", late: 1, due_today: 0, due_at: "2026-10-01", items: [{ id: "bill:SB-000201", label: "SB-000201", reason: "Mekong Riverside Co.", href: "/billing?bill=SB-000201", since: "2026-09-20T02:00:00Z", due_at: "2026-10-01" }], counts_toward_total: true },
+    { key: "supplier_bills_due_soon", capability: "bill.read", group: "work", filter: { bill_status: "open", bill_due: "soon" }, available: true, count: 3, oldest_at: null, earliest_due: "2026-10-23", days: 3, band: "due_today", severity: "warn", late: 0, due_today: 1, due_at: "2026-10-23", counts_toward_total: true },
+    { key: "agency_invoices_overdue", capability: "agency_billing.read", group: "work", filter: { status: "overdue" }, available: false, count: null, oldest_at: null, earliest_due: null, days: null, band: "do", severity: "none", late: null, due_today: null, due_at: null, items: [], counts_toward_total: true },
+    { key: "contracts_ending_soon", capability: "supply.write", group: "work", filter: { contracts: "ending" }, available: true, count: 2, oldest_at: null, earliest_due: "2026-12-31", days: 60, band: "do", severity: "info", late: 0, due_today: 0, due_at: "2026-12-31", counts_toward_total: true },
+    { key: "supplier_bills_to_approve", capability: "bill.approve", group: "approve", filter: { bill_status: "received", approvable: "me" }, available: true, count: 5, oldest_at: "2026-10-15T09:30:00Z", earliest_due: null, days: null, band: "decide", severity: "warn", late: null, due_today: null, due_at: null, counts_toward_total: true },
+    { key: "supplier_bills_to_pay", capability: "payout.write", group: "approve", filter: { bill_status: "approved", approvable: "me" }, available: true, count: 2, oldest_at: null, earliest_due: "2026-11-05", days: null, band: "decide", severity: "warn", late: null, due_today: null, due_at: null, counts_toward_total: true },
+    { key: "agency_payments_to_approve", capability: "agency_payment.approve", group: "approve", filter: { tab: "payments", approvable: "me" }, available: true, count: 1, oldest_at: "2026-10-21T02:00:00Z", earliest_due: null, days: null, band: "decide", severity: "warn", late: null, due_today: null, due_at: null, counts_toward_total: true },
+    { key: "stop_sales_to_review", capability: "stop_sale.approve", group: "approve", filter: { review: "me" }, available: true, count: 2, oldest_at: "2026-10-20T04:00:00Z", earliest_due: null, days: null, band: "decide", severity: "warn", late: null, due_today: null, due_at: null, counts_toward_total: true },
     // AA-1190: the price version, add-on, season and holiday approvals (zero tiles fold into one line)
-    { key: "price_versions_to_approve", capability: "price_version.approve", group: "approve", filter: { pending_versions: "me" }, available: true, count: 2, oldest_at: "2026-10-19T02:00:00Z", earliest_due: null, days: null },
-    { key: "addons_to_publish", capability: "addon.approve", group: "approve", filter: { approvable: "me" }, available: true, count: 0, oldest_at: null, earliest_due: null, days: null },
-    { key: "season_changes_to_approve", capability: "season.approve", group: "approve", filter: { approvable: "me" }, available: true, count: 1, oldest_at: "2026-10-18T02:00:00Z", earliest_due: null, days: null },
-    { key: "holiday_events_to_approve", capability: "season.approve", group: "approve", filter: { approvable: "me" }, available: true, count: 0, oldest_at: null, earliest_due: null, days: null },
+    { key: "price_versions_to_approve", capability: "price_version.approve", group: "approve", filter: { pending_versions: "me" }, available: true, count: 2, oldest_at: "2026-10-19T02:00:00Z", earliest_due: null, days: null, band: "decide", severity: "warn", late: null, due_today: null, due_at: null, counts_toward_total: true },
+    { key: "addons_to_publish", capability: "addon.approve", group: "approve", filter: { approvable: "me" }, available: true, count: 0, oldest_at: null, earliest_due: null, days: null, band: "decide", severity: "none", late: null, due_today: null, due_at: null, counts_toward_total: true },
+    { key: "season_changes_to_approve", capability: "season.approve", group: "approve", filter: { approvable: "me" }, available: true, count: 1, oldest_at: "2026-10-18T02:00:00Z", earliest_due: null, days: null, band: "decide", severity: "warn", late: null, due_today: null, due_at: null, counts_toward_total: true },
+    { key: "owner_self_approvals", capability: "audit.read", group: "work", filter: { owner_self_approved: "true", from: "2026-10-01" }, available: true, count: 1, oldest_at: "2026-10-05T02:00:00Z", earliest_due: null, days: null, band: "watch", severity: "none", late: null, due_today: null, due_at: null, counts_toward_total: false },
+    { key: "holiday_events_to_approve", capability: "season.approve", group: "approve", filter: { approvable: "me" }, available: true, count: 0, oldest_at: null, earliest_due: null, days: null, band: "decide", severity: "none", late: null, due_today: null, due_at: null, counts_toward_total: true },
   ],
 };
 
@@ -2389,6 +2435,7 @@ const PRICE_SETUP: PriceSetupProgress = {
   steps: ["not_served", "add_components", "fix_inactive", "load_rates", "approve_fx", "approve_rule", "recompute", "make_sellable", "done"],
   by_next_step: { not_served: 3, add_components: 12, fix_inactive: 0, load_rates: 7, approve_fx: 0, approve_rule: 0, recompute: 4, make_sellable: 2, done: 30 },
   total: 58,
+  served_total: 55, // AA-1318: total - not_served
   degraded: false,
   generated_at: "2026-10-23T01:55:00Z",
 };
@@ -2577,6 +2624,7 @@ export function answer(method: string, path: string, query: URLSearchParams): Fi
 
   if (p === "trip-checks") return ok({ items: range(ROWS).map(tripCheck), total: 73, limit: ROWS, offset: 0 } satisfies TripCheckPage);
   if (p === "case-lifecycle/runs") return ok({ items: LIFECYCLE_RUNS, scheduled_mode: "live", schedule_utc_hour: 1 });
+  if (p === "today/owner") return ok(query.get("preview") === "true" ? OWNER_TODAY : OWNER_NONE); // AA-1394
   if (p === "my-work/summary") return ok(MY_WORK);
   if (p === "my-work/price-setup") return ok(PRICE_SETUP);
   if (p === "supply/restrictions" && query.get("kind") === "stop_sale") {

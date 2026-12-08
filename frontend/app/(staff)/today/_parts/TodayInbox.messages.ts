@@ -1,5 +1,6 @@
-// app/(staff)/_parts/MyWorkBand.messages.ts
-// AA-1159: the English and Vietnamese text of MyWorkBand.tsx and of the tile table in lib/myWork.ts (kit core/i18n.ts).
+// app/(staff)/today/_parts/TodayInbox.messages.ts
+// AA-1159 / AA-1318: the English and Vietnamese text of the Today page (TodayInbox.tsx, PriceSetupCard.tsx, page.tsx)
+// and of the queue table in lib/myWork.ts (kit core/i18n.ts). Was MyWorkBand.messages.ts (the dashboard band).
 // The keys are the English text; the phrasebook registers the Vietnamese side for the module-level tile labels.
 import { defineMessages } from "@/ui/core/i18n";
 import { phrasebook } from "@/ui/local/phrasebook";
@@ -78,8 +79,18 @@ export const MSG = phrasebook(
     "Need an FX rate": "Need an FX rate",
     "Need a pricing rule": "Need a pricing rule",
     "Ready to recompute": "Ready to recompute",
-    "Ready to sell": "Ready to sell",
-    "{0} of {1} tours ready to buy": (...a: unknown[]) => `${a[0]} of ${a[1]} tours ready to buy`,
+    "Ready to make sellable": "Ready to make sellable",
+    "{0} sellable of {1} served tours": (...a: unknown[]) => `${a[0]} sellable of ${a[1]} served tours`,
+    "({0} not served)": (...a: unknown[]) => `(${a[0]} not served)`,
+    "Today": "Today",
+    "Welcome back, {0}. What waits on you, the most urgent first.": (...a: unknown[]) => `Welcome back, ${a[0]}. What waits on you, the most urgent first.`,
+    "Open": "Open",
+    "Trip case": "Trip case",
+    "Trip check": "Trip check",
+    "On-request line": "On-request line",
+    "Supplier bill": "Supplier bill",
+    "Agency invoice": "Agency invoice",
+    "My work could not load": "My work could not load",
     "Open the price setup": "Open the price setup",
     "The price setup could not load. {0}": (...a: unknown[]) => `The price setup could not load. ${a[0]}`,
     "Some tour titles could not be read from the catalog; the counts are complete.": "Some tour titles could not be read from the catalog; the counts are complete.",
@@ -156,8 +167,18 @@ export const MSG = phrasebook(
     "Need an FX rate": "Cần tỷ giá",
     "Need a pricing rule": "Cần quy tắc giá",
     "Ready to recompute": "Sẵn sàng tính lại",
-    "Ready to sell": "Sẵn sàng mở bán",
-    "{0} of {1} tours ready to buy": (...a: unknown[]) => `${a[0]} trên ${a[1]} tour đã mua được`,
+    "Ready to make sellable": "Sẵn sàng bật mở bán",
+    "{0} sellable of {1} served tours": (...a: unknown[]) => `${a[0]} tour đang mở bán trên ${a[1]} tour được phục vụ`,
+    "({0} not served)": (...a: unknown[]) => `(${a[0]} tour không được phục vụ)`,
+    "Today": "Hôm nay",
+    "Welcome back, {0}. What waits on you, the most urgent first.": (...a: unknown[]) => `Chào mừng trở lại, ${a[0]}. Những việc đang chờ bạn, gấp nhất trước.`,
+    "Open": "Mở",
+    "Trip case": "Hồ sơ chuyến đi",
+    "Trip check": "Mục kiểm tra chuyến đi",
+    "On-request line": "Dòng chờ xác nhận",
+    "Supplier bill": "Hóa đơn nhà cung cấp",
+    "Agency invoice": "Hóa đơn đại lý",
+    "My work could not load": "Không tải được Việc của tôi",
     "Open the price setup": "Mở thiết lập giá",
     "The price setup could not load. {0}": (...a: unknown[]) => `Không tải được thiết lập giá. ${a[0]}`,
     "Some tour titles could not be read from the catalog; the counts are complete.": "Một số tên tour không đọc được từ catalog; các con số vẫn đầy đủ.",
