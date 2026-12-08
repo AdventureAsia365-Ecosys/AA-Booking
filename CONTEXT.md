@@ -3614,6 +3614,13 @@ in Pricing > Policy, section operations, pricing group. No table or column chang
 does not read the key (`app.pricing.policy_values` ignores a key the code does not know), so nothing changes until
 the code PR.
 
+### `bk-091` (AA-1322: when a live agency hold counts as ending soon on the B2B desk inbox — needs `bk-050`)
+
+A **contract** file (MIG-4; the code PR raises readiness to bk-091). One pricing policy parameter, version 1 made by
+the migration and approved by another actor: `b2b_desk_hold_ends_soon_hours` = 24 (hours; Pricing > Policy, section
+desk, pricing group): a live agency hold that ends within it is listed on the B2B desk inbox as "Hold ends soon". No
+new table, no personal data. The running code does not read the key until the code PR.
+
 ## Out of scope today
 
 A payment provider (money is marked by hand, AA-682 D6), tax lines / the legal VAT e-invoice on the B2C invoices
