@@ -23,8 +23,9 @@ export interface MyWorkTileSpec {
 
 export const MY_WORK_TILES: readonly MyWorkTileSpec[] = [
   {
+    // AA-1318: case writers only (a reader of cases has no case of its own to work).
     key: "my_open_cases",
-    capability: "trip_case.read",
+    capability: "trip_case.write",
     group: "work",
     path: "/cases",
     label: "My open cases",

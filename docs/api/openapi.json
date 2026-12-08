@@ -30369,6 +30369,22 @@
     "/booking/my-work/summary": {
       "get": {
         "operationId": "my_work_summary_booking_my_work_summary_get",
+        "parameters": [
+          {
+            "description": "named items per queue (Today page; 0 = counts only)",
+            "in": "query",
+            "name": "items",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "named items per queue (Today page; 0 = counts only)",
+              "maximum": 5,
+              "minimum": 0,
+              "title": "Items",
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -30381,6 +30397,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "security": [
@@ -41871,6 +41897,18 @@
               "minimum": 0,
               "title": "Offset",
               "type": "integer"
+            }
+          },
+          {
+            "description": "only trips that have not departed (the Overdue tab)",
+            "in": "query",
+            "name": "upcoming",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "only trips that have not departed (the Overdue tab)",
+              "title": "Upcoming",
+              "type": "boolean"
             }
           }
         ],

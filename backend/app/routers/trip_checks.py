@@ -4,10 +4,11 @@
 Read ``ops.read``, write ``ops.write`` (admin, sales, contracting). Staff tokens only (never M2M); preview and E2E
 sessions stay read-only by the global rule in ``app.auth.staff``.
 
-- ``GET /trip-checks`` (``status``, ``due_before``, ``assignee``, ``code``, ``case``, ``q``): checks across the open
-  sold cases, soonest due first (the /trip-checks page). ``counts`` = open / overdue / done / not applicable / all
-  under the same owner, check, case and search filters (the page's tabs); each row's ``trip_case`` carries ``checks``
-  (the trip's total / done / not applicable) and ``sales_name`` (AA-996).
+- ``GET /trip-checks`` (``status``, ``due_before``, ``assignee``, ``code``, ``case``, ``q``, ``upcoming``): checks
+  across the open sold cases, soonest due first (the /trip-checks page). ``counts`` = open / overdue / done / not
+  applicable / all under the same owner, check, case and search filters (the page's tabs); each row's ``trip_case``
+  carries ``checks`` (the trip's total / done / not applicable) and ``sales_name`` (AA-996). ``upcoming`` (AA-1318):
+  only the trips that have not departed (the Overdue tab; the overdue count leaves departed trips out).
 - ``GET /trip-cases/{ref}/checks``: one case's checks, board counts and the derived checks (suppliers, payment).
 - ``POST /trip-cases/{ref}/checks``: add a custom check.
 - ``PATCH /trip-checks/{id}``: status, assignee, due date, note, custom title, emergency contact (B2C only).
@@ -72,6 +73,7 @@ async def list_checks(
     q: Annotated[str | None, Query(max_length=100, description="case code or check title")] = None,
     limit: Annotated[int, Query(ge=1, le=service.MAX_PAGE)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
+    upcoming: Annotated[bool, Query(description="only trips that have not departed (the Overdue tab)")] = False,
 ) -> dict[str, Any]:
     async with pool.acquire() as conn:
         return await service.list_checks(
@@ -85,6 +87,7 @@ async def list_checks(
             q=q,
             limit=limit,
             offset=offset,
+            upcoming=upcoming,
         )
 
 
