@@ -109,6 +109,8 @@ POLICY_SEED: dict[str, str] = {
     "b2b_hold_after_price_change_hours": "48",
     # AA-1355 (bk-090, ADR 0024 decision 13): vouchers to the agency 7 days before the first service.
     "b2b_voucher_release_days_before": "7",
+    # AA-1322 (bk-091): the B2B desk inbox's "hold ends soon".
+    "b2b_desk_hold_ends_soon_hours": "24",
 }
 # AA-1356: the parameters retired by PR-33 R1 (and S305: the final quote's free-cancel threshold, seeded by bk-083).
 # Their rows stay in booking.pricing_policy; tests script them to show the code ignores them.

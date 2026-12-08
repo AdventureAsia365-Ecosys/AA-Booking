@@ -118,7 +118,7 @@ for (const v of VIEWPORTS) {
 
     test(`B2B desk: Accept stops at a confirm naming the line (${v.name})`, async ({ page, baseURL }) => {
       const seen = await prepare(page, baseURL!);
-      await page.goto("/b2b-desk", { waitUntil: "domcontentloaded" });
+      await page.goto("/b2b-desk?tab=on-request", { waitUntil: "domcontentloaded" });
       // Fixture row 1 (TC-000001) is an open service line; its label names the item, never the line UUID.
       await stopsAtConfirm(
         page, seen,

@@ -111,4 +111,26 @@ SUPPLIER_REQUEST_GUIDES: dict[str, dict[str, dict[str, str]]] = {
             "Giá trị ban đầu 6 lần nhắc.",
         ),
     ),
+    # AA-1322 (bk-091): the B2B desk inbox.
+    "b2b_desk_hold_ends_soon_hours": _g(
+        (
+            'A live agency hold that ends within this many hours is listed on the B2B desk inbox as "Hold ends '
+            'soon", so staff get the open supplier answers or remind the agency before the agency loses its price '
+            "and seats.",
+            "Holds show earlier; staff have more time, but the inbox lists more holds at once.",
+            "Holds show later; the inbox is shorter, but staff have less time once one appears.",
+            "Raise it when holds run out although staff could still have saved them; lower it when the inbox fills "
+            "with holds the agencies confirm on their own.",
+            "Starting value 24 hours.",
+        ),
+        (
+            'Một giữ chỗ đại lý còn hiệu lực sẽ hết trong chừng này giờ thì hiện trong hộp việc của bàn B2B là "Giữ '
+            'chỗ sắp hết", để nhân viên lấy câu trả lời của nhà cung cấp còn thiếu hoặc nhắc đại lý trước khi đại '
+            "lý mất giá và chỗ.",
+            "Giữ chỗ hiện sớm hơn; nhân viên có thêm thời gian, nhưng hộp việc cùng lúc có nhiều giữ chỗ hơn.",
+            "Giữ chỗ hiện muộn hơn; hộp việc ngắn hơn, nhưng nhân viên có ít thời gian hơn khi nó hiện.",
+            "Tăng khi giữ chỗ hết hạn dù nhân viên vẫn kịp cứu; giảm khi hộp việc đầy giữ chỗ mà đại lý tự xác nhận.",
+            "Giá trị ban đầu 24 giờ.",
+        ),
+    ),
 }

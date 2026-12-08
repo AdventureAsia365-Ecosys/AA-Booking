@@ -8,7 +8,10 @@ export const MSG = phrasebook(
   defineMessages(
   {
     "B2B desk": "B2B desk",
-    "Agency bookings that need AA ops: on-request lines to accept or decline within 1 business day, and incidents on departures. Agencies see every answer in their CRM.": "Agency bookings that need AA ops: on-request lines to accept or decline within 1 business day, and incidents on departures. Agencies see every answer in their CRM.",
+    "What agencies wait on from AA, in one inbox, and the lists behind it: supplier requests, holds waiting for suppliers, on-request lines to answer within 1 business day, and departures. Agencies see every answer in their CRM.": "What agencies wait on from AA, in one inbox, and the lists behind it: supplier requests, holds waiting for suppliers, on-request lines to answer within 1 business day, and departures. Agencies see every answer in their CRM.",
+    "Inbox": "Inbox",
+    "Service date passed": "Service date passed",
+    "The service date has passed: check with the supplier that the service ran before you accept.": "The service date has passed: check with the supplier that the service ran before you accept.",
     "On request": "On request",
     "Waiting for an answer": "Waiting for an answer",
     "Overdue": "Overdue",
@@ -121,7 +124,10 @@ export const MSG = phrasebook(
   },
   {
     "B2B desk": "Bàn B2B",
-    "Agency bookings that need AA ops: on-request lines to accept or decline within 1 business day, and incidents on departures. Agencies see every answer in their CRM.": "Các đặt chỗ đại lý cần bộ phận vận hành AA: dòng theo yêu cầu cần nhận hoặc từ chối trong 1 ngày làm việc, và sự cố của các chuyến khởi hành. Đại lý thấy mọi phản hồi trong CRM của họ.",
+    "What agencies wait on from AA, in one inbox, and the lists behind it: supplier requests, holds waiting for suppliers, on-request lines to answer within 1 business day, and departures. Agencies see every answer in their CRM.": "Những việc đại lý đang chờ AA, trong một hộp việc, và các danh sách phía sau: yêu cầu nhà cung cấp, giữ chỗ chờ nhà cung cấp, dòng theo yêu cầu cần trả lời trong 1 ngày làm việc, và các chuyến khởi hành. Đại lý thấy mọi phản hồi trong CRM của họ.",
+    "Inbox": "Hộp việc",
+    "Service date passed": "Đã qua ngày dịch vụ",
+    "The service date has passed: check with the supplier that the service ran before you accept.": "Đã qua ngày dịch vụ: kiểm với nhà cung cấp rằng dịch vụ đã diễn ra trước khi chấp nhận.",
     "On request": "Theo yêu cầu",
     "Waiting for an answer": "Đang chờ phản hồi",
     "Overdue": "Quá hạn",

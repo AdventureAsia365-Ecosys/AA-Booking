@@ -44,6 +44,7 @@ const FINANCE_CLOSED_PAGES = [
   "/pricing/rules",
   "/catalog/trip-plans/d0000000-0000-4000-8000-000000000001/commercial",
   "/b2b-desk",
+  "/agency-bookings",
   "/departures",
   "/staff",
   "/audit-log",

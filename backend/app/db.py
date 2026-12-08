@@ -105,6 +105,7 @@ REQUIRED_SCHEMA_VERSIONS: tuple[str, ...] = (
     "bk-088",  # AA-1383: supplier_requests.cancel_reason hold_released / hold_expired / booking_cancelled; MIG-4
     "bk-089",  # AA-1355: b2b_final_quotes.hold_kept_until + terms_basis (hold kept after a price change); MIG-4
     "bk-090",  # AA-1355: policy b2b_voucher_release_days_before (vouchers to the agency, ADR 0024 d13); MIG-4
+    "bk-091",  # AA-1322: b2b_desk_hold_ends_soon_hours (the B2B desk inbox's "hold ends soon"); MIG-4
 )
 REQUIRED_SCHEMA_VERSION = max(REQUIRED_SCHEMA_VERSIONS)
 

@@ -18,6 +18,7 @@ import {
   CalendarDays,
   CalendarRange,
   ClipboardList,
+  ClipboardPen,
   Coins,
   CreditCard,
   Globe,
@@ -83,6 +84,8 @@ const B2B_GROUP: NavGroup = {
     },
     { href: "/agency-billing", label: "Settlement", icon: <Landmark size={ICON} />, wave: 3, shipped: true, notTabs: ["agencies"] },
     { href: "/b2b-desk", label: "B2B desk", icon: <Handshake size={ICON} />, wave: 3, shipped: true },
+    // AA-1322: the desk's former tab, on its own page (data entry, not a queue).
+    { href: "/agency-bookings", label: "Agency bookings", icon: <ClipboardPen size={ICON} />, wave: 3, shipped: true },
   ],
 };
 

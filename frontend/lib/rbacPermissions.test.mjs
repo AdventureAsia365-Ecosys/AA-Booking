@@ -52,6 +52,7 @@ const BEFORE = {
   "/agency-billing/*": [A, F],
   "/trip-checks": [A, S, C, F],
   "/b2b-desk": [A, S, C],
+  "/agency-bookings": [A, S, C], // AA-1322: the desk's former tab, its own page (b2b_desk.read)
   "/b2b-desk/manifest/:id": [A, S, C, F],
   "/departures": [A, S, C],
   "/finance": [A, S, C, F],

@@ -412,7 +412,8 @@ backend/
                            request asks), counts per state filter, remind_many; app/b2b/answer_preview.py the answer's
                            price preview (final-quote pricing, nothing written); app/b2b/auto_accept.py a line whose
                            suppliers all said yes is accepted by the system; app/b2b/desk_filters.py test data off the
-                           desk; app/b2b/desk_counts.py the desk header's numbers from each list's own query
+                           desk; app/b2b/desk_counts.py the desk header's numbers from each list's own query;
+                           app/b2b/desk_inbox.py (AA-1322) GET /booking/b2b-desk/inbox, what agencies wait on from AA
   app/terms/               AA-1355 (root ADR 0024): registry.py (the contractable rules: owner, override column, AA
                            default key, range, schedule line), resolve.py (one pure merge: contract > AA default > not
                            stated; the stored basis), dmc.py (DMC commercial rules: GET / PUT
@@ -1161,6 +1162,30 @@ marker; `docs/adr/0002-three-person-approval-rules.md`; implementation notes `do
   AA-682 (design D13, one action both ways): a line that a live supplier booking covers is answered by that booking
   (its confirm accepts the line, its decline declines it, through `desk.answer_line` in the same transaction); the desk
   answers such a line 409 `answer_from_suppliers_tab` and lists the booking code (`supplier_booking`).
+  **Inbox** (AA-1322, UI/UX audit of 01/12/2026, `app.b2b.desk_inbox`, `GET /booking/b2b-desk/inbox`, `b2b_desk.read`;
+  the desk's first tab, notes `docs/implementation-notes/AA-1322.md`): one list of the cases where the next move is
+  AA's while an agency waits, longest wait first (`waiting_since`), each with agency, case code (or the agency's
+  proposal ref before AA confirmed), what is concerned, an `action` code and a deadline (`due_at`). Kinds:
+  `quote_requested` (an open supplier request: chase it; a live hold whose suppliers were never asked),
+  `supplier_answered` (a live hold with a declined supplier line or a lapsed DMC price hold), `price_changed` (a live
+  hold whose applied final quote rose), `agency_confirmed` (an open on-request line, a pending supplier booking of a
+  confirmed booking, a per-booking agency invoice left as a draft), `payment_received` (an agency payment recorded on a
+  settlement invoice, waiting for approval) and `hold_ends_soon` (a live hold ending within
+  `b2b_desk_hold_ends_soon_hours`, Pricing > Policy section desk, 24, bk-091; no value in force = the kind is listed in
+  `unavailable`, the rest still answers). The three reused lists (`supplier_request_desk`, `gate_desk.list_holds`,
+  `desk.list_on_request`) keep a row and its tab in step; each source reads at most 100 rows (`counts` are full
+  totals, `truncated` says more exist, the gate's page of live holds included); invoices and payments only for
+  `agency_billing.read` (amount, currency, dates; never a payment reference; payments on one booking's settlement
+  invoice only, every payment to approve stays on Agency billing > Payments); the test-data switch as on every desk
+  list, and the row's link keeps it. A desk booking below the floor waiting for a second person is a
+  `quote_requested` / `approve_price` row (link `/agency-bookings?entry=awaiting_approval`; no floor amount read). A
+  hold row says `on_gate` (the Waiting for suppliers tab lists it; the link carries `hold=<id>` and the tab narrows to
+  it; a hold on no tab has no link and the drawer says so); a hold ending soon that already has a row of another kind
+  is that one row with `hold_ends_soon: true` (`total` = distinct rows, not cases). No Undo after Accept: the answer
+  is published in the same transaction (the confirm is the guard). Every on-request line carries
+  `service_date_passed` (`desk.ops_today`: today in the ops time zone, read from the database): the On request tab
+  and the inbox say "Service date passed" and the Accept confirm warns. "Agency bookings" (the desk's former tab) is
+  its own page `/agency-bookings` (B2B nav; `/b2b-desk?tab=agency-bookings` redirects there).
 - **Contract minor 1.3 (AA-1037 R4 extras, additive; root research note 2026-11-05 Asian Trails benchmark G1 / G2 / G4 /
   G6)**:
   - **G1 policy on answers**: every `Quote` and `Hold` answer carries `cancellation_policy` `{policy_id, basis, tiers}`:
@@ -2413,8 +2438,8 @@ Decisions in `docs/implementation-notes/AA-1359.md`; code `app/b2b/final_quote.p
 
 ## Agency booking operations (AA-1075, bk-047; S275 study items bk-11..bk-15, bk-18)
 
-- **Staff-entered bookings** (`app.b2b.desk_bookings`, staff `/booking/b2b-desk/entries`, page B2B desk → "Agency
-  bookings"): an agency booking that arrives by e-mail or chat is keyed in for the agency (`b2b_partners`). One
+- **Staff-entered bookings** (`app.b2b.desk_bookings`, staff `/booking/b2b-desk/entries`, page B2B → "Agency
+  bookings", `/agency-bookings` since AA-1322): an agency booking that arrives by e-mail or chat is keyed in for the agency (`b2b_partners`). One
   transaction runs the agency API's own quote → hold → confirm (`quotes.quote_in`, `holds.place_in`,
   `holds.confirm_in`) with the partner's M2M client on the rows, so every rule applies (served tours, seats and
   allotments, credit stop, re-hold limit, the policy locked at confirm). The trip case says `entered_via = 'staff'`
@@ -3761,7 +3786,9 @@ on a Bedrock / vendor SDK call, a vendor SDK import or a vendor endpoint in `bac
   the catalog, with reason and what is attached; a paused tour is not listed), the case page flags each leg whose tour
   is retired / out of the catalog and shows an alert box for them (a pause carries no staff flag, ADR 0015), and the bell labels `tour.retired` / `tour.reinstated`; AA-975: `/b2b-desk` (Operations → B2B desk: KPI tiles, an "On
   request" tab with SLA badge, Accept / Decline (reason code), and a "Departures & incidents" tab with Flag incident /
-  Clear; the bell's `b2b.on_request` opens it); the proposal
+  Clear; the bell's `b2b.on_request` opens it; AA-1322: the "Inbox" tab first and by default, kind chips with counts,
+  "Waited longest" / "Due first", a detail drawer per row, the bell opens `?tab=on-request`; Agency bookings at
+  `/agency-bookings`); the proposal
   item drawer can book a room type or service (its net defaults from the rate); AA-835 S4: the hotel drawer and the
   service Overview show "Customer content (From CIS)" (status, published text and photos, "Edit in CIS" = the
   `NEXT_PUBLIC_CIS_ADMIN_URL` origin + the path CIS serves; hidden while the API sends `content: null`) and "Supplier

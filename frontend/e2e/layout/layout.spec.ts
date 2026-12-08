@@ -119,10 +119,10 @@ const PAGES: PageCase[] = [
   { name: "plan-components-drawer", path: "/catalog/trip-plans/tour-00001?tab=components", ready: '[data-testid="plan-components"] li',
     click: 'button:has-text("Suggest from the itinerary")', noTable: true },
   { name: "trip-checks", path: "/trip-checks" },
-  { name: "b2b-desk-on-request", path: "/b2b-desk" },
-  { name: "b2b-desk-departures", path: "/b2b-desk?tab=departures" },
-  // AA-1075: staff-entered agency bookings and the departure manifest (counts only).
-  { name: "b2b-desk-agency-bookings", path: "/b2b-desk?tab=agency-bookings" },
+  { name: "b2b-desk-inbox", path: "/b2b-desk" }, // AA-1322: the desk opens on its inbox
+  { name: "b2b-desk-on-request", path: "/b2b-desk?tab=on-request" },
+  // AA-1075: staff-entered agency bookings (AA-1322: its own page) and the departure manifest (counts only).
+  { name: "agency-bookings", path: "/agency-bookings" },
   {
     name: "b2b-desk-manifest",
     path: "/b2b-desk/manifest/00000000-0000-4000-8000-000000000b01",
@@ -779,7 +779,7 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1400, height: 900 }]) {
       const c = await prepare(page, baseURL!);
       await open(
         page,
-        { name: "b2b-desk-agency-bookings", path: "/b2b-desk?tab=agency-bookings", ready: 'button:has-text("New agency booking")' },
+        { name: "agency-bookings", path: "/agency-bookings", ready: 'button:has-text("New agency booking")' },
         c,
       );
       await page.getByRole("button", { name: "New agency booking" }).click();

@@ -4,6 +4,9 @@ Read ``b2b_desk.read``, write ``b2b_desk.write`` (admin, sales, contracting). St
 outcome as events on ``GET /booking/b2b/v1/events``.
 
 - ``GET /summary``: open / overdue / due-soon on-request lines and open incidents (page header, dashboard).
+- ``GET /inbox`` (AA-1322, ``app.b2b.desk_inbox``): one list of the cases where the next move is AA's while an agency
+  waits (quote requested, supplier answered, price changed, agency confirmed, payment received, hold ends soon),
+  longest wait first; the draft invoices and payments to approve only for ``agency_billing.read``.
 - ``GET /on-request?state=open|answered|all``: lines of confirmed B2B bookings held on request, with the SLA badge.
 - ``POST /on-request/{hold_id}/lines/{line_ref}/accept`` (AA-1358: only with the supplier's confirmation, or an
   administrator's ``override_reason``) and ``…/decline`` (``decline_code``).
@@ -70,6 +73,7 @@ from app.b2b import (
     desk,
     desk_bookings,
     desk_counts,
+    desk_inbox,
     manifest,
     price_adjustments,
     quotes,
@@ -115,6 +119,83 @@ async def get_summary(_: CanRead, pool: Pool, include_test: bool = False) -> dic
     superseded supplier requests too; hidden by default)."""
     async with pool.acquire() as conn:
         return await desk_counts.summary(conn, include_test=include_test)
+
+
+InboxKind = Literal[
+    "quote_requested", "supplier_answered", "price_changed", "agency_confirmed", "payment_received", "hold_ends_soon"
+]
+InboxAction = Literal[
+    "chase_supplier",
+    "ask_suppliers",
+    "ask_again",
+    "offer_alternative",
+    "follow_up_price",
+    "answer_line",
+    "answer_on_suppliers_tab",
+    "send_supplier_booking",
+    "issue_invoice",
+    "approve_payment",
+    "chase_suppliers_hold",
+    "remind_agency",
+    "approve_price",
+]
+
+
+class InboxAmount(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    currency: str
+    value: Decimal
+    before: Decimal | None = Field(description="The provisional total of a price change")
+
+
+class InboxItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    key: str
+    kind: InboxKind
+    action: InboxAction = Field(description="AA's next move (the page words it)")
+    waiting_since: datetime | None = Field(description="Since when the agency has waited")
+    due_at: datetime | None = Field(description="The deadline of the next move, when one applies")
+    agency_name: str | None
+    case_code: str | None
+    proposal_ref: str | None = Field(description="The agency's reference before AA confirmed")
+    title: str | None = Field(description="The trip, item or service concerned")
+    detail: str | None = Field(description="The supplier, or the invoice part (deposit, balance, full)")
+    service_date: date | None
+    service_date_passed: bool
+    hold_id: str | None
+    line_ref: str | None
+    request_code: str | None
+    supplier_booking: str | None
+    invoice_id: str | None
+    invoice_number: str | None
+    amount: InboxAmount | None
+    on_gate: bool = Field(description="The Waiting for suppliers tab lists this row's hold")
+    hold_ends_soon: bool = Field(description="The hold ends within the policy hours (a merged hold-ends-soon row)")
+
+
+class InboxOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[InboxItem]
+    counts: dict[str, int] = Field(
+        description="Rows per kind (every kind, full totals; hold_ends_soon also counts the rows that carry the flag)"
+    )
+    total: int = Field(description="Distinct rows (items), not distinct cases: one hold can need several moves")
+    truncated: bool = Field(description="A source had more rows than it lists")
+    unavailable: list[InboxKind] = Field(description="Kinds not listed: no policy value in force")
+    billing: bool = Field(description="Draft invoices and payments to approve are listed (agency_billing.read)")
+    hold_ends_soon_hours: int | None
+    time_zone: str
+
+
+@router.get("/inbox", response_model=InboxOut)
+async def get_inbox(staff: CanRead, pool: Pool, include_test: bool = False) -> dict[str, Any]:
+    """The cases where the next move is AA's while an agency waits, longest wait first (``include_test``: synthetic
+    agencies too)."""
+    async with pool.acquire() as conn:
+        return await desk_inbox.inbox(conn, billing=staff.can(desk_inbox.BILLING_PERMISSION), include_test=include_test)
 
 
 @router.get("/on-request")

@@ -110,6 +110,18 @@ async def ops_timezone(conn: asyncpg.Connection) -> str:
     return tz
 
 
+async def ops_today(conn: asyncpg.Connection) -> date | None:
+    """Today in the ops time zone (AA-1322: a line whose service date is before it shows "Service date passed"); None
+    when the database gives no date."""
+    today = await conn.fetchval("SELECT (now() AT TIME ZONE $1)::date", await ops_timezone(conn))
+    return today if isinstance(today, date) else None
+
+
+def service_date_passed(service_date: Any, today: date | None) -> bool:
+    """AA-1322: the item's service date is before today (ops time zone); false when either is unknown."""
+    return isinstance(service_date, date) and today is not None and service_date < today
+
+
 def sla_state(status: str, due: datetime | None, now: datetime, due_soon_hours: int) -> str:
     """``answered`` / ``closed`` once the line left ``on_request``; else ``overdue`` / ``due_soon`` / ``on_time``."""
     if status in ("confirmed", "declined"):
@@ -256,7 +268,9 @@ def line_supplier(row: Any, label: dict[str, Any]) -> dict[str, Any] | None:
     return {"id": label["supplier_id"], "name": label["supplier"]} if label.get("supplier_id") else None
 
 
-def line_out(row: Any, labels: dict[str, dict[str, Any]], now: datetime, due_soon_hours: int) -> dict[str, Any]:
+def line_out(
+    row: Any, labels: dict[str, dict[str, Any]], now: datetime, due_soon_hours: int, today: date | None = None
+) -> dict[str, Any]:
     label = labels.get(row["component_id"]) or {}
     return {
         "hold_id": row["hold_id"],
@@ -282,6 +296,8 @@ def line_out(row: Any, labels: dict[str, dict[str, Any]], now: datetime, due_soo
             "supplier": line_supplier(row, label),
         },
         "service_date": row["service_date"],
+        # AA-1322: the service day is behind us (ops time zone); the desk shows it and warns before an accept.
+        "service_date_passed": service_date_passed(row["service_date"], today),
         "nights": row["nights"],
         "pax": {"adult": row["pax_adult"], "child": row["pax_child"], "infant": row["pax_infant"]},
         "seats": row["seats"],
@@ -320,8 +336,9 @@ async def list_on_request(
     )
     labels = await _labels(conn, [r["component_id"] for r in rows])
     soon = await _due_soon_hours(conn, now)
+    today = await ops_today(conn)
     return {
-        "items": [line_out(r, labels, now, soon) for r in rows],
+        "items": [line_out(r, labels, now, soon, today) for r in rows],
         "total": int(total or 0),
         "limit": limit,
         "offset": offset,
@@ -349,7 +366,8 @@ async def _line(conn: asyncpg.Connection, hold_id: str, line_ref: str, now: date
     )
     if row is None:
         raise NotFound("line_not_found", "no on-request line of a confirmed B2B booking with this hold and line_ref")
-    return line_out(row, await _labels(conn, [row["component_id"]]), now, await _due_soon_hours(conn, now))
+    labels = await _labels(conn, [row["component_id"]])
+    return line_out(row, labels, now, await _due_soon_hours(conn, now), await ops_today(conn))
 
 
 async def answer_line(

@@ -164,6 +164,7 @@ async def hold_view(conn: asyncpg.Connection, hold: Any) -> dict[str, Any]:
         "proposal_ref": hold["proposal_ref"],
         **span,
         "expires_at": hold["expires_at"],
+        "placed_at": hold.get("created_at"),  # AA-1322: the desk inbox counts the agency's wait from here
         "ready": not any(line["blocking"] for line in lines),
         "lines": lines,
         "final_quote": final,
@@ -179,6 +180,13 @@ async def list_holds(
     sql = HOLDS_SQL.format(agency=await desk_filters.agency_filter(conn, "p", include_test))
     items = [await hold_view(conn, h) for h in await conn.fetch(sql, limit)]
     return {"items": [i for i in items if not (blocked and i["ready"])]}
+
+
+async def live_count(conn: asyncpg.Connection, *, include_test: bool = False) -> int:
+    """How many live holds the tab could list before the ``blocked`` filter (``HOLDS_SQL`` without its bound:
+    ``LIMIT NULL`` is no limit), so a reader of one page knows whether more holds exist (AA-1322 inbox)."""
+    sql = HOLDS_SQL.format(agency=await desk_filters.agency_filter(conn, "p", include_test))
+    return int(await conn.fetchval(f"SELECT count(*) FROM ({sql}) x", None) or 0)  # noqa: S608
 
 
 async def waiting_count(conn: asyncpg.Connection, *, include_test: bool = False) -> int:
