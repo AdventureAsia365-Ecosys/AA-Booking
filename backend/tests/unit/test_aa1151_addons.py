@@ -103,10 +103,13 @@ def test_sale_closes_cutoff_hours_before_the_first_departure() -> None:
     assert flexible.closes_at(MONDAY) == datetime(2031, 3, 2, 12, 0)
 
 
-def test_line_problem_minimum_weekday_and_cutoff() -> None:
+def test_line_problem_weekday_and_cutoff_never_the_party() -> None:
     early = datetime(2031, 3, 1, 9, 0, tzinfo=UTC)
     assert addon_rules.line_problem(RULE, MONDAY, 2, early) is None
-    assert addon_rules.line_problem(RULE, MONDAY, 1, early)[0] == "below_min_pax"
+    # AA-1355 (S308): one traveller below the offer's minimum is sold (AA runs for any party); the quote notes it.
+    assert addon_rules.line_problem(RULE, MONDAY, 1, early) is None
+    assert addon_rules.below_min(RULE, 1) == 2
+    assert addon_rules.below_min(RULE, 2) is None and addon_rules.below_min(None, 1) is None
     assert addon_rules.line_problem(RULE, date(2031, 3, 4), 2, early)[0] == "not_operating"  # a Tuesday
     late = datetime(2031, 3, 2, 8, 31, tzinfo=UTC)
     assert addon_rules.line_problem(RULE, MONDAY, 2, late)[0] == "past_cutoff"

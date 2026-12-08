@@ -794,6 +794,18 @@ e-mail (`bk_notify_email`), the customer payment reminders, customer payment evi
   answers `has_fixed_departures` false, `GET /departures` lists none, the tariff marks no row `departure_adjusted` and
   an agency `POST /quotes` line naming a `departure_id` is 422 `invalid`; the departure code stays dormant for staff
   (departure pages, the staff desk, which is AA's own sale like the assortment exception, existing holds).
+  **Any party, one traveller included (AA-1355, S308, Jira PR-35 item 1; root ADR 0024 Note S308)**: no AA rule
+  refuses, surcharges or puts on request a line for its number of travellers. A supplier's own minimum is recorded and
+  priced from, never enforced: (a) a party below every pax band of a unit's rates takes the smallest band's rate
+  (`app.supply.rates.rates_in_force_many`: one more query only when an ask found no rate; the rate carries
+  `min_party`; a gap between bands or a party above the largest band is still "no rate"), so the quote, the tariff's
+  1-traveller row, the package and the departure cost read the same price; (b) a hand price version whose rows all
+  start above the party prices it from its smallest band (`hand_price.pick`), the single supplement added for a
+  traveller alone in a room; (c) an add-on offer's `min_pax` is never a 422 (`addon_rules.below_min`). Each puts
+  `price_note.party` = `{code below_supplier_min_party, min_party, basis[]}` on the stored quote line
+  (`app.b2b.party_note`): staff only (the B2B desk pill "Below the supplier's minimum"), not hashed, never in an
+  agency answer; the supplier request and the final quote carry the supplier's real answer. A new desk or supplier
+  booking decline never takes `minimum_not_met` (`desk.NEW_DECLINE_CODES`; the code stays readable on older lines).
   **Per-person price for N travellers (private tour) (AA-1175, bk-066; relabelled from "Group size bands" by
   AA-1356)**: `price_pax_bands` (type `pax_bands`, section prices, approver pricing) holds
   the bands of the computed price matrix as `[[smallest, largest | null], ...]`: from 1, no gap or overlap, only the
@@ -1145,7 +1157,8 @@ marker; `docs/adr/0002-three-person-approval-rules.md`; implementation notes `do
   not the hotel's first DMC. At confirm each gets `answer_due_at` = `booking.b2b_answer_due(now(), n, tz)` with settings
   policy parameter `b2b_on_request_answer_business_days` (1; due soon `b2b_on_request_due_soon_hours`, 4) and setting `b2b_ops_timezone` (Asia/Ho_Chi_Minh): Mon–Fri, a weekend start
   counts from Monday 00:00, no public holidays; one staff notification `b2b.on_request` per booking. Staff accept
-  (`confirmed`) or decline with a code (`sold_out | supplier_unavailable | minimum_not_met | other`; the seats go back
+  (`confirmed`) or decline with a code (`sold_out | supplier_unavailable | other`; `minimum_not_met` only on lines
+  declined before AA-1355, S308; the seats go back
   on sale); SLA badge `overdue` / `due_soon` (≤ 4 h) / `on_time`; the same answer again is a no-op, another answer 409
   `line_answered`; audited. Pre-confirm holds are not on the desk (no deposit yet), so the hold length stays
   `b2b_hold_hours`. **Incidents** (design Fix B3): "Flag incident on departure" with a contract code (`weather | road |
@@ -1908,8 +1921,8 @@ implementation notes `docs/implementation-notes/AA-1151.md`).
   increment; VND like a quote line). An offer that cannot be priced today is listed with both null. At most 200
   offers (`truncated`). The CRM's "AA add-on" drawer and the agency's own "from" prices (B2 option C) read it; the
   chosen add-on is quoted with `POST /quotes` like any `sv:` line. Never a net, a margin or a supplier.
-- **Quotes (T7, B4)**: an `sv:` line whose service has a published offer is 422 `invalid` below `min_pax`, on a day it
-  does not run, or past the cut-off (`app/supply/addon_rules.py`; local start times compared as UTC: the catalog has
+- **Quotes (T7, B4)**: an `sv:` line whose service has a published offer is 422 `invalid` on a day it does not run or
+  past the cut-off; below `min_pax` it is priced and noted for staff, never refused (AA-1355, S308) (`app/supply/addon_rules.py`; local start times compared as UTC: the catalog has
   no place time zone yet). The B4 child order becomes supplier child rate > offer `child_pct` > contract child % >
   policy % > adult price (`price_note.child.basis` `offer_pct`).
 - **Contracts ending (B3)**: the daily job `bk_contract_expiry_watch` (`app/supply/contract_expiry.py`, 01:00 UTC)
@@ -2402,8 +2415,9 @@ Decisions in `docs/implementation-notes/AA-1359.md`; code `app/b2b/final_quote.p
   `booking.b2b.v1` answer, event or document carries a supplier net, AA's margin, the supplier's contact or internal
   notes, or the supplier's answer reference (the root contract field policy and
   `tests/unit/test_b2b_data_filter.py` guard it). The one exception is a service document after AA confirms
-  (vouchers, the confirmation's `supplier_confirmations`): the provider's name and its confirmation number, which the
-  traveller must present.
+  (vouchers, the confirmation's `supplier_confirmations`): the confirmation number the traveller must present. Since
+  AA-1355 (root ADR 0024 decision 13, contract 1.22, bk-090) a voucher names only the place of service (a hotel
+  night's hotel name and address) and the venue's confirmation number, never the DMC company.
 
 ## Agency booking operations (AA-1075, bk-047; S275 study items bk-11..bk-15, bk-18)
 
@@ -2424,10 +2438,19 @@ Decisions in `docs/implementation-notes/AA-1359.md`; code `app/b2b/final_quote.p
   `Idempotency-Key` = same row.
 - **Vouchers** (`app.b2b.vouchers`; agency `GET /booking/b2b/v1/bookings/{id}/vouchers`, contract 1.7; staff `GET
   /booking/b2b-desk/bookings/{ref}/vouchers`, case header "Vouchers"): one generated voucher per confirmed supplier
-  booking (service, date, local time, pick-up, drop-off, voucher note, supplier name, confirmation ref, travellers of
-  the line by age band, AA's ops desk line from the setting `b2b_ops_contact`). No traveller names, no prices and no
-  contact field (the contract field policy keeps phones and e-mails out); the CRM prints its lead traveller on its
-  copy. Staff fill the voucher fields on the Suppliers tab ("Voucher details", live bookings only).
+  booking (AA's booking reference first, service, date, local time, pick-up, drop-off, voucher note, the place of
+  service, the confirmation number, travellers of the line by age band, AA's ops desk line from the setting
+  `b2b_ops_contact`). No traveller names, no prices and no contact field (the contract field policy keeps phones and
+  e-mails out); the CRM prints its lead traveller on its copy. Staff fill the voucher fields on the Suppliers tab
+  ("Voucher details", live bookings only). **AA-1355 (root ADR 0024 decision 13, AA-1363 scope 1, contract 1.22,
+  bk-090):** a voucher names only the place of service (`place`: a hotel night's hotel name and address) and the
+  venue's confirmation number (`hotel_confirmation_ref`, else the supplier's ref), never the DMC company (1.7 printed
+  it). The agency gets its vouchers only once the booking is paid in full (its settlement lines `full`, or `deposit`
+  and `balance`, are `paid`: the supplier payout gate's rule), no supplier booking of the case waits and the first
+  service is at most `b2b_voucher_release_days_before` days away (Pricing > Policy, seeded 7; ops time zone). Until
+  then the agency answer has no voucher and `release` says what it waits for (`payment`, `suppliers`, `date`,
+  `cancelled`) and `from_date`; staff always preview them with the same `release` (the HTML says "Preview: not yet
+  issued to the agency").
 - **Manifest, step 1** (`app.b2b.manifest`, `GET /booking/b2b-desk/departures/{id}/manifest`, page
   `/b2b-desk/manifest/{id}` from the desk's Departures tab, `format=html` prints): confirmed bookings on a departure
   (agency, its ref, case, travellers by age band less partial cancellations, rooms, line status) and the supplier
@@ -3590,6 +3613,21 @@ and `terms_basis` (jsonb object: the agency hold-after-change hours and the DMC 
 source; staff only), both written once at the INSERT or neither (`b2b_final_quotes_hold_kept_chk`); the table stays
 append-only. No new table, no personal data. The running code names neither column, so nothing changes until the code
 PR.
+
+### `bk-090` (AA-1355: when the agency gets its traveller vouchers — needs `bk-050`)
+
+A **config** file (MIG-4; the code PR raises readiness to bk-090). It seeds the pricing policy parameter
+`b2b_voucher_release_days_before` (7 days before the first service; root ADR 0024 decision 13), version 1 approved,
+in Pricing > Policy, section operations, pricing group. No table or column changes, no personal data. The running code
+does not read the key (`app.pricing.policy_values` ignores a key the code does not know), so nothing changes until
+the code PR.
+
+### `bk-091` (AA-1322: when a live agency hold counts as ending soon on the B2B desk inbox — needs `bk-050`)
+
+A **contract** file (MIG-4; the code PR raises readiness to bk-091). One pricing policy parameter, version 1 made by
+the migration and approved by another actor: `b2b_desk_hold_ends_soon_hours` = 24 (hours; Pricing > Policy, section
+desk, pricing group): a live agency hold that ends within it is listed on the B2B desk inbox as "Hold ends soon". No
+new table, no personal data. The running code does not read the key until the code PR.
 
 ## Out of scope today
 

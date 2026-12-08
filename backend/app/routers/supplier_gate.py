@@ -9,6 +9,8 @@ AA confirms an agency booking only once every supplier of it confirmed (Jira PR-
   case shows it), ``service_date``, ``nights`` (rooms, services) or ``days`` (a tour), and the hold's ``title`` (its
   first tour line's, else its first line's), ``start_date`` and ``end_date``. ``line_ref`` and ``proposal_ref`` stay
   the agency's own keys (a CRM id), for a secondary reference only.
+  ``time_zone`` (AA-1355, S307 finding): the ops time zone (setting ``b2b_ops_timezone``) the desk shows the hold
+  ends in, labelled, so every staff member reads the same clock.
 - ``POST /supplier-gate/{hold_id}/ask`` (``b2b_desk.write``): ask the suppliers of a hold whose quote never asked.
 """
 
@@ -24,6 +26,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth.staff import Staff, get_pool, require
 from app.b2b import gate_desk
+from app.ops import lifecycle
 
 router = APIRouter(prefix="/booking/b2b-desk/supplier-gate", tags=["b2b"])
 
@@ -93,6 +96,8 @@ class GateHold(Strict):
 
 class GateList(Strict):
     items: list[GateHold]
+    # AA-1355 (S307 finding): the ops time zone the desk shows the hold ends in (setting b2b_ops_timezone).
+    time_zone: str | None = None
 
 
 @router.get("", response_model=GateList)
@@ -104,7 +109,8 @@ async def list_gate(
     include_test: bool = False,
 ) -> dict[str, Any]:
     async with pool.acquire() as conn:
-        return await gate_desk.list_holds(conn, blocked=blocked, limit=limit, include_test=include_test)
+        out = await gate_desk.list_holds(conn, blocked=blocked, limit=limit, include_test=include_test)
+        return {**out, "time_zone": await lifecycle.ops_timezone(conn)}
 
 
 @router.post("/{hold_id}/ask", response_model=GateHold)

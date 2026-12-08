@@ -2552,7 +2552,7 @@
       },
       "BookingVouchers": {
         "additionalProperties": false,
-        "description": "1.7 (AA-1075): one service voucher per confirmed supplier booking. No traveller names, no prices.",
+        "description": "1.7 (AA-1075): one service voucher per confirmed supplier booking. No traveller names, no prices. 1.22\n(AA-1355): only once ``release.status`` is ``issued``; the place of service only, never the supplier.",
         "properties": {
           "booking_id": {
             "maxLength": 64,
@@ -2590,6 +2590,9 @@
             "maxLength": 64,
             "title": "Proposal Ref",
             "type": "string"
+          },
+          "release": {
+            "$ref": "#/components/schemas/VoucherRelease"
           },
           "start_date": {
             "anyOf": [
@@ -2633,6 +2636,7 @@
           "start_date",
           "end_date",
           "ops_contact",
+          "release",
           "vouchers"
         ],
         "title": "BookingVouchers",
@@ -6078,6 +6082,17 @@
             },
             "title": "Items",
             "type": "array"
+          },
+          "time_zone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Zone"
           }
         },
         "required": [
@@ -15689,6 +15704,7 @@
                 "type": "null"
               }
             ],
+            "description": "1.22: the venue's confirmation number, else the supplier's ref",
             "title": "Confirmation Ref"
           },
           "dropoff_point": {
@@ -15739,6 +15755,16 @@
             ],
             "title": "Pickup Point"
           },
+          "place": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VoucherPlace"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "service": {
             "maxLength": 500,
             "title": "Service",
@@ -15768,9 +15794,6 @@
             ],
             "title": "Service Time"
           },
-          "supplier": {
-            "$ref": "#/components/schemas/VoucherSupplier"
-          },
           "travellers": {
             "$ref": "#/components/schemas/Travellers"
           },
@@ -15784,15 +15807,27 @@
           "voucher_no",
           "service",
           "service_date",
-          "supplier",
           "travellers"
         ],
         "title": "Voucher",
         "type": "object"
       },
-      "VoucherSupplier": {
+      "VoucherPlace": {
         "additionalProperties": false,
+        "description": "1.22 (AA-1355, ADR 0024 decision 13): the place of service a hotel night names (never the DMC).",
         "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
           "name": {
             "maxLength": 200,
             "title": "Name",
@@ -15802,7 +15837,61 @@
         "required": [
           "name"
         ],
-        "title": "VoucherSupplier",
+        "title": "VoucherPlace",
+        "type": "object"
+      },
+      "VoucherRelease": {
+        "additionalProperties": false,
+        "description": "1.22 (AA-1355, ADR 0024 decision 13): whether the agency gets the vouchers yet, and what they wait for.",
+        "properties": {
+          "days_before": {
+            "description": "Pricing > Policy b2b_voucher_release_days_before",
+            "minimum": 0.0,
+            "title": "Days Before",
+            "type": "integer"
+          },
+          "from_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The first service day less days_before; null without a service day",
+            "title": "From Date"
+          },
+          "status": {
+            "enum": [
+              "issued",
+              "waiting"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "waiting_for": {
+            "items": {
+              "enum": [
+                "cancelled",
+                "payment",
+                "suppliers",
+                "date"
+              ],
+              "type": "string"
+            },
+            "title": "Waiting For",
+            "type": "array"
+          }
+        },
+        "required": [
+          "status",
+          "waiting_for",
+          "from_date",
+          "days_before"
+        ],
+        "title": "VoucherRelease",
         "type": "object"
       },
       "WaiveIn": {
@@ -21770,7 +21859,7 @@
     },
     "/booking/b2b/v1/bookings/{booking_id}/vouchers": {
       "get": {
-        "description": "1.7 (AA-1075): the service vouchers of the caller's own booking (no traveller names, no prices).",
+        "description": "1.7 (AA-1075): the service vouchers of the caller's own booking (no traveller names, no prices); 1.22: once\npaid in full, every supplier confirmed and close to departure (``release``).",
         "operationId": "get_booking_vouchers_booking_b2b_v1_bookings__booking_id__vouchers_get",
         "parameters": [
           {
@@ -38009,6 +38098,7 @@
     },
     "/booking/suppliers/{supplier_ref}/contracts": {
       "get": {
+        "description": "The supplier's contracts; each with its structured ``payment`` terms (bk-060), plus ``aa_default_payment``:\nwhat an agency booking priced by a contract takes for each value it leaves empty (AA-1355, S307 finding).",
         "operationId": "list_contracts_booking_suppliers__supplier_ref__contracts_get",
         "parameters": [
           {

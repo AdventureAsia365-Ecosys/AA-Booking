@@ -4,8 +4,8 @@ slice L9 of the root ``docs/audits/2026-11-19-S285-session/advisory-r2-plan.md``
 An add-on is a published offer of :mod:`app.supply.addons` (bk-068): one ``sv:`` service of an AA supplier sold at
 some CIS places on the days it runs. The agency CRM lists them in its "AA add-on" drawer (one day of a proposal: its
 date and party) and in the agency's own "from" prices (option C of B2), then quotes the chosen one with ``POST /quotes``
-like any ``sv:`` line (prices are fixed at quote time; the sale rules are checked there, 422 below the minimum, not a
-running day, past the cut-off).
+like any ``sv:`` line (prices are fixed at quote time; the sale rules are checked there, 422 not a running day or past
+the cut-off; ``min_pax`` is the supplier's usual minimum, never a refusal: AA-1355, S308).
 
 What a row says:
 

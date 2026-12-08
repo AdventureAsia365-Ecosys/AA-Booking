@@ -42,7 +42,7 @@ import asyncpg
 
 from app import audit
 from app.auth.staff import Staff
-from app.b2b import auto_accept, confirm_gate, departures, desk_filters, includes
+from app.b2b import auto_accept, confirm_gate, departures, desk_filters, includes, party_note
 from app.b2b.components import PREFIX_PLAN, PREFIX_ROOM, PREFIX_SERVICE, parse_component
 from app.catalog.destinations import CATALOG_ERRORS
 from app.errors import Conflict, Invalid, NotFound
@@ -52,7 +52,10 @@ from app.pricing import policy_values
 log = logging.getLogger(__name__)
 
 INCIDENT_CODES = ("weather", "road", "health", "political", "supplier", "other")
-DECLINE_CODES = ("sold_out", "supplier_unavailable", "minimum_not_met", "other")
+DECLINE_CODES = ("sold_out", "supplier_unavailable", "minimum_not_met", "other")  # every stored code (history)
+# AA-1355 (S308; Jira PR-35 item 1): AA runs a tour for any party, so a new decline never says the group minimum was not
+# met; minimum_not_met stays readable on lines declined before (contract enum, events).
+NEW_DECLINE_CODES = tuple(c for c in DECLINE_CODES if c != "minimum_not_met")
 STATES = ("open", "answered", "all")
 DAYS_KEY = "b2b_on_request_answer_business_days"
 DUE_SOON_KEY = "b2b_on_request_due_soon_hours"
@@ -160,7 +163,7 @@ q.component_id, q.component_kind, q.service_date, q.nights, q.pax_adult, q.pax_c
 d.start_date AS departure_start, rs.id::text AS rate_supplier_id, rs.company_name AS rate_supplier,
 (SELECT sb.code FROM booking.supplier_bookings sb WHERE sb.b2b_hold_id = l.hold_id AND sb.b2b_line_ref = l.line_ref
    AND sb.status IN ('pending', 'requested', 'confirmed')) AS supplier_booking,
-q.price_note -> 'board' -> 'warnings' AS board_warnings
+q.price_note -> 'board' -> 'warnings' AS board_warnings, q.price_note -> 'party' AS party_note
 """
 LINE_FROM = """
 FROM booking.b2b_hold_lines l
@@ -289,6 +292,8 @@ def line_out(row: Any, labels: dict[str, dict[str, Any]], now: datetime, due_soo
         "supplier_booking": row.get("supplier_booking"),
         # AA-1369: the line's double_dinner warnings as quoted (staff check with the supplier; never a price change).
         "warnings": includes.stored_warnings(row.get("board_warnings")),
+        # AA-1355 (S308): fewer travellers than the supplier's own minimum (priced anyway; staff ask the supplier).
+        "party_note": party_note.stored(row.get("party_note")),
     }
 
 
@@ -373,8 +378,8 @@ async def answer_line(
         raise NotFound("line_not_found", "no such hold")
     if accept:
         decline_code = None
-    elif decline_code not in DECLINE_CODES:
-        raise Invalid("invalid_decline_code", f"decline_code must be one of {', '.join(DECLINE_CODES)}")
+    elif decline_code not in NEW_DECLINE_CODES:
+        raise Invalid("invalid_decline_code", f"decline_code must be one of {', '.join(NEW_DECLINE_CODES)}")
     locked = await conn.fetchrow(
         "SELECT status, quote_id::text AS quote_id FROM booking.b2b_holds WHERE id = $1::uuid FOR UPDATE", hold
     )

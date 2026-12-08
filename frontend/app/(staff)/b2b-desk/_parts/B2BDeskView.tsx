@@ -26,7 +26,7 @@ import { RefreshCw } from "lucide-react";
 import { ApiError } from "@/lib/api/client";
 import { departuresApi, minimumLabel } from "@/lib/api/departures";
 import {
-  DECLINE_CODES,
+  NEW_DECLINE_CODES,
   DECLINE_LABEL,
   INCIDENT_CODES,
   INCIDENT_LABEL,
@@ -226,6 +226,7 @@ function OnRequestTab() {
               {t("{0}{1} · line {2}", tx(KIND_LABEL[l.component.kind]) ?? l.component.kind, l.component.supplier ? ` · ${l.component.supplier.name}` : "", l.line_ref)}
             </span>
             <DoubleDinnerPill l={l} />
+            <PartyNotePill l={l} />
           </span>
         );
       },
@@ -416,6 +417,19 @@ function DoubleDinnerPill({ l }: { l: OnRequestLine }) {
   );
 }
 
+/** AA-1355 (S308): the party is smaller than the supplier's own minimum. AA sells it anyway (no minimum on AA's side);
+ *  the price came from the supplier's smallest group size, so staff ask the supplier to confirm it runs and its price. */
+function PartyNotePill({ l }: { l: OnRequestLine }) {
+  const t = useT(MSG);
+  if (!l.party_note) return null;
+  const help = t("The supplier usually runs this from {0} travellers. AA sells it for any party: priced from the supplier's smallest group size. Ask the supplier to confirm it runs and its price.", String(l.party_note.min_party));
+  return (
+    <span className="mt-1" data-testid="desk-party-note">
+      <Pill tone="warning" title={help}>{t("Below the supplier's minimum")}</Pill>
+    </span>
+  );
+}
+
 /** The item a desk line is for, as staff know it (the component label; never the line UUID). */
 function lineItem(l: OnRequestLine): string {
   return l.component.label ?? l.component.id;
@@ -456,7 +470,7 @@ function DeclineModal({ line, onClose, onDone }: { line: OnRequestLine | null; o
           <label className="flex flex-col gap-1">
             <span className="text-xs font-semibold text-muted">{t("Reason")}</span>
             <Select size="sm" className={fieldCls} value={code} onChange={(e) => setCode(e.target.value as DeclineCode)}>
-              {DECLINE_CODES.map((c) => (
+              {NEW_DECLINE_CODES.map((c) => (
                 <option key={c} value={c}>
                   {tx(DECLINE_LABEL[c])}
                 </option>

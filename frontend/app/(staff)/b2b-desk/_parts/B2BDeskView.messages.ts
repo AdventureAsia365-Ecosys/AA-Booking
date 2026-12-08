@@ -113,6 +113,9 @@ export const MSG = phrasebook(
     "Scheduled": "Scheduled",
     "Guaranteed": "Guaranteed",
     "Possible double dinner": "Possible double dinner",
+    "Below the supplier's minimum": "Below the supplier's minimum",
+    "The supplier usually runs this from {0} travellers. AA sells it for any party: priced from the supplier's smallest group size. Ask the supplier to confirm it runs and its price.": (...a: unknown[]) =>
+      `The supplier usually runs this from ${a[0]} travellers. AA sells it for any party: priced from the supplier's smallest group size. Ask the supplier to confirm it runs and its price.`,
     "Hotel night on {0} and a dinner or meal service the same day: check with the supplier which dinner the travellers get. The price is as quoted.": (...a: unknown[]) =>
       `Hotel night on ${a[0]} and a dinner or meal service the same day: check with the supplier which dinner the travellers get. The price is as quoted.`,
   },
@@ -223,6 +226,9 @@ export const MSG = phrasebook(
     "Scheduled": "Đã lên lịch",
     "Guaranteed": "Đã đảm bảo",
     "Possible double dinner": "Có thể trùng bữa tối",
+    "Below the supplier's minimum": "Dưới mức tối thiểu của nhà cung cấp",
+    "The supplier usually runs this from {0} travellers. AA sells it for any party: priced from the supplier's smallest group size. Ask the supplier to confirm it runs and its price.": (...a: unknown[]) =>
+      `Nhà cung cấp thường chạy dịch vụ này từ ${a[0]} khách. AA bán cho mọi số khách: giá lấy theo mức số khách nhỏ nhất của nhà cung cấp. Hãy hỏi nhà cung cấp xác nhận vẫn chạy và giá.`,
     "Hotel night on {0} and a dinner or meal service the same day: check with the supplier which dinner the travellers get. The price is as quoted.": (...a: unknown[]) =>
       `Đêm khách sạn ${a[0]} và trong ngày còn tính thêm một bữa tối hoặc dịch vụ ăn: hỏi nhà cung cấp xem khách dùng bữa tối nào. Giá giữ nguyên như đã báo.`,
   },

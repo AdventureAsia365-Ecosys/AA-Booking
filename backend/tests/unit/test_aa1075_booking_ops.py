@@ -397,7 +397,7 @@ def _voucher_doc() -> dict[str, Any]:
         "_issuer": "Example Travel Co", "vouchers": [{
             "voucher_no": "SB-000001", "line_ref": "tour", "service": "Boat <ride>", "service_date": date(2026, 12, 1),
             "service_time": "07:45", "pickup_point": "Pier & gate", "dropoff_point": None,
-            "supplier": {"name": "Ferncliff Boats"}, "confirmation_ref": "FB-1",
+            "place": None, "confirmation_ref": "FB-1",
             "travellers": {"adult": 2, "child": 1, "infant": 0}, "note": None}],
     }  # fmt: skip
 

@@ -15,10 +15,10 @@
 // "Confirmed & Booked" is the supply state `booked` (design D1): a computed badge, never a case status.
 
 import { bkGet, bkSend } from "./client";
-import { DECLINE_CODES, DECLINE_LABEL, type DeclineCode } from "./b2bDesk";
+import { DECLINE_CODES, DECLINE_LABEL, NEW_DECLINE_CODES, type DeclineCode } from "./b2bDesk";
 import type { DecimalString, IsoDate, IsoDateTime } from "./types";
 
-export { DECLINE_CODES, DECLINE_LABEL, type DeclineCode };
+export { DECLINE_CODES, DECLINE_LABEL, NEW_DECLINE_CODES, type DeclineCode };
 
 const enc = encodeURIComponent;
 

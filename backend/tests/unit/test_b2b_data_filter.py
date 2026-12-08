@@ -9,8 +9,9 @@ filter policy"; tech lead S305). All names and references below are invented.
   contact or internal notes, its answer reference, a net or AA's margin. Each agency-facing builder picks its keys, so
   extra supplier columns in a row never leak (the feed event, the final quote, the confirm refusal, the line supplier
   state, the cancel answer), and every response schema of ``/booking/b2b/v1`` is walked for forbidden field names. The
-  one reviewed exception: the service documents after AA confirms (a voucher names the provider and its confirmation
-  number, the confirmation lists the supplier confirmation numbers), which the traveller must present.
+  one reviewed exception: the service documents after AA confirms (a voucher names the place of service and its
+  confirmation number, the confirmation lists the supplier confirmation numbers), which the traveller must present.
+  Since 1.22 (AA-1355, root ADR 0024 decision 13) a voucher no longer names the supplier (DMC) at all.
 """
 
 from __future__ import annotations
@@ -166,8 +167,8 @@ FORBIDDEN = re.compile(
 )
 # The reviewed exception (service documents after AA confirms: what the traveller presents to the provider).
 EXCEPTIONS = {
-    ("Voucher", "supplier"),  # {name}: the provider of the service, printed on the voucher
-    ("Voucher", "confirmation_ref"),  # the provider's confirmation number, printed on the voucher
+    # 1.22 (AA-1355, ADR 0024 d13): no ("Voucher", "supplier") any more: a voucher names the place, never the DMC.
+    ("Voucher", "confirmation_ref"),  # the venue's confirmation number, printed on the voucher
     ("ConfirmationLine", "supplier_confirmations"),  # the same numbers on the booking confirmation
 }
 

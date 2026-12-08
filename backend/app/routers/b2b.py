@@ -61,8 +61,10 @@ from app.b2b import invoices as agency_invoices
 from app.b2b.access import B2BContext, require_scope
 from app.b2b.components import ask_from_request
 from app.b2b.errors import PREFIX, B2BError
+from app.pricing import policy_values
 from app.routers.b2b_includes import LineWarning
-from app.routers.b2b_types import Currency, FinalQuote, FinalStatus, Money, PriceHash, Strict  # noqa: F401
+from app.routers.b2b_types import Currency, FinalQuote, FinalStatus, Money, PriceHash, Strict, Travellers  # noqa: F401
+from app.routers.b2b_voucher_types import BookingVouchers
 from app.routers.supplier_requests import SupplierRequestState, SupplierState
 
 router = APIRouter(prefix=PREFIX, tags=["b2b"])
@@ -415,12 +417,6 @@ class EventPage(Strict):
     next_cursor: str = Field(max_length=200)
 
 
-class Travellers(Strict):
-    adult: int = Field(ge=0)
-    child: int = Field(ge=0)
-    infant: int = Field(ge=0)
-
-
 class ConfirmationRoom(Strict):
     occupancy: Literal["single", "double", "twin", "triple", "family"]
     count: int = Field(ge=1)
@@ -487,43 +483,6 @@ class LineReduction(Strict):
     refundable_b2b_amount: Money
     fee_basis: FeeBasis
     reduced_at: datetime | None
-
-
-class OpsContact(Strict):
-    # AA's 24-hour operations desk (a company line); no contact field crosses the API (contract field policy).
-    label: str = Field(max_length=200)
-
-
-class VoucherSupplier(Strict):
-    name: str = Field(max_length=200)
-
-
-class Voucher(Strict):
-    voucher_no: str = Field(max_length=32)
-    line_ref: str | None = Field(default=None, max_length=64)
-    service: str = Field(max_length=500)
-    service_date: date | None
-    service_time: str | None = Field(default=None, max_length=5)
-    pickup_point: str | None = Field(default=None, max_length=200)
-    dropoff_point: str | None = Field(default=None, max_length=200)
-    supplier: VoucherSupplier
-    confirmation_ref: str | None = Field(default=None, max_length=100)
-    travellers: Travellers
-    note: str | None = Field(default=None, max_length=500)
-
-
-class BookingVouchers(Strict):
-    """1.7 (AA-1075): one service voucher per confirmed supplier booking. No traveller names, no prices."""
-
-    booking_id: str = Field(max_length=64)
-    trip_case_code: str = Field(max_length=32)
-    proposal_ref: str = Field(max_length=64)
-    status: Literal["confirmed", "cancelled"]
-    issued_at: datetime
-    start_date: date | None
-    end_date: date | None
-    ops_contact: OpsContact | None
-    vouchers: list[Voucher]
 
 
 class CreditStatus(Strict):
@@ -842,9 +801,13 @@ async def get_booking_vouchers(
     ctx: CanRead,
     format: Literal["json", "html"] = "json",
 ) -> dict | HTMLResponse:
-    """1.7 (AA-1075): the service vouchers of the caller's own booking (no traveller names, no prices)."""
+    """1.7 (AA-1075): the service vouchers of the caller's own booking (no traveller names, no prices); 1.22: once
+    paid in full, every supplier confirmed and close to departure (``release``)."""
     async with ctx.pool.acquire() as conn:
-        doc = await vouchers.load(conn, booking_id, partner_id=ctx.partner_id, now=datetime.now(UTC))
+        try:
+            doc = await vouchers.load(conn, booking_id, partner_id=ctx.partner_id, now=datetime.now(UTC))
+        except policy_values.PolicyUnavailable:
+            raise B2BError("unavailable", "the voucher release policy has no value in force") from None
     if doc is None:
         raise B2BError("not_found", "booking not found")
     if format == "html":

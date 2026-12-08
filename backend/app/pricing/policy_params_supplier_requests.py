@@ -22,6 +22,9 @@ the interval only spaces reminders after the second one while the answer is not 
   when its suppliers confirm every item, unless the DMC contract says otherwise; read through
   :mod:`app.terms.registry`) and ``b2b_hold_after_price_change_hours`` (48; the agency's hold after a supplier's final
   price changes it; read by :mod:`app.terms.price_hold` since bk-089, and by the DMC contract warnings).
+- AA-1355 (bk-090, root ADR 0024 decision 13): ``b2b_voucher_release_days_before`` (7; the agency gets its traveller
+  vouchers only once the booking is paid in full and this many days or fewer before the first service; read by
+  :mod:`app.b2b.vouchers`), section "operations", approved by the pricing group.
 
 :mod:`app.pricing.policy_params` builds a :class:`~app.pricing.policy_params.Param` from each spec here (plain data,
 so this module imports nothing from it).
@@ -43,6 +46,7 @@ CADENCE_KEYS = (FIRST_REMINDER_HOURS, SECOND_REMINDER_HOURS, REMINDER_EVERY_HOUR
 
 AUTO_ACCEPT_FULL_CONFIRM = "b2b_auto_accept_full_confirm"  # AA-1355 (bk-087)
 HOLD_AFTER_PRICE_CHANGE_HOURS = "b2b_hold_after_price_change_hours"  # AA-1355 (bk-087)
+VOUCHER_RELEASE_DAYS = "b2b_voucher_release_days_before"  # AA-1355 (bk-090, ADR 0024 decision 13)
 
 _SENDER = "app.b2b.supplier_requests"
 _REMINDER = "app.b2b.supplier_request_mail"
@@ -142,5 +146,20 @@ SPECS: tuple[dict[str, Any], ...] = (
         "contract may say otherwise.",
         "used_by": "app.terms.registry",
         "section": "desk",
+    },
+    # AA-1355 (bk-090, root ADR 0024 decision 13): when the agency gets its traveller vouchers.
+    {
+        "key": VOUCHER_RELEASE_DAYS,
+        "type": "integer",
+        "unit": "days",
+        "question": "ADR 0024",
+        "group": "pricing",
+        "label": "Traveller vouchers issued (days before the first service)",
+        "help": "The agency gets its traveller vouchers once the booking is paid in full, every supplier confirmed and "
+        "the first service is this many days away or fewer.",
+        "used_by": "app.b2b.vouchers",
+        "section": "operations",
+        "minimum": Decimal("0"),
+        "maximum": Decimal("60"),
     },
 )
