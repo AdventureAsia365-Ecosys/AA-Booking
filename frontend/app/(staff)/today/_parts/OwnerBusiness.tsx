@@ -81,7 +81,7 @@ export function OwnerMoney({ invoices, invoicesHref }: { invoices: MyWorkTile | 
   if (!profit && !billing) return null;
   return (
     <Section testId="owner-money" title={tr("Money this month")} description={tr("Trips travelling this month, in USD. Each number opens the list it counts.")}>
-      <div className="aa-kpi-grid grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+      <div className="aa-kpi-grid grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
         {profit && <ProfitTile />}
         {profit && <RevenueCostTiles />}
         {billing && <OverdueInvoicesTile tile={invoices} href={invoicesHref} />}
