@@ -40,7 +40,7 @@ Three items of the B2B pipeline epic (root ADR 0024), built on the stage 1 branc
   - `confirmation_ref` = the venue's confirmation number (`hotel_confirmation_ref`), else the supplier's ref.
   - AA's booking reference comes first on the printed voucher.
 - **First service day** = the earliest live supplier booking's service date, else the booking's start date.
-- **Policy value**: `b2b_voucher_release_days_before`, integer days, 0–60, seeded 7 by bk-091 (its own migration PR),
+- **Policy value**: `b2b_voucher_release_days_before`, integer days, 0–60, seeded 7 by bk-090 (its own migration PR),
   section operations, approved by the pricing group, with an operator guide in EN and VI. There is no code fallback:
   a missing value answers 503 (`unavailable` on the agency API, `policy_unavailable` on the staff API).
 
@@ -57,7 +57,7 @@ Three items of the B2B pipeline epic (root ADR 0024), built on the stage 1 branc
 - `backend/app/routers/suppliers.py` + `backend/app/agency_billing/booking_terms.py` (`aa_default`): the contracts list
   returns `payment` and `aa_default_payment`.
 - `backend/app/pricing/policy_params_supplier_requests.py`, `policy_guides_terms.py`: the new parameter and its guide.
-- `backend/app/db.py`: readiness raised to bk-091.
+- `backend/app/db.py`: readiness raised to bk-090.
 - Frontend:
   - `ui/booking/ZonedTime.tsx` (new);
   - `SupplierGateTab.tsx`, `AgencyBookingsTab.tsx`;
@@ -70,7 +70,7 @@ Three items of the B2B pipeline epic (root ADR 0024), built on the stage 1 branc
   - `test_b2b_data_filter.py`: the `("Voucher", "supplier")` exception removed;
   - gate route `time_zone`;
   - integration voucher assertions now go through the staff preview.
-- `docs/api/openapi.json`, `CONTEXT.md` (vouchers, data filter exception, bk-091).
+- `docs/api/openapi.json`, `CONTEXT.md` (vouchers, data filter exception, bk-090).
 
 ## Tradeoffs
 
@@ -92,7 +92,7 @@ Three items of the B2B pipeline epic (root ADR 0024), built on the stage 1 branc
   the notice and free-cancel check. They are listed as open questions for the tech lead in the lane report.
 - The rest of the pre-travel slice (reconfirmed state, T-7 gate on `on_trip`, the 14-day alert, supply state counting
   part-less lines) is not in this change.
-- Migration bk-091 is its own PR (`s308/b2b-2-bk091-voucher-policy`, from origin/main). Apply it before this code PR
+- Migration bk-090 is its own PR (`s308/b2b-2-bk091-voucher-policy`, from origin/main). Apply it before this code PR
   merges; the code reads the key at every voucher request.
 - The CRM prints its own voucher of an AA line ("Adventure Asia", released by the agency's trip stage) and does not
   read this route. Whether it should follow AA's release rule is an open question in root ADR 0024 Note S308 (b).

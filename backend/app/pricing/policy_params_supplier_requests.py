@@ -22,7 +22,7 @@ the interval only spaces reminders after the second one while the answer is not 
   when its suppliers confirm every item, unless the DMC contract says otherwise; read through
   :mod:`app.terms.registry`) and ``b2b_hold_after_price_change_hours`` (48; the agency's hold after a supplier's final
   price changes it; read by :mod:`app.terms.price_hold` since bk-089, and by the DMC contract warnings).
-- AA-1355 (bk-091, root ADR 0024 decision 13): ``b2b_voucher_release_days_before`` (7; the agency gets its traveller
+- AA-1355 (bk-090, root ADR 0024 decision 13): ``b2b_voucher_release_days_before`` (7; the agency gets its traveller
   vouchers only once the booking is paid in full and this many days or fewer before the first service; read by
   :mod:`app.b2b.vouchers`), section "operations", approved by the pricing group.
 
@@ -46,7 +46,7 @@ CADENCE_KEYS = (FIRST_REMINDER_HOURS, SECOND_REMINDER_HOURS, REMINDER_EVERY_HOUR
 
 AUTO_ACCEPT_FULL_CONFIRM = "b2b_auto_accept_full_confirm"  # AA-1355 (bk-087)
 HOLD_AFTER_PRICE_CHANGE_HOURS = "b2b_hold_after_price_change_hours"  # AA-1355 (bk-087)
-VOUCHER_RELEASE_DAYS = "b2b_voucher_release_days_before"  # AA-1355 (bk-091, ADR 0024 decision 13)
+VOUCHER_RELEASE_DAYS = "b2b_voucher_release_days_before"  # AA-1355 (bk-090, ADR 0024 decision 13)
 
 _SENDER = "app.b2b.supplier_requests"
 _REMINDER = "app.b2b.supplier_request_mail"
@@ -147,7 +147,7 @@ SPECS: tuple[dict[str, Any], ...] = (
         "used_by": "app.terms.registry",
         "section": "desk",
     },
-    # AA-1355 (bk-091, root ADR 0024 decision 13): when the agency gets its traveller vouchers.
+    # AA-1355 (bk-090, root ADR 0024 decision 13): when the agency gets its traveller vouchers.
     {
         "key": VOUCHER_RELEASE_DAYS,
         "type": "integer",

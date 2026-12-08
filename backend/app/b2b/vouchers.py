@@ -21,7 +21,7 @@ full and every line is confirmed"; ``release``): the booking is confirmed and no
 (its settlement invoice lines of the booking are ``paid``: a full line, or the deposit and the balance lines, the rule
 of the supplier payout gate, :func:`app.ops.payout_gate.agency_paid`), no supplier booking of the case still waits
 (``pending`` / ``requested``), and the first service day is at most ``b2b_voucher_release_days_before`` days away
-(Pricing > Policy, seeded 7 by bk-091; ops time zone). Until then the agency route answers no voucher and ``release``
+(Pricing > Policy, seeded 7 by bk-090; ops time zone). Until then the agency route answers no voucher and ``release``
 says what it waits for (``payment``, ``suppliers``, ``date``, ``cancelled``) and from which day the date allows it.
 Staff (the B2B desk) always see the vouchers of a confirmed booking with the same ``release``, so they can check
 them before the agency can download them.
@@ -48,7 +48,7 @@ from app.ops import lifecycle, payout_gate
 from app.pricing import policy_values
 
 SETTING = "b2b_ops_contact"
-RELEASE_DAYS = "b2b_voucher_release_days_before"  # Pricing > Policy (bk-091, ADR 0024 decision 13)
+RELEASE_DAYS = "b2b_voucher_release_days_before"  # Pricing > Policy (bk-090, ADR 0024 decision 13)
 # Why the agency has no voucher yet, in the order the release block lists them.
 WAITING = ("cancelled", "payment", "suppliers", "date")
 # The place of service (ADR 0024 decision 13): a hotel night names its hotel and address; never the supplier (DMC).

@@ -2408,7 +2408,7 @@ Decisions in `docs/implementation-notes/AA-1359.md`; code `app/b2b/final_quote.p
   notes, or the supplier's answer reference (the root contract field policy and
   `tests/unit/test_b2b_data_filter.py` guard it). The one exception is a service document after AA confirms
   (vouchers, the confirmation's `supplier_confirmations`): the confirmation number the traveller must present. Since
-  AA-1355 (root ADR 0024 decision 13, contract 1.22, bk-091) a voucher names only the place of service (a hotel
+  AA-1355 (root ADR 0024 decision 13, contract 1.22, bk-090) a voucher names only the place of service (a hotel
   night's hotel name and address) and the venue's confirmation number, never the DMC company.
 
 ## Agency booking operations (AA-1075, bk-047; S275 study items bk-11..bk-15, bk-18)
@@ -2435,7 +2435,7 @@ Decisions in `docs/implementation-notes/AA-1359.md`; code `app/b2b/final_quote.p
   `b2b_ops_contact`). No traveller names, no prices and no contact field (the contract field policy keeps phones and
   e-mails out); the CRM prints its lead traveller on its copy. Staff fill the voucher fields on the Suppliers tab
   ("Voucher details", live bookings only). **AA-1355 (root ADR 0024 decision 13, AA-1363 scope 1, contract 1.22,
-  bk-091):** a voucher names only the place of service (`place`: a hotel night's hotel name and address) and the
+  bk-090):** a voucher names only the place of service (`place`: a hotel night's hotel name and address) and the
   venue's confirmation number (`hotel_confirmation_ref`, else the supplier's ref), never the DMC company (1.7 printed
   it). The agency gets its vouchers only once the booking is paid in full (its settlement lines `full`, or `deposit`
   and `balance`, are `paid`: the supplier payout gate's rule), no supplier booking of the case waits and the first
@@ -3606,9 +3606,9 @@ source; staff only), both written once at the INSERT or neither (`b2b_final_quot
 append-only. No new table, no personal data. The running code names neither column, so nothing changes until the code
 PR.
 
-### `bk-091` (AA-1355: when the agency gets its traveller vouchers — needs `bk-050`)
+### `bk-090` (AA-1355: when the agency gets its traveller vouchers — needs `bk-050`)
 
-A **config** file (MIG-4; the code PR raises readiness to bk-091). It seeds the pricing policy parameter
+A **config** file (MIG-4; the code PR raises readiness to bk-090). It seeds the pricing policy parameter
 `b2b_voucher_release_days_before` (7 days before the first service; root ADR 0024 decision 13), version 1 approved,
 in Pricing > Policy, section operations, pricing group. No table or column changes, no personal data. The running code
 does not read the key (`app.pricing.policy_values` ignores a key the code does not know), so nothing changes until
