@@ -56,6 +56,7 @@ import { SupplyPicker } from "../../cases/[code]/proposals/[n]/SupplyPicker";
 import { defaultRoomsLabel, deskLines } from "@/ui/booking/deskEntry";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
+import { ZonedTime } from "@/ui/booking/ZonedTime";
 import { MSG } from "./AgencyBookingsTab.messages";
 import { EntrySupplierStep } from "./EntrySupplierStep";
 import { overrideText } from "./SupplierOverrideField";
@@ -127,7 +128,7 @@ export function AgencyBookingsTab() {
           </a>
         ) : (
           <span className="text-xs text-muted">
-            {t("Held until")} <DateText value={row.original.hold_expires_at} withTime />
+            {t("Held until")} <ZonedTime value={row.original.hold_expires_at} timeZone={list.data?.time_zone} />
           </span>
         ),
     },

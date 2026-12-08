@@ -3,7 +3,7 @@
 // check them like the API does (app/supply/contract_terms.py parse) and build the PUT body, which replaces every
 // structured field, so the cancellation tiers and child % read with the form go back unchanged. Tested by
 // lib/contractPaymentTerms.test.mjs.
-import type { ContractTerms } from "./api/suppliers";
+import type { AaDefaultPayment, ContractPayment, ContractTerms } from "./api/suppliers";
 
 export interface PayForm {
   deposit_pct: string;
@@ -68,4 +68,35 @@ export function termsBody(read: ContractTerms | null, f: PayForm): ContractTerms
     balance_due_days_before: num(f.balance_due_days_before),
     credit_days_after: num(f.credit_days_after),
   };
+}
+
+/** AA-1355 (S307 finding): one part of the payment terms an agency booking priced by a contract takes, and who set it
+ * (the contract, or the AA default for a value the contract leaves empty). Credit after the service is how AA pays the
+ * supplier, so the agency balance then stays the AA default (app/agency_billing/booking_terms.py). */
+export type PaymentPart =
+  | { kind: "deposit"; pct: string; days: number | null; source: "contract" | "aa_default" }
+  | { kind: "balance"; days: number; source: "contract" | "aa_default" }
+  | { kind: "credit"; days: number; source: "contract" };
+
+const pctText = (v: string): string => String(Number(v));
+
+function depositPart(p: ContractPayment | null | undefined, d: AaDefaultPayment | null | undefined): PaymentPart | null {
+  if (p?.deposit_pct != null) return { kind: "deposit", pct: pctText(p.deposit_pct), days: p.deposit_due_days, source: "contract" };
+  if (d?.deposit_pct != null) return { kind: "deposit", pct: pctText(d.deposit_pct), days: d.deposit_due_business_days, source: "aa_default" };
+  return null;
+}
+
+function balanceParts(p: ContractPayment | null | undefined, d: AaDefaultPayment | null | undefined): PaymentPart[] {
+  if (p?.balance_due_days_before != null) return [{ kind: "balance", days: p.balance_due_days_before, source: "contract" }];
+  const parts: PaymentPart[] = [];
+  if (p?.credit_days_after != null) parts.push({ kind: "credit", days: p.credit_days_after, source: "contract" });
+  if (d?.balance_days_before_departure != null) parts.push({ kind: "balance", days: d.balance_days_before_departure, source: "aa_default" });
+  return parts;
+}
+
+/** The Contracts tab's payment summary (pure): the contract's own values, then the AA default for what it leaves
+ * empty; [] when neither says anything. */
+export function paymentParts(p: ContractPayment | null | undefined, d: AaDefaultPayment | null | undefined): PaymentPart[] {
+  const deposit = depositPart(p, d);
+  return [...(deposit ? [deposit] : []), ...balanceParts(p, d)];
 }

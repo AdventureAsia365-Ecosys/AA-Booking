@@ -47,9 +47,9 @@
   ``quote_validity_festive_days`` when a ``tp:`` line's service date is festive in its plan's season calendar (d14:
   one festive line shortens the whole quote); a ``tp:`` line on a stop-sale date of its plan's calendar is
   ``on_request`` (bk-055: stop-sale changes availability, never the price). No policy value is a constant here (CI
-  guard ``test_aa1091_policy_guard``). **No party-size rule** (AA-1356, Jira PR-33 rule R1: AA tours are private,
-  FIT): the number of travellers never makes a line ``on_request``; availability comes from data only (departure
-  seats, stop-sales, supply, a provisional price). The retired ``group_on_request_min_pax`` forced 9+ on request.
+  guard ``test_aa1091_policy_guard``). **No party-size rule** (AA-1356, PR-33 R1; AA-1355 S308, PR-35 item 1): the
+  number of travellers never refuses, surcharges or puts a line on request; a supplier's own minimum is a staff note
+  (``price_note.party``, :mod:`app.b2b.party_note`).
 - **Supply restrictions** (AA-1145, bk-060, :mod:`app.supply.restrictions`): the one availability engine is asked for
   every night and component of every line (a ``tp:`` line for each component of its plan on its date). A stop-sale in
   effect on any of them (pending or approved, not ended: T13) puts an available line ``on_request`` and its
@@ -85,11 +85,11 @@ import asyncpg
 from app.b2b import (
     agency_pricing,
     cancellation,
-    components,
     departures,
     hand_price,
     includes,
     package_quote,
+    party_note,
     price_adjustments,
     quote_parts,
     quote_store,
@@ -220,10 +220,11 @@ def _child_age_max(policy: policy_values.Policy) -> int | None:
         return None
 
 
-async def check_addon_rules(conn: asyncpg.Connection, asks: list[LineAsk], now: datetime) -> None:
+async def check_addon_rules(conn: asyncpg.Connection, asks: list[LineAsk], now: datetime) -> dict[str, int]:
     """AA-1151 (bk-068, T7): an ``sv:`` line whose service has a published add-on offer follows the offer's sale rules
-    (minimum party, running weekday, cut-off), else 422 ``invalid`` naming the line. One query when the quote has an
-    ``sv:`` line, none otherwise; a service without a published offer is quoted as before."""
+    (running weekday, cut-off), else 422 ``invalid`` naming the line. One query when the quote has an ``sv:`` line,
+    none otherwise. Returns ``{line_ref: offer minimum}`` of the lines below their offer's minimum party (AA-1355: a
+    note, never a refusal)."""
     services: dict[str, str] = {}
     for ask in asks:
         try:
@@ -238,6 +239,8 @@ async def check_addon_rules(conn: asyncpg.Connection, asks: list[LineAsk], now: 
         problem = addon_rules.line_problem(rule, ask.service_date, ask.party, now) if rule else None
         if problem:
             raise B2BError("invalid", f"line {ask.line_ref}: {problem[1]} ({problem[0]})")
+    found = {a.line_ref: addon_rules.below_min(rules.get(services.get(a.line_ref, "")), a.party) for a in asks}
+    return {ref: m for ref, m in found.items() if m}
 
 
 async def _pricing_data(
@@ -535,7 +538,7 @@ async def _line_costs(
         if live
         else []
     )
-    return [LineCost(kind=components.KIND_PLAN) if x.ask.line_ref in hand else next(costs) for x in lines]
+    return [hand_price.line_cost(hand[x.ask.line_ref], x.ask) if x.ask.line_ref in hand else next(costs) for x in lines]
 
 
 @dataclass(frozen=True)
@@ -661,8 +664,10 @@ async def quote_in(
         on=on,
         now=now,
     )  # fmt: skip
-    await check_addon_rules(conn, [line.ask for line in lines], now)
+    addon_min = await check_addon_rules(conn, [line.ask for line in lines], now)
     costs = await _line_costs(conn, lines, hand, pricing_policy)
+    for x, lc in zip(lines, costs, strict=True):  # AA-1355 (S308): a supplier's minimum party is a note, not a rule
+        lc.party = party_note.add(lc.party, addon_min.get(x.ask.line_ref), party_note.ADDON_OFFER)
     own_hold = await conn.fetchval(OWN_HOLD_SQL, partner_id, proposal_ref, proposal_version)
     # AA-1145 (bk-060): the availability engine for every night and component of every line, in one round trip;
     # AA-1153 B8: per DMC; an allotment counts rooms held by others and by earlier lines (app.supply.availability).

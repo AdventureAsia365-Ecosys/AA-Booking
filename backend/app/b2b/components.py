@@ -52,8 +52,10 @@ every rate with one batched query (``rates_in_force_many``), and a quote needing
 rate lookups is refused before any is run (422 ``invalid``).
 
 A line with no rate in force (or an inactive item) is refused with 422 ``invalid`` naming the line; nothing is ever
-priced at a guessed or zero net. Only ids, statuses, units, net amounts and a service's Booking title (to tell a dinner
-from a lunch, AA-1369) are read here: no CIS content (O7).
+priced at a guessed or zero net. A party below every pax band of a unit's rates is priced from the smallest band
+(AA-1355, S308: AA runs a tour for one traveller; :func:`app.supply.rates.rates_in_force_many`) and the line notes it
+(``price_note.party``, :mod:`app.b2b.party_note`). Only ids, statuses, units, net amounts and a service's Booking
+title (to tell a dinner from a lunch, AA-1369) are read here: no CIS content (O7).
 """
 
 from __future__ import annotations
@@ -68,6 +70,7 @@ from typing import Any
 
 import asyncpg
 
+from app.b2b import party_note
 from app.b2b.errors import B2BError
 from app.b2b.hotel_children import child_bases, extra_children, room_child_costs
 from app.b2b.includes import meal_kind
@@ -172,11 +175,18 @@ class LineCost:
     supply: list[SupplyAsk] = field(default_factory=list)  # the availability engine's asks (bk-060)
     parts: list[PartCost] = field(default_factory=list)  # AA-1149: the components of a tp: line (bk-065)
     package: Any = None  # AA-1360: app.b2b.package_quote.PackageNets of a tour line its DMC package prices
+    party: dict[str, Any] | None = None  # AA-1355 (S308): a supplier minimum above the party (app.b2b.party_note)
 
     def notes(self, supply_note: Any) -> dict[str, Any]:
-        """The price-note parts this cost brings (stop-sale dates, B4 child basis, AA-1153 board and hotel children);
-        only the ones it has."""
-        parts = {"supply": supply_note, "child": self.child, "board": self.board, "child_room": self.child_room}
+        """The price-note parts this cost brings (stop-sale dates, B4 child basis, AA-1153 board and hotel children,
+        AA-1355 a supplier minimum above the party); only the ones it has."""
+        parts = {
+            "supply": supply_note,
+            "child": self.child,
+            "board": self.board,
+            "child_room": self.child_room,
+            "party": self.party,
+        }
         return {k: v for k, v in parts.items() if v}
 
 
@@ -431,6 +441,7 @@ async def price_lines(
             dmc = " from the DMC that prices the first night of this room" if i in pinned else ""
             raise _no_price(ask.line_ref, f"no rate in force on {unit.on.isoformat()}{who}{dmc}")
         line = out[unit.line]
+        line.party = party_note.of_rate(line.party, rate)  # AA-1355: priced from the smallest band, noted
         line.rate_ids.append(rate["id"])
         line.supply.append(_supply_ask(unit, ask, rate))
         policy_pct = (child_pct_by_type or {}).get(str(services.get(unit.service_id or "", {}).get("service_type")))

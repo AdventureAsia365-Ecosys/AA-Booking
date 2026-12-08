@@ -366,7 +366,9 @@ def test_gate_routes_and_permissions(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(desk_bookings, "ask_suppliers", entry)
     sales = staff_client(SALES)
     base = "/booking/b2b-desk"
-    assert sales.get(f"{base}/supplier-gate", params={"blocked": "false"}).json() == {"items": []}
+    # AA-1355 (S307 finding): with the ops time zone the desk shows hold ends in (the fallback without a setting).
+    listed_body = sales.get(f"{base}/supplier-gate", params={"blocked": "false"}).json()
+    assert listed_body == {"items": [], "time_zone": "Asia/Ho_Chi_Minh"}
     assert listed.calls[-1][1] == {"blocked": False, "limit": 50, "include_test": False}
     creator = staff_client(Staff("u-2", None, "Writer", "content_creator", True, "reviewer"))
     assert creator.get(f"{base}/supplier-gate").status_code == 403

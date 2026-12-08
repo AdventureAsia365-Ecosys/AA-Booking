@@ -55,4 +55,27 @@ TERMS_GUIDES: dict[str, dict[str, dict[str, str]]] = {
             "Giá trị ban đầu bật.",
         ),
     ),
+    "b2b_voucher_release_days_before": _g(
+        (
+            "How many days before the first service of an agency booking the agency can download its traveller "
+            "vouchers. The booking must also be paid in full and every supplier must have confirmed. Before that the "
+            "agency sees when the vouchers will come; staff can always preview them.",
+            "The agency gets its vouchers earlier, so the travellers can plan sooner; the places of service are known "
+            "earlier too.",
+            "The agency gets its vouchers closer to departure, which limits booking around AA directly with a place.",
+            "Change it when agencies need vouchers earlier for visas or trip documents (raise it), or AA sees bookings "
+            "go around it (lower it).",
+            "Starting value 7 days.",
+        ),
+        (
+            "Đại lý tải được voucher cho khách bao nhiêu ngày trước dịch vụ đầu tiên của booking. Booking cũng phải "
+            "được trả đủ và mọi nhà cung cấp đã xác nhận. Trước đó đại lý thấy ngày voucher sẽ có; nhân viên luôn xem "
+            "trước được.",
+            "Đại lý nhận voucher sớm hơn để khách chuẩn bị; nơi cung cấp dịch vụ cũng lộ ra sớm hơn.",
+            "Đại lý nhận voucher sát ngày đi hơn, hạn chế việc đặt thẳng với nơi cung cấp, bỏ qua AA.",
+            "Đổi khi đại lý cần voucher sớm cho visa hay giấy tờ chuyến đi (tăng), hoặc AA thấy booking bị đặt "
+            "vòng qua (giảm).",
+            "Giá trị ban đầu 7 ngày.",
+        ),
+    ),
 }

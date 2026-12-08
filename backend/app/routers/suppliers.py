@@ -23,11 +23,12 @@ import asyncpg
 from fastapi import APIRouter, Body, Depends, Path, Query, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.agency_billing import booking_terms
 from app.auth.staff import Staff, get_pool, require
 from app.errors import Invalid
 from app.routers.trip_cases import Email
 from app.suppliers import pack_import, pack_template, service
-from app.supply import package_grid_export, rate_review, rate_sheet, rate_sheet_export, template_lists
+from app.supply import contract_terms, package_grid_export, rate_review, rate_sheet, rate_sheet_export, template_lists
 
 router = APIRouter(prefix="/booking", tags=["suppliers"])
 
@@ -223,8 +224,16 @@ async def activate_supplier(
 
 @router.get("/suppliers/{supplier_ref}/contracts")
 async def list_contracts(supplier_ref: SupplierRef, staff: CanRead, pool: Pool) -> dict[str, Any]:
+    """The supplier's contracts; each with its structured ``payment`` terms (bk-060), plus ``aa_default_payment``:
+    what an agency booking priced by a contract takes for each value it leaves empty (AA-1355, S307 finding)."""
     async with pool.acquire() as conn:
-        return await service.list_contracts(conn, supplier_ref, staff)
+        out = await service.list_contracts(conn, supplier_ref, staff)
+        terms = await contract_terms.terms_many(conn, [c["id"] for c in out["items"]])
+        for item in out["items"]:
+            full = terms[item["id"]].out()
+            item["payment"] = {k: full[k] for k in contract_terms.PAYMENT_FIELDS}
+        out["aa_default_payment"] = await booking_terms.aa_default(conn)
+        return out
 
 
 @router.post("/suppliers/{supplier_ref}/contracts", status_code=201)

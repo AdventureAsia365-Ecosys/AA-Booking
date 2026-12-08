@@ -11,6 +11,9 @@
 // (lib/gateLabels.ts). On a phone the status pill and the lines take the full card width (no label beside them), so
 // "1 line waits for suppliers" is never clipped at the card's edge.
 //
+// AA-1355 (S307 finding): every time of day (hold end, price hold, answer due) shows in the ops time zone the API sends
+// (`time_zone`, setting b2b_ops_timezone) with its offset label (ui/booking/ZonedTime.tsx), not the browser's zone.
+//
 // AA-1359: when the suppliers' confirmed nets changed the price, the status shows the final price (provisional →
 // final). It applied at once, lower or higher, and the agency was told (business owner decision D4b = C); the agency
 // decides what to do (S305: no free-cancel right, a cancel follows the normal policy and fees).
@@ -32,6 +35,7 @@ import {
 } from "@/lib/api/supplierGate";
 import { Button, DataTable, DateText, Pill, SegmentedControl, useCan, useToast, useUrlFilters, type BookingTone } from "@/ui";
 import { useT } from "@/ui/core/useI18n";
+import { OpsZone, ZonedTime } from "@/ui/booking/ZonedTime";
 import { MSG } from "./SupplierGateTab.messages";
 
 type T = ReturnType<typeof useT>;
@@ -99,7 +103,7 @@ function LineFacts({ line }: { line: GateLine }) {
       {length && <span>{length.unit === "nights" ? t("{0} nights", length.n) : t("{0} days", length.n)}</span>}
       {line.due_at && (
         <span>
-          {t("due")} <DateText value={line.due_at} withTime />
+          {t("due")} <ZonedTime value={line.due_at} />
         </span>
       )}
       {line.requests.map((r) => (
@@ -126,7 +130,7 @@ function PriceHoldNote({ request }: { request: GateRequest }) {
     return (
       <span data-testid="supplier-gate-request-price-hold">
         {" · "}
-        {t("price held until")} <DateText value={request.price_hold_until} withTime />
+        {t("price held until")} <ZonedTime value={request.price_hold_until} />
       </span>
     );
   }
@@ -198,7 +202,7 @@ function StatusCell({ hold }: { hold: GateHold }) {
     <span className="flex flex-col items-start gap-0.5" data-testid="supplier-gate-agency">
       <Pill tone="info">{t("Waiting for the agency")}</Pill>
       <span className="text-xs text-muted">
-        {t("The agency confirms in its CRM; the hold ends")} <DateText value={hold.expires_at} withTime />
+        {t("The agency confirms in its CRM; the hold ends")} <ZonedTime value={hold.expires_at} />
       </span>
     </span>
   ) : (
@@ -214,7 +218,7 @@ function StatusCell({ hold }: { hold: GateHold }) {
       )}
       {kept && (
         <span className="text-xs text-muted" data-testid="supplier-gate-price-held">
-          {t("Agency holds this price until")} <DateText value={kept} withTime />
+          {t("Agency holds this price until")} <ZonedTime value={kept} />
           {keptBy ? ` · ${keptBy}` : ""}
         </span>
       )}
@@ -263,7 +267,7 @@ function columnsFor(t: T, ask: ((h: GateHold) => void) | null, busy: boolean): C
       id: "expires",
       header: t("Hold ends"),
       accessorFn: (h) => h.expires_at,
-      cell: ({ row }) => <DateText value={row.original.expires_at} withTime />,
+      cell: ({ row }) => <ZonedTime value={row.original.expires_at} />,
     },
     // On a phone card these two take the full width without their label (meta.hideLabelOnCard): a label beside the
     // pill pushed "1 line waits for suppliers" past the card's right edge at 390 px.
@@ -337,6 +341,7 @@ export function SupplierGateTab() {
           </Button>
         </p>
       )}
+      <OpsZone zone={list.data?.time_zone}>
       <DataTable<GateHold>
         searchable={false}
         tableId="b2b-desk-supplier-gate"
@@ -350,6 +355,7 @@ export function SupplierGateTab() {
         emptyDescription={t("An agency hold comes here while a supplier of it has not confirmed. AA confirms the booking once every supplier said yes.")}
         tableMinWidth={980}
       />
+      </OpsZone>
       <p className="mt-3 text-xs text-muted">
         {t("The agency's confirm is refused until every supplier line is confirmed; it sees which lines still wait.")}
       </p>
