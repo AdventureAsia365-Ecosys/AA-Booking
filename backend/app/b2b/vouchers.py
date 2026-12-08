@@ -1,16 +1,30 @@
-"""Service vouchers of a "Book with AA" booking for the agency (AA-1075 bk-12, bk-047; contract booking.b2b.v1 1.7).
+"""Service vouchers of a "Book with AA" booking for the agency (AA-1075 bk-12, bk-047; contract booking.b2b.v1 1.7,
+1.22).
 
-One voucher per **confirmed supplier booking** of a confirmed B2B booking: what the agency's client shows the
-supplier on the day. Generated from the stored data, never uploaded (B2B cases take no document, DM-6.8):
+One voucher per **confirmed supplier booking** of a confirmed B2B booking: what the agency's client shows at the
+place of service on the day. Generated from the stored data, never uploaded (B2B cases take no document, DM-6.8):
 
 - the service (the supplier booking's description), the date and local time, the pick-up and drop-off points and the
   voucher note (``supplier_bookings`` bk-047 columns, kept on the Suppliers tab of the case);
-- the supplier's name and its confirmation ref (no contact field crosses the B2B API: the contract field policy keeps
-  phones and e-mails out, so the agency calls AA, which calls the supplier);
+- **the place of service only** (AA-1355, root ADR 0024 decision 13, data standards DM-6.11, contract 1.22): for a
+  hotel night its hotel's name and address (``place``), and the venue's confirmation number when the DMC passed one
+  on (``hotel_confirmation_ref``, bk-069), else the supplier's confirmation ref. Never the DMC company, its net, its
+  contract terms, its contact or its notes (1.7 printed the supplier's company name; 1.22 stops it). The support
+  contact and the main reference are AA's: the booking reference and AA's 24-hour operations desk;
 - the agency line it covers (a booking of a sold tour component, AA-1149, names its tour line);
 - the travellers of the agency line it covers by age band (what was sold less partial cancellations), else the case;
 - AA's 24-hour operations desk (setting ``b2b_ops_contact`` ``{"label": …}``, a company line AA publishes; no line
   when it is empty).
+
+**When the agency gets them** (ADR 0024 decision 13, AA-1363 scope 1: "vouchers only when the agency has paid in
+full and every line is confirmed"; ``release``): the booking is confirmed and not cancelled, the agency paid it in full
+(its settlement invoice lines of the booking are ``paid``: a full line, or the deposit and the balance lines, the rule
+of the supplier payout gate, :func:`app.ops.payout_gate.agency_paid`), no supplier booking of the case still waits
+(``pending`` / ``requested``), and the first service day is at most ``b2b_voucher_release_days_before`` days away
+(Pricing > Policy, seeded 7 by bk-091; ops time zone). Until then the agency route answers no voucher and ``release``
+says what it waits for (``payment``, ``suppliers``, ``date``, ``cancelled``) and from which day the date allows it.
+Staff (the B2B desk) always see the vouchers of a confirmed booking with the same ``release``, so they can check
+them before the agency can download them.
 
 **No traveller names and no prices.** The agency's CRM prints its lead traveller's name on its own copy (CRM-side
 merge). A cancelled booking has no valid voucher (the list is empty). JSON (the contract ``BookingVouchers``) or
@@ -23,26 +37,40 @@ from __future__ import annotations
 
 import html
 import json
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 
 import asyncpg
 from fastapi.responses import HTMLResponse
 
 from app.b2b import confirmation
+from app.ops import lifecycle, payout_gate
+from app.pricing import policy_values
 
 SETTING = "b2b_ops_contact"
+RELEASE_DAYS = "b2b_voucher_release_days_before"  # Pricing > Policy (bk-091, ADR 0024 decision 13)
+# Why the agency has no voucher yet, in the order the release block lists them.
+WAITING = ("cancelled", "payment", "suppliers", "date")
+# The place of service (ADR 0024 decision 13): a hotel night names its hotel and address; never the supplier (DMC).
 VOUCHERS_SQL = """
 SELECT sb.code, coalesce(sb.b2b_line_ref, ql.line_ref) AS line_ref, sb.item_description, sb.service_date,
-       sb.service_time, sb.pickup_point, sb.dropoff_point, sb.voucher_note, sb.confirmation_ref, sb.pax,
-       s.company_name AS supplier_name
+       sb.service_time, sb.pickup_point, sb.dropoff_point, sb.voucher_note,
+       coalesce(nullif(btrim(sb.hotel_confirmation_ref), ''), sb.confirmation_ref) AS confirmation_ref, sb.pax,
+       h.name AS place_name, h.address AS place_address
 FROM booking.supplier_bookings sb
-JOIN booking.suppliers s ON s.id = sb.supplier_id
+LEFT JOIN booking.hotel_room_types rt ON rt.id = sb.hotel_room_type_id
+LEFT JOIN booking.hotels h ON h.id = rt.hotel_id
 LEFT JOIN booking.trip_case_version_itinerary it ON it.id = sb.version_item_id
 LEFT JOIN booking.b2b_quote_line_parts qp ON qp.id = sb.quote_part_id
 LEFT JOIN booking.b2b_quote_lines ql ON ql.quote_id = $2::uuid AND ql.line_no = coalesce(it.position, qp.line_no)
 WHERE sb.trip_case_id = $1::uuid AND sb.status = 'confirmed'
 ORDER BY sb.service_date NULLS LAST, sb.service_time NULLS LAST, sb.code
+"""
+# The case's live supplier bookings: how many still wait for the supplier, and the first service day.
+SUPPLY_SQL = """
+SELECT count(*) FILTER (WHERE sb.status IN ('pending', 'requested')) AS open,
+       min(sb.service_date) FILTER (WHERE sb.status IN ('pending', 'requested', 'confirmed')) AS first_service
+FROM booking.supplier_bookings sb WHERE sb.trip_case_id = $1::uuid
 """
 
 
@@ -59,14 +87,83 @@ async def ops_contact(conn: asyncpg.Connection) -> dict[str, str] | None:
     return {"label": label} if label else None
 
 
-async def load(conn: asyncpg.Connection, ref: str, *, partner_id: str | None, now: datetime) -> dict[str, Any] | None:
-    """The vouchers of one confirmed B2B booking (``ref`` = booking id, or for staff also the case code), or None."""
+def release_state(
+    *,
+    cancelled: bool,
+    paid: bool,
+    open_lines: int,
+    first_service: date | None,
+    today: date,
+    days_before: int,
+) -> dict[str, Any]:
+    """Whether the agency gets its vouchers (pure): ``status`` ``issued`` | ``waiting``, ``waiting_for`` (codes of
+    :data:`WAITING`), ``from_date`` (the first service day less ``days_before``; null without a service day) and
+    ``days_before``."""
+    from_date = first_service - timedelta(days=days_before) if first_service is not None else None
+    waiting = {
+        "cancelled": cancelled,
+        "payment": not paid,
+        "suppliers": open_lines > 0,
+        "date": from_date is None or today < from_date,
+    }
+    reasons = [code for code in WAITING if waiting[code]]
+    return {
+        "status": "waiting" if reasons else "issued",
+        "waiting_for": reasons,
+        "from_date": from_date,
+        "days_before": days_before,
+    }
+
+
+async def paid_in_full(conn: asyncpg.Connection, hold_id: str | None) -> bool:
+    """The agency paid the booking in full: a ``full`` line, or its ``deposit`` and ``balance`` lines, of its
+    settlement invoices are paid (approved payments; the rule of the supplier payout gate)."""
+    if not hold_id:
+        return False
+    rows = await conn.fetch(payout_gate.AGENCY_LINES_SQL, [hold_id])
+    roles = (r["line_role"] for r in rows if r["status"] == "paid" and r["line_role"] in payout_gate.KINDS)
+    return payout_gate.agency_paid(roles, "balance")
+
+
+async def release(conn: asyncpg.Connection, doc: dict[str, Any]) -> dict[str, Any]:
+    """The release block of one booking (see the module docstring); :class:`policy_values.PolicyUnavailable` when the
+    release days have no approved value (the routes answer 503)."""
+    tz = await lifecycle.ops_timezone(conn)
+    today = await lifecycle.ops_today(conn, tz)
+    days = (await policy_values.require(conn, today, RELEASE_DAYS)).integer(RELEASE_DAYS)
+    supply = await conn.fetchrow(SUPPLY_SQL, doc["booking_id"])
+    first = (supply["first_service"] if supply else None) or doc.get("start_date")
+    return release_state(
+        cancelled=doc["status"] != "confirmed",
+        paid=await paid_in_full(conn, doc.get("hold_id")),
+        open_lines=int(supply["open"] or 0) if supply else 0,
+        first_service=first,
+        today=today,
+        days_before=days,
+    )
+
+
+def _place(r: Any) -> dict[str, Any] | None:
+    name = " ".join(str(r["place_name"] or "").split())[:200]
+    if not name:
+        return None
+    address = " ".join(str(r["place_address"] or "").split())[:300]
+    return {"name": name, "address": address or None}
+
+
+async def load(
+    conn: asyncpg.Connection, ref: str, *, partner_id: str | None, now: datetime, staff: bool = False
+) -> dict[str, Any] | None:
+    """The vouchers of one confirmed B2B booking (``ref`` = booking id, or for staff also the case code), or None.
+
+    The agency (``staff`` false) gets the vouchers only once ``release`` says ``issued``; staff always see them."""
     doc = await confirmation.load(conn, ref, partner_id=partner_id, now=now)
     if doc is None:
         return None
     pax_by_line = {line["line_ref"]: line["pax"] for line in doc["lines"]}
+    state = await release(conn, doc)
     vouchers: list[dict[str, Any]] = []
-    if doc["status"] == "confirmed":
+    if doc["status"] == "confirmed" and (staff or state["status"] == "issued"):
         quote_id = await conn.fetchval(
             "SELECT quote_id::text FROM booking.b2b_holds WHERE id = $1::uuid", doc["hold_id"]
         )
@@ -80,7 +177,7 @@ async def load(conn: asyncpg.Connection, ref: str, *, partner_id: str | None, no
                     "service_time": r["service_time"].strftime("%H:%M") if r["service_time"] else None,
                     "pickup_point": r["pickup_point"],
                     "dropoff_point": r["dropoff_point"],
-                    "supplier": {"name": r["supplier_name"]},
+                    "place": _place(r),
                     "confirmation_ref": r["confirmation_ref"],
                     "travellers": dict(pax_by_line.get(r["line_ref"]) or doc["travellers"]),
                     "note": r["voucher_note"],
@@ -95,9 +192,11 @@ async def load(conn: asyncpg.Connection, ref: str, *, partner_id: str | None, no
         "start_date": doc["start_date"],
         "end_date": doc["end_date"],
         "ops_contact": await ops_contact(conn),
+        "release": state,
         "vouchers": vouchers,
         "_agency_name": doc.get("_agency_name"),
         "_issuer": doc.get("issuer"),
+        "_staff": staff,
     }
 
 
@@ -110,8 +209,36 @@ VOUCHER_STYLE = (
     + """
 .voucher{page-break-after:always;border:1px solid #d1d9e0;border-radius:8px;padding:20px;margin-bottom:24px}
 .voucher:last-child{page-break-after:auto}.no{font-family:monospace;font-size:15px}
+.notice{border:1px solid #d4a72c;background:#fff8c5;border-radius:8px;padding:10px 14px;margin-bottom:16px}
 """
 )
+
+
+WAITING_TEXT = {
+    "cancelled": "the booking is cancelled",
+    "payment": "the booking is not paid in full yet",
+    "suppliers": "a service is not confirmed by its supplier yet",
+    "date": "it is not yet close enough to departure",
+}
+
+
+def notice(doc: dict[str, Any]) -> str:
+    """The line above the vouchers while they are not issued (escaped): to the agency, when they come; to staff, that
+    the agency cannot download them yet."""
+    state = doc.get("release") or {}
+    if state.get("status") != "waiting":
+        return ""
+    why = "; ".join(WAITING_TEXT[c] for c in state.get("waiting_for", []) if c in WAITING_TEXT)
+    when = state.get("from_date")
+    days = state.get("days_before")
+    lead = "Preview: not yet issued to the agency" if doc.get("_staff") else "The vouchers are not issued yet"
+    tail = (
+        f" Vouchers are issued once the booking is paid in full, every service is confirmed and from "
+        f"{confirmation._day(when)} ({days} days before the first service)."
+        if when is not None
+        else " Vouchers are issued once the booking is paid in full and every service is confirmed, close to departure."
+    )
+    return f'<p class="notice"><strong>{html.escape(lead)}:</strong> {html.escape(why)}.{html.escape(tail)}</p>'
 
 
 def render_html(doc: dict[str, Any]) -> str:
@@ -121,16 +248,18 @@ def render_html(doc: dict[str, Any]) -> str:
     contact_text = contact["label"] if contact else ""
     pages = []
     for v in doc["vouchers"]:
+        place = v.get("place") or {}
         facts = [
+            ("Booking reference", doc["trip_case_code"]),
             ("Service", v["service"]),
             ("Date", confirmation._day(v["service_date"])),
             ("Time", v["service_time"] or "-"),
             ("Pick-up", v["pickup_point"] or "-"),
             ("Drop-off", v["dropoff_point"] or "-"),
             ("Travellers", confirmation._travellers(v["travellers"])),
-            ("Supplier", v["supplier"]["name"]),
-            ("Supplier confirmation", v["confirmation_ref"] or "-"),
-            ("Booking reference", doc["trip_case_code"]),
+            *([("Place", place["name"])] if place.get("name") else []),
+            *([("Address", place["address"])] if place.get("address") else []),
+            ("Confirmation number", v["confirmation_ref"] or "-"),
             ("Agency reference", doc["proposal_ref"]),
         ]
         if contact_text:
@@ -145,11 +274,9 @@ def render_html(doc: dict[str, Any]) -> str:
             '<p class="muted">Lead traveller: ______________________ (filled in by the agency)</p>'
             "</section>"
         )
-    body = (
-        "".join(pages)
-        if pages
-        else '<p class="muted">No voucher: the booking is cancelled or no service is confirmed by a supplier yet.</p>'
-    )
+    waiting = notice(doc)
+    empty = "" if waiting else '<p class="muted">No voucher: no service is confirmed by a supplier yet.</p>'
+    body = waiting + ("".join(pages) if pages else empty)
     return (
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'

@@ -1,5 +1,5 @@
 """The shared models of the ``booking.b2b.v1`` routers (split out of :mod:`app.routers.b2b`, file size limit):
-the strict base, ``Money`` and (1.18, AA-1359) the final quote of a hold."""
+the strict base, ``Money``, ``Travellers`` and (1.18, AA-1359) the final quote of a hold."""
 
 from __future__ import annotations
 
@@ -19,6 +19,12 @@ class Strict(BaseModel):
 class Money(Strict):
     amount: str = Field(pattern=r"^-?\d+(\.\d{1,2})?$")
     currency: Currency
+
+
+class Travellers(Strict):
+    adult: int = Field(ge=0)
+    child: int = Field(ge=0)
+    infant: int = Field(ge=0)
 
 
 # 1.18 (AA-1359): every final price applies at once (business owner decision D4b = C), so applied is the only status.

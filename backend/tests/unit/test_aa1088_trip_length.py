@@ -83,7 +83,9 @@ async def test_confirmation_shows_the_whole_tour_for_a_case_stored_with_end_equa
 async def test_vouchers_carry_the_same_end_date() -> None:
     conn = _doc_conn(START)
     conn.on("SELECT quote_id::text FROM booking.b2b_holds", "30000000-0000-4000-8000-000000000003")
-    conn.on("JOIN booking.suppliers s ON s.id = sb.supplier_id", [])
+    conn.on("LEFT JOIN booking.hotels h", [])
+    conn.on("FILTER (WHERE sb.status IN ('pending', 'requested')) AS open", {"open": 0, "first_service": None})
+    conn.on("SELECT (now() AT TIME ZONE", date(2027, 2, 1))
     doc = await vouchers.load(conn, CASE, partner_id="p-1", now=NOW)
     assert doc is not None and doc["end_date"] == date(2027, 3, 6)
 

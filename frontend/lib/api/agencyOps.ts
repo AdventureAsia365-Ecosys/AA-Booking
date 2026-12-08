@@ -97,6 +97,8 @@ export interface EntryPage {
   awaiting_approval: number;
   limit: number;
   offset: number;
+  /** AA-1355: the ops time zone the desk shows each hold's end in (setting b2b_ops_timezone). */
+  time_zone?: string | null;
 }
 
 export interface EntryLine {
