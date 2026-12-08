@@ -633,6 +633,69 @@
         "selector": "button[aria-label]"
       }
     ],
+    "/agency-bookings [1440 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/agency-bookings [1440 light]": [
+      {
+        "rule": "color-contrast",
+        "hash": "1b8c3ca4f0db2456",
+        "selector": "span[title]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "88ec9992bf3a4657",
+        "selector": "button[lang=\"vi\"]"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "aa92a8729de02c69",
+        "selector": ".aa-topbar-search"
+      },
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "d68c0396905d93e6",
+        "selector": "button[data-testid]"
+      }
+    ],
+    "/agency-bookings [390 dark]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
+    "/agency-bookings [390 light]": [
+      {
+        "rule": "label-content-name-mismatch",
+        "hash": "6c0db805e3857feb",
+        "selector": "button[aria-label]"
+      }
+    ],
     "/audit-log [1440 dark]": [
       {
         "rule": "label-content-name-mismatch",

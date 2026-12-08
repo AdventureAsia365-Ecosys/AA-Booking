@@ -1,5 +1,6 @@
 "use client";
-// app/(staff)/b2b-desk/_parts/AgencyBookingsTab.tsx — B2B desk → "Agency bookings" (AA-1075 bk-11, bk-047).
+// app/(staff)/b2b-desk/_parts/AgencyBookingsTab.tsx — B2B → "Agency bookings" (AA-1075 bk-11, bk-047), its own page
+// /agency-bookings since the desk became an inbox (data entry, not a queue: UI/UX audit of 01/12/2026).
 //
 // Bookings AA staff enter for an agency that wrote by e-mail or chat: one call quotes, holds and confirms with the
 // agency API's own rules (seats, allotments, credit stop, cancellation policy), and the agency's CRM imports the
@@ -40,6 +41,7 @@ import {
   FormDrawer,
   IconButton,
   Input,
+  Money,
   Pill,
   SegmentedControl,
   Select,
@@ -137,9 +139,8 @@ export function AgencyBookingsTab() {
         const e = row.original;
         return (
           <span className="flex flex-col text-[13px] text-body">
-            <span className="font-medium text-ink">
-              {e.total} {e.currency}
-            </span>
+            {/* UI/UX audit 01/12/2026: the kit Money format ("4221000.00 VND" was printed raw). */}
+            <Money amount={e.total} currency={e.currency} strong />
             {e.override_total && (
               <span className="text-xs text-muted" title={e.override_reason ?? ""}>
                 {t("Rule price {0}{1}", e.quoted_total, e.floor_total ? ` · floor ${e.floor_total}` : "")}

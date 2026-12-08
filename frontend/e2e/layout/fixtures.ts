@@ -54,7 +54,7 @@ import type { ParamVersion, PolicyListing, PolicyParam } from "../../lib/api/pol
 import type { ComponentSuggestions, NextStep, PlanComponents, SuggestionCandidate, Workbench, WorkbenchItem } from "../../lib/api/priceWorkbench";
 import type { HolidayEvent, Person, PlanCalendar, PriceVersion, SeasonCalendar, SeasonCode, VersionList } from "../../lib/api/priceVersions";
 import type { OrphanedPlanItem, PriceMatrix, TripPlanDetail, TripPlanFacets, TripPlanListItem } from "../../lib/api/tripPlans";
-import type { DeskDepartures, DeskSummary, OnRequestLine, OnRequestPage } from "../../lib/api/b2bDesk";
+import type { DeskDepartures, DeskInbox, DeskSummary, InboxItem, OnRequestLine, OnRequestPage } from "../../lib/api/b2bDesk";
 import type { Allotment, AllotmentList, Departure, DepartureList } from "../../lib/api/departures";
 import type { BoardDeparture, BoardDetail, BoardPage } from "../../lib/api/departureBoard";
 import type { CountryDetail, CountryItem, CountryList, DestinationDetail, DestinationItem, DestinationPage } from "../../lib/api/geo";
@@ -1520,6 +1520,40 @@ const DESK_SUMMARY: DeskSummary = {
   supplier_requests: { open: 12, overdue: 5, answered: 9, all: 21 }, supplier_gate: { waiting: 7 },
   agency_bookings: { awaiting_approval: 2 }, include_test: false,
 };
+// AA-1322: the desk inbox, one row of every action (worst case: long agency, item and supplier names, a late deadline,
+// a passed service date, a price change with both totals).
+const INBOX_ACTIONS: [InboxItem["kind"], InboxItem["action"]][] = [
+  ["quote_requested", "chase_supplier"], ["quote_requested", "ask_suppliers"], ["supplier_answered", "offer_alternative"],
+  ["supplier_answered", "ask_again"], ["price_changed", "follow_up_price"], ["agency_confirmed", "answer_line"],
+  ["agency_confirmed", "answer_on_suppliers_tab"], ["agency_confirmed", "send_supplier_booking"],
+  ["agency_confirmed", "issue_invoice"], ["payment_received", "approve_payment"], ["hold_ends_soon", "chase_suppliers_hold"],
+  ["hold_ends_soon", "remind_agency"],
+];
+function inboxItem(i: number): InboxItem {
+  const [kind, action] = INBOX_ACTIONS[i % INBOX_ACTIONS.length];
+  const confirmed = kind === "agency_confirmed" || kind === "payment_received";
+  const money = action === "follow_up_price" || action === "issue_invoice" || action === "approve_payment";
+  return {
+    key: `${action}:${i}`, kind, action,
+    waiting_since: `2026-09-${pad(27 - (i % 20), 2)}T0${i % 9}:15:00+00:00`,
+    due_at: kind === "payment_received" || action === "issue_invoice" ? null : `2026-09-${pad(26 + (i % 4), 2)}T10:00:00+00:00`,
+    agency_name: `Lanternfield Travel & Expeditions Partnership Company ${i + 1}`,
+    case_code: confirmed ? `TC-${pad(40 + i, 6)}` : null,
+    proposal_ref: confirmed ? null : `crm-proposal:${uuid("e", i)}`,
+    title: "Grand Indochina Discovery: Hanoi, Ha Long Bay, Hoi An, Angkor and the Mekong Delta",
+    detail: action === "issue_invoice" ? "deposit" : "Lotus Garden Hotels & Resorts Destination Management Company",
+    service_date: "2026-10-05", service_date_passed: i === 5,
+    hold_id: uuid("h", i), line_ref: confirmed ? "room" : null, request_code: `SR-${pad(100 + i, 6)}`,
+    supplier_booking: action === "send_supplier_booking" ? `SB-${pad(i, 6)}` : null,
+    invoice_id: money ? uuid("f", i) : null, invoice_number: action === "approve_payment" ? "AAT-2026-000004" : null,
+    amount: money ? { currency: "USD", value: "12480.00", before: action === "follow_up_price" ? "11950.00" : null } : null,
+  };
+}
+const DESK_INBOX: DeskInbox = {
+  items: range(ROWS).map(inboxItem),
+  counts: { quote_requested: 5, supplier_answered: 4, price_changed: 2, agency_confirmed: 8, payment_received: 2, hold_ends_soon: 4 },
+  total: 25, truncated: true, unavailable: [], billing: true, hold_ends_soon_hours: 24, time_zone: "Asia/Ho_Chi_Minh",
+};
 // AA-1075: a departure manifest (counts only) and staff-entered agency bookings.
 function manifest(id: string) {
   return {
@@ -2514,6 +2548,7 @@ export function answer(method: string, path: string, query: URLSearchParams): Fi
   if (at(0) === "catalog" && at(1) === "trip-plans" && at(3) === "season-calendar") return ok(PLAN_CALENDAR);
 
   if (p === "b2b-desk/summary") return ok(DESK_SUMMARY);
+  if (p === "b2b-desk/inbox") return ok(DESK_INBOX);
   if (p === "b2b-desk/on-request") {
     const state = (query.get("state") || "open") as OnRequestPage["state"];
     return ok({ ...page(range(ROWS).map(onRequestLine), 63), state } satisfies OnRequestPage);

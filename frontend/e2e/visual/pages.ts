@@ -58,6 +58,8 @@ export const PAGES: VisualPage[] = [
   { slug: "agency-settlement", route: "/agency-billing/invoices/[ref]", path: "/agency-billing/invoices/AAT-2026-000001", auth: "staff" },
   { slug: "audit-log", route: "/audit-log", path: "/audit-log", auth: "staff" },
   { slug: "b2b-desk", route: "/b2b-desk", path: "/b2b-desk", auth: "staff" },
+  // AA-1322: the desk's former Agency bookings tab, its own page.
+  { slug: "agency-bookings", route: "/agency-bookings", path: "/agency-bookings", auth: "staff" },
   // AA-1073 rest (bk-048): the departure board (calendar) and one departure's drawer.
   { slug: "departures", route: "/departures", path: "/departures", auth: "staff" },
   { slug: "departures-drawer", route: "/departures", path: "/departures?departure=cccc-0000-4000-8000-000000000001", auth: "staff" },

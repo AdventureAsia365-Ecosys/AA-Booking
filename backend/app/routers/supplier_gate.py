@@ -86,6 +86,7 @@ class GateHold(Strict):
     start_date: date | None
     end_date: date | None = Field(description="The trip's last day (tour days, room nights)")
     expires_at: datetime
+    placed_at: datetime | None = Field(default=None, description="When the agency placed the hold")
     ready: bool = Field(description="Every supplier said yes")
     lines: list[GateLine]
     final_quote: GateFinalQuote | None = None

@@ -5887,6 +5887,19 @@
             "title": "Partner Id",
             "type": "string"
           },
+          "placed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the agency placed the hold",
+            "title": "Placed At"
+          },
           "proposal_ref": {
             "title": "Proposal Ref",
             "type": "string"
@@ -6606,6 +6619,356 @@
           "nights"
         ],
         "title": "HotelNights",
+        "type": "object"
+      },
+      "InboxAmount": {
+        "additionalProperties": false,
+        "properties": {
+          "before": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The provisional total of a price change",
+            "title": "Before"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "value": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "currency",
+          "value",
+          "before"
+        ],
+        "title": "InboxAmount",
+        "type": "object"
+      },
+      "InboxItem": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "description": "AA's next move (the page words it)",
+            "enum": [
+              "chase_supplier",
+              "ask_suppliers",
+              "ask_again",
+              "offer_alternative",
+              "follow_up_price",
+              "answer_line",
+              "answer_on_suppliers_tab",
+              "send_supplier_booking",
+              "issue_invoice",
+              "approve_payment",
+              "chase_suppliers_hold",
+              "remind_agency"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "agency_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agency Name"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InboxAmount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "case_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Code"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The supplier, or the invoice part (deposit, balance, full)",
+            "title": "Detail"
+          },
+          "due_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The deadline of the next move, when one applies",
+            "title": "Due At"
+          },
+          "hold_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold Id"
+          },
+          "invoice_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Id"
+          },
+          "invoice_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Number"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "quote_requested",
+              "supplier_answered",
+              "price_changed",
+              "agency_confirmed",
+              "payment_received",
+              "hold_ends_soon"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "line_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line Ref"
+          },
+          "proposal_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The agency's reference before AA confirmed",
+            "title": "Proposal Ref"
+          },
+          "request_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Code"
+          },
+          "service_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Date"
+          },
+          "service_date_passed": {
+            "title": "Service Date Passed",
+            "type": "boolean"
+          },
+          "supplier_booking": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Booking"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The trip, item or service concerned",
+            "title": "Title"
+          },
+          "waiting_since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since when the agency has waited",
+            "title": "Waiting Since"
+          }
+        },
+        "required": [
+          "key",
+          "kind",
+          "action",
+          "waiting_since",
+          "due_at",
+          "agency_name",
+          "case_code",
+          "proposal_ref",
+          "title",
+          "detail",
+          "service_date",
+          "service_date_passed",
+          "hold_id",
+          "line_ref",
+          "request_code",
+          "supplier_booking",
+          "invoice_id",
+          "invoice_number",
+          "amount"
+        ],
+        "title": "InboxItem",
+        "type": "object"
+      },
+      "InboxOut": {
+        "additionalProperties": false,
+        "properties": {
+          "billing": {
+            "description": "Draft invoices and payments to approve are listed (agency_billing.read)",
+            "title": "Billing",
+            "type": "boolean"
+          },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Rows per kind (every kind, full totals)",
+            "title": "Counts",
+            "type": "object"
+          },
+          "hold_ends_soon_hours": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold Ends Soon Hours"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InboxItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "time_zone": {
+            "title": "Time Zone",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "truncated": {
+            "description": "A source had more rows than it lists",
+            "title": "Truncated",
+            "type": "boolean"
+          },
+          "unavailable": {
+            "description": "Kinds not listed: no policy value in force",
+            "items": {
+              "enum": [
+                "quote_requested",
+                "supplier_answered",
+                "price_changed",
+                "agency_confirmed",
+                "payment_received",
+                "hold_ends_soon"
+              ],
+              "type": "string"
+            },
+            "title": "Unavailable",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "counts",
+          "total",
+          "truncated",
+          "unavailable",
+          "billing",
+          "hold_ends_soon_hours",
+          "time_zone"
+        ],
+        "title": "InboxOut",
         "type": "object"
       },
       "IncidentIn": {
@@ -20115,6 +20478,55 @@
           }
         ],
         "summary": "Reject Entry",
+        "tags": [
+          "b2b"
+        ]
+      }
+    },
+    "/booking/b2b-desk/inbox": {
+      "get": {
+        "description": "The cases where the next move is AA's while an agency waits, longest wait first (``include_test``: synthetic\nagencies too).",
+        "operationId": "get_inbox_booking_b2b_desk_inbox_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "include_test",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Test",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Inbox",
         "tags": [
           "b2b"
         ]

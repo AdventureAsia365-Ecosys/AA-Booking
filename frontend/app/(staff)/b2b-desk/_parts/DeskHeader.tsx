@@ -16,11 +16,13 @@ function useDeskT() {
 }
 
 /** The desk's tabs; each badge is the default list's own count (the summary reads the list's query, desk UX). */
-export function deskTabs(t: DeskT, s: DeskSummary | undefined) {
+/** AA-1322: the Inbox is first (the default tab; its count is the inbox's own total, once read); Agency bookings is a
+ *  page of its own (/agency-bookings). */
+export function deskTabs(t: DeskT, s: DeskSummary | undefined, inboxTotal?: number) {
   return [
+    { key: "inbox", label: t("Inbox"), count: inboxTotal },
     { key: "on-request", label: t("On request"), count: s?.on_request.open },
     { key: "departures", label: t("Departures & incidents"), count: s ? s.open_incidents + (s.departures_at_risk ?? 0) : undefined },
-    { key: "agency-bookings", label: t("Agency bookings"), count: s?.agency_bookings?.awaiting_approval },
     { key: "supplier-requests", label: t("Supplier requests"), count: s?.supplier_requests?.open },
     { key: "supplier-gate", label: t("Waiting for suppliers"), count: s?.supplier_gate?.waiting },
   ];

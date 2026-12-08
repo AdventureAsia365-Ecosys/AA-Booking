@@ -7,8 +7,10 @@
 // Tab "Departures": departures from 14 days ago to 90 days ahead, seats, how many agencies are on each, and the open
 // incident; "Flag incident" picks a code (no free text: an incident never carries traveller data), "Clear" ends it.
 // Every answer, flag and clear reaches the agencies as an event on booking.b2b.v1 GET /events (the CRM shows it).
-// Tab "Agency bookings" (AA-1075): bookings staff enter for an agency, and prices below the floor to approve; each
-// departure links to its operations manifest.
+// AA-1075 "Agency bookings" (bookings staff enter for an agency, prices below the floor to approve) is its own page
+// since AA-1322 (/agency-bookings; the old ?tab=agency-bookings URL redirects there).
+// AA-1322 (UI/UX audit of 01/12/2026): tab "Inbox" (InboxTab.tsx, the default) lists in one place what agencies wait on
+// from AA, longest wait first; an on-request line whose service date has passed says so, and its Accept confirm warns.
 // AA-1073: the Departures tab shows the minimum to operate and an "At risk" badge (the daily watch found the departure
 // short of its minimum on its decision date; decide on the trip plan's Departures tab: run anyway or cancel), and "Run
 // checks now" queues the watch and the allotment release at once.
@@ -19,7 +21,8 @@
 // AA-1369: an on-request line whose hotel night is on half board / full board / all inclusive while a dinner or meal
 // service is priced the same day shows "Possible double dinner" (check with the supplier; the price is as quoted).
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { RefreshCw } from "lucide-react";
@@ -58,7 +61,7 @@ import {
 } from "@/ui";
 import { SavedTabs } from "../../_parts/SavedTabs";
 import { ChargeFeeModal } from "../../departures/_parts/ChargeFeeModal";
-import { AgencyBookingsTab } from "./AgencyBookingsTab";
+import { InboxTab, useInbox } from "./InboxTab";
 import { DepartureTiles, DueSoonTile, OnRequestTile, SupplierTiles, deskTabs } from "./DeskHeader";
 import { SupplierRequestsTab } from "./SupplierRequestsTab";
 import { SupplierGateTab } from "./SupplierGateTab";
@@ -107,9 +110,10 @@ function pax(p: OnRequestLine["pax"]): string {
 export function B2BDeskView() {
   const t = useT(MSG);
   const { get, set } = useUrlFilters();
-  const tab = get("tab") || "on-request";
+  const tab = get("tab") || "inbox";
   // Desk UX: test agencies and superseded supplier requests are hidden from every list and count unless switched on.
   const includeTest = get("test") === "1";
+  const inbox = useInbox(includeTest, tab === "inbox");
   const summary = useQuery({
     queryKey: ["b2b-desk", "summary", includeTest],
     queryFn: () => b2bDeskApi.summary(includeTest),
@@ -119,7 +123,7 @@ export function B2BDeskView() {
   return (
     <PageFrame
       title={t("B2B desk")}
-      description={t("Agency bookings that need AA ops: on-request lines to accept or decline within 1 business day, and incidents on departures. Agencies see every answer in their CRM.")}
+      description={t("What agencies wait on from AA, in one inbox, and the lists behind it: supplier requests, holds waiting for suppliers, on-request lines to answer within 1 business day, and departures. Agencies see every answer in their CRM.")}
       actions={
         <span className="flex items-center gap-2 text-[13px] text-body">
           <Switch checked={includeTest} onChange={(on) => set("test", on ? "1" : null)} label={t("Show test data")} />
@@ -135,7 +139,7 @@ export function B2BDeskView() {
       </div>
       <Section>
         <div className="mb-4">
-          <SavedTabs wrapOnPhone tabs={deskTabs(t, s)} />
+          <SavedTabs wrapOnPhone tabs={deskTabs(t, s, inbox.data?.total)} />
         </div>
         <DeskTab tab={tab} />
       </Section>
@@ -144,16 +148,28 @@ export function B2BDeskView() {
 }
 
 const DESK_TABS: Record<string, () => ReactNode> = {
+  "on-request": OnRequestTab,
   departures: DeparturesTab,
-  "agency-bookings": AgencyBookingsTab,
+  "agency-bookings": MovedToAgencyBookings,
   "supplier-requests": SupplierRequestsTab,
   "supplier-gate": SupplierGateTab,
 };
 
-/** The open tab's body ("On request" by default). */
+/** The open tab's body ("Inbox" by default). */
 function DeskTab({ tab }: { tab: string }) {
-  const Body = DESK_TABS[tab] ?? OnRequestTab;
+  const Body = DESK_TABS[tab] ?? InboxTab;
   return <Body />;
+}
+
+/** AA-1322: the former tab's URL opens the Agency bookings page (the test switch kept). */
+function MovedToAgencyBookings() {
+  const router = useRouter();
+  const { get } = useUrlFilters();
+  const test = get("test") === "1";
+  useEffect(() => {
+    router.replace(`/agency-bookings${test ? "?test=1" : ""}`);
+  }, [router, test]);
+  return null;
 }
 
 // ── On request ───────────────────────────────────────────────────────────────
@@ -198,6 +214,9 @@ function OnRequestTab() {
             <Pill tone={meta.tone} title={tx(meta.help)}>
               {tx(meta.label)}
             </Pill>
+            {row.original.service_date_passed && row.original.status === "on_request" && (
+              <Pill tone="danger">{t("Service date passed")}</Pill>
+            )}
             {row.original.answer_due_at && row.original.status === "on_request" && (
               <span className="text-xs text-muted">
                 {t("by")} <DateText value={row.original.answer_due_at} withTime />
@@ -388,6 +407,11 @@ function AcceptConfirm({ line, busy, onClose, onConfirm }: {
             <span className="mt-2 block">
               {t("The line becomes confirmed and the agency sees it in its CRM at once. Accept only after the supplier said yes.")}
             </span>
+            {line.service_date_passed && (
+              <span className="mt-2 block font-semibold text-danger" data-testid="accept-service-date-passed">
+                {t("The service date has passed: check with the supplier that the service ran before you accept.")}
+              </span>
+            )}
             <div className="mt-3">
               <SupplierOverrideField value={reason} onChange={setReason} action="accept" />
             </div>

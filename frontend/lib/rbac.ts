@@ -140,6 +140,8 @@ export const PAGE_RULES: readonly PageRule[] = [
   { pattern: "/trip-checks", perms: ["ops.read"] },
   // B2B desk (AA-975): on-request lines and departure incidents (API b2b_desk.*).
   { pattern: "/b2b-desk", perms: ["b2b_desk.read"] },
+  // AA-1322: Agency bookings, the desk's former tab, on its own page (API b2b_desk.read lists, b2b_desk.book enters).
+  { pattern: "/agency-bookings", perms: ["b2b_desk.read"] },
   // AA-1075 (bk-13): the operations manifest of a departure (API ops.read).
   { pattern: "/b2b-desk/manifest/:id", perms: ["ops.read"] },
   // AA-1073 rest (bk-048): the departure board across trip plans (API b2b_desk.read).

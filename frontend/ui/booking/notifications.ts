@@ -49,7 +49,7 @@ export function notificationTarget(n: StaffNotification): { href: string; label:
   const code = text(n, "code");
   // The operations reminders name their case in `case_code` (trip_check.due, supplier_booking.waiting).
   const caseCode = code ?? text(n, "case_code");
-  if (n.type === "b2b.on_request") return { href: "/b2b-desk", label: "Open B2B desk" };
+  if (n.type === "b2b.on_request") return { href: "/b2b-desk?tab=on-request", label: "Open B2B desk" };
   if (n.type === "trip_check.due") {
     const ref = caseCode ?? n.entity_id;
     return ref ? { href: `/cases/${encodeURIComponent(ref)}?tab=checks`, label: "Open checks" } : null;

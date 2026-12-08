@@ -164,6 +164,7 @@ async def hold_view(conn: asyncpg.Connection, hold: Any) -> dict[str, Any]:
         "proposal_ref": hold["proposal_ref"],
         **span,
         "expires_at": hold["expires_at"],
+        "placed_at": hold.get("created_at"),  # AA-1322: the desk inbox counts the agency's wait from here
         "ready": not any(line["blocking"] for line in lines),
         "lines": lines,
         "final_quote": final,

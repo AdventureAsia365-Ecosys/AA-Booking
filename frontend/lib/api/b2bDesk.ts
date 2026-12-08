@@ -2,6 +2,7 @@
 // AA-975 (bk-022) — typed calls for the B2B desk (backend routers/b2b_desk.py, app/b2b/desk.py). Read b2b_desk.read,
 // write b2b_desk.write (admin, sales, contracting).
 //
+//   GET  /booking/b2b-desk/inbox?include_test                           the cases where the next move is AA's (AA-1322)
 //   GET  /booking/b2b-desk/summary                                         open / overdue / due-soon lines, open incidents
 //   GET  /booking/b2b-desk/on-request?state=open|answered|all&limit&offset  on-request lines of confirmed B2B bookings
 //   POST /booking/b2b-desk/on-request/{hold_id}/lines/{line_ref}/accept | /decline {decline_code}
@@ -16,6 +17,7 @@
 import { bkGet, bkSend } from "./client";
 import type { IsoDate, IsoDateTime } from "./types";
 import type { LineWarning } from "@/ui/booking/doubleDinner";
+import type { InboxAction, InboxKind } from "@/lib/deskInbox";
 
 const enc = encodeURIComponent;
 
@@ -72,6 +74,48 @@ export interface OnRequestLine {
   warnings?: LineWarning[];
   /** B2B desk UX: accepted by the system on its suppliers' confirmation (no staff member). */
   auto_accepted?: boolean;
+  /** The service date is before today in the ops time zone (the line should have been answered already). */
+  service_date_passed?: boolean;
+}
+
+/** One row of the desk inbox: a case where the next move is AA's while the agency waits. */
+export interface InboxItem {
+  key: string;
+  kind: InboxKind;
+  action: InboxAction;
+  waiting_since: IsoDateTime | null;
+  due_at: IsoDateTime | null;
+  agency_name: string | null;
+  case_code: string | null;
+  /** The agency's reference before AA confirmed (a CRM key). */
+  proposal_ref: string | null;
+  title: string | null;
+  /** The supplier, or the invoice part (deposit, balance, full). */
+  detail: string | null;
+  service_date: IsoDate | null;
+  service_date_passed: boolean;
+  hold_id: string | null;
+  line_ref: string | null;
+  request_code: string | null;
+  supplier_booking: string | null;
+  invoice_id: string | null;
+  invoice_number: string | null;
+  /** AA's own document amount; `before` = the provisional total of a price change. */
+  amount: { currency: string; value: string; before: string | null } | null;
+}
+
+export interface DeskInbox {
+  items: InboxItem[];
+  counts: Record<InboxKind, number>;
+  total: number;
+  /** A source had more rows than the inbox lists (open its tab for the rest). */
+  truncated: boolean;
+  /** Kinds not listed because their policy value is not in force. */
+  unavailable: InboxKind[];
+  /** Draft invoices and payments to approve are listed (the viewer reads agency billing). */
+  billing: boolean;
+  hold_ends_soon_hours: number | null;
+  time_zone: string;
 }
 
 export interface OnRequestPage {
@@ -135,6 +179,7 @@ export interface DeskDepartures {
 }
 
 export const b2bDeskApi = {
+  inbox: (includeTest = false) => bkGet<DeskInbox>("b2b-desk/inbox", { include_test: includeTest }),
   summary: (includeTest = false) => bkGet<DeskSummary>("b2b-desk/summary", { include_test: includeTest }),
   onRequest: (q: { state?: LineState; limit?: number; offset?: number; include_test?: boolean }) =>
     bkGet<OnRequestPage>("b2b-desk/on-request", q),
