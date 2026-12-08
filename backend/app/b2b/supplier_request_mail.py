@@ -39,7 +39,7 @@ from zoneinfo import ZoneInfo
 
 import asyncpg
 
-from app import mailer
+from app import mail_roles, mailer
 from app.b2b import supplier_requests as sr
 from app.jobs import queue
 from app.jobs.queue import Job
@@ -211,6 +211,13 @@ def _message(settings: Settings, view: dict[str, Any], email: str, *, withdrawn:
     return mailer.Message(to=to, subject=subject[:200], text=text, html=body)
 
 
+async def _routed(pool: asyncpg.Pool, settings: Settings, message: mailer.Message) -> mailer.Message:
+    """AA-1384: Reply-To info@ (the supplier role mailbox, CIS setting via catalog.v_mail_role_mailboxes_v1), plus
+    the prod-only blind copy; unchanged when the mailboxes cannot be read."""
+    boxes = await mail_roles.load(pool)
+    return mail_roles.route(message, mail_roles.KIND_ROLES[sr.MAIL_KIND], boxes, environment=settings.environment)
+
+
 async def _record(
     pool: asyncpg.Pool, row: dict[str, Any], *, status: str, email: str | None, ref: str | None, error: str | None,
     redirected: bool,
@@ -269,8 +276,9 @@ async def run_mail(
         log.warning("%s %s not sent: %s", sr.MAIL_KIND, row["code"], reason)
         return {"outcome": "not_sent", "reason": reason, "request": row["code"]}
     view = mail_view(row["code"], _when(row["due_at"], tz), items, reminder)
+    message = await _routed(pool, settings, _message(settings, view, email))
     try:
-        ref = str(await send_mail(_message(settings, view, email)))[:200]
+        ref = str(await send_mail(message))[:200]
     except mailer.MailError as exc:
         if not exc.permanent:
             raise  # throttling / network: the runner retries
@@ -298,8 +306,9 @@ async def run_withdrawn(
     email = row["supplier_email"]
     reason = _reason(settings, email)
     if reason is None:
+        message = _message(settings, mail_view(row["code"], "", items, 0), email, withdrawn=True)
         try:
-            ref = str(await send_mail(_message(settings, mail_view(row["code"], "", items, 0), email, withdrawn=True)))
+            ref = str(await send_mail(await _routed(pool, settings, message)))
         except mailer.MailError as exc:
             if not exc.permanent:
                 raise  # throttling / network: the runner retries
