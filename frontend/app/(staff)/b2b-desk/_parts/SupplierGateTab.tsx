@@ -14,6 +14,8 @@
 // AA-1359: when the suppliers' confirmed nets changed the price, the status shows the final price (provisional →
 // final). It applied at once, lower or higher, and the agency was told (business owner decision D4b = C); the agency
 // decides what to do (S305: no free-cancel right, a cancel follows the normal policy and fees).
+//
+// AA-1322: `?hold=<id>` (a link from the desk Inbox) narrows the list to that hold, with "Show every hold" to clear it.
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -301,6 +303,7 @@ export function SupplierGateTab() {
   const qc = useQueryClient();
   const toast = useToast();
   const blocked = get("gate") !== "all";
+  const holdId = get("hold") || null; // AA-1322: one hold, from the desk Inbox
   const includeTest = get("test") === "1"; // desk UX: test agencies hidden unless "Show test data"
   const list = useQuery({
     queryKey: ["b2b-desk", "supplier-gate", blocked, includeTest],
@@ -326,10 +329,18 @@ export function SupplierGateTab() {
         value={blocked ? "blocked" : "all"}
         onChange={(k) => set("gate", k === "all" ? "all" : null)}
       />
+      {holdId && (
+        <p className="mb-3 flex flex-wrap items-center gap-2 text-xs text-body" data-testid="gate-one-hold">
+          {t("Showing one hold, opened from the Inbox.")}
+          <Button size="sm" variant="ghost" onClick={() => set("hold", null)}>
+            {t("Show every hold")}
+          </Button>
+        </p>
+      )}
       <DataTable<GateHold>
         searchable={false}
         tableId="b2b-desk-supplier-gate"
-        data={list.data?.items ?? []}
+        data={(list.data?.items ?? []).filter((h) => !holdId || h.hold_id === holdId)}
         columns={columnsFor(t, canWrite ? ask.mutate : null, ask.isPending)}
         getRowId={(h) => h.hold_id}
         loading={list.isLoading}

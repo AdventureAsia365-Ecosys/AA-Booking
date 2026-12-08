@@ -99,7 +99,9 @@ def sources(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         ],
         "lines": [on_request_line()],
         "line_total": 1,
+        "live": 3,
         "calls": [],
+        "labels": [],
     }
 
     async def list_requests(conn: Any, **kw: Any) -> list[dict[str, Any]]:
@@ -118,13 +120,19 @@ def sources(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         return {"items": state["lines"], "total": state["line_total"]}
 
     async def labels(conn: Any, quote_id: str) -> tuple[dict[int, Any], dict[str, Any]]:
+        state["labels"].append(quote_id)
         return {}, {"title": f"Trip of {quote_id}", "start_date": date(2027, 5, 1), "end_date": None}
+
+    async def live_count(conn: Any, **kw: Any) -> int:
+        state["calls"].append(("live", kw))
+        return state["live"]
 
     monkeypatch.setattr(desk_requests, "list_requests", list_requests)
     monkeypatch.setattr(desk_requests, "counts", counts)
     monkeypatch.setattr(gate_desk, "list_holds", list_holds)
     monkeypatch.setattr(desk, "list_on_request", list_on_request)
     monkeypatch.setattr(gate_desk, "labels", labels)
+    monkeypatch.setattr(gate_desk, "live_count", live_count)
     return state
 
 
@@ -135,6 +143,7 @@ def inbox_conn(**rows: list[dict[str, Any]]) -> ScriptedConn:
     conn.on("FROM booking.supplier_bookings sb", rows.get("bookings", []))
     conn.on("FROM booking.agency_invoice i JOIN booking.b2b_holds h", rows.get("invoices", []))
     conn.on("FROM booking.agency_payment ap", rows.get("payments", []))
+    conn.on("FROM booking.b2b_desk_bookings d", rows.get("approvals", []))
     conn.on("FROM booking.b2b_holds h JOIN booking.b2b_partners p ON p.id = h.partner_id WHERE h.status = 'active'",
             rows.get("ending", []))  # fmt: skip
     return conn
@@ -150,6 +159,7 @@ PRICE = {
     "currency": "USD",
     "provisional_total": Decimal("1000.00"),
     "final_total": Decimal("1080.00"),
+    "on_gate": True,
     "total": 1,
 }
 BOOKING = {
@@ -192,6 +202,19 @@ ENDING = {
     "expires_at": at(3),
     "agency_name": "Lanternfield Travel",
     "suppliers_open": True,
+    "on_gate": True,
+    "total": 1,
+}
+APPROVAL = {
+    "desk_id": "d-1",
+    "agency_ref": "desk-ref-7",
+    "entered_at": at(-4),
+    "quote_id": "q-7",
+    "hold_id": "h-7",
+    "expires_at": at(40),
+    "agency_name": "Moonbay Tours",
+    "case_code": None,
+    "on_gate": False,
     "total": 1,
 }
 
@@ -250,7 +273,9 @@ def test_ops_today_is_none_when_the_database_gives_no_date() -> None:
 
 
 def test_every_source_maps_to_its_kind_and_action_longest_wait_first(sources: dict[str, Any]) -> None:
-    conn = inbox_conn(price=[PRICE], bookings=[BOOKING], invoices=[INVOICE], payments=[PAYMENT], ending=[ENDING])
+    conn = inbox_conn(
+        price=[PRICE], bookings=[BOOKING], invoices=[INVOICE], payments=[PAYMENT], ending=[ENDING], approvals=[APPROVAL]
+    )
     out = run(desk_inbox.inbox(conn, billing=True))
     got = [(r["kind"], r["action"], r["key"]) for r in out["items"]]
     assert got == [
@@ -261,18 +286,19 @@ def test_every_source_maps_to_its_kind_and_action_longest_wait_first(sources: di
         ("quote_requested", "chase_supplier", "request:SR-000001"),  # 30 h
         ("hold_ends_soon", "chase_suppliers_hold", "ends:h-6"),  # 20 h
         ("price_changed", "follow_up_price", "price:h-5"),  # 5 h
+        ("quote_requested", "approve_price", "desk-entry:d-1"),  # 4 h
         ("agency_confirmed", "issue_invoice", "invoice:i-1"),  # 3 h
         ("payment_received", "approve_payment", "payment:p-1"),  # 2 h
     ]
     assert out["counts"] == {
-        "quote_requested": 2,
+        "quote_requested": 3,
         "supplier_answered": 1,
         "price_changed": 1,
         "agency_confirmed": 3,
         "payment_received": 1,
         "hold_ends_soon": 1,
     }
-    assert out["total"] == 9 and out["truncated"] is False and out["unavailable"] == []
+    assert out["total"] == 10 and out["truncated"] is False and out["unavailable"] == []
     assert out["billing"] is True and out["hold_ends_soon_hours"] == 24 and out["time_zone"] == "Asia/Ho_Chi_Minh"
     by_key = {r["key"]: r for r in out["items"]}
     price = by_key["price:h-5"]
@@ -283,6 +309,11 @@ def test_every_source_maps_to_its_kind_and_action_longest_wait_first(sources: di
     assert by_key["payment:p-1"]["invoice_number"] == "AAT-2027-000004"
     assert by_key["request:SR-000001"]["detail"] == "Lotus DMC" and by_key["request:SR-000001"]["due_at"] == at(-6)
     assert by_key["line:h-9:room"]["case_code"] == "TC-000040"
+    approval = by_key["desk-entry:d-1"]
+    assert approval["proposal_ref"] == "desk-ref-7" and approval["title"] == "Trip of q-7"
+    assert approval["due_at"] == at(40)
+    assert approval["on_gate"] is False and by_key["hold:h-1:ask_suppliers"]["on_gate"] is True
+    assert by_key["price:h-5"]["on_gate"] is True and by_key["ends:h-6"]["hold_ends_soon"] is True
     # the ends-soon query gets the cap and the policy hours
     assert conn.sql("FROM booking.b2b_holds h JOIN booking.b2b_partners p")[-1] == (desk_inbox.SOURCE_CAP, 24)
 
@@ -316,6 +347,7 @@ def test_a_capped_source_counts_its_full_total_and_says_truncated(sources: dict[
     sources["lines"] = [on_request_line(supplier_booking="SB-000001", passed=True)]
     out = run(desk_inbox.inbox(inbox_conn(), billing=False))
     assert out["counts"]["quote_requested"] == 140 + 1  # the requests' total and one hold never asked
+    assert out["total"] == 140 + 1 + 1 + 7  # with the declined hold
     assert out["counts"]["agency_confirmed"] == 7
     assert out["truncated"] is True
     line = next(r for r in out["items"] if r["kind"] == "agency_confirmed")
@@ -374,3 +406,52 @@ def test_the_route_passes_the_viewer_s_billing_permission_and_test_switch(monkey
     assert admin.status_code == 200
     assert rec.calls == [{"billing": False, "include_test": False}, {"billing": True, "include_test": True}]
     assert staff_client(CREATOR).get("/booking/b2b-desk/inbox").status_code == 403
+
+
+# ── review fixes: one row per hold, the gate page bound, cached titles ───────────────────────────────────────────
+
+
+def test_a_hold_ending_soon_that_already_has_a_row_is_one_row_with_the_flag(sources: dict[str, Any]) -> None:
+    sources.update(requests=[], open=0, lines=[], line_total=0, holds=[gate_hold("h-5", gate_line(None))])
+    ending = {**ENDING, "hold_id": "h-5", "quote_id": "q-5"}
+    out = run(desk_inbox.inbox(inbox_conn(price=[PRICE], ending=[ending]), billing=False))
+    assert [r["key"] for r in out["items"]] == ["hold:h-5:ask_suppliers", "price:h-5"]
+    assert all(r["hold_ends_soon"] for r in out["items"])
+    assert out["counts"]["hold_ends_soon"] == 1 and out["total"] == 2  # three rows in the counts, two listed
+    assert sources["labels"] == ["q-5"]  # the price change and the ending hold share one title read
+
+
+def test_merge_ending_keeps_a_lone_ending_row_and_rows_without_a_hold() -> None:
+    lone = desk_inbox.item("hold_ends_soon", "remind_agency", "ends:h-1", hold_id="h-1", hold_ends_soon=True)
+    other = desk_inbox.item("quote_requested", "chase_supplier", "request:SR-1")
+    rows, merged = desk_inbox.merge_ending([lone, other])
+    assert rows == [lone, other] and merged == 0 and other["hold_ends_soon"] is False
+
+
+def test_more_live_holds_than_the_gate_page_says_truncated(sources: dict[str, Any]) -> None:
+    sources.update(requests=[], open=0, lines=[], line_total=0, live=gate_desk.MAX_HOLDS + 1)
+    out = run(desk_inbox.inbox(inbox_conn(), billing=False))
+    assert out["truncated"] is True
+    assert ("live", {"include_test": False}) in sources["calls"]
+
+
+def test_the_titles_cache_reads_each_quote_once(sources: dict[str, Any]) -> None:
+    titles: desk_inbox.Titles = {}
+    first = run(desk_inbox._hold_title(ScriptedConn(), "q-1", titles))
+    again = run(desk_inbox._hold_title(ScriptedConn(), "q-1", titles))
+    assert first == again == ("Trip of q-1", date(2027, 5, 1)) and sources["labels"] == ["q-1"]
+    run(desk_inbox._hold_title(ScriptedConn(), "q-1", None))
+    assert sources["labels"] == ["q-1", "q-1"]
+
+
+def test_a_price_approval_reads_no_floor_or_margin() -> None:
+    sql = " ".join(desk_inbox.PRICE_APPROVALS_SQL.split())
+    assert "floor" not in sql and "override_total" not in sql and "quoted_total" not in sql
+
+
+def test_live_count_counts_the_gate_query_without_its_bound() -> None:
+    conn = ScriptedConn().on("SELECT count(*) FROM (", 7)
+    assert run(gate_desk.live_count(conn)) == 7
+    flat, args = conn.calls[-1]
+    assert "x.held_as = 'on_request'" in flat and args == (None,)
+    assert run(gate_desk.live_count(ScriptedConn().on("SELECT count(*) FROM (", None))) == 0

@@ -9,8 +9,10 @@ concerned, the next action (``action``, a code the page words) and, when one app
 Kinds (:data:`KINDS`), each with the sources behind it:
 
 - ``quote_requested``: an open supplier request (the agency asked for a quote AA must confirm with the supplier:
-  ``chase_supplier``, :func:`app.b2b.supplier_request_desk.list_requests`), and a live hold whose suppliers were never
-  asked (``ask_suppliers``, :func:`app.b2b.gate_desk.list_holds`);
+  ``chase_supplier``, :func:`app.b2b.supplier_request_desk.list_requests`), a live hold whose suppliers were never
+  asked (``ask_suppliers``, :func:`app.b2b.gate_desk.list_holds`), and a booking staff entered for an agency at a
+  price below the floor that waits for a second person's approval (``approve_price``, the Agency bookings page's
+  "awaiting approval", :mod:`app.b2b.desk_bookings`);
 - ``supplier_answered``: a live hold a supplier answered so that AA must act before the agency can confirm: a declined
   line (``offer_alternative``) or a DMC price hold that lapsed (``ask_again``);
 - ``price_changed``: a live hold whose final quote is higher than the provisional one (the CRM was told by event; AA
@@ -20,15 +22,25 @@ Kinds (:data:`KINDS`), each with the sources behind it:
   :func:`app.b2b.desk.list_on_request`),
   a supplier booking still to send (``send_supplier_booking``) and, for ``agency_billing.read``, a per-booking agency
   invoice left as a draft (``issue_invoice``, the job drafts one again after a void);
-- ``payment_received``: an agency payment recorded on a tour settlement invoice that waits for its approval
-  (``approve_payment``, never by the person who recorded it), ``agency_billing.read`` only;
+- ``payment_received``: an agency payment recorded on a tour settlement invoice (one case's booking) that waits for
+  its approval (``approve_payment``, never by the person who recorded it), ``agency_billing.read`` only. Payments on
+  other invoices (period statements, credit notes) are not one case's wait: Agency billing > Payments and My work
+  list every payment to approve;
 - ``hold_ends_soon``: a live hold that ends within ``b2b_desk_hold_ends_soon_hours`` (Pricing > Policy, bk-094):
   ``chase_suppliers_hold`` while one of its supplier requests is open, else ``remind_agency``. Without a value in
-  force the kind is listed in ``unavailable`` and the other kinds still answer.
+  force the kind is listed in ``unavailable`` and the other kinds still answer. A hold that already has a row of
+  another kind (a gate row, a price change, a price approval) is not listed twice: that row carries
+  ``hold_ends_soon`` instead (its ``due_at`` is already the hold's end), and ``counts["hold_ends_soon"]`` still
+  counts it.
+
+Rows of a hold say whether the Waiting for suppliers tab lists it (``on_gate``: the hold has an on-request line with
+no departure, ``gate_desk.HOLDS_SQL``), so the page links there only when the hold is on that tab.
 
 Test data is hidden like every desk list (:mod:`app.b2b.desk_filters`). Each source reads at most
-:data:`SOURCE_CAP` rows; ``counts`` are the full totals and ``truncated`` says a source had more. No traveller data:
-the agency's name, codes, dates, item titles and the money of AA's own documents only (no payment reference).
+:data:`SOURCE_CAP` rows; ``counts`` are the full totals per kind, ``total`` the distinct rows (a merged hold-ends-soon
+row is counted once) and ``truncated`` says a source had more (for the gate list: more live holds than its page).
+No traveller data: the agency's name, codes, dates, item titles and the money of AA's own documents only (no payment
+reference, no floor price).
 """
 
 from __future__ import annotations
@@ -58,7 +70,10 @@ LATEST = datetime.max.replace(tzinfo=UTC)
 
 PRICE_CHANGED_SQL = """
 SELECT h.id::text AS hold_id, h.quote_id::text AS quote_id, h.proposal_ref, h.expires_at, p.agency_name,
-       f.created_at, f.currency::text AS currency, f.provisional_total, f.final_total, count(*) OVER () AS total
+       f.created_at, f.currency::text AS currency, f.provisional_total, f.final_total,
+       EXISTS (SELECT 1 FROM booking.b2b_hold_lines x
+               WHERE x.hold_id = h.id AND x.held_as = 'on_request' AND x.departure_id IS NULL) AS on_gate,
+       count(*) OVER () AS total
 FROM booking.b2b_final_quotes f
 JOIN booking.b2b_holds h ON h.id = f.hold_id AND h.quote_id = f.final_quote_id
 JOIN booking.b2b_partners p ON p.id = h.partner_id
@@ -113,6 +128,8 @@ SELECT h.id::text AS hold_id, h.quote_id::text AS quote_id, h.proposal_ref, h.cr
        EXISTS (SELECT 1 FROM booking.supplier_requests r
                WHERE r.partner_id = h.partner_id AND r.proposal_ref = h.proposal_ref AND r.status = 'open')
          AS suppliers_open,
+       EXISTS (SELECT 1 FROM booking.b2b_hold_lines x
+               WHERE x.hold_id = h.id AND x.held_as = 'on_request' AND x.departure_id IS NULL) AS on_gate,
        count(*) OVER () AS total
 FROM booking.b2b_holds h
 JOIN booking.b2b_partners p ON p.id = h.partner_id
@@ -121,14 +138,36 @@ WHERE h.status = 'active' AND h.expires_at > now() AND h.expires_at <= now() + m
 ORDER BY h.created_at, h.id
 LIMIT $1
 """
+# A desk booking below the floor waiting for a second person (app.b2b.desk_bookings: stored awaiting_approval and its
+# hold still live, the page's "awaiting approval"; a lapsed hold is the page's "lapsed"). No floor or margin column.
+PRICE_APPROVALS_SQL = """
+SELECT d.id::text AS desk_id, d.agency_ref, d.entered_at, d.quote_id::text AS quote_id, h.id::text AS hold_id,
+       h.expires_at, p.agency_name, tc.code AS case_code,
+       EXISTS (SELECT 1 FROM booking.b2b_hold_lines x
+               WHERE x.hold_id = h.id AND x.held_as = 'on_request' AND x.departure_id IS NULL) AS on_gate,
+       count(*) OVER () AS total
+FROM booking.b2b_desk_bookings d
+JOIN booking.b2b_holds h ON h.id = d.hold_id
+JOIN booking.b2b_partners p ON p.id = d.partner_id
+LEFT JOIN booking.trip_cases tc ON tc.id = d.trip_case_id
+WHERE d.status = 'awaiting_approval' AND h.status = 'active' AND h.expires_at > now() AND {agency}
+ORDER BY d.entered_at, d.id
+LIMIT $1
+"""
 
 
 class Source:
-    """The rows one source gave and how many it has in all."""
+    """The rows one source gave, how many it has in all and whether it may have more than it read (``more``: a list
+    whose total is not known, the gate's page of live holds)."""
 
-    def __init__(self, items: list[dict[str, Any]], total: int) -> None:
+    def __init__(self, items: list[dict[str, Any]], total: int, more: bool = False) -> None:
         self.items = items
         self.total = total
+        self.more = more
+
+    @property
+    def truncated(self) -> bool:
+        return self.more or self.total > len(self.items)
 
 
 def item(kind: str, action: str, key: str, **fields: Any) -> dict[str, Any]:
@@ -153,6 +192,8 @@ def item(kind: str, action: str, key: str, **fields: Any) -> dict[str, Any]:
         "invoice_id": None,
         "invoice_number": None,
         "amount": None,
+        "on_gate": False,
+        "hold_ends_soon": False,
     }
     unknown = set(fields) - set(out)
     if unknown:
@@ -215,6 +256,7 @@ async def gate_holds(conn: asyncpg.Connection, include_test: bool) -> Source:
     """Live holds waiting for suppliers where AA must ask, ask again or find another option (the Waiting for
     suppliers tab's own list)."""
     found = await gate_desk.list_holds(conn, blocked=True, limit=gate_desk.MAX_HOLDS, include_test=include_test)
+    more = await gate_desk.live_count(conn, include_test=include_test) > gate_desk.MAX_HOLDS
     items = []
     for hold in found["items"]:
         what = gate_action(hold)
@@ -231,24 +273,34 @@ async def gate_holds(conn: asyncpg.Connection, include_test: bool) -> Source:
                 title=hold.get("title"),
                 service_date=hold.get("start_date"),
                 hold_id=hold["hold_id"],
+                on_gate=True,
             )
         )
-    return Source(items, len(items))
+    return Source(items, len(items), more=more)
 
 
-async def _hold_title(conn: asyncpg.Connection, quote_id: str) -> tuple[str | None, date | None]:
-    """The hold's title and first service date, as the Waiting for suppliers tab names it."""
+Titles = dict[str, tuple[str | None, date | None]]
+
+
+async def _hold_title(conn: asyncpg.Connection, quote_id: str, titles: Titles | None) -> tuple[str | None, date | None]:
+    """The hold's title and first service date, as the Waiting for suppliers tab names it (read once per quote per
+    inbox: ``titles`` is the request's cache)."""
+    if titles is not None and quote_id in titles:
+        return titles[quote_id]
     _, span = await gate_desk.labels(conn, quote_id)
-    return span.get("title"), span.get("start_date")
+    found = (span.get("title"), span.get("start_date"))
+    if titles is not None:
+        titles[quote_id] = found
+    return found
 
 
-async def price_changes(conn: asyncpg.Connection, include_test: bool) -> Source:
+async def price_changes(conn: asyncpg.Connection, include_test: bool, titles: Titles | None = None) -> Source:
     """Live holds whose final quote rose over the provisional one (the agency must decide on the new price)."""
     agency = await desk_filters.agency_filter(conn, "p", include_test)
     rows = await conn.fetch(PRICE_CHANGED_SQL.format(agency=agency), SOURCE_CAP)
     items = []
     for r in rows:
-        title, start = await _hold_title(conn, r["quote_id"])
+        title, start = await _hold_title(conn, r["quote_id"], titles)
         items.append(
             item(
                 "price_changed",
@@ -261,6 +313,7 @@ async def price_changes(conn: asyncpg.Connection, include_test: bool) -> Source:
                 title=title,
                 service_date=start,
                 hold_id=r["hold_id"],
+                on_gate=bool(r["on_gate"]),
                 amount=money(r["currency"], r["final_total"], r["provisional_total"]),
             )
         )
@@ -358,13 +411,15 @@ async def payments_to_approve(conn: asyncpg.Connection, include_test: bool) -> S
     return Source(items, _total(rows))
 
 
-async def holds_ending(conn: asyncpg.Connection, include_test: bool, hours: int) -> Source:
+async def holds_ending(
+    conn: asyncpg.Connection, include_test: bool, hours: int, titles: Titles | None = None
+) -> Source:
     """Live holds that end within ``hours``."""
     agency = await desk_filters.agency_filter(conn, "p", include_test)
     rows = await conn.fetch(ENDS_SOON_SQL.format(agency=agency), SOURCE_CAP, hours)
     items = []
     for r in rows:
-        title, start = await _hold_title(conn, r["quote_id"])
+        title, start = await _hold_title(conn, r["quote_id"], titles)
         items.append(
             item(
                 "hold_ends_soon",
@@ -377,6 +432,35 @@ async def holds_ending(conn: asyncpg.Connection, include_test: bool, hours: int)
                 title=title,
                 service_date=start,
                 hold_id=r["hold_id"],
+                on_gate=bool(r["on_gate"]),
+                hold_ends_soon=True,
+            )
+        )
+    return Source(items, _total(rows))
+
+
+async def price_approvals(conn: asyncpg.Connection, include_test: bool, titles: Titles | None = None) -> Source:
+    """Bookings staff entered for an agency below the floor price, waiting for a second person's approval (the
+    Agency bookings page, "awaiting approval"); the hold keeps the seats meanwhile."""
+    agency = await desk_filters.agency_filter(conn, "p", include_test)
+    rows = await conn.fetch(PRICE_APPROVALS_SQL.format(agency=agency), SOURCE_CAP)
+    items = []
+    for r in rows:
+        title, start = await _hold_title(conn, r["quote_id"], titles)
+        items.append(
+            item(
+                "quote_requested",
+                "approve_price",
+                f"desk-entry:{r['desk_id']}",
+                waiting_since=r["entered_at"],
+                due_at=r["expires_at"],
+                agency_name=r["agency_name"],
+                case_code=r["case_code"],
+                proposal_ref=r["agency_ref"],
+                title=title,
+                service_date=start,
+                hold_id=r["hold_id"],
+                on_gate=bool(r["on_gate"]),
             )
         )
     return Source(items, _total(rows))
@@ -394,6 +478,26 @@ async def ends_soon_hours(conn: asyncpg.Connection) -> int | None:
 # ── The list ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 
+def merge_ending(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int]:
+    """Drop a hold-ends-soon row whose hold already has a row of another kind and mark those rows ``hold_ends_soon``
+    (their ``due_at`` is the hold's end); answers the rows and how many were merged."""
+    by_hold: dict[str, list[dict[str, Any]]] = {}
+    for row in rows:
+        if row["kind"] != "hold_ends_soon" and row["hold_id"]:
+            by_hold.setdefault(row["hold_id"], []).append(row)
+    kept: list[dict[str, Any]] = []
+    merged = 0
+    for row in rows:
+        others = by_hold.get(row["hold_id"] or "") if row["kind"] == "hold_ends_soon" else None
+        if others:
+            for other in others:
+                other["hold_ends_soon"] = True
+            merged += 1
+            continue
+        kept.append(row)
+    return kept, merged
+
+
 def order_key(row: dict[str, Any]) -> tuple[datetime, datetime, str]:
     """Longest wait first; then the nearest deadline; then the key (a stable order)."""
     return (row["waiting_since"] or LATEST, row["due_at"] or LATEST, row["key"])
@@ -402,17 +506,19 @@ def order_key(row: dict[str, Any]) -> tuple[datetime, datetime, str]:
 async def sources(conn: asyncpg.Connection, *, include_test: bool, billing: bool, hours: int | None) -> list[Source]:
     """Every source the viewer may see, in the order of :data:`KINDS`."""
     today = await desk.ops_today(conn)
+    titles: Titles = {}
     readers: list[Callable[[], Any]] = [
         lambda: open_requests(conn, include_test),
         lambda: gate_holds(conn, include_test),
-        lambda: price_changes(conn, include_test),
+        lambda: price_approvals(conn, include_test, titles),
+        lambda: price_changes(conn, include_test, titles),
         lambda: on_request_lines(conn, include_test),
         lambda: supplier_bookings_to_send(conn, include_test, today),
     ]
     if billing:
         readers += [lambda: draft_invoices(conn, include_test), lambda: payments_to_approve(conn, include_test)]
     if hours is not None:
-        readers.append(lambda: holds_ending(conn, include_test, hours))
+        readers.append(lambda: holds_ending(conn, include_test, hours, titles))
     return [await read() for read in readers]
 
 
@@ -421,18 +527,18 @@ async def inbox(conn: asyncpg.Connection, *, billing: bool, include_test: bool =
     payments to approve are listed)."""
     hours = await ends_soon_hours(conn)
     found = await sources(conn, include_test=include_test, billing=billing, hours=hours)
-    items = sorted((row for source in found for row in source.items), key=order_key)
     counts = dict.fromkeys(KINDS, 0)
     for source in found:
         for row in source.items:
             counts[row["kind"]] += 1
         if source.items:  # rows past the cap count for the source's kind (one kind per capped source)
             counts[source.items[0]["kind"]] += source.total - len(source.items)
+    rows, merged = merge_ending([row for source in found for row in source.items])
     return {
-        "items": items,
+        "items": sorted(rows, key=order_key),
         "counts": counts,
-        "total": sum(counts.values()),
-        "truncated": any(source.total > len(source.items) for source in found),
+        "total": sum(counts.values()) - merged,
+        "truncated": any(source.truncated for source in found),
         "unavailable": [] if hours is not None else ["hold_ends_soon"],
         "billing": billing,
         "hold_ends_soon_hours": hours,

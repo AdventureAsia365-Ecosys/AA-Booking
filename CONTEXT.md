@@ -1161,8 +1161,15 @@ marker; `docs/adr/0002-three-person-approval-rules.md`; implementation notes `do
   `b2b_desk_hold_ends_soon_hours`, Pricing > Policy section desk, 24, bk-094; no value in force = the kind is listed in
   `unavailable`, the rest still answers). The three reused lists (`supplier_request_desk`, `gate_desk.list_holds`,
   `desk.list_on_request`) keep a row and its tab in step; each source reads at most 100 rows (`counts` are full
-  totals, `truncated` says more exist); invoices and payments only for `agency_billing.read` (amount, currency, dates;
-  never a payment reference); the test-data switch as on every desk list. Every on-request line carries
+  totals, `truncated` says more exist, the gate's page of live holds included); invoices and payments only for
+  `agency_billing.read` (amount, currency, dates; never a payment reference; payments on one booking's settlement
+  invoice only, every payment to approve stays on Agency billing > Payments); the test-data switch as on every desk
+  list, and the row's link keeps it. A desk booking below the floor waiting for a second person is a
+  `quote_requested` / `approve_price` row (link `/agency-bookings?entry=awaiting_approval`; no floor amount read). A
+  hold row says `on_gate` (the Waiting for suppliers tab lists it; the link carries `hold=<id>` and the tab narrows to
+  it; a hold on no tab has no link and the drawer says so); a hold ending soon that already has a row of another kind
+  is that one row with `hold_ends_soon: true` (`total` = distinct rows, not cases). No Undo after Accept: the answer
+  is published in the same transaction (the confirm is the guard). Every on-request line carries
   `service_date_passed` (`desk.ops_today`: today in the ops time zone, read from the database): the On request tab
   and the inbox say "Service date passed" and the Accept confirm warns. "Agency bookings" (the desk's former tab) is
   its own page `/agency-bookings` (B2B nav; `/b2b-desk?tab=agency-bookings` redirects there).

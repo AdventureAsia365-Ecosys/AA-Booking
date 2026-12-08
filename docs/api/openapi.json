@@ -6672,7 +6672,8 @@
               "issue_invoice",
               "approve_payment",
               "chase_suppliers_hold",
-              "remind_agency"
+              "remind_agency",
+              "approve_price"
             ],
             "title": "Action",
             "type": "string"
@@ -6734,6 +6735,11 @@
             "description": "The deadline of the next move, when one applies",
             "title": "Due At"
           },
+          "hold_ends_soon": {
+            "description": "The hold ends within the policy hours (a merged hold-ends-soon row)",
+            "title": "Hold Ends Soon",
+            "type": "boolean"
+          },
           "hold_id": {
             "anyOf": [
               {
@@ -6793,6 +6799,11 @@
               }
             ],
             "title": "Line Ref"
+          },
+          "on_gate": {
+            "description": "The Waiting for suppliers tab lists this row's hold",
+            "title": "On Gate",
+            "type": "boolean"
           },
           "proposal_ref": {
             "anyOf": [
@@ -6889,7 +6900,9 @@
           "supplier_booking",
           "invoice_id",
           "invoice_number",
-          "amount"
+          "amount",
+          "on_gate",
+          "hold_ends_soon"
         ],
         "title": "InboxItem",
         "type": "object"
@@ -6906,7 +6919,7 @@
             "additionalProperties": {
               "type": "integer"
             },
-            "description": "Rows per kind (every kind, full totals)",
+            "description": "Rows per kind (every kind, full totals; hold_ends_soon also counts the rows that carry the flag)",
             "title": "Counts",
             "type": "object"
           },
@@ -6933,6 +6946,7 @@
             "type": "string"
           },
           "total": {
+            "description": "Distinct rows (items), not distinct cases: one hold can need several moves",
             "title": "Total",
             "type": "integer"
           },

@@ -4,6 +4,8 @@
 //   - the kind chips carry the counts and filter the rows (URL `kind`); "Due first" orders by deadline (URL `order`);
 //   - a row opens its detail drawer with the link to where AA makes the move;
 //   - an on-request line whose service date has passed says so;
+//   - review round 1: a link keeps "Show test data", a hold opens the Waiting for suppliers tab narrowed to it, a hold
+//     no tab lists says so in its drawer, a price change whose hold ends soon shows both pills;
 //   - the old ?tab=agency-bookings URL lands on the Agency bookings page;
 //   - at 390 px nothing scrolls sideways; Vietnamese when picked.
 // Screenshots land in $LAYOUT_SHOTS_DIR/s308-b2b-desk-inbox-*.png.
@@ -69,6 +71,23 @@ test.describe("1440 x 900 desktop (S308 inbox)", () => {
     await expect(drawer).toBeVisible();
     await expect(drawer.getByRole("link", { name: /^Open / })).toBeVisible();
     await page.screenshot({ path: path.join(OUT, "s308-b2b-desk-inbox-drawer-1440.png") });
+    expect(errors.filter((e) => !e.includes("layout_mock_unmocked"))).toEqual([]);
+  });
+
+  test("links keep test data and narrow to the hold; a hold on no tab says so", async ({ page, baseURL }) => {
+    const errors = await prepare(page, baseURL!);
+    await page.goto("/b2b-desk?test=1&kind=price_changed", { waitUntil: "domcontentloaded" });
+    await expect(rows(page)).toHaveCount(2, { timeout: 15_000 });
+    await expect(rows(page).first().getByText("Hold ends soon")).toBeVisible();
+    const gate = rows(page).first().getByRole("link", { name: /^Open Waiting for suppliers/ });
+    await expect(gate).toHaveAttribute("href", /tab=supplier-gate&gate=all&hold=[^&]+&test=1$/);
+
+    await page.getByTestId("inbox-kinds").getByRole("radio", { name: /Hold ends soon/ }).click();
+    await expect(rows(page)).toHaveCount(6); // 4 hold-ends-soon rows and the 2 price changes of holds ending soon
+    await rows(page).filter({ hasText: "Remind the agency" }).first().click();
+    const drawer = page.getByTestId("inbox-detail");
+    await expect(drawer.getByTestId("inbox-no-tab")).toBeVisible();
+    await expect(drawer.getByRole("link", { name: /^Open / })).toHaveCount(0);
     expect(errors.filter((e) => !e.includes("layout_mock_unmocked"))).toEqual([]);
   });
 

@@ -182,6 +182,13 @@ async def list_holds(
     return {"items": [i for i in items if not (blocked and i["ready"])]}
 
 
+async def live_count(conn: asyncpg.Connection, *, include_test: bool = False) -> int:
+    """How many live holds the tab could list before the ``blocked`` filter (``HOLDS_SQL`` without its bound:
+    ``LIMIT NULL`` is no limit), so a reader of one page knows whether more holds exist (AA-1322 inbox)."""
+    sql = HOLDS_SQL.format(agency=await desk_filters.agency_filter(conn, "p", include_test))
+    return int(await conn.fetchval(f"SELECT count(*) FROM ({sql}) x", None) or 0)  # noqa: S608
+
+
 async def waiting_count(conn: asyncpg.Connection, *, include_test: bool = False) -> int:
     """How many holds the tab lists by default (waiting for suppliers): its own list, so the badge matches it."""
     return len((await list_holds(conn, blocked=True, limit=MAX_HOLDS, include_test=include_test))["items"])

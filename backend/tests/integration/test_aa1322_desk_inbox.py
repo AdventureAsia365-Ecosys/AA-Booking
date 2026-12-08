@@ -8,8 +8,9 @@ supplier request environment). All names are invented.
 - A staff desk booking an administrator booked before its supplier answered is an "Agency confirmed" row (accept or
   decline the line); once its supplier booking is generated (pending) the line is answered on the Suppliers tab and
   the supplier booking is a row of its own (send it).
-- Every SQL of the inbox runs for an administrator (draft invoices, payments to approve) and the rows are ordered by
-  how long the agency has waited.
+- Every SQL of the inbox runs for an administrator (draft invoices, payments to approve, desk price approvals, the
+  gate's live-hold count) and the rows are ordered by how long the agency has waited; a hold row says whether the
+  Waiting for suppliers tab lists it (``on_gate``).
 """
 
 from __future__ import annotations
@@ -72,6 +73,7 @@ async def test_a_quote_waiting_for_its_supplier_then_a_price_change(
     ending = _by_key(await _ok(await c.get(INBOX, headers=sales)))[f"ends:{hold['hold_id']}"]
     assert (ending["kind"], ending["action"]) == ("hold_ends_soon", "chase_suppliers_hold")
     assert ending["hold_id"] == hold["hold_id"] and ending["due_at"]
+    assert ending["on_gate"] is True and ending["hold_ends_soon"] is True  # its room waits on request
 
     # The room was priced at 1,000,000 VND a night; the supplier confirms 1,500,000 (+50 %).
     assert (await _answer_new_net(c, cis, code, "1500000.00"))["final_quotes"] == 1
@@ -81,6 +83,7 @@ async def test_a_quote_waiting_for_its_supplier_then_a_price_change(
     assert f"ends:{hold['hold_id']}" not in rows  # the final quote kept the hold 48 hours
     price = rows[f"price:{hold['hold_id']}"]
     assert (price["kind"], price["action"]) == ("price_changed", "follow_up_price")
+    assert price["on_gate"] is True and price["hold_ends_soon"] is False and after["truncated"] is False
     assert (
         Decimal(price["amount"]["value"])
         > Decimal(price["amount"]["before"])

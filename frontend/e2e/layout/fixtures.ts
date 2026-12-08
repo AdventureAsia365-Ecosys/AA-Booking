@@ -1547,6 +1547,10 @@ function inboxItem(i: number): InboxItem {
     supplier_booking: action === "send_supplier_booking" ? `SB-${pad(i, 6)}` : null,
     invoice_id: money ? uuid("f", i) : null, invoice_number: action === "approve_payment" ? "AAT-2026-000004" : null,
     amount: money ? { currency: "USD", value: "12480.00", before: action === "follow_up_price" ? "11950.00" : null } : null,
+    // A hold with no line waiting for a supplier is on no desk tab (its drawer says so); a price change whose hold
+    // also ends soon is one row with both pills.
+    on_gate: !confirmed && action !== "remind_agency",
+    hold_ends_soon: kind === "hold_ends_soon" || action === "follow_up_price",
   };
 }
 const DESK_INBOX: DeskInbox = {

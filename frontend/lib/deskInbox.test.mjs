@@ -43,7 +43,7 @@ test("every kind has a label and the API's six kinds are known", () => {
     "hold_ends_soon",
   ]);
   for (const k of INBOX_KINDS) assert.ok(INBOX_KIND_LABEL[k], k);
-  assert.equal(ACTIONS.length, 12);
+  assert.equal(ACTIONS.length, 13);
   for (const a of ACTIONS) assert.ok(inboxLink(row({ action: a, case_code: "TC-000001", invoice_id: "i" })).href.startsWith("/"), a);
 });
 
@@ -52,7 +52,9 @@ test("each row opens where AA makes its move", () => {
   assert.equal(inboxLink(row()).href, "/b2b-desk?tab=supplier-requests");
   for (const a of ["ask_suppliers", "ask_again", "offer_alternative", "follow_up_price", "chase_suppliers_hold", "remind_agency"]) {
     assert.deepEqual(inboxLink(row({ action: a })), { href: "/b2b-desk?tab=supplier-gate&gate=all", place: "gate" });
+    assert.deepEqual(inboxLink(row({ action: a, hold_id: "h 1", on_gate: true })), { href: "/b2b-desk?tab=supplier-gate&gate=all&hold=h%201", place: "gate" });
   }
+  assert.deepEqual(inboxLink(row({ action: "approve_price" })), { href: "/agency-bookings?entry=awaiting_approval", place: "agencyBookings" });
   assert.deepEqual(inboxLink(row({ action: "answer_line", case_code: "TC-000040" })), { href: "/b2b-desk?tab=on-request", place: "onRequest" });
   assert.deepEqual(inboxLink(row({ action: "send_supplier_booking", case_code: "TC-000040" })), { href: "/cases/TC-000040?tab=suppliers", place: "suppliers" });
   assert.equal(inboxLink(row({ action: "answer_on_suppliers_tab" })).place, "onRequest"); // no case code: the On request tab
@@ -94,4 +96,29 @@ test("the kind filter and its URL value", () => {
   assert.equal(kindParam("hold_ends_soon"), "hold_ends_soon");
   assert.equal(kindParam("nope"), "all");
   assert.equal(kindParam(null), "all");
+});
+
+test("a hold the Waiting for suppliers tab does not list opens no tab, or its open requests", () => {
+  for (const a of ["follow_up_price", "remind_agency"]) assert.equal(inboxLink(row({ action: a, hold_id: "h", on_gate: false })), null);
+  assert.equal(inboxLink(row({ action: "chase_suppliers_hold", hold_id: "h", on_gate: false })), null); // no reference
+  assert.deepEqual(inboxLink(row({ action: "chase_suppliers_hold", hold_id: "h", on_gate: false, proposal_ref: "crm:1" })), {
+    href: "/b2b-desk?tab=supplier-requests&q=crm%3A1",
+    place: "requests",
+  });
+  assert.equal(inboxLink(row({ action: "approve_price", on_gate: false })).place, "agencyBookings"); // not a gate move
+});
+
+test("a desk link keeps Show test data; a case or an invoice page needs none", () => {
+  assert.equal(inboxLink(row({ request_code: "SR-1" }), true).href, "/b2b-desk?tab=supplier-requests&q=SR-1&test=1");
+  assert.equal(inboxLink(row({ action: "answer_line" }), true).href, "/b2b-desk?tab=on-request&test=1");
+  assert.equal(inboxLink(row({ action: "approve_price" }), true).href, "/agency-bookings?entry=awaiting_approval&test=1");
+  assert.equal(inboxLink(row({ action: "send_supplier_booking", case_code: "TC-1" }), true).href, "/cases/TC-1?tab=suppliers");
+  assert.equal(inboxLink(row({ action: "issue_invoice", invoice_id: "i" }), true).href, "/agency-billing/invoices/i");
+  assert.equal(inboxLink(row({ request_code: "SR-1" }), false).href, "/b2b-desk?tab=supplier-requests&q=SR-1");
+});
+
+test("Hold ends soon also keeps the rows of another kind whose hold ends soon", () => {
+  const rows = [row({ key: "a", kind: "price_changed", hold_ends_soon: true }), row({ key: "b", kind: "hold_ends_soon" }), row({ key: "c" })];
+  assert.deepEqual(filterRows(rows, "hold_ends_soon").map((r) => r.key), ["a", "b"]);
+  assert.deepEqual(filterRows(rows, "price_changed").map((r) => r.key), ["a"]);
 });

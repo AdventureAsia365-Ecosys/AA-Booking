@@ -102,6 +102,10 @@ export interface InboxItem {
   invoice_number: string | null;
   /** AA's own document amount; `before` = the provisional total of a price change. */
   amount: { currency: string; value: string; before: string | null } | null;
+  /** The Waiting for suppliers tab lists this row's hold. */
+  on_gate: boolean;
+  /** The hold ends within the policy hours (a hold-ends-soon row, or a row of another kind of the same hold). */
+  hold_ends_soon: boolean;
 }
 
 export interface DeskInbox {

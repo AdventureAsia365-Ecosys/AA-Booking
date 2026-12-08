@@ -4,7 +4,9 @@
 // the agency has waited, the agency and the case (or its reference before AA confirmed), what is concerned, the next
 // move with its deadline, and a link to the tab or page where AA makes that move. Chips filter by kind (with counts),
 // the order is "Waited longest" (default) or "Due first"; a row opens a detail drawer. The labels and links are pure
-// helpers in lib/deskInbox.ts.
+// helpers in lib/deskInbox.ts. Review round 1: a link keeps "Show test data"; a hold opens the Waiting for suppliers
+// tab narrowed to it only when that tab lists it (else the drawer says no tab lists it); a hold that ends soon and has
+// another row is one row with a "Hold ends soon" pill; the counts are items (one hold can need more than one move).
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
@@ -89,14 +91,10 @@ function shortRef(ref: string): string {
 }
 
 function WhatCell({ r }: { r: InboxItem }) {
-  const t = useT(MSG);
   const tx = useTx();
   return (
     <span className="flex min-w-0 flex-col gap-1">
-      <span className="flex flex-wrap items-center gap-1">
-        <Pill tone={KIND_TONE[r.kind]}>{tx(INBOX_KIND_LABEL[r.kind])}</Pill>
-        {r.service_date_passed && <Pill tone="danger">{t("Service date passed")}</Pill>}
-      </span>
+      <RowPills r={r} />
       {r.title && (
         <span className="max-w-[300px] truncate text-type-body font-medium text-ink" title={r.title}>
           {r.title}
@@ -108,6 +106,19 @@ function WhatCell({ r }: { r: InboxItem }) {
         {r.service_date && <DateText value={r.service_date} />}
         {r.amount && <AmountText amount={r.amount} />}
       </span>
+    </span>
+  );
+}
+
+/** The kind pill, plus "Hold ends soon" when the row's hold ends soon too and "Service date passed". */
+function RowPills({ r }: { r: InboxItem }) {
+  const t = useT(MSG);
+  const tx = useTx();
+  return (
+    <span className="flex flex-wrap items-center gap-1">
+      <Pill tone={KIND_TONE[r.kind]}>{tx(INBOX_KIND_LABEL[r.kind])}</Pill>
+      {r.hold_ends_soon && r.kind !== "hold_ends_soon" && <Pill tone={KIND_TONE.hold_ends_soon}>{tx(INBOX_KIND_LABEL.hold_ends_soon)}</Pill>}
+      {r.service_date_passed && <Pill tone="danger">{t("Service date passed")}</Pill>}
     </span>
   );
 }
@@ -143,10 +154,19 @@ function NextCell({ r }: { r: InboxItem }) {
   );
 }
 
-function OpenLink({ r }: { r: InboxItem }) {
+function OpenLink({ r, inDrawer = false }: { r: InboxItem; inDrawer?: boolean }) {
   const t = useT(MSG);
   const tx = useTx();
-  const { href, place } = inboxLink(r);
+  const { get } = useUrlFilters();
+  const link = inboxLink(r, get("test") === "1");
+  if (!link) {
+    return inDrawer ? (
+      <p className="text-xs text-muted" data-testid="inbox-no-tab">
+        {t("No desk tab lists this hold: none of its lines waits for a supplier. Contact the agency directly.")}
+      </p>
+    ) : null;
+  }
+  const { href, place } = link;
   const name = tx(INBOX_PLACE_LABEL[place]);
   return (
     <Link
@@ -238,11 +258,11 @@ export function InboxTab() {
         emptyDescription={t("A case comes here when an agency waits for AA: a quote to confirm with a supplier, a supplier's answer to act on, a price change, a confirmed booking with a step left, a payment to approve or a hold about to end.")}
         tableMinWidth={900}
       />
-      {data?.hold_ends_soon_hours != null && (
-        <p className="mt-3 text-xs text-muted">
-          {t("A hold ends soon within {0} h (Pricing > Policy). Invoices and payments show for staff who read agency billing.", data.hold_ends_soon_hours)}
-        </p>
-      )}
+      <p className="mt-3 text-xs text-muted">
+        {data?.hold_ends_soon_hours != null && <>{t("A hold ends soon within {0} h (Pricing > Policy).", data.hold_ends_soon_hours)} </>}
+        {t("The counts are items, not cases: one hold can need more than one move.")}{" "}
+        {t("Invoices and payments show for staff who read agency billing; payments are those on one booking's settlement invoice (every payment to approve is on Agency billing > Payments).")}
+      </p>
       <InboxDetail row={open} onClose={() => setOpen(null)} />
     </>
   );
@@ -313,10 +333,7 @@ function DetailDrawer({ row, onClose }: { row: InboxItem; onClose: () => void })
   return (
     <Drawer open onClose={onClose} title={t("Details of {0}", name)} testId="inbox-detail">
       <div className="flex flex-col gap-4 text-type-small text-body">
-        <span className="flex flex-wrap items-center gap-1">
-          <Pill tone={KIND_TONE[row.kind]}>{tx(INBOX_KIND_LABEL[row.kind])}</Pill>
-          {row.service_date_passed && <Pill tone="danger">{t("Service date passed")}</Pill>}
-        </span>
+        <RowPills r={row} />
         <p className="text-type-body font-medium text-ink">{tx(INBOX_ACTION_LABEL[row.action])}</p>
         <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2">
           {facts.map(([label, value]) => (
@@ -326,7 +343,7 @@ function DetailDrawer({ row, onClose }: { row: InboxItem; onClose: () => void })
             </div>
           ))}
         </dl>
-        <OpenLink r={row} />
+        <OpenLink r={row} inDrawer />
       </div>
     </Drawer>
   );

@@ -135,6 +135,7 @@ InboxAction = Literal[
     "approve_payment",
     "chase_suppliers_hold",
     "remind_agency",
+    "approve_price",
 ]
 
 
@@ -168,14 +169,18 @@ class InboxItem(BaseModel):
     invoice_id: str | None
     invoice_number: str | None
     amount: InboxAmount | None
+    on_gate: bool = Field(description="The Waiting for suppliers tab lists this row's hold")
+    hold_ends_soon: bool = Field(description="The hold ends within the policy hours (a merged hold-ends-soon row)")
 
 
 class InboxOut(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     items: list[InboxItem]
-    counts: dict[str, int] = Field(description="Rows per kind (every kind, full totals)")
-    total: int
+    counts: dict[str, int] = Field(
+        description="Rows per kind (every kind, full totals; hold_ends_soon also counts the rows that carry the flag)"
+    )
+    total: int = Field(description="Distinct rows (items), not distinct cases: one hold can need several moves")
     truncated: bool = Field(description="A source had more rows than it lists")
     unavailable: list[InboxKind] = Field(description="Kinds not listed: no policy value in force")
     billing: bool = Field(description="Draft invoices and payments to approve are listed (agency_billing.read)")
