@@ -25,8 +25,8 @@
 --   4. Register bk-093.
 --
 -- Class: contract (root ADR 0017 d3: a config row, a CHECK, a column grant and a trigger on an existing table).
--- Shipped with its reader in the AA-1389 code PR: the reader treats a missing row as "off" (fail closed) and the code
--- PR waits for this file on Dev (MIG-4), so the route stays off until it is applied.
+-- MIG-4: shipped alone in a migration-only PR, applied on Dev, then the AA-1389 code PR raises readiness to bk-093.
+-- The running code does not read the row; the new code also treats a missing row as "off" (fail closed).
 -- DM-6.1: no personal data (a switch and two numbers). DM-7.1: no new table.
 -- Locks: ACCESS EXCLUSIVE, briefly, on booking.settings (a handful of rows; the CHECK validates them); lock_timeout 5s.
 -- Re-runnable (the Integration Tests replay every file): ON CONFLICT DO NOTHING, DROP ... IF EXISTS + ADD / CREATE,
@@ -63,7 +63,7 @@ VALUES (
     '{"serve_enabled": true, "serve_per_minute": 30, "serve_per_client_per_minute": 300}'::jsonb,
     'Cross-app counts (root ADR 0025 decision 6): serve_enabled answers GET /booking/workqueue/v1/counts for the CIS '
     'and CRM Today; serve_per_minute (1-120) and serve_per_client_per_minute (10-3000) are the per person and per '
-    'peer client limits a minute, per API task. Edited by an administrator on Settings > Cross-app counts.'
+    'peer client limits a minute, per API task. Edited by an administrator on Settings > General > Cross-app counts.'
 )
 ON CONFLICT (key) DO NOTHING;
 

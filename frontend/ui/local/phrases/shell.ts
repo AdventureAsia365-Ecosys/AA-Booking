@@ -11,6 +11,7 @@ import "@/app/(staff)/_parts/MyWorkBand.messages";
 import "@/app/(staff)/_parts/SupplyContent.messages";
 import "@/app/(staff)/_parts/supply.messages";
 import "@/app/(staff)/_parts/useRecordStatus.messages";
+import "@/app/(staff)/_parts/WorkqueueSwitch.messages";
 import "@/app/(staff)/audit-log/AuditLogView.messages";
 import "@/app/(staff)/layout.messages";
 import "@/app/(staff)/notifications/page.messages";
