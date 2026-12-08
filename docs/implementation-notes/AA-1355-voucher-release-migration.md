@@ -1,9 +1,9 @@
-# AA-1355 — bk-091: when the agency gets its traveller vouchers (migration only)
+# AA-1355 — bk-090: when the agency gets its traveller vouchers (migration only)
 
 Slice of the B2B pipeline epic: root ADR 0024 decision 13 (data filter exception, traveller vouchers) and the
 pre-travel slice's first scope item ("vouchers only when the agency has paid in full and every line is confirmed").
 This PR is the migration-only half (MIG-4); the code PR (`app.b2b.vouchers`, contract booking.b2b.v1 1.22) raises
-readiness to bk-091.
+readiness to bk-090.
 
 ## Decisions
 
@@ -14,9 +14,9 @@ readiness to bk-091.
 
 ## Changed
 
-- `migrations/091_voucher_release_policy.sql`: version 1 of the parameter, its submitted and approved events, a post-check
+- `migrations/090_voucher_release_policy.sql`: version 1 of the parameter, its submitted and approved events, a post-check
   and the registration.
-- `backend/tests/integration/test_bk091_schema.py`: registration, re-run no-op, the seed approved by another actor.
+- `backend/tests/integration/test_bk090_schema.py`: registration, re-run no-op, the seed approved by another actor.
 
 ## Tradeoffs
 
@@ -25,5 +25,5 @@ readiness to bk-091.
 
 ## Should know
 
-- Number bk-091 was assigned to this lane (bk-090 unused by its lane; bk-092 to bk-094 kept for other lanes).
+- Number bk-090: main max + 1 (bk-089 on main), so the booking migrations stay contiguous.
 - No table, column or grant changes; no personal data. Nothing reads the key until the code PR.

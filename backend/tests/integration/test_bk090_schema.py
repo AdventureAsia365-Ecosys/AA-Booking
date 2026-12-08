@@ -1,4 +1,4 @@
-"""AA-1355 (bk-091, root ADR 0024 decision 13) on a real PostgreSQL: registration and re-run no-op, and the seed of the
+"""AA-1355 (bk-090, root ADR 0024 decision 13) on a real PostgreSQL: registration and re-run no-op, and the seed of the
 pricing policy parameter ``b2b_voucher_release_days_before`` (7 days), a version 1 made by the migration, submitted
 and approved by another actor. The running code ignores the key until the code PR reads it."""
 
@@ -15,13 +15,13 @@ import pytest_asyncio
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
-MIGRATION = Path(__file__).resolve().parents[3] / "migrations" / "091_voucher_release_policy.sql"
+MIGRATION = Path(__file__).resolve().parents[3] / "migrations" / "090_voucher_release_policy.sql"
 SEEDED = (
     "SELECT p.param_key, p.version_no, p.value::text AS value, p.unit, p.effective_from, p.replaces_id,"
     " e.actor AS approved_by"
     " FROM booking.pricing_policy p"
     " JOIN booking.pricing_policy_events e ON e.policy_id = p.id AND e.event = 'approved'"
-    " WHERE p.created_by = 'seed:bk-091' ORDER BY p.param_key"
+    " WHERE p.created_by = 'seed:bk-090' ORDER BY p.param_key"
 )
 
 
@@ -42,12 +42,12 @@ async def test_registered_once_and_rerun_is_a_no_op(admin: asyncpg.Connection) -
     finally:
         await admin.execute("RESET ROLE")
     assert [tuple(r) for r in await admin.fetch(SEEDED)] == before
-    assert await admin.fetchval("SELECT count(*) FROM shared.schema_versions WHERE version = 'bk-091'") == 1
+    assert await admin.fetchval("SELECT count(*) FROM shared.schema_versions WHERE version = 'bk-090'") == 1
 
 
 async def test_contract_file_without_a_directive() -> None:
     text = MIGRATION.read_text(encoding="utf-8")
-    assert text.startswith("-- Migration bk-091")
+    assert text.startswith("-- Migration bk-090")
     assert "-- migrate:" not in text
 
 
@@ -58,4 +58,4 @@ async def test_the_parameter_is_seeded_and_approved_by_another_actor(admin: asyn
         "b2b_voucher_release_days_before": (7, "days", 1),
     }
     assert all(r["effective_from"] == date(2026, 1, 1) and r["replaces_id"] is None for r in rows)
-    assert all(r["approved_by"] != "seed:bk-091" for r in rows)  # maker-checker: another actor approved
+    assert all(r["approved_by"] != "seed:bk-090" for r in rows)  # maker-checker: another actor approved
