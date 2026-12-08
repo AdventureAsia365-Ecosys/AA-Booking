@@ -29,6 +29,9 @@ Cognito WORKFORCE staff sign-in (AA-680 Phase 2, root ADR 0006 §8; ``app.auth.i
   Default :data:`~app.auth.identity_config.DEV_BOOKING_STAFF_PREVIEW_CLIENT_ID`, empty since the Vercel retirement
   (S272); empty = no preview client accepted.
   Its sessions are capped at read-only. It must differ from the two clients above.
+- ``COGNITO_CRM_STAFF_CLIENT_ID`` (AA-1389): the CRM staff console client, accepted only by the workqueue counts route
+  (root ADR 0025). Default (dev / test / local only) :data:`~app.auth.identity_config.DEV_CRM_STAFF_CLIENT_ID`; it
+  must differ from the Booking clients.
 
 Cognito M2M (AA-972, root ADR 0006b decision 7; ``app.auth.m2m``): service-to-service tokens of the ``aa-m2m-<env>``
 pool for the B2B API ``/booking/b2b/v1`` (contract booking.b2b.v1). Set by AA-CIS-Infra ``booking.tf`` from the pool
@@ -92,6 +95,7 @@ from app.auth.identity_config import (
     DEV_BOOKING_STAFF_CLIENT_ID,
     DEV_BOOKING_STAFF_PREVIEW_CLIENT_ID,
     DEV_BREAKGLASS_CLIENT_ID,
+    DEV_CRM_STAFF_CLIENT_ID,
     DEV_WORKFORCE_ISSUER,
 )
 
@@ -150,6 +154,8 @@ class Settings:
     # AA-1171: the CIS admin app client of the WORKFORCE pool, accepted only by GET /booking/ops/checks (the CIS alerts
     # catalogue relays the staff member's own token). Empty = that route takes booking-staff tokens only.
     cognito_cis_admin_client_id: str = ""
+    # AA-1389: the CRM staff console client, accepted only by GET /booking/workqueue/v1/counts (root ADR 0025).
+    cognito_crm_staff_client_id: str = DEV_CRM_STAFF_CLIENT_ID
     cognito_m2m_issuer: str = ""
     cognito_m2m_crm_client_id: str = ""
     supply_media_bucket: str = ""
@@ -162,16 +168,24 @@ class Settings:
     sentry_required: bool = False
 
     def _check_cis_admin_client(self) -> None:
-        """AA-1171: COGNITO_CIS_ADMIN_CLIENT_ID is empty or a client id other than the Booking clients."""
-        cis_admin = self.cognito_cis_admin_client_id
-        if cis_admin and (
-            not cis_admin.isalnum()
-            or cis_admin in (self.cognito_booking_staff_client_id, self.cognito_breakglass_client_id)
+        """AA-1171: COGNITO_CIS_ADMIN_CLIENT_ID is empty or a client id other than the Booking clients; AA-1389 the
+        same for COGNITO_CRM_STAFF_CLIENT_ID (and the two differ)."""
+        own = (
+            self.cognito_booking_staff_client_id,
+            self.cognito_breakglass_client_id,
+            self.cognito_booking_staff_preview_client_id,
+        )
+        for name, value in (
+            ("COGNITO_CIS_ADMIN_CLIENT_ID", self.cognito_cis_admin_client_id),
+            ("COGNITO_CRM_STAFF_CLIENT_ID", self.cognito_crm_staff_client_id),
         ):
-            raise SettingsError(
-                "COGNITO_CIS_ADMIN_CLIENT_ID must be a Cognito app client id (letters and digits) other than the "
-                f"Booking clients, or empty, got {cis_admin!r}"
-            )
+            if value and (not value.isalnum() or value in own):
+                raise SettingsError(
+                    f"{name} must be a Cognito app client id (letters and digits) other than the Booking clients, "
+                    f"or empty, got {value!r}"
+                )
+        if self.cognito_crm_staff_client_id and self.cognito_crm_staff_client_id == self.cognito_cis_admin_client_id:
+            raise SettingsError("COGNITO_CRM_STAFF_CLIENT_ID must differ from COGNITO_CIS_ADMIN_CLIENT_ID")
 
     def _check_supplier_bank_key(self) -> None:
         """AA-1158 part 2: SUPPLIER_BANK_KMS_KEY_ID is empty or a KMS alias / ARN; the region is an AWS region."""
@@ -306,6 +320,10 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         cognito_booking_staff_preview_client_id=(env.get("COGNITO_BOOKING_STAFF_PREVIEW_CLIENT_ID") or "").strip()
         or DEV_BOOKING_STAFF_PREVIEW_CLIENT_ID,
         cognito_cis_admin_client_id=(env.get("COGNITO_CIS_ADMIN_CLIENT_ID") or "").strip(),
+        # AA-1389 review: the Dev default only in dev / test / local; any other environment sets it in its task
+        # definition (AA-CIS-Infra booking.tf) or the workqueue route accepts the CIS admin client alone.
+        cognito_crm_staff_client_id=(env.get("COGNITO_CRM_STAFF_CLIENT_ID") or "").strip()
+        or (DEV_CRM_STAFF_CLIENT_ID if environment in {"dev", "test", "local"} else ""),
         cognito_m2m_issuer=(env.get("COGNITO_M2M_ISSUER") or "").strip(),
         cognito_m2m_crm_client_id=(env.get("COGNITO_M2M_CRM_CLIENT_ID") or "").strip(),
         supply_media_bucket=(env.get("SUPPLY_MEDIA_BUCKET") or "").strip(),

@@ -7,3 +7,5 @@ pytest-xdist==3.8.0
 execnet==2.1.2
 httpx==0.28.1
 ruff==0.16.9
+# AA-1389: tests read the YAML contracts of docs/contracts/ (workqueue.counts.v1); same pin as the CI Migration preflight.
+pyyaml==6.0.2

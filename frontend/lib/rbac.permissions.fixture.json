@@ -62,7 +62,8 @@
       "trip_case.read",
       "trip_case.write",
       "trip_plan.write",
-      "version.write"
+      "version.write",
+      "workqueue.approve"
     ],
     "sales": [
       "addon.read",
