@@ -2558,6 +2558,18 @@ singleton index). Runner rules since AA-751 (port of CIS `shared/jobs/queue.py`)
   (`app/routers/ops_checks.py`) is the check registry the CIS alerts catalogue reads: both checks with the values in
   force and the last alert from the ledger rows; WORKFORCE token of the booking-staff client (any `booking-*` group) or,
   on this route only, of the CIS admin client (`COGNITO_CIS_ADMIN_CLIENT_ID`, group `cis-admin`).
+- **Cross-app open-item counts (AA-1389, root ADR 0025 decision 6, contract `workqueue.counts.v1`).**
+  `GET /booking/workqueue/v1/counts` (`app/routers/workqueue.py`, `app/workqueue.py`), route class `workqueue`: its own
+  verifier, WORKFORCE x {CIS admin client when `COGNITO_CIS_ADMIN_CLIENT_ID` is set, `COGNITO_CRM_STAFF_CLIENT_ID`}
+  (the peer clients are never in the staff issuers); the Booking clients, breakglass, academy-web, other pools and the
+  self-service scope `aws.cognito.signin.user.admin` are refused (403 `wrong_audience` / `scope_refused`), a query
+  string 400 `no_params`, a view-as header 403. The person is resolved read only (`resolve_serve`: the refusal steps of
+  `current_staff`, then `booking.staff_users` by `(cognito_iss, cognito_sub)`, no INSERT / sync / `last_seen_at`): no
+  Booking role `none`, no row `link_required`, inactive `none`, the admin MFA rule `mfa_required`. Queues = the My work
+  tiles (`my_work.tiles_for`) whose keys are in the registry `docs/contracts/rules/workqueue.registry.v1.json` (byte
+  copy of the root), counted in one READ ONLY transaction (`statement_timeout` 1500 ms, a savepoint per counter; a
+  failed counter answers `available: false`). Serve switch on in dev / test / local only until the workqueue settings
+  row exists; 30 a minute per person, 300 per peer client, in memory per task (429 `rate_limited`).
 - **Deploy gate (AA-751 B3/B4; meaning changed by AA-993 G5, design D1.4).** `GET /booking/ops/deploy-gate`
   returns `{active, by_status, by_kind, safe_to_deploy, exempt_kinds, blocking_kinds, blocking_running, blocking_due,
   blocked_by}`.

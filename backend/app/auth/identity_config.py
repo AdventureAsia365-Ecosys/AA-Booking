@@ -46,6 +46,8 @@ DEV_BREAKGLASS_CLIENT_ID = "2g3f3ncfuqdiuu1o5b70o4h0lq"
 # AA-911 D-1: the Preview-only booking-staff-preview client. Empty since the Vercel retirement (S272): AA-CIS-Infra
 # deletes the client with the booking-preview. host. Empty = no preview client accepted (fail closed).
 DEV_BOOKING_STAFF_PREVIEW_CLIENT_ID = ""
+# AA-1389 (root ADR 0025 decision 6): the CRM staff console client, accepted only by GET /booking/workqueue/v1/counts.
+DEV_CRM_STAFF_CLIENT_ID = "7hhpl5q23ccm5pfjd55klo9l11"
 
 # IssuerConfig.name of each accepted issuer; app.auth.staff picks the identity rules by it.
 WORKFORCE = "workforce"
@@ -116,6 +118,27 @@ def build_ops_reader_verifier(settings: Settings, fetcher: JwksFetcher | None = 
         client_ids=frozenset({settings.cognito_cis_admin_client_id}),
         name=WORKFORCE,
     )
+    return MultiIssuerVerifier((cfg,), fetcher)
+
+
+# AA-1389: IssuerConfig.name of the workqueue serve route's own verifier.
+WORKQUEUE = "workqueue"
+
+
+def workqueue_clients(settings: Settings) -> dict[str, str]:
+    """client id -> client kind accepted by GET /booking/workqueue/v1/counts: cis-admin (when configured) and crm-staff,
+    never a Booking client (booking-staff, breakglass, the preview client; the settings check refuses an overlap)."""
+    clients = {settings.cognito_cis_admin_client_id: "cis-admin", settings.cognito_crm_staff_client_id: "crm-staff"}
+    return {cid: kind for cid, kind in clients.items() if cid}
+
+
+def build_workqueue_verifier(settings: Settings, fetcher: JwksFetcher | None = None) -> MultiIssuerVerifier | None:
+    """AA-1389 (root ADR 0025 6.3): WORKFORCE x {cis-admin, crm-staff}, its own verifier (the peer clients are never in
+    the staff issuers). None when neither client is configured (the route then answers 503)."""
+    clients = workqueue_clients(settings)
+    if not clients:
+        return None
+    cfg = IssuerConfig(issuer=settings.cognito_workforce_issuer, client_ids=frozenset(clients), name=WORKQUEUE)
     return MultiIssuerVerifier((cfg,), fetcher)
 
 

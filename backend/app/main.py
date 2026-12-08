@@ -98,6 +98,7 @@ from app.routers import (
     supply_model,
     trip_cases,
     trip_checks,
+    workqueue,
 )
 from app.settings import Settings, load_settings
 from app.suppliers import bank_crypto
@@ -119,6 +120,7 @@ def create_app(
     ops_reader_verifier: MultiIssuerVerifier | None = None,
     ops_store: ops_files.OpsStore | None = None,
     bank_key: bank_crypto.KeyProvider | None = None,
+    workqueue_verifier: MultiIssuerVerifier | None = None,
 ) -> FastAPI:
     settings = settings or load_settings()
     db = db or Database(settings)
@@ -127,6 +129,8 @@ def create_app(
     m2m_verifier = m2m_verifier or m2m.build_m2m_verifier(settings)
     # AA-1171: the CIS admin client, for GET /booking/ops/checks only (None while COGNITO_CIS_ADMIN_CLIENT_ID is unset).
     ops_reader_verifier = ops_reader_verifier or identity_config.build_ops_reader_verifier(settings)
+    # AA-1389: WORKFORCE x {cis-admin, crm-staff}, for GET /booking/workqueue/v1/counts only (root ADR 0025).
+    workqueue_verifier = workqueue_verifier or identity_config.build_workqueue_verifier(settings)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -239,6 +243,7 @@ def create_app(
     app.state.deploy_verifier = deploy_verifier
     app.state.m2m_verifier = m2m_verifier
     app.state.ops_reader_verifier = ops_reader_verifier
+    app.state.workqueue_verifier = workqueue_verifier
     # AA-835: the supply-media bucket (None without SUPPLY_MEDIA_BUCKET: uploads answer 503). Tests pass a fake.
     app.state.media_store = media_store if media_store is not None else media.store_from_settings(settings)
     # AA-682 S1: the ops-docs bucket (None without OPS_DOCS_BUCKET: uploads / downloads answer 503). Tests pass a fake.
@@ -292,6 +297,7 @@ def create_app(
     app.include_router(agency_billing.router)
     app.include_router(finance.router)  # AA-1074: departure costs, purchase orders, profit (bk-045)
     app.include_router(my_work.router)  # AA-1159: the My work band of the staff dashboard
+    app.include_router(workqueue.router)  # AA-1389: GET /booking/workqueue/v1/counts (other apps' staff, counts only)
     return app
 
 
