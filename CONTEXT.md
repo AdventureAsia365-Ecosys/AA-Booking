@@ -786,6 +786,18 @@ e-mail (`bk_notify_email`), the customer payment reminders, customer payment evi
   answers `has_fixed_departures` false, `GET /departures` lists none, the tariff marks no row `departure_adjusted` and
   an agency `POST /quotes` line naming a `departure_id` is 422 `invalid`; the departure code stays dormant for staff
   (departure pages, the staff desk, which is AA's own sale like the assortment exception, existing holds).
+  **Any party, one traveller included (AA-1355, S308, Jira PR-35 item 1; root ADR 0024 Note S308)**: no AA rule
+  refuses, surcharges or puts on request a line for its number of travellers. A supplier's own minimum is recorded and
+  priced from, never enforced: (a) a party below every pax band of a unit's rates takes the smallest band's rate
+  (`app.supply.rates.rates_in_force_many`: one more query only when an ask found no rate; the rate carries
+  `min_party`; a gap between bands or a party above the largest band is still "no rate"), so the quote, the tariff's
+  1-traveller row, the package and the departure cost read the same price; (b) a hand price version whose rows all
+  start above the party prices it from its smallest band (`hand_price.pick`), the single supplement added for a
+  traveller alone in a room; (c) an add-on offer's `min_pax` is never a 422 (`addon_rules.below_min`). Each puts
+  `price_note.party` = `{code below_supplier_min_party, min_party, basis[]}` on the stored quote line
+  (`app.b2b.party_note`): staff only (the B2B desk pill "Below the supplier's minimum"), not hashed, never in an
+  agency answer; the supplier request and the final quote carry the supplier's real answer. A new desk or supplier
+  booking decline never takes `minimum_not_met` (`desk.NEW_DECLINE_CODES`; the code stays readable on older lines).
   **Per-person price for N travellers (private tour) (AA-1175, bk-066; relabelled from "Group size bands" by
   AA-1356)**: `price_pax_bands` (type `pax_bands`, section prices, approver pricing) holds
   the bands of the computed price matrix as `[[smallest, largest | null], ...]`: from 1, no gap or overlap, only the
@@ -1137,7 +1149,8 @@ marker; `docs/adr/0002-three-person-approval-rules.md`; implementation notes `do
   not the hotel's first DMC. At confirm each gets `answer_due_at` = `booking.b2b_answer_due(now(), n, tz)` with settings
   policy parameter `b2b_on_request_answer_business_days` (1; due soon `b2b_on_request_due_soon_hours`, 4) and setting `b2b_ops_timezone` (Asia/Ho_Chi_Minh): Mon–Fri, a weekend start
   counts from Monday 00:00, no public holidays; one staff notification `b2b.on_request` per booking. Staff accept
-  (`confirmed`) or decline with a code (`sold_out | supplier_unavailable | minimum_not_met | other`; the seats go back
+  (`confirmed`) or decline with a code (`sold_out | supplier_unavailable | other`; `minimum_not_met` only on lines
+  declined before AA-1355, S308; the seats go back
   on sale); SLA badge `overdue` / `due_soon` (≤ 4 h) / `on_time`; the same answer again is a no-op, another answer 409
   `line_answered`; audited. Pre-confirm holds are not on the desk (no deposit yet), so the hold length stays
   `b2b_hold_hours`. **Incidents** (design Fix B3): "Flag incident on departure" with a contract code (`weather | road |
@@ -1900,8 +1913,8 @@ implementation notes `docs/implementation-notes/AA-1151.md`).
   increment; VND like a quote line). An offer that cannot be priced today is listed with both null. At most 200
   offers (`truncated`). The CRM's "AA add-on" drawer and the agency's own "from" prices (B2 option C) read it; the
   chosen add-on is quoted with `POST /quotes` like any `sv:` line. Never a net, a margin or a supplier.
-- **Quotes (T7, B4)**: an `sv:` line whose service has a published offer is 422 `invalid` below `min_pax`, on a day it
-  does not run, or past the cut-off (`app/supply/addon_rules.py`; local start times compared as UTC: the catalog has
+- **Quotes (T7, B4)**: an `sv:` line whose service has a published offer is 422 `invalid` on a day it does not run or
+  past the cut-off; below `min_pax` it is priced and noted for staff, never refused (AA-1355, S308) (`app/supply/addon_rules.py`; local start times compared as UTC: the catalog has
   no place time zone yet). The B4 child order becomes supplier child rate > offer `child_pct` > contract child % >
   policy % > adult price (`price_note.child.basis` `offer_pct`).
 - **Contracts ending (B3)**: the daily job `bk_contract_expiry_watch` (`app/supply/contract_expiry.py`, 01:00 UTC)

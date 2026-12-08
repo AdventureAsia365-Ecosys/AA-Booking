@@ -753,8 +753,8 @@ async def confirm(
 async def decline(conn: asyncpg.Connection, staff: Staff, booking_id: str, *, decline_code: str) -> dict[str, Any]:
     """requested → declined with a desk code. A booking of an on-request B2B line declines the line in the same
     transaction (``line.declined``; final: no replacement on a B2B case)."""
-    if decline_code not in DECLINE_CODES:
-        raise Invalid("invalid_decline_code", f"decline_code must be one of {', '.join(DECLINE_CODES)}")
+    if decline_code not in desk.NEW_DECLINE_CODES:  # AA-1355: never minimum_not_met (any party runs)
+        raise Invalid("invalid_decline_code", f"decline_code must be one of {', '.join(desk.NEW_DECLINE_CODES)}")
     case, row = await _lock_for_write(conn, booking_id)
     if row["status"] == "declined" and row["decline_code"] == decline_code:
         return await _one_out(conn, staff, row["id"])
