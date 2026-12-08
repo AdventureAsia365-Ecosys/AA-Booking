@@ -342,6 +342,26 @@ async def _one(conn: asyncpg.Connection, staff: Staff, tile: Tile) -> tuple[dict
     return answer, got
 
 
+def tile_of(key: str) -> Tile | None:
+    """The tile of ``key`` (AA-1394: the business-owner Today reuses the approval tiles' counts)."""
+    return next((t for t in TILES if t.key == key), None)
+
+
+async def count_tile(conn: asyncpg.Connection, staff: Staff, key: str) -> dict[str, Any] | None:
+    """AA-1394: the v1 answer of one tile for ``staff`` (count, oldest, filter, available), or None when ``staff`` does
+    not hold its capability. The same counter as the summary, so the owner's decision band equals My work and the list
+    page."""
+    tile = tile_of(key)
+    if tile is None or not staff.can(tile.capability):
+        return None
+    answer, _ = await _one(conn, staff, tile)
+    return answer
+
+
+# AA-1394: the bill filters of the two bill approval tiles (the owner's decision band lists the same bills).
+BILL_FILTERS = {"supplier_bills_to_approve": _to_approve_bill_filter, "supplier_bills_to_pay": _to_pay_bill_filter}
+
+
 # AA-1318: the tiles whose first items Today lists by name (the others are one queue row each).
 ITEMS: dict[str, open_items.ItemsFn] = {
     **open_items.ITEMS,
