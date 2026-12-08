@@ -711,6 +711,14 @@ e-mail (`bk_notify_email`), the customer payment reminders, customer payment evi
   before its first database read: 403 `e2e_pilot_fence` while the switch is on, 403 `e2e_pilot_fence_unknown` when
   the view cannot be read (fail closed). Real staff never read it. Turned on on the pilot day (root runbook
   `docs/ops/runbooks/pilot-agency-onboarding.md`, "Pilot day").
+- **Role mailboxes of system e-mail (AA-1384, business owner decision D16; `app/mail_roles.py`).** One value for CIS and
+  Booking, the CIS platform setting `cis.platform.mail_role_mailboxes` (CIS 529, Platform › Settings, maker-checker),
+  read through the contract view `catalog.v_mail_role_mailboxes_v1` (CIS 530, SELECT to `booking` only) once per mail
+  job run. Every Booking e-mail keeps the From `SES_FROM_ADDRESS` and gets Reply-To its role's mailbox: supplier
+  (`info@`) for the booking request, its reminders and withdrawn notice and the purchase order; agency (`sales@`) for the
+  overdue invoice reminders; technical (`admin@`) for the contract expiry staff e-mail. The roles of `copy_roles` also
+  get a blind copy, in prod only (outside prod the message already goes to `STAFF_NOTIFY_EMAIL`). View unreadable or no
+  row: the mail goes out as before, without Reply-To or copy (logged `mail_roles_unreadable`).
 - **View as a lower role (AA-1157, root ADR 0019 d5 as amended; `app/auth/view_as.py`, `app/routers/staff_view_as.py`).**
   An owner (the CIS `is_owner` marker, read uncached; the business-owner marker alone does not qualify) starts
   `POST /booking/view-as` (`{role, minutes 5-60, reason?}`) on a built-in role or an active custom role whose read

@@ -36,7 +36,7 @@ from typing import Any
 
 import asyncpg
 
-from app import mailer
+from app import mail_roles, mailer
 from app.jobs import queue
 from app.jobs.queue import Job
 from app.jobs.worker import Handler, PermanentError
@@ -228,6 +228,7 @@ async def run(
     async with pool.acquire() as conn:
         steps = await _steps(conn, today)
         rows = await conn.fetch(OVERDUE_SQL, today, MAX_INVOICES)
+        boxes = await mail_roles.load(conn) if rows else None  # AA-1384: Reply-To sales@ (agency role)
     counts = {"overdue": len(rows), "sent": 0, "skipped": 0, "failed": 0, "not_due": 0}
     for row in rows:
         step = due_step(int(row["days_overdue"]), steps, row["suspend_after_days"], list(row["done_steps"] or []))
@@ -248,6 +249,7 @@ async def run(
                 environment=settings.environment,
                 redirected_from=None if prod else inv.billing_email,
             )
+            message = mail_roles.route(message, mail_roles.KIND_ROLES[KIND], boxes, environment=settings.environment)
             try:
                 message_id = await send(message)
             except mailer.MailError as exc:
