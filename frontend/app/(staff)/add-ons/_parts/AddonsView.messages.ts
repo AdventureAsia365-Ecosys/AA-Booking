@@ -42,7 +42,8 @@ export const MSG = phrasebook(
     "Sale rules": "Sale rules",
     "any time": "any time",
     "{0} · {1}": (...a: unknown[]) => `${a[0]} · ${a[1]}`,
-    "min {0} pax · book {1} h ahead": (...a: unknown[]) => `min ${a[0]} pax · book ${a[1]} h ahead`,
+    "supplier usually from {0} pax (AA sells any party) · book {1} h ahead": (...a: unknown[]) =>
+      `supplier usually from ${a[0]} pax (AA sells any party) · book ${a[1]} h ahead`,
     "Status": "Status",
     "Changed": "Changed",
     "Publish": "Publish",
@@ -116,7 +117,8 @@ export const MSG = phrasebook(
     "Sale rules": "Luật bán",
     "any time": "giờ linh hoạt",
     "{0} · {1}": (...a: unknown[]) => `${a[0]} · ${a[1]}`,
-    "min {0} pax · book {1} h ahead": (...a: unknown[]) => `tối thiểu ${a[0]} khách · đặt trước ${a[1]} giờ`,
+    "supplier usually from {0} pax (AA sells any party) · book {1} h ahead": (...a: unknown[]) =>
+      `NCC thường chạy từ ${a[0]} khách (AA bán mọi số khách) · đặt trước ${a[1]} giờ`,
     "Status": "Trạng thái",
     "Changed": "Cập nhật",
     "Publish": "Xuất bản",

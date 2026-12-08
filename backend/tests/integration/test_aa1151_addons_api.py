@@ -261,12 +261,16 @@ async def test_done_when_import_five_publish_view_child_and_expiry(
     )
     assert line["net_cost_usd"] == D("90.0000")  # 2 x 40 + 25 % of 40
     assert json.loads(line["price_note"])["child"] == {"basis": "offer_pct", "pct": "25"}
-    for bad, reason in (
-        (ask("weekday", run_day + timedelta(days=1), 2), "not_operating"),
-        (ask("min", run_day, 1), "below_min_pax"),
-    ):
-        refused = await c.post("/b2b/v1/quotes", json=bad, headers=auth)
-        assert refused.status_code == 422 and reason in refused.json()["message"], refused.text
+    refused = await c.post("/b2b/v1/quotes", json=ask("weekday", run_day + timedelta(days=1), 2), headers=auth)
+    assert refused.status_code == 422 and "not_operating" in refused.json()["message"], refused.text
+    # AA-1355 (S308): one traveller below the offer's minimum of 2 is quoted (AA runs for any party) and noted.
+    solo = await _ok(await c.post("/b2b/v1/quotes", json=ask("min", run_day, 1), headers=auth), 201)
+    assert D(solo["total_b2b_price"]["amount"]) > D("40") and solo["lines"][0]["warnings"] == []
+    note = await admin.fetchval(
+        "SELECT price_note FROM booking.b2b_quote_lines WHERE quote_id = $1::uuid", solo["quote_id"]
+    )
+    assert json.loads(note)["party"] == {"code": "below_supplier_min_party", "min_party": 2, "basis": ["addon_offer"]}
+    assert "below_supplier_min_party" not in json.dumps(solo)  # staff only: never in the agency answer
 
     # AA-1152 (booking.b2b.v1 1.11): the agency reads the same add-ons with its B2B price per traveller.
     listed = await _ok(await c.get(f"/b2b/v1/add-ons?destination_id={HANOI}&pax=2", headers=auth))

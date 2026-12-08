@@ -26,6 +26,13 @@ currency.
   pinned to one supplier (``RateAsk.supplier_id``: the next nights of a stay, and every unit of a B2B room line, stay
   with the first night's DMC). Every found rate names its ``supplier_id``: the booking goes to the DMC of the price
   used.
+- **A party below every pax band** (AA-1355, S308; Jira PR-35 item 1, root ADR 0024 Note S308: AA runs a tour for any
+  party, one traveller included): when no rate holds the party and the party is smaller than the smallest band the
+  rates of the ask have (``pax_min`` of every candidate above it), the ask is chosen again for that smallest band's
+  first party, by the same rule, and the found rate carries ``min_party`` = that party. The caller still multiplies
+  by the real party (a per-person rate x 1 traveller); nothing is invented, and the quote notes it so AA's desk asks
+  the supplier (:func:`app.b2b.components.price_lines`). A gap between bands or a party above the largest band is not
+  this rule: no rate, as before.
 - **Pax type and age band** (AA-1145, bk-060, B4): a per-person rate prices an ``adult`` (every rate before bk-060),
   a ``child`` or an ``infant``, a child / infant rate optionally for an age band (``age_min`` / ``age_max``). Every
   lookup here asks for one pax type (:class:`RateAsk`, default adult), so a child rate never becomes an adult price;
@@ -43,7 +50,7 @@ currency.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
@@ -176,7 +183,8 @@ async def rate_in_force(
     found = (await rates_in_force_many(conn, [ask], board=board))[0]
     if found is None:
         return None
-    return {**(await get_rate(conn, found["id"])), "supplier_id": found["supplier_id"]}
+    full = {**(await get_rate(conn, found["id"])), "supplier_id": found["supplier_id"]}
+    return {**full, "min_party": found["min_party"]} if found.get("min_party") else full
 
 
 @dataclass(frozen=True)
@@ -206,6 +214,34 @@ async def staff_default_board(conn: asyncpg.Connection) -> str:
     return str(policy.get(DEFAULT_BOARD))
 
 
+# What an ask of RATES_MANY_SQL / LOWEST_BAND_SQL matches, apart from the pax band: the room type or service, in force
+# on the day, the pax type, a room only while its hotel is linked to the contract's supplier, the pinned supplier, a
+# compatible board.
+ASK_COLUMNS = "a(room_type_id, service_id, on_day, pax, pax_type, meal_plan, supplier_id, n)"
+ASK_UNNEST = "unnest($1::uuid[], $2::uuid[], $3::date[], $4::int[], $5::text[], $6::text[], $7::uuid[])"
+RATE_CANDIDATES = """booking.supplier_rates x
+        JOIN booking.supplier_contracts k ON k.id = x.supplier_contract_id
+        LEFT JOIN booking.hotel_room_types t ON t.id = x.hotel_room_type_id
+        LEFT JOIN booking.hotel_supplier_links l
+               ON l.hotel_id = t.hotel_id AND l.supplier_id = k.supplier_id AND l.status = 'active'"""
+RATE_MATCH = f"""(x.hotel_room_type_id = a.room_type_id OR x.service_id = a.service_id)
+          AND {RATE_IN_FORCE_ON.format(day="a.on_day")}
+          AND x.pax_type = a.pax_type
+          AND (x.hotel_room_type_id IS NULL OR l.hotel_id IS NOT NULL)
+          AND (a.supplier_id IS NULL OR k.supplier_id = a.supplier_id)
+          AND (a.meal_plan IS NULL OR x.meal_plan IS NULL OR x.meal_plan = a.meal_plan)"""
+# AA-1355 (S308): the smallest band's first party among every rate an ask matches, whatever its band (a rate with no
+# lower bound counts as 1), so a party below it is chosen again for that party (rates_in_force_many).
+LOWEST_BAND_SQL = f"""
+SELECT a.n, b.lowest
+FROM {ASK_UNNEST} WITH ORDINALITY AS {ASK_COLUMNS}
+LEFT JOIN LATERAL (
+    SELECT min(coalesce(x.pax_min, 1)) AS lowest FROM {RATE_CANDIDATES} WHERE {RATE_MATCH}
+) b ON true
+ORDER BY a.n
+"""  # noqa: S608 — constants only
+
+
 # The same choice for every caller (one ask or many): in force on the day, pax band, pax type; per supplier the asked
 # board ($8 = the policy's default board when none is asked), then RATE_ORDER_MANY (newest published contract first);
 # across suppliers the asked board, the hotel's preferred DMC, the lowest net in USD at the approved FX rate in force on
@@ -214,8 +250,7 @@ async def staff_default_board(conn: asyncpg.Connection) -> str:
 # must not run one query per night or component).
 RATES_MANY_SQL = f"""
 SELECT a.n, r.id, r.unit, r.net_amount, r.currency, r.season, r.contract_id, r.age_max, r.supplier_id, r.meal_plan
-FROM unnest($1::uuid[], $2::uuid[], $3::date[], $4::int[], $5::text[], $6::text[], $7::uuid[]) WITH ORDINALITY
-     AS a(room_type_id, service_id, on_day, pax, pax_type, meal_plan, supplier_id, n)
+FROM {ASK_UNNEST} WITH ORDINALITY AS {ASK_COLUMNS}
 LEFT JOIN LATERAL (
     SELECT s.* FROM (
         SELECT DISTINCT ON (k.supplier_id)
@@ -224,19 +259,10 @@ LEFT JOIN LATERAL (
                x.meal_plan, x.net_amount AS net_sort, coalesce(l.is_preferred, false) AS preferred,
                CASE WHEN x.meal_plan = coalesce(a.meal_plan, $8::text) THEN 0
                     WHEN x.meal_plan IS NULL THEN 1 ELSE 2 END AS board_rank
-        FROM booking.supplier_rates x
-        JOIN booking.supplier_contracts k ON k.id = x.supplier_contract_id
-        LEFT JOIN booking.hotel_room_types t ON t.id = x.hotel_room_type_id
-        LEFT JOIN booking.hotel_supplier_links l
-               ON l.hotel_id = t.hotel_id AND l.supplier_id = k.supplier_id AND l.status = 'active'
-        WHERE (x.hotel_room_type_id = a.room_type_id OR x.service_id = a.service_id)
-          AND {RATE_IN_FORCE_ON.format(day="a.on_day")}
+        FROM {RATE_CANDIDATES}
+        WHERE {RATE_MATCH}
           AND (a.pax IS NULL OR ((x.pax_min IS NULL OR x.pax_min <= a.pax)
                                  AND (x.pax_max IS NULL OR x.pax_max >= a.pax)))
-          AND x.pax_type = a.pax_type
-          AND (x.hotel_room_type_id IS NULL OR l.hotel_id IS NOT NULL)
-          AND (a.supplier_id IS NULL OR k.supplier_id = a.supplier_id)
-          AND (a.meal_plan IS NULL OR x.meal_plan IS NULL OR x.meal_plan = a.meal_plan)
         ORDER BY k.supplier_id, board_rank, {RATE_ORDER_MANY}
     ) s
     LEFT JOIN LATERAL (
@@ -265,24 +291,48 @@ async def rates_in_force_many(
 
     Each found rate has ``id``, ``unit``, ``net_amount`` (text), ``currency`` (stripped), ``season`` (its label),
     ``contract_id``, ``age_max`` (bk-060, a child or infant band), ``supplier_id`` (the contract's) and ``meal_plan``
-    (bk-069).
+    (bk-069); AA-1355 (S308) adds ``min_party`` when the asked party is below every band and the rate is the smallest
+    band's (the module doc: one more query only when an ask with a party found nothing).
     """
     unique = list(dict.fromkeys(asks))
     if not unique:
         return []
     if board is None and any(a.room_type_id and a.meal_plan is None for a in unique):
         board = await staff_default_board(conn)
-    rows = await conn.fetch(
-        RATES_MANY_SQL,
-        [a.room_type_id for a in unique],
-        [a.service_id for a in unique],
-        [a.on for a in unique],
-        [a.pax for a in unique],
-        [a.pax_type for a in unique],
-        [a.meal_plan for a in unique],
-        [a.supplier_id for a in unique],
-        board,
-    )
+    by_ask = await _choose(conn, unique, board)
+    # AA-1355 (S308): a party below every band of the ask's rates is chosen again for the smallest band's first party.
+    below = [a for a in unique if by_ask[a] is None and a.pax is not None]
+    if below:
+        lowest = await conn.fetch(LOWEST_BAND_SQL, *_ask_arrays(below))
+        again = {
+            a: replace(a, pax=int(r["lowest"]))
+            for a, r in zip(below, lowest, strict=True)
+            if r["lowest"] is not None and int(r["lowest"]) > int(a.pax or 0)
+        }
+        if again:
+            redo = await _choose(conn, list(dict.fromkeys(again.values())), board)
+            for ask, smallest in again.items():
+                if redo[smallest] is not None:
+                    by_ask[ask] = {**redo[smallest], "min_party": smallest.pax}
+    return [by_ask[a] for a in asks]
+
+
+def _ask_arrays(asks: list[RateAsk]) -> list[list[Any]]:
+    """The seven unnest arrays ($1..$7) of :data:`ASK_UNNEST`."""
+    return [
+        [a.room_type_id for a in asks],
+        [a.service_id for a in asks],
+        [a.on for a in asks],
+        [a.pax for a in asks],
+        [a.pax_type for a in asks],
+        [a.meal_plan for a in asks],
+        [a.supplier_id for a in asks],
+    ]
+
+
+async def _choose(conn: asyncpg.Connection, unique: list[RateAsk], board: str | None) -> dict[RateAsk, Any]:
+    """:data:`RATES_MANY_SQL` for distinct asks: ``{ask: rate or None}``."""
+    rows = await conn.fetch(RATES_MANY_SQL, *_ask_arrays(unique), board)
     found: dict[int, dict[str, Any]] = {}
     for row in rows:
         if row["id"] is not None:
@@ -297,8 +347,7 @@ async def rates_in_force_many(
                 "supplier_id": row.get("supplier_id"),
                 "meal_plan": row.get("meal_plan"),
             }
-    by_ask = {ask: found.get(i) for i, ask in enumerate(unique, start=1)}
-    return [by_ask[a] for a in asks]
+    return {ask: found.get(i) for i, ask in enumerate(unique, start=1)}
 
 
 # ── Default net of a version item ────────────────────────────────────────────

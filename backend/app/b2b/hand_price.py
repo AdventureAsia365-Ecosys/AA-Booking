@@ -11,7 +11,8 @@
   (``version_id`` set): the matrix holds each version's rows cut to the dates the overlap rule gives it today (root
   ADR 0005b d2, :mod:`app.catalog.version_matrix`) and where the plan's season calendar changes season, so the quote,
   the tariff, the RRP and the from price read the same rows. For a line: the row whose dates hold its service date and
-  whose pax band holds its party (adults + children); in the quote currency first, then USD, then any other currency
+  whose pax band holds its party (adults + children), or (AA-1355, S308) the smallest band's when the party is below
+  every band of that date; in the quote currency first, then USD, then any other currency
   (converted to USD at the plain rate, then to the quote currency with the FX buffer, like every sell price). None:
   409 ``price_not_published`` naming every such line (contract 1.9, ``Problem.line_refs``; no partial quote).
 - **The price** (:func:`sell`): adults x ``amount`` + children x ``child_amount`` (else the b2b rule's ``child_pct`` of
@@ -41,7 +42,8 @@ from typing import TYPE_CHECKING
 
 import asyncpg
 
-from app.b2b.components import LineAsk
+from app.b2b import party_note
+from app.b2b.components import KIND_PLAN, LineAsk, LineCost
 from app.b2b.errors import B2BError
 from app.pricing import engine
 
@@ -127,10 +129,22 @@ def row_of(r: asyncpg.Record) -> HandRow:
 
 def pick(rows: Iterable[HandRow], day: date, party: int, currency: str) -> HandRow | None:
     """The row that prices ``party`` travellers on ``day``: the quote currency first, then USD, then the others in
-    code order."""
-    found = [r for r in rows if r.holds(day, party)]
+    code order. AA-1355 (S308): a party below every row of the day (one traveller on a version priced from 2) takes
+    the rows of the smallest band, noted by :func:`line_cost` (a gap between bands or a party above the largest band
+    still finds nothing)."""
+    dated = [r for r in rows if r.valid_from <= day <= r.valid_to]
+    found = [r for r in dated if r.holds(day, party)]
+    if not found and dated and party < (lowest := min(r.pax_min for r in dated)):
+        found = [r for r in dated if r.pax_min == lowest]
     found.sort(key=lambda r: (r.currency != currency, r.currency != engine.BASE_CURRENCY, r.currency, r.valid_from))
     return found[0] if found else None
+
+
+def line_cost(row: HandRow, ask: LineAsk) -> LineCost:
+    """The cost of a line priced from a version: no components (no supply asks); AA-1355 notes a row whose band
+    starts above the party (:mod:`app.b2b.party_note`)."""
+    note = party_note.add(None, row.pax_min if row.pax_min > ask.party else None, party_note.PRICE_VERSION)
+    return LineCost(kind=KIND_PLAN, party=note)
 
 
 async def hand_plans(conn: asyncpg.Connection, plan_ids: Iterable[str]) -> dict[str, bool]:
