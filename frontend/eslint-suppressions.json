@@ -626,7 +626,7 @@
   },
   "app/(staff)/suppliers/_parts/SupplierDetailView.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 10
+      "count": 9
     }
   },
   "app/(staff)/suppliers/_parts/SupplierForm.tsx": {

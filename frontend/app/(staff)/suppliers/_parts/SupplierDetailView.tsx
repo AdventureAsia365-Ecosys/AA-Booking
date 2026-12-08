@@ -17,6 +17,7 @@ import { suppliersApi, type PublishedPackages, type SupplierContract, type Suppl
 import { Button, Code, ConfirmDialog, DataTable, PageFrame, DateText, EmptyState, ErrorState, FromCisTag, Section, useCan, useStaff, useToast, RowMenu, type RowMenuItem } from "@/ui";
 import { DetailHeader, DetailSkeleton, Fact, FactGrid, MetaItem, useDetailTab } from "@/app/(staff)/_parts/DetailHeader";
 import { ContractDrawer } from "./ContractDrawer";
+import { ContractPaymentCell } from "./ContractPaymentCell";
 import { CommercialRulesDrawer, CommercialRulesSummary } from "./ContractCommercialRules";
 import { RateSheetDrawer } from "./RateSheetDrawer";
 import { ContractPublishReview } from "./RateReview";
@@ -387,11 +388,8 @@ function Contracts({ s, canWrite }: { s: SupplierDetail; canWrite: boolean }) {
       id: "terms",
       header: t("Payment terms"),
       enableSorting: false,
-      cell: ({ row }) => (
-        <span className="block break-words text-[13px] text-body md:max-w-[120px] md:truncate" title={row.original.payment_terms ?? undefined}>
-          {row.original.payment_terms ?? "—"}
-        </span>
-      ),
+      // AA-1355 (S307 finding): no free text (a DMC added by Quick add) shows the structured terms and the AA default.
+      cell: ({ row }) => <ContractPaymentCell contract={row.original} aaDefault={list.data?.aa_default_payment} />,
     },
     { id: "phase", header: t("Status"), accessorKey: "phase", cell: ({ row }) => <ContractPhaseBadge phase={row.original.phase} /> },
     {

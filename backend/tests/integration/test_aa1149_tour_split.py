@@ -174,8 +174,12 @@ async def test_a_sold_tour_becomes_one_supplier_booking_per_component(
     page = await _ok(await c.get(f"/trip-cases/{case_id}/supplier-bookings", headers=sales))
     assert page["supply"]["state"] == "booked" and page["supply"]["items_booked"] == 9
 
-    # The agency vouchers list the confirmed components under the tour line.
+    # The vouchers list the confirmed components under the tour line (staff preview: the agency gets them once paid
+    # in full and close to departure, AA-1355 ADR 0024 decision 13).
     vouchers = await _ok(await c.get(f"/b2b/v1/bookings/{case_id}/vouchers", headers=_m2m(m2m)))
+    assert vouchers["vouchers"] == [] and "payment" in vouchers["release"]["waiting_for"]
+    code = await admin.fetchval("SELECT code FROM booking.trip_cases WHERE id = $1::uuid", case_id)
+    vouchers = await _ok(await c.get(f"/b2b-desk/bookings/{code}/vouchers?format=json", headers=sales))
     assert len(vouchers["vouchers"]) == 9 and {v["line_ref"] for v in vouchers["vouchers"]} == {"tour"}
 
 

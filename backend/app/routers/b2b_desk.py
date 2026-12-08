@@ -76,7 +76,9 @@ from app.b2b import (
     vouchers,
 )
 from app.b2b.components import ask_from_request
-from app.errors import NotFound
+from app.errors import NotFound, Unavailable
+from app.ops import lifecycle
+from app.pricing import policy_values
 from app.routers.b2b import QuoteLineRequest
 
 router = APIRouter(prefix="/booking/b2b-desk", tags=["b2b"])
@@ -301,9 +303,11 @@ async def get_entries(
     include_test: bool = False,
 ) -> dict[str, Any]:
     async with pool.acquire() as conn:
-        return await desk_bookings.list_bookings(
+        out = await desk_bookings.list_bookings(
             conn, staff, status=status, limit=limit, offset=offset, include_test=include_test
         )
+        # AA-1355 (S307 finding): the ops time zone the desk shows each hold's end in (setting b2b_ops_timezone).
+        return {**out, "time_zone": await lifecycle.ops_timezone(conn)}
 
 
 @router.post("/entries", status_code=201)
@@ -485,7 +489,10 @@ async def get_vouchers(
     format: Literal["json", "html"] = "html",  # noqa: A002 — the query parameter's name
 ) -> Any:
     async with pool.acquire() as conn:
-        doc = await vouchers.load(conn, ref, partner_id=None, now=datetime.now(UTC))
+        try:  # staff always see the vouchers, with the agency's release state (AA-1355, ADR 0024 decision 13)
+            doc = await vouchers.load(conn, ref, partner_id=None, now=datetime.now(UTC), staff=True)
+        except policy_values.PolicyUnavailable as exc:
+            raise Unavailable("policy_unavailable", str(exc)) from None
     if doc is None:
         raise NotFound("booking_not_found", "no confirmed B2B booking with this id or code")
     if format == "html":

@@ -56,7 +56,7 @@ def stubs(monkeypatch: pytest.MonkeyPatch) -> dict[str, Recorder]:
         "get_contract",
         "update_contract",
     ):
-        recs[name] = Recorder()
+        recs[name] = Recorder({"items": []} if name == "list_contracts" else None)
         monkeypatch.setattr(service, name, recs[name])
     return recs
 
@@ -229,3 +229,28 @@ async def test_unknown_place_is_422() -> None:
     with pytest.raises(Invalid) as exc:
         await catalog.require_destination(conn, SUPPLIER_ID)
     assert exc.value.code == "unknown_destination"
+
+
+def test_contracts_list_carries_payment_terms_and_the_aa_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    """AA-1355 (S307 finding): a DMC added by Quick add has structured terms but no free-text payment terms, so the
+    Contracts tab showed "-". The list now carries each contract's structured payment fields and the AA default an
+    agency booking takes for every value a contract leaves empty."""
+    contract = "22222222-2222-4222-8222-222222222222"
+    monkeypatch.setattr(service, "list_contracts", Recorder({"items": [{"id": contract, "payment_terms": None}]}))
+    conn = ScriptedConn()
+    conn.on(
+        "FROM booking.supplier_contract_terms WHERE supplier_contract_id = ANY",
+        [{"contract_id": contract, "cancellation_tiers": None, "deposit_pct": "30", "deposit_due_days": 0,
+          "balance_due_days_before": 14, "credit_days_after": None, "child_pct": None, "created_by": "u",
+          "updated_by": None, "updated_at": None}],
+    )  # fmt: skip
+    conn.on("FROM booking.billing_terms", {"id": "t", "party_tenant_id": None, "deposit_pct": "0.3000",
+                                           "balance_days_before_departure": 30})  # fmt: skip
+    app = create_app(Settings(database_url=None, environment="test"))
+    app.dependency_overrides[current_staff] = lambda: SALES
+    app.dependency_overrides[get_pool] = lambda: conn
+    body = TestClient(app).get(f"/booking/suppliers/{SUPPLIER_ID}/contracts").json()
+    assert body["items"][0]["payment"] == {"deposit_pct": "30", "deposit_due_days": 0, "balance_due_days_before": 14,
+                                           "credit_days_after": None}  # fmt: skip
+    assert body["aa_default_payment"] == {"deposit_pct": "30", "deposit_due_business_days": 3,
+                                          "balance_days_before_departure": 30}  # fmt: skip

@@ -88,6 +88,7 @@ export interface GateHold {
 
 export const supplierGateApi = {
   list: (blocked: boolean, includeTest = false) =>
-    bkGet<{ items: GateHold[] }>("b2b-desk/supplier-gate", { blocked: String(blocked), include_test: includeTest }),
+    // AA-1355: time_zone = the ops time zone the desk shows hold ends in (setting b2b_ops_timezone).
+    bkGet<{ items: GateHold[]; time_zone?: string | null }>("b2b-desk/supplier-gate", { blocked: String(blocked), include_test: includeTest }),
   ask: (holdId: string) => bkSend<GateHold>(`b2b-desk/supplier-gate/${encodeURIComponent(holdId)}/ask`),
 };

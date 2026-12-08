@@ -274,6 +274,19 @@ export interface SupplierContract {
   writers?: string[];
   owner_self_approved?: boolean;
   actions?: { publish: ApprovalAction };
+  /** AA-1355 (S307 finding): the contract's structured payment terms (bk-060), on the list only. */
+  payment?: ContractPayment;
+}
+
+/** The payment fields of a contract's structured terms (null = the contract leaves it empty). */
+export type ContractPayment = Pick<ContractTerms, "deposit_pct" | "deposit_due_days" | "balance_due_days_before" | "credit_days_after">;
+
+/** AA-1355: the AA default an agency booking priced by a contract takes for each payment value the contract leaves
+ * empty (the default agency terms and Pricing > Policy agency_deposit_due_business_days); null without default terms. */
+export interface AaDefaultPayment {
+  deposit_pct: string | null;
+  deposit_due_business_days: number | null;
+  balance_days_before_departure: number | null;
 }
 
 export interface ContractBody {
@@ -550,7 +563,8 @@ export const suppliersApi = {
   deactivate: (ref: string, reason?: string) =>
     bkSend<Changed<Supplier>>(`suppliers/${enc(ref)}/deactivate`, { body: { reason: reason || undefined } }),
   activate: (ref: string) => bkSend<Changed<Supplier>>(`suppliers/${enc(ref)}/activate`, { body: {} }),
-  contracts: (ref: string) => bkGet<{ items: SupplierContract[] }>(`suppliers/${enc(ref)}/contracts`),
+  contracts: (ref: string) =>
+    bkGet<{ items: SupplierContract[]; aa_default_payment?: AaDefaultPayment | null }>(`suppliers/${enc(ref)}/contracts`),
   createContract: (ref: string, body: ContractBody) => bkSend<SupplierContract>(`suppliers/${enc(ref)}/contracts`, { body }),
   updateContract: (id: string, body: ContractBody | { status: "published" | "expired"; acknowledge_checks?: boolean }) =>
     bkSend<Changed<SupplierContract> & { packages?: PublishedPackages }>(`contracts/${enc(id)}`, { method: "PATCH", body }),
