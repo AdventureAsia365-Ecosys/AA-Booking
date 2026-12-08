@@ -11282,6 +11282,78 @@
         "title": "ProductPage",
         "type": "object"
       },
+      "QueueCount": {
+        "additionalProperties": false,
+        "description": "One queue of the contract (documents the route; the handler builds plain dicts of the same shape).",
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "band": {
+            "enum": [
+              "late",
+              "due_today",
+              "decide",
+              "do",
+              "watch"
+            ],
+            "title": "Band",
+            "type": "string"
+          },
+          "counted": {
+            "anyOf": [
+              {
+                "maximum": 100000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counted"
+          },
+          "due_today": {
+            "anyOf": [
+              {
+                "maximum": 100000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Today"
+          },
+          "key": {
+            "pattern": "^[a-z][a-z0-9_]{1,63}$",
+            "title": "Key",
+            "type": "string"
+          },
+          "late": {
+            "anyOf": [
+              {
+                "maximum": 100000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Late"
+          }
+        },
+        "required": [
+          "key",
+          "band",
+          "available"
+        ],
+        "title": "QueueCount",
+        "type": "object"
+      },
       "QuickAddBody": {
         "additionalProperties": false,
         "properties": {
@@ -16345,6 +16417,56 @@
           "tour_keys"
         ],
         "title": "WorkbenchActionBody",
+        "type": "object"
+      },
+      "WorkqueueCounts": {
+        "additionalProperties": false,
+        "description": "``workqueue.counts.v1``: counts only, never money, names, ids, links or free text.",
+        "properties": {
+          "access": {
+            "enum": [
+              "granted",
+              "none",
+              "link_required",
+              "mfa_required"
+            ],
+            "title": "Access",
+            "type": "string"
+          },
+          "app": {
+            "default": "booking",
+            "enum": [
+              "cis",
+              "booking",
+              "partner"
+            ],
+            "title": "App",
+            "type": "string"
+          },
+          "checked_at": {
+            "title": "Checked At",
+            "type": "string"
+          },
+          "contract": {
+            "const": "workqueue.counts.v1",
+            "default": "workqueue.counts.v1",
+            "title": "Contract",
+            "type": "string"
+          },
+          "queues": {
+            "items": {
+              "$ref": "#/components/schemas/QueueCount"
+            },
+            "maxItems": 64,
+            "title": "Queues",
+            "type": "array"
+          }
+        },
+        "required": [
+          "checked_at",
+          "access"
+        ],
+        "title": "WorkqueueCounts",
         "type": "object"
       },
       "app__routers__price_versions__ApproveBody": {
@@ -42298,6 +42420,27 @@
         "summary": "End View",
         "tags": [
           "staff"
+        ]
+      }
+    },
+    "/booking/workqueue/v1/counts": {
+      "get": {
+        "operationId": "workqueue_counts_booking_workqueue_v1_counts_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkqueueCounts"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Booking open-item counts of a staff member of another app (counts only)",
+        "tags": [
+          "workqueue"
         ]
       }
     }

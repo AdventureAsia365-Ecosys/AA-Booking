@@ -93,7 +93,11 @@ async def _verify(request: Request, token: str) -> tuple[object | None, JSONResp
         return None, _refuse(503, "auth_unavailable")
 
 
-@router.get("/counts", summary="Booking open-item counts of a staff member of another app (counts only)")
+@router.get(
+    "/counts",
+    response_model=wq.WorkqueueCounts,
+    summary="Booking open-item counts of a staff member of another app (counts only)",
+)
 async def workqueue_counts(request: Request) -> JSONResponse:
     started = time.monotonic()
     if request.url.query:

@@ -30,10 +30,11 @@ import logging
 import time
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 
 import asyncpg
 from fastapi import HTTPException
+from pydantic import BaseModel, ConfigDict, Field
 
 from app import my_work
 from app.auth import admin_mfa, custom_roles, e2e_owner, e2e_staff, pilot_fence
@@ -46,7 +47,7 @@ CONTRACT = "workqueue.counts.v1"
 APP = "booking"
 GRANTED, NONE, LINK_REQUIRED, MFA_REQUIRED = "granted", "none", "link_required", "mfa_required"
 STATEMENT_TIMEOUT_MS = 1500  # technical-constant: one counter statement (ADR 0025 6.4); the relay waits 2 s
-MAX_COUNT = 100_000
+MAX_COUNT = 100_000  # technical-constant: the contract's bound on one count (workqueue.counts.v1)
 DEV_ENVIRONMENTS = frozenset({"dev", "test", "local"})
 
 # The Booking block of the root registry: key -> (band, every item counted is late).
@@ -77,6 +78,29 @@ ROW_SQL = (
     f"SELECT {staff_auth.STAFF_COLUMNS} FROM booking.staff_users "  # noqa: S608 — constants only
     "WHERE cognito_iss = $1 AND cognito_sub = $2"
 )
+
+
+class QueueCount(BaseModel):
+    """One queue of the contract (documents the route; the handler builds plain dicts of the same shape)."""
+
+    model_config = ConfigDict(extra="forbid")
+    key: str = Field(pattern=r"^[a-z][a-z0-9_]{1,63}$")
+    band: Literal["late", "due_today", "decide", "do", "watch"]
+    counted: int | None = Field(default=None, ge=0, le=MAX_COUNT)
+    late: int | None = Field(default=None, ge=0, le=MAX_COUNT)
+    due_today: int | None = Field(default=None, ge=0, le=MAX_COUNT)
+    available: bool
+
+
+class WorkqueueCounts(BaseModel):
+    """``workqueue.counts.v1``: counts only, never money, names, ids, links or free text."""
+
+    model_config = ConfigDict(extra="forbid")
+    contract: Literal["workqueue.counts.v1"] = CONTRACT
+    app: Literal["cis", "booking", "partner"] = APP
+    checked_at: str
+    access: Literal["granted", "none", "link_required", "mfa_required"]
+    queues: list[QueueCount] = Field(default_factory=list, max_length=64)
 
 
 class ServeUnavailable(Exception):  # noqa: N818 — reads as an outcome
