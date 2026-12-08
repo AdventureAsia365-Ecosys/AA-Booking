@@ -3,7 +3,10 @@
 :mod:`app.b2b.components` -> here, never back).
 
 - :func:`sale_rules` / :func:`line_problem`: an ``sv:`` line whose service has a published offer is refused (422
-  ``invalid``) below the offer's minimum party, on a day it does not run, or after its cut-off;
+  ``invalid``) on a day it does not run, or after its cut-off. The offer's minimum party (``min_pax``) is the
+  supplier's own term, recorded and never a refusal (AA-1355, S308; Jira PR-35 item 1, root ADR 0024 Note S308: AA
+  runs for any party): :func:`below_min` gives it to the quote, which prices the line and notes it
+  (:mod:`app.b2b.party_note`);
 - :func:`child_pcts`: the offer's child % (B4), which wins over the contract's child % when the supplier gives no
   child rate (:mod:`app.supply.child_price`).
 """
@@ -57,11 +60,15 @@ async def sale_rules(conn: asyncpg.Connection, service_ids: Iterable[str]) -> di
     }
 
 
+def below_min(rule: SaleRule | None, pax: int) -> int | None:
+    """AA-1355 (S308): the offer's minimum party when ``pax`` is below it (the quote notes it), else None."""
+    return rule.min_pax if rule is not None and pax < rule.min_pax else None
+
+
 def line_problem(rule: SaleRule, day: date, pax: int, now: datetime) -> tuple[str, str] | None:
-    """``(code, message)`` when an add-on cannot be sold for ``day`` and ``pax`` travellers at ``now`` (UTC), else
-    None. The checks: the minimum party, a running weekday, the cut-off."""
-    if pax < rule.min_pax:
-        return "below_min_pax", f"this activity runs for {rule.min_pax} travellers or more"
+    """``(code, message)`` when an add-on cannot be sold for ``day`` at ``now`` (UTC), else None. The checks: a
+    running weekday, the cut-off. ``pax`` is not a check (AA-1355, S308: the minimum party is :func:`below_min`)."""
+    del pax  # kept in the signature for the callers; no party-size rule (AA sells FIT, any party)
     if day.isoweekday() not in rule.operating_weekdays:
         return "not_operating", f"this activity does not run on {day.strftime('%A')}s"
     naive_now = now if now.tzinfo is None else now.astimezone(UTC).replace(tzinfo=None)

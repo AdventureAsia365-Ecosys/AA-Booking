@@ -12,7 +12,8 @@ Workbook (:func:`template`; ``GET /booking/activity-sheets/template``):
 - sheet ``Activities``, one row per activity (headers matched by name, any order): ``Title`` and ``Places`` (CIS place
   ids or exact CIS place names, ``;`` between them; the first is the service's place), ``Unit`` (person, group,
   vehicle, day; empty = person), ``Duration minutes``, ``Max group size``, ``Inclusions`` (``;`` between them),
-  ``Min pax`` (empty = 1), ``Cut-off hours`` (required), ``Weekdays`` (``Mon, Wed`` or ``1,3``; empty = daily),
+  ``Min pax`` (empty = 1; the supplier's own minimum, recorded and shown to staff, never a refusal: AA-1355, S308),
+  ``Cut-off hours`` (required), ``Weekdays`` (``Mon, Wed`` or ``1,3``; empty = daily),
   ``Start times`` (``08:00, 13:30``; empty = flexible), ``Net adult`` (required), ``Net child`` (a child rate, per
   person only) with ``Child age max``, ``Child %`` (the offer's B4 child % when the supplier gives no child rate),
   ``Season``, ``Valid from``, ``Valid to`` (empty = the contract's).

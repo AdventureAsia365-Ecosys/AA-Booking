@@ -158,7 +158,7 @@ function AddonsList() {
         return (
           <span className="flex min-w-0 flex-col text-[13px] text-body">
             <span>{t("{0} · {1}", weekdaysLabel(o.operating_weekdays, (w) => weekday[w] ?? w), times)}</span>
-            <span className="text-xs text-muted">{t("min {0} pax · book {1} h ahead", o.min_pax, o.cutoff_hours)}</span>
+            <span className="text-xs text-muted">{t("supplier usually from {0} pax (AA sells any party) · book {1} h ahead", o.min_pax, o.cutoff_hours)}</span>
           </span>
         );
       },

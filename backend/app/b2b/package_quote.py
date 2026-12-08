@@ -9,7 +9,9 @@ party (adults + children; the pax band matched against it) by pax type, from the
 choice as every rate, :func:`app.supply.rates.rates_in_force_many`):
 
 - ``adult`` = the net per person sharing a twin room, x adults; none in force = 422 ``invalid`` naming the line and
-  the date (never a fallback to the tour's other components or to a guessed net);
+  the date (never a fallback to the tour's other components or to a guessed net). A party below the package's
+  smallest group size (one traveller on a package priced from 2) takes that group size's net per person (AA-1355,
+  S308, :func:`app.supply.rates.rates_in_force_many`), noted as ``price_note.party``;
 - ``single_supplement`` x the travellers in a single room (the rooms asked, else one when the party is odd: the
   quote's default mix, :func:`app.b2b.hand_price.singles`); needed but none in force = 422;
 - ``child`` x children and ``infant`` x infants when the DMC gives those rates (with several child bands the rate
@@ -34,7 +36,7 @@ from typing import Any
 
 import asyncpg
 
-from app.b2b import components, hand_price
+from app.b2b import components, hand_price, party_note
 from app.b2b.components import KIND_PLAN, PREFIX_PLAN, LineAsk, LineCost, PartCost, check_room_types, parse_component
 from app.b2b.errors import B2BError
 from app.catalog import cost_sheet, package_rates
@@ -156,7 +158,15 @@ def _line_cost(ask: LineAsk, pkg: package_rates.PlanPackage, found: list[Mapping
         rate_ids=rate_ids,
     )
     supply = SupplyAsk(None, pkg.service_id, ask.service_date, ask.party, units=max(ask.party, 1), supplier_id=dmc)
-    return LineCost(kind=KIND_PLAN, costs=costs, rate_ids=rate_ids, supply=[supply], parts=[part], package=nets)
+    return LineCost(
+        kind=KIND_PLAN,
+        costs=costs,
+        rate_ids=rate_ids,
+        supply=[supply],
+        parts=[part],
+        package=nets,
+        party=party_note.of_rate(None, found[0]),  # AA-1355: a party below the package's smallest group size
+    )
 
 
 async def _package_costs(

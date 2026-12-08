@@ -28,8 +28,9 @@ rules, so a second person's reopen never lets its only writer publish it.
 **What travellers see (B3).** ``booking.v_place_addons`` (contract ``supply.place_addons.v1``) lists an offer at a
 place only on the days it runs and has an in-force adult rate under a published contract, without a stop-sale;
 :func:`place_days` reads it for the staff preview. A B2B quote of an ``sv:`` line whose service has a published offer
-checks the sale rules (:func:`app.supply.addon_rules.line_problem`): below the minimum, not a running day or past the
-cut-off is 422.
+checks the sale rules (:func:`app.supply.addon_rules.line_problem`): not a running day or past the cut-off is 422. The
+offer's ``min_pax`` is the supplier's own term: a party below it is priced and noted for staff, never refused (AA-1355,
+S308).
 """
 
 from __future__ import annotations

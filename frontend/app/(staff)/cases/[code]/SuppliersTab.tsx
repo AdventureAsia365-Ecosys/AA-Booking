@@ -17,7 +17,7 @@ import { Download, FileUp, Plus, Send, Sparkles } from "lucide-react";
 import { ApiError } from "@/lib/api/client";
 import { suppliersApi } from "@/lib/api/suppliers";
 import {
-  DECLINE_CODES,
+  NEW_DECLINE_CODES,
   DECLINE_LABEL,
   supplierBookingsApi,
   type CaseSupplierBookings,
@@ -537,7 +537,7 @@ function DeclineBooking({ b, onClose, onDone }: { b: SupplierBooking; onClose: (
         <label className="flex flex-col gap-1">
           <span className="text-xs font-semibold text-muted">{t("Reason")}</span>
           <Select size="sm" className={fieldCls} value={code} onChange={(e) => setCode(e.target.value as DeclineCode)}>
-            {DECLINE_CODES.map((d) => (
+            {NEW_DECLINE_CODES.map((d) => (
               <option key={d} value={d}>
                 {tx(DECLINE_LABEL[d])}
               </option>

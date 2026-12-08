@@ -145,6 +145,12 @@ def policy_rows(**overrides: str) -> list[dict[str, Any]]:
     return [{"param_key": k, "value": v, "version_no": 1, "id": f"policy-{k}"} for k, v in sorted(values.items())]
 
 
+# AA-1355 (S308): the smallest-band read of app.supply.rates (LOWEST_BAND_SQL) runs only when an ask with a party found
+# no rate. It is answered apart from the scripted rate rules (which match "WITH ORDINALITY" / "supplier_rates x" and
+# would answer it with rate rows): "no smaller band" by default, or a rule registered with exactly this fragment.
+LOWEST_BAND_FRAGMENT = "SELECT a.n, b.lowest FROM"
+
+
 class ScriptedConn:
     def __init__(self, rules: list[tuple[str, Answer]] | None = None) -> None:
         self.rules = list(rules or []) + [(POLICY_FRAGMENT, lambda *_: policy_rows()), (PILOT_FENCE_FRAGMENT, False)]
@@ -152,6 +158,7 @@ class ScriptedConn:
         # AA-1054: the pilot fence reads (app.auth.pilot_fence.FENCE_SQL) are kept apart, so the tests that count a
         # route's statements in ``calls`` do not see the fence of an E2E session.
         self.fence_calls: list[tuple[str, tuple[Any, ...]]] = []
+        self.lowest_calls: list[tuple[str, tuple[Any, ...]]] = []  # AA-1355: kept apart like the fence reads
         self.timeouts: list[tuple[str, float]] = []
 
     def on(self, fragment: str, answer: Answer) -> ScriptedConn:
@@ -160,6 +167,12 @@ class ScriptedConn:
 
     def _answer(self, sql: str, args: tuple[Any, ...]) -> Any:
         flat = " ".join(sql.split())
+        if LOWEST_BAND_FRAGMENT in flat:
+            self.lowest_calls.append((flat, args))
+            scripted = [a for f, a in self.rules if f == LOWEST_BAND_FRAGMENT]
+            if scripted:
+                return scripted[0](*args) if callable(scripted[0]) else scripted[0]
+            return [{"n": i, "lowest": None} for i in range(1, len(args[0]) + 1)]
         (self.fence_calls if PILOT_FENCE_FRAGMENT in flat else self.calls).append((flat, args))
         for fragment, answer in self.rules:
             if fragment in flat:

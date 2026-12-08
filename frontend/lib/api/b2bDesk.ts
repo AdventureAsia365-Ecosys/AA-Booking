@@ -21,6 +21,9 @@ const enc = encodeURIComponent;
 
 export const DECLINE_CODES = ["sold_out", "supplier_unavailable", "minimum_not_met", "other"] as const;
 export type DeclineCode = (typeof DECLINE_CODES)[number];
+/** AA-1355 (S308): the codes staff can pick for a new decline. AA runs a tour for any party, so "minimum group size not
+ *  met" is never offered; it stays in DECLINE_CODES / DECLINE_LABEL to show lines declined before. */
+export const NEW_DECLINE_CODES = DECLINE_CODES.filter((c) => c !== "minimum_not_met");
 export const DECLINE_LABEL: Record<DeclineCode, string> = {
   sold_out: "Sold out",
   supplier_unavailable: "Supplier unavailable",
@@ -70,6 +73,9 @@ export interface OnRequestLine {
   supplier_booking?: string | null;
   /** AA-1369: the line's double-dinner warnings as quoted (a warning only; the price is as quoted). */
   warnings?: LineWarning[];
+  /** AA-1355 (S308): fewer travellers than the supplier's own minimum; AA priced and sold it anyway (any party, FIT),
+   *  so staff ask the supplier to confirm. basis: rate_band, price_version, addon_offer. */
+  party_note?: { min_party: number; basis: string[] } | null;
   /** B2B desk UX: accepted by the system on its suppliers' confirmation (no staff member). */
   auto_accepted?: boolean;
 }
