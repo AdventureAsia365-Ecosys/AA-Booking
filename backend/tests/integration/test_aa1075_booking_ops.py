@@ -165,13 +165,21 @@ async def test_staff_entry_vouchers_manifest_reduce_and_cancel(
         " voucher_note = 'Driver holds an AA sign' WHERE trip_case_id = $1::uuid",
         case_id,
     )
+    # AA-1355 (ADR 0024 decision 13): unpaid and 30 days out, the agency gets no voucher yet; staff preview it.
     mine = await _ok(await c.get(f"/b2b/v1/bookings/{case_id}/vouchers", headers=_m2m(m2m)))
-    (voucher,) = mine["vouchers"]
+    assert mine["vouchers"] == [] and mine["release"]["status"] == "waiting"
+    assert mine["release"]["waiting_for"] == ["payment", "date"] and mine["release"]["days_before"] == 7
+    staff_view = await _ok(
+        await c.get(f"/b2b-desk/bookings/{entry['trip_case']['code']}/vouchers?format=json", headers=sales)
+    )
+    (voucher,) = staff_view["vouchers"]
     assert voucher["service_time"] == "07:45" and voucher["pickup_point"] == "Lobby, Willowmere Hotel"
     assert voucher["confirmation_ref"] == "RR-55" and voucher["travellers"] == {"adult": 3, "child": 1, "infant": 1}
-    assert voucher["supplier"] == {"name": "Red River DMC"}  # no contact field (contract field policy)
+    assert "supplier" not in voucher and voucher["place"] is None  # a service: never the DMC's name
+    assert "Red River DMC" not in str(staff_view)
     page = await c.get(f"/b2b-desk/bookings/{entry['trip_case']['code']}/vouchers", headers=sales)
     assert page.status_code == 200 and "RR-55" in page.text and "Lead traveller" in page.text
+    assert "Preview: not yet issued to the agency" in page.text and "Red River DMC" not in page.text
     assert page.headers["content-security-policy"].startswith("default-src 'none'")
 
     # The departure manifest: counts only, both bookings, the supplier booking.

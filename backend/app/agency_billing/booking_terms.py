@@ -34,6 +34,9 @@ from typing import Any
 
 import asyncpg
 
+from app.agency_billing import config
+from app.pricing import policy_params_agency_billing, policy_values
+
 AA_DEFAULT = "AA default"
 HUNDRED = Decimal(100)
 
@@ -202,3 +205,25 @@ def contract_terms(row: Mapping[str, Any]) -> ContractTerms:
 async def for_hold(conn: asyncpg.Connection, hold_id: str) -> list[ContractTerms]:
     """The payment terms of the supplier contracts that priced the hold's quote (those that set something)."""
     return [contract_terms(r) for r in await conn.fetch(CONTRACT_TERMS_SQL, hold_id)]
+
+
+async def aa_default(conn: asyncpg.Connection) -> dict[str, Any] | None:
+    """The AA default payment terms an agency booking takes for every value its supplier contracts leave empty
+    (AA-1355, S307 finding: the Contracts tab showed "—" for a DMC added by Quick add): the deposit % (0-100, text)
+    and balance days before departure of the default agency terms (Agency billing > Settings) and the deposit due
+    ``agency_deposit_due_business_days`` (Pricing > Policy). None when there are no default terms; a value without an
+    approved policy version is None."""
+    terms = await config.terms_for(conn, None)
+    if terms is None or terms.get("party_tenant_id") is not None:
+        return None
+    key = policy_params_agency_billing.DEPOSIT_DUE_BUSINESS_DAYS
+    try:
+        due = (await policy_values.require(conn, await policy_values.today_utc(conn), key)).integer(key)
+    except policy_values.PolicyUnavailable:
+        due = None
+    pct = terms.get("deposit_pct")
+    return {
+        "deposit_pct": None if pct is None else format((Decimal(str(pct)) * HUNDRED).normalize(), "f"),
+        "deposit_due_business_days": due,
+        "balance_days_before_departure": terms.get("balance_days_before_departure"),
+    }

@@ -2407,8 +2407,9 @@ Decisions in `docs/implementation-notes/AA-1359.md`; code `app/b2b/final_quote.p
   `booking.b2b.v1` answer, event or document carries a supplier net, AA's margin, the supplier's contact or internal
   notes, or the supplier's answer reference (the root contract field policy and
   `tests/unit/test_b2b_data_filter.py` guard it). The one exception is a service document after AA confirms
-  (vouchers, the confirmation's `supplier_confirmations`): the provider's name and its confirmation number, which the
-  traveller must present.
+  (vouchers, the confirmation's `supplier_confirmations`): the confirmation number the traveller must present. Since
+  AA-1355 (root ADR 0024 decision 13, contract 1.22, bk-090) a voucher names only the place of service (a hotel
+  night's hotel name and address) and the venue's confirmation number, never the DMC company.
 
 ## Agency booking operations (AA-1075, bk-047; S275 study items bk-11..bk-15, bk-18)
 
@@ -2429,10 +2430,19 @@ Decisions in `docs/implementation-notes/AA-1359.md`; code `app/b2b/final_quote.p
   `Idempotency-Key` = same row.
 - **Vouchers** (`app.b2b.vouchers`; agency `GET /booking/b2b/v1/bookings/{id}/vouchers`, contract 1.7; staff `GET
   /booking/b2b-desk/bookings/{ref}/vouchers`, case header "Vouchers"): one generated voucher per confirmed supplier
-  booking (service, date, local time, pick-up, drop-off, voucher note, supplier name, confirmation ref, travellers of
-  the line by age band, AA's ops desk line from the setting `b2b_ops_contact`). No traveller names, no prices and no
-  contact field (the contract field policy keeps phones and e-mails out); the CRM prints its lead traveller on its
-  copy. Staff fill the voucher fields on the Suppliers tab ("Voucher details", live bookings only).
+  booking (AA's booking reference first, service, date, local time, pick-up, drop-off, voucher note, the place of
+  service, the confirmation number, travellers of the line by age band, AA's ops desk line from the setting
+  `b2b_ops_contact`). No traveller names, no prices and no contact field (the contract field policy keeps phones and
+  e-mails out); the CRM prints its lead traveller on its copy. Staff fill the voucher fields on the Suppliers tab
+  ("Voucher details", live bookings only). **AA-1355 (root ADR 0024 decision 13, AA-1363 scope 1, contract 1.22,
+  bk-090):** a voucher names only the place of service (`place`: a hotel night's hotel name and address) and the
+  venue's confirmation number (`hotel_confirmation_ref`, else the supplier's ref), never the DMC company (1.7 printed
+  it). The agency gets its vouchers only once the booking is paid in full (its settlement lines `full`, or `deposit`
+  and `balance`, are `paid`: the supplier payout gate's rule), no supplier booking of the case waits and the first
+  service is at most `b2b_voucher_release_days_before` days away (Pricing > Policy, seeded 7; ops time zone). Until
+  then the agency answer has no voucher and `release` says what it waits for (`payment`, `suppliers`, `date`,
+  `cancelled`) and `from_date`; staff always preview them with the same `release` (the HTML says "Preview: not yet
+  issued to the agency").
 - **Manifest, step 1** (`app.b2b.manifest`, `GET /booking/b2b-desk/departures/{id}/manifest`, page
   `/b2b-desk/manifest/{id}` from the desk's Departures tab, `format=html` prints): confirmed bookings on a departure
   (agency, its ref, case, travellers by age band less partial cancellations, rooms, line status) and the supplier
@@ -3595,6 +3605,14 @@ and `terms_basis` (jsonb object: the agency hold-after-change hours and the DMC 
 source; staff only), both written once at the INSERT or neither (`b2b_final_quotes_hold_kept_chk`); the table stays
 append-only. No new table, no personal data. The running code names neither column, so nothing changes until the code
 PR.
+
+### `bk-090` (AA-1355: when the agency gets its traveller vouchers — needs `bk-050`)
+
+A **config** file (MIG-4; the code PR raises readiness to bk-090). It seeds the pricing policy parameter
+`b2b_voucher_release_days_before` (7 days before the first service; root ADR 0024 decision 13), version 1 approved,
+in Pricing > Policy, section operations, pricing group. No table or column changes, no personal data. The running code
+does not read the key (`app.pricing.policy_values` ignores a key the code does not know), so nothing changes until
+the code PR.
 
 ## Out of scope today
 

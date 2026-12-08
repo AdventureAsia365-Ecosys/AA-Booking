@@ -43,6 +43,7 @@ import "@/app/(staff)/add-ons/_parts/AddonsView.messages";
 import "@/app/(staff)/suppliers/_parts/ContractDrawer.messages";
 import "@/app/(staff)/suppliers/_parts/QuickAddDmcDrawer.messages";
 import "@/app/(staff)/suppliers/_parts/ContractPaymentTerms.messages";
+import "@/app/(staff)/suppliers/_parts/ContractPaymentCell.messages";
 import "@/app/(staff)/suppliers/_parts/ContractCommercialRules.messages";
 import "@/app/(staff)/suppliers/_parts/DestinationPicker.messages";
 import "@/app/(staff)/suppliers/_parts/EditSupplierView.messages";
