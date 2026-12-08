@@ -68,6 +68,10 @@
   .aa-kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
+  /* AA-1394 — money tiles ("1,850.10 USD") do not fit two per row on a phone: one per row. */
+  .aa-kpi-grid.aa-kpi-grid--money {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
 
   /* AA-752 — the phone drawer always shows full labels + group titles, even when the desktop rail
      is collapsed (its own CSS below hides them off `data-collapsed`). Reset that here, and center
