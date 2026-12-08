@@ -26,7 +26,7 @@ Kinds (:data:`KINDS`), each with the sources behind it:
   its approval (``approve_payment``, never by the person who recorded it), ``agency_billing.read`` only. Payments on
   other invoices (period statements, credit notes) are not one case's wait: Agency billing > Payments and My work
   list every payment to approve;
-- ``hold_ends_soon``: a live hold that ends within ``b2b_desk_hold_ends_soon_hours`` (Pricing > Policy, bk-094):
+- ``hold_ends_soon``: a live hold that ends within ``b2b_desk_hold_ends_soon_hours`` (Pricing > Policy, bk-091):
   ``chase_suppliers_hold`` while one of its supplier requests is open, else ``remind_agency``. Without a value in
   force the kind is listed in ``unavailable`` and the other kinds still answer. A hold that already has a row of
   another kind (a gate row, a price change, a price approval) is not listed twice: that row carries
@@ -467,7 +467,7 @@ async def price_approvals(conn: asyncpg.Connection, include_test: bool, titles: 
 
 
 async def ends_soon_hours(conn: asyncpg.Connection) -> int | None:
-    """``b2b_desk_hold_ends_soon_hours`` in force today, None when it has no approved value (before bk-094)."""
+    """``b2b_desk_hold_ends_soon_hours`` in force today, None when it has no approved value (before bk-091)."""
     policy = await policy_values.load(conn, await policy_values.today_utc(conn))
     try:
         return policy.integer(DESK_HOLD_ENDS_SOON_HOURS)

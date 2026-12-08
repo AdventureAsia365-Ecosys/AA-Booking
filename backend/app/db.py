@@ -104,7 +104,7 @@ REQUIRED_SCHEMA_VERSIONS: tuple[str, ...] = (
     "bk-087",  # AA-1355: DMC commercial rules on contract terms, supplier_requests.terms_basis, 2 defaults; MIG-4
     "bk-088",  # AA-1383: supplier_requests.cancel_reason hold_released / hold_expired / booking_cancelled; MIG-4
     "bk-089",  # AA-1355: b2b_final_quotes.hold_kept_until + terms_basis (hold kept after a price change); MIG-4
-    "bk-094",  # AA-1322: b2b_desk_hold_ends_soon_hours (the B2B desk inbox's "hold ends soon"); MIG-4
+    "bk-091",  # AA-1322: b2b_desk_hold_ends_soon_hours (the B2B desk inbox's "hold ends soon"); MIG-4
 )
 REQUIRED_SCHEMA_VERSION = max(REQUIRED_SCHEMA_VERSIONS)
 

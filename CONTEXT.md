@@ -1158,7 +1158,7 @@ marker; `docs/adr/0002-three-person-approval-rules.md`; implementation notes `do
   hold whose applied final quote rose), `agency_confirmed` (an open on-request line, a pending supplier booking of a
   confirmed booking, a per-booking agency invoice left as a draft), `payment_received` (an agency payment recorded on a
   settlement invoice, waiting for approval) and `hold_ends_soon` (a live hold ending within
-  `b2b_desk_hold_ends_soon_hours`, Pricing > Policy section desk, 24, bk-094; no value in force = the kind is listed in
+  `b2b_desk_hold_ends_soon_hours`, Pricing > Policy section desk, 24, bk-091; no value in force = the kind is listed in
   `unavailable`, the rest still answers). The three reused lists (`supplier_request_desk`, `gate_desk.list_holds`,
   `desk.list_on_request`) keep a row and its tab in step; each source reads at most 100 rows (`counts` are full
   totals, `truncated` says more exist, the gate's page of live holds included); invoices and payments only for

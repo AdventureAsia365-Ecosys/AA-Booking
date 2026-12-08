@@ -111,7 +111,7 @@ SUPPLIER_REQUEST_GUIDES: dict[str, dict[str, dict[str, str]]] = {
             "Giá trị ban đầu 6 lần nhắc.",
         ),
     ),
-    # AA-1322 (bk-094): the B2B desk inbox.
+    # AA-1322 (bk-091): the B2B desk inbox.
     "b2b_desk_hold_ends_soon_hours": _g(
         (
             'A live agency hold that ends within this many hours is listed on the B2B desk inbox as "Hold ends '

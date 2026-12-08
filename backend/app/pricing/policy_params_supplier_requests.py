@@ -22,7 +22,7 @@ the interval only spaces reminders after the second one while the answer is not 
   when its suppliers confirm every item, unless the DMC contract says otherwise; read through
   :mod:`app.terms.registry`) and ``b2b_hold_after_price_change_hours`` (48; the agency's hold after a supplier's final
   price changes it; read by :mod:`app.terms.price_hold` since bk-089, and by the DMC contract warnings).
-- AA-1322 (bk-094; UI/UX audit of 01/12/2026): ``b2b_desk_hold_ends_soon_hours`` (24), section "desk": a live agency
+- AA-1322 (bk-091; UI/UX audit of 01/12/2026): ``b2b_desk_hold_ends_soon_hours`` (24), section "desk": a live agency
   hold that ends within it is listed on the B2B desk inbox (:mod:`app.b2b.desk_inbox`).
 
 :mod:`app.pricing.policy_params` builds a :class:`~app.pricing.policy_params.Param` from each spec here (plain data,
@@ -45,7 +45,7 @@ CADENCE_KEYS = (FIRST_REMINDER_HOURS, SECOND_REMINDER_HOURS, REMINDER_EVERY_HOUR
 
 AUTO_ACCEPT_FULL_CONFIRM = "b2b_auto_accept_full_confirm"  # AA-1355 (bk-087)
 HOLD_AFTER_PRICE_CHANGE_HOURS = "b2b_hold_after_price_change_hours"  # AA-1355 (bk-087)
-DESK_HOLD_ENDS_SOON_HOURS = "b2b_desk_hold_ends_soon_hours"  # AA-1322 (bk-094)
+DESK_HOLD_ENDS_SOON_HOURS = "b2b_desk_hold_ends_soon_hours"  # AA-1322 (bk-091)
 
 _SENDER = "app.b2b.supplier_requests"
 _REMINDER = "app.b2b.supplier_request_mail"
@@ -146,7 +146,7 @@ SPECS: tuple[dict[str, Any], ...] = (
         "used_by": "app.terms.registry",
         "section": "desk",
     },
-    # AA-1322 (bk-094): the B2B desk inbox lists a live agency hold that ends within this many hours.
+    # AA-1322 (bk-091): the B2B desk inbox lists a live agency hold that ends within this many hours.
     {
         "key": DESK_HOLD_ENDS_SOON_HOURS,
         "type": "integer",
