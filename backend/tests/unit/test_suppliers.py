@@ -3,6 +3,7 @@ place check failing closed on writes and soft on reads."""
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
 import asyncpg
@@ -254,3 +255,49 @@ def test_contracts_list_carries_payment_terms_and_the_aa_default(monkeypatch: py
                                            "credit_days_after": None}  # fmt: skip
     assert body["aa_default_payment"] == {"deposit_pct": "30", "deposit_due_business_days": 3,
                                           "balance_days_before_departure": 30}  # fmt: skip
+
+
+READINESS_ROW = {"rates_in_force": 7, "covered_until": None, "covered_open": False, "bookings_to_send": 2}
+
+
+@pytest.mark.asyncio
+async def test_readiness_counts_and_hides_the_bank_from_who_may_not_list_it() -> None:
+    """AA-1324: the supplier page's readiness strip. The bank item is read only for a caller who may list the bank
+    accounts (AA-1393); anyone else gets ``None`` and the bank table is never queried."""
+
+    row = {**READINESS_ROW, "covered_until": date(2027, 3, 31)}
+    conn = ScriptedConn(
+        [("AS bookings_to_send", row), ("FROM booking.supplier_bank_account a", {"approved": True, "pending": False})]
+    )
+    out = await service.readiness(conn, ADMIN, SUPPLIER_ID)
+    assert out == {
+        "rates_in_force": 7,
+        "covered_until": date(2027, 3, 31),
+        "covered_open": False,
+        "bookings_to_send": 2,
+        "bank": {"approved": True, "pending": False},
+    }
+    assert conn.sql("AS bookings_to_send") == [(SUPPLIER_ID,)]
+
+    hidden = ScriptedConn([("AS bookings_to_send", READINESS_ROW)])
+    assert (await service.readiness(hidden, None, SUPPLIER_ID))["bank"] is None
+    assert not hidden.sql("supplier_bank_account")
+
+
+@pytest.mark.asyncio
+async def test_readiness_open_ended_contract_has_no_end_date() -> None:
+    """An open-ended contract in force covers with no end: ``covered_until`` is None and ``covered_open`` says why."""
+
+    conn = ScriptedConn(
+        [("AS bookings_to_send", {**READINESS_ROW, "covered_until": date(2027, 1, 1), "covered_open": True})]
+    )
+    out = await service.readiness(conn, None, SUPPLIER_ID)
+    assert out["covered_until"] is None and out["covered_open"] is True
+
+
+def test_readiness_sql_counts_only_in_force_rates_and_pending_bookings() -> None:
+    flat = " ".join(service.READINESS_SQL.split())
+    assert service.IN_FORCE in flat
+    assert "x.valid_from <= (now() AT TIME ZONE 'UTC')::date" in flat
+    assert "b.status = 'pending'" in flat
+    assert "status IN ('approved', 'pending')" in service.BANK_READINESS_SQL
