@@ -106,6 +106,11 @@ BOOKING_COLUMNS = """
     sb.supplier_cancel_fee, sb.supplier_cancel_fee_currency, sb.quote_part_id::text AS quote_part_id, sb.quantity,
     qp.day_no AS tour_day, s.status AS supplier_status, sb.hotel_confirmation_ref
 """
+# S309 UAT (Today KPI parity, root ADR 0025 "one WHERE"): the bookings the "Supplier answers pending" tile counts are
+# those of an open trip case. The summary and the list behind the tile's link (``open_case=true``) share this predicate
+# over ``tc`` (BOOKING_FROM joins the case; a booking with no case, a departure's, never matches it).
+OPEN_CASE_SQL = "tc.status NOT IN ('cancelled', 'completed') AND tc.deleted_at IS NULL"
+
 BOOKING_FROM = """
 FROM booking.supplier_bookings sb
 LEFT JOIN booking.trip_cases tc ON tc.id = sb.trip_case_id
@@ -365,10 +370,12 @@ async def list_bookings(
     status: str | None = None,
     start: date | None = None,
     end: date | None = None,
+    open_case: bool = False,
     limit: int = 50,
     offset: int = 0,
 ) -> dict[str, Any]:
-    """Bookings across cases: the supplier Bookings tab (``supplier_id``) and the ops queue (``status``)."""
+    """Bookings across cases: the supplier Bookings tab (``supplier_id``) and the ops queue (``status``).
+    ``open_case`` keeps the bookings of open trip cases only (:data:`OPEN_CASE_SQL`, the summary's own rows)."""
     if status is not None and status not in (*STATUSES, "live"):
         raise Invalid("unknown_status", f"status must be one of {', '.join((*STATUSES, 'live'))}")
     if not 1 <= limit <= MAX_PAGE or offset < 0:
@@ -385,7 +392,7 @@ async def list_bookings(
         " AND ($2::text IS NULL OR sb.status = $2"
         " OR ($2 = 'live' AND sb.status IN ('pending', 'requested', 'confirmed')))"
         " AND ($3::date IS NULL OR sb.service_date >= $3) AND ($4::date IS NULL OR sb.service_date <= $4)"
-    )
+    ) + (f" AND {OPEN_CASE_SQL}" if open_case else "")
     total = await conn.fetchval(
         f"SELECT count(*) {BOOKING_FROM} WHERE {where}",
         supplier,
@@ -408,15 +415,16 @@ async def list_bookings(
 
 async def summary(conn: asyncpg.Connection) -> dict[str, Any]:
     """Dashboard tile "Supplier answers pending": requested bookings, those waiting longer than
-    ``supplier_answer_days``, and pending ones not yet requested."""
+    ``supplier_answer_days``, and pending ones not yet requested, of open trip cases (:data:`OPEN_CASE_SQL`). The
+    tile's link lists the same requested rows: ``list_bookings(status="requested", open_case=True)``."""
     on = await policy_values.today_utc(conn)
     days = (await policy_values.require_staff(conn, on, "supplier_answer_days")).integer("supplier_answer_days")
     row = await conn.fetchrow(
-        "SELECT count(*) FILTER (WHERE sb.status = 'requested')::int AS requested,"
+        "SELECT count(*) FILTER (WHERE sb.status = 'requested')::int AS requested,"  # noqa: S608 — constants only
         " count(*) FILTER (WHERE sb.status = 'requested' AND sb.requested_at < now() - make_interval(days => $1))::int"
         " AS overdue, count(*) FILTER (WHERE sb.status = 'pending')::int AS pending"
         " FROM booking.supplier_bookings sb JOIN booking.trip_cases tc ON tc.id = sb.trip_case_id"
-        " WHERE tc.status NOT IN ('cancelled', 'completed') AND tc.deleted_at IS NULL",
+        f" WHERE {OPEN_CASE_SQL}",
         days,
     )
     return {**dict(row), "answer_days": days}

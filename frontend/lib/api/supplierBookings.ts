@@ -6,7 +6,8 @@
 //   GET   /booking/trip-cases/{ref}/supplier-bookings                 bookings, supply state, items still to book
 //   POST  /booking/trip-cases/{ref}/supplier-bookings/generate        one pending booking per approved supply item
 //   POST  /booking/trip-cases/{ref}/supplier-bookings                 add one by hand (extra item or replacement)
-//   GET   /booking/supplier-bookings?supplier_id&status&from&to       the supplier Bookings tab
+//   GET   /booking/supplier-bookings?supplier_id&status&from&to       the supplier Bookings tab (open_case=true: the
+//                                                                      Today tile's list, /suppliers?bookings=requested)
 //   GET   /booking/supplier-bookings/summary                          dashboard tile
 //   PATCH /booking/supplier-bookings/{id}                             facts while pending / requested, notes always
 //   POST  /booking/supplier-bookings/{id}/request | confirm | decline | cancel | rerequest
@@ -197,7 +198,16 @@ export const supplierBookingsApi = {
   generate: (ref: string) => bkSend<CaseSupplierBookings>(`trip-cases/${enc(ref)}/supplier-bookings/generate`),
   create: (ref: string, body: NewSupplierBooking) =>
     bkSend<SupplierBooking>(`trip-cases/${enc(ref)}/supplier-bookings`, { body }),
-  list: (q: { supplier_id?: string; status?: string; from?: string; to?: string; limit?: number; offset?: number }) =>
+  /** `open_case`: only bookings of open trip cases (S309: the summary's rows; the Today tile's list). */
+  list: (q: {
+    supplier_id?: string;
+    status?: string;
+    from?: string;
+    to?: string;
+    open_case?: boolean;
+    limit?: number;
+    offset?: number;
+  }) =>
     bkGet<SupplierBookingPage>("supplier-bookings", q),
   summary: () => bkGet<SupplierBookingSummary>("supplier-bookings/summary"),
   update: (id: string, body: Partial<NewSupplierBooking>) =>

@@ -5,7 +5,8 @@
 //   Profit, trips this month   profit.read        GET /booking/finance/profit/cases?from&to (travel month, limit 1)
 //   In progress                trip_case.read     GET /booking/trip-cases/summary (discovery + building)
 //   Proposals sent             trip_case.read     the same summary (proposals_awaiting)
-//   Supplier answers pending   ops.read           GET /booking/supplier-bookings/summary (AA-682 S1)
+//   Supplier answers pending   ops.read +         GET /booking/supplier-bookings/summary (AA-682 S1); opens the same
+//                              supply.read        rows on /suppliers?bookings=requested (S309 UAT, lib/supplierAnswers.ts)
 //   Inactive staff             staff.admin        GET /booking/staff?active=false (AA-1128 wording)
 // The profit tile says when the margin leaves cases out: "Margin 45.5 % on 2 costed cases · 1 with no cost yet"
 // (margin_costed_only, S300: a 54.7 % margin counted cases with no cost yet). Every tile keeps its hint line while it
@@ -19,6 +20,7 @@ import { CircleDollarSign, Hammer, Hotel, Send, UserPlus } from "lucide-react";
 import { api } from "@/lib/api/client";
 import { financeApi, marginLabel } from "@/lib/api/finance";
 import { supplierBookingsApi } from "@/lib/api/supplierBookings";
+import { SUPPLIER_ANSWERS_HREF, SUPPLIER_ANSWERS_PERMS } from "@/lib/supplierAnswers";
 import type { TripCaseStatus, TripCaseSummary } from "@/lib/api/types";
 import { KpiTile, Money, periodWindow, useStaff } from "@/ui";
 import { retryUnlessClientError } from "@/ui/booking/QueryProvider";
@@ -33,17 +35,18 @@ const MAX_TILES = 4;
 const casesHref = (statuses: readonly string[]) => `/cases?status=${encodeURIComponent(statuses.join(","))}`;
 
 type KpiKey = "profit" | "in_progress" | "proposals" | "supplier_answers" | "inactive_staff";
-const ORDER: readonly { key: KpiKey; perm: string }[] = [
-  { key: "profit", perm: "profit.read" },
-  { key: "in_progress", perm: "trip_case.read" },
-  { key: "proposals", perm: "trip_case.read" },
-  { key: "supplier_answers", perm: "ops.read" },
-  { key: "inactive_staff", perm: "staff.admin" },
+/** Each tile and the permissions it needs (all of them): its number's read and the page its link opens. */
+const ORDER: readonly { key: KpiKey; perms: readonly string[] }[] = [
+  { key: "profit", perms: ["profit.read"] },
+  { key: "in_progress", perms: ["trip_case.read"] },
+  { key: "proposals", perms: ["trip_case.read"] },
+  { key: "supplier_answers", perms: SUPPLIER_ANSWERS_PERMS },
+  { key: "inactive_staff", perms: ["staff.admin"] },
 ];
 
 /** The tiles a holder of `permissions` sees, in order, at most four. */
 export function kpiKeys(permissions: readonly string[]): KpiKey[] {
-  return ORDER.filter((k) => permissions.includes(k.perm))
+  return ORDER.filter((k) => k.perms.every((p) => permissions.includes(p)))
     .map((k) => k.key)
     .slice(0, MAX_TILES);
 }
@@ -172,14 +175,15 @@ function supplierHint(tr: Tr, d: SupplierSummary | undefined, failed: boolean): 
 }
 
 /** AA-682 S1: supplier bookings waiting for the supplier's answer (requested), the late ones (past the
- *  supplier_answer_days setting) and those not yet requested. Opens the cases in Supplier confirming. */
+ *  supplier_answer_days setting) and those not yet requested. S309 UAT: opens exactly the requested rows it counts
+ *  (/suppliers?bookings=requested); it opened the cases in Confirmed / Supplier confirming, another unit. */
 function SupplierAnswersTile() {
   const tr = useT(MSG);
   const q = useQuery({ queryKey: ["supplier-bookings", "summary"], queryFn: supplierBookingsApi.summary, retry: retryUnlessClientError });
   const d = q.data;
   const { hint, tone } = supplierHint(tr, d, q.isError);
   return (
-    <TileLink href={casesHref(["confirmed", "supplier_confirming"])} label={tr("Supplier answers pending: open the cases booking suppliers")}>
+    <TileLink href={SUPPLIER_ANSWERS_HREF} label={tr("Supplier answers pending: open the bookings waiting for a supplier's answer")}>
       <KpiTile
         testId="today-kpi-supplier-answers"
         label={tr("Supplier answers pending")}

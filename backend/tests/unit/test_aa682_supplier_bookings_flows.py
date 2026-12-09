@@ -368,6 +368,23 @@ async def test_summary_without_the_answer_days_policy_is_503() -> None:
         await sb.summary(ScriptedConn().on(POLICY_FRAGMENT, missing))
 
 
+@pytest.mark.asyncio
+async def test_open_case_list_and_summary_share_one_predicate() -> None:
+    """S309 UAT (Today tile parity): the tile's count and the list its link opens use the same open-case WHERE."""
+    tile = ScriptedConn([("AS overdue", {"requested": 1, "overdue": 0, "pending": 0})])
+    await sb.summary(tile)
+    assert any(sb.OPEN_CASE_SQL in flat for flat, _ in tile.calls)
+
+    listed = ScriptedConn([("SELECT count(*) FROM booking.supplier_bookings sb", 0)])
+    await sb.list_bookings(listed, SALES, status="requested", open_case=True)
+    reads = [flat for flat, _ in listed.calls if "booking.supplier_bookings sb" in flat]
+    assert len(reads) == 2 and all(sb.OPEN_CASE_SQL in flat for flat in reads)
+
+    plain = ScriptedConn()
+    await sb.list_bookings(plain, SALES, status="requested")
+    assert all(sb.OPEN_CASE_SQL not in flat for flat, _ in plain.calls)
+
+
 # ── Generate and add ─────────────────────────────────────────────────────────
 
 

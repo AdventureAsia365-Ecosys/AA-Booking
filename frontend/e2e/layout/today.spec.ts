@@ -114,6 +114,10 @@ for (const scheme of ["light", "dark"] as const) {
       // at most four KPI tiles; the profit tile says the margin leaves out the cases with no cost yet
       await expect(page.getByTestId("today-kpis").locator("[data-testid^=today-kpi-]")).toHaveCount(4);
       await expect(page.getByTestId("today-kpi-profit")).toContainText("Margin 31.2 % on 38 costed cases · 3 with no cost yet");
+      // S309 UAT: the supplier answers tile opens the rows it counts (not the trip cases), and the skip link has a target
+      await expect(page.getByTestId("today-kpi-supplier-answers")).toContainText("6");
+      await expect(page.locator("a", { has: page.getByTestId("today-kpi-supplier-answers") })).toHaveAttribute("href", "/suppliers?bookings=requested");
+      await expect(page.locator("main#main")).toHaveCount(1);
       const before = summaryCalls();
       await page.getByTestId("today-refresh").click();
       await expect.poll(summaryCalls).toBeGreaterThan(before);
@@ -144,6 +148,26 @@ test("Vietnamese labels when VI is picked", async ({ page, baseURL }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Hôm nay");
   await expect(row(page, "supplier_bills_to_approve")).toContainText("HĐ nhà cung cấp cần duyệt");
   await needs(page).screenshot({ path: path.join(OUT, "today-1440-vi.png") });
+});
+
+test("S309 UAT: the supplier answers tile equals the list it opens; a bill in two queues says which", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { errors } = await prepare(page, baseURL!);
+  await page.goto("/today", { waitUntil: "domcontentloaded" });
+  const tile = page.getByTestId("today-kpi-supplier-answers");
+  await expect(tile).toContainText("6");
+  const count = Number((await tile.locator("[data-kit-kpi-value]").textContent())?.trim());
+  expect(count).toBe(6);
+  await page.locator("a", { has: tile }).click();
+  await expect(page).toHaveURL(/\/suppliers\?bookings=requested$/);
+  const list = page.getByTestId("supplier-answers-pending");
+  await expect(list).toBeVisible();
+  await expect(page.getByTestId("supplier-answers-total")).toHaveText(`${count} waiting`);
+  await expect(list.locator("tbody tr")).toHaveCount(count);
+  await expect(list).toContainText("Late"); // asked before the policy's 3 answer days
+  await expect(page.locator("main#main")).toHaveCount(1);
+  await page.screenshot({ path: path.join(OUT, "suppliers-answers-pending-1440-light.png"), fullPage: true });
+  expect(errors).toEqual([]);
 });
 
 test("CLS: the answers arrive late and nothing on screen moves (< 0.1)", async ({ page, baseURL }) => {

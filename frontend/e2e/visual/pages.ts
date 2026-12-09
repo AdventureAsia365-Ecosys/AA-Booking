@@ -102,6 +102,8 @@ export const PAGES: VisualPage[] = [
   { slug: "staff", route: "/staff", path: "/staff", auth: "staff" },
   { slug: "staff-member", route: "/staff/[cisUserId]", path: "/staff/u-001", auth: "staff" },
   { slug: "suppliers", route: "/suppliers", path: "/suppliers", auth: "staff" },
+  // S309 UAT: the list the Today tile "Supplier answers pending" opens (every supplier's requested bookings).
+  { slug: "suppliers-answers-pending", route: "/suppliers", path: "/suppliers?bookings=requested", auth: "staff" },
   { slug: "supplier", route: "/suppliers/[id]", path: "/suppliers/SUP-000001", auth: "staff" },
   { slug: "stop-sales", route: "/stop-sales", path: "/stop-sales", auth: "staff" },
   { slug: "add-ons", route: "/add-ons", path: "/add-ons", auth: "staff" },
