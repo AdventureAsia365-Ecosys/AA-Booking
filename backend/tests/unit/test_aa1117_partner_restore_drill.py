@@ -18,12 +18,37 @@ from app.b2b import tenant_erase
 TENANT = uuid.UUID("00000000-0000-4000-8000-000000111701")
 
 
-def test_footprint_covers_every_table_the_erasure_reads_once() -> None:
+def test_footprint_covers_every_table_the_erasure_reads_and_the_extra_tables_once() -> None:
     tables = drill.footprint()
     names = [t.table for t in tables]
     assert names == sorted(set(names)), "one entry per table, sorted"
-    assert set(names) == set(tenant_erase.CENSUS) | {t for t, _ in tenant_erase.KEPT}
+    assert set(names) == set(tenant_erase.CENSUS) | {t for t, _ in tenant_erase.KEPT} | set(drill.EXTRA)
     assert "booking.b2b_partners" in names
+    # The money and trip records the erasure does not list (no personal data) are drilled too.
+    for table in ("booking.agency_invoice_line", "booking.partner_rate_cards", "booking.departure_allotments",
+                  "booking.trip_case_legs", "booking.trip_case_versions", "booking.supplier_bills",
+                  "booking.outbox"):  # fmt: skip
+        assert table in names, table
+
+
+def test_extra_and_excluded_do_not_overlap_the_erasure_or_each_other() -> None:
+    erased = set(tenant_erase.CENSUS) | {t for t, _ in tenant_erase.KEPT}
+    assert not set(drill.EXTRA) & erased, "an erasure table keeps the erasure's predicate"
+    assert not set(drill.EXCLUDED) & ({t.table for t in drill.footprint()}), "a table is drilled or excluded"
+    assert all(reason.strip() for reason in drill.EXCLUDED.values()), "every excluded table names its reason"
+    assert drill.excluded_entries() == [{"table": t, "reason": drill.EXCLUDED[t]} for t in sorted(drill.EXCLUDED)]
+
+
+def test_every_extra_predicate_is_scoped_to_the_tenant() -> None:
+    for table, where in drill.EXTRA.items():
+        assert "$1" in where, table
+        assert table.startswith("booking."), table
+
+
+def test_unlisted_names_the_keyed_tables_the_drill_does_not_list() -> None:
+    listed = [t.table for t in drill.footprint()] + list(drill.EXCLUDED)
+    assert drill.unlisted(listed) == []
+    assert drill.unlisted([*listed, "booking.zz_invented_partner_notes"]) == ["booking.zz_invented_partner_notes"]
 
 
 def test_a_table_listed_by_census_and_kept_carries_one_predicate() -> None:
@@ -61,13 +86,15 @@ def _entry(table: str, manifest: int, restored: int, ok: bool = True) -> dict[st
 def test_judge_passes_only_when_every_table_matches_and_rows_exist() -> None:
     good = drill.judge([_entry("booking.a", 2, 2), _entry("booking.b", 0, 0)])
     assert good == {"passed": True, "manifest_rows": 2, "restored_rows": 2, "mismatched_tables": [],
-                    "empty_footprint": False}  # fmt: skip
+                    "unlisted_tables": [], "empty_footprint": False}  # fmt: skip
     short = drill.judge([_entry("booking.a", 2, 1)])
     assert short["passed"] is False and short["mismatched_tables"] == ["booking.a"]
     changed = drill.judge([_entry("booking.b", 1, 1, ok=False), _entry("booking.a", 1, 1)])
     assert changed["mismatched_tables"] == ["booking.b"]
     empty = drill.judge([_entry("booking.a", 0, 0)])
     assert empty["passed"] is False and empty["empty_footprint"] is True
+    missing = drill.judge([_entry("booking.a", 2, 2)], ["booking.zz_invented"])
+    assert missing["passed"] is False and missing["unlisted_tables"] == ["booking.zz_invented"]
 
 
 def test_write_files_lists_every_file_in_sha256sums(tmp_path: Path) -> None:
@@ -97,9 +124,10 @@ class _Tx:
 class _Conn:
     """A connection that has the partner row and one row per table; the temp tables echo what was inserted."""
 
-    def __init__(self, *, partner: bool = True, corrupt: str | None = None) -> None:
+    def __init__(self, *, partner: bool = True, corrupt: str | None = None, extra_keyed: tuple[str, ...] = ()) -> None:
         self.partner = partner
         self.corrupt = corrupt
+        self.extra_keyed = extra_keyed
         self.log: list[str] = []
         self.loaded: dict[str, list[str]] = {}
 
@@ -112,6 +140,10 @@ class _Conn:
         return "11111111-1111-4111-8111-111111111111" if self.partner else None
 
     async def fetch(self, sql: str, *args: Any) -> list[dict[str, str]]:
+        if sql == drill.KEYED_TABLES_SQL:
+            assert args == (list(drill.PARTNER_KEYS),)
+            names = [t.table for t in drill.footprint()] + list(drill.EXCLUDED) + list(self.extra_keyed)
+            return [{"name": n} for n in sorted(names)]
         if sql.startswith("SELECT to_jsonb(t)::text AS line FROM booking."):
             table = sql.split(" FROM ", 1)[1].split(" ", 1)[0]
             return [{"line": json.dumps({"id": f"{table}-1", "note": "invented"})}]
@@ -141,6 +173,20 @@ async def test_run_drill_restores_every_table_and_always_rolls_back(tmp_path: Pa
     assert conn.log[0] == "begin" and conn.log[-1] == "rollback"
     assert any(s.startswith("CREATE TEMP TABLE drill_b2b_partners") for s in conn.log)
     assert "invented" not in json.dumps(report), "the report never carries a row value"
+    assert report["unlisted_tables"] == []
+    assert report["excluded"] == drill.excluded_entries()
+    manifest = json.loads((tmp_path / "manifest.json").read_text())
+    assert manifest["excluded"] == drill.excluded_entries()
+
+
+@pytest.mark.asyncio
+async def test_run_drill_does_not_pass_while_a_keyed_table_is_unlisted() -> None:
+    conn = _Conn(extra_keyed=("booking.zz_invented_partner_notes",))
+    report = await drill.run_drill(conn, TENANT)  # type: ignore[arg-type]
+    assert report["passed"] is False
+    assert report["unlisted_tables"] == ["booking.zz_invented_partner_notes"]
+    assert report["mismatched_tables"] == []
+    assert conn.log[-1] == "rollback"
 
 
 @pytest.mark.asyncio
