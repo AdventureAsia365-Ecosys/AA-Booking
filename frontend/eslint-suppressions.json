@@ -353,7 +353,7 @@
   },
   "app/(staff)/departures/_parts/DepartureBoardView.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 11
+      "count": 6
     }
   },
   "app/(staff)/finance/_parts/DeparturesTab.tsx": {

@@ -3,6 +3,7 @@
 // app/ops/trip_checks.py, app/ops/lifecycle.py). Read ops.read, write ops.write (admin, sales, contracting).
 //
 //   GET   /booking/trip-checks?status&due_before&assignee&code&case&q&limit&offset&upcoming   checks across open sold cases
+//   GET   /booking/trip-checks/readiness?state&q&limit&offset                      AA-1323: one row per upcoming B2B trip
 //   GET   /booking/trip-cases/{ref}/checks                                         one case: checks, board, derived
 //   POST  /booking/trip-cases/{ref}/checks                                         add a custom check
 //   PATCH /booking/trip-checks/{id}                                                status, assignee, due, note, contact
@@ -131,6 +132,34 @@ export interface LifecycleRun {
 
 export const TRIP_CHECK_STATUSES: TripCheckStatus[] = ["open", "done", "not_applicable"];
 
+/** AA-1323: the readiness board tabs (GET /booking/trip-checks/readiness ``state``). */
+export type ReadinessState = "attention" | "ready" | "all";
+
+/** AA-1323: one upcoming B2B trip on the readiness board. */
+export interface TripReadiness {
+  id: string;
+  code: string;
+  status: string;
+  start_date: IsoDate | null;
+  end_date: IsoDate | null;
+  agency_name: string | null;
+  sales_name: string | null;
+  checks: { total: number; open: number; done: number; not_applicable: number; overdue: number };
+  next_due_date: IsoDate | null;
+  supply_state: string;
+  suppliers_confirmed: boolean;
+  /** No open check and the suppliers confirmed. */
+  ready: boolean;
+}
+
+export interface TripReadinessPage {
+  items: TripReadiness[];
+  total: number;
+  limit: number;
+  offset: number;
+  counts: Record<ReadinessState, number>;
+}
+
 export const tripChecksApi = {
   list: (q: {
     status?: string;
@@ -144,6 +173,9 @@ export const tripChecksApi = {
     /** AA-1318: only trips that have not departed (the Overdue tab, like its count). */
     upcoming?: boolean;
   }) => bkGet<TripCheckPage>("trip-checks", q),
+  /** AA-1323: one row per upcoming B2B trip, soonest departure first. */
+  readiness: (q: { state?: ReadinessState; q?: string; limit?: number; offset?: number }) =>
+    bkGet<TripReadinessPage>("trip-checks/readiness", q),
   forCase: (ref: string) => bkGet<CaseChecks>(`trip-cases/${enc(ref)}/checks`),
   create: (ref: string, body: { title: string; due_date?: IsoDate | null; assignee_ref?: string | null; note?: string | null }) =>
     bkSend<TripCheck>(`trip-cases/${enc(ref)}/checks`, { body }),

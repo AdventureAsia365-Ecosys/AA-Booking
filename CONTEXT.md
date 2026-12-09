@@ -1722,6 +1722,16 @@ the tariff) answers 404 `partner_not_found` for it, never an empty list (S300 au
   check, case and search filters; overdue = open and due before today, as the board) and, per row, the trip's
   `checks` (total / done / not applicable) and `sales_name` (AA-996: the page's status tabs, progress and drawer
   context).
+- **Overdue = open, due before today, of a B2B trip that has not departed** (`trip_checks.UPCOMING` inside `OVERDUE`;
+  AA-1318 left the departed trips out, AA-1323 the kept read-only b2c cases, whose check writes answer 410): the
+  Overdue badge and tab, the My work / Today tiles and their items. The case board `v_trip_check_board.checks_overdue`
+  keeps counting every open check past its date.
+- **Readiness board** (AA-1323, S300 UI audit): `GET /booking/trip-checks/readiness` (`ops.read`; `state`
+  attention / ready / all, `q` part of the case code, paged) answers one row per upcoming B2B trip on the check board
+  (`v_trip_check_board` + `UPCOMING`), soonest departure first: its checks counted (`total`, `open`, `done`,
+  `not_applicable`, `overdue`), `next_due_date`, `supply_state` / `suppliers_confirmed`, the agency and sales names, and
+  `ready` (no open check and the suppliers confirmed); `counts` = the three tabs under `q`. No window of days: every
+  upcoming trip is listed (paged), so no threshold.
 
 ## Supplier bookings and the supply track (AA-682 S1, bk-026; S252 design §3.1, §4, §5)
 
@@ -3924,7 +3934,13 @@ on a Bedrock / vendor SDK call, a vendor SDK import or a vendor endpoint in `bac
   `staff.admin`;
   AA-682 S2: **/trip-checks** (checks across the open sold cases, filters status / due / owner / check / search, the
   check drawer, the latest daily lifecycle runs) and the case **Checks** tab (derived checks, standard + custom checks,
-  Add check, the same drawer; emergency contact fields on a B2C trip only); the
+  Add check, the same drawer; emergency contact fields on a B2C trip only); AA-1323: /trip-checks opens "By trip", the
+  readiness board (tabs Needs attention / Ready / All with counts, a row per upcoming B2B trip: departure and days to
+  go, checks resolved, open and overdue, next due, suppliers, opening the case's Checks tab); "All checks" is the
+  check list, and a URL with a check-list filter (`status`, `due`, `owner`, `check`: the Today tiles) opens it
+  (`ui/booking/tripReadiness.ts`); **/departures** is a capacity timeline (an ARIA grid, a row per trip plan, a column
+  per day, a block "sold/capacity" per departure outlined by its state, one tab stop and arrow keys; the plans as a
+  list on a phone) or the table; the
   other wave 2/3 pages render their layout frame with "Coming in wave N". Each nav entry in
   `frontend/ui/nav.tsx` carries its own `shipped` flag (set it when that page reads the API), so pages ship one at a
   time. The UI spec lives in `docs/ui-spec.md` (AA-683).

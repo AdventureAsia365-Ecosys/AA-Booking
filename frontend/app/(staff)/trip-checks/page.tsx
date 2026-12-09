@@ -9,6 +9,10 @@
 // applicable / All; the counts come with the list, under the same owner / check / search filters, and are hidden while
 // a due window narrows the rows) and, in the Trip
 // case cell, how far that trip is from ready ("3/9": its done and not-applicable checks of all its checks).
+// AA-1323 (S300 UI audit §3.2): the page opens on the readiness board ("By trip": one row per upcoming B2B trip,
+// _parts/ReadinessBoard.tsx); "All checks" is the check list below. A link with a check-list filter (the Today overdue
+// tiles: ?due=overdue&owner=me) opens the check list (ui/booking/tripReadiness.ts tripChecksView). Overdue counts only
+// the B2B trips that have not left: a departed trip and a kept read-only b2c case are nobody's work.
 
 import { useState } from "react";
 import Link from "next/link";
@@ -24,6 +28,7 @@ import {
   PageFrame,
   Pill,
   Section,
+  SegmentedControl,
   TripCaseStatusBadge,
   TripCheckStatusBadge,
   useCan,
@@ -31,7 +36,9 @@ import {
 } from "@/ui";
 import { casePartyLabel, checkProgress, tabCountsShown } from "@/ui/booking/caseFacts";
 import { SavedTabs } from "@/app/(staff)/_parts/SavedTabs";
+import { tripChecksView, type TripChecksView } from "@/ui/booking/tripReadiness";
 import { CheckDrawer, checkTitle, isOverdue } from "./_parts/CheckDrawer";
+import { ReadinessBoard } from "./_parts/ReadinessBoard";
 import { useT } from "@/ui/core/useI18n";
 import { Phrase } from "@/ui/local/Phrase";
 import { useTx } from "@/ui/local/useTx";
@@ -201,8 +208,42 @@ const COLUMNS: ColumnDef<TripCheck, unknown>[] = [
 
 export default function TripChecksPage() {
   const tr = useT(MSG);
-  const tx = useTx();
   const canRead = useCan("ops.read");
+  const { get, setMany } = useUrlFilters();
+  const view = tripChecksView(get);
+  // Switching view drops the other view's filters and the page (a clean list each time).
+  const pickView = (next: TripChecksView) =>
+    setMany({ view: next === "trips" ? null : next, status: null, due: null, owner: null, check: null, state: null, q: null, page: null });
+  return (
+    <PageFrame
+      title={tr("Trip checks")}
+      description={tr("Is every trip ready before it leaves? Open checks, overdue ones and supplier confirmations of the agency trips still to depart.")}
+      actions={
+        canRead ? (
+          <SegmentedControl<TripChecksView>
+            label={tr("Show")}
+            size="sm"
+            value={view}
+            onChange={pickView}
+            testId="trip-checks-view"
+            options={[
+              { value: "trips", label: tr("By trip") },
+              { value: "checks", label: tr("All checks") },
+            ]}
+          />
+        ) : undefined
+      }
+    >
+      {canRead && view === "trips" ? <ReadinessBoard /> : <CheckList canRead={canRead} />}
+      {canRead && <LifecycleRuns />}
+    </PageFrame>
+  );
+}
+
+/** "All checks": every check across the open sold cases, soonest due first (the list before AA-1323). */
+function CheckList({ canRead }: { canRead: boolean }) {
+  const tr = useT(MSG);
+  const tx = useTx();
   const { get, setMany } = useUrlFilters();
   const paging = useOffsetPage();
   const [openId, setOpenId] = useState<string | null>(null);
@@ -225,10 +266,7 @@ export default function TripChecksPage() {
   const countsShown = tabCountsShown(tab, get("due"));
 
   return (
-    <PageFrame
-      title={tr("Trip checks")}
-      description={tr("Pre-departure checks across sold trips: re-check bookings, emergency contact, insurance and your own checks. Soonest due first.")}
-    >
+    <>
       {canRead && (
         <SavedTabs
           active={tab}
@@ -303,9 +341,8 @@ export default function TripChecksPage() {
           tableMinWidth={980}
         />
       </Section>
-      {canRead && <LifecycleRuns />}
       <CheckDrawer check={open} open={!!open} onClose={() => setOpenId(null)} showCase />
-    </PageFrame>
+    </>
   );
 }
 
