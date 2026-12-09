@@ -178,3 +178,66 @@ test("a person who is not her gets the ordinary Today", async ({ page, baseURL }
   await expect(band(page)).toHaveCount(0);
   expect(seen.errors).toEqual([]);
 });
+
+// AA-1392: "Your job here" opens the role guide in the CIS docs reader at the person's section (lib/roleGuide.ts):
+// her own session at "Business owner", the tech lead (staff-me.json: staff.admin) at "Tech lead (admin)", also in his
+// preview of her page; a Vietnamese UI links the .vi.md copy.
+const guideLink = (page: Page) => page.getByTestId("today-role-guide-link");
+const GUIDE = "/admin/docs?path=docs%2Fguides%2Froles-who-does-what.md#doc-";
+
+test("Your job here: her session opens the business owner section", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const seen = await prepare(page, baseURL!, { asOwner: true });
+  await page.goto("/today", { waitUntil: "domcontentloaded" });
+  await expect(band(page)).toBeVisible();
+  await expect(guideLink(page)).toHaveAttribute("data-section", "business_owner");
+  await expect(guideLink(page)).toHaveAttribute("href", new RegExp(`${escape(GUIDE)}business-owner$`));
+  await expect(guideLink(page)).toHaveAttribute("target", "_blank");
+  await expect(guideLink(page)).toHaveText("Your job here");
+  expect(seen.errors).toEqual([]);
+});
+
+test("Your job here: the tech lead opens his own section, on his Today and in the preview", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const seen = await prepare(page, baseURL!);
+  for (const url of ["/today", "/today?view=owner"]) {
+    await page.goto(url, { waitUntil: "domcontentloaded" });
+    await expect(guideLink(page)).toHaveAttribute("data-section", "tech_lead");
+    await expect(guideLink(page)).toHaveAttribute("href", new RegExp(`${escape(GUIDE)}tech-lead-admin$`));
+  }
+  expect(seen.errors).toEqual([]);
+});
+
+test("Your job here: a Vietnamese UI links the Vietnamese copy at its own heading", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.context().addCookies([{ name: "bk_lang", value: "vi", url: new URL(baseURL!).origin }]);
+  const seen = await prepare(page, baseURL!);
+  await page.goto("/today", { waitUntil: "domcontentloaded" });
+  await expect(guideLink(page)).toHaveText("Việc của bạn ở đây");
+  const href = await guideLink(page).getAttribute("href");
+  expect(href).toContain("/admin/docs?path=docs%2Fguides%2Froles-who-does-what.vi.md#doc-");
+  expect(decodeURIComponent(href!.split("#doc-")[1])).toBe("tech-lead-quản-trị");
+  expect(seen.errors).toEqual([]);
+});
+
+for (const scheme of ["light", "dark"] as const) {
+  test.describe(`Your job here (${scheme})`, () => {
+    test.use({ colorScheme: scheme });
+    for (const width of [1440, 390]) {
+      test(`${width}: the link sits in the Today header`, async ({ page, baseURL }) => {
+        await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+        const seen = await prepare(page, baseURL!);
+        await page.goto("/today", { waitUntil: "domcontentloaded" });
+        await expect(guideLink(page)).toBeVisible();
+        await expect(page.getByTestId("today-needs")).toBeVisible();
+        await page.screenshot({ path: path.join(OUT, `today-role-guide-${width}-${scheme}.png`) });
+        expect(seen.errors).toEqual([]);
+      });
+    }
+  });
+}
+
+/** A literal string as a RegExp source. */
+function escape(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
