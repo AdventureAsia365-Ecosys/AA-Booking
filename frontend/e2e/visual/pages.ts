@@ -45,6 +45,8 @@ export const PAGES: VisualPage[] = [
   { slug: "selftest-document", route: "/kit-gallery", path: "/kit-gallery?plant=overflow", auth: "public", gallery: true, selftest: "document" },
   { slug: "selftest-frame", route: "/kit-gallery", path: "/kit-gallery?plant=frame", auth: "public", gallery: true, selftest: "frame" },
   { slug: "today", route: "/today", path: "/today", auth: "staff" }, // AA-1318: was the Dashboard at /
+  // AA-1394: the business owner's Today (the tech lead's preview) and the lists its numbers open.
+  { slug: "today-owner", route: "/today", path: "/today?view=owner", auth: "staff" },
   // AA-1037: Agency billing, its four tabs, the one-agency deep link CIS Tenant 360 opens, and an agency invoice.
   { slug: "agency-billing", route: "/agency-billing", path: "/agency-billing", auth: "staff" },
   {
@@ -54,10 +56,13 @@ export const PAGES: VisualPage[] = [
   { slug: "agency-billing-payments", route: "/agency-billing", path: "/agency-billing?tab=payments", auth: "staff" },
   { slug: "agency-billing-agencies", route: "/agency-billing", path: "/agency-billing?tab=agencies", auth: "staff" },
   { slug: "agency-billing-settings", route: "/agency-billing", path: "/agency-billing?tab=settings", auth: "staff" },
+  { slug: "agency-billing-clauses-to-approve", route: "/agency-billing", path: "/agency-billing?tab=settings&clauses=to_approve", auth: "staff" },
   { slug: "agency-invoice", route: "/agency-billing/invoices/[ref]", path: "/agency-billing/invoices/AAS-2026-000001", auth: "staff" },
   { slug: "agency-settlement", route: "/agency-billing/invoices/[ref]", path: "/agency-billing/invoices/AAT-2026-000001", auth: "staff" },
   { slug: "audit-log", route: "/audit-log", path: "/audit-log", auth: "staff" },
   { slug: "b2b-desk", route: "/b2b-desk", path: "/b2b-desk", auth: "staff" },
+  { slug: "b2b-desk-quotes", route: "/b2b-desk", path: "/b2b-desk?tab=quotes&from=2026-10-01&to=2026-10-31&test=1", auth: "staff" },
+  { slug: "b2b-desk-holds", route: "/b2b-desk", path: "/b2b-desk?tab=holds&from=2026-10-01&to=2026-10-31&test=1", auth: "staff" },
   // AA-1322: the desk's former Agency bookings tab, its own page.
   { slug: "agency-bookings", route: "/agency-bookings", path: "/agency-bookings", auth: "staff" },
   // AA-1073 rest (bk-048): the departure board (calendar) and one departure's drawer.
@@ -90,6 +95,7 @@ export const PAGES: VisualPage[] = [
   { slug: "agency-tariff", route: "/pricing/agency-tiers/tariff", path: "/pricing/agency-tiers/tariff?partner=pt-1", auth: "staff" },
   { slug: "agency-commercial", route: "/pricing/agency-tiers/commercial", path: "/pricing/agency-tiers/commercial?partner=pt-1", auth: "staff" },
   { slug: "price-workbench", route: "/pricing/workbench", path: "/pricing/workbench", auth: "staff" },
+  { slug: "price-workbench-served", route: "/pricing/workbench", path: "/pricing/workbench?country=Vietnam&served=true", auth: "staff" },
   { slug: "pricing-policy", route: "/pricing/policy", path: "/pricing/policy", auth: "staff" },
   { slug: "pricing-policy-cancellation", route: "/pricing/policy", path: "/pricing/policy?tab=cancellation", auth: "staff" },
   { slug: "pricing-seasons", route: "/pricing/seasons", path: "/pricing/seasons", auth: "staff" },

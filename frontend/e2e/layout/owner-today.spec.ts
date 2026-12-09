@@ -115,7 +115,8 @@ for (const scheme of ["light", "dark"] as const) {
       // the funnel, the sellable tours and the pilot agencies link to their lists
       await expect(page.getByTestId("owner-funnel").getByRole("link", { name: /Booked/ })).toHaveAttribute("href", "/cases?source=crm&from=2026-10-01&to=2026-10-31");
       await expect(page.getByTestId("owner-sellable-head")).toHaveText("41 sellable of 63 served tours");
-      await expect(page.getByTestId("owner-sellable").getByRole("link", { name: /Vietnam/ })).toHaveAttribute("href", "/pricing/workbench?country=Vietnam&next_step=done");
+      await expect(page.getByTestId("owner-sellable").getByRole("link", { name: /Vietnam: open its sellable tours/ })).toHaveAttribute("href", "/pricing/workbench?country=Vietnam&next_step=done");
+      await expect(page.getByTestId("owner-sellable").getByRole("link", { name: /Vietnam: open its served tours/ })).toHaveAttribute("href", "/pricing/workbench?country=Vietnam&served=true");
       await expect(page.getByTestId("owner-pilots").getByRole("link", { name: "Tenant 360" })).toHaveAttribute("href", /\/admin\/tenants\//);
       // her sidebar leaves out the engineering entries (display only)
       const admin = await adminItems(page);
