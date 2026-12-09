@@ -2747,6 +2747,21 @@ CLI (ECS Exec on `aa-booking-dev-api`, role `booking`; guards from `catalog.v_te
 treated as the pilot except for a DRY RUN): `python -m app.b2b.tenant_erase --tenant <uuid>` (DRY RUN),
 `... --mode apply --expect-plan <plan_hash>`, `... --mode verify`. The CLI request id is a UUIDv5 of the tenant.
 
+**Per-partner restore drill** (AA-1117, root go-live gate GL-11, `app/b2b/partner_restore_drill.py`): proves one
+agency's rows can be taken out and put back. In one repeatable-read transaction that is always rolled back, it reads
+every `booking` table that holds the agency's rows: the erasure's tables (the `tenant_erase.CENSUS` and `KEPT`
+predicates) plus `EXTRA` (the tables without personal data the erasure does not list: invoice lines, rate cards,
+allotments, case legs and versions, supplier requests and bills, the b2b outbox, ...). A table with a partner key
+column (`PARTNER_KEYS`) left out on purpose is in `EXCLUDED` with its reason (today only `tenant_erasure_log`); the
+drill reads the catalog and does not pass while such a table is in neither list (`unlisted_tables`, also an
+integration test). Each table is read as sorted `to_jsonb` lines (format `booking-partner-backup/1`: gzip JSONL per
+table, a manifest with rows, sha256 and the excluded tables, `SHA256SUMS`), loaded into a `pg_temp` copy of the live
+table (`LIKE`, `jsonb_populate_recordset`) and compared by rows and digests. It writes nothing that stays and its
+report holds table names, counts, digests and exclusion reasons only. CLI (ECS Exec on
+`aa-booking-dev-api`, role `booking`, orchestrator only): `python -m app.b2b.partner_restore_drill --tenant <uuid>
+[--out /tmp/partner-drill]`; exit 0 passed, 3 ran but did not pass, 1 or 2 refused. Runbook: root
+`docs/ops/runbooks/tenant-restore-drill.md` section "Booking".
+
 ## Health contract (ADR 0004 decision 9)
 
 - `GET /booking/health` → 200 `{"status":"ok","service":"aa-booking-api","git_sha":"<sha>"}`.
