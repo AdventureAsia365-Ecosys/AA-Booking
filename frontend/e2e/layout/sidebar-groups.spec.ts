@@ -61,7 +61,7 @@ for (const scheme of ["light", "dark"] as const) {
       const errors = await prepare(page, baseURL!);
       await openCases(page);
       await expect(items(page, "sales")).toBeVisible();
-      await expect(page.getByRole("button", { name: "Trip cases" })).toBeVisible();
+      await expect(items(page, "sales").getByRole("button", { name: "Trip cases", exact: true })).toBeVisible();
       for (const id of ["b2b", "supply", "operations", "pricing", "catalog-from-cis", "admin"]) {
         await expect(toggle(page, id)).toHaveAttribute("aria-expanded", "false");
         await expect(items(page, id)).toBeHidden();

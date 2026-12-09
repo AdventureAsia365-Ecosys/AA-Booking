@@ -60,7 +60,7 @@ import type { BoardDeparture, BoardDetail, BoardPage } from "../../lib/api/depar
 import type { CountryDetail, CountryItem, CountryList, DestinationDetail, DestinationItem, DestinationPage } from "../../lib/api/geo";
 import type { Page as BillingPage } from "../../lib/api/billing";
 import type { Operability } from "../../lib/api/operability";
-import type { LifecycleRun, TripCheck, TripCheckPage } from "../../lib/api/tripChecks";
+import type { LifecycleRun, TripCheck, TripCheckPage, TripReadiness, TripReadinessPage } from "../../lib/api/tripChecks";
 import type { SupplierBookingSummary } from "../../lib/api/supplierBookings";
 import type { MyWorkSummary, PriceSetupProgress } from "../../lib/api/myWork";
 import type { Decision, OwnerToday } from "../../lib/api/ownerToday";
@@ -1898,6 +1898,27 @@ const SUPPLIER_BILLS_SUMMARY: SupplierBillsSummary = {
 // Worst case for width: long custom check titles, long customer names, a B2B row, overdue and done checks, owners with
 // long names and owners without a name.
 const CHECK_CODES = ["pre_trip_recheck", "emergency_contact", "insurance", "custom"] as const;
+// AA-1323: the readiness board, one upcoming B2B trip per row (the widest real values: a long agency name, a trip
+// with overdue checks and its suppliers waiting, a ready one, one without a start date).
+function tripReadiness(i: number): TripReadiness {
+  const ready = i % 4 === 1;
+  const open = ready ? 0 : 1 + (i % 3);
+  return {
+    id: uuid("f", i),
+    code: `TC-${pad(4100 + i, 6)}`,
+    status: (["confirmed", "supplier_confirming", "pre_departure"] as const)[i % 3],
+    start_date: i % 9 === 8 ? null : i === 0 ? "2026-10-24" : `2026-11-${pad(1 + (i % 25), 2)}`,
+    end_date: i % 9 === 8 ? null : i === 0 ? "2026-10-28" : `2026-11-${pad(4 + (i % 25), 2)}`,
+    agency_name: i % 5 === 2 ? null : `${AGENCY_NAMES[i % 4]} International Partner Office ${i}`,
+    sales_name: i % 6 === 5 ? null : `${PERSON_NAMES[i % 4]} ${i}`,
+    checks: { total: 3 + (i % 3), open, done: ready ? 2 : 1, not_applicable: ready ? 1 + (i % 3) : 1, overdue: ready ? 0 : i % 2 },
+    next_due_date: ready ? null : "2026-09-28",
+    supply_state: ready || i % 3 ? "booked" : "pending",
+    suppliers_confirmed: ready || i % 3 !== 0,
+    ready,
+  };
+}
+
 function tripCheck(i: number): TripCheck {
   const code = CHECK_CODES[i % 4];
   const b2b = i % 7 === 3;
@@ -2631,6 +2652,9 @@ export function answer(method: string, path: string, query: URLSearchParams): Fi
   if (p === "catalog/geo/countries") return ok(COUNTRY_LIST);
   if (at(0) === "catalog" && at(1) === "geo" && at(2) === "countries" && seg.length === 4) return ok(countryDetail(at(3)));
 
+  if (p === "trip-checks/readiness") {
+    return ok({ items: range(ROWS).map(tripReadiness), total: 41, limit: ROWS, offset: 0, counts: { attention: 29, ready: 12, all: 41 } } satisfies TripReadinessPage);
+  }
   if (p === "trip-checks") return ok({ items: range(ROWS).map(tripCheck), total: 73, limit: ROWS, offset: 0 } satisfies TripCheckPage);
   if (p === "case-lifecycle/runs") return ok({ items: LIFECYCLE_RUNS, scheduled_mode: "live", schedule_utc_hour: 1 });
   if (p === "today/owner") return ok(query.get("preview") === "true" ? OWNER_TODAY : OWNER_NONE); // AA-1394

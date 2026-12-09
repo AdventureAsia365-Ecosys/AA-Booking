@@ -53,10 +53,15 @@ function Checks({ row }: { row: TripReadiness }) {
     <span className="flex flex-col gap-1" data-testid="readiness-checks">
       {p ? (
         <span className="flex items-center gap-1.5">
-          <span className="block h-1.5 w-16 overflow-hidden rounded-full bg-line2" aria-hidden="true">
+          <span className="block h-1.5 w-12 overflow-hidden rounded-full bg-line2" aria-hidden="true">
             <span className={`block h-full rounded-full ${p.pct === 100 ? "bg-success" : "bg-accent"}`} style={{ width: `${p.pct}%` }} />
           </span>
-          <span className="bk-tabular text-xs text-muted">{t("{0} of {1} resolved", p.resolved, p.total)}</span>
+          <span className="bk-tabular text-xs text-muted">
+            <span className="sr-only">{t("{0} of {1} resolved", p.resolved, p.total)}</span>
+            <span aria-hidden="true">
+              {p.resolved}/{p.total}
+            </span>
+          </span>
         </span>
       ) : (
         <span className="text-xs text-muted">{t("No checks")}</span>
@@ -96,7 +101,7 @@ export function ReadinessBoard() {
           >
             {row.original.code}
           </Link>
-          <span className="block max-w-[200px] truncate text-xs text-muted" title={row.original.agency_name ?? undefined}>
+          <span className="block max-w-[160px] truncate text-xs text-muted" title={row.original.agency_name ?? undefined}>
             {row.original.agency_name ?? t("B2B agency")}
           </span>
         </span>
@@ -124,7 +129,7 @@ export function ReadinessBoard() {
       accessorFn: (r) => (r.suppliers_confirmed ? 1 : 0),
       cell: ({ row }) =>
         row.original.suppliers_confirmed ? (
-          <Pill tone="success">{t("Confirmed")}</Pill>
+          <Pill tone="success">{row.original.supply_state === "none" ? t("Nothing to book") : t("Booked")}</Pill>
         ) : (
           <Pill tone="warning">{t("Waiting")}</Pill>
         ),
@@ -148,7 +153,7 @@ export function ReadinessBoard() {
       accessorFn: (r) => r.sales_name ?? "",
       enableSorting: false,
       cell: ({ row }) => (
-        <span className="block max-w-[140px] truncate text-type-small text-body" title={row.original.sales_name ?? undefined}>
+        <span className="block max-w-[110px] truncate text-type-small text-body" title={row.original.sales_name ?? undefined}>
           {row.original.sales_name ?? "—"}
         </span>
       ),

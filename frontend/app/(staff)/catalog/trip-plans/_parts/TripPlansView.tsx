@@ -276,7 +276,7 @@ export function TripPlansView() {
               <Pill tone="neutral" dot={false}>
                 {t("Live")}
               </Pill>{" "}
-              {t("Read from the CIS catalog on every visit: a tour CIS unpublishes leaves this list and shows under Orphaned plans.")}
+              {t("Read from the CIS catalog on every visit: a tour CIS unpublishes leaves this list and shows under Left CIS.")}
             </p>
           </>
         )}

@@ -65,12 +65,12 @@ const PAGES: PageCase[] = [
     ready: '[data-testid="allotments"]',
     noTable: true,
   },
-  // AA-1073 rest (bk-048): the departure board (month calendar, table) and one departure's drawer.
+  // AA-1073 rest (bk-048): the departure board (AA-1323: the capacity timeline, table) and one departure's drawer.
   {
     name: "departure-board",
     path: "/departures",
-    ready: '[data-testid="board-calendar"] [data-testid="board-chip"]',
-    phoneReady: '[data-testid="board-day-list"] [data-testid="board-chip"]',
+    ready: '[data-testid="board-grid"] [data-testid="board-block"]',
+    phoneReady: '[data-testid="board-plan-list"] [data-testid="board-chip"]',
     noTable: true,
   },
   { name: "departure-board-table", path: "/departures?view=table" },
@@ -120,7 +120,8 @@ const PAGES: PageCase[] = [
   // AA-1091: a trip plan's hotels and services, with the drawer of suggestions from the itinerary open.
   { name: "plan-components-drawer", path: "/catalog/trip-plans/tour-00001?tab=components", ready: '[data-testid="plan-components"] li',
     click: 'button:has-text("Suggest from the itinerary")', noTable: true },
-  { name: "trip-checks", path: "/trip-checks" },
+  { name: "trip-checks", path: "/trip-checks" }, // AA-1323: the readiness board, one row per trip
+  { name: "trip-checks-all", path: "/trip-checks?view=checks" },
   { name: "b2b-desk-inbox", path: "/b2b-desk" }, // AA-1322: the desk opens on its inbox
   { name: "b2b-desk-on-request", path: "/b2b-desk?tab=on-request" },
   // AA-1075: staff-entered agency bookings (AA-1322: its own page) and the departure manifest (counts only).

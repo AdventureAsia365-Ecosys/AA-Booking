@@ -80,7 +80,7 @@ export function DepartureTimeline({
     refs.current.get(id)?.focus();
   }
 
-  const template = `minmax(160px, 220px) repeat(${days.length}, minmax(30px, 1fr))`;
+  const template = `minmax(150px, 200px) repeat(${days.length}, minmax(26px, 1fr))`;
   return (
     <>
       {/* Phone: the plans as a list, each departure a chip with its date. */}
@@ -123,7 +123,7 @@ export function DepartureTimeline({
               aria-rowcount={rows.length + 1}
               aria-colcount={days.length + 1}
               onKeyDown={onKey}
-              className="flex min-w-[1080px] flex-col"
+              className="flex min-w-[960px] flex-col"
               data-testid="board-grid"
             >
               <div role="row" aria-rowindex={1} className="grid border-b border-line2" style={{ gridTemplateColumns: template }}>
@@ -176,7 +176,6 @@ export function DepartureTimeline({
                               refs.current.set(d.id, el);
                             }}
                             tabIndex={d.id === stop ? 0 : -1}
-                            ariaLabel={name(d, planTitle(row))}
                             title={name(d, planTitle(row))}
                             testId="board-block"
                             onFocus={() => setActive(d.id)}
@@ -184,11 +183,16 @@ export function DepartureTimeline({
                             className="min-w-0"
                           >
                             <span
-                              className={`relative flex h-9 w-full min-w-0 items-end justify-center overflow-hidden rounded-md border text-type-caption font-semibold hover:border-accent-border ${tone(d)}`}
+                              className={`relative flex h-10 w-full min-w-0 flex-col items-center justify-end overflow-hidden rounded-md border text-type-caption leading-none hover:border-accent-border ${tone(d)}`}
                             >
                               <span aria-hidden="true" className="absolute inset-x-0 bottom-0 bg-accent-soft" style={{ height: `${fill}%` }} />
-                              <span aria-hidden="true" className="bk-tabular relative pb-0.5">
-                                {d.sold}/{d.capacity}
+                              {/* The name is the full sentence (date, plan, seats, state); the short "sold/capacity" is
+                                  visual only, so the visible text never contradicts the name (axe label-content). */}
+                              <span className="sr-only">{name(d, planTitle(row))}</span>
+                              {/* sold over capacity, stacked so two-digit counts fit a day column */}
+                              <span aria-hidden="true" className="bk-tabular relative flex flex-col items-center pb-1">
+                                <span className="font-semibold">{d.sold}</span>
+                                <span className="border-t border-current px-0.5 text-muted">{d.capacity}</span>
                               </span>
                             </span>
                           </Pressable>

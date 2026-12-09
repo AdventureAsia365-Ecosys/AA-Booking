@@ -209,82 +209,14 @@
     "/catalog/trip-plans/tour-00001 [1440 light]": [],
     "/catalog/trip-plans/tour-00001 [390 dark]": [],
     "/catalog/trip-plans/tour-00001 [390 light]": [],
-    "/departures [1440 dark]": [
-      {
-        "rule": "color-contrast",
-        "hash": "3e4bfc12694c7600",
-        "selector": ".min-h-\\[96px\\].p-1.border-line2:nth-child(n) > .aa-kit-pressable.aa-kit-btn[data-testid] > .w-full.px-2.py-1\\.5 > .flex-wrap.gap-1.flex > .bg-danger-soft.text-danger.inline-flex"
-      }
-    ],
-    "/departures [1440 light]": [
-      {
-        "rule": "color-contrast",
-        "hash": "3e4bfc12694c7600",
-        "selector": ".min-h-\\[96px\\].p-1.border-line2:nth-child(n) > .aa-kit-pressable.aa-kit-btn[data-testid] > .w-full.px-2.py-1\\.5 > .flex-wrap.gap-1.flex > .bg-danger-soft.text-danger.inline-flex"
-      },
-      {
-        "rule": "color-contrast",
-        "hash": "bd153ff0d3e2d82c",
-        "selector": ".min-h-\\[96px\\].p-1.border-line2:nth-child(n) > .aa-kit-pressable.aa-kit-btn[data-testid] > .w-full.px-2.py-1\\.5 > .truncate.font-medium.text-ink"
-      }
-    ],
-    "/departures [390 dark]": [
-      {
-        "rule": "color-contrast",
-        "hash": "bcdbc2d10eb643f5",
-        "selector": "li:nth-child(n) > .aa-kit-pressable.aa-kit-btn[data-testid] > .w-full.px-2.py-1\\.5 > .flex-wrap.gap-1.flex > .bg-danger-soft.text-danger.inline-flex"
-      }
-    ],
-    "/departures [390 light]": [
-      {
-        "rule": "color-contrast",
-        "hash": "00d8150989a2341f",
-        "selector": "li:nth-child(n) > .aa-kit-pressable.aa-kit-btn[data-testid] > .w-full.px-2.py-1\\.5 > .truncate.font-medium.text-ink"
-      },
-      {
-        "rule": "color-contrast",
-        "hash": "bcdbc2d10eb643f5",
-        "selector": "li:nth-child(n) > .aa-kit-pressable.aa-kit-btn[data-testid] > .w-full.px-2.py-1\\.5 > .flex-wrap.gap-1.flex > .bg-danger-soft.text-danger.inline-flex"
-      }
-    ],
-    "/departures?departure=cccc-0000-4000-8000-000000000001 [1440 dark]": [
-      {
-        "rule": "color-contrast",
-        "hash": "3e4bfc12694c7600",
-        "selector": ".min-h-\\[96px\\].p-1.border-line2:nth-child(n) > .aa-kit-pressable.aa-kit-btn[data-testid] > .px-2.text-left.hover\\:border-accent-border > .flex-wrap.gap-1.flex > .bg-danger-soft.text-danger.gap-1\\.5"
-      }
-    ],
-    "/departures?departure=cccc-0000-4000-8000-000000000001 [1440 light]": [
-      {
-        "rule": "color-contrast",
-        "hash": "3e4bfc12694c7600",
-        "selector": ".min-h-\\[96px\\].p-1.border-line2:nth-child(n) > .aa-kit-pressable.aa-kit-btn[data-testid] > .px-2.text-left.hover\\:border-accent-border > .flex-wrap.gap-1.flex > .bg-danger-soft.text-danger.gap-1\\.5"
-      },
-      {
-        "rule": "color-contrast",
-        "hash": "bd153ff0d3e2d82c",
-        "selector": ".min-h-\\[96px\\].p-1.border-line2:nth-child(n) > .aa-kit-pressable.aa-kit-btn[data-testid] > .px-2.text-left.hover\\:border-accent-border > .truncate.font-medium.text-ink"
-      }
-    ],
-    "/departures?departure=cccc-0000-4000-8000-000000000001 [390 dark]": [
-      {
-        "rule": "color-contrast",
-        "hash": "bcdbc2d10eb643f5",
-        "selector": "li:nth-child(n) > .aa-kit-pressable.aa-kit-btn[data-testid] > .px-2.text-left.hover\\:border-accent-border > .flex-wrap.gap-1.flex > .bg-danger-soft.text-danger.gap-1\\.5"
-      }
-    ],
-    "/departures?departure=cccc-0000-4000-8000-000000000001 [390 light]": [
-      {
-        "rule": "color-contrast",
-        "hash": "00d8150989a2341f",
-        "selector": "li:nth-child(n) > .aa-kit-pressable.aa-kit-btn[data-testid] > .px-2.text-left.hover\\:border-accent-border > .truncate.font-medium.text-ink"
-      },
-      {
-        "rule": "color-contrast",
-        "hash": "bcdbc2d10eb643f5",
-        "selector": "li:nth-child(n) > .aa-kit-pressable.aa-kit-btn[data-testid] > .px-2.text-left.hover\\:border-accent-border > .flex-wrap.gap-1.flex > .bg-danger-soft.text-danger.gap-1\\.5"
-      }
-    ],
+    "/departures [1440 dark]": [],
+    "/departures [1440 light]": [],
+    "/departures [390 dark]": [],
+    "/departures [390 light]": [],
+    "/departures?departure=cccc-0000-4000-8000-000000000001 [1440 dark]": [],
+    "/departures?departure=cccc-0000-4000-8000-000000000001 [1440 light]": [],
+    "/departures?departure=cccc-0000-4000-8000-000000000001 [390 dark]": [],
+    "/departures?departure=cccc-0000-4000-8000-000000000001 [390 light]": [],
     "/finance [1440 dark]": [],
     "/finance [1440 light]": [],
     "/finance [390 dark]": [],
