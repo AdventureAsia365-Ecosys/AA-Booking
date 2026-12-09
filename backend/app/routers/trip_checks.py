@@ -8,7 +8,11 @@ sessions stay read-only by the global rule in ``app.auth.staff``.
   across the open sold cases, soonest due first (the /trip-checks page). ``counts`` = open / overdue / done / not
   applicable / all under the same owner, check, case and search filters (the page's tabs); each row's ``trip_case``
   carries ``checks`` (the trip's total / done / not applicable) and ``sales_name`` (AA-996). ``upcoming`` (AA-1318):
-  only the trips that have not departed (the Overdue tab; the overdue count leaves departed trips out).
+  only the B2B trips that have not departed (the Overdue tab; the overdue count leaves departed trips and the kept
+  read-only b2c cases out, AA-1323).
+- ``GET /trip-checks/readiness`` (``state`` attention / ready / all, ``q``): the readiness board (AA-1323), one row
+  per upcoming B2B trip on the check board with its checks counted, the overdue ones, the next due date and the
+  supplier state; ``counts`` = the three tabs under ``q``.
 - ``GET /trip-cases/{ref}/checks``: one case's checks, board counts and the derived checks (suppliers, payment).
 - ``POST /trip-cases/{ref}/checks``: add a custom check.
 - ``PATCH /trip-checks/{id}``: status, assignee, due date, note, custom title, emergency contact (B2C only).
@@ -89,6 +93,19 @@ async def list_checks(
             offset=offset,
             upcoming=upcoming,
         )
+
+
+@router.get("/trip-checks/readiness")
+async def readiness(
+    _: CanRead,
+    pool: Pool,
+    state: Annotated[Literal["attention", "ready", "all"], Query()] = "attention",
+    q: Annotated[str | None, Query(max_length=100, description="part of the trip case code")] = None,
+    limit: Annotated[int, Query(ge=1, le=service.MAX_PAGE)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> dict[str, Any]:
+    async with pool.acquire() as conn:
+        return await service.readiness(conn, state=state, q=q, limit=limit, offset=offset)
 
 
 @router.get("/trip-cases/{ref}/checks")

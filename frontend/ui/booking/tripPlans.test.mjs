@@ -2,7 +2,10 @@
 // Run: node --test ui/booking/tripPlans.test.mjs (`npm run test:unit` runs every ui/booking/*.test.mjs).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { daysNights, draftsFrom, draftsToBody, marginLabel, newDraft, paxBandLabel, planSubtitle } from "./tripPlans.ts";
+import {
+  PLAN_SEGMENTS, daysNights, draftsFrom, draftsToBody, marginLabel, newDraft, paxBandLabel, planSegment, planSubtitle, segmentCount,
+  segmentQuery,
+} from "./tripPlans.ts";
 
 test("daysNights formats the Figma 'N Days / N-1 Nights' duration", () => {
   assert.equal(daysNights(7), "7 days / 6 nights");
@@ -132,4 +135,28 @@ test("AA-1075: child / infant / single values ride through the editor unchanged"
   assert.equal(hand.child_net_amount, undefined);
   // A row without any keeps the old shape.
   assert.equal("pax_prices" in draftsFrom([{ ...api, child_amount: null, single_supplement_amount: null, child_net_amount: null }])[0], false);
+});
+
+// AA-1327: the list's sell-ready segments.
+test("the trip plan list opens on Sellable, never on Not for sale", () => {
+  const url = (q) => (key) => new URLSearchParams(q).get(key) ?? "";
+  assert.equal(planSegment(url(""), true), "sellable");
+  assert.equal(planSegment(url("country=Laos"), true), "sellable");
+  assert.equal(planSegment(url("seg=needs_prices"), true), "needs_prices");
+  assert.equal(planSegment(url("seg=needs_prices"), false), "sellable"); // no pricing.read: no price segment
+  assert.equal(planSegment(url("show=orphaned"), false), "left");
+  assert.equal(planSegment(url("sellable=no"), true), "not_for_sale");
+  assert.equal(planSegment(url("seg=bogus"), true), "sellable");
+});
+
+test("segment queries and counts", () => {
+  assert.deepEqual(segmentQuery("sellable"), { sellable: true });
+  assert.deepEqual(segmentQuery("not_for_sale"), { sellable: false });
+  assert.deepEqual(segmentQuery("ready"), { stage: "ready_to_sell" });
+  assert.deepEqual(segmentQuery("needs_prices"), { stage: "needs_prices" });
+  assert.deepEqual(segmentQuery("all"), {});
+  const f = { total: 844, sellable: 4, orphaned: 49, stages: { ready_to_sell: 12, needs_prices: 700 } };
+  assert.deepEqual(PLAN_SEGMENTS.map((s) => segmentCount(s, f)), [4, 12, 700, 840, 49, 844]);
+  assert.equal(segmentCount("ready", { ...f, stages: undefined }), null);
+  assert.equal(segmentCount("all", undefined), null);
 });

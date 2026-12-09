@@ -1722,6 +1722,16 @@ the tariff) answers 404 `partner_not_found` for it, never an empty list (S300 au
   check, case and search filters; overdue = open and due before today, as the board) and, per row, the trip's
   `checks` (total / done / not applicable) and `sales_name` (AA-996: the page's status tabs, progress and drawer
   context).
+- **Overdue = open, due before today, of a B2B trip that has not departed** (`trip_checks.UPCOMING` inside `OVERDUE`;
+  AA-1318 left the departed trips out, AA-1323 the kept read-only b2c cases, whose check writes answer 410): the
+  Overdue badge and tab, the My work / Today tiles and their items. The case board `v_trip_check_board.checks_overdue`
+  keeps counting every open check past its date.
+- **Readiness board** (AA-1323, S300 UI audit): `GET /booking/trip-checks/readiness` (`ops.read`; `state`
+  attention / ready / all, `q` part of the case code, paged) answers one row per upcoming B2B trip on the check board
+  (`v_trip_check_board` + `UPCOMING`), soonest departure first: its checks counted (`total`, `open`, `done`,
+  `not_applicable`, `overdue`), `next_due_date`, `supply_state` / `suppliers_confirmed`, the agency and sales names, and
+  `ready` (no open check and the suppliers confirmed); `counts` = the three tabs under `q`. No window of days: every
+  upcoming trip is listed (paged), so no threshold.
 
 ## Supplier bookings and the supply track (AA-682 S1, bk-026; S252 design §3.1, §4, §5)
 
@@ -3777,6 +3787,14 @@ on a Bedrock / vendor SDK call, a vendor SDK import or a vendor endpoint in `bac
   proves every built-in role opens the same pages as the old role lists, with the backend matrix in
   `lib/rbac.permissions.fixture.json` (kept equal to `app/auth/staff.py` by `tests/unit/test_aa1155_frontend_fixture.py`).
   A sign-in refused with `custom_role_unavailable` lands on `/login?reason=custom_role_unavailable`.
+- **One name per page (AA-1328, S300 UI audit J-15..J-17, M5).** The sidebar groups are Overview, B2B, Sales,
+  Operations, Supply, Pricing (calculator, rules & FX, agency tiers, price setup, policy, seasons, holiday events),
+  Catalog (from CIS), Admin; a nav entry's label is its page's h1 and its breadcrumb (`ui/local/nav.tsx` `pageTitle`),
+  in sentence case ("Trip cases", "Audit log"), and a route has one entry (the former "Partners" / "Settlement" pair is
+  "Agency billing"); `lib/navPageNames.test.mjs` reads the nav source and each page's PageFrame title and metadata.
+  The audit log's ChangeDiff reads a status with the words of the record's own page, for suppliers, departures,
+  agency invoices and agency payments too (`ui/booking/auditStatusLabels.ts`, kept equal to those pages by
+  `ui/booking/audit.test.mjs`).
 - UI kit (AA-994 S4b, root ADR 0016): `frontend/ui/core/` is the kit core, a byte copy of AA-CIS-App
   `frontend/app/_kit/core/` written by the root `tools/kit/kit-sync.sh` and pinned in `frontend/kit.lock.json`; it is
   never edited here (the kit-sync bot opens the sync PR after a CIS core change). It carries the one `--aa-*` token set
@@ -3851,7 +3869,14 @@ on a Bedrock / vendor SDK call, a vendor SDK import or a vendor endpoint in `bac
   of `GET /booking/suppliers/{ref}` (`app.suppliers.service.readiness`); Recent activity on the supplier, hotel and
   service pages shows the newest 5 rows with "Open in audit log"; the supplier form has a contents rail, a bottom
   action bar ("N field(s) need attention", an edit's changed fields) and focuses the first field in error; AA-986 L5: Trip plans has a "Show: Orphaned plans" filter (KPI tile + table of plans whose tour left
-  the catalog, with reason and what is attached; a paused tour is not listed), the case page flags each leg whose tour
+  the catalog, with reason and what is attached; a paused tour is not listed; AA-1327: now the "Left CIS" segment),
+  AA-1327 (S300 UI audit): the Trip plans list opens on **Sellable**; segment tabs with counts replace the KPI strip
+  and the Status / Show filters: Sellable · Ready to make sellable · Needs prices (both from the price workbench next
+  step, `GET /booking/catalog/trip-plans?stage=ready_to_sell|needs_prices` and `/facets?stages=true`, `pricing.read`;
+  `price_workbench.STAGES`) · Not for sale · Left CIS · All tours (URL key `seg`; `show=orphaned` / `sellable=no` still
+  open their segment); the plan page is Booking-first: tabs Selling (commercial panel, price matrix, agency terms),
+  Departures, Hotels & services, then the CIS Tour content / Day by day / Photos, and one primary in the header (Make
+  sellable for a priced plan off sale, Set up prices for one without prices, none for a sellable plan), the case page flags each leg whose tour
   is retired / out of the catalog and shows an alert box for them (a pause carries no staff flag, ADR 0015), and the bell labels `tour.retired` / `tour.reinstated`; AA-975: `/b2b-desk` (Operations → B2B desk: KPI tiles, an "On
   request" tab with SLA badge, Accept / Decline (reason code), and a "Departures & incidents" tab with Flag incident /
   Clear; the bell's `b2b.on_request` opens it; AA-1322: the "Inbox" tab first and by default, kind chips with counts,
@@ -3934,7 +3959,13 @@ on a Bedrock / vendor SDK call, a vendor SDK import or a vendor endpoint in `bac
   `staff.admin`;
   AA-682 S2: **/trip-checks** (checks across the open sold cases, filters status / due / owner / check / search, the
   check drawer, the latest daily lifecycle runs) and the case **Checks** tab (derived checks, standard + custom checks,
-  Add check, the same drawer; emergency contact fields on a B2C trip only); the
+  Add check, the same drawer; emergency contact fields on a B2C trip only); AA-1323: /trip-checks opens "By trip", the
+  readiness board (tabs Needs attention / Ready / All with counts, a row per upcoming B2B trip: departure and days to
+  go, checks resolved, open and overdue, next due, suppliers, opening the case's Checks tab); "All checks" is the
+  check list, and a URL with a check-list filter (`status`, `due`, `owner`, `check`: the Today tiles) opens it
+  (`ui/booking/tripReadiness.ts`); **/departures** is a capacity timeline (an ARIA grid, a row per trip plan, a column
+  per day, a block "sold/capacity" per departure outlined by its state, one tab stop and arrow keys; the plans as a
+  list on a phone) or the table; the
   other wave 2/3 pages render their layout frame with "Coming in wave N". Each nav entry in
   `frontend/ui/nav.tsx` carries its own `shipped` flag (set it when that page reads the API), so pages ship one at a
   time. The UI spec lives in `docs/ui-spec.md` (AA-683).

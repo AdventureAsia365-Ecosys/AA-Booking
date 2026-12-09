@@ -86,6 +86,14 @@ FROM booking.v_trip_check_board WHERE trip_case_id = $1::uuid
 """
 
 
+def _like(q: str | None) -> str | None:
+    """An ILIKE pattern for a search text (its wildcards escaped), or None for no search."""
+    text = (q or "").strip()
+    if not text:
+        return None
+    return "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+
 def _uuid(value: Any) -> str | None:
     try:
         return str(uuid.UUID(str(value)))
@@ -228,10 +236,7 @@ async def list_checks(
     who = (assignee or "").strip() or None
     if who == "me":
         who = staff.cis_user_id
-    text = (q or "").strip() or None
-    pattern = None
-    if text:
-        pattern = "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    pattern = _like(q)
     where = (
         "tc.deleted_at IS NULL AND tc.status = ANY($1::text[])"
         " AND ($2::text IS NULL OR $2 = 'all' OR k.status = $2)"
@@ -279,10 +284,11 @@ CASE_PROGRESS = """
 """
 # Overdue = open with a due date before today, of a trip that has not departed yet (AA-1318, root ADR 0025 decision 2
 # rule 6: a check of a trip that already left can no longer be done before it, so it is not "overdue work"; the case
-# board v_trip_check_board.checks_overdue keeps counting every open check past its date). The Overdue tab lists the
-# same rows: the list's ``upcoming`` filter (:data:`UPCOMING`).
+# board v_trip_check_board.checks_overdue keeps counting every open check past its date) and that is a B2B trip
+# (AA-1323: a kept b2c case is read-only history since AA-1046, every check write on it answers 410, so its open
+# checks are nobody's work). The Overdue tab lists the same rows: the list's ``upcoming`` filter (:data:`UPCOMING`).
 COUNT_KEYS = ("open", "overdue", "done", "not_applicable", "all")
-UPCOMING = "(tc.start_date IS NULL OR tc.start_date >= current_date)"
+UPCOMING = "(tc.channel = 'b2b' AND (tc.start_date IS NULL OR tc.start_date >= current_date))"
 OVERDUE = f"k.status = 'open' AND k.due_date < current_date AND {UPCOMING}"
 COUNTS = f"""
     count(*) FILTER (WHERE k.status = 'open') AS open,
@@ -314,6 +320,80 @@ async def overdue_queue(conn: asyncpg.Connection, *, assignee: str | None = None
         None,
     )
     return {**dict(row), "oldest_at": None}
+
+
+# ── Readiness board (AA-1323) ────────────────────────────────────────────────
+# One row per trip that can still be made ready: a B2B case on the check board (sold, not finished) whose trip has not
+# departed (:data:`UPCOMING`), soonest departure first. "Ready" = no open check and the suppliers confirmed (supply
+# ``booked`` / ``none``, the derived check of v_trip_check_board); "attention" = the others. The overdue count of a
+# row is the view's ``checks_overdue`` (open and due before today), which is the Overdue rule here: every listed trip
+# is upcoming and B2B. No window or limit of days: the board lists every upcoming trip (paged), the tabs split them.
+READINESS_STATES = ("attention", "ready", "all")
+READY = "(b.checks_open = 0 AND b.suppliers_confirmed)"
+READINESS_FROM = """
+FROM booking.v_trip_check_board b
+JOIN booking.trip_cases tc ON tc.id = b.trip_case_id
+"""
+READINESS_COLUMNS = """
+    b.trip_case_id::text AS id, b.trip_case_code AS code, b.case_status AS status, b.start_date, b.end_date,
+    b.checks_total, b.checks_open, b.checks_done, b.checks_not_applicable, b.checks_overdue, b.next_due_date,
+    b.supply_state, b.suppliers_confirmed,
+    (SELECT bp.agency_name FROM booking.b2b_partners bp
+      WHERE bp.tenant_id = tc.party_tenant_id ORDER BY bp.created_at LIMIT 1) AS agency_name,
+    (SELECT s.name FROM booking.staff_assignments a JOIN booking.staff_users s ON s.cis_user_id = a.staff_user_id
+      WHERE a.trip_case_id = b.trip_case_id AND a.role = 'sales' AND a.unassigned_at IS NULL
+      ORDER BY a.assigned_at DESC LIMIT 1) AS sales_name
+"""
+READINESS_WHERE = f"{UPCOMING} AND ($1::text IS NULL OR tc.code ILIKE $1)"
+READINESS_COUNTS = f"""
+    count(*) FILTER (WHERE NOT {READY}) AS attention,
+    count(*) FILTER (WHERE {READY}) AS ready,
+    count(*) AS "all"
+"""
+
+
+async def readiness(
+    conn: asyncpg.Connection, *, state: str = "attention", q: str | None = None, limit: int = 50, offset: int = 0
+) -> dict[str, Any]:
+    """The readiness board of /trip-checks (AA-1323): the upcoming B2B trips, one row each, with their checks counted,
+    the overdue ones, the next due date and the supplier state. ``state``: attention (default: an open check or the
+    suppliers not confirmed), ready or all. ``q``: part of the case code. ``counts``: the three tabs under ``q``."""
+    if state not in READINESS_STATES:
+        raise Invalid("unknown_state", f"state must be one of {', '.join(READINESS_STATES)}")
+    if not 1 <= limit <= MAX_PAGE or offset < 0:
+        raise Invalid("invalid_page", f"limit is 1..{MAX_PAGE} and offset >= 0")
+    pattern = _like(q)
+    where = READINESS_WHERE + {"attention": f" AND NOT {READY}", "ready": f" AND {READY}", "all": ""}[state]
+    total = await conn.fetchval(f"SELECT count(*) {READINESS_FROM} WHERE {where}", pattern)  # noqa: S608
+    rows = await conn.fetch(
+        f"SELECT {READINESS_COLUMNS} {READINESS_FROM} WHERE {where}"  # noqa: S608 — constants only
+        " ORDER BY b.start_date NULLS LAST, b.trip_case_code LIMIT $2 OFFSET $3",
+        pattern,
+        limit,
+        offset,
+    )
+    counts = await conn.fetchrow(
+        f"SELECT {READINESS_COUNTS} {READINESS_FROM} WHERE {READINESS_WHERE}",  # noqa: S608 — constants only
+        pattern,
+    )
+    return {
+        "items": [readiness_row_out(r) for r in rows],
+        "total": int(total or 0),
+        "limit": limit,
+        "offset": offset,
+        "counts": {key: int((counts or {}).get(key) or 0) for key in READINESS_STATES},
+    }
+
+
+def readiness_row_out(row: Any) -> dict[str, Any]:
+    """A readiness board row: the trip, its checks counted, the supplier state and ``ready``."""
+    data = dict(row)
+    checks = {
+        key: int(data.pop(f"checks_{key}") or 0) for key in ("total", "open", "done", "not_applicable", "overdue")
+    }
+    data["checks"] = checks
+    data["ready"] = checks["open"] == 0 and bool(data["suppliers_confirmed"])
+    return data
 
 
 def list_row_out(row: Any, staff: Staff) -> dict[str, Any]:

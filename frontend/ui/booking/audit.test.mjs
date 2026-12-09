@@ -69,3 +69,26 @@ test("Booking field labels cover the keys the kit cannot guess", () => {
   for (const k of ["pax", "party_tenant_id", "partner_id", "source_id", "m2m_client_id"]) assert.ok(AUDIT_FIELD_LABEL[k], k);
   assert.equal(AUDIT_FIELD_LABEL.party_tenant_id, "Agency");
 });
+
+// AA-1328 (S300 UI audit J-15): a supplier's audit diff read "pending → inactive"; the status words of the record types
+// whose badges live in their page folders are kept in ui/booking/auditStatusLabels.ts, equal to those pages' labels.
+test("audit status labels equal the badges of their record pages", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { AUDIT_STATUS_LABELS } = await import("./auditStatusLabels.ts");
+  const read = (rel) => readFileSync(new URL(`../../${rel}`, import.meta.url), "utf8");
+  const sources = {
+    supplier: [read("app/(staff)/suppliers/_parts/shared.tsx"), "STATUS_META"],
+    departure: [read("app/(staff)/departures/_parts/shared.tsx"), "STATUS_META"],
+    agency_invoice: [read("app/(staff)/agency-billing/_parts/shared.tsx"), "INVOICE_STATUS"],
+    agency_payment: [read("app/(staff)/agency-billing/_parts/shared.tsx"), "PAYMENT_STATUS"],
+  };
+  assert.deepEqual(Object.keys(AUDIT_STATUS_LABELS).sort(), Object.keys(sources).sort());
+  for (const [entity, [src, name]] of Object.entries(sources)) {
+    const block = src.slice(src.indexOf(`${name}:`) >= 0 ? src.indexOf(`${name}:`) : src.indexOf(`${name} `));
+    const body = block.slice(0, block.indexOf("};"));
+    for (const [value, { label }] of Object.entries(AUDIT_STATUS_LABELS[entity])) {
+      assert.match(body, new RegExp(`\\b${value}: \\{ label: "${label}"`), `${entity}.${value}`);
+    }
+  }
+  assert.equal(AUDIT_STATUS_LABELS.supplier.inactive.label, "Inactive");
+});

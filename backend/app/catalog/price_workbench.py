@@ -370,6 +370,35 @@ async def build(
     }
 
 
+# ── Trip plan list segments (AA-1327) ────────────────────────────────────────
+
+# The trip plan list's sell-ready segments, by next step: "ready to make sellable" (priced, the switch is off) and
+# "needs prices" (any setup step before that). Sellable / Not for sale / Left CIS are the list's own filters.
+READY_TO_SELL = "ready_to_sell"
+NEEDS_PRICES = "needs_prices"
+STAGES: dict[str, tuple[str, ...]] = {
+    READY_TO_SELL: (MAKE_SELLABLE,),
+    NEEDS_PRICES: (ADD_COMPONENTS, FIX_INACTIVE, LOAD_RATES, APPROVE_FX, APPROVE_RULE, RECOMPUTE),
+}
+
+
+def stage_of(step: str) -> str | None:
+    """The list segment of a next step, or None (done, not served)."""
+    return next((stage for stage, steps in STAGES.items() if step in steps), None)
+
+
+async def stage_keys(conn: asyncpg.Connection, on: date) -> dict[str, list[str]]:
+    """The tour keys of every plan per list segment (:data:`STAGES`), from the workbench rows (same classification as
+    the Price setup page and the Today price setup card, no inclusions read)."""
+    all_rows, _ = await rows(conn, on)
+    out: dict[str, list[str]] = {stage: [] for stage in STAGES}
+    for row in all_rows:
+        stage = stage_of(row["next_step"])
+        if stage is not None:
+            out[stage].append(row["tour_key"])
+    return out
+
+
 # ── Bulk actions ─────────────────────────────────────────────────────────────
 
 HAND_QUOTABLE_2 = hand_price.quotable_condition("$2")  # AA-1256, day = $2

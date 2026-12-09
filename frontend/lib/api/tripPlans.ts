@@ -4,6 +4,7 @@
 // (catalog.v_tour / v_tour_day / v_tour_photo) and is read-only here; Booking owns only the commercial row.
 //
 //   GET  /booking/catalog/trip-plans?q=&country=&sellable=&trip_style=&sort=&limit=&offset=   (catalog.read)
+//        &stage=ready_to_sell|needs_prices (AA-1327, pricing.read); /facets?stages=true adds their counts
 //   GET  /booking/catalog/trip-plans?orphaned=true&q=<source_id>&limit=&offset=  (AA-986 L5, catalog.read)
 //   GET  /booking/catalog/trip-plans/facets                                                     (catalog.read)
 //   GET  /booking/catalog/trip-plans/{source_id}                                                (catalog.read)
@@ -140,6 +141,8 @@ export interface TripPlanFacets {
   orphaned: number;
   countries: { country: string; tours: number; sellable: number }[];
   trip_styles: string[];
+  /** AA-1327: the price setup segments (only with `stages=true` and pricing.read). */
+  stages?: { ready_to_sell: number; needs_prices: number };
 }
 
 export interface CommercialBody {
@@ -261,13 +264,16 @@ export type TripPlanQuery = {
   sort?: string;
   limit?: number;
   offset?: number;
+  /** AA-1327: a price setup segment (pricing.read). */
+  stage?: "ready_to_sell" | "needs_prices";
 };
 
 export const tripPlansApi = {
   list: (q: TripPlanQuery = {}) => bkGet<OffsetPage<TripPlanListItem>>("catalog/trip-plans", q),
   orphaned: (q: { q?: string; limit?: number; offset?: number } = {}) =>
     bkGet<OffsetPage<OrphanedPlanItem>>("catalog/trip-plans", { ...q, orphaned: true }),
-  facets: () => bkGet<TripPlanFacets>("catalog/trip-plans/facets"),
+  /** `stages` (AA-1327): add the price setup segment counts (pricing.read). */
+  facets: (stages = false) => bkGet<TripPlanFacets>("catalog/trip-plans/facets", stages ? { stages: true } : undefined),
   get: (sourceId: string) => bkGet<TripPlanDetail>(`catalog/trip-plans/${enc(sourceId)}`),
   saveCommercial: (sourceId: string, body: CommercialBody) =>
     bkSend<TripPlanDetail>(`catalog/trip-plans/${enc(sourceId)}/commercial`, { method: "PUT", body }),

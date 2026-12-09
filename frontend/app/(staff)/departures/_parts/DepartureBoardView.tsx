@@ -1,6 +1,7 @@
 "use client";
 // app/(staff)/departures/_parts/DepartureBoardView.tsx — Operations → Departures (AA-1073 rest, bk-048; S275 study
-// item bk-04): every fixed departure across trip plans for one month, as a calendar or a table. Seats (sold, held,
+// item bk-04): every fixed departure across trip plans for one month, as a capacity timeline (AA-1323: one row per trip
+// plan, one column per day, _parts/DepartureTimeline.tsx) or a table. Seats (sold, held,
 // kept for agency allotments, free), occupancy, the minimum, At risk, an open incident, how many agencies are on it and
 // the price column (the plan's "from" price, the departure's price adjustment and the early-booking discount). Filters:
 // country, trip plan, status, at risk only (URL: month, view, country, plan, status, risk). A departure opens the
@@ -16,23 +17,21 @@ import {
   adjustmentLabel,
   departureBoardApi,
   monthRange,
-  monthWeeks,
   shiftMonth,
   type BoardDeparture,
 } from "@/lib/api/departureBoard";
 import {
   Button,
   DataTable,
-  DateText,
   FilterBar,
   KpiTile,
   PageFrame,
-  Pressable,
   Section,
   SegmentedControl,
   useUrlFilters,
 } from "@/ui";
 import { DepartureBoardDrawer } from "./DepartureBoardDrawer";
+import { DepartureTimeline } from "./DepartureTimeline";
 import { DepartureStatus, SeatsBar } from "./shared";
 import { useLang, useT } from "@/ui/core/useI18n";
 import type { Lang } from "@/ui/core/i18n";
@@ -41,7 +40,6 @@ import { MSG } from "./DepartureBoardView.messages";
 import { useBookingFormat } from "@/ui/local/useBookingFormat";
 import { formatMonth } from "@/ui/booking/dates";
 
-const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 function thisMonth(): string {
@@ -89,7 +87,8 @@ function Board({ month, current }: { month: string; current: string | null }) {
   const tr = useT(MSG);
   const lang = useLang();
   const { get, set, setMany } = useUrlFilters();
-  const view = get("view") === "table" ? "table" : "calendar";
+  // AA-1323: the capacity timeline replaced the month calendar (an old ?view=calendar link opens the timeline).
+  const view = get("view") === "table" ? "table" : "timeline";
   const open = get("departure");
   const { from, to } = monthRange(month);
   const query = {
@@ -153,13 +152,13 @@ function Board({ month, current }: { month: string; current: string | null }) {
               </Button>
             )}
           </div>
-          <SegmentedControl<"calendar" | "table">
+          <SegmentedControl<"timeline" | "table">
             label={tr("Board view")}
             size="sm"
             value={view}
-            onChange={(v) => set("view", v === "calendar" ? null : v)}
+            onChange={(v) => set("view", v === "timeline" ? null : v)}
             options={[
-              { value: "calendar", label: tr("Calendar") },
+              { value: "timeline", label: tr("Timeline") },
               { value: "table", label: tr("Table") },
             ]}
           />
@@ -202,99 +201,14 @@ function Board({ month, current }: { month: string; current: string | null }) {
           <p role="alert" className="text-[13px] text-danger">
             {board.error instanceof ApiError ? board.error.message : tr("Could not load the departures")}
           </p>
-        ) : view === "calendar" ? (
-          <Calendar month={month} items={items} loading={board.isLoading} onOpen={openDeparture} />
+        ) : view === "timeline" ? (
+          <DepartureTimeline month={month} items={items} loading={board.isLoading} onOpen={openDeparture} />
         ) : (
           <BoardTable items={items} loading={board.isLoading} onOpen={openDeparture} onRetry={() => board.refetch()} />
         )}
       </Section>
       {open && <DepartureBoardDrawer departureId={open} onClose={() => openDeparture(null)} />}
     </PageFrame>
-  );
-}
-
-function Chip({ d, onOpen }: { d: BoardDeparture; onOpen: (id: string) => void }) {
-  const tr = useT(MSG);
-  const tone = d.status === "cancelled" ? "border-line2 opacity-60" : d.at_risk ? "border-warning" : "border-line2";
-  return (
-    <Pressable
-      onClick={() => onOpen(d.id)}
-      title={tr("{0}: {1} sold, {2} held, {3} free of {4}", tourName(d), d.sold, d.held, d.free, d.capacity)}
-      testId="board-chip"
-      className="min-w-0"
-    >
-      <span className={`flex w-full min-w-0 flex-col gap-1 rounded-md border bg-card px-2 py-1.5 text-left hover:border-accent-border ${tone}`}>
-        <span className="truncate text-xs font-medium text-ink">{tourName(d)}</span>
-        <SeatsBar d={d} />
-        {(d.at_risk || d.open_incident || d.status !== "scheduled") && <DepartureStatus d={d} />}
-      </span>
-    </Pressable>
-  );
-}
-
-function Calendar({
-  month,
-  items,
-  loading,
-  onOpen,
-}: {
-  month: string;
-  items: BoardDeparture[];
-  loading: boolean;
-  onOpen: (id: string) => void;
-}) {
-  const tr = useT(MSG);
-  const tx = useTx();
-  const byDay = new Map<string, BoardDeparture[]>();
-  for (const d of items) byDay.set(d.start_date, [...(byDay.get(d.start_date) ?? []), d]);
-  const days = [...byDay.keys()].sort();
-  return (
-    <>
-      {/* Phone: the days that have departures, as a list (a 7-column grid does not fit 390 px). */}
-      <ul className="flex flex-col gap-3 sm:hidden" data-testid="board-day-list" aria-busy={loading}>
-        {loading ? (
-          <li className="text-[13px] text-muted">{tr("Loading…")}</li>
-        ) : days.length === 0 ? (
-          <li className="text-[13px] text-muted2">{tr("No departure this month.")}</li>
-        ) : (
-          days.map((day) => (
-            <li key={day} className="flex flex-col gap-2">
-              <span className="text-xs font-semibold text-muted">
-                <DateText value={day} />
-              </span>
-              {byDay.get(day)!.map((d) => (
-                <Chip key={d.id} d={d} onOpen={onOpen} />
-              ))}
-            </li>
-          ))
-        )}
-      </ul>
-      <div className="hidden sm:block" data-testid="board-calendar" aria-busy={loading}>
-        {/* S277: a slow board must not look like an empty month. */}
-        {loading && <p className="pb-2 text-[13px] text-muted">{tr("Loading the departures of this month…")}</p>}
-        <div className="grid grid-cols-7 gap-1 pb-1">
-          {WEEKDAYS.map((w) => (
-            <span key={w} className="px-1 text-[11.5px] font-semibold uppercase tracking-[0.04em] text-muted">
-              {tx(w)}
-            </span>
-          ))}
-        </div>
-        <div className="grid grid-cols-7 gap-1">
-          {monthWeeks(month)
-            .flat()
-            .map((day, i) => (
-              <div
-                key={day ?? `pad-${i}`}
-                className={`flex min-h-[96px] min-w-0 flex-col gap-1 rounded-md border p-1 ${day ? "border-line2" : "border-transparent"}`}
-              >
-                {day && <span className="bk-tabular px-1 text-xs text-muted">{Number(day.slice(8))}</span>}
-                {day && (byDay.get(day) ?? []).map((d) => <Chip key={d.id} d={d} onOpen={onOpen} />)}
-              </div>
-            ))}
-        </div>
-        {!loading && items.length === 0 && <p className="mt-3 text-[13px] text-muted2">{tr("No departure this month with these filters.")}</p>}
-      </div>
-    </>
   );
 }
 

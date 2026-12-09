@@ -143,9 +143,9 @@ and would have shown a second, empty review page for a flow that exists. Its pag
 | `TRIP CASES  DETAILS-1.png` | `/cases/[code]?tab=proposals` | built |  |
 | `TRIP CASES  DETAILS-2.png` | — | retired (ADR 0019) | Was `/cases/[code]?tab=billing` (the customer invoice of the case). Supplier costs of a case: Cost vs billed on `/cases/[code]?tab=suppliers`. |
 | `TRIP CASES  DETAILS.png` | `/cases/[code]` Overview | built |  |
-| `TRIP CASES MANAGEMENT.png` | `/cases` | built | TRIP PLAN MANAGEMENT is the Trip Cases list (spec 05). |
+| `TRIP CASES MANAGEMENT.png` | `/cases` | built | TRIP PLAN MANAGEMENT is the Trip cases list (spec 05; nav "Trip cases"). |
 | `TRIP CHECKS.png` | `/trip-checks` | built |  |
-| `TRIP PLAN MANAGEMENT.png` | `/cases` | built | TRIP PLAN MANAGEMENT is the Trip Cases list (spec 05). |
+| `TRIP PLAN MANAGEMENT.png` | `/cases` | built | TRIP PLAN MANAGEMENT is the Trip cases list (spec 05; nav "Trip cases"). |
 | `TRIP PLAN TEMPLATES-1.png` | `/catalog/trip-plans` | built | -1 / duplicate exports included. |
 | `TRIP PLAN TEMPLATES.png` | `/catalog/trip-plans` | built | -1 / duplicate exports included. |
 | `TRIP TEMPLATE DETAILS-1.png` | Use trip plan for a trip case dialog | built |  |

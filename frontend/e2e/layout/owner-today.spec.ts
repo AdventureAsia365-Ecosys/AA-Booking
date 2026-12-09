@@ -119,7 +119,7 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(page.getByTestId("owner-pilots").getByRole("link", { name: "Tenant 360" })).toHaveAttribute("href", /\/admin\/tenants\//);
       // her sidebar leaves out the engineering entries (display only)
       const admin = await adminItems(page);
-      await expect(admin.getByRole("button", { name: "Audit Log", exact: true })).toBeVisible();
+      await expect(admin.getByRole("button", { name: "Audit log", exact: true })).toBeVisible();
       await expect(admin.getByRole("button", { name: "Staff", exact: true })).toHaveCount(0);
       await expect(admin.getByRole("button", { name: "Roles", exact: true })).toHaveCount(0);
       await page.screenshot({ path: path.join(OUT, `owner-today-1440-${scheme}.png`), fullPage: true });

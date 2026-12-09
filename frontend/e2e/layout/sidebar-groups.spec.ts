@@ -5,8 +5,9 @@
 //     reload; folding Sales hides its items until the next page load, which opens it again;
 //   - 960 (compact window, forced icon rail): no group header, every item of every group is shown;
 //   - 390: the phone drawer shows the group headers and folds like the desktop sidebar;
-//   - AA-1037 (root ADR 0019 d8): B2B leads (Partners, Settlement, B2B desk right after Overview); AA-1046: the "B2C
-//     records" group is gone with the customer pages, and Operations lists Supplier bills.
+//   - AA-1037 (root ADR 0019 d8): B2B leads (Agency billing, B2B desk right after Overview; AA-1328: one entry per
+//     page, the former Partners / Settlement pair named the same page); AA-1046: the "B2C records" group is gone with
+//     the customer pages, and Operations lists Supplier bills; AA-1328: a Pricing group holds the pricing pages.
 // Screenshots (light and dark, 1440 expanded and folded, 390 drawer) land in $LAYOUT_SHOTS_DIR/sidebar-groups-*.png.
 
 import path from "node:path";
@@ -60,8 +61,8 @@ for (const scheme of ["light", "dark"] as const) {
       const errors = await prepare(page, baseURL!);
       await openCases(page);
       await expect(items(page, "sales")).toBeVisible();
-      await expect(page.getByRole("button", { name: "Trip Cases" })).toBeVisible();
-      for (const id of ["b2b", "supply", "operations", "catalog-from-cis", "admin"]) {
+      await expect(items(page, "sales").getByRole("button", { name: "Trip cases", exact: true })).toBeVisible();
+      for (const id of ["b2b", "supply", "operations", "pricing", "catalog-from-cis", "admin"]) {
         await expect(toggle(page, id)).toHaveAttribute("aria-expanded", "false");
         await expect(items(page, id)).toBeHidden();
       }
@@ -98,8 +99,14 @@ test.describe("B2B first (1440)", () => {
     expect(ids).not.toContain("b2c-records-read-only");
     expect(ids.slice(-1)).toEqual(["admin"]);
     await toggle(page, "b2b").click();
-    for (const name of ["Partners", "Settlement", "B2B desk"]) {
+    for (const name of ["Agency billing", "B2B desk"]) {
       await expect(items(page, "b2b").getByRole("button", { name, exact: true })).toBeVisible();
+    }
+    // AA-1328: one entry per page, the pricing pages in their own group.
+    await expect(items(page, "b2b").getByRole("button", { name: /^(Partners|Settlement)$/ })).toHaveCount(0);
+    await toggle(page, "pricing").click();
+    for (const name of ["Pricing calculator", "Price setup", "Seasons"]) {
+      await expect(items(page, "pricing").getByRole("button", { name, exact: true })).toBeVisible();
     }
     await expect(items(page, "sales").getByRole("button", { name: "Customers" })).toHaveCount(0);
     await toggle(page, "operations").click();

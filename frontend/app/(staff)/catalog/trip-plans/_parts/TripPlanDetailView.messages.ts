@@ -7,8 +7,10 @@ import { phrasebook } from "@/ui/local/phrasebook";
 export const MSG = phrasebook(
   defineMessages(
   {
+    "Selling": "Selling",
+    "Tour content": "Tour content",
+    "Set up prices": "Set up prices",
     "Not provided in CIS.": "Not provided in CIS.",
-    "Overview": "Overview",
     "Day by day": "Day by day",
     "Photos": "Photos",
     "Departures": "Departures",
@@ -17,7 +19,6 @@ export const MSG = phrasebook(
     "Trip plans": "Trip plans",
     "Make not sellable": "Make not sellable",
     "Make sellable": "Make sellable",
-    "Mark the plan sellable first": "Mark the plan sellable first",
     "Use for trip case": "Use for trip case",
     "About this tour": "About this tour",
     "{0} cover photo": (...a: unknown[]) => `${a[0]} cover photo`,
@@ -64,8 +65,10 @@ export const MSG = phrasebook(
     "single +{0}": (...a: unknown[]) => `single +${a[0]}`,
   },
   {
+    "Selling": "Bán hàng",
+    "Tour content": "Nội dung tour",
+    "Set up prices": "Thiết lập giá",
     "Not provided in CIS.": "CIS không cung cấp.",
-    "Overview": "Tổng quan",
     "Day by day": "Theo từng ngày",
     "Photos": "Ảnh",
     "Departures": "Chuyến khởi hành",
@@ -74,7 +77,6 @@ export const MSG = phrasebook(
     "Trip plans": "Kế hoạch chuyến đi",
     "Make not sellable": "Đặt là không bán",
     "Make sellable": "Đặt là bán được",
-    "Mark the plan sellable first": "Hãy đánh dấu kế hoạch là bán được trước",
     "Use for trip case": "Dùng cho hồ sơ chuyến đi",
     "About this tour": "Về tour này",
     "{0} cover photo": (...a: unknown[]) => `Ảnh bìa ${a[0]}`,

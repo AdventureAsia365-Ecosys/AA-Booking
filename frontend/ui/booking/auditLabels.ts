@@ -11,10 +11,13 @@ import {
   TRIP_CASE_STATUS_META,
   TRIP_CHECK_STATUS_META,
 } from "./StatusBadge";
+import { AUDIT_STATUS_LABELS } from "./auditStatusLabels";
 
 type Meta = Readonly<Record<string, { label: string }>>;
 
 const STATUS_BY_ENTITY: Readonly<Record<string, Meta>> = {
+  // AA-1328: suppliers, departures, agency invoices and agency payments read their page's words too.
+  ...AUDIT_STATUS_LABELS,
   trip_case: TRIP_CASE_STATUS_META,
   customer: CUSTOMER_STATUS_META,
   supplier_booking: SUPPLIER_BOOKING_STATUS_META,

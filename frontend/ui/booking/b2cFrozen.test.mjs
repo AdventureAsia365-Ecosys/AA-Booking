@@ -116,15 +116,16 @@ test("every case, version or operations write outside a case page is gated per c
 test("the nav leads with B2B; no B2C records group, Operations lists the supplier bills", () => {
   const nav = read("ui/local/nav.tsx");
   const order = ['label: "Overview"', "B2B_GROUP,", 'label: "Sales"', 'label: "Operations"', "SUPPLIER_BILLS,",
-    'label: "Supply"', 'label: "Catalog (from CIS)"', 'label: "Admin"'];
+    'label: "Supply"', 'label: "Pricing"', 'label: "Catalog (from CIS)"', 'label: "Admin"'];
   let at = -1;
   for (const marker of order) {
     const i = nav.indexOf(marker, at + 1);
     assert.ok(i > at, `${marker} out of order`);
     at = i;
   }
-  assert.match(nav, /label: "Partners",[\s\S]*?tab: "agencies"/);
-  assert.match(nav, /label: "Settlement",[^\n]*notTabs: \["agencies"\]/);
+  // AA-1328: one entry for Agency billing (the Partners / Settlement pair named the same page twice).
+  assert.match(nav, /\{ href: "\/agency-billing", label: "Agency billing",/);
+  assert.doesNotMatch(nav, /label: "(Partners|Settlement)"/);
   assert.match(nav, /export const NAV_GROUPS: NavGroup\[\] = navGroups\(\);/);
   assert.doesNotMatch(nav, /B2C records|"\/customers"|Payments & Invoices/);
 });

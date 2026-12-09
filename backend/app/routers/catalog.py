@@ -65,7 +65,7 @@ from app.catalog import (
     trip_plan_prices,
     trip_plans,
 )
-from app.errors import Conflict, Invalid, NotFound
+from app.errors import Conflict, Forbidden, Invalid, NotFound
 from app.pricing import engine, pax_bands, policy_values
 from app.routers.trip_cases import Currency
 from app.supply import template_lists
@@ -305,10 +305,18 @@ async def list_trip_plans(
     orphaned: Annotated[
         bool, Query(description="Only the plans whose tour left the catalog (q = exact source_id)")
     ] = False,
+    # AA-1327: a price setup segment of the list (pricing.read).
+    stage: Annotated[
+        Literal["ready_to_sell", "needs_prices"] | None,
+        Query(description="ready_to_sell: priced, not sellable yet; needs_prices: a price setup step is left"),
+    ] = None,
 ) -> dict[str, Any]:
+    if stage is not None and not staff.can("pricing.read"):
+        raise Forbidden("forbidden", "the price setup segments need pricing.read")
     async with pool.acquire() as conn:
         if orphaned:
             return await trip_plans.list_orphaned(conn, staff, q=q, limit=limit, offset=offset)
+        keys = (await price_workbench.stage_keys(conn, cost_sheet.today()))[stage] if stage else None
         return await trip_plans.list_plans(
             conn,
             staff,
@@ -319,6 +327,7 @@ async def list_trip_plans(
             sort=sort,
             limit=limit,
             offset=offset,
+            source_ids=keys,
         )
 
 
@@ -468,9 +477,17 @@ async def post_price_import(
 
 
 @router.get("/trip-plans/facets")
-async def trip_plan_facets(_: CanRead, pool: Pool) -> dict[str, Any]:
+async def trip_plan_facets(
+    staff: CanRead,
+    pool: Pool,
+    stages: Annotated[bool, Query(description="Add the price setup segment counts (pricing.read)")] = False,
+) -> dict[str, Any]:
     async with pool.acquire() as conn:
-        return await trip_plans.facets(conn)
+        out = dict(await trip_plans.facets(conn))
+        if stages and staff.can("pricing.read"):
+            keys = await price_workbench.stage_keys(conn, cost_sheet.today())
+            out["stages"] = {stage: len(found) for stage, found in keys.items()}
+        return out
 
 
 @router.get("/trip-plans/{source_id}")

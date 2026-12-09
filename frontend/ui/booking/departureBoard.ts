@@ -48,3 +48,70 @@ export function monthRange(month: string): { from: string; to: string } {
   const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
   return { from: `${month}-01`, to: `${month}-${String(last).padStart(2, "0")}` };
 }
+
+/** Every ISO day of a "YYYY-MM" month, in order (the timeline's day columns, AA-1323). */
+export function monthDays(month: string): string[] {
+  const { to } = monthRange(month);
+  const last = Number.parseInt(to.slice(8), 10);
+  return Array.from({ length: last }, (_, i) => `${month}-${String(i + 1).padStart(2, "0")}`);
+}
+
+/** One timeline row (AA-1323): a trip plan and its departures of the month by start day. */
+export interface TimelineRow<D> {
+  source_id: string;
+  title: string | null;
+  country: string | null;
+  byDay: Record<string, D[]>;
+  count: number;
+}
+
+/** The departures grouped into one row per trip plan, rows by title (then source id), departures by start day. */
+export function timelineRows<D extends { source_id: string; tour_title: string | null; country: string | null; start_date: string }>(
+  items: readonly D[],
+): TimelineRow<D>[] {
+  const rows = new Map<string, TimelineRow<D>>();
+  for (const d of items) {
+    let row = rows.get(d.source_id);
+    if (!row) {
+      row = { source_id: d.source_id, title: d.tour_title, country: d.country, byDay: {}, count: 0 };
+      rows.set(d.source_id, row);
+    }
+    (row.byDay[d.start_date] ??= []).push(d);
+    row.count += 1;
+  }
+  return [...rows.values()].sort(
+    (a, b) => (a.title ?? "￿").localeCompare(b.title ?? "￿") || a.source_id.localeCompare(b.source_id),
+  );
+}
+
+/** The next cell a grid arrow key moves to (AA-1323 timeline): `cells` are the [row, column] of each focusable
+ *  departure in reading order; Left / Right step within the row, Up / Down go to the nearest column of the row above
+ *  or below that has one, Home / End to the row's first or last. Null when there is nowhere to go. */
+export function gridMove(cells: readonly [number, number][], from: number, key: string): number | null {
+  const cell = cells[from];
+  if (!cell) return null;
+  if (key === "ArrowDown" || key === "ArrowUp") return columnMove(cells, cell, key === "ArrowDown" ? 1 : -1);
+  return rowMove(cells, cell[0], from, key);
+}
+
+/** The indexes of the cells of one row, in reading order. */
+function rowIndexes(cells: readonly [number, number][], row: number): number[] {
+  return cells.flatMap((cell, i) => (cell[0] === row ? [i] : []));
+}
+
+/** Left / Right / Home / End within the row. */
+function rowMove(cells: readonly [number, number][], row: number, from: number, key: string): number | null {
+  const same = rowIndexes(cells, row);
+  const at = same.indexOf(from);
+  const target = { ArrowRight: same[at + 1], ArrowLeft: same[at - 1], Home: same[0], End: same[same.length - 1] }[key];
+  return target === undefined || target === from ? null : target;
+}
+
+/** Up / Down: the nearest column of the next row (that has a cell) above or below. */
+function columnMove(cells: readonly [number, number][], [row, col]: readonly [number, number], step: 1 | -1): number | null {
+  const rows = [...new Set(cells.map((cell) => cell[0]))].sort((a, b) => a - b);
+  const next = rows[rows.indexOf(row) + step];
+  if (next === undefined) return null;
+  const distance = (i: number) => Math.abs(cells[i][1] - col);
+  return rowIndexes(cells, next).sort((a, b) => distance(a) - distance(b) || cells[a][1] - cells[b][1])[0];
+}

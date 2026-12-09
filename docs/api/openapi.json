@@ -26292,6 +26292,28 @@
               "title": "Orphaned",
               "type": "boolean"
             }
+          },
+          {
+            "description": "ready_to_sell: priced, not sellable yet; needs_prices: a price setup step is left",
+            "in": "query",
+            "name": "stage",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ready_to_sell",
+                    "needs_prices"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ready_to_sell: priced, not sellable yet; needs_prices: a price setup step is left",
+              "title": "Stage"
+            }
           }
         ],
         "responses": {
@@ -26332,6 +26354,20 @@
     "/booking/catalog/trip-plans/facets": {
       "get": {
         "operationId": "trip_plan_facets_booking_catalog_trip_plans_facets_get",
+        "parameters": [
+          {
+            "description": "Add the price setup segment counts (pricing.read)",
+            "in": "query",
+            "name": "stages",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Add the price setup segment counts (pricing.read)",
+              "title": "Stages",
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -26344,6 +26380,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "security": [
@@ -42144,6 +42190,103 @@
           }
         ],
         "summary": "List Checks",
+        "tags": [
+          "operations"
+        ]
+      }
+    },
+    "/booking/trip-checks/readiness": {
+      "get": {
+        "operationId": "readiness_booking_trip_checks_readiness_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "default": "attention",
+              "enum": [
+                "attention",
+                "ready",
+                "all"
+              ],
+              "title": "State",
+              "type": "string"
+            }
+          },
+          {
+            "description": "part of the trip case code",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "part of the trip case code",
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Readiness Booking Trip Checks Readiness Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Readiness",
         "tags": [
           "operations"
         ]

@@ -13,7 +13,6 @@ import {
   Bell,
   Briefcase,
   Building,
-  Building2,
   Calculator,
   CalendarDays,
   CalendarRange,
@@ -72,20 +71,13 @@ export interface NavGroup {
 
 const ICON = 16;
 
-// AA-1037 (root ADR 0019 d8, B2B-only model): partner agencies first. "Partners" is the Agencies tab of Agency billing
-// (each agency's billing status), "Settlement" the rest of it (software fee and tour settlement invoices, payments).
+// AA-1037 (root ADR 0019 d8, B2B-only model): partner agencies first. AA-1328 (S300 UI audit J-16): one entry per page,
+// named like its h1: "Agency billing" (its Agencies tab is one click inside; the former "Partners" and "Settlement"
+// entries named the same route twice).
 const B2B_GROUP: NavGroup = {
   label: "B2B",
   items: [
-    {
-      href: "/agency-billing?tab=agencies",
-      label: "Partners",
-      icon: <Building2 size={ICON} />,
-      wave: 3,
-      shipped: true,
-      tab: "agencies",
-    },
-    { href: "/agency-billing", label: "Settlement", icon: <Landmark size={ICON} />, wave: 3, shipped: true, notTabs: ["agencies"] },
+    { href: "/agency-billing", label: "Agency billing", icon: <Landmark size={ICON} />, wave: 3, shipped: true },
     { href: "/b2b-desk", label: "B2B desk", icon: <Handshake size={ICON} />, wave: 3, shipped: true },
     // AA-1322: the desk's former tab, on its own page (data entry, not a queue).
     { href: "/agency-bookings", label: "Agency bookings", icon: <ClipboardPen size={ICON} />, wave: 3, shipped: true },
@@ -107,9 +99,8 @@ export function navGroups(): NavGroup[] {
     {
       label: "Sales",
       items: [
-        { href: "/cases", label: "Trip Cases", icon: <Briefcase size={ICON} />, wave: 1, shipped: true },
+        { href: "/cases", label: "Trip cases", icon: <Briefcase size={ICON} />, wave: 1, shipped: true },
         { href: "/proposals", label: "Proposals", icon: <MapIcon size={ICON} />, wave: 1, shipped: true },
-        { href: "/pricing/calculator", label: "Pricing calculator", icon: <Calculator size={ICON} />, wave: 1, shipped: true },
       ],
     },
     {
@@ -118,9 +109,9 @@ export function navGroups(): NavGroup[] {
         SUPPLIER_BILLS,
         // AA-1074 (bk-045): departure shared costs, purchase orders, profit per case / departure / agency.
         { href: "/finance", label: "Costs & profit", icon: <Coins size={ICON} />, wave: 3, shipped: true },
-        // AA-1073 rest (bk-048): the departure board (month calendar + table across trip plans).
+        // AA-1073 rest (bk-048): the departure board (AA-1323: capacity timeline + table across trip plans).
         { href: "/departures", label: "Departures", icon: <CalendarRange size={ICON} />, wave: 3, shipped: true },
-        { href: "/trip-checks", label: "Trip Checks", icon: <SquareCheck size={ICON} />, wave: 3, shipped: true },
+        { href: "/trip-checks", label: "Trip checks", icon: <SquareCheck size={ICON} />, wave: 3, shipped: true },
       ],
     },
     {
@@ -129,6 +120,17 @@ export function navGroups(): NavGroup[] {
         { href: "/suppliers", label: "Suppliers", icon: <Store size={ICON} />, wave: 2, shipped: true },
         { href: "/hotels", label: "Hotels", icon: <Building size={ICON} />, wave: 2, shipped: true },
         { href: "/services", label: "Services", icon: <Activity size={ICON} />, wave: 2, shipped: true },
+        // AA-1159: stop-sales on supplier contracts waiting for a second person (review, lifting).
+        { href: "/stop-sales", label: "Stop-sales", icon: <OctagonX size={ICON} />, wave: 2, shipped: true },
+        // AA-1151 (bk-068): optional activities per place and day (drafts, second-person publish, expiring contracts).
+        { href: "/add-ons", label: "Add-ons", icon: <Ticket size={ICON} />, wave: 2, shipped: true },
+      ],
+    },
+    {
+      // AA-1328 (S300 UI audit M5): the pricing pages in one group (they were split between Sales and Supply).
+      label: "Pricing",
+      items: [
+        { href: "/pricing/calculator", label: "Pricing calculator", icon: <Calculator size={ICON} />, wave: 1, shipped: true },
         { href: "/pricing/rules", label: "Pricing rules & FX", icon: <Percent size={ICON} />, wave: 2, shipped: true },
         { href: "/pricing/agency-tiers", label: "Agency tiers", icon: <Award size={ICON} />, wave: 2, shipped: true },
         // AA-1091: the price setup workbench (checks and next step per tour, suggested components, bulk workbook).
@@ -139,16 +141,12 @@ export function navGroups(): NavGroup[] {
         // AA-1091 (bk-055): season calendars and holiday events as data, maker-checker.
         { href: "/pricing/seasons", label: "Seasons", icon: <Sun size={ICON} />, wave: 2, shipped: true },
         { href: "/pricing/holiday-events", label: "Holiday events", icon: <PartyPopper size={ICON} />, wave: 2, shipped: true },
-        // AA-1159: stop-sales on supplier contracts waiting for a second person (review, lifting).
-        { href: "/stop-sales", label: "Stop-sales", icon: <OctagonX size={ICON} />, wave: 2, shipped: true },
-        // AA-1151 (bk-068): optional activities per place and day (drafts, second-person publish, expiring contracts).
-        { href: "/add-ons", label: "Add-ons", icon: <Ticket size={ICON} />, wave: 2, shipped: true },
       ],
     },
     {
       label: "Catalog (from CIS)",
       items: [
-        { href: "/catalog/trip-plans", label: "Trip Plans", icon: <CalendarDays size={ICON} />, wave: 2, shipped: true },
+        { href: "/catalog/trip-plans", label: "Trip plans", icon: <CalendarDays size={ICON} />, wave: 2, shipped: true },
         { href: "/catalog/destinations", label: "Destinations", icon: <MapPin size={ICON} />, wave: 2, shipped: true },
         { href: "/catalog/countries", label: "Countries", icon: <Globe size={ICON} />, wave: 2, shipped: true },
       ],
@@ -159,7 +157,7 @@ export function navGroups(): NavGroup[] {
         { href: "/staff", label: "Staff", icon: <Shield size={ICON} />, wave: 1, shipped: true, engineering: true },
         // AA-1155 T7: custom staff roles (clone a built-in role, tick capabilities; owners change, admins read).
         { href: "/roles", label: "Roles", icon: <KeyRound size={ICON} />, wave: 3, shipped: true, engineering: true },
-        { href: "/audit-log", label: "Audit Log", icon: <ClipboardList size={ICON} />, wave: 2, shipped: true },
+        { href: "/audit-log", label: "Audit log", icon: <ClipboardList size={ICON} />, wave: 2, shipped: true },
       ],
     },
   ];

@@ -257,3 +257,45 @@ export function draftsToBody(drafts: PriceDraft[]): { items: PriceRowBody[]; err
   }
   return { items, errors };
 }
+
+// ── AA-1327: the list's sell-ready segments ─────────────────────────────────────────────────────────────────────
+// The trip plan list opens on what Booking sells, not on what CIS has (S300 UI audit: 840 of 844 rows "Not for sale"
+// were the first view). One URL key `seg`; the older keys still open their segment (`show=orphaned` from the
+// tour.retired notification, `sellable=yes|no` from an old link).
+
+export const PLAN_SEGMENTS = ["sellable", "ready", "needs_prices", "not_for_sale", "left", "all"] as const;
+export type PlanSegment = (typeof PLAN_SEGMENTS)[number];
+/** The segments that need the price setup read (pricing.read): a viewer without it never sees them. */
+export const PRICE_SEGMENTS: readonly PlanSegment[] = ["ready", "needs_prices"];
+
+/** The segment the URL opens (default Sellable). */
+export function planSegment(get: (key: string) => string, canPrice: boolean): PlanSegment {
+  const seg = get("seg") as PlanSegment;
+  if (PLAN_SEGMENTS.includes(seg) && (canPrice || !PRICE_SEGMENTS.includes(seg))) return seg;
+  if (get("show") === "orphaned") return "left";
+  if (get("sellable") === "no") return "not_for_sale";
+  return "sellable";
+}
+
+/** The list query of a segment (GET /booking/catalog/trip-plans); "left" reads the orphaned plans instead. */
+export function segmentQuery(seg: PlanSegment): { sellable?: boolean; stage?: "ready_to_sell" | "needs_prices" } {
+  if (seg === "sellable") return { sellable: true };
+  if (seg === "not_for_sale") return { sellable: false };
+  if (seg === "ready") return { stage: "ready_to_sell" };
+  if (seg === "needs_prices") return { stage: "needs_prices" };
+  return {};
+}
+
+/** The count of a segment from the list facets (null while unknown or not readable by the viewer). */
+export function segmentCount(
+  seg: PlanSegment,
+  f: { total: number; sellable: number; orphaned: number; stages?: { ready_to_sell: number; needs_prices: number } } | undefined,
+): number | null {
+  if (!f) return null;
+  if (seg === "sellable") return f.sellable;
+  if (seg === "not_for_sale") return f.total - f.sellable;
+  if (seg === "left") return f.orphaned;
+  if (seg === "all") return f.total;
+  if (!f.stages) return null;
+  return seg === "ready" ? f.stages.ready_to_sell : f.stages.needs_prices;
+}

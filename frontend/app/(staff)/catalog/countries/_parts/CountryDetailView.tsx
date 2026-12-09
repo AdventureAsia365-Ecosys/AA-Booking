@@ -188,7 +188,7 @@ export function CountryDetailView({ iso }: { iso: string }) {
             <FirstOf
               shown={c.tour_items.length}
               total={c.tours}
-              href={`/catalog/trip-plans?country=${encodeURIComponent(c.name)}`}
+              href={`/catalog/trip-plans?seg=all&country=${encodeURIComponent(c.name)}`}
               what={t("trip plans")}
             />
             <DataTable<CountryTour>
