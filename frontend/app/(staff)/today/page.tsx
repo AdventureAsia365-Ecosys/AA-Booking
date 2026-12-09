@@ -16,17 +16,25 @@
 // marker, read server side) or the tech lead's preview (`?view=owner`). For her the page is OwnerToday ("Only you
 // decide" first, then her other queues, money this month, funnel, sellable tours, pilot agencies). Nothing is drawn
 // under the header until that answer is in (one small read), so the band never pushes the list down.
+// AA-1392: "Your job here" in the header opens the role guide (root docs/guides/roles-who-does-what.md, or its .vi.md
+// copy in a Vietnamese UI) in the CIS docs reader at the signed-in person's section (lib/roleGuide.ts: the business
+// owner from the owner read, else staff.admin, else trip_case.write, else the roles nobody holds today). It appears
+// once the owner read has answered, so the link never changes under the pointer.
 
 import { useQuery } from "@tanstack/react-query";
+import { BookOpen } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { myWorkApi } from "@/lib/api/myWork";
 import { ownerTodayApi } from "@/lib/api/ownerToday";
+import { CIS_ADMIN_URL } from "@/lib/config";
 import { wantsOwnerPreview } from "@/lib/ownerDecisions";
 import { hasMyWork, hasPriceSetup } from "@/lib/myWork";
+import { ROLE_GUIDE, roleGuideHref, roleGuideSection } from "@/lib/roleGuide";
+import { ROLE_GUIDE_VI } from "@/lib/roleGuide.vi";
 import { TODAY_ITEMS } from "@/lib/todayRows";
 import { PageFrame, SkeletonBar, staffDisplay, useStaff } from "@/ui";
 import { retryUnlessClientError } from "@/ui/booking/QueryProvider";
-import { useT } from "@/ui/core/useI18n";
+import { useLocalized, useT } from "@/ui/core/useI18n";
 import { OwnerToday } from "./_parts/OwnerToday";
 import { PriceSetupCard } from "./_parts/PriceSetupCard";
 import { SalesBlock } from "./_parts/SalesBlock";
@@ -90,6 +98,27 @@ function OrdinaryToday({ inbox, pricing, work, setup }: Reads) {
   );
 }
 
+/** "Your job here": the role guide at the signed-in person's section, in the UI language (AA-1392). */
+function RoleGuideLink({ owner, permissions }: { owner: Reads["owner"]; permissions: readonly string[] }) {
+  const tr = useT(MSG);
+  const doc = useLocalized({ en: ROLE_GUIDE, vi: ROLE_GUIDE_VI });
+  if (owner.isPending) return null;
+  const section = roleGuideSection(owner.data?.viewer === "business_owner", permissions);
+  return (
+    <a
+      href={roleGuideHref(CIS_ADMIN_URL, doc, section)}
+      target="_blank"
+      rel="noopener noreferrer"
+      title={tr("Open the role guide at your role: what you do, where to start and what only you approve (CIS docs)")}
+      data-testid="today-role-guide-link"
+      data-section={section}
+      className="inline-flex items-center gap-1 whitespace-nowrap text-type-small font-semibold text-accent-deep hover:underline"
+    >
+      <BookOpen size={12} aria-hidden="true" /> {tr("Your job here")}
+    </a>
+  );
+}
+
 function TodayBody(reads: Reads) {
   if (reads.owner.isPending) return <Waiting />;
   const owner = reads.owner;
@@ -103,7 +132,11 @@ export default function TodayPage() {
   const { name } = staffDisplay(staff);
   const reads = useTodayReads(staff.permissions, wantsOwnerPreview(useSearchParams()));
   return (
-    <PageFrame title={tr("Today")} description={tr("Welcome back, {0}. What waits on you, the most urgent first.", name)}>
+    <PageFrame
+      title={tr("Today")}
+      description={tr("Welcome back, {0}. What waits on you, the most urgent first.", name)}
+      actions={<RoleGuideLink owner={reads.owner} permissions={staff.permissions} />}
+    >
       <TodayBody {...reads} />
     </PageFrame>
   );
