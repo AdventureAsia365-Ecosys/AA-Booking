@@ -15,11 +15,11 @@ import { BookingQueryProvider } from "@/ui/booking/QueryProvider";
 // Server component: the modules directly, not the "@/ui" barrel.
 import { ToastProvider } from "@/ui/core/Toast";
 import { WebVitalsReporter } from "@/ui/core/WebVitalsReporter";
-import { BRAND } from "@/ui/core/brand";
 import { KIT_FONT_CLASS } from "@/ui/core/fonts";
 import { BOOKING_FONT_CLASS } from "@/ui/local/fonts";
 import { themeStore } from "@/ui/local/theme";
 import { NONCE_HEADER } from "@/lib/securityHeaders";
+import { THEME_COLOR } from "@/lib/themeColor";
 import { langFromCookie } from "@/ui/core/i18n";
 import { langStore } from "@/ui/local/lang";
 
@@ -33,7 +33,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: BRAND.ink, // navy, as the site header (design system §2.1: not the leftover orange)
+  themeColor: THEME_COLOR, // navy, as the site header (design system §2.1: not the leftover orange)
 };
 
 const SIDEBAR_RESTORE = `(function(){try{var s=localStorage.getItem('cis_sidebar');if(s===null){var o=localStorage.getItem('bk_sidebar');if(o==='collapsed'||o==='expanded'){localStorage.setItem('cis_sidebar',o);s=o;}localStorage.removeItem('bk_sidebar');}document.documentElement.setAttribute('data-sidebar',s==='collapsed'?'collapsed':'expanded');}catch(e){document.documentElement.setAttribute('data-sidebar','expanded');}})();`;
