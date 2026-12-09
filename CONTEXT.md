@@ -3851,7 +3851,14 @@ on a Bedrock / vendor SDK call, a vendor SDK import or a vendor endpoint in `bac
   photos load from the CIS public API, `lib/config.ts` `CIS_MEDIA_URL`), `/hotels` (S237, AA-823: grid + hotel drawer
   with facts, room types, rates, activity; `?hotel=HTL-…`) and `/services` + `/services/{SVC-…}` (S237, AA-823) read
   the real API; AA-986 L5: Trip plans has a "Show: Orphaned plans" filter (KPI tile + table of plans whose tour left
-  the catalog, with reason and what is attached; a paused tour is not listed), the case page flags each leg whose tour
+  the catalog, with reason and what is attached; a paused tour is not listed; AA-1327: now the "Left CIS" segment),
+  AA-1327 (S300 UI audit): the Trip plans list opens on **Sellable**; segment tabs with counts replace the KPI strip
+  and the Status / Show filters: Sellable · Ready to make sellable · Needs prices (both from the price workbench next
+  step, `GET /booking/catalog/trip-plans?stage=ready_to_sell|needs_prices` and `/facets?stages=true`, `pricing.read`;
+  `price_workbench.STAGES`) · Not for sale · Left CIS · All tours (URL key `seg`; `show=orphaned` / `sellable=no` still
+  open their segment); the plan page is Booking-first: tabs Selling (commercial panel, price matrix, agency terms),
+  Departures, Hotels & services, then the CIS Tour content / Day by day / Photos, and one primary in the header (Make
+  sellable for a priced plan off sale, Set up prices for one without prices, none for a sellable plan), the case page flags each leg whose tour
   is retired / out of the catalog and shows an alert box for them (a pause carries no staff flag, ADR 0015), and the bell labels `tour.retired` / `tour.reinstated`; AA-975: `/b2b-desk` (Operations → B2B desk: KPI tiles, an "On
   request" tab with SLA badge, Accept / Decline (reason code), and a "Departures & incidents" tab with Flag incident /
   Clear; the bell's `b2b.on_request` opens it; AA-1322: the "Inbox" tab first and by default, kind chips with counts,

@@ -10,6 +10,7 @@
 //   - commercial drawer: Supplier select, the price matrix rows (priced, hand and override rows), read-only Included /
 //     Not included from CIS;
 //   - detail: supplier, price from and the price matrix panel;
+//   - AA-1327: the list opens on the Sellable segment (counts on the tabs), the detail on its Selling tab;
 //   (AA-1046: the /cases/new check went with the page: a staff-made case was a B2C case.)
 // Shots: $LAYOUT_SHOTS_DIR (default e2e/layout/results) as slice2-<name>-<width>.png.
 
@@ -111,6 +112,10 @@ for (const width of [1440, 390] as const) {
       expect(text).toMatch(/15 days\s+14 nights/); // two lines in the Duration cell
       expect(text).toContain("Hanoi · Ha Long Bay");
       expect(text).not.toContain("No SKU");
+      // AA-1327: the list opens on Sellable (never on Not for sale), the segments carry their counts.
+      await expect(page.getByRole("tab", { name: /^Sellable/ })).toHaveAttribute("aria-selected", "true");
+      await expect(page.getByRole("tab", { name: /^Needs prices\s*96/ })).toBeVisible();
+      await expect(page.getByRole("tab", { name: /^Not for sale\s*136/ })).toHaveAttribute("aria-selected", "false");
       await shot(page, "list", width);
       await fits(page, c);
       if (width === 1440) {
@@ -146,6 +151,9 @@ for (const width of [1440, 390] as const) {
     test(`trip plan detail at ${width}: supplier and price matrix panel`, async ({ page, baseURL }) => {
       const c = await prepare(page, baseURL!);
       await open(page, `/catalog/trip-plans/${PLAN}`, '[data-testid="price-matrix"]', c);
+      // AA-1327: Booking-first, the Selling tab is the first and the default.
+      await expect(page.getByRole("tab").first()).toHaveText(/Selling/);
+      await expect(page.getByRole("tab", { name: "Selling" })).toHaveAttribute("aria-selected", "true");
       const text = await page.locator("main").innerText();
       expect(text).toContain("Red River Destination Management Company");
       expect(text).toContain("15 days / 14 nights");

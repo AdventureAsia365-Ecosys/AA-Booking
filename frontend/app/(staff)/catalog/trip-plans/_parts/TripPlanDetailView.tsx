@@ -10,10 +10,16 @@
 // allotments, and adds or generates departures (trip_plan.write).
 // AA-1091: a "Hotels & services" tab (supply.read) lists the plan's components and opens the suggestions from the CIS
 // itinerary (the Price setup components drawer).
+// AA-1327 (S300 UI audit §3.2 B6, "Booking-first"): the page opens on **Selling** (the commercial panel, the price
+// matrix and the agency terms), then Departures and Hotels & services; the CIS content (Tour content, Day by day,
+// Photos) comes after. The header keeps the sellable pill and one primary action for the plan's next job: "Make
+// sellable" for a plan with prices that is not on sale, "Set up prices" (Price setup, filtered to this tour) for one
+// without; a sellable plan has no primary (Make not sellable and Use for trip case stay as secondary actions).
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { Briefcase, CalendarDays, EyeOff, Globe, Hash, Pencil, Store } from "lucide-react";
+import { Briefcase, CalendarDays, EyeOff, Globe, Hash, Pencil, Store, Wrench } from "lucide-react";
 import { CHANNELS } from "@/lib/api/proposals";
 import { tripPlansApi } from "@/lib/api/tripPlans";
 import { daysNights, marginLabel, paxBandLabel } from "@/ui/booking/tripPlans";
@@ -60,6 +66,8 @@ export function TripPlanDetailView({ sourceId, editOnOpen = false }: { sourceId:
   const [editing, setEditing] = useState(editOnOpen && canEdit);
   const [using, setUsing] = useState(false);
   const sellableToggle = useSellableToggle();
+  const router = useRouter();
+  const canSetUpPrices = useCan("price_version.write") && canPrice;
 
   const plan = useQuery({ queryKey: ["trip-plans", "detail", sourceId], queryFn: () => tripPlansApi.get(sourceId) });
   const prices = useQuery({
@@ -68,13 +76,15 @@ export function TripPlanDetailView({ sourceId, editOnOpen = false }: { sourceId:
     enabled: canPrice,
   });
   const p = plan.data;
+  // AA-1327: Booking's own tabs first (Selling, Departures, Hotels & services), the CIS content after.
   const tabs = [
-    { key: "overview", label: t("Overview") },
-    { key: "days", label: t("Day by day"), count: p?.days.length },
-    { key: "photos", label: t("Photos"), count: p?.photos.length },
+    { key: "selling", label: t("Selling") },
     ...(canDepartures ? [{ key: "departures", label: t("Departures") }] : []),
     // AA-1091: the plan's hotels and services, with suggestions from the CIS itinerary (supply.read).
     ...(canDepartures ? [{ key: "components", label: t("Hotels & services") }] : []),
+    { key: "overview", label: t("Tour content") },
+    { key: "days", label: t("Day by day"), count: p?.days.length },
+    { key: "photos", label: t("Photos"), count: p?.photos.length },
   ];
   const [tab, setTab] = useDetailTab(tabs);
 
@@ -103,14 +113,25 @@ export function TripPlanDetailView({ sourceId, editOnOpen = false }: { sourceId:
         actions={
           <>
             {CIS_EDITOR_ROLES.has(me.role) && <ManagedInCisLink path={`/admin/master-content?tour=${encodeURIComponent(p.tour_id)}`} />}
-            {sellableToggle.canWrite && (
-              <Button variant={p.sellable ? "danger" : "secondary"} onClick={() => sellableToggle.ask(p)}>
-                {p.sellable ? <EyeOff size={15} /> : <Store size={15} />} {p.sellable ? t("Make not sellable") : t("Make sellable")}
+            {p.sellable && canUse && (
+              <Button variant="secondary" onClick={() => setUsing(true)}>
+                <Briefcase size={15} /> {t("Use for trip case")}
               </Button>
             )}
-            {canUse && (
-              <Button variant="primary" onClick={() => setUsing(true)} disabled={!p.sellable} title={p.sellable ? undefined : t("Mark the plan sellable first")}>
-                <Briefcase size={15} /> {t("Use for trip case")}
+            {p.sellable && sellableToggle.canWrite && (
+              <Button variant="secondary" onClick={() => sellableToggle.ask(p)}>
+                <EyeOff size={15} /> {t("Make not sellable")}
+              </Button>
+            )}
+            {/* AA-1327: one primary for the plan's next job. */}
+            {!p.sellable && p.from_price && sellableToggle.canWrite && (
+              <Button variant="primary" onClick={() => sellableToggle.ask(p)}>
+                <Store size={15} /> {t("Make sellable")}
+              </Button>
+            )}
+            {!p.sellable && !p.from_price && canSetUpPrices && (
+              <Button variant="primary" onClick={() => router.push(`/pricing/workbench?q=${encodeURIComponent(p.source_id)}`)}>
+                <Wrench size={15} /> {t("Set up prices")}
               </Button>
             )}
           </>
@@ -128,87 +149,9 @@ export function TripPlanDetailView({ sourceId, editOnOpen = false }: { sourceId:
         <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-8">
           <DeparturesPanel sourceId={sourceId} />
         </div>
-      ) : (
-        <div className="mx-auto grid max-w-[1440px] gap-5 px-4 py-6 sm:px-8 lg:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]">
-          <div className="flex min-w-0 flex-col gap-5">
-            {tab === "overview" && (
-              <>
-                <Section title={t("About this tour")} actions={<FromCisTag />}>
-                  <div className="flex flex-col gap-4">
-                    <CisPhoto path={p.cover_photo_path} alt={t("{0} cover photo", p.title)} size="large" className="aspect-[16/7] w-full rounded-md" />
-                    {p.subtitle && <p className="text-[15px] font-medium text-ink">{tx(p.subtitle)}</p>}
-                    <Prose text={p.summary || p.description} />
-                    {highlights.length > 0 && (
-                      <ul className="list-disc pl-5 text-[14px] text-body">
-                        {highlights.map((h) => (
-                          <li key={h}>{h}</li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                </Section>
-                <Section title={t("Facts")} actions={<FromCisTag />}>
-                  <FactGrid>
-                    <Fact label={t("Duration")}>{p.duration_raw || (p.duration_days ? daysText(p.duration_days) : "—")}</Fact>
-                    <Fact label={t("Group size")}>{p.group_size || "—"}</Fact>
-                    <Fact label={t("Best time to go")}>{p.best_time_to_go || "—"}</Fact>
-                    <Fact label={t("Lifecycle")}>{p.lifecycle_stage || "—"}</Fact>
-                    <Fact label={t("Included")} wide>
-                      <Prose text={p.inclusions} />
-                    </Fact>
-                    <Fact label={t("Not included")} wide>
-                      <Prose text={p.exclusions} />
-                    </Fact>
-                    <Fact label={t("CIS source id")} wide>
-                      <span className="break-all font-mono text-[12.5px] text-muted">{p.source_id}</span>
-                    </Fact>
-                  </FactGrid>
-                </Section>
-              </>
-            )}
-            {tab === "days" && (
-              <Section title={t("Day by day")} actions={<FromCisTag />}>
-                {p.days.length === 0 ? (
-                  <div className="flex flex-col gap-2">
-                    <p className="text-[13px] text-muted">{t("CIS has no day-by-day split for this tour; the itinerary text follows.")}</p>
-                    <Prose text={tx(p.itinerary_text)} />
-                  </div>
-                ) : (
-                  <ol className="flex flex-col divide-y divide-line2">
-                    {p.days.map((d) => (
-                      <li key={d.day_number} className="flex gap-4 py-3 first:pt-0 last:pb-0">
-                        <span className="bk-tabular w-14 shrink-0 text-[12px] font-semibold uppercase tracking-[0.06em] text-accent-deep">
-                          {t("Day {0}", d.day_number)}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <p className="text-[14px] font-medium text-ink">{d.title?.trim() || t("Day {0}", d.day_number)}</p>
-                          {d.body && <p className="mt-1 whitespace-pre-line text-[13px] leading-relaxed text-body">{tx(d.body)}</p>}
-                          {d.places.length > 0 && <p className="mt-1.5 text-xs text-muted">{d.places.join(" · ")}</p>}
-                        </div>
-                      </li>
-                    ))}
-                  </ol>
-                )}
-              </Section>
-            )}
-            {tab === "photos" && (
-              <Section title={t("Photos")} actions={<FromCisTag />}>
-                {p.photos.length === 0 ? (
-                  <p className="text-[13px] text-muted2">{t("CIS has no photos for this tour yet.")}</p>
-                ) : (
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                    {p.photos.map((ph) => (
-                      <figure key={ph.photo_id} className="flex min-w-0 flex-col gap-1">
-                        <CisPhoto path={ph.path} alt={ph.place_label ? `${ph.place_label}, ${p.title}` : p.title} className="aspect-[4/3] w-full rounded-md" />
-                        {ph.place_label && <figcaption className="truncate text-xs text-muted">{tx(ph.place_label)}</figcaption>}
-                      </figure>
-                    ))}
-                  </div>
-                )}
-              </Section>
-            )}
-          </div>
-  
+      ) : tab === "selling" ? (
+        // AA-1327: the Booking side of the plan first (commercial facts, the price matrix, the agency terms).
+        <div className="mx-auto grid max-w-[1440px] gap-5 px-4 py-6 sm:px-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <div className="flex min-w-0 flex-col gap-5">
             <Section
               title={t("Commercial")}
@@ -285,6 +228,8 @@ export function TripPlanDetailView({ sourceId, editOnOpen = false }: { sourceId:
                 </p>
               )}
             </Section>
+          </div>
+          <div className="flex min-w-0 flex-col gap-5">
             {canPrice && (
               <Section
                 title={t("Price matrix")}
@@ -337,9 +282,89 @@ export function TripPlanDetailView({ sourceId, editOnOpen = false }: { sourceId:
                 )}
               </Section>
             )}
-            {/* S277 UAT: the panel belongs to the Overview column, not under every tab outside the padded grid. */}
-            {tab === "overview" && p.has_commercial_row && <AgencyTermsPanel plan={p} />}
+            {/* S277 UAT: the panel belongs to the Selling tab's padded grid, not under every tab. */}
+            {p.has_commercial_row && <AgencyTermsPanel plan={p} />}
           </div>
+        </div>
+      ) : (
+        // The CIS tour, read-only ("From CIS").
+        <div className="mx-auto flex max-w-[1100px] flex-col gap-5 px-4 py-6 sm:px-8">
+            {tab === "overview" && (
+              <>
+                <Section title={t("About this tour")} actions={<FromCisTag />}>
+                  <div className="flex flex-col gap-4">
+                    <CisPhoto path={p.cover_photo_path} alt={t("{0} cover photo", p.title)} size="large" className="aspect-[16/7] w-full rounded-md" />
+                    {p.subtitle && <p className="text-[15px] font-medium text-ink">{tx(p.subtitle)}</p>}
+                    <Prose text={p.summary || p.description} />
+                    {highlights.length > 0 && (
+                      <ul className="list-disc pl-5 text-[14px] text-body">
+                        {highlights.map((h) => (
+                          <li key={h}>{h}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </Section>
+                <Section title={t("Facts")} actions={<FromCisTag />}>
+                  <FactGrid>
+                    <Fact label={t("Duration")}>{p.duration_raw || (p.duration_days ? daysText(p.duration_days) : "—")}</Fact>
+                    <Fact label={t("Group size")}>{p.group_size || "—"}</Fact>
+                    <Fact label={t("Best time to go")}>{p.best_time_to_go || "—"}</Fact>
+                    <Fact label={t("Lifecycle")}>{p.lifecycle_stage || "—"}</Fact>
+                    <Fact label={t("Included")} wide>
+                      <Prose text={p.inclusions} />
+                    </Fact>
+                    <Fact label={t("Not included")} wide>
+                      <Prose text={p.exclusions} />
+                    </Fact>
+                    <Fact label={t("CIS source id")} wide>
+                      <span className="break-all font-mono text-[12.5px] text-muted">{p.source_id}</span>
+                    </Fact>
+                  </FactGrid>
+                </Section>
+              </>
+            )}
+            {tab === "days" && (
+              <Section title={t("Day by day")} actions={<FromCisTag />}>
+                {p.days.length === 0 ? (
+                  <div className="flex flex-col gap-2">
+                    <p className="text-[13px] text-muted">{t("CIS has no day-by-day split for this tour; the itinerary text follows.")}</p>
+                    <Prose text={tx(p.itinerary_text)} />
+                  </div>
+                ) : (
+                  <ol className="flex flex-col divide-y divide-line2">
+                    {p.days.map((d) => (
+                      <li key={d.day_number} className="flex gap-4 py-3 first:pt-0 last:pb-0">
+                        <span className="bk-tabular w-14 shrink-0 text-[12px] font-semibold uppercase tracking-[0.06em] text-accent-deep">
+                          {t("Day {0}", d.day_number)}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[14px] font-medium text-ink">{d.title?.trim() || t("Day {0}", d.day_number)}</p>
+                          {d.body && <p className="mt-1 whitespace-pre-line text-[13px] leading-relaxed text-body">{tx(d.body)}</p>}
+                          {d.places.length > 0 && <p className="mt-1.5 text-xs text-muted">{d.places.join(" · ")}</p>}
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </Section>
+            )}
+            {tab === "photos" && (
+              <Section title={t("Photos")} actions={<FromCisTag />}>
+                {p.photos.length === 0 ? (
+                  <p className="text-[13px] text-muted2">{t("CIS has no photos for this tour yet.")}</p>
+                ) : (
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    {p.photos.map((ph) => (
+                      <figure key={ph.photo_id} className="flex min-w-0 flex-col gap-1">
+                        <CisPhoto path={ph.path} alt={ph.place_label ? `${ph.place_label}, ${p.title}` : p.title} className="aspect-[4/3] w-full rounded-md" />
+                        {ph.place_label && <figcaption className="truncate text-xs text-muted">{tx(ph.place_label)}</figcaption>}
+                      </figure>
+                    ))}
+                  </div>
+                )}
+              </Section>
+            )}
         </div>
       )}
       {editing && <CommercialDrawer plan={p} onClose={() => setEditing(false)} />}

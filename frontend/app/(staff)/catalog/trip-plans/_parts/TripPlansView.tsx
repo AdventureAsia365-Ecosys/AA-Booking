@@ -7,16 +7,21 @@
 // AA-996 (Figma audit item 2): the list opens sellable first (the API default), rows show "N days / N-1 nights", the
 // tour's places as the subtitle (else SKU, else a short CIS id), the from price of the price matrix (else the price
 // hint), and the row menu has "Edit commercial" (trip_plan.write) and "Edit in CIS ↗" (CIS content roles).
+// AA-1327 (S300 UI audit §3.2 B6): the list answers "what does Booking sell / what is left to price", not "what does CIS
+// have": segment tabs Sellable (default) · Ready to make sellable · Needs prices (the price workbench next step,
+// pricing.read) · Not for sale · Left CIS (the orphaned plans) · All, with their counts, replace the KPI strip and the
+// Status / Show filters (ui/booking/tripPlans.ts planSegment, URL key `seg`).
 
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
-import { CalendarDays, ExternalLink, Eye, EyeOff, Globe, Pencil, Store, Unlink } from "lucide-react";
+import { ExternalLink, Eye, EyeOff, Pencil, Store } from "lucide-react";
 import { tripPlansApi, type TripPlanListItem } from "@/lib/api/tripPlans";
 import { PAGE_SIZES, useOffsetPage } from "@/lib/useOffsetPage";
 import { CIS_ADMIN_URL } from "@/lib/config";
-import { daysNights, planSubtitle } from "@/ui/booking/tripPlans";
-import { CisPhoto, DataTable, FilterBar, FromCisTag, KpiTile, ManagedInCisLink, Money, PageFrame, Pill, Section, useCan, useStaff, useUrlFilters, RowMenu } from "@/ui";
+import { PLAN_SEGMENTS, PRICE_SEGMENTS, daysNights, planSegment, planSubtitle, segmentCount, segmentQuery, type PlanSegment } from "@/ui/booking/tripPlans";
+import { CisPhoto, DataTable, FilterBar, ManagedInCisLink, Money, PageFrame, Pill, Section, useCan, useStaff, useUrlFilters, RowMenu } from "@/ui";
+import { SavedTabs } from "@/app/(staff)/_parts/SavedTabs";
 import { OrphanedPlansTable } from "./OrphanedPlans";
 import { CIS_EDITOR_ROLES, SellableBadge, priceBasisLabel } from "./shared";
 import { useSellableToggle } from "./useSellableToggle";
@@ -34,11 +39,20 @@ const SORTS = [
   { value: "-updated_at", label: "Recently updated in CIS" },
 ];
 
+const SEGMENT_LABEL: Record<PlanSegment, "Sellable" | "Ready to make sellable" | "Needs prices" | "Not for sale" | "Left CIS" | "All tours"> = {
+  sellable: "Sellable",
+  ready: "Ready to make sellable",
+  needs_prices: "Needs prices",
+  not_for_sale: "Not for sale",
+  left: "Left CIS",
+  all: "All tours",
+};
+
 export function TripPlansView() {
   const t = useT(MSG);
   const tx = useTx();
   const router = useRouter();
-  const { get } = useUrlFilters();
+  const { get, setMany } = useUrlFilters();
   const paging = useOffsetPage();
   const canPrice = useCan("pricing.read");
   const canEditCommercial = useCan("trip_plan.write");
@@ -46,24 +60,27 @@ export function TripPlansView() {
   const canEditInCis = CIS_EDITOR_ROLES.has(me.role);
   const sellableToggle = useSellableToggle();
 
-  // AA-986 L5: "show=orphaned" switches the table to the plans whose tour left the CIS catalog.
-  const orphanedView = get("show") === "orphaned";
-  const sellableParam = get("sellable");
+  // AA-1327: the segment tabs (AA-986 L5: "Left CIS" is the table of the plans whose tour left the CIS catalog).
+  const segment = planSegment(get, canPrice);
+  const orphanedView = segment === "left";
+  const segments = PLAN_SEGMENTS.filter((s) => canPrice || !PRICE_SEGMENTS.includes(s));
+  const pickSegment = (key: string) =>
+    setMany({ seg: key === "sellable" ? null : key, show: null, sellable: null, page: null, q: key === "left" || orphanedView ? null : get("q") || null });
   const query = {
     q: get("q") || undefined,
     country: get("country") || undefined,
-    sellable: sellableParam === "yes" ? true : sellableParam === "no" ? false : undefined,
     trip_style: get("style") || undefined,
     sort: get("sort") || undefined,
     limit: paging.limit,
     offset: paging.offset,
+    ...segmentQuery(segment),
   };
   const list = useQuery({
     queryKey: ["trip-plans", "list", query],
     queryFn: () => tripPlansApi.list(query),
     enabled: !orphanedView,
   });
-  const facets = useQuery({ queryKey: ["trip-plans", "facets"], queryFn: tripPlansApi.facets, staleTime: 60_000 });
+  const facets = useQuery({ queryKey: ["trip-plans", "facets", canPrice], queryFn: () => tripPlansApi.facets(canPrice), staleTime: 60_000 });
 
   const columns: ColumnDef<TripPlanListItem, unknown>[] = [
     {
@@ -178,48 +195,32 @@ export function TripPlansView() {
   ];
 
   const f = facets.data;
-  const filtered = !!(query.q || query.country || query.sellable !== undefined || query.trip_style);
+  const filtered = !!(query.q || query.country || query.trip_style);
   return (
     <PageFrame
       title={t("Trip plans")}
-      description={t("CIS tours, and which of them Booking sells. Tour content is read-only here: edit it in CIS.")}
+      description={t("What Booking sells, and what is left to price before agencies can buy it. Tour content is read-only here: edit it in CIS.")}
       actions={<ManagedInCisLink path="/admin/master-content" label={t("Open CIS content")} />}
     >
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiTile label={t("CIS tours")} value={f?.total} icon={<CalendarDays size={16} />} hint={<FromCisTag />} />
-        <KpiTile
-          label={t("Sellable")}
-          value={f?.sellable}
-          icon={<Store size={16} />}
-          hint={f ? t("{0} not for sale", f.total - f.sellable) : undefined}
-          hintTone="neutral"
-        />
-        <KpiTile label={t("Countries")} value={f?.countries.length} icon={<Globe size={16} />} />
-        <KpiTile
-          label={t("Orphaned plans")}
-          value={f?.orphaned}
-          icon={<Unlink size={16} />}
-          hint={f ? (f.orphaned ? t("Tour left the CIS catalog") : t("None")) : undefined}
-          hintTone={f?.orphaned ? "warning" : "neutral"}
-        />
-      </div>
+      <SavedTabs
+        param="seg"
+        ariaLabel={t("Trip plan lists")}
+        active={segment}
+        onSelect={pickSegment}
+        wrapOnPhone
+        tabs={segments.map((key) => ({
+          key,
+          label: t(SEGMENT_LABEL[key]),
+          count: segmentCount(key, f) ?? undefined,
+          countPending: !f && facets.isPending,
+        }))}
+      />
       <Section>
         {orphanedView ? (
           <>
             <OrphanedPlansTable
               filters={
-                <FilterBar
-                  search={{ placeholder: t("Exact CIS source id") }}
-                  selects={[
-                    {
-                      key: "show",
-                      label: t("Show"),
-                      allLabel: t("CIS catalog tours"),
-                      options: [{ value: "orphaned", label: t("Orphaned plans ({0})", f?.orphaned ?? 0) }],
-                      width: 190, // the facet counts load after the page (CLS)
-                    },
-                  ]}
-                />
+                <FilterBar search={{ placeholder: t("Exact CIS source id") }} />
               }
             />
           </>
@@ -231,29 +232,11 @@ export function TripPlansView() {
                   search={{ placeholder: t("Search title, SKU or CIS source id") }}
                   selects={[
                     {
-                      key: "show",
-                      label: t("Show"),
-                      allLabel: t("CIS catalog tours"),
-                      options: [{ value: "orphaned", label: t("Orphaned plans ({0})", f?.orphaned ?? 0) }],
-                      // The facet counts load after the page (CLS). AA-996: the widths let every filter fit one row at 1440.
-                      width: 160,
-                    },
-                    {
                       key: "country",
                       label: t("Country"),
                       allLabel: t("All countries"),
                       options: (f?.countries ?? []).map((c) => ({ value: c.country, label: `${c.country} (${c.tours})` })),
                       width: 140,
-                    },
-                    {
-                      key: "sellable",
-                      label: t("Status"),
-                      allLabel: t("Any status"),
-                      options: [
-                        { value: "yes", label: t("Sellable") },
-                        { value: "no", label: t("Not for sale") },
-                      ],
-                      width: 120,
                     },
                     {
                       key: "style",
@@ -278,11 +261,13 @@ export function TripPlansView() {
               serverPagination={{ pageIndex: paging.pageIndex, pageSize: paging.pageSize, total: list.data?.total ?? 0, onChange: paging.onChange }}
               enableCsv
               csvFilename="trip-plans.csv"
-              emptyTitle={filtered ? t("No trip plans match") : t("No CIS tours yet")}
+              emptyTitle={filtered ? t("No trip plans match") : segment === "all" ? t("No CIS tours yet") : t("No trip plan in this list")}
               emptyDescription={
                 filtered
                   ? t("Change the search or the filters, or reset them to see every CIS tour.")
-                  : t("Tours appear here as soon as CIS publishes them to the catalog.")
+                  : segment === "all"
+                    ? t("Tours appear here as soon as CIS publishes them to the catalog.")
+                    : t("Open another list above. Prices are set up on Price setup.")
               }
               onRowClick={(r) => router.push(`/catalog/trip-plans/${encodeURIComponent(r.source_id)}`)}
               tableMinWidth={canPrice ? 920 : 780}

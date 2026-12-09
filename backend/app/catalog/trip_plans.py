@@ -329,9 +329,11 @@ async def list_plans(
     sort: str | None = None,
     limit: int = 25,
     offset: int = 0,
+    source_ids: list[str] | None = None,
 ) -> dict[str, Any]:
     """Every catalog tour with its commercial state. ``q`` matches the title, the SKU or the exact ``source_id``;
-    ``country`` and ``trip_style`` match case-insensitively; ``sellable=false`` includes tours without a row."""
+    ``country`` and ``trip_style`` match case-insensitively; ``sellable=false`` includes tours without a row.
+    ``source_ids`` (AA-1327, a price setup segment): only these tours."""
     where: list[str] = []
     args: list[Any] = []
 
@@ -349,6 +351,8 @@ async def list_plans(
         add("coalesce(p.sellable, false) = {p}", sellable)
     if trip_style and trip_style.strip():
         add("lower(p.trip_style) = lower({p})", trip_style.strip())
+    if source_ids is not None:
+        add("t.source_id = ANY({p}::text[])", list(source_ids))
     raw = (sort or DEFAULT_SORT).strip()
     key = raw.lstrip("-+")
     column = SORTS.get(key)

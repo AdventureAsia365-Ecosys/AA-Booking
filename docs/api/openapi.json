@@ -26292,6 +26292,28 @@
               "title": "Orphaned",
               "type": "boolean"
             }
+          },
+          {
+            "description": "ready_to_sell: priced, not sellable yet; needs_prices: a price setup step is left",
+            "in": "query",
+            "name": "stage",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ready_to_sell",
+                    "needs_prices"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ready_to_sell: priced, not sellable yet; needs_prices: a price setup step is left",
+              "title": "Stage"
+            }
           }
         ],
         "responses": {
@@ -26332,6 +26354,20 @@
     "/booking/catalog/trip-plans/facets": {
       "get": {
         "operationId": "trip_plan_facets_booking_catalog_trip_plans_facets_get",
+        "parameters": [
+          {
+            "description": "AA-1327: add the price setup segment counts (pricing.read)",
+            "in": "query",
+            "name": "stages",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "AA-1327: add the price setup segment counts (pricing.read)",
+              "title": "Stages",
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -26344,6 +26380,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "security": [

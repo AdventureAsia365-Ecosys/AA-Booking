@@ -494,6 +494,7 @@ def test_routes_map_arguments_and_permissions(monkeypatch: pytest.MonkeyPatch) -
         "sort": None,
         "limit": 50,
         "offset": 50,
+        "source_ids": None,
     }
     assert content.get("/booking/catalog/trip-plans", params={"limit": 101}).status_code == 422
     assert content.get("/booking/catalog/trip-plans/facets").status_code == 200

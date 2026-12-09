@@ -1459,6 +1459,7 @@ const TRIP_PLAN_FACETS: TripPlanFacets = {
     { country: "Thailand", tours: 89, sellable: 58 },
   ],
   trip_styles: ["Private family adventure with soft trekking", "Classic culture and food", "Beach and islands"],
+  stages: { ready_to_sell: 18, needs_prices: 96 }, // AA-1327
 };
 
 function orphanedPlan(i: number): OrphanedPlanItem {
