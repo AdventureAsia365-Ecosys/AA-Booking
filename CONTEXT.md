@@ -3856,9 +3856,19 @@ on a Bedrock / vendor SDK call, a vendor SDK import or a vendor endpoint in `bac
   KPIs, add / edit form with the CIS place typeahead, detail with Profile + Contracts + Rates tabs (AA-823: rates per
   contract, editable while the contract is a draft); Bookings / Bills tabs are frames), `/catalog/trip-plans` (S237,
   AA-679: list, detail with CIS days / photos tagged "From CIS", commercial drawer, "Use for trip case" modal; CIS
-  photos load from the CIS public API, `lib/config.ts` `CIS_MEDIA_URL`), `/hotels` (S237, AA-823: grid + hotel drawer
-  with facts, room types, rates, activity; `?hotel=HTL-…`) and `/services` + `/services/{SVC-…}` (S237, AA-823) read
-  the real API; AA-986 L5: Trip plans has a "Show: Orphaned plans" filter (KPI tile + table of plans whose tour left
+  photos load from the CIS public API, `lib/config.ts` `CIS_MEDIA_URL`), `/hotels` (S237, AA-823; AA-1325: the table
+  by default with a Sellable column, the photo grid at `?view=grid`, the drawer `?hotel=HTL-…` a one-screen quick look,
+  and the hotel page `/hotels/{HTL-…}` with tabs Overview (facts, CIS content, supplier photos, recent activity),
+  Rooms, Suppliers and Rates) and `/services` + `/services/{SVC-…}` (S237, AA-823; AA-1326: a Sellable column and the
+  same chip in the service header) read the real API; **supply records** (AA-1324 / AA-1325 / AA-1326, UI audit S300
+  P3-B08): a hotel or a service is *sellable* when it is active (a service: and its supplier), a hotel has an active
+  room type, and a rate is in force today; an add-on offer when it is published and the API lists nothing missing
+  (`frontend/lib/supplyReadiness.ts`). The supplier page has a readiness strip under its header on every tab
+  (contract in force and its end, warned inside the Pricing > Policy window `contract_expiry_alert_days`; rates in force
+  today; bank account, only for a bank account reader; supplier bookings still `pending`), from the `readiness` block
+  of `GET /booking/suppliers/{ref}` (`app.suppliers.service.readiness`); Recent activity on the supplier, hotel and
+  service pages shows the newest 5 rows with "Open in audit log"; the supplier form has a contents rail, a bottom
+  action bar ("N field(s) need attention", an edit's changed fields) and focuses the first field in error; AA-986 L5: Trip plans has a "Show: Orphaned plans" filter (KPI tile + table of plans whose tour left
   the catalog, with reason and what is attached; a paused tour is not listed; AA-1327: now the "Left CIS" segment),
   AA-1327 (S300 UI audit): the Trip plans list opens on **Sellable**; segment tabs with counts replace the KPI strip
   and the Status / Show filters: Sellable · Ready to make sellable · Needs prices (both from the price workbench next

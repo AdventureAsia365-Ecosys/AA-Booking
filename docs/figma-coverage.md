@@ -102,7 +102,7 @@ and would have shown a second, empty review page for a flow that exists. Its pag
 | `EDIT ACTIVITY.png` | `/services` | built | Activities → Services (spec §2.2). |
 | `EDIT COUNTRY.png` | Country profile drawer (`/catalog/countries`, `/catalog/countries/[iso]`) | new (AA-996) | CIS fields read-only ("From CIS"); Booking status, area, internal notes editable. Countries are not created in Booking. |
 | `EDIT DESTINATION.png` | Destination profile drawer (edit) | new (AA-996) | Name, country, coordinates, photos read-only "From CIS"; status + internal notes editable. New places are created in CIS. |
-| `EDIT HOTEL-1.png` | `/hotels?view=[id]` hotel drawer | built |  |
+| `EDIT HOTEL-1.png` | `/hotels?view=[id]` hotel drawer | built | AA-1325: the drawer is a quick look; the full record is `/hotels/[code]`. |
 | `EDIT HOTEL.png` | `/hotels?edit=[id]` | built | Its Delete button → Deactivate hotel. |
 | `EDIT PAYMENT.png` | — | retired (ADR 0019) | Edit customer payment dialog, retired with the customer payments. B2B counterpart: agency invoices and payments, `/agency-billing` and `/agency-billing/invoices/[ref]`. |
 | `EDIT PROFILE.png` | Staff role / activation dialog (`/staff`, `/staff/[cisUserId]`); profile read-only in `/settings` | built |  |
@@ -111,8 +111,8 @@ and would have shown a second, empty review page for a flow that exists. Its pag
 | `EDIT TEMPLATE-2.png` | Commercial drawer (`/catalog/trip-plans/[sourceId]`, `…/commercial`) | new (AA-996) | Figma form layout: tour content (title, duration, country, summary, days, inclusions / exclusions) read-only "From CIS" + "Edit in CIS ↗"; commercial fields editable: Supplier (active suppliers) and the per-person price matrix (channel × season / validity × pax band × currency, bk-032) replace the Figma Supplier and Pricing cards (AA-996 slice 2). |
 | `EDIT TEMPLATE.png` | Commercial drawer (`/catalog/trip-plans/[sourceId]`, `…/commercial`) | new (AA-996) | Figma form layout: tour content (title, duration, country, summary, days, inclusions / exclusions) read-only "From CIS" + "Edit in CIS ↗"; commercial fields editable: Supplier (active suppliers) and the per-person price matrix (channel × season / validity × pax band × currency, bk-032) replace the Figma Supplier and Pricing cards (AA-996 slice 2). |
 | `Group 1410084962.png` | `/login` (background) | built |  |
-| `HOTEL DETAILS.png` | `/hotels?view=[id]` hotel drawer | built |  |
-| `HOTEL MANAGEMENT.png` | `/hotels` | built | Photo grid by default (AA-994 S6d, S254 audit #19): first supplier photo or the neutral tile, photo count, place chip, name, code, stars, supplier, status, updated, row menu; a Grid / Table switch (`?view=table`) keeps the same filters, paging and CSV. |
+| `HOTEL DETAILS.png` | `/hotels?view=[id]` hotel drawer | built | AA-1325: facts, rooms, suppliers, rates and activity moved to the hotel page `/hotels/[code]` (tabs); the drawer keeps a one-screen quick look. |
+| `HOTEL MANAGEMENT.png` | `/hotels` | built | AA-1325: the table by default with a Sellable column; the photo grid (AA-994 S6d, S254 audit #19: first supplier photo or the neutral tile, photo count, place chip, name, code, stars, supplier, status, updated, row menu) at `?view=grid`; the switch keeps the same filters, paging and CSV. |
 | `ITINERARY BUILDER-1.png` | `/proposals` (+ row actions) | built |  |
 | `ITINERARY BUILDER-2.png` | — | retired (ADR 0019) | Send proposal dialog: Send to the customer is retired. A version sent before stays locked; the preview offers no Send. |
 | `ITINERARY BUILDER-3.png` | `/cases/[code]/proposals/[n]` builder | built |  |

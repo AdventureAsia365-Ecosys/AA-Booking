@@ -8,7 +8,9 @@ export const MSG = phrasebook(
   defineMessages(
   {
     "{0} room types": (...a: unknown[]) => `${a[0]} room types`,
-    "View hotel": "View hotel",
+    "Open hotel page": "Open hotel page",
+    "Quick look": "Quick look",
+    "Sellable": "Sellable",
     "Edit hotel": "Edit hotel",
     "Deactivate": "Deactivate",
     "Activate": "Activate",
@@ -63,7 +65,9 @@ export const MSG = phrasebook(
   },
   {
     "{0} room types": (...a: unknown[]) => `${a[0]} loại phòng`,
-    "View hotel": "Xem khách sạn",
+    "Open hotel page": "Mở trang khách sạn",
+    "Quick look": "Xem nhanh",
+    "Sellable": "Bán được",
     "Edit hotel": "Sửa khách sạn",
     "Deactivate": "Ngưng hoạt động",
     "Activate": "Kích hoạt",

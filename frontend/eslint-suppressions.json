@@ -371,11 +371,6 @@
       "count": 12
     }
   },
-  "app/(staff)/hotels/_parts/HotelDrawer.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 8
-    }
-  },
   "app/(staff)/hotels/_parts/HotelFormDrawer.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 3
@@ -388,7 +383,7 @@
   },
   "app/(staff)/hotels/_parts/HotelsView.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 10
+      "count": 9
     }
   },
   "app/(staff)/notifications/page.tsx": {
@@ -515,7 +510,7 @@
   },
   "app/(staff)/services/_parts/ServiceDetailView.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 4
+      "count": 2
     }
   },
   "app/(staff)/services/_parts/ServiceFormDrawer.tsx": {
@@ -616,12 +611,7 @@
   },
   "app/(staff)/suppliers/_parts/SupplierDetailView.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 9
-    }
-  },
-  "app/(staff)/suppliers/_parts/SupplierForm.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 4
+      "count": 1
     }
   },
   "app/(staff)/suppliers/_parts/SupplierLegalTerms.tsx": {

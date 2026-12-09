@@ -229,6 +229,15 @@ async def test_contract_lifecycle_and_deactivate_rule(
     detail = (await c.get(f"/suppliers/{sup['id']}", headers=sales)).json()
     assert detail["contracts_in_force"] == 1 and detail["contract_counts"] == {"total": 1, "drafts": 0, "in_force": 1}
     assert detail["recent_activity"][0]["action"] == "supplier_contract.published"
+    # AA-1324: the readiness strip: covered until the contract's end, no rate yet, nothing to send; the bank item
+    # follows the AA-1393 bank list rule (an admin reads it, the answer is the same shape either way).
+    ready = detail["readiness"]
+    assert ready["covered_until"] == contract["valid_to"] and ready["covered_open"] is False
+    assert ready["rates_in_force"] == 0 and ready["bookings_to_send"] == 0
+    assert (await c.get(f"/suppliers/{sup['id']}", headers=checker)).json()["readiness"]["bank"] == {
+        "approved": False,
+        "pending": False,
+    }
     assert (await c.get(f"/suppliers/{sup['code']}/contracts", headers=sales)).json()["items"][0]["id"] == k["id"]
     assert (await c.get(f"/contracts/{k['id']}", headers=sales)).status_code == 200
     assert (await c.get("/contracts/not-a-uuid", headers=sales)).status_code == 404

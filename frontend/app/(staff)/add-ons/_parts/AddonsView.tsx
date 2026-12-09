@@ -6,6 +6,9 @@
 // selling (no place, no price in force, no published customer text in CIS). Above it, the supplier contracts that end
 // within the warning window of Pricing > Policy (contract_expiry_alert_days), so nobody misses a renewal (the shared
 // panel of the Suppliers pages, AA-1177).
+// AA-1326 (UI audit S300 §3.2): a Sellable column (published and nothing missing: lib/supplyReadiness.ts offerSellable)
+// that names what stops an add-on (draft, retired, no place, no price in force, inactive service or supplier, no
+// customer text); the Status column keeps the status alone, and the section says how many of the listed sell.
 
 import { useState } from "react";
 import Link from "next/link";
@@ -33,6 +36,8 @@ import {
 import { useT } from "@/ui/core/useI18n";
 import { ExpiringContracts } from "@/app/(staff)/suppliers/_parts/ExpiringContracts";
 import { ActivityImportDrawer } from "./ActivityImportDrawer";
+import { SellableCell } from "@/app/(staff)/_parts/Sellable";
+import { offerSellable } from "@/lib/supplyReadiness";
 import { MSG } from "./AddonsView.messages";
 
 function errorText(e: unknown): string {
@@ -114,13 +119,6 @@ function AddonsList() {
   const weekday: Record<string, string> = {
     Daily: t("Daily"), Mon: t("Mon"), Tue: t("Tue"), Wed: t("Wed"), Thu: t("Thu"), Fri: t("Fri"), Sat: t("Sat"), Sun: t("Sun"),
   };
-  const missingLabel: Record<string, string> = {
-    no_place: t("No place"),
-    no_price: t("No price in force"),
-    service_inactive: t("Service inactive"),
-    supplier_inactive: t("Supplier inactive"),
-    no_content: t("No customer text"),
-  };
 
   const columns: ColumnDef<AddonOffer, unknown>[] = [
     {
@@ -166,16 +164,12 @@ function AddonsList() {
     {
       id: "status",
       header: t("Status"),
-      cell: ({ row }) => (
-        <span className="flex flex-wrap gap-1">
-          <Pill tone={STATUS_TONE[row.original.status]}>{statusLabel[row.original.status]}</Pill>
-          {row.original.missing.map((m) => (
-            <Pill key={m} tone="danger">
-              {missingLabel[m] ?? m}
-            </Pill>
-          ))}
-        </span>
-      ),
+      cell: ({ row }) => <Pill tone={STATUS_TONE[row.original.status]}>{statusLabel[row.original.status]}</Pill>,
+    },
+    {
+      id: "sellable",
+      header: t("Sellable"),
+      cell: ({ row }) => <SellableCell {...offerSellable(row.original)} />,
     },
     {
       id: "updated",
@@ -226,7 +220,14 @@ function AddonsList() {
   ];
 
   return (
-    <Section title={t("Add-ons")} description={list.data ? t("{0} add-ons", list.data.total) : undefined}>
+    <Section
+      title={t("Add-ons")}
+      description={
+        list.data
+          ? t("{0} add-ons · {1} sellable", list.data.total, list.data.items.filter((o) => offerSellable(o).sellable).length)
+          : undefined
+      }
+    >
       <div className="mb-3 flex flex-wrap gap-3">
         <Field label={t("Status")}>
           <Select

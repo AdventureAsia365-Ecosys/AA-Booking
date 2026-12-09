@@ -59,7 +59,8 @@ test("activating a hotel or a service needs supplier.activate", () => {
   for (const menu of ["app/(staff)/hotels/_parts/HotelsView.tsx", "app/(staff)/services/_parts/ServicesView.tsx"]) {
     assert.match(read(menu), /status\.canToggle\(row\.status === "active"\)/, menu);
   }
-  for (const page of ["app/(staff)/hotels/_parts/HotelDrawer.tsx", "app/(staff)/services/_parts/ServiceDetailView.tsx"]) {
+  // AA-1325: the hotel's Activate / Deactivate moved from the drawer (now a quick look) to the hotel page.
+  for (const page of ["app/(staff)/hotels/_parts/HotelDetailView.tsx", "app/(staff)/services/_parts/ServiceDetailView.tsx"]) {
     assert.match(read(page), /<RecordStatusButton status=\{status\}/, page);
   }
 });

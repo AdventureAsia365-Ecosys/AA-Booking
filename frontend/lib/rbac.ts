@@ -102,6 +102,7 @@ export const PAGE_RULES: readonly PageRule[] = [
   { pattern: "/suppliers", perms: ["supply.read"] },
   { pattern: "/suppliers/*", perms: ["supply.read"] },
   { pattern: "/hotels", perms: ["supply.read"] },
+  { pattern: "/hotels/*", perms: ["supply.read"] }, // AA-1325: one hotel's page
   { pattern: "/services", perms: ["supply.read"] },
   { pattern: "/services/*", perms: ["supply.read"] },
   { pattern: "/pricing/rules", perms: ["pricing.write"] },

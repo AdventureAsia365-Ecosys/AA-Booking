@@ -33,6 +33,7 @@ const BEFORE = {
   "/suppliers": [A, C, S, F],
   "/suppliers/*": [A, C, S, F],
   "/hotels": [A, C, S, F],
+  "/hotels/*": [A, C, S, F], // AA-1325: one hotel's page, the same readers as the list
   "/services": [A, C, S, F],
   "/services/*": [A, C, S, F],
   "/pricing/rules": [A, C],
