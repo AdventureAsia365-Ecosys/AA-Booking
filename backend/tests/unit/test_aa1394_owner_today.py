@@ -141,6 +141,7 @@ async def test_the_band_order_and_counts_come_from_the_my_work_tiles(monkeypatch
     ]
     assert got[0]["href"] == "/billing?bill_status=approved&approvable=me"
     assert got[2]["href"] == "/suppliers?bank=pending&approvable=me"
+    assert got[3]["href"] == "/agency-billing?tab=settings&clauses=to_approve"  # the drafts she may approve
     assert got[4]["count"] == 2
     # finance holds only the billing-change approval of these: no payout, bill, bank, terms or price queue
     assert [q["key"] for q in await decide.band(conn, FINANCE)] == ["billing_changes_to_approve"]
@@ -191,6 +192,7 @@ async def test_a_terms_draft_last_edited_by_her_is_not_hers_to_approve() -> None
     got = await decide._clauses(conn, OWNER, 5)
     assert got["count"] == 1 and got["items"][0]["version"] == 3
     assert got["items"][0]["change"] == {"before": None, "after": "Price errors (version 3)"}
+    assert got["items"][0]["href"] == "/agency-billing?tab=settings&clauses=to_approve"
     assert conn.sql("partner_terms_clause")[0] == ("bo-1",)
 
 
@@ -244,7 +246,8 @@ def test_the_month_window() -> None:
 async def test_the_funnel_booked_count_uses_the_case_list_filter() -> None:
     conn = (
         ScriptedConn()
-        .on("b2b_quotes", {"quotes": 9, "holds": 4})
+        .on("FROM booking.b2b_quotes x", 9)
+        .on("FROM booking.b2b_holds x", 4)
         .on("FROM booking.trip_cases tc", {"count": 2, "oldest_at": None})
     )
     got = await business.funnel(conn, OWNER, date(2026, 12, 8))
@@ -253,11 +256,18 @@ async def test_the_funnel_booked_count_uses_the_case_list_filter() -> None:
         "from": "2026-12-01",
         "to": "2026-12-31",
         "quotes": 9,
+        "quotes_href": "/b2b-desk?tab=quotes&from=2026-12-01&to=2026-12-31&test=1",
         "holds": 4,
+        "holds_href": "/b2b-desk?tab=holds&from=2026-12-01&to=2026-12-31&test=1",
         "booked": 2,
         "booked_href": "/cases?source=crm&from=2026-12-01&to=2026-12-31",
     }
     assert "tc.source_system = $1" in conn.calls[-1][0]
+    # the quote and hold counts read the desk lists' own condition, every agency (test data on), whole UTC days
+    start, end = datetime(2026, 12, 1, tzinfo=UTC), datetime(2027, 1, 1, tzinfo=UTC)
+    assert conn.sql("FROM booking.b2b_quotes x") == [(start, end)]
+    assert conn.sql("FROM booking.b2b_holds x") == [(start, end)]
+    assert "is_synthetic" not in " ".join(sql for sql, _ in conn.calls)
     assert await business.funnel(conn, FINANCE, date(2026, 12, 8)) is None  # no b2b_desk.read
 
 
@@ -273,6 +283,7 @@ def test_sellable_by_country() -> None:
     got = business.by_country(plans)
     assert [(c["country"], c["served"], c["sellable"]) for c in got] == [("Laos", 2, 2), ("Vietnam", 2, 1)]
     assert got[1]["href"] == "/pricing/workbench?country=Vietnam&next_step=done"
+    assert got[1]["served_href"] == "/pricing/workbench?country=Vietnam&served=true"
 
 
 @pytest.mark.asyncio

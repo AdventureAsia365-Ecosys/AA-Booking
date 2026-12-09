@@ -17,6 +17,7 @@ import "@/app/(staff)/b2b-desk/_parts/EntrySupplierStep.messages";
 import "@/app/(staff)/b2b-desk/_parts/InboxTab.messages";
 import "@/app/(staff)/b2b-desk/_parts/RecordAnswerDrawer.messages";
 import "@/app/(staff)/b2b-desk/_parts/SupplierGateTab.messages";
+import "@/app/(staff)/b2b-desk/_parts/FunnelListsTab.messages";
 import "@/app/(staff)/b2b-desk/_parts/SupplierOverrideField.messages";
 import "@/app/(staff)/b2b-desk/_parts/SupplierRequestsTab.messages";
 import "@/app/(staff)/b2b-desk/manifest/[id]/_parts/ManifestView.messages";

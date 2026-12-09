@@ -217,7 +217,7 @@
   },
   "app/(staff)/cases/[code]/proposals/[n]/page.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 19
+      "count": 17
     },
     "aa-kit/no-raw-spacing": {
       "count": 3
@@ -692,7 +692,7 @@
   },
   "ui/booking/FromCis.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 2
+      "count": 1
     }
   },
   "ui/booking/LightTable.tsx": {
@@ -718,14 +718,6 @@
   "ui/booking/PricePanel.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 14
-    }
-  },
-  "ui/booking/StatusBadge.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 1
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 1
     }
   },
   "ui/booking/Stepper.tsx": {

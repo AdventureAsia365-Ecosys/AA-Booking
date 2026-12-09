@@ -2422,8 +2422,8 @@ export const OWNER_TODAY: OwnerToday = {
     { key: "supplier_bank_to_approve", capability: "supplier_bank.approve", available: true, count: 1, oldest_at: EARLIER, href: "/suppliers?bank=pending&approvable=me", items: [
       decision("bank", "SUP-0042", "Lantern Bay Journeys", { href: "/suppliers/SUP-0042?tab=bank", detail: "VND", change: { before: "ACB •••• 1234", after: "Vietcombank •••• 6789" } }),
     ] },
-    { key: "terms_clauses_to_approve", capability: "terms_clause.approve", available: true, count: 1, oldest_at: EARLIER, href: "/agency-billing?tab=settings", items: [
-      decision("terms_clause", "price_error", "Price errors", { href: "/agency-billing?tab=settings", detail: "Version 3", change: { before: null, after: "Price errors (version 3)" }, version: 3, text: "If a price shown to an agency is plainly wrong, AA may correct it before the booking is confirmed." }),
+    { key: "terms_clauses_to_approve", capability: "terms_clause.approve", available: true, count: 1, oldest_at: EARLIER, href: "/agency-billing?tab=settings&clauses=to_approve", items: [
+      decision("terms_clause", "price_error", "Price errors", { href: "/agency-billing?tab=settings&clauses=to_approve", detail: "Version 3", change: { before: null, after: "Price errors (version 3)" }, version: 3, text: "If a price shown to an agency is plainly wrong, AA may correct it before the booking is confirmed." }),
     ] },
     { key: "agency_prices_to_approve", capability: "pricing.approve", available: true, count: 7, oldest_at: EARLIER, href: "/pricing/agency-tiers", items: range(5).map((i) =>
       decision("tier_discount", uuid("d", i), `Tier ${["Gold", "Silver", "Standard", "Gold", "Silver"][i]}`, { href: "/pricing/agency-tiers", detail: "From 2026-11-01", change: { before: `${i}%`, after: `${i + 3}%` } }),

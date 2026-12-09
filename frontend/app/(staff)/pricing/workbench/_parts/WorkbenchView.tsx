@@ -243,6 +243,8 @@ function Workbench() {
     missing: get("missing"),
     next_step: get("next_step"),
     operable: get("operable"),
+    // AA-1394: `served=true` (the business owner's Today "served" numbers) keeps the tours served to agencies.
+    served: get("served"),
   };
   const [importing, setImporting] = useState(false);
   // AA-1091: the tour drawer, on its Hotels & services tab or its price Versions tab. AA-1258: read from the URL; the
@@ -256,7 +258,7 @@ function Workbench() {
   const tx = useTx();
 
   const report = useQuery({
-    queryKey: ["price-workbench", filters.status, filters.country, filters.q, filters.missing, filters.next_step, filters.operable],
+    queryKey: ["price-workbench", filters.status, filters.country, filters.q, filters.missing, filters.next_step, filters.operable, filters.served],
     queryFn: () => priceWorkbenchApi.get(filters),
     placeholderData: (previous) => previous,
   });
@@ -421,11 +423,19 @@ function Workbench() {
         </div>
       )}
       <StepRail summary={summary} active={filters.next_step} onPick={(step) => setMany({ next_step: step })} />
+      {filters.served === "true" && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-panel px-4 py-2 text-type-small text-body" role="status" data-testid="workbench-served-filter">
+          <span>{t("servedOnly")}</span>
+          <Button size="sm" variant="ghost" onClick={() => setMany({ served: null })}>
+            {t("servedShowAll")}
+          </Button>
+        </div>
+      )}
       <Section>
         <DataTable<WorkbenchItem>
           filters={
             <FilterBar
-              extraKeys={["next_step"]}
+              extraKeys={["next_step", "served"]}
               search={{ placeholder: t("search") }}
               selects={[
                 {

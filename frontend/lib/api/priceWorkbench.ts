@@ -4,7 +4,7 @@
 // reference price and a provisional price (the CIS reference shown as the price hint while no supplier price exists:
 // a display price only, never quoted to agencies).
 //
-//   GET  /booking/catalog/price-workbench?status=&country=&q=&missing=&next_step=        (pricing.read)
+//   GET  /booking/catalog/price-workbench?status=&country=&q=&missing=&next_step=&served= (pricing.read)
 //   POST /booking/catalog/price-workbench/actions {action, tour_keys}                       (trip_plan.write)
 //   GET  /booking/catalog/price-import/template?…same filters…&blank=                       (pricing.read, .xlsx)
 //   POST /booking/catalog/price-import[?dry_run=true] {data_base64, filename}               (trip_plan.write)
@@ -101,6 +101,8 @@ export interface WorkbenchFilters {
   next_step?: string;
   /** AA-1260: the can-operate status (ready, warnings, blocked, exception). */
   operable?: string;
+  /** AA-1394: "true" keeps the tours served to agencies (next step not "not_served"). */
+  served?: string;
 }
 
 export interface ActionResult {

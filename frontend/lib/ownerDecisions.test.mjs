@@ -51,3 +51,15 @@ test("the preview is asked with ?view=owner only", () => {
   assert.equal(wantsOwnerPreview(new URLSearchParams("view=staff")), false);
   assert.equal(wantsOwnerPreview(null), false);
 });
+
+test("the terms queue's list shows the drafts another person edited, the queue's own count", async () => {
+  const { clausesToApprove, CLAUSES_TO_APPROVE } = await import(new URL("./ownerDecisions.ts", import.meta.url).href);
+  const items = [
+    { code: "a", status: "draft", updated_by: "u-other" },
+    { code: "b", status: "draft", updated_by: "u-me" }, // her own edit: not hers to approve
+    { code: "c", status: "approved", updated_by: "u-other" },
+    { code: "d", status: "draft", updated_by: "u-third" },
+  ];
+  assert.deepEqual(clausesToApprove(items, "u-me").map((c) => c.code), ["a", "d"]);
+  assert.equal(CLAUSES_TO_APPROVE, "to_approve");
+});

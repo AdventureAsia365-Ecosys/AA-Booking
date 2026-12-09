@@ -1,28 +1,34 @@
 // ui/booking/StatusBadge.tsx
-// AA-683 — Booking status badges (UI spec §1.3). The kit Badge/TONE (copied from CIS) stays as is; Booking
-// adds the `orange` tone (Proposal sent / Sent) on the kit's orange pair, and one map per entity.
+// AA-683 — Booking status badges (UI spec §1.3), one map per entity. AA-1391: `Pill` renders the kit Badge (no
+// app-local chip styles); Booking's extra `orange` tone (Proposal sent / Sent / To pay) maps onto a kit tone.
 // Labels are Title Case; only audit actions are upper-case (spec §1.3).
 
+import { Send } from "lucide-react";
 import type { CustomerStatus, TripCaseStatus, VersionBadge } from "@/lib/api/types";
 import type { SupplierBookingStatus, SupplyState } from "@/lib/api/supplierBookings";
 import type { TripCheckStatus } from "@/lib/api/tripChecks";
 import type { PayoutState, SupplierBillStatus } from "@/lib/api/supplierBills";
 import type { ReadinessStatus } from "@/lib/api/priceReadiness";
+import { Badge, type Tone } from "@/ui/core/Badge";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
 import { MSG } from "./StatusBadge.messages";
 
 export type BookingTone = "neutral" | "accent" | "success" | "warning" | "danger" | "info" | "purple" | "orange";
 
-const TONE_CLASS: Record<BookingTone, string> = {
-  neutral: "bg-neutral-bg text-neutral-fg",
-  accent: "bg-accent-tint text-accent-deep",
-  success: "bg-success-soft text-success",
-  warning: "bg-warning-soft text-warning",
-  danger: "bg-danger-soft text-danger",
-  info: "bg-info-soft text-info",
-  purple: "bg-purple-soft text-purple",
-  orange: "bg-orange-soft text-orange",
+/** AA-1391 (visual refresh v2, live check of 09/12/2026): every Booking status chip is the kit Badge (light fill, 1px
+ *  border in the tone, an icon per status tone, the danger-text token), not an app-local pill. The kit has no orange
+ *  tone: "orange" (Proposal sent, Sent, To pay: AA waits on someone else) is the kit warning chip with a "sent" icon,
+ *  so it still reads apart from the plain warning states without a colour of its own. */
+const KIT_TONE: Record<BookingTone, Tone> = {
+  neutral: "neutral",
+  accent: "accent",
+  success: "success",
+  warning: "warning",
+  danger: "danger",
+  info: "info",
+  purple: "purple",
+  orange: "warning",
 };
 
 /** The 13 DB values of booking.trip_cases.status (Nghiệp S236 decision 4: keep all 13). */
@@ -147,22 +153,26 @@ export function Pill({
   title,
 }: {
   tone?: BookingTone;
+  /** The tone's icon in front of the label (status tones); `false` for a label chip. */
   dot?: boolean;
   upper?: boolean;
   children: React.ReactNode;
   title?: string;
 }) {
   const tx = useTx();
-  return (
-    <span
-      title={tx(title)}
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-[3px] text-[11.5px] font-semibold ${
-        upper ? "uppercase tracking-[0.04em]" : ""
-      } ${TONE_CLASS[tone]}`}
-    >
-      {dot && <span aria-hidden="true" className="h-[5px] w-[5px] shrink-0 rounded-full bg-current" />}
+  const icon = tone === "orange" && dot ? <Send size={12} strokeWidth={2.2} aria-hidden="true" style={{ flexShrink: 0 }} data-kit-badge-icon="" /> : undefined;
+  const badge = (
+    <Badge tone={KIT_TONE[tone]} dot={dot} icon={icon} caps={upper}>
       {children}
+    </Badge>
+  );
+  // The kit chip carries no tooltip of its own for a composed label; the help text sits on a wrapper.
+  return title ? (
+    <span title={tx(title)} className="inline-flex min-w-0 max-w-full">
+      {badge}
     </span>
+  ) : (
+    badge
   );
 }
 

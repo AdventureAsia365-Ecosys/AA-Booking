@@ -66,7 +66,11 @@ export interface OwnerFunnel {
   from: IsoDate;
   to: IsoDate;
   quotes?: number;
+  /** AA-1394: the B2B desk "Quotes" tab of the month (test data on), same total. */
+  quotes_href?: string;
   holds?: number;
+  /** AA-1394: the B2B desk "Holds" tab of the month (test data on), same total. */
+  holds_href?: string;
   booked?: number;
   booked_href?: string;
 }
@@ -76,6 +80,8 @@ export interface SellableCountry {
   served: number;
   sellable: number;
   href: string;
+  /** AA-1394: the price workbench on this country's served tours. */
+  served_href?: string;
 }
 
 export interface OwnerSellable {
@@ -83,6 +89,9 @@ export interface OwnerSellable {
   degraded?: boolean;
   sellable?: number;
   served?: number;
+  /** AA-1394: the price workbench on every sellable / served tour. */
+  sellable_href?: string;
+  served_href?: string;
   countries: SellableCountry[];
 }
 

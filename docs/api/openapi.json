@@ -20736,6 +20736,114 @@
         ]
       }
     },
+    "/booking/b2b-desk/holds": {
+      "get": {
+        "description": "AA-1394: the holds agencies placed in the period (``from`` / ``to`` days, inclusive), newest first.",
+        "operationId": "get_funnel_holds_booking_b2b_desk_holds_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_test",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Test",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Funnel Holds Booking B2B Desk Holds Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Funnel Holds",
+        "tags": [
+          "b2b"
+        ]
+      }
+    },
     "/booking/b2b-desk/inbox": {
       "get": {
         "description": "The cases where the next move is AA's while an agency waits, longest wait first (``include_test``: synthetic\nagencies too).",
@@ -21168,6 +21276,114 @@
           }
         ],
         "summary": "End Price Adjustment",
+        "tags": [
+          "b2b"
+        ]
+      }
+    },
+    "/booking/b2b-desk/quotes": {
+      "get": {
+        "description": "AA-1394: the agency quotes priced in the period (``from`` / ``to`` days, inclusive), newest first.",
+        "operationId": "get_funnel_quotes_booking_b2b_desk_quotes_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_test",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Test",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Funnel Quotes Booking B2B Desk Quotes Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Funnel Quotes",
         "tags": [
           "b2b"
         ]
@@ -25274,6 +25490,22 @@
           },
           {
             "in": "query",
+            "name": "served",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Served"
+            }
+          },
+          {
+            "in": "query",
             "name": "blank",
             "required": false,
             "schema": {
@@ -25943,7 +26175,7 @@
     },
     "/booking/catalog/price-workbench": {
       "get": {
-        "description": "AA-1091: every trip plan with its checks, its next step, its reference and provisional price. AA-1260: and its\ncan-operate check (``operable``, filter ``operable``, ``summary.by_operable``), as Price readiness had.",
+        "description": "AA-1091: every trip plan with its checks, its next step, its reference and provisional price. AA-1260: and its\ncan-operate check (``operable``, filter ``operable``, ``summary.by_operable``), as Price readiness had. AA-1394:\n``served=true`` keeps the tours served to agencies (the business owner's \"served\" numbers).",
         "operationId": "price_workbench_report_booking_catalog_price_workbench_get",
         "parameters": [
           {
@@ -26082,6 +26314,22 @@
                 }
               ],
               "title": "Operable"
+            }
+          },
+          {
+            "in": "query",
+            "name": "served",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Served"
             }
           }
         ],

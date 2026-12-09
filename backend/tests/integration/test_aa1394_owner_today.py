@@ -12,6 +12,7 @@ All names, subs and codes are invented."""
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+from datetime import UTC, date, datetime, time
 from typing import Any
 
 import asyncpg
@@ -151,3 +152,105 @@ async def test_funnel_and_sellable_numbers_match_their_lists(http: tuple[httpx.A
             )
         )
         assert len(got["items"]) == country["sellable"], country["country"]
+
+
+# ── the funnel's quotes and holds open the B2B desk lists (live check 09/12/2026) ──
+
+AGENCY = "it-1394 Marigold Trails"
+CLIENT = "it1394client"
+
+
+async def _purge_agency(admin: asyncpg.Connection) -> None:
+    async with admin.transaction():
+        await admin.execute("SET LOCAL ROLE bk_owner")
+        partners = "SELECT id FROM booking.b2b_partners WHERE agency_name LIKE 'it-1394%'"
+        await admin.execute(f"DELETE FROM booking.b2b_holds WHERE partner_id IN ({partners})")  # noqa: S608
+        await admin.execute(f"DELETE FROM booking.b2b_quotes WHERE partner_id IN ({partners})")  # noqa: S608
+        await admin.execute("DELETE FROM booking.b2b_partners WHERE agency_name LIKE 'it-1394%'")
+
+
+async def _quote_and_hold(admin: asyncpg.Connection, pid: str, tag: str, at: datetime, *, held: bool) -> None:
+    """A quote (and a hold on it) created at ``at``, inside the funnel's month whatever today's time zone."""
+    quote = await admin.fetchval(
+        "INSERT INTO booking.b2b_quotes (partner_id, m2m_client_id, proposal_ref, proposal_version, currency,"
+        " fx_rate_per_usd, fx_buffer_pct, fx_as_of, fx_source, pricing_rule_valid_from, margin_applied, card_fee_pct,"
+        " rounding, priced_on, total_b2b_price, price_hash, valid_until, created_at)"
+        " VALUES ($1::uuid, $2, $3, 1, 'USD', 1, 0, $5::date, 'test', $5::date, 0.2, 0, 'none', $5::date,"
+        " 840.00, $4, $5 + interval '2 days', $5) RETURNING id::text",
+        pid,
+        CLIENT,
+        f"PR-1394-{tag}",
+        "b" * 64,
+        at,
+    )
+    if held:
+        await admin.execute(
+            "INSERT INTO booking.b2b_holds (partner_id, m2m_client_id, quote_id, proposal_ref, proposal_version,"
+            " idempotency_key, status, expires_at, created_at) VALUES ($1::uuid, $2, $3::uuid, $4, 1, $5, 'active',"
+            " $6 + interval '2 days', $6)",
+            pid,
+            CLIENT,
+            quote,
+            f"PR-1394-{tag}",
+            f"hold-1394-{tag}",
+            at,
+        )
+
+
+async def test_funnel_quotes_and_holds_equal_the_desk_lists_they_open(
+    http: tuple[httpx.AsyncClient, LocalCis], admin: asyncpg.Connection
+) -> None:
+    c, cis = http
+    headers = _admin(cis, OWNER_SUB)
+    await _purge_agency(admin)
+    try:
+        pid = await admin.fetchval(
+            "INSERT INTO booking.b2b_partners (tenant_id, agency_name, status, billing_currency, m2m_client_id)"
+            " VALUES (gen_random_uuid(), $1, 'active', 'USD', $2) RETURNING id::text",
+            AGENCY,
+            CLIENT,
+        )
+        month = (await _ok(await c.get("/today/owner", headers=headers)))["funnel"]
+        at = datetime.combine(date.fromisoformat(month["from"]), time(12), tzinfo=UTC)
+        await _quote_and_hold(admin, pid, "a", at, held=True)
+        await _quote_and_hold(admin, pid, "b", at, held=False)
+
+        funnel = (await _ok(await c.get("/today/owner", headers=headers)))["funnel"]
+        assert funnel["quotes"] >= 2 and funnel["holds"] >= 1
+        for what in ("quotes", "holds"):
+            href = funnel[f"{what}_href"]
+            assert href == f"/b2b-desk?tab={what}&from={funnel['from']}&to={funnel['to']}&test=1"
+            params = {"from": funnel["from"], "to": funnel["to"], "include_test": "true", "limit": 200}
+            listed = await _ok(await c.get(f"/b2b-desk/{what}", params=params, headers=headers))
+            assert listed["total"] == funnel[what], what
+            mine = [i for i in listed["items"] if i["agency_name"] == AGENCY]
+            assert len(mine) == (2 if what == "quotes" else 1), what
+        quotes = await _ok(
+            await c.get("/b2b-desk/quotes", params={"from": funnel["from"], "to": funnel["to"]}, headers=headers)
+        )
+        assert {i["proposal_ref"]: i["held"] for i in quotes["items"] if i["agency_name"] == AGENCY} == {
+            "PR-1394-a": True,
+            "PR-1394-b": False,
+        }
+        assert "margin_applied" not in quotes["items"][0]
+        bad = await c.get("/b2b-desk/holds", params={"from": funnel["to"], "to": funnel["from"]}, headers=headers)
+        assert bad.status_code == 422
+    finally:
+        await _purge_agency(admin)
+
+
+async def test_served_numbers_equal_the_workbench_served_filter(http: tuple[httpx.AsyncClient, LocalCis]) -> None:
+    c, cis = http
+    headers = _admin(cis, OWNER_SUB)
+    sellable = (await _ok(await c.get("/today/owner", headers=headers)))["sellable"]
+    assert sellable["available"]
+    total = await _ok(await c.get("/catalog/price-workbench", params={"served": "true"}, headers=headers))
+    assert len(total["items"]) == sellable["served"]
+    assert sellable["served_href"] == "/pricing/workbench?served=true"
+    for country in sellable["countries"]:
+        got = await _ok(
+            await c.get(
+                "/catalog/price-workbench", params={"country": country["country"], "served": "true"}, headers=headers
+            )
+        )
+        assert len(got["items"]) == country["served"], country["country"]

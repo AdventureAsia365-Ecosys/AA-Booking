@@ -20,6 +20,8 @@
 // an agency quotes, with their due time; staff record each supplier's answer, remind now or withdraw.
 // AA-1369: an on-request line whose hotel night is on half board / full board / all inclusive while a dinner or meal
 // service is priced the same day shows "Possible double dinner" (check with the supplier; the price is as quoted).
+// AA-1394: tabs "Quotes" and "Holds" (FunnelListsTab.tsx): the agency quotes priced and holds placed in a period, the
+// lists the business owner's B2B funnel numbers open (same totals).
 
 import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
@@ -65,6 +67,7 @@ import { InboxTab, useInbox } from "./InboxTab";
 import { DepartureTiles, DueSoonTile, OnRequestTile, SupplierTiles, deskTabs } from "./DeskHeader";
 import { SupplierRequestsTab } from "./SupplierRequestsTab";
 import { SupplierGateTab } from "./SupplierGateTab";
+import { HoldsTab, QuotesTab } from "./FunnelListsTab";
 import { SupplierOverrideField, overrideText } from "./SupplierOverrideField";
 import { useBookingFormat } from "@/ui/local/useBookingFormat";
 import { useT } from "@/ui/core/useI18n";
@@ -153,6 +156,8 @@ const DESK_TABS: Record<string, () => ReactNode> = {
   "agency-bookings": MovedToAgencyBookings,
   "supplier-requests": SupplierRequestsTab,
   "supplier-gate": SupplierGateTab,
+  quotes: QuotesTab,
+  holds: HoldsTab,
 };
 
 /** The open tab's body ("Inbox" by default). */

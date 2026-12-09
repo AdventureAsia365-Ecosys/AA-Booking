@@ -46,3 +46,12 @@ export function waitingTotal(queues: readonly { available: boolean; count: numbe
 export function wantsOwnerPreview(search: { get(name: string): string | null } | null | undefined): boolean {
   return search?.get("view") === "owner";
 }
+
+/** AA-1394: the URL value of the Terms clauses filter the owner's "Open all N" link sets (`?clauses=to_approve`). */
+export const CLAUSES_TO_APPROVE = "to_approve";
+
+/** The clauses the business owner's terms queue counts (backend owner_today/decide.py CLAUSES_SQL): drafts last edited
+ *  by someone else (she never approves her own edit), so the filtered list total equals the queue's "Open all N". */
+export function clausesToApprove<T extends { status: string; updated_by: string }>(items: readonly T[], me: string): T[] {
+  return items.filter((c) => c.status === "draft" && c.updated_by !== me);
+}

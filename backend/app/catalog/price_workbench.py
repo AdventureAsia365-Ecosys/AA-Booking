@@ -270,10 +270,15 @@ def matches(
     q: str | None,
     missing_check: str | None,
     step: str | None,
+    served: bool | None = None,
 ) -> bool:
+    """``served`` (AA-1394): true keeps the tours served to agencies (next step not ``not_served``), the business
+    owner's "served" numbers; false keeps the others."""
     if not price_readiness.matches(row, status=status, country=country, q=q):
         return False
     if missing_check and missing_check not in row["missing"]:
+        return False
+    if served is not None and (row["next_step"] != NOT_SERVED) != served:
         return False
     return not (step and row["next_step"] != step)
 
@@ -348,6 +353,7 @@ async def build(
     missing_check: str | None = None,
     step: str | None = None,
     operable: str | None = None,
+    served: bool | None = None,
 ) -> dict[str, Any]:
     """The workbench: the summary of every plan and the plans that match the filters. AA-1260 (Price readiness folded
     into Price setup): each row also carries the can-operate check (``operable``), filtered by ``operable`` and counted
@@ -363,7 +369,7 @@ async def build(
         "items": [
             r
             for r in all_rows
-            if matches(r, status=status, country=country, q=q, missing_check=missing_check, step=step)
+            if matches(r, status=status, country=country, q=q, missing_check=missing_check, step=step, served=served)
             and price_readiness.operable_matches(r, operable)
         ],
         "degraded": facts.degraded,

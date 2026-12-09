@@ -5,8 +5,10 @@
 //                       ProfitTile), revenue and cost of the same read (GET /booking/finance/profit/cases, the Costs &
 //                       profit page's), overdue agency invoices (the My work tile, same count as the invoice list)
 //   B2B funnel          quotes priced, holds placed, booked (GET /booking/today/owner `funnel`); booked opens the
-//                       agency trip cases of the month, quotes and holds have no list page yet (no link)
-//   Sellable tours      per country, each sellable count opening the price setup on that country and step "done"
+//                       agency trip cases of the month, quotes and holds the B2B desk tabs "Quotes" / "Holds" of the
+//                       month (AA-1394 live check 09/12/2026: every number has its list, same total)
+//   Sellable tours      per country, each sellable count opening the price setup on that country and step "done", each
+//                       served count the price setup on that country's served tours; the totals likewise
 //   Pilot agencies      Booking's own data per pilot agency (holds, bookings, invoices) and a link to CIS Tenant 360
 // Every number links to the list it counts, filtered so the totals agree. USD only.
 
@@ -90,13 +92,24 @@ export function OwnerMoney({ invoices, invoicesHref }: { invoices: MyWorkTile | 
   );
 }
 
-function Stat({ label, value, children }: { label: string; value: ReactNode; children?: ReactNode }) {
+function Stat({ label, value, children, testId }: { label: string; value: ReactNode; children?: ReactNode; testId?: string }) {
   return (
-    <div className="flex min-w-[120px] flex-1 flex-col gap-1 rounded-lg border border-line bg-card p-3">
+    <div className="flex min-w-[120px] flex-1 flex-col gap-1 rounded-lg border border-line bg-card p-3" data-testid={testId}>
       <span className="text-type-caption text-muted">{label}</span>
       <span className="text-type-h2 font-semibold tabular-nums text-ink">{value}</span>
       {children}
     </div>
+  );
+}
+
+/** A number as a link to the list it counts; the accessible name starts with the visible number (WCAG 2.5.3 label in
+ *  name), then what it opens. Without a list (an older API) the number stays plain. */
+function NumberLink({ n, href, opens }: { n: number; href: string | undefined; opens: string }) {
+  if (!href) return <>{n}</>;
+  return (
+    <Link href={href} className={LINK} aria-label={`${n}, ${opens}`}>
+      {n}
+    </Link>
   );
 }
 
@@ -106,12 +119,12 @@ export function OwnerFunnelCard({ funnel }: { funnel: OwnerFunnel }) {
   const booked = funnel.booked ?? 0;
   const rate = quotes > 0 ? `${Math.round((booked / quotes) * 100)} %` : null;
   return (
-    <Section testId="owner-funnel" title={tr("B2B funnel this month")} description={tr("Agency quotes, holds and bookings from {0} to {1}. Quotes and holds have no list page yet.", funnel.from, funnel.to)}>
+    <Section testId="owner-funnel" title={tr("B2B funnel this month")} description={tr("Agency quotes, holds and bookings from {0} to {1}. Each number opens the list it counts.", funnel.from, funnel.to)}>
       {funnel.available ? (
         <div className="flex flex-wrap gap-3">
-          <Stat label={tr("Quotes priced")} value={quotes} />
-          <Stat label={tr("Holds placed")} value={funnel.holds ?? 0} />
-          <Stat label={tr("Booked")} value={<Link href={funnel.booked_href ?? "/cases"} className={LINK} aria-label={`${booked}, ${tr("Booked: open the agency trip cases of this month")}`}>{booked}</Link>}>
+          <Stat testId="owner-funnel-quotes" label={tr("Quotes priced")} value={<NumberLink n={quotes} href={funnel.quotes_href} opens={tr("Quotes priced: open the agency quotes of this month")} />} />
+          <Stat testId="owner-funnel-holds" label={tr("Holds placed")} value={<NumberLink n={funnel.holds ?? 0} href={funnel.holds_href} opens={tr("Holds placed: open the agency holds of this month")} />} />
+          <Stat testId="owner-funnel-booked" label={tr("Booked")} value={<NumberLink n={booked} href={funnel.booked_href ?? "/cases"} opens={tr("Booked: open the agency trip cases of this month")} />}>
             {rate && <span className="text-type-caption text-muted">{tr("{0} of quotes", rate)}</span>}
           </Stat>
         </div>
@@ -130,8 +143,14 @@ const SELLABLE_COLUMNS: ColumnDef<SellableCountry, unknown>[] = [
     accessorKey: "sellable",
     cell: ({ row }) => <SellableLink c={row.original} />,
   },
-  { id: "served", header: "Served", accessorKey: "served" },
+  { id: "served", header: "Served", accessorKey: "served", cell: ({ row }) => <ServedLink c={row.original} /> },
 ];
+
+function ServedLink({ c }: { c: SellableCountry }) {
+  const tr = useT(MSG);
+  const tx = useTx();
+  return <NumberLink n={c.served} href={c.served_href} opens={tr("{0}: open its served tours", tx(c.country))} />;
+}
 
 function SellableLink({ c }: { c: SellableCountry }) {
   const tr = useT(MSG);
@@ -160,9 +179,21 @@ function SellableTable({ s }: { s: OwnerSellable }) {
   );
 }
 
+/** "41 sellable of 63 served tours", each number opening the price setup on the tours it counts. */
+function SellableHead({ s }: { s: OwnerSellable }) {
+  const tr = useT(MSG);
+  const sellable = <NumberLink n={s.sellable ?? 0} href={s.sellable_href} opens={tr("Sellable tours: open them in the price setup")} />;
+  const served = <NumberLink n={s.served ?? 0} href={s.served_href} opens={tr("Served tours: open them in the price setup")} />;
+  return (
+    <span data-testid="owner-sellable-head">
+      {sellable} {tr("sellable of")} {served} {tr("served tours")}
+    </span>
+  );
+}
+
 export function OwnerSellableCard({ sellable }: { sellable: OwnerSellable }) {
   const tr = useT(MSG);
-  const head = sellable.available ? tr("{0} sellable of {1} served tours", sellable.sellable ?? 0, sellable.served ?? 0) : undefined;
+  const head = sellable.available ? <SellableHead s={sellable} /> : undefined;
   return (
     <Section testId="owner-sellable" title={tr("Sellable tours by country")} description={head}>
       {!sellable.available ? (

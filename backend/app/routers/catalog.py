@@ -397,9 +397,11 @@ async def price_workbench_report(
     missing: WorkbenchCheck | None = None,
     next_step: WorkbenchStep | None = None,
     operable: Annotated[Literal["ready", "warnings", "blocked", "exception"] | None, Query()] = None,
+    served: bool | None = None,
 ) -> dict[str, Any]:
     """AA-1091: every trip plan with its checks, its next step, its reference and provisional price. AA-1260: and its
-    can-operate check (``operable``, filter ``operable``, ``summary.by_operable``), as Price readiness had."""
+    can-operate check (``operable``, filter ``operable``, ``summary.by_operable``), as Price readiness had. AA-1394:
+    ``served=true`` keeps the tours served to agencies (the business owner's "served" numbers)."""
     async with pool.acquire() as conn:
         return await price_workbench.build(
             conn,
@@ -410,6 +412,7 @@ async def price_workbench_report(
             missing_check=missing,
             step=next_step,
             operable=operable,
+            served=served,
         )
 
 
@@ -429,6 +432,7 @@ async def price_import_template(
     q: SearchQuery = None,
     missing: WorkbenchCheck | None = None,
     next_step: WorkbenchStep | None = None,
+    served: bool | None = None,
     blank: bool = False,
 ) -> Response:
     """AA-1091: the price setup workbook, prefilled with the plans the workbench filters select (``blank`` = empty)."""
@@ -441,7 +445,7 @@ async def price_import_template(
             content = price_import.template(notes, lists)
         else:
             report = await price_workbench.build(
-                conn, on=day, status=status, country=country, q=q, missing_check=missing, step=next_step
+                conn, on=day, status=status, country=country, q=q, missing_check=missing, step=next_step, served=served
             )
             content = await price_import.prefilled(conn, report["items"], today=day, notes=notes, lists=lists)
     return Response(

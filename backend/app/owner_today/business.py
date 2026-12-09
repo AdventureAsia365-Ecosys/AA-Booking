@@ -7,14 +7,17 @@ cannot be read:
   counted over whole UTC days, the day bounds of the trip case list's ``from`` / ``to`` filter
   (:func:`app.trip_cases.service.case_filter`): quotes priced for agencies (``booking.b2b_quotes``), holds placed
   (``booking.b2b_holds``) and trip cases booked by agencies (source ``crm``, counted with the case list's own WHERE, so
-  the number opens ``/cases?source=crm&from&to`` with the same total). Quotes and holds have no staff list page yet: the
-  page shows them without a link. Every agency counts, the synthetic E2E agencies included (the case list has no agency
-  filter either), so the three numbers stay comparable.
+  the number opens ``/cases?source=crm&from&to`` with the same total). Quotes and holds are counted with the B2B desk
+  lists' own condition (:mod:`app.b2b.funnel_lists`) and open the desk tabs
+  ``/b2b-desk?tab=quotes|holds&from&to&test=1`` with the same total. Every agency counts, the synthetic E2E agencies
+  included (the case list has no agency filter either, so the desk links switch test data on), and the three numbers
+  stay comparable.
 - **Sellable tours by country** (``pricing.read``). The price workbench's own rows
   (:func:`app.catalog.price_workbench.rows`, the price setup card's read): per country, the tours served to agencies
   (next step not ``not_served``) and the sellable ones (next step ``done``); each sellable count opens
-  ``/pricing/workbench?country=<c>&next_step=done``, whose filter (:func:`app.catalog.price_workbench.matches`) gives
-  the same number.
+  ``/pricing/workbench?country=<c>&next_step=done`` and each served count ``/pricing/workbench?country=<c>&served=true``
+  (the totals: the same without ``country``), whose filter (:func:`app.catalog.price_workbench.matches`) gives the
+  same number.
 - **Pilot agencies** (``agency_billing.read``). The B2B partners of the pilot tenant (``catalog.v_tenant_account_v1``
   ``is_pilot``, :func:`app.pilot.pilot_tenants`; unreadable view = ``available: false``): holds active now, bookings
   confirmed, invoices open and overdue (each invoice count with the invoice list's WHERE,
@@ -26,7 +29,7 @@ from __future__ import annotations
 
 import calendar
 import logging
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import date
 from typing import Any
 from urllib.parse import urlencode
 
@@ -35,6 +38,7 @@ import asyncpg
 from app import pilot
 from app.agency_billing import invoices as agency_invoices
 from app.auth.staff import Staff
+from app.b2b import funnel_lists
 from app.catalog import cost_sheet, price_readiness, price_workbench
 from app.errors import Unavailable
 from app.trip_cases import service as trip_cases
@@ -50,16 +54,11 @@ def month_of(today: date) -> tuple[date, date]:
     return today.replace(day=1), today.replace(day=calendar.monthrange(today.year, today.month)[1])
 
 
-def _day(value: date) -> datetime:
-    return datetime.combine(value, time.min, tzinfo=UTC)
-
-
 # ── funnel ───────────────────────────────────────────────────────────────────
 
-FUNNEL_SQL = """
-SELECT (SELECT count(*)::int FROM booking.b2b_quotes WHERE created_at >= $1 AND created_at < $2) AS quotes,
-       (SELECT count(*)::int FROM booking.b2b_holds WHERE created_at >= $1 AND created_at < $2) AS holds
-"""
+
+def _desk_href(tab: str, first: date, last: date) -> str:
+    return "/b2b-desk?" + urlencode({"tab": tab, "from": first.isoformat(), "to": last.isoformat(), "test": "1"})
 
 
 async def funnel(conn: asyncpg.Connection, staff: Staff, today: date) -> dict[str, Any] | None:
@@ -67,7 +66,8 @@ async def funnel(conn: asyncpg.Connection, staff: Staff, today: date) -> dict[st
         return None
     first, last = month_of(today)
     try:
-        row = await conn.fetchrow(FUNNEL_SQL, _day(first), _day(last + timedelta(days=1)))
+        quotes = await funnel_lists.count(conn, "quotes", first, last, include_test=True)
+        holds = await funnel_lists.count(conn, "holds", first, last, include_test=True)
         booked = await trip_cases.case_queue(conn, source=B2B_SOURCE, created_from=first, created_to=last)
     except READ_ERRORS as exc:
         log.warning("owner_today_funnel_unavailable error=%s", type(exc).__name__)
@@ -77,8 +77,10 @@ async def funnel(conn: asyncpg.Connection, staff: Staff, today: date) -> dict[st
         "available": True,
         "from": first.isoformat(),
         "to": last.isoformat(),
-        "quotes": row["quotes"],
-        "holds": row["holds"],
+        "quotes": quotes,
+        "quotes_href": _desk_href("quotes", first, last),
+        "holds": holds,
+        "holds_href": _desk_href("holds", first, last),
         "booked": int(booked["count"] or 0),
         "booked_href": f"/cases?{query}",
     }
@@ -99,6 +101,7 @@ def by_country(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
             "country": name,
             **c,
             "href": "/pricing/workbench?" + urlencode({"country": name, "next_step": price_workbench.DONE}),
+            "served_href": "/pricing/workbench?" + urlencode({"country": name, "served": "true"}),
         }
         for name, c in counts.items()
         if c["served"]
@@ -120,6 +123,8 @@ async def sellable(conn: asyncpg.Connection, staff: Staff) -> dict[str, Any] | N
         "degraded": bool(facts.degraded),
         "sellable": sum(c["sellable"] for c in countries),
         "served": sum(c["served"] for c in countries),
+        "sellable_href": "/pricing/workbench?" + urlencode({"next_step": price_workbench.DONE}),
+        "served_href": "/pricing/workbench?" + urlencode({"served": "true"}),
         "countries": countries,
     }
 

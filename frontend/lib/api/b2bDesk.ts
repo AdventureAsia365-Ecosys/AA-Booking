@@ -188,7 +188,53 @@ export interface DeskDepartures {
   to: IsoDate;
 }
 
+/** AA-1394: the lists behind the business owner's B2B funnel (GET /booking/b2b-desk/quotes and /holds). */
+export interface FunnelQuote {
+  id: string;
+  created_at: IsoDateTime;
+  agency_name: string;
+  proposal_ref: string;
+  proposal_version: number;
+  currency: string;
+  /** The quoted agency price, exact text in `currency`. */
+  total_b2b_price: string;
+  valid_until: IsoDateTime;
+  partner_tier_code: string | null;
+  /** A hold was placed on this quote. */
+  held: boolean;
+  test_data: boolean;
+}
+
+export type FunnelHoldStatus = "active" | "confirmed" | "expired" | "released";
+
+export interface FunnelHold {
+  id: string;
+  created_at: IsoDateTime;
+  agency_name: string;
+  proposal_ref: string;
+  proposal_version: number;
+  status: FunnelHoldStatus;
+  expires_at: IsoDateTime;
+  confirmed_at: IsoDateTime | null;
+  /** The trip case the hold became (confirmed holds). */
+  case_code: string | null;
+  test_data: boolean;
+}
+
+export interface FunnelPage<T> {
+  from: IsoDate | null;
+  to: IsoDate | null;
+  total: number;
+  limit: number;
+  offset: number;
+  items: T[];
+}
+
+export type FunnelQuery = { from?: string; to?: string; include_test?: boolean; limit?: number; offset?: number };
+
 export const b2bDeskApi = {
+  quotes: (q: FunnelQuery) => bkGet<FunnelPage<FunnelQuote>>("b2b-desk/quotes", q),
+  holds: (q: FunnelQuery) => bkGet<FunnelPage<FunnelHold>>("b2b-desk/holds", q),
   inbox: (includeTest = false) => bkGet<DeskInbox>("b2b-desk/inbox", { include_test: includeTest }),
   summary: (includeTest = false) => bkGet<DeskSummary>("b2b-desk/summary", { include_test: includeTest }),
   onRequest: (q: { state?: LineState; limit?: number; offset?: number; include_test?: boolean }) =>

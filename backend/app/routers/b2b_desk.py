@@ -7,6 +7,9 @@ outcome as events on ``GET /booking/b2b/v1/events``.
 - ``GET /inbox`` (AA-1322, ``app.b2b.desk_inbox``): one list of the cases where the next move is AA's while an agency
   waits (quote requested, supplier answered, price changed, agency confirmed, payment received, hold ends soon),
   longest wait first; the draft invoices and payments to approve only for ``agency_billing.read``.
+- ``GET /quotes`` and ``GET /holds`` (AA-1394, ``from`` / ``to`` days, ``include_test``, paged;
+  ``app.b2b.funnel_lists``): the agency quotes priced and holds placed in a period, the lists behind the business
+  owner's B2B funnel numbers.
 - ``GET /on-request?state=open|answered|all``: lines of confirmed B2B bookings held on request, with the SLA badge.
 - ``POST /on-request/{hold_id}/lines/{line_ref}/accept`` (AA-1358: only with the supplier's confirmation, or an
   administrator's ``override_reason``) and ``…/decline`` (``decline_code``).
@@ -74,13 +77,14 @@ from app.b2b import (
     desk_bookings,
     desk_counts,
     desk_inbox,
+    funnel_lists,
     manifest,
     price_adjustments,
     quotes,
     vouchers,
 )
 from app.b2b.components import ask_from_request
-from app.errors import NotFound, Unavailable
+from app.errors import Invalid, NotFound, Unavailable
 from app.ops import lifecycle
 from app.pricing import policy_values
 from app.routers.b2b import QuoteLineRequest
@@ -196,6 +200,54 @@ async def get_inbox(staff: CanRead, pool: Pool, include_test: bool = False) -> d
     agencies too)."""
     async with pool.acquire() as conn:
         return await desk_inbox.inbox(conn, billing=staff.can(desk_inbox.BILLING_PERMISSION), include_test=include_test)
+
+
+FunnelList = Literal["quotes", "holds"]
+
+
+async def _funnel_page(
+    what: FunnelList,
+    pool: asyncpg.Pool,
+    start: date | None,
+    end: date | None,
+    include_test: bool,
+    limit: int,
+    offset: int,
+) -> dict[str, Any]:
+    if start and end and end < start:
+        raise Invalid("invalid_period", "to is on or after from")
+    async with pool.acquire() as conn:
+        return await funnel_lists.page(
+            conn, what, start=start, end=end, include_test=include_test, limit=limit, offset=offset
+        )
+
+
+@router.get("/quotes")
+async def get_funnel_quotes(
+    _: CanRead,
+    pool: Pool,
+    start: Annotated[date | None, Query(alias="from")] = None,
+    end: Annotated[date | None, Query(alias="to")] = None,
+    include_test: bool = False,
+    limit: Annotated[int, Query(ge=1, le=funnel_lists.MAX_PAGE)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> dict[str, Any]:
+    """AA-1394: the agency quotes priced in the period (``from`` / ``to`` days, inclusive), newest first."""
+    return await _funnel_page("quotes", pool, start, end, include_test, limit, offset)
+
+
+@router.get("/holds")
+async def get_funnel_holds(
+    _: CanRead,
+    pool: Pool,
+    start: Annotated[date | None, Query(alias="from")] = None,
+    end: Annotated[date | None, Query(alias="to")] = None,
+    include_test: bool = False,
+    limit: Annotated[int, Query(ge=1, le=funnel_lists.MAX_PAGE)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> dict[str, Any]:
+    """AA-1394: the holds agencies placed in the period (``from`` / ``to`` days, inclusive), newest first."""
+    return await _funnel_page("holds", pool, start, end, include_test, limit, offset)
 
 
 @router.get("/on-request")
