@@ -10,6 +10,7 @@ import type { TripCheckStatus } from "@/lib/api/tripChecks";
 import type { PayoutState, SupplierBillStatus } from "@/lib/api/supplierBills";
 import type { ReadinessStatus } from "@/lib/api/priceReadiness";
 import { Badge, type Tone } from "@/ui/core/Badge";
+import { enumLabel } from "@/ui/core/format";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
 import { MSG } from "./StatusBadge.messages";
@@ -161,18 +162,23 @@ export function Pill({
 }) {
   const tx = useTx();
   const icon = tone === "orange" && dot ? <Send size={12} strokeWidth={2.2} aria-hidden="true" style={{ flexShrink: 0 }} data-kit-badge-icon="" /> : undefined;
-  const badge = (
-    <Badge tone={KIT_TONE[tone]} dot={dot} icon={icon} caps={upper}>
-      {children}
-    </Badge>
-  );
-  // The kit chip carries no tooltip of its own for a composed label; the help text sits on a wrapper.
-  return title ? (
-    <span title={tx(title)} className="inline-flex min-w-0 max-w-full">
-      {badge}
+  if (!title) {
+    return (
+      <Badge tone={KIT_TONE[tone]} dot={dot} icon={icon} caps={upper}>
+        {children}
+      </Badge>
+    );
+  }
+  // With help text: the kit Badge puts its own `title` (the label) on the chip when its child is a plain string, and
+  // the browser shows the innermost title, which would hide the help. So the label goes in as an element (the kit's
+  // ellipsis span, with the kit's enum label for a machine token) and the help sits on the wrapper alone.
+  const label = typeof children === "string" ? enumLabel(children) : children;
+  return (
+    <span title={tx(title)} data-pill-help="" className="inline-flex min-w-0 max-w-full">
+      <Badge tone={KIT_TONE[tone]} dot={dot} icon={icon} caps={upper}>
+        <span style={{ overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>{label}</span>
+      </Badge>
     </span>
-  ) : (
-    badge
   );
 }
 

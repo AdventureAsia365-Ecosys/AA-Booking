@@ -219,6 +219,21 @@ for (const scheme of ["light", "dark"] as const) {
   });
 }
 
+// AA-1391: a chip with help text keeps that help on hover. The kit Badge titles a plain string label with the label
+// itself, and the browser shows the innermost title, so Pill hands the label in as an element: the closest title
+// above the label is the help, and no chip under a help wrapper carries a title of its own.
+test("a status chip with help shows the help on hover, not its own label", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const seen = await prepare(page, baseURL!);
+  await page.goto("/b2b-desk?tab=on-request", { waitUntil: "domcontentloaded" });
+  const label = page.locator("main [data-pill-help] [data-kit-badge]").getByText("Overdue", { exact: true }).first();
+  await expect(label).toBeVisible();
+  const shown = await label.evaluate((el) => el.closest("[title]")?.getAttribute("title") ?? null);
+  expect(shown).toBe("Past the 1 business day answer deadline");
+  await expect(page.locator("main [data-pill-help] [data-kit-badge][title]")).toHaveCount(0);
+  expect(seen.errors).toEqual([]);
+});
+
 test("the tech lead's preview: /today?view=owner asks for the preview and says so", async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const seen = await prepare(page, baseURL!);
