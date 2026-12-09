@@ -7,7 +7,8 @@ One queue per kind of decision the business owner takes, in this order, each onl
                                                         counter)                 approvable=me)
     supplier_bills_to_approve   bill.approve            My work tile             /billing (received, mine)
     supplier_bank_to_approve    supplier_bank.approve   My work tile             /suppliers (bank=pending, mine)
-    terms_clauses_to_approve    terms_clause.approve    the drafts (all)         /agency-billing?tab=settings
+    terms_clauses_to_approve    terms_clause.approve    the drafts (all)         /agency-billing (tab=settings,
+                                                                                 clauses=to_approve)
     agency_prices_to_approve    pricing.approve         :mod:`.prices` (all)     /pricing/agency-tiers
     billing_changes_to_approve  billing_config.approve  My work tile, no items   /agency-billing (tab=settings,
                                                                                  approvable=me)
@@ -133,6 +134,10 @@ async def _bank_items(conn: asyncpg.Connection, staff: Staff, n: int) -> list[di
 
 # ── partner terms clauses ────────────────────────────────────────────────────
 
+# AA-1394 (live check 09/12/2026): "Open all N" opens the Terms clauses list filtered to the drafts the caller may
+# approve (draft, last edited by another person: the same rule as CLAUSES_SQL), so the list total is N.
+CLAUSES_HREF = "/agency-billing?tab=settings&clauses=to_approve"
+
 CLAUSES_SQL = """
 SELECT code, heading, body, version, updated_at, count(*) OVER ()::int AS total, min(updated_at) OVER () AS oldest
   FROM booking.partner_terms_clause
@@ -149,7 +154,7 @@ async def _clauses(conn: asyncpg.Connection, staff: Staff, n: int) -> dict[str, 
             "terms_clause",
             r["code"],
             r["heading"],
-            "/agency-billing?tab=settings",
+            CLAUSES_HREF,
             detail=f"Version {r['version']}",
             change={"before": None, "after": f"{r['heading']} (version {r['version']})"},
             version=r["version"],
@@ -246,9 +251,7 @@ async def band(conn: asyncpg.Connection, staff: Staff, n: int = open_items.MAX_I
     """The queues of the band the caller holds, in display order (see the module docstring)."""
     queues = [await _tile_queue(conn, staff, key, path, n) for key, path in TILE_QUEUES]
     queues.append(
-        await _own_queue(
-            conn, staff, "terms_clauses_to_approve", "terms_clause.approve", "/agency-billing?tab=settings", _clauses, n
-        )
+        await _own_queue(conn, staff, "terms_clauses_to_approve", "terms_clause.approve", CLAUSES_HREF, _clauses, n)
     )
     queues.append(
         await _own_queue(

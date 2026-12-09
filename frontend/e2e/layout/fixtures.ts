@@ -54,7 +54,9 @@ import type { ParamVersion, PolicyListing, PolicyParam } from "../../lib/api/pol
 import type { ComponentSuggestions, NextStep, PlanComponents, SuggestionCandidate, Workbench, WorkbenchItem } from "../../lib/api/priceWorkbench";
 import type { HolidayEvent, Person, PlanCalendar, PriceVersion, SeasonCalendar, SeasonCode, VersionList } from "../../lib/api/priceVersions";
 import type { OrphanedPlanItem, PriceMatrix, TripPlanDetail, TripPlanFacets, TripPlanListItem } from "../../lib/api/tripPlans";
-import type { DeskDepartures, DeskInbox, DeskSummary, InboxItem, OnRequestLine, OnRequestPage } from "../../lib/api/b2bDesk";
+import type {
+  DeskDepartures, DeskInbox, DeskSummary, FunnelHold, FunnelPage, FunnelQuote, InboxItem, OnRequestLine, OnRequestPage,
+} from "../../lib/api/b2bDesk";
 import type { Allotment, AllotmentList, Departure, DepartureList } from "../../lib/api/departures";
 import type { BoardDeparture, BoardDetail, BoardPage } from "../../lib/api/departureBoard";
 import type { CountryDetail, CountryItem, CountryList, DestinationDetail, DestinationItem, DestinationPage } from "../../lib/api/geo";
@@ -2422,18 +2424,21 @@ export const OWNER_TODAY: OwnerToday = {
     { key: "supplier_bank_to_approve", capability: "supplier_bank.approve", available: true, count: 1, oldest_at: EARLIER, href: "/suppliers?bank=pending&approvable=me", items: [
       decision("bank", "SUP-0042", "Lantern Bay Journeys", { href: "/suppliers/SUP-0042?tab=bank", detail: "VND", change: { before: "ACB •••• 1234", after: "Vietcombank •••• 6789" } }),
     ] },
-    { key: "terms_clauses_to_approve", capability: "terms_clause.approve", available: true, count: 1, oldest_at: EARLIER, href: "/agency-billing?tab=settings", items: [
-      decision("terms_clause", "price_error", "Price errors", { href: "/agency-billing?tab=settings", detail: "Version 3", change: { before: null, after: "Price errors (version 3)" }, version: 3, text: "If a price shown to an agency is plainly wrong, AA may correct it before the booking is confirmed." }),
+    { key: "terms_clauses_to_approve", capability: "terms_clause.approve", available: true, count: 1, oldest_at: EARLIER, href: "/agency-billing?tab=settings&clauses=to_approve", items: [
+      decision("terms_clause", "price_error", "Price errors", { href: "/agency-billing?tab=settings&clauses=to_approve", detail: "Version 3", change: { before: null, after: "Price errors (version 3)" }, version: 3, text: "If a price shown to an agency is plainly wrong, AA may correct it before the booking is confirmed." }),
     ] },
     { key: "agency_prices_to_approve", capability: "pricing.approve", available: true, count: 7, oldest_at: EARLIER, href: "/pricing/agency-tiers", items: range(5).map((i) =>
       decision("tier_discount", uuid("d", i), `Tier ${["Gold", "Silver", "Standard", "Gold", "Silver"][i]}`, { href: "/pricing/agency-tiers", detail: "From 2026-11-01", change: { before: `${i}%`, after: `${i + 3}%` } }),
     ) },
     { key: "billing_changes_to_approve", capability: "billing_config.approve", available: true, count: 1, oldest_at: EARLIER, href: "/agency-billing?tab=settings&approvable=me", items: [] },
   ],
-  funnel: { available: true, from: "2026-10-01", to: "2026-10-31", quotes: 48, holds: 17, booked: 9, booked_href: "/cases?source=crm&from=2026-10-01&to=2026-10-31" },
-  sellable: { available: true, degraded: false, sellable: 41, served: 63, countries: ["Vietnam", "Cambodia", "Laos", "Thailand"].map((country, i) => ({
-    country, served: 24 - i * 5, sellable: 17 - i * 4, href: `/pricing/workbench?country=${country}&next_step=done`,
-  })) },
+  funnel: { available: true, from: "2026-10-01", to: "2026-10-31", quotes: 48, quotes_href: "/b2b-desk?tab=quotes&from=2026-10-01&to=2026-10-31&test=1",
+    holds: 17, holds_href: "/b2b-desk?tab=holds&from=2026-10-01&to=2026-10-31&test=1", booked: 9, booked_href: "/cases?source=crm&from=2026-10-01&to=2026-10-31" },
+  sellable: { available: true, degraded: false, sellable: 41, served: 63, sellable_href: "/pricing/workbench?next_step=done", served_href: "/pricing/workbench?served=true",
+    countries: ["Vietnam", "Cambodia", "Laos", "Thailand"].map((country, i) => ({
+      country, served: 24 - i * 5, sellable: 17 - i * 4, href: `/pricing/workbench?country=${country}&next_step=done`,
+      served_href: `/pricing/workbench?country=${country}&served=true`,
+    })) },
   pilots: { available: true, agencies: [
     { partner_id: uuid("a", 0), tenant_id: uuid("t", 0), agency_name: "Lanternfield Travel 1", status: "active", tier_code: "standard", holds_active: 3, bookings: 5, invoices_open: { count: 2, href: `/agency-billing?tab=invoices&status=issued&tenant=${uuid("t", 0)}` }, invoices_overdue: { count: 1, href: `/agency-billing?tab=invoices&status=overdue&tenant=${uuid("t", 0)}` } },
   ] },
@@ -2650,6 +2655,7 @@ export function answer(method: string, path: string, query: URLSearchParams): Fi
 
   if (p === "b2b-desk/summary") return ok(DESK_SUMMARY);
   if (p === "b2b-desk/inbox") return ok(DESK_INBOX);
+  if (p === "b2b-desk/quotes" || p === "b2b-desk/holds") return ok(funnelPage(p === "b2b-desk/quotes" ? "quotes" : "holds", query));
   if (p === "b2b-desk/on-request") {
     const state = (query.get("state") || "open") as OnRequestPage["state"];
     return ok({ ...page(range(ROWS).map(onRequestLine), 63), state } satisfies OnRequestPage);
@@ -2742,3 +2748,27 @@ export function answer(method: string, path: string, query: URLSearchParams): Fi
 
   return null;
 }
+
+// AA-1394: the B2B desk "Quotes" / "Holds" tabs. The funnel's own period with test data on answers the funnel's number
+// as the list total (what the API guarantees with one count query); any other query answers another total, so a link
+// built with the wrong period or without `test=1` shows a total that differs from the tile.
+const FUNNEL_AGENCIES = ["Lanternfield Travel 1", "Harbourlight Tours", "Quietcove Agency"];
+function funnelPage(what: "quotes" | "holds", query: URLSearchParams): FunnelPage<FunnelQuote> | FunnelPage<FunnelHold> {
+  const f = OWNER_TODAY.funnel!;
+  const same = query.get("from") === f.from && query.get("to") === f.to && query.get("include_test") === "true";
+  const total = same ? (what === "quotes" ? f.quotes! : f.holds!) : 5;
+  const n = Math.min(total, Number(query.get("limit")) || ROWS);
+  const base = (i: number) => ({
+    id: uuid("f", i), created_at: `2026-10-${pad((i % 28) + 1, 2)}T09:30:00+00:00`, agency_name: FUNNEL_AGENCIES[i % 3]!,
+    proposal_ref: `PR-2026-${pad(400 + i, 4)}`, proposal_version: 1 + (i % 2), test_data: i % 5 === 4,
+  });
+  const meta = { from: query.get("from"), to: query.get("to"), total, limit: Number(query.get("limit")) || ROWS, offset: 0 };
+  if (what === "quotes") {
+    return { ...meta, items: range(n).map((i): FunnelQuote => ({ ...base(i), currency: i % 3 ? "USD" : "EUR", total_b2b_price: `${1200 + i * 35}.00`,
+      valid_until: `2026-10-${pad((i % 28) + 1, 2)}T21:30:00+00:00`, partner_tier_code: i % 2 ? "standard" : null, held: i % 3 === 0 })) };
+  }
+  const states: FunnelHold["status"][] = ["active", "confirmed", "expired", "released"];
+  return { ...meta, items: range(n).map((i): FunnelHold => ({ ...base(i), status: states[i % 4]!, expires_at: `2026-10-${pad((i % 28) + 1, 2)}T21:30:00+00:00`,
+    confirmed_at: i % 4 === 1 ? NOW : null, case_code: i % 4 === 1 ? `TC-2026-${pad(300 + i, 4)}` : null })) };
+}
+

@@ -212,6 +212,8 @@ export const M = defineMessages(
     // AA-1260: Price readiness folded in (the step rail, the can-operate check, the readiness CSV)
     railLabel: "Tours by next step",
     railAll: "All tours",
+    servedOnly: "Showing the tours served to agencies only (the business owner's Today counts these).",
+    servedShowAll: "Show every tour",
     colOperable: "Can operate",
     filterOperable: "Can operate",
     filterOperableAll: "Any",
@@ -459,6 +461,8 @@ export const M = defineMessages(
     discardKeep: "Tiếp tục sửa",
     railLabel: "Tour theo bước tiếp theo",
     railAll: "Mọi tour",
+    servedOnly: "Chỉ hiện các tour đang phục vụ đại lý (Today của chủ doanh nghiệp đếm các tour này).",
+    servedShowAll: "Hiện mọi tour",
     colOperable: "Vận hành được",
     filterOperable: "Vận hành được",
     filterOperableAll: "Bất kỳ",

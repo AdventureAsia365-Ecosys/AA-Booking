@@ -72,6 +72,7 @@ import {
   Pressable,
   Section,
   TripCaseStatusBadge,
+  Pill,
   VersionBadgePill,
   useCan,
   useToast,
@@ -319,7 +320,7 @@ function Builder({ c, v }: { c: TripCaseDetail; v: VersionWithItems }) {
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="font-display text-2xl font-semibold text-ink">{tr("Proposal V")}{v.version_number}</h1>
                 <VersionBadgePill badge={v.badge} />
-                {itemsDirty && <span className="rounded-full bg-warning-soft px-2 py-0.5 text-[11px] font-semibold text-warning">{tr("Unsaved changes")}</span>}
+                {itemsDirty && <Pill tone="warning">{tr("Unsaved changes")}</Pill>}
               </div>
               <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
                 <Code>{c.code}</Code>
@@ -799,9 +800,7 @@ function ItemCard({
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="min-w-0 break-words text-sm font-medium text-ink">{tx(item.title)}</span>
-          <span className="rounded-full bg-accent-tint px-2 py-0.5 text-[11px] font-semibold text-accent-deep">
-            {item.day_to > item.day_from ? tr("Days {0}–{1}", item.day_from, item.day_to) : tr("Day {0}", item.day_from)}
-          </span>
+          <Pill tone="accent" dot={false}>{item.day_to > item.day_from ? tr("Days {0}–{1}", item.day_from, item.day_to) : tr("Day {0}", item.day_from)}</Pill>
           {item.source_tour_id && <FromCisTag />}
           {item.supply && (
             <span className="rounded-full border border-line bg-panel px-2 py-0.5 text-[11px] font-medium text-body" title={item.supply.code}>

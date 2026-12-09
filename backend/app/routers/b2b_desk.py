@@ -7,6 +7,7 @@ outcome as events on ``GET /booking/b2b/v1/events``.
 - ``GET /inbox`` (AA-1322, ``app.b2b.desk_inbox``): one list of the cases where the next move is AA's while an agency
   waits (quote requested, supplier answered, price changed, agency confirmed, payment received, hold ends soon),
   longest wait first; the draft invoices and payments to approve only for ``agency_billing.read``.
+- ``GET /quotes`` and ``GET /holds`` (AA-1394): :mod:`app.routers.b2b_funnel_lists`.
 - ``GET /on-request?state=open|answered|all``: lines of confirmed B2B bookings held on request, with the SLA badge.
 - ``POST /on-request/{hold_id}/lines/{line_ref}/accept`` (AA-1358: only with the supplier's confirmation, or an
   administrator's ``override_reason``) and ``…/decline`` (``decline_code``).

@@ -68,6 +68,7 @@ from app.routers import (
     b2b,
     b2b_addons,
     b2b_desk,
+    b2b_funnel_lists,
     b2b_partners,
     b2b_tariff,
     catalog,
@@ -293,6 +294,7 @@ def create_app(
     app.include_router(supplier_requests.router)  # AA-1357: supplier requests on the B2B desk (bk-081)
     app.include_router(supplier_gate.router)  # AA-1358: holds waiting for their suppliers (confirm gate)
     app.include_router(b2b_desk.router)
+    app.include_router(b2b_funnel_lists.router)  # AA-1394: GET /booking/b2b-desk/quotes|holds (owner funnel lists)
     app.include_router(supplier_bookings.router)
     app.include_router(trip_checks.router)
     app.include_router(supplier_bills.router)

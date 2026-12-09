@@ -25,6 +25,9 @@ export function deskTabs(t: DeskT, s: DeskSummary | undefined, inboxTotal?: numb
     { key: "departures", label: t("Departures & incidents"), count: s ? s.open_incidents + (s.departures_at_risk ?? 0) : undefined },
     { key: "supplier-requests", label: t("Supplier requests"), count: s?.supplier_requests?.open },
     { key: "supplier-gate", label: t("Waiting for suppliers"), count: s?.supplier_gate?.waiting },
+    // AA-1394: the lists behind the business owner's B2B funnel (quotes priced, holds placed); no badge (a period list).
+    { key: "quotes", label: t("Quotes") },
+    { key: "holds", label: t("Holds") },
   ];
 }
 
