@@ -11,7 +11,10 @@
 
 // ── kit core (portable) ────────────────────────────────────────────────────────────────────────────────────────
 export * from "./core/tokens";
-export * from "./core/brand";
+// Not BRAND, the raw hex palette (AA-1227, kit rule 14 no-brand-object): pages read the theme-aware K / token classes.
+export {
+  BTN_PRIMARY_TEXT, BTN_RADIUS, FONT_DISPLAY, FONT_MONO, FONT_SANS, LOGO_SRC, SITE_URL, SUPPORT_EMAIL,
+} from "./core/brand";
 export * from "./core/primitives";
 export * from "./core/Modal";
 export * from "./core/Drawer";

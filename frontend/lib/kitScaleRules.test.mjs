@@ -45,7 +45,17 @@ test("kit-new-rules: a rule is new only when on at the head and off at the base 
   const base = async (f) => ({ rules: { R: [2], ...(f === "app/b.tsx" ? { M: [0] } : { M: [2] }) } });
   assert.deepEqual(await newRules(supp, head, base), ["M", "N"]);
   const baseOnForA = async (f) => ({ rules: f === "app/a.tsx" ? { N: [2], R: [2] } : {} });
-  assert.deepEqual(await newRules(supp, head, baseOnForA), ["M"], "N ran at the base for a.tsx: not new");
+  assert.deepEqual(await newRules(supp, head, baseOnForA), ["M", "N@app/b.tsx"],
+    "N ran at the base for a.tsx: not new as a whole, only for b.tsx (AA-1228)");
   const headOff = async () => ({ rules: { N: [0] } });
   assert.deepEqual(await newRules(supp, headOff, async () => ({ rules: {} })), [], "off at the head: not new");
+});
+
+test("kit-new-rules: AA-1228 a rule new for only some of its files is printed as rule@file for those files", async () => {
+  const supp = { "app/a.tsx": { R: { count: 1 } }, "ui/local/Sidebar.tsx": { R: { count: 4 }, N: { count: 1 } } };
+  const head = async () => ({ rules: { R: [2], N: [2] } });
+  // R ran on the pages at the base but not on the shell: only the shell's entry is new. N is new everywhere it is listed.
+  const base = async (f) => ({ rules: f === "app/a.tsx" ? { R: [2] } : {} });
+  assert.deepEqual(await newRules(supp, head, base), ["N", "R@ui/local/Sidebar.tsx"]);
+  assert.deepEqual(await newRules(supp, head, async () => ({ rules: { R: [2], N: [2] } })), [], "on at the base: nothing");
 });

@@ -737,5 +737,103 @@
     "aa-kit/no-raw-font-size": {
       "count": 7
     }
+  },
+  "ui/local/AdminShell.tsx": {
+    "aa-kit/no-class-name": {
+      "count": 1
+    },
+    "aa-kit/no-raw-font-size": {
+      "count": 1
+    }
+  },
+  "ui/local/BottomNav.tsx": {
+    "aa-kit/no-class-name": {
+      "count": 1
+    },
+    "aa-kit/no-hand-styled-button": {
+      "count": 2
+    },
+    "aa-kit/no-raw-font-size": {
+      "count": 2
+    },
+    "aa-kit/no-raw-spacing": {
+      "count": 2
+    }
+  },
+  "ui/local/CommandPalette.tsx": {
+    "aa-kit/no-hand-styled-button": {
+      "count": 1
+    },
+    "aa-kit/no-hex-colour": {
+      "count": 2
+    },
+    "aa-kit/no-raw-dialog": {
+      "count": 1
+    },
+    "aa-kit/no-raw-font-size": {
+      "count": 8
+    },
+    "aa-kit/no-raw-form-control": {
+      "count": 1
+    },
+    "aa-kit/no-raw-spacing": {
+      "count": 13
+    }
+  },
+  "ui/local/Sidebar.tsx": {
+    "aa-kit/no-class-name": {
+      "count": 6
+    },
+    "aa-kit/no-hand-styled-button": {
+      "count": 4
+    },
+    "aa-kit/no-hex-colour": {
+      "count": 5
+    },
+    "aa-kit/no-raw-aa-var": {
+      "count": 9
+    },
+    "aa-kit/no-raw-font-size": {
+      "count": 7
+    },
+    "aa-kit/no-raw-spacing": {
+      "count": 14
+    }
+  },
+  "ui/local/StandaloneFrame.tsx": {
+    "aa-kit/no-class-name": {
+      "count": 1
+    },
+    "aa-kit/no-raw-main": {
+      "count": 1
+    }
+  },
+  "ui/local/Topbar.tsx": {
+    "aa-kit/no-class-name": {
+      "count": 13
+    },
+    "aa-kit/no-hand-styled-button": {
+      "count": 6
+    },
+    "aa-kit/no-hex-colour": {
+      "count": 1
+    },
+    "aa-kit/no-raw-aa-var": {
+      "count": 1
+    },
+    "aa-kit/no-raw-font-size": {
+      "count": 11
+    },
+    "aa-kit/no-raw-spacing": {
+      "count": 18
+    }
+  },
+  "ui/local/ViewAsBanner.tsx": {
+    "aa-kit/no-class-name": {
+      "count": 5
+    },
+    "aa-kit/no-raw-font-size": {
+      "count": 1
+    }
   }
 }

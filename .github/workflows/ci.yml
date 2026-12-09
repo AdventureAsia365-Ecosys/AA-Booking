@@ -714,6 +714,7 @@ jobs:
         run: |
           node ui/core/check-kit-copy.mjs --no-kit-disable app
           node ui/core/check-kit-copy.mjs --no-kit-disable ui/booking
+          node ui/core/check-kit-copy.mjs --no-kit-disable ui/local
 
       # AA-1097: the TypeScript half of the code-health ratchet (ESLint's complexity rule through
       # .github/scripts/code_health_eslint.mjs, this job's node_modules); the Python half and file size run in "Lint".
