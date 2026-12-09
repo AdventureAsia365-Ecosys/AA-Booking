@@ -3,6 +3,8 @@
 // 07): activities, transfers, guides, entrances and meals Booking buys, at CIS places. GET /booking/services with
 // server-side search, type / status / country filters and pagination; a row opens /services/{SVC-code}. Admin and
 // contracting add, edit and deactivate (supply.write); sales read.
+// AA-1326 (UI audit S300 §3.2: "a service with 0 rates looks sellable"): a Sellable column (active, an active supplier,
+// a rate in force today: lib/supplyReadiness.ts) with what stops it, also in the CSV.
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -13,8 +15,10 @@ import { SERVICE_TYPES, supplyApi, type Service } from "@/lib/api/supply";
 import { PAGE_SIZES, useOffsetPage } from "@/lib/useOffsetPage";
 import { Button, Code, DataTable, DateText, FilterBar, PageFrame, Section, useUrlFilters, RowMenu, type RowMenuItem } from "@/ui";
 import { useCountries } from "@/app/(staff)/cases/_parts/CountryPicker";
-import { RatesInForce, SERVICE_TYPE_LABEL, UNIT_LABEL } from "@/app/(staff)/_parts/supply";
+import { SERVICE_TYPE_LABEL, UNIT_LABEL } from "@/app/(staff)/_parts/supply";
 import { useRecordStatus } from "@/app/(staff)/_parts/useRecordStatus";
+import { SellableRatesCell } from "@/app/(staff)/_parts/Sellable";
+import { recordSellable } from "@/lib/supplyReadiness";
 import { SupplierStatusBadge } from "@/app/(staff)/suppliers/_parts/shared";
 import { ServiceFormDrawer } from "./ServiceFormDrawer";
 import { useT } from "@/ui/core/useI18n";
@@ -120,6 +124,7 @@ export function ServicesView() {
             searchable={false}
             tableId="services"
             enableCsv
+            csv={SERVICE_CSV}
             csvFilename="services.csv"
             data={list.data?.items ?? []}
             columns={columns}
@@ -172,8 +177,15 @@ const COLUMNS: ColumnDef<Service, unknown>[] = [
     cell: ({ row }) => (
       <span className="flex flex-col whitespace-nowrap text-[13px] text-body">
         <Phrase text={SERVICE_TYPE_LABEL[row.original.service_type] ?? row.original.service_type} />
-        <span className="text-xs text-muted">
+        <span className="max-w-[120px] whitespace-normal text-xs text-muted">
           <Phrase text={UNIT_LABEL[row.original.unit]} />
+          {/* AA-1326: the max group size sits under the type (the Max pax column made room for Sellable). */}
+          {row.original.max_group_size != null && (
+            <>
+              {" · "}
+              <Phrase text={`Up to ${row.original.max_group_size} pax`} />
+            </>
+          )}
         </span>
       </span>
     ),
@@ -203,8 +215,15 @@ const COLUMNS: ColumnDef<Service, unknown>[] = [
       </span>
     ),
   },
-  { id: "group", header: "Max pax", accessorKey: "max_group_size", cell: ({ row }) => row.original.max_group_size ?? "—" },
-  { id: "rates", header: "Rates", accessorKey: "rates_in_force", cell: ({ row }) => <RatesInForce count={row.original.rates_in_force} /> },
+  // AA-1325 / AA-1326: Sellable takes the place of the Rates column (a sellable row shows its rates in force under the
+  // chip; the CSV keeps both).
+  {
+    id: "sellable",
+    header: "Sellable",
+    enableSorting: false,
+    accessorFn: (r) => (serviceSellable(r).sellable ? "Sellable" : "Not sellable"),
+    cell: ({ row }) => <SellableRatesCell {...serviceSellable(row.original)} rates={row.original.rates_in_force} />,
+  },
   {
     id: "status",
     header: "Status",
@@ -219,4 +238,24 @@ const COLUMNS: ColumnDef<Service, unknown>[] = [
       </span>
     ),
   },
+];
+
+/** A service sells when it and its supplier are active and a rate is in force today (lib/supplyReadiness.ts). */
+export function serviceSellable(s: Pick<Service, "status" | "supplier_status" | "rates_in_force">) {
+  return recordSellable({ status: s.status, supplier_status: s.supplier_status, rates_in_force: s.rates_in_force });
+}
+
+/** The CSV of the services list: the table's facts plus the rate count the Sellable column folds in. */
+const SERVICE_CSV: { header: string; value: (s: Service) => unknown }[] = [
+  { header: "Code", value: (s) => s.code },
+  { header: "Service", value: (s) => s.title },
+  { header: "Type", value: (s) => s.service_type },
+  { header: "Unit", value: (s) => s.unit },
+  { header: "Place", value: (s) => s.destination?.name ?? s.country_name ?? "" },
+  { header: "Supplier", value: (s) => s.supplier_name },
+  { header: "Max pax", value: (s) => s.max_group_size ?? "" },
+  { header: "Rates in force", value: (s) => s.rates_in_force },
+  { header: "Sellable", value: (s) => (serviceSellable(s).sellable ? "yes" : "no") },
+  { header: "Status", value: (s) => s.status },
+  { header: "Updated", value: (s) => s.updated_at },
 ];

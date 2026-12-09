@@ -94,10 +94,12 @@ const PAGES: PageCase[] = [
   { name: "suppliers", path: "/suppliers" },
   { name: "supplier-contracts", path: "/suppliers/SUP-000001?tab=contracts" },
   { name: "supplier-rates", path: "/suppliers/SUP-000001?tab=rates" },
-  { name: "hotels", path: "/hotels?view=table" },
-  // S254 Figma audit #19: the photo grid is the default view of /hotels (the table is ?view=table).
-  { name: "hotels-grid", path: "/hotels", ready: '[data-testid="hotel-grid"]', noTable: true },
-  { name: "hotel-drawer", path: "/hotels?hotel=HTL-000001", within: '[role="dialog"]' },
+  { name: "hotels", path: "/hotels" },
+  // S254 Figma audit #19 photo grid; AA-1325 made the table the default view (the grid is ?view=grid).
+  { name: "hotels-grid", path: "/hotels?view=grid", ready: '[data-testid="hotel-grid"]', noTable: true },
+  // AA-1325: the drawer is a quick look (no table); the hotel's rooms, suppliers and rates are on its page.
+  { name: "hotel-drawer", path: "/hotels?hotel=HTL-000001", ready: '[data-testid="hotel-quick-view"]', noTable: true },
+  { name: "hotel-rates", path: "/hotels/HTL-000001?tab=rates" },
   { name: "services", path: "/services" },
   { name: "service-rates", path: "/services/SVC-000001?tab=rates" },
   { name: "pricing-rules", path: "/pricing/rules" },

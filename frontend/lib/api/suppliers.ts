@@ -17,6 +17,7 @@
 //   POST  /booking/supplier-profile-options                    add a choice                        (staff.admin)
 //   PATCH /booking/supplier-profile-options/{kind}/{code}      labels, order, active               (staff.admin)
 
+import type { SupplierReadinessFacts } from "../supplyReadiness";
 import { fetchAllPages } from "../pageAll";
 import { BFF_BASE, bkGet, bkSend } from "./client";
 import type { ReadinessStatus, UnratedComponent } from "./priceReadiness";
@@ -142,6 +143,8 @@ export interface SupplierActivity {
 export interface SupplierDetail extends Supplier {
   contract_counts: { total: number; drafts: number; in_force: number };
   recent_activity: SupplierActivity[];
+  /** AA-1324: the supplier 360 readiness strip (lib/supplyReadiness.ts); absent from an older API. */
+  readiness?: SupplierReadinessFacts;
   actions?: { activate: ApprovalAction };
 }
 

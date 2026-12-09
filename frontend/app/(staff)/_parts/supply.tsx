@@ -35,7 +35,8 @@ export function Stars({ value }: { value: number | null }) {
   if (!value) return <span className="text-[13px] text-muted">—</span>;
   const label = tx(starsLabel(value));
   return (
-    <span className="inline-flex items-center gap-0.5 text-warning" aria-label={label} title={label}>
+    // AA-1325 (UI audit S300, axe aria-prohibited-attr): a label needs a role; the stars are one image.
+    <span role="img" className="inline-flex items-center gap-0.5 text-warning" aria-label={label} title={label}>
       {Array.from({ length: value }, (_, i) => (
         <Star key={i} size={13} fill="currentColor" strokeWidth={0} />
       ))}

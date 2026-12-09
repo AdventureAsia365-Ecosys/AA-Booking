@@ -1,6 +1,6 @@
 // app/(staff)/today/_parts/TodayInbox.messages.ts
 // AA-1159 / AA-1318: the English and Vietnamese text of the Today page (TodayInbox.tsx, PriceSetupCard.tsx, page.tsx)
-// and of the queue table in lib/myWork.ts (kit core/i18n.ts). Was MyWorkBand.messages.ts (the dashboard band).
+// and of the queue table in lib/myWork.ts (kit core/i18n.ts). AA-1392: the "Your job here" link of page.tsx. Was MyWorkBand.messages.ts (the dashboard band).
 // The keys are the English text; the phrasebook registers the Vietnamese side for the module-level tile labels.
 import { defineMessages } from "@/ui/core/i18n";
 import { phrasebook } from "@/ui/local/phrasebook";
@@ -11,6 +11,8 @@ export const MSG = phrasebook(
     "My work": "My work",
     "The queues your permissions let you work. Each tile opens the list it counts.": "The queues your permissions let you work. Each tile opens the list it counts.",
     "CIS: My work": "CIS: My work",
+    "Your job here": "Your job here",
+    "Open the role guide at your role: what you do, where to start and what only you approve (CIS docs)": "Open the role guide at your role: what you do, where to start and what only you approve (CIS docs)",
     "Refresh": "Refresh",
     "My work could not load. {0}": (...a: unknown[]) => `My work could not load. ${a[0]}`,
     "To do": "To do",
@@ -171,6 +173,8 @@ export const MSG = phrasebook(
     "{0} sellable of {1} served tours": (...a: unknown[]) => `${a[0]} tour đang mở bán trên ${a[1]} tour được phục vụ`,
     "({0} not served)": (...a: unknown[]) => `(${a[0]} tour không được phục vụ)`,
     "Today": "Hôm nay",
+    "Your job here": "Việc của bạn ở đây",
+    "Open the role guide at your role: what you do, where to start and what only you approve (CIS docs)": "Mở hướng dẫn vai trò tại vai trò của bạn: bạn làm gì, bắt đầu từ đâu và việc gì chỉ bạn duyệt (tài liệu CIS)",
     "Welcome back, {0}. What waits on you, the most urgent first.": (...a: unknown[]) => `Chào mừng trở lại, ${a[0]}. Những việc đang chờ bạn, gấp nhất trước.`,
     "Open": "Mở",
     "Trip case": "Hồ sơ chuyến đi",

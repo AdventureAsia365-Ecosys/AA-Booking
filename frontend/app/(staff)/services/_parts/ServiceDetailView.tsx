@@ -5,6 +5,8 @@
 // AA-835: Overview also shows the customer content CIS published (read-only, "Edit in CIS"; hidden until CIS serves
 // it) and the supplier photos (upload / usage rights / remove with supply.write).
 // "Used in" (proposal items booking it) arrives with the proposal reports. Reads need supply.read.
+// AA-1326: the header says whether the service sells today (Sellable, or what stops it); AA-1324 / AA-1325: Recent
+// activity shows the newest 5 rows with "Open in audit log".
 
 import { useState } from "react";
 import Link from "next/link";
@@ -19,6 +21,9 @@ import { useRecordStatus } from "@/app/(staff)/_parts/useRecordStatus";
 import { RecordStatusButton } from "@/app/(staff)/_parts/RecordStatusButton";
 import { SupplierStatusBadge } from "@/app/(staff)/suppliers/_parts/shared";
 import { CisContentPanel, SupplierPhotos } from "@/app/(staff)/_parts/SupplyContent";
+import { RecentActivity } from "@/app/(staff)/_parts/RecentActivity";
+import { SellableCell } from "@/app/(staff)/_parts/Sellable";
+import { serviceSellable } from "./ServicesView";
 import { ServiceFormDrawer } from "./ServiceFormDrawer";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
@@ -64,7 +69,12 @@ export function ServiceDetailView({ refParam }: { refParam: string }) {
       <DetailHeader
         back={{ href: "/services", label: t("Services") }}
         name={s.title}
-        badges={<SupplierStatusBadge status={s.status} />}
+        badges={
+          <>
+            <SupplierStatusBadge status={s.status} />
+            <SellableCell {...serviceSellable(s)} inline />
+          </>
+        }
         meta={
           <>
             <MetaItem icon={<Hash size={14} />}>
@@ -162,23 +172,7 @@ function Overview({ s, canWrite }: { s: ServiceDetail; canWrite: boolean }) {
             </Fact>
           </FactGrid>
         </Section>
-        <Section title={t("Recent activity")}>
-          {s.recent_activity.length === 0 ? (
-            <p className="text-[13px] text-muted">{t("Nothing recorded yet.")}</p>
-          ) : (
-            <ol className="flex flex-col">
-              {s.recent_activity.map((a) => (
-                <li key={a.id} className="border-b border-line2 py-2 text-[13px] first:pt-0 last:border-b-0">
-                  <span className="font-medium text-ink">{a.summary ?? a.action}</span>
-                  {a.entity_type === "supplier_rate" && a.entity_label && <span className="text-muted"> · {tx(a.entity_label)}</span>}
-                  <span className="block text-xs text-muted">
-                    {a.actor.name ?? (a.actor.id ? t("Staff") : t("System"))} · <DateText value={a.at} withTime />
-                  </span>
-                </li>
-              ))}
-            </ol>
-          )}
-        </Section>
+        <RecentActivity items={s.recent_activity} auditEntityId={s.id} labelTypes={["supplier_rate"]} testId="service-activity" />
       </div>
     </div>
   );

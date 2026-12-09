@@ -21,6 +21,7 @@ const FINANCE_READ_PAGES = [
   "/suppliers",
   "/suppliers/SUP-000001",
   "/hotels",
+  "/hotels/HTL-000001",
   "/services",
   "/services/SVC-000001",
   "/pricing/agency-tiers",

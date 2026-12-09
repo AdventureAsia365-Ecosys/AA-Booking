@@ -33,7 +33,7 @@ from app import audit, catalog, paging
 from app.auth import self_approval
 from app.auth.staff import Staff
 from app.errors import Conflict, Forbidden, Invalid, NotFound
-from app.suppliers import bank_accounts, pack_activation, profile, profile_options
+from app.suppliers import bank_accounts, pack_activation, profile, profile_options, readiness
 
 CATEGORIES = ("hotel", "transport", "guide", "entrance", "activity", "meal", "dmc")  # dmc: bk-073, AA-1148
 STATUSES = ("pending", "active", "inactive")
@@ -359,7 +359,7 @@ async def activation(conn: asyncpg.Connection, staff: Staff | None, supplier: di
 
 
 async def get_supplier(conn: asyncpg.Connection, ref: str, staff: Staff | None = None) -> dict[str, Any]:
-    """The supplier, its actions, contract counts and the newest 20 activity rows (supplier, contracts, rates).
+    """The supplier, its actions, contract counts, the newest 20 activity rows and its readiness (AA-1324).
     ``supplier_bank_account.*`` rows (bank, last 4, status, who approved or viewed) count only for a caller who may list
     the bank accounts (:func:`app.suppliers.bank_accounts.can_list`, AA-1393); for anyone else they are left out before
     the limit."""
@@ -397,7 +397,7 @@ async def get_supplier(conn: asyncpg.Connection, ref: str, staff: Staff | None =
         supplier["id"],
         list(bank_accounts.hidden_audit_families(staff)),  # AA-1393: bank rows only to who may list the accounts
     )
-    supplier["recent_activity"] = audit.activity(activity)
+    supplier.update(recent_activity=audit.activity(activity), readiness=await readiness.of(conn, staff, supplier["id"]))
     return supplier
 
 

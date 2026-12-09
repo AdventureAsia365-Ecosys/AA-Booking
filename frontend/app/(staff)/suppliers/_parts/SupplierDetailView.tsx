@@ -7,15 +7,20 @@
 // S4, bk-030: this supplier's bills, the bill drawer and payouts; bill.read) and Bank accounts (AA-1158 part 2, bk-067:
 // masked list, entry pending a second person's call-back approval, the payout pause). Reads need supply.read; Bills
 // and Bank accounts show only to their readers (lib/supplierTabs.ts, AA-1393).
+// AA-1324 (UI audit S300 P3-B08 a, supplier 360): the readiness strip (contract, rates, bank, bookings to send) sits
+// under the header on every tab; Recent activity shows the newest 5 rows with "Open in audit log"; the header actions
+// are kit buttons only.
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Ban, CalendarDays, CheckCircle2, FileSpreadsheet, FileText, Hash, MapPin, Pencil, Plus, Power, Scale, Store, Tag } from "lucide-react";
 import { ApiError } from "@/lib/api/client";
 import { suppliersApi, type PublishedPackages, type SupplierContract, type SupplierDetail } from "@/lib/api/suppliers";
 import { Button, Code, ConfirmDialog, DataTable, PageFrame, DateText, EmptyState, ErrorState, FromCisTag, Section, useCan, useStaff, useToast, RowMenu, type RowMenuItem } from "@/ui";
+import { RecentActivity } from "@/app/(staff)/_parts/RecentActivity";
 import { DetailHeader, DetailSkeleton, Fact, FactGrid, MetaItem, useDetailTab } from "@/app/(staff)/_parts/DetailHeader";
 import { ContractDrawer } from "./ContractDrawer";
 import { ContractPaymentCell } from "./ContractPaymentCell";
@@ -31,6 +36,7 @@ import { SupplierBillsList } from "@/app/(staff)/billing/_parts/SupplierBills";
 import { supplierTabAllowed } from "@/lib/supplierTabs";
 import { CATEGORY_LABEL, ContractPhaseBadge, SupplierStatusBadge, locationText, supplierError, supplierHref } from "./shared";
 import { useSupplierActions } from "./useSupplierActions";
+import { SupplierReadiness } from "./SupplierReadiness";
 import type { Translator } from "@/ui/core/i18n";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
@@ -43,6 +49,7 @@ export function SupplierDetailView({ refParam }: { refParam: string }) {
   const q = useQuery({ queryKey: ["supplier", ref], queryFn: () => suppliersApi.get(ref) });
   const actions = useSupplierActions();
   const me = useStaff();
+  const router = useRouter();
   const tabs = [
     { key: "profile", label: t("Profile") },
     { key: "contracts", label: t("Contracts"), count: q.data?.contract_counts.total },
@@ -63,7 +70,7 @@ export function SupplierDetailView({ refParam }: { refParam: string }) {
             icon={<Store size={30} />}
             title={t("Supplier not found")}
             description={t("The link may be wrong, or the code was mistyped.")}
-            action={<Link href="/suppliers" className="text-[13px] font-semibold text-accent-deep hover:underline">{t("Back to suppliers")}</Link>}
+            action={<Link href="/suppliers" className="text-type-small font-semibold text-accent-deep hover:underline">{t("Back to suppliers")}</Link>}
           />
         ) : status === 403 ? (
           <EmptyState title={t("You do not have access to suppliers")} description={t("Your Booking role cannot read supplier records.")} />
@@ -97,12 +104,9 @@ export function SupplierDetailView({ refParam }: { refParam: string }) {
         actions={
           actions.canWrite && (
             <>
-              <Link
-                href={supplierHref(s, "/edit")}
-                className="inline-flex items-center gap-1.5 rounded-full border border-line bg-card px-4 py-2 text-[13px] font-semibold text-ink hover:border-accent-border"
-              >
+              <Button variant="secondary" onClick={() => router.push(supplierHref(s, "/edit"))}>
                 <Pencil size={14} /> {t("Edit profile")}
-              </Link>
+              </Button>
               <StatusButton s={s} actions={actions} />
             </>
           )
@@ -112,13 +116,14 @@ export function SupplierDetailView({ refParam }: { refParam: string }) {
         onTab={setTab}
       />
       <div className="mx-auto max-w-[1440px] py-6 md:px-8">
+        <SupplierReadiness s={s} />
         {s.status === "inactive" && (
-          <div role="status" className="mb-5 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-panel px-4 py-3 text-[13px] text-body">
+          <div role="status" className="mb-5 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-panel px-4 py-3 text-type-small text-body">
             <Ban size={15} /> {t("This supplier is inactive: it stays on record, but no new contract can be added or published.")}
           </div>
         )}
         {s.status === "pending" && (
-          <div role="status" className="mb-5 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-panel px-4 py-3 text-[13px] text-body">
+          <div role="status" className="mb-5 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-panel px-4 py-3 text-type-small text-body">
             <Power size={15} /> {t("This supplier waits for approval: a second person activates it before contracts can be added.")}
           </div>
         )}
@@ -225,30 +230,12 @@ function Profile({ s }: { s: SupplierDetail }) {
             <Fact label={t("Phone")}>{s.contact_phone ?? "—"}</Fact>
           </FactGrid>
         </Section>
-        <Section title={t("Recent activity")}>
-          {s.recent_activity.length === 0 ? (
-            <p className="text-[13px] text-muted">{t("Nothing recorded yet.")}</p>
-          ) : (
-            <ol className="flex flex-col">
-              {s.recent_activity.map((a) => (
-                <li key={a.id} className="flex gap-3 border-b border-line2 py-3 first:pt-0 last:border-b-0 last:pb-0">
-                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-panel text-muted">
-                    {a.entity_type === "supplier_contract" ? <FileText size={14} /> : a.entity_type === "supplier_rate" ? <Tag size={14} /> : <Store size={14} />}
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block text-[13px] font-medium text-ink">
-                      {a.summary ?? a.action}
-                      {(a.entity_type === "supplier_contract" || a.entity_type === "supplier_rate") && a.entity_label && <span className="font-normal text-muted"> · {tx(a.entity_label)}</span>}
-                    </span>
-                    <span className="text-xs text-muted">
-                      {a.actor.name ?? (a.actor.id ? t("Staff") : t("System"))} · <DateText value={a.at} withTime />
-                    </span>
-                  </span>
-                </li>
-              ))}
-            </ol>
-          )}
-        </Section>
+        <RecentActivity
+          items={s.recent_activity}
+          auditEntityId={s.id}
+          labelTypes={["supplier_contract", "supplier_rate"]}
+          icon={(a) => (a.entity_type === "supplier_contract" ? <FileText size={14} /> : a.entity_type === "supplier_rate" ? <Tag size={14} /> : <Store size={14} />)}
+        />
       </div>
     </div>
   );
@@ -378,7 +365,7 @@ function Contracts({ s, canWrite }: { s: SupplierDetail; canWrite: boolean }) {
       header: t("Validity"),
       accessorKey: "valid_from",
       cell: ({ row }) => (
-        <span className="flex flex-col whitespace-nowrap text-[13px] text-body">
+        <span className="flex flex-col whitespace-nowrap text-type-small text-body">
           <DateText value={row.original.valid_from} />
           <span className="text-xs text-muted">
             {t("to")} {row.original.valid_to ? <DateText value={row.original.valid_to} /> : t("open-ended")}
@@ -404,7 +391,7 @@ function Contracts({ s, canWrite }: { s: SupplierDetail; canWrite: boolean }) {
         const published = row.original.published_by ? (row.original.published_by_name ?? "—") : null;
         return (
           <span className="flex min-w-0 flex-col text-xs text-muted md:max-w-[140px]">
-            <span className="text-[13px] text-body md:truncate" title={entered}>
+            <span className="text-type-small text-body md:truncate" title={entered}>
               {entered}
             </span>
             {published && (

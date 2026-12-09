@@ -7,11 +7,16 @@
 // photo grid by default. A card shows the first supplier photo (or the neutral tile), the photo count, the place chip,
 // name, code, stars, supplier, status and when it was last updated, and the same row menu as the table. Filters,
 // paging and CSV are shared: switching the view keeps them.
+// AA-1325 (UI audit S300 §3.2 `/hotels`: 7 of 8 cards said "NO PHOTO"): the table is the default view now and the photo
+// grid is `?view=grid`; the table has a Sellable column (active, an active room type, a rate in force today:
+// lib/supplyReadiness.ts). The hotel name opens the hotel page /hotels/[code]; a row click opens the quick look drawer.
 
 import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Ban, ChevronLeft, ChevronRight, Eye, ImageIcon, MapPin, Pencil, Plus, Power } from "lucide-react";
+import { ArrowRight, Ban, ChevronLeft, ChevronRight, Eye, ImageIcon, MapPin, Pencil, Plus, Power } from "lucide-react";
 import { supplyApi, type Hotel, type HotelDetail } from "@/lib/api/supply";
 import { PAGE_SIZES, useOffsetPage } from "@/lib/useOffsetPage";
 import {
@@ -34,11 +39,14 @@ import {
   type RowMenuItem,
 } from "@/ui";
 import { useCountries } from "@/app/(staff)/cases/_parts/CountryPicker";
-import { RatesInForce, Stars } from "@/app/(staff)/_parts/supply";
+import { Stars } from "@/app/(staff)/_parts/supply";
 import { STAR_RATINGS, hotelStyleText, starsLabel } from "@/app/(staff)/_parts/supplyLabels";
 import { useRecordStatus } from "@/app/(staff)/_parts/useRecordStatus";
 import { SupplierStatusBadge } from "@/app/(staff)/suppliers/_parts/shared";
 import { HotelDrawer } from "./HotelDrawer";
+import { hotelHref } from "./HotelDetailView";
+import { recordSellable } from "@/lib/supplyReadiness";
+import { SellableRatesCell } from "@/app/(staff)/_parts/Sellable";
 import { HotelFormDrawer } from "./HotelFormDrawer";
 import { useT } from "@/ui/core/useI18n";
 import { Phrase } from "@/ui/local/Phrase";
@@ -48,6 +56,7 @@ import { MSG } from "./HotelsView.messages";
 export function HotelsView() {
   const t = useT(MSG);
   const tx = useTx();
+  const router = useRouter();
   const { get, set } = useUrlFilters();
   const paging = useOffsetPage();
   const countries = useCountries();
@@ -70,7 +79,10 @@ export function HotelsView() {
   const open = get("hotel");
 
   function menuFor(row: Hotel): RowMenuItem[] {
-    const items: RowMenuItem[] = [{ label: t("View hotel"), icon: <Eye size={15} />, onSelect: () => set("hotel", row.code) }];
+    const items: RowMenuItem[] = [
+      { label: t("Open hotel page"), icon: <ArrowRight size={15} />, onSelect: () => router.push(hotelHref(row)) },
+      { label: t("Quick look"), icon: <Eye size={15} />, onSelect: () => set("hotel", row.code) },
+    ];
     if (status.canWrite) {
       items.push({ label: t("Edit hotel"), icon: <Pencil size={15} />, onSelect: () => setEditRef(row.code) });
       if (status.canToggle(row.status === "active")) {
@@ -95,7 +107,7 @@ export function HotelsView() {
   ];
   const filtered = !!(filters.q || filters.status || filters.country || filters.star_rating);
   const search = { placeholder: t("Search hotel, HTL- code, address or supplier") };
-  const view = get("view") === "table" ? "table" : "grid";
+  const view = get("view") === "grid" ? "grid" : "table";
   const selects: FilterSelect[] = [
     {
       key: "status",
@@ -145,11 +157,11 @@ export function HotelsView() {
           <span data-testid="hotels-view">
             <Tabs
               tabs={[
-                { key: "grid", label: t("Grid") },
                 { key: "table", label: t("Table") },
+                { key: "grid", label: t("Grid") },
               ]}
               active={view}
-              onChange={(k) => set("view", k === "table" ? "table" : null)}
+              onChange={(k) => set("view", k === "grid" ? "grid" : null)}
             />
           </span>
           {status.canWrite && (
@@ -206,6 +218,7 @@ export function HotelsView() {
             searchable={false}
             tableId="hotels"
             enableCsv
+            csv={HOTEL_CSV}
             csvFilename="hotels.csv"
             data={list.data?.items ?? []}
             columns={columns}
@@ -249,9 +262,14 @@ const COLUMNS: ColumnDef<Hotel, unknown>[] = [
     accessorFn: (r) => r.name,
     cell: ({ row }) => (
       <span className="flex min-w-0 max-w-[190px] flex-col">
-        <span className="truncate text-[13.5px] font-medium text-ink" title={row.original.name}>
+        <Link
+          href={hotelHref(row.original)}
+          onClick={(e) => e.stopPropagation()}
+          className="truncate text-[13.5px] font-medium text-ink hover:text-accent-deep hover:underline"
+          title={row.original.name}
+        >
           {row.original.name}
-        </span>
+        </Link>
         <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
           <Code>{row.original.code}</Code>
           {row.original.hotel_style && <HotelStyle style={row.original.hotel_style} />}
@@ -286,8 +304,17 @@ const COLUMNS: ColumnDef<Hotel, unknown>[] = [
       </span>
     ),
   },
-  { id: "rooms", header: "Rooms", accessorKey: "room_type_count", cell: ({ row }) => <span className="bk-tabular text-[13px]">{row.original.room_type_count}</span> },
-  { id: "rates", header: "Rates", accessorKey: "rates_in_force", cell: ({ row }) => <RatesInForce count={row.original.rates_in_force} /> },
+  // AA-1325: the Rooms column folded into Sellable ("No room type"); the count stays in the CSV, the quick look and the
+  // hotel page, so the table keeps its 20 px to spare at 1400 px with the new column.
+  // AA-1325 / AA-1326: Sellable takes the place of the Rates column (a sellable row shows its rates in force under the
+  // chip; the CSV keeps both).
+  {
+    id: "sellable",
+    header: "Sellable",
+    enableSorting: false,
+    accessorFn: (r) => (hotelSellable(r).sellable ? "Sellable" : "Not sellable"),
+    cell: ({ row }) => <SellableRatesCell {...hotelSellable(row.original)} rates={row.original.rates_in_force} />,
+  },
   {
     id: "status",
     header: "Status",
@@ -315,6 +342,11 @@ function HotelStyle({ style }: { style: string }) {
   );
 }
 
+/** A hotel sells when it is active, has an active room type and a rate in force today (lib/supplyReadiness.ts). */
+function hotelSellable(h: Hotel) {
+  return recordSellable({ status: h.status, rates_in_force: h.rates_in_force, room_type_count: h.room_type_count });
+}
+
 const GRID = "grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4";
 
 /** "Hoi An, Vietnam" (the CIS place), the country alone, or null. */
@@ -332,6 +364,7 @@ const HOTEL_CSV: { header: string; value: (h: Hotel) => unknown }[] = [
   { header: "Supplier", value: (h) => h.supplier_name },
   { header: "Rooms", value: (h) => h.room_type_count },
   { header: "Rates in force", value: (h) => h.rates_in_force },
+  { header: "Sellable", value: (h) => (hotelSellable(h).sellable ? "yes" : "no") },
   { header: "Photos", value: (h) => h.photo_count ?? 0 },
   { header: "Status", value: (h) => h.status },
   { header: "Updated", value: (h) => h.updated_at },
