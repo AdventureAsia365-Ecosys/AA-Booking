@@ -61,7 +61,7 @@ import type { CountryDetail, CountryItem, CountryList, DestinationDetail, Destin
 import type { Page as BillingPage } from "../../lib/api/billing";
 import type { Operability } from "../../lib/api/operability";
 import type { LifecycleRun, TripCheck, TripCheckPage, TripReadiness, TripReadinessPage } from "../../lib/api/tripChecks";
-import type { SupplierBookingSummary } from "../../lib/api/supplierBookings";
+import type { SupplierBooking, SupplierBookingPage, SupplierBookingSummary } from "../../lib/api/supplierBookings";
 import type { MyWorkSummary, PriceSetupProgress } from "../../lib/api/myWork";
 import type { Decision, OwnerToday } from "../../lib/api/ownerToday";
 import type { StopSale, StopSalePage } from "../../lib/api/stopSales";
@@ -2321,6 +2321,26 @@ function financeDeparture(i: number): FinanceDeparture {
     profit_usd: p.profit_usd, profit_per_seat_usd: p.profit_per_seat_usd, margin: p.margin, fx_missing: false };  // prettier-ignore
 }
 
+/** S309 UAT: a supplier booking asked and not answered (the Today tile "Supplier answers pending" counts these; the
+ *  list on /suppliers?bookings=requested shows them). Invented names only. */
+const ANSWERS_PENDING = 6; // = the summary's `requested` below: the tile equals the list it opens
+function requestedBooking(i: number): SupplierBooking {
+  const supplier = [{ id: "s-41", code: "SUP-000041", name: "Kestrel Coaches" }, { id: "s-42", code: "SUP-000042", name: "Invented Lagoon Lodge" }][i % 2]!;
+  return {
+    id: `sb000000-0000-4000-8000-${pad(i, 12)}`, code: `SB-${pad(950 + i)}`,
+    trip_case: { id: `c-${i}`, code: `TC-${pad(4300 + i)}`, status: "supplier_confirming" }, channel: "b2b", version_item_id: null,
+    item_position: i + 1, supplier, hotel_room_type_id: null, service_id: null,
+    item_description: i % 2 ? "Riverside lodge, two nights" : "Coach day, 29 seats", service_date: `2026-11-${pad(10 + i, 2)}`,
+    nights: i % 2 ? 2 : null, pax: 4, net_amount: null, net_currency: null, status: "requested", live: true,
+    requested_at: `2026-10-${pad(15 + i, 2)}T03:00:00+00:00`, requested_by: { id: "u-layout", name: "Layout Tester" },
+    confirmed_at: null, confirmed_by: null, confirmation_ref: null, hotel_confirmation_ref: null, declined_at: null,
+    decline_code: null, cancelled_at: null, cancel_reason: null, voucher_file_id: null, b2b_line: null, notes: null,
+    service_time: null, pickup_point: null, dropoff_point: null, voucher_note: null, supplier_cancel_fee: null,
+    supplier_cancel_fee_currency: null, quote_part_id: null, quantity: null, tour_day: null, files: [],
+    created_at: "2026-10-12T03:00:00+00:00", updated_at: "2026-10-15T03:00:00+00:00",
+  };  // prettier-ignore
+}
+
 function departureCosts(id: string): DepartureCosts {
   return {
     departure: { id, trip_plan_source_id: "tour-3", tour_title: "Invented Highlands and Hidden Lagoons Discovery Journey 4", start_date: "2026-12-14", capacity: 16, status: "scheduled", sold_seats: 10 },
@@ -2671,7 +2691,12 @@ export function answer(method: string, path: string, query: URLSearchParams): Fi
     return ok({ items, total: items.length } satisfies AddonPage);
   }
   if (p === "contracts/expiring") return ok({ window_days: 60, items: EXPIRING });
-  if (p === "supplier-bookings/summary") return ok({ requested: 6, overdue: 2, pending: 3, answer_days: 3 } satisfies SupplierBookingSummary);
+  if (p === "supplier-bookings/summary") return ok({ requested: ANSWERS_PENDING, overdue: 2, pending: 3, answer_days: 3 } satisfies SupplierBookingSummary);
+  if (p === "supplier-bookings" && query.get("status") === "requested" && query.get("open_case") === "true") {
+    const offset = Number(query.get("offset") || 0), limit = Number(query.get("limit") || 50);
+    const items = range(ANSWERS_PENDING).map(requestedBooking).slice(offset, offset + limit);
+    return ok({ items, total: ANSWERS_PENDING, limit, offset } satisfies SupplierBookingPage);
+  }
   if (p === "supplier-bills/summary") return ok(SUPPLIER_BILLS_SUMMARY);
   if (p === "supplier-bills") return ok(billingPage(range(ROWS).map(supplierBill), 24));
   const finance = financeAnswer(p, seg);

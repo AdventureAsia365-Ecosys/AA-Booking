@@ -6,7 +6,7 @@ import { phrasebook } from "@/ui/local/phrasebook";
 export const MSG = phrasebook(
   defineMessages(
   {
-    "Supplier answers pending: open the cases booking suppliers": "Supplier answers pending: open the cases booking suppliers",
+    "Supplier answers pending: open the bookings waiting for a supplier's answer": "Supplier answers pending: open the bookings waiting for a supplier's answer",
     "Supplier answers pending": "Supplier answers pending",
     "Could not load supplier bookings": "Could not load supplier bookings",
     "{0} waiting more than {1} days": (...a: unknown[]) => `${a[0]} waiting more than ${a[1]} days`,
@@ -31,7 +31,7 @@ export const MSG = phrasebook(
     "Margin {0} on {1} costed cases · {2} with no cost yet": (...a: unknown[]) => `Margin ${a[0]} on ${a[1]} costed cases · ${a[2]} with no cost yet`,
   },
   {
-    "Supplier answers pending: open the cases booking suppliers": "Chờ nhà cung cấp trả lời: mở các hồ sơ đang đặt nhà cung cấp",
+    "Supplier answers pending: open the bookings waiting for a supplier's answer": "Chờ nhà cung cấp trả lời: mở các đặt chỗ đang chờ nhà cung cấp trả lời",
     "Supplier answers pending": "Chờ nhà cung cấp trả lời",
     "Could not load supplier bookings": "Không tải được đặt chỗ nhà cung cấp",
     "{0} waiting more than {1} days": (...a: unknown[]) => `${a[0]} chờ quá ${a[1]} ngày`,

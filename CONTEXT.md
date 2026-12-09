@@ -3899,7 +3899,8 @@ on a Bedrock / vendor SDK call, a vendor SDK import or a vendor endpoint in `bac
   with `?items=5`, bands Late / Due today / Waiting / Keep an eye on; a queue whose items all came is drawn by name,
   a larger one is one row with its filtered link, `lib/todayRows.ts`), then at most four KPI tiles (Profit for trips
   this month with the costed-only flag `profit.read`, In progress, Proposals sent, Supplier answers pending, Inactive
-  staff, in that order by capability), the price setup card ("N sellable of M served tours (K not served)", step
+  staff, in that order by capability; S309: Supplier answers pending opens `/suppliers?bookings=requested`, the same
+  requested bookings of open cases, `open_case=true` on the list), the price setup card ("N sellable of M served tours (K not served)", step
   "Ready to make sellable"; the price setup page says "Sellable" for done) and the sales block. My work v2
   (`open_items.v1`, `app/my_work_open_items.py`): each tile also answers `band` (late / due_today / decide / do /
   watch), `severity`, `late` / `due_today` (from the tile's own due column, ops time zone `b2b_ops_timezone`; null

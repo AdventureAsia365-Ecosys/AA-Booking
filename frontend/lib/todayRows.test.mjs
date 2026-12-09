@@ -93,3 +93,29 @@ test("the old Dashboard address lands on Today, and Today opens for every signed
   const { canSeePage } = await import(new URL("./rbac.ts", import.meta.url).href);
   assert.equal(canSeePage([], "/today"), true);
 });
+
+test("S309 UAT: a bill in two queues shows twice, each row naming its own queue's step", async () => {
+  const { MY_WORK_TILES } = await import(new URL("./myWork.ts", import.meta.url).href);
+  const specOf = (key) => MY_WORK_TILES.find((s) => s.key === key);
+  const bill = { id: "bill:BIL-INVENTED-1", label: "BIL-INVENTED-1", reason: "Invented Lagoon Supplies", href: "/billing?bill=BIL-INVENTED-1", since: "2026-11-25T00:00:00Z", due_at: "2026-12-07" };
+  const summary = {
+    tiles: [
+      tile("supplier_bills_overdue", { count: 1, band: "late", items: [bill] }),
+      tile("supplier_bills_to_pay", { count: 1, band: "decide", items: [bill] }),
+    ],
+  };
+  const rows = todayRows(summary, specOf, () => "/billing", NOW, LABELS);
+  assert.equal(rows.length, 2); // the API counts both queues; the page never drops a counted row
+  const [overdue, toPay] = rows;
+  assert.equal(overdue.type, "Overdue supplier bill");
+  assert.equal(toPay.type, "Supplier bill to pay");
+  assert.notEqual(overdue.id, toPay.id);
+});
+
+test("S309 UAT: the supplier bill queues each name their own item type", async () => {
+  const { MY_WORK_TILES } = await import(new URL("./myWork.ts", import.meta.url).href);
+  const bills = MY_WORK_TILES.filter((s) => s.key.startsWith("supplier_bills_"));
+  assert.equal(bills.length, 4);
+  assert.equal(new Set(bills.map((s) => s.itemType)).size, bills.length);
+  assert.ok(bills.every((s) => s.itemType && s.itemType !== "Supplier bill"));
+});

@@ -21,7 +21,7 @@ import { Topbar } from "./Topbar";
 import { BottomNav } from "./BottomNav";
 import { CommandPalette } from "./CommandPalette";
 import { EmptyState } from "../core/primitives";
-import { PageFrame } from "../booking/PageFrame";
+import { MAIN_ID, PageFrame } from "../booking/PageFrame";
 import { ShellFrame } from "../core/ShellFrame";
 import { useStaff } from "./StaffContext";
 import { ViewAsBanner } from "./ViewAsBanner";
@@ -52,6 +52,7 @@ function ShellBody({ children }: { children: React.ReactNode }) {
     <ShellFrame
       drawerBelow={768}
       main="page"
+      mainId={MAIN_ID}
       appName="Booking"
       sidebarId="admin-sidebar-drawer"
       sidebar={(c) => <Sidebar drawerOpen={c.drawerOpen} onNavigate={c.closeDrawer} />}

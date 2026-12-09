@@ -8,6 +8,8 @@
 // AA-1177 (Jira PR-31): "Contracts ending soon" lists every kind of published contract ending within the Pricing >
 // Policy window (contract_expiry_alert_days); the My work tile of the same name opens it with ?contracts=ending.
 // AA-1187: "Import supplier pack" (supply.write) opens the supplier pack drawer: Check, then Import.
+// S309 UAT: ?bookings=requested shows "Waiting for a supplier's answer" (every supplier), the list the Today tile
+// "Supplier answers pending" counts and opens (lib/supplierAnswers.ts).
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -24,6 +26,7 @@ import { CATEGORY_LABEL, CategoryChips, SupplierStatusBadge, locationText, suppl
 import { useSupplierActions } from "./useSupplierActions";
 import { SupplierProfileChoices } from "./SupplierProfileChoices";
 import { ExpiringContracts } from "./ExpiringContracts";
+import { SupplierAnswersPending } from "./SupplierAnswersPending";
 import { SupplierPackDrawer } from "./SupplierPackDrawer";
 import { QuickAddDmcButton } from "./QuickAddDmcDrawer";
 import { useT } from "@/ui/core/useI18n";
@@ -97,6 +100,7 @@ export function SuppliersListView() {
         <EndingKpi />
       </div>
       <ExpiringContracts focus={get("contracts") === "ending"} showEmpty={get("contracts") === "ending"} />
+      <SupplierAnswersPending />
       <Section>
         <div className="bk-dt-sticky-end">
           <DataTable<Supplier>

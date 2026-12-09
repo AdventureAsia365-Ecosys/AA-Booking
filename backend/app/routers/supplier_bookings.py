@@ -10,7 +10,8 @@ global rule in ``app.auth.staff``.
   AA-1149: with ``quote_part_id``, a sold tour component).
 - ``POST /trip-cases/{ref}/supplier-bookings/parts/{part_id}/waive``: AA-1149, a sold tour component that needs no
   booking (reason 20..500 characters).
-- ``GET /supplier-bookings`` (``supplier_id``, ``status``, ``from``, ``to``): the supplier Bookings tab, the ops queue.
+- ``GET /supplier-bookings`` (``supplier_id``, ``status``, ``from``, ``to``, ``open_case``): the supplier Bookings tab,
+  the ops queue; ``status=requested&open_case=true`` is the list the Today tile "Supplier answers pending" opens.
 - ``GET /supplier-bookings/summary``: the dashboard tile "Supplier answers pending".
 - ``GET|PATCH /supplier-bookings/{id}``; ``POST …/request | confirm | decline | cancel | rerequest``.
 - ``POST /ops-files`` (base64 JSON), ``GET /ops-files/{id}/download`` (presigned 300 s, audited),
@@ -179,12 +180,21 @@ async def list_bookings(
     ] = None,
     start: Annotated[date | None, Query(alias="from")] = None,
     end: Annotated[date | None, Query(alias="to")] = None,
+    open_case: Annotated[bool, Query(description="only bookings of open trip cases (the summary's rows)")] = False,
     limit: Annotated[int, Query(ge=1, le=service.MAX_PAGE)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> dict[str, Any]:
     async with pool.acquire() as conn:
         return await service.list_bookings(
-            conn, staff, supplier_id=supplier_id, status=status, start=start, end=end, limit=limit, offset=offset
+            conn,
+            staff,
+            supplier_id=supplier_id,
+            status=status,
+            start=start,
+            end=end,
+            open_case=open_case,
+            limit=limit,
+            offset=offset,
         )
 
 

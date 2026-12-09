@@ -11,6 +11,7 @@
   notification; reopen refused while a live booking exists (critic B9);
 - documents: upload sniffs the bytes, 503 without a bucket, download is a presigned link and audited, remove is final;
 - permissions: content creators get 403; the dashboard summary and the supplier Bookings list read the same rows.
+- S309 UAT: the Today tile "Supplier answers pending" equals the list its link opens (``open_case=true``).
 """
 
 from __future__ import annotations
@@ -193,6 +194,28 @@ async def test_generate_request_confirm_booked(client: Client, admin: asyncpg.Co
     assert tile["requested"] >= 1 and tile["answer_days"] == 2
     tab = await _ok(await c.get(f"/supplier-bookings?supplier_id={sold['sup']['supplier']}", headers=sales))
     assert {b["id"] for b in tab["items"]} == {room["id"], service["id"]} and tab["total"] == 2
+
+
+async def test_today_tile_equals_the_list_it_opens(client: Client, admin: asyncpg.Connection, sold: dict) -> None:
+    """S309 UAT: "Supplier answers pending" counts requested bookings of open cases; its link lists the same rows
+    (``status=requested&open_case=true``), and a closed case's booking is in neither."""
+    c, cis, _ = client
+    sales = _auth(cis, SALES)
+    other = await ops.sold_case(admin, sold["sup"], tag="b")
+    asked: dict[str, str] = {}
+    for case in (sold, other):
+        made = await _ok(await c.post(f"/trip-cases/{case['code']}/supplier-bookings/generate", headers=sales))
+        room = next(b for b in made["items"] if b["item_position"] == 1)
+        await _ok(await c.post(f"/supplier-bookings/{room['id']}/request", headers=sales))
+        asked[case["id"]] = room["id"]
+    await admin.execute("UPDATE booking.trip_cases SET deleted_at = now() WHERE id = $1::uuid", other["id"])
+
+    tile = await _ok(await c.get("/supplier-bookings/summary", headers=sales))
+    opened = await _ok(await c.get("/supplier-bookings?status=requested&open_case=true", headers=sales))
+    assert tile["requested"] == opened["total"] == 1
+    assert [b["id"] for b in opened["items"]] == [asked[sold["id"]]]
+    every = await _ok(await c.get("/supplier-bookings?status=requested", headers=sales))
+    assert every["total"] == 2  # without open_case the ops queue still lists the closed case's booking
 
 
 async def test_decline_replace_and_back_to_confirmed(client: Client, admin: asyncpg.Connection, sold: dict) -> None:

@@ -20,7 +20,10 @@ export interface MyWorkTileSpec {
   aria: string;
   /** The hint when nothing waits. */
   empty: string;
-  /** AA-1318: what one named item of the queue is, shown before its title on Today ("On-request line"). */
+  /** AA-1318: what one named item of the queue is, shown before its title on Today ("On-request line"). S309 UAT: one
+   *  record can wait in two queues (an approved bill past its due date is overdue AND to pay), so queues whose items
+   *  can overlap name their own step ("Overdue supplier bill", "Supplier bill to pay"): the two rows say why each is
+   *  there (lib/todayRows.test.mjs). */
   itemType?: string;
 }
 
@@ -75,7 +78,7 @@ export const MY_WORK_TILES: readonly MyWorkTileSpec[] = [
     label: "Supplier bills overdue",
     aria: "Supplier bills overdue: open the overdue bills",
     empty: "Nothing overdue",
-    itemType: "Supplier bill",
+    itemType: "Overdue supplier bill",
   },
   {
     key: "supplier_bills_due_soon",
@@ -85,7 +88,7 @@ export const MY_WORK_TILES: readonly MyWorkTileSpec[] = [
     label: "Supplier bills due soon",
     aria: "Supplier bills due soon: open the bills falling due",
     empty: "Nothing due soon",
-    itemType: "Supplier bill",
+    itemType: "Supplier bill due soon",
   },
   {
     key: "agency_invoices_overdue",
@@ -115,7 +118,7 @@ export const MY_WORK_TILES: readonly MyWorkTileSpec[] = [
     label: "Supplier bills to approve",
     aria: "Supplier bills to approve: open the bills waiting for approval",
     empty: "Nothing to approve",
-    itemType: "Supplier bill",
+    itemType: "Supplier bill to approve",
   },
   {
     key: "supplier_bills_to_pay",
@@ -125,7 +128,7 @@ export const MY_WORK_TILES: readonly MyWorkTileSpec[] = [
     label: "Supplier bills to pay",
     aria: "Supplier bills to pay: open the approved bills",
     empty: "Nothing to pay",
-    itemType: "Supplier bill",
+    itemType: "Supplier bill to pay",
   },
   {
     key: "agency_payments_to_approve",

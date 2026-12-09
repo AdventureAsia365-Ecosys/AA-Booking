@@ -36704,6 +36704,18 @@
             }
           },
           {
+            "description": "only bookings of open trip cases (the summary's rows)",
+            "in": "query",
+            "name": "open_case",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "only bookings of open trip cases (the summary's rows)",
+              "title": "Open Case",
+              "type": "boolean"
+            }
+          },
+          {
             "in": "query",
             "name": "limit",
             "required": false,

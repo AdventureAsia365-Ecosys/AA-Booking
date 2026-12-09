@@ -63,6 +63,7 @@ import "@/app/(staff)/suppliers/_parts/RatesTab.messages";
 import "@/app/(staff)/suppliers/_parts/SupplierBankContactChanges.messages";
 import "@/app/(staff)/suppliers/_parts/SupplierBankTab.messages";
 import "@/app/(staff)/suppliers/_parts/SupplierBookingsTab.messages";
+import "@/app/(staff)/suppliers/_parts/SupplierAnswersPending.messages";
 import "@/app/(staff)/suppliers/_parts/SupplierDetailView.messages";
 import "@/app/(staff)/suppliers/_parts/SupplierForm.messages";
 import "@/app/(staff)/suppliers/_parts/SupplierLegalTerms.messages";
