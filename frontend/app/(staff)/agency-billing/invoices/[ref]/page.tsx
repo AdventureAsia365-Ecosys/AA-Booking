@@ -58,7 +58,7 @@ export default function AgencyInvoicePage() {
   if (q.isLoading) return <PageFrame title={t("Agency invoice")}><p className="text-[13px]">{t("Loading…")}</p></PageFrame>;
   if (q.isError || !q.data) {
     return (
-      <PageFrame title={t("Agency invoice")} breadcrumbs={[{ label: t("Settlement"), href: "/agency-billing" }]}>
+      <PageFrame title={t("Agency invoice")} breadcrumbs={[{ label: t("Agency billing"), href: "/agency-billing" }]}>
         <p className="text-[13px]">{q.isError ? errorText(q.error) : t("Not found")}</p>
       </PageFrame>
     );
@@ -136,7 +136,7 @@ function InvoiceView({ inv }: { inv: AgencyInvoiceDetail }) {
     <PageFrame
       title={tx(title)}
       description={`${inv.agency_name} · ${tx(KIND_LABEL[inv.invoice_kind])} · ${invoiceScope(inv, tx, lang)}`}
-      breadcrumbs={[{ label: t("Settlement"), href: "/agency-billing" }, { label: tx(title) }]}
+      breadcrumbs={[{ label: t("Agency billing"), href: "/agency-billing" }, { label: tx(title) }]}
       actions={
         canWrite ? (
           <span className="flex flex-wrap gap-2">

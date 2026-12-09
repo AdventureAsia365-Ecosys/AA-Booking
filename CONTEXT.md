@@ -3787,6 +3787,14 @@ on a Bedrock / vendor SDK call, a vendor SDK import or a vendor endpoint in `bac
   proves every built-in role opens the same pages as the old role lists, with the backend matrix in
   `lib/rbac.permissions.fixture.json` (kept equal to `app/auth/staff.py` by `tests/unit/test_aa1155_frontend_fixture.py`).
   A sign-in refused with `custom_role_unavailable` lands on `/login?reason=custom_role_unavailable`.
+- **One name per page (AA-1328, S300 UI audit J-15..J-17, M5).** The sidebar groups are Overview, B2B, Sales,
+  Operations, Supply, Pricing (calculator, rules & FX, agency tiers, price setup, policy, seasons, holiday events),
+  Catalog (from CIS), Admin; a nav entry's label is its page's h1 and its breadcrumb (`ui/local/nav.tsx` `pageTitle`),
+  in sentence case ("Trip cases", "Audit log"), and a route has one entry (the former "Partners" / "Settlement" pair is
+  "Agency billing"); `lib/navPageNames.test.mjs` reads the nav source and each page's PageFrame title and metadata.
+  The audit log's ChangeDiff reads a status with the words of the record's own page, for suppliers, departures,
+  agency invoices and agency payments too (`ui/booking/auditStatusLabels.ts`, kept equal to those pages by
+  `ui/booking/audit.test.mjs`).
 - UI kit (AA-994 S4b, root ADR 0016): `frontend/ui/core/` is the kit core, a byte copy of AA-CIS-App
   `frontend/app/_kit/core/` written by the root `tools/kit/kit-sync.sh` and pinned in `frontend/kit.lock.json`; it is
   never edited here (the kit-sync bot opens the sync PR after a CIS core change). It carries the one `--aa-*` token set
