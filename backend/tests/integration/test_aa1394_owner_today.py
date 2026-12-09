@@ -175,8 +175,9 @@ async def _quote_and_hold(admin: asyncpg.Connection, pid: str, tag: str, at: dat
         "INSERT INTO booking.b2b_quotes (partner_id, m2m_client_id, proposal_ref, proposal_version, currency,"
         " fx_rate_per_usd, fx_buffer_pct, fx_as_of, fx_source, pricing_rule_valid_from, margin_applied, card_fee_pct,"
         " rounding, priced_on, total_b2b_price, price_hash, valid_until, created_at)"
-        " VALUES ($1::uuid, $2, $3, 1, 'USD', 1, 0, $5::date, 'test', $5::date, 0.2, 0, 'none', $5::date,"
-        " 840.00, $4, $5 + interval '2 days', $5) RETURNING id::text",
+        " VALUES ($1::uuid, $2, $3, 1, 'USD', 1, 0, $5::timestamptz::date, 'test', $5::timestamptz::date, 0.2, 0,"
+        " 'none', $5::timestamptz::date, 840.00, $4, $5::timestamptz + interval '2 days', $5::timestamptz)"
+        " RETURNING id::text",
         pid,
         CLIENT,
         f"PR-1394-{tag}",
@@ -187,7 +188,7 @@ async def _quote_and_hold(admin: asyncpg.Connection, pid: str, tag: str, at: dat
         await admin.execute(
             "INSERT INTO booking.b2b_holds (partner_id, m2m_client_id, quote_id, proposal_ref, proposal_version,"
             " idempotency_key, status, expires_at, created_at) VALUES ($1::uuid, $2, $3::uuid, $4, 1, $5, 'active',"
-            " $6 + interval '2 days', $6)",
+            " $6::timestamptz + interval '2 days', $6::timestamptz)",
             pid,
             CLIENT,
             quote,

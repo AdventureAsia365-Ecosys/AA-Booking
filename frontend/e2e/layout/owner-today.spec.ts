@@ -114,7 +114,7 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(page.getByTestId("owner-kpi-overdue-invoices")).toContainText("Could not count this queue");
       // the funnel, the sellable tours and the pilot agencies link to their lists
       await expect(page.getByTestId("owner-funnel").getByRole("link", { name: /Booked/ })).toHaveAttribute("href", "/cases?source=crm&from=2026-10-01&to=2026-10-31");
-      await expect(page.getByTestId("owner-sellable")).toContainText("41 sellable of 63 served tours");
+      await expect(page.getByTestId("owner-sellable-head")).toHaveText("41 sellable of 63 served tours");
       await expect(page.getByTestId("owner-sellable").getByRole("link", { name: /Vietnam/ })).toHaveAttribute("href", "/pricing/workbench?country=Vietnam&next_step=done");
       await expect(page.getByTestId("owner-pilots").getByRole("link", { name: "Tenant 360" })).toHaveAttribute("href", /\/admin\/tenants\//);
       // her sidebar leaves out the engineering entries (display only)
@@ -151,6 +151,70 @@ for (const scheme of ["light", "dark"] as const) {
       await page.screenshot({ path: path.join(OUT, `owner-today-390-${scheme}.png`), fullPage: true });
       expect(seen.errors).toEqual([]);
     });
+  });
+}
+
+// AA-1394 live check (09/12/2026): "every number links to its list page and matches it". Each funnel number, the
+// sellable card's served numbers and the agency terms "Open all N" open a list; the list total is the number clicked
+// (the fixture answers the tile's number only for the tile's own query: fixtures.ts funnelPage).
+test("every owner number opens its list with the same total", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const seen = await prepare(page, baseURL!);
+  const funnel = OWNER_TODAY.funnel!;
+  for (const [what, n] of [["quotes", funnel.quotes!], ["holds", funnel.holds!]] as const) {
+    await page.goto("/today?view=owner", { waitUntil: "domcontentloaded" });
+    const link = page.getByTestId(`owner-funnel-${what}`).getByRole("link");
+    await expect(link).toHaveText(String(n));
+    await expect(link).toHaveAttribute("href", `/b2b-desk?tab=${what}&from=${funnel.from}&to=${funnel.to}&test=1`);
+    await link.click();
+    await expect(page).toHaveURL(new RegExp(`/b2b-desk\\?tab=${what}&`));
+    await expect(page.getByTestId(`desk-${what}-total`)).toHaveAttribute("data-total", String(n));
+    await expect(page.getByTestId(`desk-${what}-total`)).toContainText(`${funnel.from} to ${funnel.to}`);
+  }
+  // the served numbers (the total and each country) open the price setup on the served tours
+  await page.goto("/today?view=owner", { waitUntil: "domcontentloaded" });
+  const head = page.getByTestId("owner-sellable-head");
+  await expect(head.getByRole("link", { name: /^63, Served tours/ })).toHaveAttribute("href", "/pricing/workbench?served=true");
+  await expect(head.getByRole("link", { name: /^41, Sellable tours/ })).toHaveAttribute("href", "/pricing/workbench?next_step=done");
+  const served = page.getByTestId("owner-sellable").getByRole("link", { name: /Vietnam: open its served tours/ });
+  await expect(served).toHaveText("24");
+  await served.click();
+  await expect(page).toHaveURL(/\/pricing\/workbench\?country=Vietnam&served=true/);
+  await expect(page.getByTestId("workbench-served-filter")).toBeVisible();
+  // the agency terms queue opens the drafts she may approve: as many as the queue counts
+  await page.goto("/today?view=owner", { waitUntil: "domcontentloaded" });
+  const terms = page.getByTestId("owner-queue-terms_clauses_to_approve").getByRole("link", { name: /^Open all 1/ });
+  await expect(terms).toHaveAttribute("href", "/agency-billing?tab=settings&clauses=to_approve");
+  await terms.click();
+  await expect(page.getByTestId("terms-clauses-to-approve")).toHaveAttribute("data-total", "1");
+  expect(seen.errors).toEqual([]);
+});
+
+for (const scheme of ["light", "dark"] as const) {
+  test.describe(`Owner lists and status chips (${scheme})`, () => {
+    test.use({ colorScheme: scheme });
+    for (const width of [1440, 390]) {
+      test(`${width}: the desk Quotes and Holds tabs and the trip case chips`, async ({ page, baseURL }) => {
+        await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+        const seen = await prepare(page, baseURL!);
+        const f = OWNER_TODAY.funnel!;
+        for (const what of ["quotes", "holds"]) {
+          await page.goto(`/b2b-desk?tab=${what}&from=${f.from}&to=${f.to}&test=1`, { waitUntil: "domcontentloaded" });
+          await expect(page.getByTestId(`desk-${what}-total`)).toBeVisible();
+          await noSidewaysScroll(page);
+          await page.screenshot({ path: path.join(OUT, `owner-list-${what}-${width}-${scheme}.png`), fullPage: true });
+        }
+        // AA-1391: /cases status and B2B chips are the kit Badge (1px border, an icon per status tone)
+        await page.goto("/cases", { waitUntil: "domcontentloaded" });
+        const chip = page.locator("[data-kit-badge]").first();
+        await expect(chip).toBeVisible();
+        expect(await chip.evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe("1px");
+        await expect(page.locator('[data-kit-badge="danger"] [data-kit-badge-icon], [data-kit-badge="success"] [data-kit-badge-icon]').first()).toBeVisible();
+        await noSidewaysScroll(page);
+        await page.screenshot({ path: path.join(OUT, `cases-chips-${width}-${scheme}.png`), fullPage: width === 390 });
+        expect(seen.errors).toEqual([]);
+      });
+    }
   });
 }
 
