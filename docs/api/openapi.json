@@ -26356,13 +26356,13 @@
         "operationId": "trip_plan_facets_booking_catalog_trip_plans_facets_get",
         "parameters": [
           {
-            "description": "AA-1327: add the price setup segment counts (pricing.read)",
+            "description": "Add the price setup segment counts (pricing.read)",
             "in": "query",
             "name": "stages",
             "required": false,
             "schema": {
               "default": false,
-              "description": "AA-1327: add the price setup segment counts (pricing.read)",
+              "description": "Add the price setup segment counts (pricing.read)",
               "title": "Stages",
               "type": "boolean"
             }

@@ -480,7 +480,7 @@ async def post_price_import(
 async def trip_plan_facets(
     staff: CanRead,
     pool: Pool,
-    stages: Annotated[bool, Query(description="AA-1327: add the price setup segment counts (pricing.read)")] = False,
+    stages: Annotated[bool, Query(description="Add the price setup segment counts (pricing.read)")] = False,
 ) -> dict[str, Any]:
     async with pool.acquire() as conn:
         out = dict(await trip_plans.facets(conn))
