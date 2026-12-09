@@ -83,6 +83,7 @@ export const PAGES: VisualPage[] = [
   { slug: "trip-plans", route: "/catalog/trip-plans", path: "/catalog/trip-plans", auth: "staff" },
   { slug: "trip-plan", route: "/catalog/trip-plans/[sourceId]", path: "/catalog/trip-plans/tour-00001", auth: "staff" },
   { slug: "hotels", route: "/hotels", path: "/hotels", auth: "staff" },
+  { slug: "hotel", route: "/hotels/[code]", path: "/hotels/HTL-000001", auth: "staff" },
   { slug: "notifications", route: "/notifications", path: "/notifications", auth: "staff" },
   { slug: "pricing-rules", route: "/pricing/rules", path: "/pricing/rules", auth: "staff" },
   { slug: "agency-tiers", route: "/pricing/agency-tiers", path: "/pricing/agency-tiers", auth: "staff" },

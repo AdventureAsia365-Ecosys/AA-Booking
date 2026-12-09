@@ -37,8 +37,9 @@ export const MSG = phrasebook(
     "Service": "Service",
     "Place (CIS)": "Place (CIS)",
     "Supplier": "Supplier",
-    "Max pax": "Max pax",
+    "Up to {0} pax": (...a: unknown[]) => `Up to ${a[0]} pax`,
     "Rates": "Rates",
+    "Sellable": "Sellable",
   },
   {
     "Updated": "Cập nhật",
@@ -71,8 +72,9 @@ export const MSG = phrasebook(
     "Service": "Dịch vụ",
     "Place (CIS)": "Địa điểm (CIS)",
     "Supplier": "Nhà cung cấp",
-    "Max pax": "Số khách tối đa",
+    "Up to {0} pax": (...a: unknown[]) => `Tối đa ${a[0]} khách`,
     "Rates": "Giá",
+    "Sellable": "Bán được",
   },
   ),
 );

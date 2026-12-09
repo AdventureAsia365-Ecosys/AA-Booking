@@ -3,6 +3,10 @@
 // hold the SAME catalogues before the first render: `tx()` then gives the same text on both sides (no hydration
 // mismatch), whichever pages the server rendered before. One file per page group, so the PRs of the groups never
 // edit the same lines; ui/booking/phrasebookRegistry.test.mjs checks that every catalogue is listed once.
+// AA-1324 / AA-1325 / AA-1326: the supply record parts shared by the supplier, hotel, service and add-on pages.
+import "@/app/(staff)/_parts/ReadinessStrip.messages";
+import "@/app/(staff)/_parts/RecentActivity.messages";
+import "@/app/(staff)/_parts/Sellable.messages";
 import "@/app/(staff)/billing/_parts/BillDrawer.messages";
 import "@/app/(staff)/billing/_parts/PayoutGateNotice.messages";
 import "@/app/(staff)/billing/_parts/SupplierBills.messages";
@@ -30,7 +34,9 @@ import "@/app/(staff)/finance/_parts/DeparturesTab.messages";
 import "@/app/(staff)/finance/_parts/FinanceView.messages";
 import "@/app/(staff)/finance/_parts/OrdersTab.messages";
 import "@/app/(staff)/finance/_parts/ProfitTab.messages";
+import "@/app/(staff)/hotels/_parts/HotelDetailView.messages";
 import "@/app/(staff)/hotels/_parts/HotelDrawer.messages";
+import "@/app/(staff)/hotels/_parts/HotelRecord.messages";
 import "@/app/(staff)/hotels/_parts/HotelFormDrawer.messages";
 import "@/app/(staff)/hotels/_parts/HotelSuppliers.messages";
 import "@/app/(staff)/hotels/_parts/HotelsView.messages";
@@ -61,6 +67,7 @@ import "@/app/(staff)/suppliers/_parts/SupplierDetailView.messages";
 import "@/app/(staff)/suppliers/_parts/SupplierForm.messages";
 import "@/app/(staff)/suppliers/_parts/SupplierLegalTerms.messages";
 import "@/app/(staff)/suppliers/_parts/SupplierProfileChoices.messages";
+import "@/app/(staff)/suppliers/_parts/SupplierReadiness.messages";
 import "@/app/(staff)/suppliers/_parts/SuppliersListView.messages";
 import "@/app/(staff)/suppliers/_parts/shared.messages";
 import "@/app/(staff)/suppliers/_parts/useSupplierActions.messages";

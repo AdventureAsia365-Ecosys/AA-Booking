@@ -1,5 +1,5 @@
-// app/(staff)/hotels/_parts/HotelDrawer.messages.ts
-// AA-1128 (B5): the English and Vietnamese text of HotelDrawer.tsx (kit core/i18n.ts). The keys are the English
+// app/(staff)/hotels/_parts/HotelRecord.messages.ts
+// AA-1128 (B5): the English and Vietnamese text of HotelRecord.tsx (AA-1325: the hotel page parts, moved from HotelDrawer.tsx) (kit core/i18n.ts). The keys are the English
 // text; the phrasebook registers the Vietnamese side for text kept in module-level tables (ui/local/phrasebook.ts).
 import { defineMessages } from "@/ui/core/i18n";
 import { phrasebook } from "@/ui/local/phrasebook";
