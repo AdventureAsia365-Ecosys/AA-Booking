@@ -800,9 +800,7 @@ function ItemCard({
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="min-w-0 break-words text-sm font-medium text-ink">{tx(item.title)}</span>
-          <Pill tone="accent" dot={false}>
-            {item.day_to > item.day_from ? tr("Days {0}–{1}", item.day_from, item.day_to) : tr("Day {0}", item.day_from)}
-          </Pill>
+          <Pill tone="accent" dot={false}>{item.day_to > item.day_from ? tr("Days {0}–{1}", item.day_from, item.day_to) : tr("Day {0}", item.day_from)}</Pill>
           {item.source_tour_id && <FromCisTag />}
           {item.supply && (
             <span className="rounded-full border border-line bg-panel px-2 py-0.5 text-[11px] font-medium text-body" title={item.supply.code}>

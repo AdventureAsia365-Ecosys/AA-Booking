@@ -307,6 +307,28 @@ function TaxRulesSection() {
 
 type ClauseForm = { code: string; title: string; body: string; free_cancel_days: string; isNew: boolean };
 
+/** AA-1394: `?clauses=to_approve` (the business owner's "Open all N" on Today) shows only the drafts she may approve;
+ *  the clauses sit below the billing entities, so the filtered list is brought into view once it has loaded. */
+function useClausesToApprove(items: TermsClause[] | undefined, loaded: boolean, me: string) {
+  const { get, set } = useUrlFilters();
+  const toApprove = get("clauses") === CLAUSES_TO_APPROVE;
+  const all = items ?? [];
+  useEffect(() => {
+    if (toApprove && loaded) document.querySelector('[data-testid="terms-clauses-to-approve"]')?.scrollIntoView({ block: "start" });
+  }, [toApprove, loaded]);
+  return { toApprove, shown: toApprove ? clausesToApprove(all, me) : all, showAll: () => set("clauses", null) };
+}
+
+function ClausesToApproveNote({ total, onShowAll }: { total: number; onShowAll: () => void }) {
+  const t = useT(MSG);
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-panel px-4 py-2 text-type-small text-body" role="status" data-testid="terms-clauses-to-approve" data-total={total}>
+      <span>{t("Showing the {0} draft clauses waiting for your approval.", total)}</span>
+      <Button size="sm" variant="ghost" onClick={onShowAll}>{t("Show every clause")}</Button>
+    </div>
+  );
+}
+
 function TermsClausesSection() {
   const t = useT(MSG);
   const canEdit = useCan("billing_config.write");
@@ -315,16 +337,7 @@ function TermsClausesSection() {
   const toast = useToast();
   const invalidate = useInvalidate();
   const list = useQuery({ queryKey: ["agency-billing", "clauses"], queryFn: agencyBillingApi.clauses });
-  // AA-1394: `?clauses=to_approve` (the business owner's "Open all N" on Today) shows the drafts she may approve only.
-  const { get, set } = useUrlFilters();
-  const toApprove = get("clauses") === CLAUSES_TO_APPROVE;
-  const all = list.data?.items ?? [];
-  const shown = toApprove ? clausesToApprove(all, me.cis_user_id) : all;
-  // The clauses sit below the billing entities: bring the filtered list into view once it has loaded.
-  const loaded = list.isSuccess;
-  useEffect(() => {
-    if (toApprove && loaded) document.querySelector('[data-testid="terms-clauses-to-approve"]')?.scrollIntoView({ block: "start" });
-  }, [toApprove, loaded]);
+  const { toApprove, shown, showAll } = useClausesToApprove(list.data?.items, list.isSuccess, me.cis_user_id);
   const [form, setForm] = useState<ClauseForm | null>(null);
   const [approving, setApproving] = useState<TermsClause | null>(null);
   const save = useMutation({
@@ -416,12 +429,7 @@ function TermsClausesSection() {
       description={t("Clauses of AA's terms that agencies read with their payment terms (for example how AA corrects a clearly wrong price). A clause is a draft until the business owner approves it; any edit makes it a draft again.")}
       actions={canEdit ? <Button onClick={() => setForm({ code: "", title: "", body: "", free_cancel_days: "", isNew: true })}>{t("Add clause")}</Button> : undefined}
     >
-      {toApprove && (
-        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-panel px-4 py-2 text-type-small text-body" role="status" data-testid="terms-clauses-to-approve" data-total={shown.length}>
-          <span>{t("Showing the {0} draft clauses waiting for your approval.", shown.length)}</span>
-          <Button size="sm" variant="ghost" onClick={() => set("clauses", null)}>{t("Show every clause")}</Button>
-        </div>
-      )}
+      {toApprove && <ClausesToApproveNote total={shown.length} onShowAll={showAll} />}
       <DataTable<TermsClause>
         searchable={false}
         tableId="terms-clauses"
