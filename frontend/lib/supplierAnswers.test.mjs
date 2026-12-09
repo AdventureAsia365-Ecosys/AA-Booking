@@ -44,8 +44,9 @@ test("the tile, the Suppliers page and the list use these definitions (no second
   assert.match(tile, /key: "supplier_answers", perms: SUPPLIER_ANSWERS_PERMS/);
   assert.doesNotMatch(tile, /casesHref\(\["confirmed", "supplier_confirming"\]\)/);
   const page = read("../app/(staff)/suppliers/_parts/SuppliersListView.tsx");
-  assert.match(page, /showsSupplierAnswers\(get\(SUPPLIER_ANSWERS_PARAM\)\) && <SupplierAnswersPending \/>/);
+  assert.match(page, /<SupplierAnswersPending \/>/);
   const list = read("../app/(staff)/suppliers/_parts/SupplierAnswersPending.tsx");
+  assert.match(list, /showsSupplierAnswers\(get\(SUPPLIER_ANSWERS_PARAM\)\)/);
   assert.match(list, /supplierAnswersQuery\(/);
   assert.match(list, /supplierBookingsApi\.list\(query\)/);
 });

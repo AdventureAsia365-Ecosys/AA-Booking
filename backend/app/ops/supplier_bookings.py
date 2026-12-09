@@ -106,9 +106,7 @@ BOOKING_COLUMNS = """
     sb.supplier_cancel_fee, sb.supplier_cancel_fee_currency, sb.quote_part_id::text AS quote_part_id, sb.quantity,
     qp.day_no AS tour_day, s.status AS supplier_status, sb.hotel_confirmation_ref
 """
-# S309 UAT (Today KPI parity, root ADR 0025 "one WHERE"): the bookings the "Supplier answers pending" tile counts are
-# those of an open trip case. The summary and the list behind the tile's link (``open_case=true``) share this predicate
-# over ``tc`` (BOOKING_FROM joins the case; a booking with no case, a departure's, never matches it).
+# S309 UAT (root ADR 0025 "one WHERE"): the open-case rows the summary tile counts and its list (open_case) shows.
 OPEN_CASE_SQL = "tc.status NOT IN ('cancelled', 'completed') AND tc.deleted_at IS NULL"
 
 BOOKING_FROM = """
@@ -374,8 +372,8 @@ async def list_bookings(
     limit: int = 50,
     offset: int = 0,
 ) -> dict[str, Any]:
-    """Bookings across cases: the supplier Bookings tab (``supplier_id``) and the ops queue (``status``).
-    ``open_case`` keeps the bookings of open trip cases only (:data:`OPEN_CASE_SQL`, the summary's own rows)."""
+    """Bookings across cases: the supplier Bookings tab (``supplier_id``), the ops queue (``status``); ``open_case``:
+    the summary's rows only (:data:`OPEN_CASE_SQL`)."""
     if status is not None and status not in (*STATUSES, "live"):
         raise Invalid("unknown_status", f"status must be one of {', '.join((*STATUSES, 'live'))}")
     if not 1 <= limit <= MAX_PAGE or offset < 0:
@@ -393,13 +391,7 @@ async def list_bookings(
         " OR ($2 = 'live' AND sb.status IN ('pending', 'requested', 'confirmed')))"
         " AND ($3::date IS NULL OR sb.service_date >= $3) AND ($4::date IS NULL OR sb.service_date <= $4)"
     ) + (f" AND {OPEN_CASE_SQL}" if open_case else "")
-    total = await conn.fetchval(
-        f"SELECT count(*) {BOOKING_FROM} WHERE {where}",
-        supplier,
-        status,
-        start,
-        end,  # noqa: S608
-    )
+    total = await conn.fetchval(f"SELECT count(*) {BOOKING_FROM} WHERE {where}", supplier, status, start, end)  # noqa: S608
     rows = await conn.fetch(
         f"SELECT {BOOKING_COLUMNS} {BOOKING_FROM} WHERE {where}"  # noqa: S608 — constants only
         " ORDER BY sb.service_date NULLS LAST, sb.created_at, sb.id LIMIT $5 OFFSET $6",
@@ -415,8 +407,7 @@ async def list_bookings(
 
 async def summary(conn: asyncpg.Connection) -> dict[str, Any]:
     """Dashboard tile "Supplier answers pending": requested bookings, those waiting longer than
-    ``supplier_answer_days``, and pending ones not yet requested, of open trip cases (:data:`OPEN_CASE_SQL`). The
-    tile's link lists the same requested rows: ``list_bookings(status="requested", open_case=True)``."""
+    ``supplier_answer_days``, and pending ones not yet requested, of open cases (``list_bookings(open_case=True)``)."""
     on = await policy_values.today_utc(conn)
     days = (await policy_values.require_staff(conn, on, "supplier_answer_days")).integer("supplier_answer_days")
     row = await conn.fetchrow(

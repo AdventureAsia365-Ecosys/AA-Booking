@@ -27,7 +27,6 @@ import { useSupplierActions } from "./useSupplierActions";
 import { SupplierProfileChoices } from "./SupplierProfileChoices";
 import { ExpiringContracts } from "./ExpiringContracts";
 import { SupplierAnswersPending } from "./SupplierAnswersPending";
-import { SUPPLIER_ANSWERS_PARAM, showsSupplierAnswers } from "@/lib/supplierAnswers";
 import { SupplierPackDrawer } from "./SupplierPackDrawer";
 import { QuickAddDmcButton } from "./QuickAddDmcDrawer";
 import { useT } from "@/ui/core/useI18n";
@@ -101,7 +100,7 @@ export function SuppliersListView() {
         <EndingKpi />
       </div>
       <ExpiringContracts focus={get("contracts") === "ending"} showEmpty={get("contracts") === "ending"} />
-      {showsSupplierAnswers(get(SUPPLIER_ANSWERS_PARAM)) && <SupplierAnswersPending />}
+      <SupplierAnswersPending />
       <Section>
         <div className="bk-dt-sticky-end">
           <DataTable<Supplier>
