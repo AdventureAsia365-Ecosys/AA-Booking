@@ -107,3 +107,64 @@ def test_each_served_and_sellable_number_equals_its_workbench_filter() -> None:
 
 def _owner() -> Staff:
     return Staff("bo-1", None, "Business owner", "admin", True, "admin", cognito_sub="sub-bo")
+
+
+class _Pool:
+    """``pool.acquire()`` as an async context manager handing out one marker connection."""
+
+    def __init__(self) -> None:
+        self.conn = object()
+
+    def acquire(self) -> Any:
+        pool = self
+
+        class _Ctx:
+            async def __aenter__(self) -> object:
+                return pool.conn
+
+            async def __aexit__(self, *exc: object) -> None:
+                return None
+
+        return _Ctx()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("what", ["quotes", "holds"])
+async def test_the_routes_page_the_list_of_their_kind(what: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.routers import b2b_funnel_lists as routes
+
+    seen: dict[str, Any] = {}
+
+    async def fake_page(conn: Any, kind: str, **kw: Any) -> dict[str, Any]:
+        seen.update(conn=conn, kind=kind, **kw)
+        return {"total": 0, "items": []}
+
+    monkeypatch.setattr(routes.funnel_lists, "page", fake_page)
+    pool = _Pool()
+    route = routes.get_funnel_quotes if what == "quotes" else routes.get_funnel_holds
+    staff = Staff("u-1394", None, "admin", "admin", True, None)
+    got = await route(staff, pool, date(2026, 12, 1), date(2026, 12, 31), True, 20, 40)  # type: ignore[arg-type]
+    assert got == {"total": 0, "items": []}
+    assert seen == {
+        "conn": pool.conn,
+        "kind": what,
+        "start": date(2026, 12, 1),
+        "end": date(2026, 12, 31),
+        "include_test": True,
+        "limit": 20,
+        "offset": 40,
+    }
+
+
+@pytest.mark.asyncio
+async def test_a_period_that_ends_before_it_starts_is_refused() -> None:
+    from app.errors import Invalid
+    from app.routers import b2b_funnel_lists as routes
+
+    with pytest.raises(Invalid):
+        await routes.get_funnel_holds(
+            Staff("u-1394", None, "admin", "admin", True, None),
+            _Pool(),
+            date(2026, 12, 31),
+            date(2026, 12, 1),  # type: ignore[arg-type]
+        )
