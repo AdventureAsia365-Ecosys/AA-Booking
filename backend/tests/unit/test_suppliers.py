@@ -15,7 +15,7 @@ from app.auth.staff import Staff, current_staff, get_pool
 from app.errors import Invalid, Unavailable
 from app.main import create_app
 from app.settings import Settings
-from app.suppliers import service
+from app.suppliers import readiness, service
 from tests.unit.fakes import ScriptedConn
 
 ADMIN = Staff("a-1", None, "Admin", "admin", True, "admin")
@@ -269,7 +269,7 @@ async def test_readiness_counts_and_hides_the_bank_from_who_may_not_list_it() ->
     conn = ScriptedConn(
         [("AS bookings_to_send", row), ("FROM booking.supplier_bank_account a", {"approved": True, "pending": False})]
     )
-    out = await service.readiness(conn, ADMIN, SUPPLIER_ID)
+    out = await readiness.of(conn, ADMIN, SUPPLIER_ID)
     assert out == {
         "rates_in_force": 7,
         "covered_until": date(2027, 3, 31),
@@ -280,7 +280,7 @@ async def test_readiness_counts_and_hides_the_bank_from_who_may_not_list_it() ->
     assert conn.sql("AS bookings_to_send") == [(SUPPLIER_ID,)]
 
     hidden = ScriptedConn([("AS bookings_to_send", READINESS_ROW)])
-    assert (await service.readiness(hidden, None, SUPPLIER_ID))["bank"] is None
+    assert (await readiness.of(hidden, None, SUPPLIER_ID))["bank"] is None
     assert not hidden.sql("supplier_bank_account")
 
 
@@ -291,13 +291,14 @@ async def test_readiness_open_ended_contract_has_no_end_date() -> None:
     conn = ScriptedConn(
         [("AS bookings_to_send", {**READINESS_ROW, "covered_until": date(2027, 1, 1), "covered_open": True})]
     )
-    out = await service.readiness(conn, None, SUPPLIER_ID)
+    out = await readiness.of(conn, None, SUPPLIER_ID)
     assert out["covered_until"] is None and out["covered_open"] is True
 
 
 def test_readiness_sql_counts_only_in_force_rates_and_pending_bookings() -> None:
-    flat = " ".join(service.READINESS_SQL.split())
-    assert service.IN_FORCE in flat
+    assert readiness.IN_FORCE == service.IN_FORCE  # the strip and the deactivate rule agree on "in force"
+    flat = " ".join(readiness.READINESS_SQL.split())
+    assert readiness.IN_FORCE in flat
     assert "x.valid_from <= (now() AT TIME ZONE 'UTC')::date" in flat
     assert "b.status = 'pending'" in flat
-    assert "status IN ('approved', 'pending')" in service.BANK_READINESS_SQL
+    assert "status IN ('approved', 'pending')" in readiness.BANK_READINESS_SQL

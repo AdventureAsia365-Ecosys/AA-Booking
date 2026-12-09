@@ -68,10 +68,16 @@ function contractItem(
       ? { key: "contract", state: "warn", code: "draft_waits", n: counts.drafts }
       : { key: "contract", state: "missing", code: "no_contract" };
   }
-  if (!r || r.covered_open) return { key: "contract", state: "ok", code: r ? "open_ended" : "in_force", n: counts.in_force };
+  if (!r) return { key: "contract", state: "ok", code: "in_force", n: counts.in_force };
+  return coverItem(r, counts.in_force, expiringEnds);
+}
+
+/** An in-force contract: open-ended, ending inside the policy window (the expiring list), or covered until a day. */
+function coverItem(r: SupplierReadinessFacts, inForce: number, expiringEnds?: readonly string[]): ReadinessItem {
+  if (r.covered_open) return { key: "contract", state: "ok", code: "open_ended", n: inForce };
   const until = r.covered_until ?? undefined;
   if (until && expiringEnds?.includes(until)) return { key: "contract", state: "warn", code: "ends_soon", date: until };
-  return { key: "contract", state: "ok", code: until ? "covered_until" : "in_force", date: until, n: counts.in_force };
+  return { key: "contract", state: "ok", code: until ? "covered_until" : "in_force", date: until, n: inForce };
 }
 
 function bankItem(bank: { approved: boolean; pending: boolean }): ReadinessItem {

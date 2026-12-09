@@ -145,7 +145,6 @@ export function SupplierForm({ supplier }: { supplier?: SupplierDetail }) {
   const back = editing ? supplierHref(supplier) : "/suppliers";
   const title = editing ? tr("Edit {0}", supplier.company_name) : tr("Add new supplier");
   const submitLabel = save.isPending ? tr("Saving…") : editing ? tr("Save changes") : tr("Save supplier");
-  const apiError = save.error instanceof ApiError ? save.error : null;
   const show = (k: keyof typeof errors) => (tried ? (errors[k] ?? null) : null);
 
   if (!canWrite) {
@@ -196,26 +195,7 @@ export function SupplierForm({ supplier }: { supplier?: SupplierDetail }) {
       </div>
 
       <div className="mx-auto max-w-[1180px] px-4 py-6 sm:px-8 lg:grid lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-8">
-        <nav aria-label={tr("Form sections")} className="hidden lg:block" data-testid="supplier-form-rail">
-          <ol className="sticky top-4 flex flex-col gap-1">
-            {SUPPLIER_FORM_SECTIONS.map(({ key }) => {
-              const bad = errorSections.includes(key);
-              const Icon = !bad ? CircleCheck : tried ? CircleAlert : Circle;
-              const colour = !bad ? "text-success" : tried ? "text-danger" : "text-muted2";
-              return (
-                <li key={key}>
-                  <a href={`#${anchor(key)}`} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-type-small text-body hover:bg-panel hover:text-ink">
-                    <Icon size={15} aria-hidden="true" className={`shrink-0 ${colour}`} />
-                    <span className="min-w-0">
-                      {sectionLabel[key]}
-                      <span className="sr-only">: {bad ? tr("needs attention") : tr("complete")}</span>
-                    </span>
-                  </a>
-                </li>
-              );
-            })}
-          </ol>
-        </nav>
+        <FormRail labels={sectionLabel} errorSections={errorSections} tried={tried} />
       <form
         id={FORM_ID}
         ref={formRef}
@@ -336,52 +316,120 @@ export function SupplierForm({ supplier }: { supplier?: SupplierDetail }) {
 
         </div>
 
-        {(save.isError || (tried && invalid)) && (
-          <div role="alert" className="rounded-md border border-danger-border bg-danger-soft px-4 py-3 text-type-small text-danger">
-            {save.isError ? (
-              <>
-                <p>{tx(supplierError(save.error))}</p>
-                {apiError?.fieldErrors.map((f, i) => (
-                  <p key={i}>
-                    {fieldName(f) || "form"}: {tx(f.msg)}
-                  </p>
-                ))}
-              </>
-            ) : (
-              <p>{tr("Some fields need attention before the supplier can be saved.")}</p>
-            )}
-          </div>
-        )}
-
+        <FormErrorBand error={save.isError ? save.error : null} invalid={tried && invalid} />
       </form>
       </div>
 
       {/* One action bar, stuck to the bottom of the window on every size (UI audit S300: Save sat only in the top band). */}
-      <div className="sticky bottom-0 z-10 border-t border-line bg-bg px-4 py-3 sm:px-8" data-testid="supplier-form-bar">
-        <div className="mx-auto flex max-w-[1180px] flex-wrap items-center justify-between gap-3">
-          <p role="status" className="min-w-0 flex-[1_1_240px] text-type-small">
-            {tried && attention > 0 ? (
-              <span className="font-medium text-danger">{tr("{0} field(s) need attention", attention)}</span>
-            ) : editing ? (
-              changed.length ? (
-                <span className="text-body" data-testid="supplier-form-changed">
-                  <span className="font-medium text-ink">{tr("Changed fields:")}</span> {changed.map((f) => fieldLabel[f]).join(", ")}
-                </span>
-              ) : (
-                <span className="text-muted">{tr("No changes yet")}</span>
-              )
-            ) : null}
-          </p>
-          <div className="flex items-center gap-2">
-            <Link href={back} className="px-3 text-type-small font-medium text-muted hover:text-ink">
-              {tr("Cancel")}
-            </Link>
-            <Button variant="primary" type="submit" form={FORM_ID} disabled={save.isPending}>
-              {tx(submitLabel)}
-            </Button>
-          </div>
+      <FormActionBar
+        attention={tried ? attention : 0}
+        changed={editing ? changed.map((f) => fieldLabel[f]) : null}
+        back={back}
+        submitLabel={tx(submitLabel)}
+        busy={save.isPending}
+      />
+    </PageFrame>
+  );
+}
+
+/** The contents rail (desktop): a tick on each section with nothing to fix; after a failed Save, an alert icon. */
+function FormRail({ labels, errorSections, tried }: { labels: Record<SupplierFormSection, string>; errorSections: SupplierFormSection[]; tried: boolean }) {
+  const tr = useT(MSG);
+  return (
+    <nav aria-label={tr("Form sections")} className="hidden lg:block" data-testid="supplier-form-rail">
+      <ol className="sticky top-4 flex flex-col gap-1">
+        {SUPPLIER_FORM_SECTIONS.map(({ key }) => (
+          <RailItem key={key} section={key} label={labels[key]} bad={errorSections.includes(key)} tried={tried} />
+        ))}
+      </ol>
+    </nav>
+  );
+}
+
+function RailItem({ section, label, bad, tried }: { section: SupplierFormSection; label: string; bad: boolean; tried: boolean }) {
+  const tr = useT(MSG);
+  const Icon = !bad ? CircleCheck : tried ? CircleAlert : Circle;
+  const colour = !bad ? "text-success" : tried ? "text-danger" : "text-muted2";
+  return (
+    <li>
+      <a href={`#${anchor(section)}`} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-type-small text-body hover:bg-panel hover:text-ink">
+        <Icon size={15} aria-hidden="true" className={`shrink-0 ${colour}`} />
+        <span className="min-w-0">
+          {label}
+          <span className="sr-only">: {bad ? tr("needs attention") : tr("complete")}</span>
+        </span>
+      </a>
+    </li>
+  );
+}
+
+/** The bottom bar: how many fields need attention (after a failed Save), an edit's changed fields, Cancel and Save. */
+function FormActionBar({
+  attention,
+  changed,
+  back,
+  submitLabel,
+  busy,
+}: {
+  attention: number;
+  /** An edit's changed field labels (null on a new supplier). */
+  changed: string[] | null;
+  back: string;
+  submitLabel: string;
+  busy: boolean;
+}) {
+  const tr = useT(MSG);
+  return (
+    <div className="sticky bottom-0 z-10 border-t border-line bg-bg px-4 py-3 sm:px-8" data-testid="supplier-form-bar">
+      <div className="mx-auto flex max-w-[1180px] flex-wrap items-center justify-between gap-3">
+        <p role="status" className="min-w-0 flex-[1_1_240px] text-type-small">
+          <BarStatus attention={attention} changed={changed} />
+        </p>
+        <div className="flex items-center gap-2">
+          <Link href={back} className="px-3 text-type-small font-medium text-muted hover:text-ink">
+            {tr("Cancel")}
+          </Link>
+          <Button variant="primary" type="submit" form={FORM_ID} disabled={busy}>
+            {submitLabel}
+          </Button>
         </div>
       </div>
-    </PageFrame>
+    </div>
+  );
+}
+
+function BarStatus({ attention, changed }: { attention: number; changed: string[] | null }) {
+  const tr = useT(MSG);
+  if (attention > 0) return <span className="font-medium text-danger">{tr("{0} field(s) need attention", attention)}</span>;
+  if (!changed) return null;
+  if (!changed.length) return <span className="text-muted">{tr("No changes yet")}</span>;
+  return (
+    <span className="text-body" data-testid="supplier-form-changed">
+      <span className="font-medium text-ink">{tr("Changed fields:")}</span> {changed.join(", ")}
+    </span>
+  );
+}
+
+/** The error band above the bar: the API's refusal (with its field errors), or the browser's own check. */
+function FormErrorBand({ error, invalid }: { error: unknown; invalid: boolean }) {
+  const tr = useT(MSG);
+  const tx = useTx();
+  if (!error && !invalid) return null;
+  const apiError = error instanceof ApiError ? error : null;
+  return (
+    <div role="alert" className="rounded-md border border-danger-border bg-danger-soft px-4 py-3 text-type-small text-danger">
+      {error ? (
+        <>
+          <p>{tx(supplierError(error))}</p>
+          {apiError?.fieldErrors.map((f, i) => (
+            <p key={i}>
+              {fieldName(f) || "form"}: {tx(f.msg)}
+            </p>
+          ))}
+        </>
+      ) : (
+        <p>{tr("Some fields need attention before the supplier can be saved.")}</p>
+      )}
+    </div>
   );
 }

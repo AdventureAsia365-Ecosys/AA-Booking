@@ -31,51 +31,33 @@ export function SupplierReadiness({ s }: { s: SupplierDetail }) {
     bank: t("Bank account"),
     bookings: t("Bookings to send"),
   };
-  const value = (i: ReadinessItem): React.ReactNode => {
-    switch (i.code) {
-      case "no_contract":
-        return t("None in force");
-      case "draft_waits":
-        return t("{0} draft(s) wait to be published", i.n ?? 0);
-      case "open_ended":
-        return t("In force, open-ended");
-      case "in_force":
-        return t("{0} in force", i.n ?? 0);
-      case "covered_until":
-        return (
-          <>
-            {t("In force until")} <DateText value={i.date ?? ""} />
-          </>
-        );
-      case "ends_soon":
-        return (
-          <>
-            {t("Ends soon:")} <DateText value={i.date ?? ""} />
-          </>
-        );
-      case "rates_in_force":
-        return t("{0} in force today", i.n ?? 0);
-      case "no_rate":
-        return t("None in force today");
-      case "bank_approved":
-        return t("Approved");
-      case "bank_waits":
-        return t("Waits for approval");
-      case "bank_change_waits":
-        return t("A new account waits for approval");
-      case "no_bank":
-        return t("None on file");
-      case "to_send":
-        return t("{0} not yet requested", i.n ?? 0);
-      default:
-        return t("Nothing to send");
-    }
+  const date = (lead: string, d?: string) => (
+    <>
+      {lead} <DateText value={d ?? ""} />
+    </>
+  );
+  // One sentence per readiness code (lib/supplyReadiness.ts); the last one is the "nothing to send" default.
+  const VALUE: Record<string, (i: ReadinessItem) => React.ReactNode> = {
+    no_contract: () => t("None in force"),
+    draft_waits: (i) => t("{0} draft(s) wait to be published", i.n ?? 0),
+    open_ended: () => t("In force, open-ended"),
+    in_force: (i) => t("{0} in force", i.n ?? 0),
+    covered_until: (i) => date(t("In force until"), i.date),
+    ends_soon: (i) => date(t("Ends soon:"), i.date),
+    rates_in_force: (i) => t("{0} in force today", i.n ?? 0),
+    no_rate: () => t("None in force today"),
+    bank_approved: () => t("Approved"),
+    bank_waits: () => t("Waits for approval"),
+    bank_change_waits: () => t("A new account waits for approval"),
+    no_bank: () => t("None on file"),
+    to_send: (i) => t("{0} not yet requested", i.n ?? 0),
+    nothing_to_send: () => t("Nothing to send"),
   };
   const items: StripItem[] = supplierReadiness(s, ends).map((i) => ({
     key: i.key,
     label: label[i.key],
     state: i.state,
-    value: value(i),
+    value: VALUE[i.code]?.(i) ?? i.code,
     href: supplierHref(s, `?tab=${TAB[i.key]}`),
   }));
   return <ReadinessStrip title={t("Readiness")} items={items} testId="supplier-readiness" />;

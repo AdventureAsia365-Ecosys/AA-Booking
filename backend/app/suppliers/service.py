@@ -33,7 +33,7 @@ from app import audit, catalog, paging
 from app.auth import self_approval
 from app.auth.staff import Staff
 from app.errors import Conflict, Forbidden, Invalid, NotFound
-from app.suppliers import bank_accounts, pack_activation, profile, profile_options
+from app.suppliers import bank_accounts, pack_activation, profile, profile_options, readiness
 
 CATEGORIES = ("hotel", "transport", "guide", "entrance", "activity", "meal", "dmc")  # dmc: bk-073, AA-1148
 STATUSES = ("pending", "active", "inactive")
@@ -77,30 +77,6 @@ TODAY = "(now() AT TIME ZONE 'UTC')::date"
 # Published and not over yet (in force today, or starting later): blocks a deactivation.
 LIVE_CONTRACT = f"k.status = 'published' AND (k.valid_to IS NULL OR k.valid_to >= {TODAY})"
 IN_FORCE = f"k.status = 'published' AND k.valid_from <= {TODAY} AND (k.valid_to IS NULL OR k.valid_to >= {TODAY})"
-
-# AA-1324: the readiness strip of the supplier page, one row of counts. ``covered_until`` is the last day an in-force
-# contract covers (NULL with no contract in force, and with an open-ended one: ``covered_open`` tells them apart);
-# rates count when in force today under an in-force contract (the hotel / service lists' rule); bookings to send are
-# the supplier bookings still ``pending`` (not yet requested, bk-026).
-READINESS_SQL = f"""
-SELECT
-    (SELECT count(*) FROM booking.supplier_rates x
-        JOIN booking.supplier_contracts k ON k.id = x.supplier_contract_id
-     WHERE k.supplier_id = $1::uuid AND {IN_FORCE}
-       AND x.valid_from <= {TODAY} AND (x.valid_to IS NULL OR x.valid_to >= {TODAY})) AS rates_in_force,
-    (SELECT max(k.valid_to) FROM booking.supplier_contracts k WHERE k.supplier_id = $1::uuid AND {IN_FORCE})
-        AS covered_until,
-    EXISTS (SELECT 1 FROM booking.supplier_contracts k
-             WHERE k.supplier_id = $1::uuid AND {IN_FORCE} AND k.valid_to IS NULL) AS covered_open,
-    (SELECT count(*) FROM booking.supplier_bookings b WHERE b.supplier_id = $1::uuid AND b.status = 'pending')
-        AS bookings_to_send
-"""  # noqa: S608 — constants only
-BANK_READINESS_SQL = """
-SELECT coalesce(bool_or(a.status = 'approved'), false) AS approved,
-       coalesce(bool_or(a.status = 'pending'), false) AS pending
-FROM booking.supplier_bank_account a
-WHERE a.supplier_id = $1::uuid AND a.status IN ('approved', 'pending')
-"""
 
 SUPPLIER_COLUMNS = f"""
     s.id::text AS id, s.code, s.company_name, s.categories, s.website, s.internal_notes,
@@ -383,7 +359,7 @@ async def activation(conn: asyncpg.Connection, staff: Staff | None, supplier: di
 
 
 async def get_supplier(conn: asyncpg.Connection, ref: str, staff: Staff | None = None) -> dict[str, Any]:
-    """The supplier, its actions, contract counts and the newest 20 activity rows (supplier, contracts, rates).
+    """The supplier, its actions, contract counts, the newest 20 activity rows and its readiness (AA-1324).
     ``supplier_bank_account.*`` rows (bank, last 4, status, who approved or viewed) count only for a caller who may list
     the bank accounts (:func:`app.suppliers.bank_accounts.can_list`, AA-1393); for anyone else they are left out before
     the limit."""
@@ -421,27 +397,8 @@ async def get_supplier(conn: asyncpg.Connection, ref: str, staff: Staff | None =
         supplier["id"],
         list(bank_accounts.hidden_audit_families(staff)),  # AA-1393: bank rows only to who may list the accounts
     )
-    supplier["recent_activity"] = audit.activity(activity)
-    supplier["readiness"] = await readiness(conn, staff, supplier["id"])
+    supplier.update(recent_activity=audit.activity(activity), readiness=await readiness.of(conn, staff, supplier["id"]))
     return supplier
-
-
-async def readiness(conn: asyncpg.Connection, staff: Staff | None, supplier_id: str) -> dict[str, Any]:
-    """What the supplier page's readiness strip shows (AA-1324): rates in force today, how long the in-force contracts
-    cover, the supplier bookings still to send and, only for a caller who may list the bank accounts (AA-1393), whether
-    an approved / pending account exists (``bank`` is ``None`` for anyone else, never a hint either way)."""
-    row = await conn.fetchrow(READINESS_SQL, supplier_id)
-    out: dict[str, Any] = {
-        "rates_in_force": row["rates_in_force"],
-        "covered_until": None if row["covered_open"] else row["covered_until"],
-        "covered_open": row["covered_open"],
-        "bookings_to_send": row["bookings_to_send"],
-        "bank": None,
-    }
-    if bank_accounts.can_list(staff):
-        bank = await conn.fetchrow(BANK_READINESS_SQL, supplier_id)
-        out["bank"] = {"approved": bank["approved"], "pending": bank["pending"]}
-    return out
 
 
 async def create_supplier(conn: asyncpg.Connection, staff: Staff, data: dict[str, Any]) -> dict[str, Any]:

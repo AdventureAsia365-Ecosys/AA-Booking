@@ -40,7 +40,6 @@ export function RecentActivity({
   testId?: string;
 }) {
   const t = useT(MSG);
-  const tx = useTx();
   const canAudit = useCan("audit.read");
   const shown = items.slice(0, ACTIVITY_ROWS);
   const more = items.length > shown.length;
@@ -51,31 +50,46 @@ export function RecentActivity({
       ) : (
         <ol className="flex flex-col" data-testid={`${testId}-rows`}>
           {shown.map((a) => (
-            <li key={a.id} className="flex gap-3 border-b border-line2 py-2.5 first:pt-0 last:border-b-0 last:pb-0">
-              {icon && <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-panel text-muted">{icon(a)}</span>}
-              <span className="min-w-0">
-                <span className="block text-type-small font-medium text-ink">
-                  {tx(a.summary ?? a.action)}
-                  {labelTypes.includes(a.entity_type) && a.entity_label && <span className="font-normal text-muted"> · {tx(a.entity_label)}</span>}
-                </span>
-                <span className="text-xs text-muted">
-                  {a.actor.name ?? (a.actor.id ? t("Staff") : t("System"))} · <DateText value={a.at} withTime />
-                </span>
-              </span>
-            </li>
+            <ActivityItem key={a.id} a={a} showLabel={labelTypes.includes(a.entity_type)} icon={icon?.(a)} />
           ))}
         </ol>
       )}
-      {(more || (canAudit && auditEntityId && shown.length > 0)) && (
-        <p className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line2 pt-3 text-xs text-muted">
-          <span>{more ? t("Showing the latest {0}", shown.length) : null}</span>
-          {canAudit && auditEntityId && (
-            <Link href={`/audit-log?entity_id=${encodeURIComponent(auditEntityId)}`} className="text-type-small font-semibold text-accent-deep hover:underline">
-              {t("Open in audit log")}
-            </Link>
-          )}
-        </p>
-      )}
+      <ActivityFooter more={more ? shown.length : 0} auditId={canAudit && auditEntityId && shown.length > 0 ? auditEntityId : null} />
     </Section>
+  );
+}
+
+function ActivityItem({ a, showLabel, icon }: { a: ActivityRow; showLabel: boolean; icon?: React.ReactNode }) {
+  const t = useT(MSG);
+  const tx = useTx();
+  return (
+    <li className="flex gap-3 border-b border-line2 py-2.5 first:pt-0 last:border-b-0 last:pb-0">
+      {icon && <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-panel text-muted">{icon}</span>}
+      <span className="min-w-0">
+        <span className="block text-type-small font-medium text-ink">
+          {tx(a.summary ?? a.action)}
+          {showLabel && a.entity_label && <span className="font-normal text-muted"> · {tx(a.entity_label)}</span>}
+        </span>
+        <span className="text-xs text-muted">
+          {a.actor.name ?? (a.actor.id ? t("Staff") : t("System"))} · <DateText value={a.at} withTime />
+        </span>
+      </span>
+    </li>
+  );
+}
+
+/** "Showing the latest 5" when rows were left out, and the audit log link (`auditId`: the record id, or null). */
+function ActivityFooter({ more, auditId }: { more: number; auditId: string | null }) {
+  const t = useT(MSG);
+  if (!more && !auditId) return null;
+  return (
+    <p className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line2 pt-3 text-xs text-muted">
+      <span>{more ? t("Showing the latest {0}", more) : null}</span>
+      {auditId && (
+        <Link href={`/audit-log?entity_id=${encodeURIComponent(auditId)}`} className="text-type-small font-semibold text-accent-deep hover:underline">
+          {t("Open in audit log")}
+        </Link>
+      )}
+    </p>
   );
 }
