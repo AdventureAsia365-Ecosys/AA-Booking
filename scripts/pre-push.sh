@@ -555,9 +555,9 @@ run_check() {
       fi
       if [[ "$id" == "fe-lint" ]]; then
         # AA-994 S4b (plan guard G19): the kit core integrity checks run with the lint (both dependency-free and fast).
-        run_step "$id" frontend "ci.yml / Frontend Build / Kit core integrity + Lint (kit preset at error)" \
-          "node ui/core/check-kit-copy.mjs && node ui/core/check-kit-copy.mjs --css . && node ui/core/check-kit-copy.mjs --copy-text . && npm run lint" -- \
-          bash -c 'node ui/core/check-kit-copy.mjs && node ui/core/check-kit-copy.mjs --css . && node ui/core/check-kit-copy.mjs --copy-text . && npm run lint --silent'
+        run_step "$id" frontend "ci.yml / Frontend Build / Kit core integrity + No inline disable of a kit rule + Lint (kit preset at error)" \
+          "node ui/core/check-kit-copy.mjs && node ui/core/check-kit-copy.mjs --css . && node ui/core/check-kit-copy.mjs --copy-text . && node ui/core/check-kit-copy.mjs --no-kit-disable app && node ui/core/check-kit-copy.mjs --no-kit-disable ui/booking && node ui/core/check-kit-copy.mjs --no-kit-disable ui/local && npm run lint" -- \
+          bash -c 'node ui/core/check-kit-copy.mjs && node ui/core/check-kit-copy.mjs --css . && node ui/core/check-kit-copy.mjs --copy-text . && node ui/core/check-kit-copy.mjs --no-kit-disable app && node ui/core/check-kit-copy.mjs --no-kit-disable ui/booking && node ui/core/check-kit-copy.mjs --no-kit-disable ui/local && npm run lint --silent'
       else
         run_step "$id" frontend "ci.yml / Frontend Build / Typecheck (tsc --noEmit)" "npm run typecheck" -- npm run typecheck --silent
       fi ;;
