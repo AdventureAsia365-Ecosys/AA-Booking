@@ -21,7 +21,7 @@ import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { Briefcase, CalendarDays, EyeOff, Globe, Hash, Pencil, Store, Wrench } from "lucide-react";
 import { CHANNELS } from "@/lib/api/proposals";
-import { tripPlansApi } from "@/lib/api/tripPlans";
+import { tripPlansApi, type TripPlanDetail } from "@/lib/api/tripPlans";
 import { daysNights, marginLabel, paxBandLabel } from "@/ui/booking/tripPlans";
 import { PageFrame, Button, CisPhoto, DateText, FromCisTag, ManagedInCisLink, Money, Section, useCan, useStaff } from "@/ui";
 import { PageError, PageSkeleton } from "@/ui/booking/PageState";
@@ -52,22 +52,72 @@ function highlightList(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string" && v.trim() !== "") : [];
 }
 
+type SellableToggle = ReturnType<typeof useSellableToggle>;
+
+/** AA-1327: the header actions: the CIS link, then by the plan's state the secondaries of a sellable plan or the one
+ *  primary for the next job of a plan off sale. */
+function PlanActions({ plan: p, onUse, sellableToggle }: { plan: TripPlanDetail; onUse: () => void; sellableToggle: SellableToggle }) {
+  const me = useStaff();
+  return (
+    <>
+      {CIS_EDITOR_ROLES.has(me.role) && <ManagedInCisLink path={`/admin/master-content?tour=${encodeURIComponent(p.tour_id)}`} />}
+      {p.sellable ? <OnSaleActions plan={p} onUse={onUse} sellableToggle={sellableToggle} /> : <NextJob plan={p} sellableToggle={sellableToggle} />}
+    </>
+  );
+}
+
+/** A sellable plan: no primary; Use for trip case (an existing B2B case) and Make not sellable. */
+function OnSaleActions({ plan: p, onUse, sellableToggle }: { plan: TripPlanDetail; onUse: () => void; sellableToggle: SellableToggle }) {
+  const t = useT(MSG);
+  const canWriteCases = useCan("trip_case.write");
+  const canWriteVersions = useCan("version.write");
+  return (
+    <>
+      {canWriteCases && canWriteVersions && (
+        <Button variant="secondary" onClick={onUse}>
+          <Briefcase size={15} /> {t("Use for trip case")}
+        </Button>
+      )}
+      {sellableToggle.canWrite && (
+        <Button variant="secondary" onClick={() => sellableToggle.ask(p)}>
+          <EyeOff size={15} /> {t("Make not sellable")}
+        </Button>
+      )}
+    </>
+  );
+}
+
+/** A plan off sale: Make sellable when it has prices, else Set up prices (Price setup, filtered to this tour). */
+function NextJob({ plan: p, sellableToggle }: { plan: TripPlanDetail; sellableToggle: SellableToggle }) {
+  const t = useT(MSG);
+  const router = useRouter();
+  const canWriteVersionPrices = useCan("price_version.write");
+  const canPrice = useCan("pricing.read");
+  if (p.from_price) {
+    return sellableToggle.canWrite ? (
+      <Button variant="primary" onClick={() => sellableToggle.ask(p)}>
+        <Store size={15} /> {t("Make sellable")}
+      </Button>
+    ) : null;
+  }
+  if (!canWriteVersionPrices || !canPrice) return null;
+  return (
+    <Button variant="primary" onClick={() => router.push(`/pricing/workbench?q=${encodeURIComponent(p.source_id)}`)}>
+      <Wrench size={15} /> {t("Set up prices")}
+    </Button>
+  );
+}
+
 export function TripPlanDetailView({ sourceId, editOnOpen = false }: { sourceId: string; editOnOpen?: boolean }) {
   const t = useT(MSG);
   const { formatDay } = useBookingFormat();
   const tx = useTx();
-  const me = useStaff();
   const canEdit = useCan("trip_plan.write");
-  const canWriteCases = useCan("trip_case.write");
-  const canWriteVersions = useCan("version.write");
-  const canUse = canWriteCases && canWriteVersions;
   const canPrice = useCan("pricing.read");
   const canDepartures = useCan("supply.read");
   const [editing, setEditing] = useState(editOnOpen && canEdit);
   const [using, setUsing] = useState(false);
   const sellableToggle = useSellableToggle();
-  const router = useRouter();
-  const canSetUpPrices = useCan("price_version.write") && canPrice;
 
   const plan = useQuery({ queryKey: ["trip-plans", "detail", sourceId], queryFn: () => tripPlansApi.get(sourceId) });
   const prices = useQuery({
@@ -110,32 +160,7 @@ export function TripPlanDetailView({ sourceId, editOnOpen = false }: { sourceId:
             {p.duration_days && <MetaItem icon={<CalendarDays size={13} />}>{tx(daysNights(p.duration_days))}</MetaItem>}
           </>
         }
-        actions={
-          <>
-            {CIS_EDITOR_ROLES.has(me.role) && <ManagedInCisLink path={`/admin/master-content?tour=${encodeURIComponent(p.tour_id)}`} />}
-            {p.sellable && canUse && (
-              <Button variant="secondary" onClick={() => setUsing(true)}>
-                <Briefcase size={15} /> {t("Use for trip case")}
-              </Button>
-            )}
-            {p.sellable && sellableToggle.canWrite && (
-              <Button variant="secondary" onClick={() => sellableToggle.ask(p)}>
-                <EyeOff size={15} /> {t("Make not sellable")}
-              </Button>
-            )}
-            {/* AA-1327: one primary for the plan's next job. */}
-            {!p.sellable && p.from_price && sellableToggle.canWrite && (
-              <Button variant="primary" onClick={() => sellableToggle.ask(p)}>
-                <Store size={15} /> {t("Make sellable")}
-              </Button>
-            )}
-            {!p.sellable && !p.from_price && canSetUpPrices && (
-              <Button variant="primary" onClick={() => router.push(`/pricing/workbench?q=${encodeURIComponent(p.source_id)}`)}>
-                <Wrench size={15} /> {t("Set up prices")}
-              </Button>
-            )}
-          </>
-        }
+        actions={<PlanActions plan={p} onUse={() => setUsing(true)} sellableToggle={sellableToggle} />}
         tabs={tabs}
         activeTab={tab}
         onTab={setTab}

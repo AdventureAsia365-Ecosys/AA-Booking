@@ -77,17 +77,22 @@ function Checks({ row }: { row: TripReadiness }) {
   );
 }
 
-export function ReadinessBoard() {
-  const t = useT(MSG);
-  const router = useRouter();
-  const { get, set } = useUrlFilters();
-  const paging = useOffsetPage();
-  const state = (STATES.find((s) => s.key === get("state"))?.key ?? "attention") as ReadinessState;
-  const query = { state, q: get("q") || undefined, limit: paging.limit, offset: paging.offset };
-  const board = useQuery({ queryKey: ["trip-checks", "readiness", query], queryFn: () => tripChecksApi.readiness(query) });
-  const counts = board.data?.counts;
+function NextDue({ row }: { row: TripReadiness }) {
+  if (!row.next_due_date) return <span className="text-muted">—</span>;
+  return (
+    <DateText value={row.next_due_date} className={`whitespace-nowrap text-type-small ${row.checks.overdue > 0 ? "font-semibold text-danger" : ""}`} />
+  );
+}
 
-  const columns: ColumnDef<TripReadiness, unknown>[] = [
+function Suppliers({ row }: { row: TripReadiness }) {
+  const t = useT(MSG);
+  if (!row.suppliers_confirmed) return <Pill tone="warning">{t("Waiting")}</Pill>;
+  return <Pill tone="success">{row.supply_state === "none" ? t("Nothing to book") : t("Booked")}</Pill>;
+}
+
+function useReadinessColumns(): ColumnDef<TripReadiness, unknown>[] {
+  const t = useT(MSG);
+  return [
     {
       id: "trip",
       header: t("Trip"),
@@ -113,26 +118,13 @@ export function ReadinessBoard() {
       id: "next",
       header: t("Next due"),
       accessorFn: (r) => r.next_due_date ?? "",
-      cell: ({ row }) =>
-        row.original.next_due_date ? (
-          <DateText
-            value={row.original.next_due_date}
-            className={`whitespace-nowrap text-type-small ${row.original.checks.overdue > 0 ? "font-semibold text-danger" : ""}`}
-          />
-        ) : (
-          <span className="text-muted">—</span>
-        ),
+      cell: ({ row }) => <NextDue row={row.original} />,
     },
     {
       id: "suppliers",
       header: t("Suppliers"),
       accessorFn: (r) => (r.suppliers_confirmed ? 1 : 0),
-      cell: ({ row }) =>
-        row.original.suppliers_confirmed ? (
-          <Pill tone="success">{row.original.supply_state === "none" ? t("Nothing to book") : t("Booked")}</Pill>
-        ) : (
-          <Pill tone="warning">{t("Waiting")}</Pill>
-        ),
+      cell: ({ row }) => <Suppliers row={row.original} />,
     },
     {
       id: "status",
@@ -159,6 +151,36 @@ export function ReadinessBoard() {
       ),
     },
   ];
+}
+
+/** The board's tab from the URL (Needs attention by default). */
+function useBoardState(): [ReadinessState, (key: string) => void] {
+  const { get, set } = useUrlFilters();
+  const state = STATES.find((s) => s.key === get("state"))?.key ?? "attention";
+  return [state, (key: string) => set("state", key === "attention" ? null : key)];
+}
+
+/** The board's error line and empty title. */
+function useBoardTexts(error: unknown, state: ReadinessState) {
+  const t = useT(MSG);
+  return {
+    message: error instanceof ApiError ? error.message : t("Could not load the trips"),
+    emptyTitle: state === "attention" ? t("Every upcoming trip is ready") : t("No trip matches"),
+  };
+}
+
+export function ReadinessBoard() {
+  const t = useT(MSG);
+  const router = useRouter();
+  const { get } = useUrlFilters();
+  const paging = useOffsetPage();
+  const [state, pickState] = useBoardState();
+  const query = { state, q: get("q") || undefined, limit: paging.limit, offset: paging.offset };
+  const board = useQuery({ queryKey: ["trip-checks", "readiness", query], queryFn: () => tripChecksApi.readiness(query) });
+  const counts = board.data?.counts;
+
+  const columns = useReadinessColumns();
+  const texts = useBoardTexts(board.error, state);
 
   return (
     <>
@@ -166,7 +188,7 @@ export function ReadinessBoard() {
         param="state"
         ariaLabel={t("Trip readiness")}
         active={state}
-        onSelect={(key) => set("state", key === "attention" ? null : key)}
+        onSelect={pickState}
         tabs={STATES.map(({ key, label }) => ({ key, label: t(label), count: counts?.[key], countPending: !counts && board.isPending }))}
       />
       <Section>
@@ -180,11 +202,11 @@ export function ReadinessBoard() {
           columns={columns}
           getRowId={(r) => r.id}
           loading={board.isLoading}
-          error={board.isError ? (board.error instanceof ApiError ? board.error.message : t("Could not load the trips")) : null}
+          error={board.isError ? texts.message : null}
           onRetry={() => board.refetch()}
           pageSizeOptions={PAGE_SIZES}
           serverPagination={{ pageIndex: paging.pageIndex, pageSize: paging.pageSize, total: board.data?.total ?? 0, onChange: paging.onChange }}
-          emptyTitle={state === "attention" ? t("Every upcoming trip is ready") : t("No trip matches")}
+          emptyTitle={texts.emptyTitle}
           emptyDescription={t("Trips appear here once an agency booking is confirmed, until they leave.")}
           onRowClick={(r) => router.push(`/cases/${encodeURIComponent(r.code)}?tab=checks`)}
           tableMinWidth={860}

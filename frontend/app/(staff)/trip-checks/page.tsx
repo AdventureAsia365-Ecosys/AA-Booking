@@ -240,14 +240,65 @@ export default function TripChecksPage() {
   );
 }
 
-/** "All checks": every check across the open sold cases, soonest due first (the list before AA-1323). */
-function CheckList({ canRead }: { canRead: boolean }) {
+/** The check list's filters (search, status, due window, owner, check). */
+function CheckFilters() {
   const tr = useT(MSG);
   const tx = useTx();
+  return (
+    <FilterBar
+      search={{ placeholder: tr("Search case code or check") }}
+      selects={[
+        {
+          key: "status",
+          label: tr("Status"),
+          allLabel: tr("Open"),
+          options: [
+            { value: "done", label: tr("Done") },
+            { value: "not_applicable", label: tr("Not applicable") },
+            { value: "all", label: tr("All statuses") },
+          ],
+          width: 150,
+        },
+        {
+          key: "due",
+          label: tr("Due"),
+          allLabel: tr("Any time"),
+          options: [
+            { value: "overdue", label: tr("Overdue") },
+            { value: "7d", label: tr("Within 7 days") },
+            { value: "14d", label: tr("Within 14 days") },
+            { value: "30d", label: tr("Within 30 days") },
+          ],
+          width: 150,
+        },
+        {
+          key: "owner",
+          label: tr("Owner"),
+          allLabel: tr("Anyone"),
+          options: [
+            { value: "me", label: tr("Mine") },
+            { value: "none", label: tr("No owner") },
+          ],
+          width: 130,
+        },
+        {
+          key: "check",
+          label: tr("Check"),
+          allLabel: tr("All checks"),
+          options: Object.entries(TRIP_CHECK_CODE_LABEL).map(([value, label]) => ({ value, label: tx(label) })),
+          width: 170,
+        },
+      ]}
+    />
+  );
+}
+
+/** The status tabs of the check list: the active tab from the URL, its switch and the tabs with their counts. The counts
+ *  arrive with the list; the last ones are kept while a new page / filter loads (no flicker), and they show only when
+ *  each badge equals what its tab lists (they ignore the due filter: tabCountsShown). */
+function useCheckTabs(fresh: TripCheckCounts | null, pending: boolean) {
+  const tx = useTx();
   const { get, setMany } = useUrlFilters();
-  const paging = useOffsetPage();
-  const [openId, setOpenId] = useState<string | null>(null);
-  const status = get("status") || "open";
   const tab = activeTab(get("status"), get("due"));
   const pickTab = (key: string) => {
     // Overdue is the open list with the "overdue" due filter; leaving it clears that filter (other due windows stay).
@@ -255,88 +306,65 @@ function CheckList({ canRead }: { canRead: boolean }) {
     if (key === "overdue") setMany({ status: null, due: "overdue" });
     else setMany({ status: key === "open" ? null : key, due });
   };
+  const [counts, setCounts] = useState<TripCheckCounts | null>(null);
+  if (fresh && JSON.stringify(fresh) !== JSON.stringify(counts)) setCounts(fresh);
+  const shown = tabCountsShown(tab, get("due"));
+  const tabs = STATUS_TABS.map(({ key, label }) => ({
+    key,
+    label: tx(label),
+    count: shown ? counts?.[key] : undefined,
+    countPending: shown && !counts && pending,
+  }));
+  return { tab, pickTab, tabs };
+}
+
+/** The check the drawer shows (a row of the current page), and its setter. */
+function useOpenCheck(items: TripCheck[]): [TripCheck | null, (id: string | null) => void] {
+  const [openId, setOpenId] = useState<string | null>(null);
+  return [items.find((c) => c.id === openId) ?? null, setOpenId];
+}
+
+/** The list's error line and empty state. */
+function useListTexts(error: unknown, canRead: boolean, status: string) {
+  const tr = useT(MSG);
+  const message = error instanceof ApiError ? error.message : tr("Could not load the checks");
+  let emptyTitle = tr("Trip checks need the operations role");
+  if (canRead) emptyTitle = status === "open" ? tr("No open check") : tr("No check matches");
+  return { message, emptyTitle, emptyDescription: tr("Checks appear when a trip is confirmed. Change the filters to widen the list.") };
+}
+
+/** "All checks": every check across the open sold cases, soonest due first (the list before AA-1323). */
+function CheckList({ canRead }: { canRead: boolean }) {
+  const { get } = useUrlFilters();
+  const paging = useOffsetPage();
+  const status = get("status") || "open";
   const query = listQuery(get, status, paging);
   const list = useQuery({ queryKey: ["trip-checks", "list", query], queryFn: () => tripChecksApi.list(query), enabled: canRead });
-  const open = list.data?.items.find((c) => c.id === openId) ?? null;
-  // The counts arrive with the list; keep the last ones while a new page / filter loads (no flicker).
-  const [counts, setCounts] = useState<TripCheckCounts | null>(null);
-  const fresh = list.data?.counts ?? null;
-  if (fresh && JSON.stringify(fresh) !== JSON.stringify(counts)) setCounts(fresh);
-  // The counts ignore the due filter: show them only when each badge equals what its tab lists (tabCountsShown).
-  const countsShown = tabCountsShown(tab, get("due"));
+  const items = list.data?.items ?? [];
+  const [open, setOpenId] = useOpenCheck(items);
+  const { tab, pickTab, tabs } = useCheckTabs(list.data?.counts ?? null, list.isPending);
+  const texts = useListTexts(list.error, canRead, status);
 
   return (
     <>
-      {canRead && (
-        <SavedTabs
-          active={tab}
-          onSelect={pickTab}
-          tabs={STATUS_TABS.map(({ key, label }) => ({ key, label: tx(label), count: countsShown ? counts?.[key] : undefined, countPending: countsShown && !counts && list.isPending }))}
-        />
-      )}
+      {canRead && <SavedTabs active={tab} onSelect={pickTab} tabs={tabs} />}
       <Section>
         <DataTable<TripCheck>
-          filters={
-            <FilterBar
-              search={{ placeholder: tr("Search case code or check") }}
-              selects={[
-                {
-                  key: "status",
-                  label: tr("Status"),
-                  allLabel: tr("Open"),
-                  options: [
-                    { value: "done", label: tr("Done") },
-                    { value: "not_applicable", label: tr("Not applicable") },
-                    { value: "all", label: tr("All statuses") },
-                  ],
-                  width: 150,
-                },
-                {
-                  key: "due",
-                  label: tr("Due"),
-                  allLabel: tr("Any time"),
-                  options: [
-                    { value: "overdue", label: tr("Overdue") },
-                    { value: "7d", label: tr("Within 7 days") },
-                    { value: "14d", label: tr("Within 14 days") },
-                    { value: "30d", label: tr("Within 30 days") },
-                  ],
-                  width: 150,
-                },
-                {
-                  key: "owner",
-                  label: tr("Owner"),
-                  allLabel: tr("Anyone"),
-                  options: [
-                    { value: "me", label: tr("Mine") },
-                    { value: "none", label: tr("No owner") },
-                  ],
-                  width: 130,
-                },
-                {
-                  key: "check",
-                  label: tr("Check"),
-                  allLabel: tr("All checks"),
-                  options: Object.entries(TRIP_CHECK_CODE_LABEL).map(([value, label]) => ({ value, label: tx(label) })),
-                  width: 170,
-                },
-              ]}
-            />
-          }
+          filters={<CheckFilters />}
           searchable={false}
           tableId="trip-checks"
           enableCsv
           csvFilename="trip-checks.csv"
-          data={list.data?.items ?? []}
+          data={items}
           columns={COLUMNS}
           getRowId={(r) => r.id}
           loading={list.isLoading}
-          error={list.isError ? (list.error instanceof ApiError ? list.error.message : tr("Could not load the checks")) : null}
+          error={list.isError ? texts.message : null}
           onRetry={() => list.refetch()}
           pageSizeOptions={PAGE_SIZES}
           serverPagination={{ pageIndex: paging.pageIndex, pageSize: paging.pageSize, total: list.data?.total ?? 0, onChange: paging.onChange }}
-          emptyTitle={canRead ? (status === "open" ? tr("No open check") : tr("No check matches")) : tr("Trip checks need the operations role")}
-          emptyDescription={tr("Checks appear when a trip is confirmed. Change the filters to widen the list.")}
+          emptyTitle={texts.emptyTitle}
+          emptyDescription={texts.emptyDescription}
           onRowClick={(r) => setOpenId(r.id)}
           tableMinWidth={980}
         />

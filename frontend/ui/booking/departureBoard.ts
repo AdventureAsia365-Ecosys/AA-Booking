@@ -88,20 +88,30 @@ export function timelineRows<D extends { source_id: string; tour_title: string |
  *  departure in reading order; Left / Right step within the row, Up / Down go to the nearest column of the row above
  *  or below that has one, Home / End to the row's first or last. Null when there is nowhere to go. */
 export function gridMove(cells: readonly [number, number][], from: number, key: string): number | null {
-  const [r, c] = cells[from] ?? [];
-  if (r === undefined) return null;
-  const inRow = (row: number) => cells.map((cell, i) => ({ cell, i })).filter((x) => x.cell[0] === row);
-  const same = inRow(r);
-  const at = same.findIndex((x) => x.i === from);
-  if (key === "ArrowRight") return same[at + 1]?.i ?? null;
-  if (key === "ArrowLeft") return at > 0 ? same[at - 1].i : null;
-  if (key === "Home") return same[0].i === from ? null : same[0].i;
-  if (key === "End") return same[same.length - 1].i === from ? null : same[same.length - 1].i;
-  if (key !== "ArrowDown" && key !== "ArrowUp") return null;
+  const cell = cells[from];
+  if (!cell) return null;
+  if (key === "ArrowDown" || key === "ArrowUp") return columnMove(cells, cell, key === "ArrowDown" ? 1 : -1);
+  return rowMove(cells, cell[0], from, key);
+}
+
+/** The indexes of the cells of one row, in reading order. */
+function rowIndexes(cells: readonly [number, number][], row: number): number[] {
+  return cells.flatMap((cell, i) => (cell[0] === row ? [i] : []));
+}
+
+/** Left / Right / Home / End within the row. */
+function rowMove(cells: readonly [number, number][], row: number, from: number, key: string): number | null {
+  const same = rowIndexes(cells, row);
+  const at = same.indexOf(from);
+  const target = { ArrowRight: same[at + 1], ArrowLeft: same[at - 1], Home: same[0], End: same[same.length - 1] }[key];
+  return target === undefined || target === from ? null : target;
+}
+
+/** Up / Down: the nearest column of the next row (that has a cell) above or below. */
+function columnMove(cells: readonly [number, number][], [row, col]: readonly [number, number], step: 1 | -1): number | null {
   const rows = [...new Set(cells.map((cell) => cell[0]))].sort((a, b) => a - b);
-  const next = rows[rows.indexOf(r) + (key === "ArrowDown" ? 1 : -1)];
+  const next = rows[rows.indexOf(row) + step];
   if (next === undefined) return null;
-  const target = inRow(next);
-  target.sort((a, b) => Math.abs(a.cell[1] - c) - Math.abs(b.cell[1] - c) || a.cell[1] - b.cell[1]);
-  return target[0].i;
+  const distance = (i: number) => Math.abs(cells[i][1] - col);
+  return rowIndexes(cells, next).sort((a, b) => distance(a) - distance(b) || cells[a][1] - cells[b][1])[0];
 }
