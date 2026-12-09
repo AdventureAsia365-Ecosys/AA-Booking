@@ -5,12 +5,16 @@
 // code). Only name and one category are required (08: postal code / state are unrealistic for BT / MN). Description
 // is labelled "Internal notes" (08 conflict 2: never customer-facing). The API normalises and checks every field;
 // its 409 / 422 show in the error band. Needs supply.write.
+// AA-1324 (UI audit S300 §3.2): two columns on a desktop, a contents rail that ticks each section with nothing to fix,
+// one action bar stuck to the bottom of the window ("N field(s) need attention"; an edit lists its changed fields), and
+// Save focuses the first field in error. The rules are lib/supplierForm.ts. The kit has no `useKitForm` yet (UI audit
+// §5.2 P6): this form keeps its state here and moves to it when the kit pattern lands.
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Circle, CircleAlert, CircleCheck } from "lucide-react";
 import { ApiError } from "@/lib/api/client";
 import { SUPPLIER_CATEGORIES, suppliersApi, type Supplier, type SupplierBody, type SupplierCategory, type SupplierDetail } from "@/lib/api/suppliers";
 import { Input, Select, Textarea, Button, ChipButton, PageFrame, Section, fieldName, useCan, useToast } from "@/ui";
@@ -21,12 +25,10 @@ import { inputCls } from "@/app/(staff)/_parts/FormField";
 import { DestinationPicker, type PickedPlace } from "./DestinationPicker";
 import { useLegalTermsFields } from "./SupplierLegalTerms";
 import { CATEGORY_LABEL, supplierError, supplierHref } from "./shared";
+import { SUPPLIER_FORM_SECTIONS, changedFields, sectionsWithErrors, supplierFormErrors, type SupplierFormField, type SupplierFormSection } from "@/lib/supplierForm";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
 import { MSG } from "./SupplierForm.messages";
-
-const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
-const WEBSITE = /^https?:\/\/\S+$/i;
 
 type Text = Record<
   | "company_name"
@@ -59,14 +61,9 @@ function initialText(s?: SupplierDetail): Text {
   };
 }
 
-function errorsOf(t: Text, categories: SupplierCategory[]): Partial<Record<keyof Text | "categories", string>> {
-  const e: Partial<Record<keyof Text | "categories", string>> = {};
-  if (!t.company_name.trim()) e.company_name = "Enter the company name.";
-  if (categories.length === 0) e.categories = "Pick at least one category.";
-  if (t.website.trim() && !WEBSITE.test(t.website.trim())) e.website = "Start with https:// (or http://).";
-  if (t.contact_email.trim() && !EMAIL.test(t.contact_email.trim())) e.contact_email = "Enter a valid e-mail address.";
-  return e;
-}
+/** The form's anchors (the contents rail links to them). */
+const anchor = (k: SupplierFormSection) => `supplier-form-${k}`;
+const FORM_ID = "supplier-form";
 
 export function SupplierForm({ supplier }: { supplier?: SupplierDetail }) {
   const tr = useT(MSG);
@@ -88,28 +85,43 @@ export function SupplierForm({ supplier }: { supplier?: SupplierDetail }) {
   const [tried, setTried] = useState(false);
   const legalTerms = useLegalTermsFields(supplier); // AA-1158 part 2: legal entity, tax code, payment terms, contacts
   const set = (k: keyof Text) => (v: string) => setText((t) => ({ ...t, [k]: v }));
-  const errors = errorsOf(text, categories);
+  const errors = supplierFormErrors({ ...text, categories });
   const invalid = Object.keys(errors).length > 0;
+  const formRef = useRef<HTMLFormElement>(null);
+  const [focusTick, setFocusTick] = useState(0);
+  // Save with errors: focus the first field in error (DOM order), the category chips included.
+  useEffect(() => {
+    if (focusTick === 0) return;
+    const first = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid="true"] button');
+    first?.focus();
+  }, [focusTick]);
+
+  const buildBody = (): SupplierBody => {
+    const clean = (v: string) => v.trim() || null;
+    return {
+      company_name: text.company_name.trim(),
+      categories,
+      website: clean(text.website),
+      internal_notes: clean(text.internal_notes),
+      contact_name: clean(text.contact_name),
+      contact_title: clean(text.contact_title),
+      contact_email: clean(text.contact_email),
+      contact_phone: clean(text.contact_phone),
+      address: clean(text.address),
+      region: clean(text.region),
+      postal_code: clean(text.postal_code),
+      destination_id: placeId,
+      country_code: clean(text.country_code),
+      ...legalTerms.body(),
+    };
+  };
+  // The body as loaded (first render): an edit lists the fields that differ from it before Save.
+  const [initialBody] = useState(buildBody);
+  const changed = editing ? changedFields(initialBody as Record<string, unknown>, buildBody() as Record<string, unknown>) : [];
 
   const save = useMutation({
     mutationFn: (): Promise<Supplier> => {
-      const clean = (v: string) => v.trim() || null;
-      const body: SupplierBody = {
-        company_name: text.company_name.trim(),
-        categories,
-        website: clean(text.website),
-        internal_notes: clean(text.internal_notes),
-        contact_name: clean(text.contact_name),
-        contact_title: clean(text.contact_title),
-        contact_email: clean(text.contact_email),
-        contact_phone: clean(text.contact_phone),
-        address: clean(text.address),
-        region: clean(text.region),
-        postal_code: clean(text.postal_code),
-        destination_id: placeId,
-        country_code: clean(text.country_code),
-        ...legalTerms.body(),
-      };
+      const body = buildBody();
       return editing ? suppliersApi.update(supplier.code, body) : suppliersApi.create(body);
     },
     onSuccess: (s) => {
@@ -122,14 +134,17 @@ export function SupplierForm({ supplier }: { supplier?: SupplierDetail }) {
 
   function submit() {
     setTried(true);
-    if (invalid || save.isPending) return;
+    if (invalid) {
+      setFocusTick((n) => n + 1);
+      return;
+    }
+    if (save.isPending) return;
     save.mutate();
   }
 
   const back = editing ? supplierHref(supplier) : "/suppliers";
   const title = editing ? tr("Edit {0}", supplier.company_name) : tr("Add new supplier");
   const submitLabel = save.isPending ? tr("Saving…") : editing ? tr("Save changes") : tr("Save supplier");
-  const apiError = save.error instanceof ApiError ? save.error : null;
   const show = (k: keyof typeof errors) => (tried ? (errors[k] ?? null) : null);
 
   if (!canWrite) {
@@ -140,42 +155,65 @@ export function SupplierForm({ supplier }: { supplier?: SupplierDetail }) {
     );
   }
 
+  const sectionLabel: Record<SupplierFormSection, string> = {
+    basic: tr("Basic information"),
+    contact: tr("Contact details"),
+    legal: tr("Legal and payment"),
+    location: tr("Location"),
+  };
+  const fieldLabel: Record<SupplierFormField, string> = {
+    company_name: tr("Supplier name"),
+    categories: tr("Categories"),
+    website: tr("Website"),
+    internal_notes: tr("Internal notes"),
+    contact_name: tr("Primary contact person"),
+    contact_title: tr("Job title"),
+    contact_email: tr("E-mail address"),
+    contact_phone: tr("Phone number"),
+    legal_entity: tr("Legal entity"),
+    tax_code: tr("Tax code"),
+    role_contacts: tr("Contacts by role"),
+    address: tr("Street address"),
+    destination_id: tr("City / place"),
+    country_code: tr("Country"),
+    region: tr("State / province"),
+    postal_code: tr("Postal code"),
+  };
+  const errorSections = sectionsWithErrors(errors);
+  const attention = Object.keys(errors).length;
+
   return (
     <PageFrame bleed>
       <div className="border-b border-line bg-bg px-4 py-4 sm:px-8">
-        <div className="mx-auto flex max-w-[880px] flex-wrap items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <Link href={back} aria-label={tr("Back")} className="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-line bg-card text-muted hover:text-ink">
-              <ArrowLeft size={16} />
-            </Link>
-            <h1 className="truncate font-display text-xl font-semibold text-ink">{tx(title)}</h1>
-          </div>
-          <div className="flex items-center gap-2">
-            <Link href={back} className="px-3 text-[13px] font-medium text-muted hover:text-ink">
-              {tr("Cancel")}
-            </Link>
-            <Button variant="primary" onClick={submit} disabled={save.isPending}>
-              {tx(submitLabel)}
-            </Button>
-          </div>
+        <div className="mx-auto flex max-w-[1180px] min-w-0 items-start gap-3">
+          <Link href={back} aria-label={tr("Back")} className="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-line bg-card text-muted hover:text-ink">
+            <ArrowLeft size={16} />
+          </Link>
+          {/* UI audit S300: the edit title wraps instead of cutting a long supplier name. */}
+          <h1 className="min-w-0 break-words font-display text-xl font-semibold text-ink">{tx(title)}</h1>
         </div>
       </div>
 
+      <div className="mx-auto max-w-[1180px] px-4 py-6 sm:px-8 lg:grid lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-8">
+        <FormRail labels={sectionLabel} errorSections={errorSections} tried={tried} />
       <form
-        className="mx-auto flex max-w-[880px] flex-col gap-5 px-4 py-6 sm:px-8"
+        id={FORM_ID}
+        ref={formRef}
+        className="flex min-w-0 max-w-[880px] flex-col gap-5"
         onSubmit={(e) => {
           e.preventDefault();
           submit();
         }}
         noValidate
       >
+        <div id={anchor("basic")} className="scroll-mt-4">
         <Section title={tr("Basic information")}>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={tr("Supplier name")} required error={show("company_name")} className="sm:col-span-2">
               <Input className={inputCls} maxLength={200} value={text.company_name} onChange={(e) => set("company_name")(e.target.value)} placeholder={tr("e.g. Hanoi Emerald Hotel")} />
             </Field>
-            <fieldset className="flex min-w-0 flex-col gap-1.5 sm:col-span-2">
-              <legend className="mb-1.5 text-[13px] font-medium text-ink">
+            <fieldset className="flex min-w-0 flex-col gap-1.5 sm:col-span-2" data-invalid={show("categories") ? "true" : undefined}>
+              <legend className="mb-1.5 text-type-small font-medium text-ink">
                 {tr("Categories")}<span className="text-danger"> *</span>
               </legend>
               <div className="flex flex-wrap gap-2">
@@ -214,6 +252,9 @@ export function SupplierForm({ supplier }: { supplier?: SupplierDetail }) {
           </div>
         </Section>
 
+        </div>
+
+        <div id={anchor("contact")} className="scroll-mt-4">
         <Section title={tr("Contact details")}>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={tr("Primary contact person")}>
@@ -231,15 +272,18 @@ export function SupplierForm({ supplier }: { supplier?: SupplierDetail }) {
           </div>
         </Section>
 
-        {legalTerms.section}
+        </div>
 
+        <div id={anchor("legal")} className="scroll-mt-4">{legalTerms.section}</div>
+
+        <div id={anchor("location")} className="scroll-mt-4">
         <Section title={tr("Location")} description={tr("The city is a CIS place, so it matches tours and hotels; the address lines are free text.")}>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={tr("Street address")} className="sm:col-span-2">
               <Input className={inputCls} maxLength={500} value={text.address} onChange={(e) => set("address")(e.target.value)} placeholder={tr("Full street address")} />
             </Field>
             <div className="flex min-w-0 flex-col gap-1.5">
-              <span className="text-[13px] font-medium text-ink">{tr("City / place")}</span>
+              <span className="text-type-small font-medium text-ink">{tr("City / place")}</span>
               <DestinationPicker
                 value={place ?? (placeId ? { id: placeId, name: tr("Place not readable now"), country: "CIS" } : null)}
                 country={text.country_code}
@@ -270,29 +314,122 @@ export function SupplierForm({ supplier }: { supplier?: SupplierDetail }) {
           </div>
         </Section>
 
-        {(save.isError || (tried && invalid)) && (
-          <div role="alert" className="rounded-md border border-danger-border bg-danger-soft px-4 py-3 text-[13px] text-danger">
-            {save.isError ? (
-              <>
-                <p>{tx(supplierError(save.error))}</p>
-                {apiError?.fieldErrors.map((f, i) => (
-                  <p key={i}>
-                    {fieldName(f) || "form"}: {tx(f.msg)}
-                  </p>
-                ))}
-              </>
-            ) : (
-              <p>{tr("Some fields need attention before the supplier can be saved.")}</p>
-            )}
-          </div>
-        )}
+        </div>
 
-        <div className="flex justify-end gap-2 sm:hidden">
-          <Button variant="primary" type="submit" disabled={save.isPending}>
-            {tx(submitLabel)}
+        <FormErrorBand error={save.isError ? save.error : null} invalid={tried && invalid} />
+      </form>
+      </div>
+
+      {/* One action bar, stuck to the bottom of the window on every size (UI audit S300: Save sat only in the top band). */}
+      <FormActionBar
+        attention={tried ? attention : 0}
+        changed={editing ? changed.map((f) => fieldLabel[f]) : null}
+        back={back}
+        submitLabel={tx(submitLabel)}
+        busy={save.isPending}
+      />
+    </PageFrame>
+  );
+}
+
+/** The contents rail (desktop): a tick on each section with nothing to fix; after a failed Save, an alert icon. */
+function FormRail({ labels, errorSections, tried }: { labels: Record<SupplierFormSection, string>; errorSections: SupplierFormSection[]; tried: boolean }) {
+  const tr = useT(MSG);
+  return (
+    <nav aria-label={tr("Form sections")} className="hidden lg:block" data-testid="supplier-form-rail">
+      <ol className="sticky top-4 flex flex-col gap-1">
+        {SUPPLIER_FORM_SECTIONS.map(({ key }) => (
+          <RailItem key={key} section={key} label={labels[key]} bad={errorSections.includes(key)} tried={tried} />
+        ))}
+      </ol>
+    </nav>
+  );
+}
+
+function RailItem({ section, label, bad, tried }: { section: SupplierFormSection; label: string; bad: boolean; tried: boolean }) {
+  const tr = useT(MSG);
+  const Icon = !bad ? CircleCheck : tried ? CircleAlert : Circle;
+  const colour = !bad ? "text-success" : tried ? "text-danger" : "text-muted2";
+  return (
+    <li>
+      <a href={`#${anchor(section)}`} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-type-small text-body hover:bg-panel hover:text-ink">
+        <Icon size={15} aria-hidden="true" className={`shrink-0 ${colour}`} />
+        <span className="min-w-0">
+          {label}
+          <span className="sr-only">: {bad ? tr("needs attention") : tr("complete")}</span>
+        </span>
+      </a>
+    </li>
+  );
+}
+
+/** The bottom bar: how many fields need attention (after a failed Save), an edit's changed fields, Cancel and Save. */
+function FormActionBar({
+  attention,
+  changed,
+  back,
+  submitLabel,
+  busy,
+}: {
+  attention: number;
+  /** An edit's changed field labels (null on a new supplier). */
+  changed: string[] | null;
+  back: string;
+  submitLabel: string;
+  busy: boolean;
+}) {
+  const tr = useT(MSG);
+  return (
+    <div className="sticky bottom-0 z-10 border-t border-line bg-bg px-4 py-3 sm:px-8" data-testid="supplier-form-bar">
+      <div className="mx-auto flex max-w-[1180px] flex-wrap items-center justify-between gap-3">
+        <p role="status" className="min-w-0 flex-[1_1_240px] text-type-small">
+          <BarStatus attention={attention} changed={changed} />
+        </p>
+        <div className="flex items-center gap-2">
+          <Link href={back} className="px-3 text-type-small font-medium text-muted hover:text-ink">
+            {tr("Cancel")}
+          </Link>
+          <Button variant="primary" type="submit" form={FORM_ID} disabled={busy}>
+            {submitLabel}
           </Button>
         </div>
-      </form>
-    </PageFrame>
+      </div>
+    </div>
+  );
+}
+
+function BarStatus({ attention, changed }: { attention: number; changed: string[] | null }) {
+  const tr = useT(MSG);
+  if (attention > 0) return <span className="font-medium text-danger">{tr("{0} field(s) need attention", attention)}</span>;
+  if (!changed) return null;
+  if (!changed.length) return <span className="text-muted">{tr("No changes yet")}</span>;
+  return (
+    <span className="text-body" data-testid="supplier-form-changed">
+      <span className="font-medium text-ink">{tr("Changed fields:")}</span> {changed.join(", ")}
+    </span>
+  );
+}
+
+/** The error band above the bar: the API's refusal (with its field errors), or the browser's own check. */
+function FormErrorBand({ error, invalid }: { error: unknown; invalid: boolean }) {
+  const tr = useT(MSG);
+  const tx = useTx();
+  if (!error && !invalid) return null;
+  const apiError = error instanceof ApiError ? error : null;
+  return (
+    <div role="alert" className="rounded-md border border-danger-border bg-danger-soft px-4 py-3 text-type-small text-danger">
+      {error ? (
+        <>
+          <p>{tx(supplierError(error))}</p>
+          {apiError?.fieldErrors.map((f, i) => (
+            <p key={i}>
+              {fieldName(f) || "form"}: {tx(f.msg)}
+            </p>
+          ))}
+        </>
+      ) : (
+        <p>{tr("Some fields need attention before the supplier can be saved.")}</p>
+      )}
+    </div>
   );
 }

@@ -305,34 +305,14 @@
     "/finance?tab=profit&view=departures [1440 light]": [],
     "/finance?tab=profit&view=departures [390 dark]": [],
     "/finance?tab=profit&view=departures [390 light]": [],
-    "/hotels [1440 dark]": [
-      {
-        "rule": "aria-prohibited-attr",
-        "hash": "9f2dbc7f1353d56b",
-        "selector": "li:nth-child(n) > .flex-1.p-4.flex-col > .text-\\[13px\\].justify-between.gap-2 > .gap-0\\.5[aria-label][title]"
-      }
-    ],
-    "/hotels [1440 light]": [
-      {
-        "rule": "aria-prohibited-attr",
-        "hash": "9f2dbc7f1353d56b",
-        "selector": "li:nth-child(n) > .flex-1.p-4.flex-col > .text-\\[13px\\].justify-between.gap-2 > .gap-0\\.5[aria-label][title]"
-      }
-    ],
-    "/hotels [390 dark]": [
-      {
-        "rule": "aria-prohibited-attr",
-        "hash": "9f2dbc7f1353d56b",
-        "selector": "li:nth-child(n) > .flex-1.p-4.flex-col > .text-\\[13px\\].justify-between.gap-2 > .gap-0\\.5[aria-label][title]"
-      }
-    ],
-    "/hotels [390 light]": [
-      {
-        "rule": "aria-prohibited-attr",
-        "hash": "9f2dbc7f1353d56b",
-        "selector": "li:nth-child(n) > .flex-1.p-4.flex-col > .text-\\[13px\\].justify-between.gap-2 > .gap-0\\.5[aria-label][title]"
-      }
-    ],
+    "/hotels [1440 dark]": [],
+    "/hotels [1440 light]": [],
+    "/hotels [390 dark]": [],
+    "/hotels [390 light]": [],
+    "/hotels/HTL-000001 [1440 dark]": [],
+    "/hotels/HTL-000001 [1440 light]": [],
+    "/hotels/HTL-000001 [390 dark]": [],
+    "/hotels/HTL-000001 [390 light]": [],
     "/kit-gallery [1440 dark]": [],
     "/kit-gallery [1440 light]": [],
     "/kit-gallery [390 dark]": [],
