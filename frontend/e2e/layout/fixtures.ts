@@ -2557,7 +2557,15 @@ export function answer(method: string, path: string, query: URLSearchParams): Fi
   if (p === "suppliers/summary") return ok({ total: 132, active: 118, inactive: 14, countries: 6, contracts_ending_30d: 4 } satisfies SupplierSummary);
   if (at(0) === "suppliers" && at(2) === "contracts") return ok({ items: CONTRACTS });
   if (at(0) === "suppliers" && seg.length === 2) {
-    const s: SupplierDetail = { ...supplier(1), code: at(1), contract_counts: { total: 5, drafts: 1, in_force: 1 }, recent_activity: ACTIVITY };
+    // AA-1324: the readiness strip's worst case (the contract ends inside the expiring window, a bank account waits,
+    // bookings to send) and more activity rows than the card shows (it keeps 5).
+    const s: SupplierDetail = {
+      ...supplier(1),
+      code: at(1),
+      contract_counts: { total: 5, drafts: 1, in_force: 1 },
+      recent_activity: [...ACTIVITY, ...ACTIVITY.map((x) => ({ ...x, id: `${x.id}-older` }))],
+      readiness: { rates_in_force: 12, covered_until: "2026-12-31", covered_open: false, bookings_to_send: 3, bank: { approved: false, pending: true } },
+    };
     return ok(s);
   }
   if (at(0) === "contracts" && at(2) === "rates") return ok({ items: [...range(8).map((i) => rate(i, false)), ...range(4).map((i) => rate(i, true))] });
@@ -2631,6 +2639,8 @@ export function answer(method: string, path: string, query: URLSearchParams): Fi
     const items = range(3).map(stopSale).filter((s) => query.get("review") !== "me" || s.created_by !== "u-layout");
     return ok({ items, total: items.length } satisfies StopSalePage);
   }
+  // The supplier Rates tab's inventory terms (allotment, free sale, on request) of a contract: none in the fixture.
+  if (p === "supply/restrictions") return ok({ items: [], total: 0 } satisfies StopSalePage);
   if (p === "add-ons") {
     const items = range(4).map(addonOffer).filter((o) => query.get("approvable") !== "me" || (o.status === "draft" && !o.writers.includes("u-layout")));
     return ok({ items, total: items.length } satisfies AddonPage);
