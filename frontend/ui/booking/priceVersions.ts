@@ -86,6 +86,37 @@ export function versionActions(
   return [];
 }
 
+/** How a pending version's row in the PendingBand behaves (AA-1241): who may approve, reject or withdraw it. A
+ *  version whose last travel date is before `today` prices no date any more, so the band offers Reject only (the
+ *  approval would publish nothing quotable; the row's title says why). `today` and the window are ISO dates. */
+export interface VersionBandFlags {
+  mine: boolean;
+  canApprove: boolean;
+  canReject: boolean;
+  selfApprove: boolean;
+  canWithdraw: boolean;
+  passed: boolean;
+}
+
+export function versionBandFlags(
+  v: { status: string; created_by: Person; travel_to: string },
+  actions: VersionAction[],
+  me: string | undefined,
+  today: string,
+): VersionBandFlags {
+  const mine = !!me && v.created_by.id === me;
+  const passed = v.travel_to < today;
+  const canApprove = v.status === "pending" && actions.includes("approve") && !passed;
+  return {
+    mine,
+    canApprove,
+    canReject: v.status === "pending" && actions.includes("reject"),
+    selfApprove: mine && canApprove,
+    canWithdraw: actions.includes("withdraw"),
+    passed,
+  };
+}
+
 export const VERSION_TONE: Record<string, Tone> = {
   draft: "neutral",
   pending: "warning",

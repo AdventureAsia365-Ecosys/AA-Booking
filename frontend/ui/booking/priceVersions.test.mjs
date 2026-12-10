@@ -3,7 +3,7 @@
 // Run: node --test ui/booking/priceVersions.test.mjs (`npm run test:unit` runs every ui/booking/*.test.mjs).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { changeActions, changeText, eventCode, needsReason, personText, versionActions } from "./priceVersions.ts";
+import { changeActions, changeText, eventCode, needsReason, personText, versionActions, versionBandFlags } from "./priceVersions.ts";
 
 const who = (id, name = null) => ({ id, name });
 
@@ -57,6 +57,32 @@ test("every decision but an approval needs a reason", () => {
     ["reject", "withdraw", "end", "end_reject"],
   );
   assert.equal(needsReason("approve_plan_calendar"), false);
+});
+
+test("a pending version's band row: a second person approves or rejects, its maker withdraws, a past window is reject only", () => {
+  const v = (by, to = "2027-10-31") => ({ status: "pending", created_by: who(by), travel_to: to });
+  const checker = versionBandFlags(v("maker"), ["approve", "reject"], "checker", "2026-12-10");
+  assert.deepEqual(checker, { mine: false, canApprove: true, canReject: true, selfApprove: false, canWithdraw: false, passed: false });
+  const maker = versionBandFlags(v("maker"), ["withdraw"], "maker", "2026-12-10");
+  assert.deepEqual(maker, { mine: true, canApprove: false, canReject: false, selfApprove: false, canWithdraw: true, passed: false });
+  // AA-1158: the business owner approves her own version (flagged), never rejects it.
+  const owner = versionBandFlags(v("owner"), ["approve", "withdraw"], "owner", "2026-12-10");
+  assert.equal(owner.selfApprove, true);
+  assert.equal(owner.canReject, false);
+  // Every travel date is before today: the approval would price nothing, so Reject only.
+  const past = versionBandFlags(v("maker", "2026-12-09"), ["approve", "reject"], "checker", "2026-12-10");
+  assert.equal(past.passed, true);
+  assert.equal(past.canApprove, false);
+  assert.equal(past.canReject, true);
+  assert.equal(versionBandFlags(v("owner", "2026-12-09"), ["approve", "withdraw"], "owner", "2026-12-10").selfApprove, false);
+  // The last travel date itself is still sold.
+  assert.equal(versionBandFlags(v("maker", "2026-12-10"), ["approve", "reject"], "checker", "2026-12-10").canApprove, true);
+  // A version that is not pending has nothing to decide in the band.
+  const published = { status: "published", created_by: who("maker"), travel_to: "2027-10-31" };
+  const flags = versionBandFlags(published, ["withdraw"], "checker", "2026-12-10");
+  assert.equal(flags.canApprove || flags.canReject, false);
+  // No signed-in id: never "mine".
+  assert.equal(versionBandFlags(v("maker"), [], undefined, "2026-12-10").mine, false);
 });
 
 test("AA-1158: the business owner approves her own pending work, never rejects it", () => {
