@@ -108,6 +108,7 @@ REQUIRED_SCHEMA_VERSIONS: tuple[str, ...] = (
     "bk-091",  # AA-1322: b2b_desk_hold_ends_soon_hours (the B2B desk inbox's "hold ends soon"); MIG-4
     # bk-092 (AA-1393 B2B desk custom role) changes no shape this code reads.
     "bk-093",  # AA-1389: settings row workqueue (cross-app counts switch), its CHECK, the app's one-row grant; MIG-4
+    "bk-094",  # AA-1363: supply blockers view, supplier booking reconfirmation, travel gate guard, two day counts; MIG-4
 )
 REQUIRED_SCHEMA_VERSION = max(REQUIRED_SCHEMA_VERSIONS)
 
