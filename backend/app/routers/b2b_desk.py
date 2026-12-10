@@ -571,8 +571,9 @@ async def get_vouchers(
     format: Literal["json", "html"] = "html",  # noqa: A002 — the query parameter's name
     preview: bool = False,
 ) -> Any:
-    """Staff preview the vouchers always (AA-1355); the download (``preview`` false) is refused 409 ``voucher_unpaid`` /
-    ``voucher_lines_open`` while the booking is unpaid or a line is open, naming the open lines (AA-1363)."""
+    """Staff preview the vouchers always; the download (``preview`` false) is refused 409 ``voucher_unpaid`` /
+    ``voucher_lines_open`` while the booking is unpaid or a line is open, naming the open lines."""
+    # AA-1355: staff always preview; AA-1363: the download refuses an unpaid booking or an open line (409).
     async with pool.acquire() as conn:
         try:  # staff always see the vouchers, with the agency's release state (AA-1355, ADR 0024 decision 13)
             doc = await vouchers.load(conn, ref, partner_id=None, now=datetime.now(UTC), staff=True)
