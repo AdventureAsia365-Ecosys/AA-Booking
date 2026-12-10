@@ -3,8 +3,8 @@
 // with the API's approve / reject / self-approval flags kept apart, the one-live-move rule of the undoable tier move);
 // 2) a guard on the pages: every Pricing proposal goes through the ProposeFormDrawer — no "Save as pending" submit, no
 // "Submit for approval now" checkbox, a plain FormDrawer only where the write changes no price, no inline confirm
-// ("Ask to change") outside the listed decisions, and every page that calls an approve / decide route shows its
-// pending rows in the kit PendingBand.
+// ("Ask to change") on any Pricing page, no decision button of its own on a row or an editor (S310), and every page that
+// calls an approve / decide / reject / withdraw / discard route shows its pending rows in the kit PendingBand.
 // Run: node --test ui/booking/proposePricing.test.mjs (`npm run test:unit` runs every ui/booking/*.test.mjs).
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -160,29 +160,45 @@ test("every Pricing proposal uses the ProposeFormDrawer (no 'Save as pending', n
   assert.deepEqual(offenders, []);
 });
 
-// A kit ConfirmDialog is right only for a decision that is not a pricing proposal waiting in a band.
-const CONFIRM_OK = new Set([
-  "policy/_parts/PolicyView.tsx", // the approver group discards another maker's draft (a draft is not a proposal yet)
-  // Price setup > price list versions: a whole price list (the price matrix editor) with its own draft -> submit ->
-  // approve lifecycle (bk-054 / bk-055); kept as it is in this slice, recorded in docs/implementation-notes/AA-1241.md.
-  "workbench/_parts/VersionsDrawer.tsx",
-]);
-// The routes that approve or decide a pricing proposal (lib/api clients).
-const DECIDE_CALL = /\.(approve[A-Za-z]*|decide[A-Z][A-Za-z]*|rejectRow|withdrawRow)\(/;
+// AA-1241 (S310): no Pricing page draws its own confirm any more. The last two, Price setup > price list versions (its
+// Decisions block and the draft's Withdraw) and Policy parameters (another maker's draft discarded), now decide in a
+// band: a pending version in the kit PendingBand on top of its diff, a draft in a draft band (PendingBand rows).
+// The routes that approve, decide, reject, withdraw or discard a pricing proposal or draft (lib/api clients).
+const DECIDE_CALL = /\.(approve[A-Za-z]*|decide[A-Z][A-Za-z]*|reject[A-Za-z]*|withdraw[A-Za-z]*|discard[A-Za-z]*)\(/;
+const BAND = /<(PendingBand|PolicyPendingBand|ChangePendingBand|AgencyPendingBand|ParamPendingBand|ParamDraftBand)\b/;
 
 test("no inline 'Ask to change' confirm on a Pricing page, and every page that decides a proposal uses the PendingBand", () => {
   const offenders = [];
   for (const [rel, full] of files(PRICING)) {
     const src = readFileSync(full, "utf8");
-    if (/<ConfirmDialog\b/.test(src) && !CONFIRM_OK.has(rel)) offenders.push(`${rel}: an inline ConfirmDialog`);
-    if (DECIDE_CALL.test(src) && !/<(PendingBand|PolicyPendingBand|ChangePendingBand|AgencyPendingBand|ParamPendingBand)\b/.test(src)) {
-      offenders.push(`${rel}: decides a proposal outside a PendingBand`);
-    }
+    if (/<ConfirmDialog\b/.test(src)) offenders.push(`${rel}: an inline ConfirmDialog`);
+    if (DECIDE_CALL.test(src) && !BAND.test(src)) offenders.push(`${rel}: decides a proposal outside a PendingBand`);
   }
   assert.deepEqual(offenders, []);
 });
 
-test("the allowed plain forms and confirms still exist (the lists do not rot)", () => {
+// A button labelled with a decision ("Approve", "Reject", "Withdraw", "Discard") outside a band: a table row or an
+// editor deciding on its own. The band draws these buttons itself (kit core), so a Pricing page never does.
+const DECISION_BUTTON = /<Button\b[^\n]*(?:\n[^\n]*)?\{t\("(approve|reject|withdraw|discard)"\)\}/;
+
+test("no table row or editor on a Pricing page draws its own Approve / Reject / Withdraw / Discard button", () => {
+  const offenders = [];
+  for (const [rel, full] of files(PRICING)) {
+    const m = readFileSync(full, "utf8").match(DECISION_BUTTON);
+    if (m) offenders.push(`${rel}: a "${m[1]}" button`);
+  }
+  assert.deepEqual(offenders, []);
+});
+
+test("the decision-button guard catches the shapes it replaced", () => {
+  // The old policy draft row (one line) and the old price version Decisions block (label on the next line).
+  assert.match(`<Button size="sm" variant="ghost" onClick={() => onStep("withdraw", p, open)}>{t("withdraw")}</Button>`, DECISION_BUTTON);
+  assert.match(`<Button variant="primary" onClick={() => setOpen("approve")}>\n          {t("approve")}\n</Button>`, DECISION_BUTTON);
+  // A drawer opener named after its drawer is not a decision button.
+  assert.doesNotMatch(`<Button size="sm" variant="secondary" onClick={() => setOpen(true)}>\n  {t("withdrawPublished")}`, DECISION_BUTTON);
+});
+
+test("the allowed plain forms still exist (the list does not rot)", () => {
   const all = new Set(files(PRICING).map(([rel]) => rel));
-  for (const rel of [...PLAIN_FORM_OK, ...CONFIRM_OK]) assert.ok(all.has(rel), rel);
+  for (const rel of PLAIN_FORM_OK) assert.ok(all.has(rel), rel);
 });

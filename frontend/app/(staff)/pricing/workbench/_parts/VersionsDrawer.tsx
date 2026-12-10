@@ -8,27 +8,27 @@
 // prices each date. Buttons follow ui/booking/priceVersions.ts; the API decides (403 maker_checker, 409 diff_changed /
 // pending_exists). The tour's season calendar changes through a request with a reason that a second person approves.
 // People show by name (ui/booking/priceVersions.ts personText). Text in versions.messages.ts (the page's language).
+// AA-1241 (S310, decision D4): the one maker-checker style of Pricing. The maker's draft is a band row (Withdraw) above
+// the editor, whose Submit opens the Pricing propose drawer (reason, who approves, "Submit for approval"); a pending
+// version waits in the kit PendingBand on top of its diff (Approve / Approve (self) / Reject / Withdraw, reasons up to
+// the API's 300 characters; every travel date passed: Reject only), and the list shows the tour's pending versions in
+// a band whose rows open them. A published version is withdrawn through a drawer that shows the outcome first.
 
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Plus } from "lucide-react";
-import { ApiError } from "@/lib/api/client";
 import {
   priceVersionsApi,
   seasonsApi,
   type DiffRow,
-  type Person,
   type PlanCalendar,
   type PriceVersion,
   type VersionDetail,
 } from "@/lib/api/priceVersions";
 import {
   Button,
-  ConfirmDialog,
-  DateField,
   Drawer,
   Field,
-  Input,
   LightTable,
   LinkButton,
   Money,
@@ -38,26 +38,20 @@ import {
   ProposeFormDrawer,
   Select,
   Tabs,
-  Textarea,
   useCan,
   useStaff,
   useT,
   useToast,
 } from "@/ui";
-import { draftsFrom, draftsToBody, paxBandLabel, type DraftError, type PriceDraft } from "@/ui/booking/tripPlans";
-import { VERSION_TONE, changeText, personText, versionActions } from "@/ui/booking/priceVersions";
+import { paxBandLabel } from "@/ui/booking/tripPlans";
+import { VERSION_TONE, changeText } from "@/ui/booking/priceVersions";
 import { REASON_MAX } from "@/ui/booking/proposePricing";
-import { PriceMatrixEditor } from "../../../catalog/trip-plans/_parts/PriceMatrixEditor";
 import { V, type VersionMessage } from "./versions.messages";
+import { DraftBand, DraftEditor, PendingVersionBand, WithdrawPublished, errorText, todayIso, useVersionTitle, useWho } from "./VersionDecisions";
 import { useBookingFormat } from "@/ui/local/useBookingFormat";
-import { useSelfApproval } from "@/lib/useSelfApproval";
 import { safeDiff, safeImpact } from "@/lib/versionDiff";
 
 type Tab = "components" | "versions";
-
-function errorText(err: unknown, fallback: string): string {
-  return err instanceof Error && err.message ? err.message : fallback;
-}
 
 /** AA-1258 (S300 audit J-07): one width for both tabs of a tour's drawer, so switching tabs does not move its edge. */
 export const TOUR_DRAWER_WIDTH = 760;
@@ -77,18 +71,6 @@ export function PlanTabs({ active, onTab }: { active: Tab; onTab: (tab: Tab) => 
       testId="plan-tabs"
     />
   );
-}
-
-/** Who made or decided a change: the name, a label for the migration or the catalog sync, the id as a fallback. */
-function useWho(): (p: Person | null | undefined) => string {
-  const t = useT(V);
-  return (p) =>
-    personText(p, {
-      migration: t("byMigration") as string,
-      system: t("bySync") as string,
-      seed: t("bySeed") as string,
-      nobody: "—",
-    });
 }
 
 function VersionCard({ v, onOpen }: { v: PriceVersion; onOpen: () => void }) {
@@ -226,239 +208,6 @@ function RowsView({ detail }: { detail: VersionDetail }) {
   );
 }
 
-function DraftEditor({ detail, onDone }: { detail: VersionDetail; onDone: () => void }) {
-  const t = useT(V);
-  const toast = useToast();
-  const qc = useQueryClient();
-  const [facts, setFacts] = useState({
-    label: detail.label,
-    tariff_year: String(detail.tariff_year),
-    travel_from: detail.travel_from,
-    travel_to: detail.travel_to,
-    sale_from: detail.sale_from ?? "",
-    sale_to: detail.sale_to ?? "",
-    reason: detail.reason ?? "",
-  });
-  const [rows, setRows] = useState<PriceDraft[]>(() => draftsFrom(detail.items));
-  const [rowErrors, setRowErrors] = useState<DraftError[]>([]);
-  const [below, setBelow] = useState("");
-  const [needBelow, setNeedBelow] = useState(false);
-  const [withdrawing, setWithdrawing] = useState(false);
-
-  const refresh = () => {
-    qc.invalidateQueries({ queryKey: ["price-versions"] });
-    qc.invalidateQueries({ queryKey: ["price-workbench"] });
-  };
-  const body = () => {
-    const { items, errors } = draftsToBody(rows);
-    setRowErrors(errors);
-    if (errors.length) throw new Error(t("fixRows", errors.length));
-    return {
-      label: facts.label.trim() || null,
-      tariff_year: Number(facts.tariff_year) || null,
-      travel_from: facts.travel_from,
-      travel_to: facts.travel_to,
-      sale_from: facts.sale_from || null,
-      sale_to: facts.sale_to || null,
-      reason: facts.reason.trim() || null,
-      items,
-      below_floor_reason: below.trim() || null,
-    };
-  };
-  const onError = (err: unknown) => {
-    if (err instanceof ApiError && err.code === "override_reason_required") setNeedBelow(true);
-    toast.error(errorText(err, t("failed")));
-  };
-  const save = useMutation({
-    mutationFn: () => priceVersionsApi.save(detail.id, body()),
-    onSuccess: () => {
-      toast.success(t("saved"));
-      refresh();
-    },
-    onError,
-  });
-  const submit = useMutation({
-    mutationFn: async () => {
-      await priceVersionsApi.save(detail.id, body());
-      return priceVersionsApi.submit(detail.id, facts.reason.trim());
-    },
-    onSuccess: () => {
-      toast.success(t("submitted"));
-      refresh();
-    },
-    onError,
-  });
-  const withdraw = useMutation({
-    mutationFn: (reason: string) => priceVersionsApi.withdraw(detail.id, reason),
-    onSuccess: () => {
-      toast.success(t("withdrawn"));
-      setWithdrawing(false);
-      refresh();
-      onDone();
-    },
-    onError,
-  });
-  const busy = save.isPending || submit.isPending;
-  const today = new Date().toISOString().slice(0, 10);
-  return (
-    <div className="flex flex-col gap-4" data-testid="version-draft">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Field label={t("label")}>
-          <Input maxLength={80} value={facts.label} onChange={(e) => setFacts({ ...facts, label: e.target.value })} />
-        </Field>
-        <Field label={t("tariffYear")}>
-          <Input inputMode="numeric" value={facts.tariff_year} onChange={(e) => setFacts({ ...facts, tariff_year: e.target.value })} />
-        </Field>
-        <Field label={t("travelFrom")}>
-          <DateField value={facts.travel_from} onChange={(v) => setFacts({ ...facts, travel_from: v })} aria-label={t("travelFrom")} />
-        </Field>
-        <Field label={t("travelTo")}>
-          <DateField value={facts.travel_to} min={facts.travel_from} onChange={(v) => setFacts({ ...facts, travel_to: v })} aria-label={t("travelTo")} />
-        </Field>
-        <Field label={t("saleFrom")}>
-          <DateField value={facts.sale_from} onChange={(v) => setFacts({ ...facts, sale_from: v })} aria-label={t("saleFrom")} />
-        </Field>
-        <Field label={t("saleTo")}>
-          <DateField value={facts.sale_to} onChange={(v) => setFacts({ ...facts, sale_to: v })} aria-label={t("saleTo")} />
-        </Field>
-      </div>
-      <PriceMatrixEditor rows={rows} onChange={setRows} errors={rowErrors} saved={[]} today={today} />
-      {needBelow && (
-        <Field label={t("belowFloor")} required>
-          <Input maxLength={300} value={below} onChange={(e) => setBelow(e.target.value)} />
-        </Field>
-      )}
-      <Field label={t("reason")} hint={t("reasonHint")} required>
-        <Textarea maxLength={300} rows={2} value={facts.reason} onChange={(e) => setFacts({ ...facts, reason: e.target.value })} />
-      </Field>
-      <div className="flex flex-wrap gap-2">
-        <Button variant="secondary" disabled={busy} onClick={() => save.mutate()}>
-          {t("saveDraft")}
-        </Button>
-        <Button variant="primary" disabled={busy || !facts.reason.trim()} onClick={() => submit.mutate()}>
-          {t("submit")}
-        </Button>
-        <Button variant="ghost" disabled={busy} onClick={() => setWithdrawing(true)}>
-          {t("withdraw")}
-        </Button>
-      </div>
-      <ConfirmDialog
-        open={withdrawing}
-        onClose={() => setWithdrawing(false)}
-        onConfirm={(reason) => withdraw.mutate(reason)}
-        title={t("withdrawTitle")}
-        body={t("withdrawBody")}
-        confirmLabel={t("withdraw")}
-        reason={{ label: t("reasonLabel"), required: true, maxLength: 300 }}
-        busy={withdraw.isPending}
-        danger
-      />
-    </div>
-  );
-}
-
-function Decisions({ detail, onDone }: { detail: VersionDetail; onDone: () => void }) {
-  const t = useT(V);
-  const { formatDay } = useBookingFormat();
-  const toast = useToast();
-  const qc = useQueryClient();
-  const me = useStaff().cis_user_id;
-  const actions = versionActions(detail, me, useCan("price_version.write"), useCan("price_version.approve"), useSelfApproval().approve);
-  const [open, setOpen] = useState<"approve" | "reject" | "withdraw" | null>(null);
-  const preview = useQuery({
-    queryKey: ["price-versions", "withdraw-preview", detail.id],
-    queryFn: () => priceVersionsApi.withdrawPreview(detail.id),
-    enabled: open === "withdraw" && detail.status === "published",
-  });
-  const act = useMutation({
-    mutationFn: ({ action, reason }: { action: "approve" | "reject" | "withdraw"; reason: string }) => {
-      if (action === "approve") return priceVersionsApi.approve(detail.id, detail.diff_sha256 ?? "");
-      if (action === "reject") return priceVersionsApi.reject(detail.id, reason);
-      return priceVersionsApi.withdraw(detail.id, reason);
-    },
-    onSuccess: (_, { action }) => {
-      toast.success(t(action === "approve" ? "approved" : action === "reject" ? "rejected" : "withdrawn"));
-      setOpen(null);
-      qc.invalidateQueries({ queryKey: ["price-versions"] });
-      qc.invalidateQueries({ queryKey: ["price-workbench"] });
-      onDone();
-    },
-    onError: (err) => toast.error(errorText(err, t("failed"))),
-  });
-  if (!actions.length) {
-    return detail.status === "pending" && detail.created_by.id === me ? <p className="text-xs text-muted">{t("ownVersion")}</p> : null;
-  }
-  const withdrawBody = (
-    <span className="flex flex-col gap-1.5">
-      <span>{t("withdrawBody")}</span>
-      {detail.status === "published" && preview.data && (
-        <span className="flex flex-col gap-0.5 text-xs" data-testid="withdraw-preview">
-          <span className="font-semibold">{t("withdrawPreview")}</span>
-          {preview.data.priced_by.map((p) => (
-            <span key={`${p.version_id}-${p.from}`}>{t("pricedBy", p.version_no, formatDay(p.from), formatDay(p.to))}</span>
-          ))}
-          {preview.data.unquotable.map((g) => (
-            <span key={g.from} className="text-danger">
-              {t("unquotable", formatDay(g.from), formatDay(g.to))}
-            </span>
-          ))}
-          {!preview.data.priced_by.length && !preview.data.unquotable.length && <span>{t("nothingElse")}</span>}
-        </span>
-      )}
-    </span>
-  );
-  return (
-    <div className="flex flex-wrap gap-2" data-testid="version-decisions">
-      {actions.includes("approve") && (
-        <Button variant="primary" onClick={() => setOpen("approve")}>
-          {t("approve")}
-        </Button>
-      )}
-      {actions.includes("reject") && (
-        <Button variant="secondary" onClick={() => setOpen("reject")}>
-          {t("reject")}
-        </Button>
-      )}
-      {actions.includes("withdraw") && (
-        <Button variant="ghost" onClick={() => setOpen("withdraw")}>
-          {t("withdraw")}
-        </Button>
-      )}
-      <ConfirmDialog
-        open={open === "approve"}
-        onClose={() => setOpen(null)}
-        onConfirm={() => act.mutate({ action: "approve", reason: "" })}
-        title={t("approveTitle")}
-        body={t("approveBody")}
-        confirmLabel={t("approve")}
-        busy={act.isPending}
-      />
-      <ConfirmDialog
-        open={open === "reject"}
-        onClose={() => setOpen(null)}
-        onConfirm={(reason) => act.mutate({ action: "reject", reason })}
-        title={t("rejectTitle")}
-        body={t("rejectBody")}
-        confirmLabel={t("reject")}
-        reason={{ label: t("reasonLabel"), required: true, maxLength: 300 }}
-        busy={act.isPending}
-        danger
-      />
-      <ConfirmDialog
-        open={open === "withdraw"}
-        onClose={() => setOpen(null)}
-        onConfirm={(reason) => act.mutate({ action: "withdraw", reason })}
-        title={t("withdrawTitle")}
-        body={withdrawBody}
-        confirmLabel={t("withdraw")}
-        reason={{ label: t("reasonLabel"), required: true, maxLength: 300 }}
-        busy={act.isPending}
-        danger
-      />
-    </div>
-  );
-}
-
 function VersionPanel({ id, onBack }: { id: string; onBack: () => void }) {
   const t = useT(V);
   const { formatDay } = useBookingFormat();
@@ -496,12 +245,16 @@ function VersionPanel({ id, onBack }: { id: string; onBack: () => void }) {
             {d.withdrawn_by && <span className="text-xs text-muted">{t("withdrawnBy", who(d.withdrawn_by), d.withdraw_reason ?? "")}</span>}
           </div>
           {d.status === "draft" && d.created_by.id === me && canWrite ? (
-            <DraftEditor key={d.id + d.row_count} detail={d} onDone={onBack} />
+            <>
+              <DraftBand detail={d} onDone={onBack} />
+              <DraftEditor key={d.id + d.row_count} detail={d} />
+            </>
           ) : (
             <>
+              <PendingVersionBand detail={d} onDone={onBack} />
+              <WithdrawPublished detail={d} onDone={onBack} />
               <DiffView detail={d} />
               <RowsView detail={d} />
-              <Decisions detail={d} onDone={onBack} />
             </>
           )}
         </>
@@ -554,12 +307,14 @@ function PlanCalendarField({ sourceId, tourTitle }: { sourceId: string; tourTitl
     id ? (name ?? calendars.data?.items.find((c) => c.id === id)?.name ?? id) : (t("calendarNone") as string);
   const mine = !!me && request?.requested_by.id === me;
   return (
-    <Field label={t("calendar")} hint={t("calendarHint")}>
+    // A group, not a <label>: a label around the button named it after the whole field, so "Propose a change" was not
+    // reachable by role (S310 live check). The button keeps its own name.
+    <Field as="div" label={t("calendar")} hint={t("calendarHint")}>
       <div className="flex min-w-0 flex-col gap-2" data-testid="plan-calendar">
         <span className="flex min-w-0 flex-wrap items-center gap-2 text-[13px] text-body">
           <span className="min-w-0 break-words font-medium text-ink">{data ? nameOf(current) : "…"}</span>
           {canAsk && data && !request && (
-            <Button size="sm" variant="secondary" disabled={ask.isPending} onClick={() => {
+            <Button size="sm" variant="secondary" disabled={ask.isPending} testId="plan-calendar-propose" onClick={() => {
               setSame(false);
               setTarget(current);
             }}>
@@ -627,6 +382,32 @@ function PlanCalendarField({ sourceId, tourTitle }: { sourceId: string; tourTitl
   );
 }
 
+/** The tour's versions waiting for approval, on top of the list: each row opens the version, whose diff the approver
+ *  reads before deciding it in that version's band (the approval carries the SHA-256 of the diff shown). */
+function ListPendingBand({ items, onOpen }: { items: PriceVersion[]; onOpen: (id: string) => void }) {
+  const t = useT(V);
+  const who = useWho();
+  const title = useVersionTitle();
+  const me = useStaff().cis_user_id;
+  const pending = items.filter((v) => v.status === "pending");
+  const today = todayIso();
+  return (
+    <PendingBand
+      testId="versions-pending"
+      objectLabel={t("versionObject") as string}
+      items={pending.map((v) => ({
+        id: v.id,
+        title: title(v, v.travel_to < today),
+        by: who(v.created_by),
+        at: v.submitted_at ?? v.created_at,
+        reason: v.reason,
+        mine: !!me && v.created_by.id === me,
+        onOpen: () => onOpen(v.id),
+      }))}
+    />
+  );
+}
+
 export function VersionsDrawer({
   sourceId,
   title,
@@ -689,6 +470,7 @@ export function VersionsDrawer({
                       </Button>
                     )}
                   </div>
+                  <ListPendingBand items={data.items} onOpen={setSelected} />
                   {data.items.length === 0 && <p className="text-[13px] text-muted">{t("empty")}</p>}
                   {data.items.map((v) => (
                     <VersionCard key={v.id} v={v} onOpen={() => setSelected(v.id)} />

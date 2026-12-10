@@ -52,7 +52,7 @@ import type { AssortmentPreview, AssortmentRule, Listed, PartnerTariff, PartnerT
 import type { PriceReadiness, ReadinessItem, ReadinessStatus } from "../../lib/api/priceReadiness";
 import type { ParamVersion, PolicyListing, PolicyParam } from "../../lib/api/policyParams";
 import type { ComponentSuggestions, NextStep, PlanComponents, SuggestionCandidate, Workbench, WorkbenchItem } from "../../lib/api/priceWorkbench";
-import type { HolidayEvent, Person, PlanCalendar, PriceVersion, SeasonCalendar, SeasonCode, VersionList } from "../../lib/api/priceVersions";
+import type { HolidayEvent, Person, PlanCalendar, PriceVersion, SeasonCalendar, SeasonCode, VersionDetail, VersionList } from "../../lib/api/priceVersions";
 import type { OrphanedPlanItem, PriceMatrix, TripPlanDetail, TripPlanFacets, TripPlanListItem } from "../../lib/api/tripPlans";
 import type {
   DeskDepartures, DeskInbox, DeskSummary, FunnelHold, FunnelPage, FunnelQuote, InboxItem, OnRequestLine, OnRequestPage,
@@ -1279,12 +1279,43 @@ function priceVersion(no: number, status: PriceVersion["status"], from: string, 
 const PRICE_VERSIONS: VersionList = {
   source_id: "tour-1",
   items: [
+    // AA-1241 (S310): a pending version whose travel dates have all passed (the band offers Reject only) and the
+    // viewer's own draft (a draft band row above the editor; Submit opens the propose drawer).
+    priceVersion(5, "pending", "2026-06-01", "2026-09-30"),
+    priceVersion(4, "draft", "2027-11-01", "2028-03-31", { id: STAFF_ME.cis_user_id, name: STAFF_ME.name }),
     priceVersion(3, "pending", "2027-04-01", "2027-10-31"),
     priceVersion(2, "published", "2026-11-01", "2027-10-31"),
     priceVersion(1, "superseded", "2026-01-01", "2026-10-31", { id: "migration:bk-054", name: null }),
   ],
   in_force: [{ version_id: "pv-2", version_no: 2, from: "2026-11-01", to: "2027-10-31" }],
   calendar: { id: "cal-1", name: "Invented bay", default_season: "low" },
+};
+// AA-1241 (S310): one version opened in the drawer: two of the matrix rows, the diff frozen at submit (none on a draft)
+// and what it touches; the withdraw preview of a published version.
+function versionDetail(v: PriceVersion): VersionDetail {
+  const items = PRICE_MATRIX.items.slice(0, 2);
+  const frozen = v.status !== "draft";
+  return {
+    ...v,
+    items,
+    diff: frozen
+      ? {
+          rows: items.map((r, i) => ({
+            position: r.position, channel: r.channel, currency: r.currency, pax_min: r.pax_min, pax_max: r.pax_max, season: r.season,
+            valid_from: r.valid_from, valid_to: r.valid_to, old_amount: i ? "10450.00" : null, new_amount: r.amount,
+            change_pct: i ? "4.78" : null, kind: i ? "changed" : "added", highlight: false, below_floor: false,
+          })),
+          removed: [],
+          summary: { added: 1, changed: 1, unchanged: 0, removed: 0, up: 1, down: 0, highlighted: 0 },
+          highlight_pct: "10",
+        }
+      : null,
+    impact: frozen ? { open_quotes: 2, departures: 1, departure_dates: ["2027-05-02"], b2b_rows_changed: 1, rows_removed: 0 } : null,
+  };
+}
+const WITHDRAW_PREVIEW = {
+  priced_by: [{ version_id: "pv-1", version_no: 1, from: "2026-11-01", to: "2026-12-31" }],
+  unquotable: [{ from: "2027-01-01", to: "2027-10-31" }],
 };
 const PLAN_CALENDAR: PlanCalendar = {
   source_id: "tour-1",
@@ -2652,6 +2683,11 @@ export function answer(method: string, path: string, query: URLSearchParams): Fi
   if (p === "pricing/holiday-events") return ok(HOLIDAY_EVENTS);
   if (at(0) === "catalog" && at(1) === "trip-plans" && at(3) === "price-versions") return ok(PRICE_VERSIONS);
   if (at(0) === "catalog" && at(1) === "trip-plans" && at(3) === "season-calendar") return ok(PLAN_CALENDAR);
+  if (at(0) === "catalog" && at(1) === "price-versions" && at(3) === "withdraw-preview") return ok(WITHDRAW_PREVIEW);
+  if (at(0) === "catalog" && at(1) === "price-versions" && seg.length === 3) {
+    const v = PRICE_VERSIONS.items.find((x) => x.id === at(2));
+    if (v) return ok(versionDetail(v));
+  }
 
   if (p === "b2b-desk/summary") return ok(DESK_SUMMARY);
   if (p === "b2b-desk/inbox") return ok(DESK_INBOX);

@@ -3,8 +3,9 @@
 // Every pricing policy parameter with the value in force, its open change (draft or pending) and its scheduled change,
 // one row each. The tech lead rule (S278): every business policy value is adjustable here, never fixed in code.
 // "Change" opens a drawer (ChangeDrawer.tsx: new value, effective day, required reason, submit now or save a draft); a
-// pending change shows Approve / Reject to a second person of the parameter's approver group (pricing lead, finance or
-// the administrator), the maker sees Submit / Withdraw. The buttons follow the API's per-version can_* answers; the API
+// pending change waits in a band for a second person of the parameter's approver group (pricing lead, finance or
+// the administrator), and a draft in the draft band (AA-1241 S310: Open -> Submit, Withdraw; the approver group discards
+// another maker's draft). The buttons follow the API's per-version can_* answers; the API
 // decides (403 own_row / approver_group, 409 effective_date_passed / open_version). "History" lists every version with
 // who made, approved or rejected it. The other policy answers that already are staff data (margins, FX, cancellation
 // fees, agency tiers, deposit terms) are linked under the table. Own language switch (English default, Vietnamese;
@@ -29,7 +30,6 @@ import { policyParamsApi, valueToText, SECTIONS, type ParamVersion, type PolicyP
 import { matchesSearch, searchText } from "@/lib/policyEdit";
 import {
   Button,
-  ConfirmDialog,
   DataTable,
   Drawer,
   Input,
@@ -37,6 +37,7 @@ import {
   LinkButton,
   PageFrame,
   PendingBand,
+  ProposeFormDrawer,
   Pill,
   Section,
   Tabs,
@@ -54,6 +55,7 @@ import { CancellationFees } from "./CancellationFees";
 import { ChangeDrawer } from "./ChangeDrawer";
 import { M, type MessageKey } from "./messages";
 import { ExplainToggle, GuideSummary } from "./PolicyGuide";
+import { valueOn } from "@/lib/policyEdit";
 import { approverLabel, errorText, labelOf, person, useNotEnforcedReason, useShow, type T } from "./policyUi";
 
 const STATUS_TONE: Record<VersionStatus, BookingTone> = {
@@ -77,8 +79,8 @@ const RELATED: { key: MessageKey; href: string }[] = [
 const LIST_TYPES: ReadonlySet<PolicyParam["type"]> = new Set(["month_days", "codes", "currency_map", "integers", "amount_map"]);
 
 type StepKind = "approve" | "reject" | "submit" | "withdraw" | "discard";
-type Deciding = { kind: "approve" | "reject" | "discard"; param: PolicyParam; version: ParamVersion } | null;
-type StepFn = (kind: StepKind, param: PolicyParam, version: ParamVersion) => void;
+type StepFn = (kind: StepKind, param: PolicyParam, version: ParamVersion, reason?: string) => Promise<unknown>;
+type DraftOf = { param: PolicyParam; version: ParamVersion };
 
 function HistoryDrawer({ param, onClose }: { param: PolicyParam; onClose: () => void }) {
   const t = useT(M);
@@ -119,35 +121,10 @@ function OpenNote({ p, open, t }: { p: PolicyParam; open: ParamVersion; t: T }) 
   return null;
 }
 
-/** The buttons of a draft (submit, withdraw, discard). AA-1241 (S300 P2-08, D4): a pending change is decided in the
- *  kit PendingBand on top of the parameters (`ParamPendingBand`), not here. */
-function OpenButtons({ p, open, busy, onStep }: { p: PolicyParam; open: ParamVersion; busy: boolean; onStep: StepFn }) {
-  const t = useT(M);
-  if (open.status === "pending") return null;
-  return (
-    <span className="flex flex-wrap gap-2">
-      {open.can_approve && (
-        <Button size="sm" variant="primary" onClick={() => onStep("approve", p, open)}>{t("approve")}</Button>
-      )}
-      {open.can_approve && (
-        <Button size="sm" variant="secondary" onClick={() => onStep("reject", p, open)}>{t("reject")}</Button>
-      )}
-      {open.can_submit && (
-        <Button size="sm" variant="secondary" disabled={busy} onClick={() => onStep("submit", p, open)}>{t("submit")}</Button>
-      )}
-      {open.can_withdraw && (
-        <Button size="sm" variant="ghost" disabled={busy} onClick={() => onStep("withdraw", p, open)}>{t("withdraw")}</Button>
-      )}
-      {open.can_discard && (
-        <Button size="sm" variant="ghost" onClick={() => onStep("discard", p, open)}>{t("discard")}</Button>
-      )}
-      <OpenNote p={p} open={open} t={t} />
-    </span>
-  );
-}
-
-/** The Change column: every scheduled change in the order it takes effect, then the open change and its buttons. */
-function ChangeCell({ p, busy, onStep }: { p: PolicyParam; busy: boolean; onStep: StepFn }) {
+/** The Change column: every scheduled change in the order it takes effect, then the open change and why it waits.
+ *  AA-1241 (S310): no row carries a decision or withdraw button; a pending change is decided in `ParamPendingBand`
+ *  and a draft is submitted, withdrawn or discarded in `ParamDraftBand`, both above the sections. */
+function ChangeCell({ p }: { p: PolicyParam }) {
   const t = useT(M);
   const show = useShow();
   const open = p.open;
@@ -164,7 +141,7 @@ function ChangeCell({ p, busy, onStep }: { p: PolicyParam; busy: boolean; onStep
           <Pill tone={STATUS_TONE[open.status]}>{t(`status_${open.status}` as MessageKey) as string}</Pill>
           <span className="break-words text-[13px] text-body">{t("openChange", show(p, open.value), open.effective_from)}</span>
           <span className="max-w-[320px] break-words text-xs text-muted">{open.reason}</span>
-          <OpenButtons p={p} open={open} busy={busy} onStep={onStep} />
+          <OpenNote p={p} open={open} t={t} />
         </>
       )}
     </span>
@@ -270,36 +247,72 @@ function useSteps(t: T, onDone: () => void) {
   });
 }
 
-function DecideDialog({ d, busy, onClose, onConfirm }: { d: Deciding; busy: boolean; onClose: () => void; onConfirm: (reason: string) => void }) {
+/** AA-1241 (S310): the drafts of every parameter in one band above the sections, the same band as a pending change:
+ *  the maker opens their draft (the propose drawer, "Submit for approval") or withdraws it; the parameter's approver
+ *  group discards another maker's draft with a reason (the band's Reject, worded as a discard). The API decides (403
+ *  own_row / approver_group) and its refusal is a toast. */
+function ParamDraftBand({ items, onStep, onOpen }: { items: PolicyParam[]; onStep: StepFn; onOpen: (d: DraftOf) => void }) {
   const t = useT(M);
   const show = useShow();
-  const text = (): { title: string; body: string | null; label: string } => {
-    if (!d) return { title: "", body: null, label: "" };
-    const label = labelOf(t, d.param);
-    if (d.kind === "discard") {
-      return { title: t("discardTitle") as string, label: t("discard") as string,
-        body: t("discardBody", label, show(d.param, d.version.value), person(t, d.version.created_by)) as string };
-    }
-    if (d.kind === "reject") {
-      return { title: t("rejectTitle") as string, label: t("reject") as string, body: t("rejectBody", label, show(d.param, d.version.value)) as string };
-    }
-    const from = show(d.param, d.version.diff?.from ?? d.param.current?.value);
-    return { title: t("approveTitle") as string, label: t("approve") as string,
-      body: t("approveBody", label, from, show(d.param, d.version.value), d.version.effective_from) as string };
+  const drafts = items.flatMap((p) => (p.open?.status === "draft" ? [{ param: p, version: p.open }] : []));
+  if (!drafts.length) return null;
+  const byVersion = new Map(drafts.map((x) => [x.version.id, x]));
+  const step = (kind: StepKind, id: string, reason?: string) => {
+    const x = byVersion.get(id);
+    return x ? onStep(kind, x.param, x.version, reason) : undefined;
   };
-  const { title, body, label } = text();
-  const needsReason = d?.kind === "reject" || d?.kind === "discard";
   return (
-    <ConfirmDialog
-      open={!!d}
+    <div className="mb-4">
+      <PendingBand
+        testId="param-drafts"
+        title={(n) => t("draftBandTitle", n)}
+        objectLabel={t("colParam") as string}
+        items={drafts.map(({ param, version }) => {
+          const mine = version.can_withdraw || version.can_submit;
+          return {
+            id: version.id,
+            title: `${labelOf(t, param)}: ${t("openChange", show(param, version.value), version.effective_from) as string}`,
+            by: version.created_by ? person(t, version.created_by) : null,
+            at: version.created_at,
+            reason: version.reason,
+            approver: mine ? (t("draftWaitsYou") as string) : (t("draftWaitsMaker", person(t, version.created_by)) as string),
+            mine,
+            canReject: !!version.can_discard,
+            onOpen: version.can_submit ? () => onOpen({ param, version }) : undefined,
+          };
+        })}
+        consequences={{ withdraw: t("draftWithdrawBody"), reject: t("discardBandBody") }}
+        reasons={{ reject: { label: t("discardReason") as string, maxLength: REASON_MAX } }}
+        onWithdraw={(i) => step("withdraw", i.id)}
+        onReject={(i, why) => step("discard", i.id, why)}
+      />
+    </div>
+  );
+}
+
+/** The maker's own draft in the Pricing propose drawer: the value on its day against the draft's, its reason, and
+ *  "Submit for approval" (the draft goes to the parameter's approver group as it is). */
+function SubmitDraftDrawer({ d, busy, onClose, onSubmit }: { d: DraftOf; busy: boolean; onClose: () => void; onSubmit: () => void }) {
+  const t = useT(M);
+  const show = useShow();
+  const label = labelOf(t, d.param);
+  const onDay = d.version.diff?.from ?? valueOn(d.param, d.version.effective_from)?.value;
+  return (
+    <ProposeFormDrawer
+      testId="param-draft-drawer"
       onClose={onClose}
+      title={t("submitDraftTitle", label) as string}
+      objectLabel={t("colParam") as string}
+      object={label}
+      intro={d.version.reason ? t("submitDraftIntro", d.version.reason) : undefined}
+      change={{
+        before: { value: show(d.param, onDay) },
+        after: { value: show(d.param, d.version.value), effective_from: d.version.effective_from },
+        fieldLabels: { value: t("fieldValue") as string, effective_from: t("fieldEffective") as string },
+      }}
+      whoCanApprove={t("needsGroup", approverLabel(t, d.param))}
       busy={busy}
-      title={title}
-      body={body}
-      confirmLabel={label}
-      destructive={needsReason}
-      reason={needsReason ? { label: t(d?.kind === "discard" ? "discardReason" : "rejectReason") as string, required: true, maxLength: REASON_MAX } : undefined}
-      onConfirm={onConfirm}
+      onSubmit={onSubmit}
     />
   );
 }
@@ -478,18 +491,15 @@ function Parameters() {
   const canWrite = useCan("pricing_policy.write");
   const [changing, setChanging] = useState<PolicyParam | null>(null);
   const [history, setHistory] = useState<PolicyParam | null>(null);
-  const [deciding, setDeciding] = useState<Deciding>(null);
+  const [submitting, setSubmitting] = useState<DraftOf | null>(null);
   const listing = useQuery({ queryKey: ["pricing", "policy"], queryFn: () => policyParamsApi.list() });
   const items = useMemo(() => listing.data?.items ?? [], [listing.data]);
-  const step = useSteps(t, () => setDeciding(null));
-  const onStep: StepFn = (kind, param, version) => {
-    if (kind === "approve" || kind === "reject" || kind === "discard") setDeciding({ kind, param, version });
-    else step.mutate({ kind, id: version.id, param });
-  };
+  const step = useSteps(t, () => setSubmitting(null));
+  const onStep: StepFn = (kind, param, version, reason) => step.mutateAsync({ kind, id: version.id, reason, param }).catch(() => undefined);
   const columns: ColumnDef<PolicyParam, unknown>[] = [
     { id: "param", header: t("colParam"), cell: ({ row }) => <ParamCell p={row.original} /> },
     { id: "value", header: t("colValue"), cell: ({ row }) => <ValueCell p={row.original} /> },
-    { id: "change", header: t("colStatus"), cell: ({ row }) => <ChangeCell p={row.original} busy={step.isPending} onStep={onStep} /> },
+    { id: "change", header: t("colStatus"), cell: ({ row }) => <ChangeCell p={row.original} /> },
     {
       id: "approver",
       header: t("colApprover"),
@@ -503,14 +513,11 @@ function Parameters() {
       ),
     },
   ];
-  const d = deciding;
   return (
     <>
       <Kpis items={items} ready={!!listing.data} />
-      <ParamPendingBand
-        items={items}
-        onStep={(kind, param, version, reason) => step.mutateAsync({ kind, id: version.id, reason, param }).catch(() => undefined)}
-      />
+      <ParamPendingBand items={items} onStep={onStep} />
+      <ParamDraftBand items={items} onStep={onStep} onOpen={setSubmitting} />
       <ParamSections
         items={items}
         columns={columns}
@@ -521,12 +528,14 @@ function Parameters() {
       <Related />
       {changing && <ChangeDrawer param={changing} items={items} onClose={() => setChanging(null)} />}
       {history && <HistoryDrawer param={history} onClose={() => setHistory(null)} />}
-      <DecideDialog
-        d={d}
-        busy={step.isPending}
-        onClose={() => setDeciding(null)}
-        onConfirm={(reason) => d && step.mutate({ kind: d.kind, id: d.version.id, reason, param: d.param })}
-      />
+      {submitting && (
+        <SubmitDraftDrawer
+          d={submitting}
+          busy={step.isPending}
+          onClose={() => setSubmitting(null)}
+          onSubmit={() => void onStep("submit", submitting.param, submitting.version)}
+        />
+      )}
     </>
   );
 }
