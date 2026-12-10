@@ -9,7 +9,7 @@
 // business owner may approve her own row while the policy switches allow it (`self_approval` on the row: the button
 // says so and the approval is flagged); an approved row she approved herself shows "Self-approved".
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { Plus } from "lucide-react";
@@ -25,21 +25,23 @@ import {
 import { pct } from "@/lib/proposalDraft";
 import {
   Button,
-  ConfirmDialog,
   DataTable,
   DateText,
   PageFrame,
+  PendingBand,
   Pill,
   Section,
   Select,
   Tabs,
   useCan,
+  useStaff,
   useToast,
   useUrlFilters,
   type BookingTone,
   type ColumnDef,
 } from "@/ui";
 import { LIST_TABS, tabCount } from "@/ui/booking/listTabs";
+import { approvableItems, moveTickets } from "@/ui/booking/proposePricing";
 import { NewRateCardDrawer, NewTierDiscountDrawer, NewTierDrawer, type RateCardKind } from "./AgencyDrawers";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
@@ -71,7 +73,7 @@ function approveErrorText(err: unknown): string {
   return err instanceof Error ? err.message : "Could not approve the row.";
 }
 
-type Approving = { kind: "discount"; row: TierDiscountRow } | { kind: "card"; row: RateCardRow } | null;
+type Approving = { kind: "discount"; row: TierDiscountRow } | { kind: "card"; row: RateCardRow };
 type DrawerKind = "tier" | "discount" | "card" | null;
 type CardPrefill = { partner: string; tour?: string; kind: RateCardKind } | null;
 
@@ -89,8 +91,14 @@ export function AgencyTiersView() {
   const { get, set } = useUrlFilters();
   const tab = get("tab") === "agencies" ? "agencies" : get("tab") === "cards" ? "cards" : "tiers";
   const [drawer, setDrawer] = useState<DrawerKind>(null);
-  const [approving, setApproving] = useState<Approving>(null);
+  const me = useStaff().cis_user_id;
   const [cardPrefill, setCardPrefill] = useState<CardPrefill>(null);
+  // AA-1241 (S300 UI audit J-01 / P2-08): a tier move is reversible, so it is an undoable change, not a one-click
+  // write: the select shows the new tier at once, the toast offers Undo, and the API is called when the toast closes.
+  // One live move per agency (`tickets`): changing the select again, or back to the stored tier, supersedes the earlier
+  // toast, whose commit then writes nothing, so only the agency's latest choice reaches the API.
+  const [moving, setMoving] = useState<Record<string, string>>({});
+  const tickets = useRef(moveTickets()).current;
 
   const tiers = useQuery({ queryKey: ["agency-pricing", "tiers"], queryFn: () => agencyPricingApi.tiers() });
   const discounts = useQuery({ queryKey: ["agency-pricing", "discounts"], queryFn: () => agencyPricingApi.discounts() });
@@ -103,17 +111,22 @@ export function AgencyTiersView() {
   const rule = tiers.data?.b2b_rule ?? null;
 
   const approve = useMutation({
-    mutationFn: (a: NonNullable<Approving>): Promise<TierDiscountRow | RateCardRow> =>
+    mutationFn: (a: Approving): Promise<TierDiscountRow | RateCardRow> =>
       a.kind === "discount" ? agencyPricingApi.approveDiscount(a.row.id) : agencyPricingApi.approveRateCard(a.row.id),
     onSuccess: (row, a) => {
       qc.invalidateQueries({ queryKey: ["agency-pricing"] });
       toast.success(tr("{0} approved: {1}.", a.kind === "discount" ? tr("Discount") : tr("Rate card"), tx(STATUS_META[row.status]?.label) ?? row.status));
-      setApproving(null);
     },
     onError: (err) => {
       if (err instanceof ApiError && err.code === "already_approved") qc.invalidateQueries({ queryKey: ["agency-pricing"] });
+      toast.error(approveErrorText(err));
     },
   });
+  // AA-1241 (S300 P2-08, D4): the pending discounts and rate cards wait in one kit PendingBand on top of their table.
+  const runApprove = (a: Approving) => approve.mutateAsync(a).catch(() => undefined);
+  const discountTitle = (r: TierDiscountRow) => tr("{0}: {1} off from {2}", tx(r.tier_label), pct(r.discount_pct), r.valid_from);
+  const cardTitle = (r: RateCardRow) =>
+    tr("{0}, {1}: {2} from {3}", r.agency_name, r.source_id ? tr("one tour") : tr("every tour"), tx(cardTerms(r)), r.valid_from);
 
   const moveTier = useMutation({
     mutationFn: ({ partner, tier }: { partner: PartnerTerms; tier: string }) => agencyPricingApi.setPartnerTier(partner.id, tier),
@@ -123,35 +136,41 @@ export function AgencyTiersView() {
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : tr("Could not change the tier.")),
   });
-
-  function statusCell(row: TierDiscountRow | RateCardRow, onApprove: () => void) {
-    const { status, can_approve: canApprove } = row;
-    if (status !== "pending") {
-      if (!row.owner_self_approved) return <StatusPill status={status} />;
-      return (
-        <span className="flex flex-col items-end gap-1 md:items-start">
-          <StatusPill status={status} />
-          <Pill tone="warning">{tr("Self-approved")}</Pill>
-        </span>
-      );
+  const forget = (id: string) =>
+    setMoving((m) => {
+      const rest = { ...m };
+      delete rest[id];
+      return rest;
+    });
+  function startMove(partner: PartnerTerms, tier: string) {
+    if (tier === partner.tier_code) {
+      // back to the stored tier: the earlier toast's commit must not write its tier any more
+      tickets.cancel(partner.id);
+      return forget(partner.id);
     }
+    const ticket = tickets.begin(partner.id);
+    setMoving((m) => ({ ...m, [partner.id]: tier }));
+    const label = tierRows.find((x) => x.code === tier)?.label ?? tier;
+    toast.undoable(tr("{0} moves to {1}. Undo within a few seconds.", partner.agency_name, tx(label)), {
+      onCommit: async () => {
+        if (!tickets.live(partner.id, ticket)) return; // superseded by a later choice for this agency
+        await moveTier.mutateAsync({ partner, tier }).catch(() => undefined);
+        if (tickets.settle(partner.id, ticket)) forget(partner.id);
+      },
+      onUndo: () => {
+        if (tickets.settle(partner.id, ticket)) forget(partner.id);
+      },
+    });
+  }
+
+  /** The status pill; an approved row the business owner approved herself says so (AA-1189). A pending row's actions
+   *  are in the band above the table. */
+  function statusCell(row: TierDiscountRow | RateCardRow) {
+    if (!row.owner_self_approved) return <StatusPill status={row.status} />;
     return (
-      <span className="flex flex-col items-end gap-1.5 md:items-start">
-        <StatusPill status={status} />
-        {canApprove ? (
-          <span onClick={(e) => e.stopPropagation()}>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={onApprove}
-              title={row.self_approval ? tr("Your own row: the approval is flagged as a business-owner self-approval") : tr("Approve this row (maker-checker)")}
-            >
-              {row.self_approval ? tr("Approve (self)") : tr("Approve")}
-            </Button>
-          </span>
-        ) : (
-          <span className="block text-xs leading-snug text-muted md:max-w-[96px]">{canWrite ? tr("Needs a second person") : tr("Waiting")}</span>
-        )}
+      <span className="flex flex-col items-end gap-1 md:items-start">
+        <StatusPill status={row.status} />
+        <Pill tone="warning">{tr("Self-approved")}</Pill>
       </span>
     );
   }
@@ -204,11 +223,7 @@ export function AgencyTiersView() {
       id: "status",
       header: tr("Status"),
       accessorKey: "status",
-      cell: ({ row }) =>
-        statusCell(row.original, () => {
-          approve.reset();
-          setApproving({ kind: "discount", row: row.original });
-        }),
+      cell: ({ row }) => statusCell(row.original),
     },
     { id: "entered", header: tr("Entered by"), accessorFn: (r) => r.created_by?.name ?? r.created_by?.id ?? "", cell: ({ row }) => personText(row.original.created_by) },
     { id: "approved", header: tr("Approved by"), accessorFn: (r) => r.approved_by?.name ?? r.approved_by?.id ?? "", cell: ({ row }) => personText(row.original.approved_by) },
@@ -237,9 +252,9 @@ export function AgencyTiersView() {
             <Select
               size="sm"
               aria-label={tr("Tier of {0}", row.original.agency_name)}
-              value={row.original.tier_code}
+              value={moving[row.original.id] ?? row.original.tier_code}
               disabled={moveTier.isPending}
-              onChange={(e) => moveTier.mutate({ partner: row.original, tier: e.target.value })}
+              onChange={(e) => startMove(row.original, e.target.value)}
             >
               {tierRows.map((t) => (
                 <option key={t.code} value={t.code}>
@@ -343,11 +358,7 @@ export function AgencyTiersView() {
       id: "status",
       header: tr("Status"),
       accessorKey: "status",
-      cell: ({ row }) =>
-        statusCell(row.original, () => {
-          approve.reset();
-          setApproving({ kind: "card", row: row.original });
-        }),
+      cell: ({ row }) => statusCell(row.original),
     },
     { id: "ref", header: tr("Contract"), accessorFn: (r) => r.contract_ref ?? "", cell: ({ row }) => <span className="text-[13px] text-muted">{row.original.contract_ref ?? "—"}</span> },
     { id: "entered", header: tr("Entered by"), accessorFn: (r) => r.created_by?.name ?? "", cell: ({ row }) => personText(row.original.created_by) },
@@ -437,6 +448,15 @@ export function AgencyTiersView() {
             />
           </Section>
           <Section title={tr("Discount history")} description={tr("Dated discount rows of every tier. The newest approved row on or before today is in force.")}>
+            <AgencyPendingBand
+              testId="discount-pending"
+              objectLabel={tr("Tier discount")}
+              items={approvableItems(discountRows, discountTitle, me)}
+              onApprove={(id) => {
+                const row = discountRows.find((r) => r.id === id);
+                return row ? runApprove({ kind: "discount", row }) : undefined;
+              }}
+            />
             <DataTable<TierDiscountRow>
               tableId="agency-tier-discounts"
               data={discountRows}
@@ -474,6 +494,15 @@ export function AgencyTiersView() {
           title={tr("Contract rate cards")}
           description={tr("A card in force replaces the agency's tier discount; a card for one tour wins over a card for every tour. To stop a card, add an end card (End): the agency is back on its tier from that day.")}
         >
+          <AgencyPendingBand
+            testId="card-pending"
+            objectLabel={tr("Rate card")}
+            items={approvableItems(cardRows, cardTitle, me)}
+            onApprove={(id) => {
+              const row = cardRows.find((r) => r.id === id);
+              return row ? runApprove({ kind: "card", row }) : undefined;
+            }}
+          />
           <DataTable<RateCardRow>
             tableId="agency-rate-cards"
             data={cardRows}
@@ -489,36 +518,6 @@ export function AgencyTiersView() {
         </Section>
       )}
 
-      <ConfirmDialog
-        open={approving !== null}
-        onClose={() => setApproving(null)}
-        onConfirm={() => approving && approve.mutate(approving)}
-        busy={approve.isPending}
-        error={approve.error ? approveErrorText(approve.error) : null}
-        title={approving?.kind === "card" ? tr("Approve rate card") : tr("Approve tier discount")}
-        confirmLabel={tr("Approve")}
-        message={
-          <>
-          {approving?.kind === "discount" ? (
-            <>
-              {tr("Approve")} <strong className="text-ink">{tx(approving.row.tier_label)}</strong> {tr("at")}
-              <strong className="text-ink">{pct(approving.row.discount_pct)}</strong> {tr("off the agency price from")}
-              <DateText value={approving.row.valid_from} />{tr("? Quotes priced on or after that day use it.")}
-            </>
-          ) : approving?.kind === "card" && approving.row.discount_pct === null ? (
-            <>
-              {tr("Approve ending the contract rate of")} <strong className="text-ink">{approving.row.agency_name}</strong> {tr("on {0} from", approving.row.source_id ? tr("one tour") : tr("every tour"))} <DateText value={approving.row.valid_from} />{tr("? From that day the agency's quotes use its tier discount again{0}.", approving.row.source_id ? tr(" (or its card for every tour)") : "")}
-            </>
-          ) : approving?.kind === "card" ? (
-            <>
-              {tr("Approve")} <strong className="text-ink">{pct(approving.row.discount_pct)}</strong> {tr("for")}
-              <strong className="text-ink">{approving.row.agency_name}</strong> {tr("on {0} from", approving.row.source_id ? tr("one tour") : tr("every tour"))} <DateText value={approving.row.valid_from} />{tr("? It replaces the agency's tier discount while it is valid.")}
-            </>
-          ) : null}
-          <SelfApprovalNote approving={approving} />
-          </>
-        }
-      />
       {drawer === "tier" && <NewTierDrawer onClose={() => setDrawer(null)} />}
       {drawer === "discount" && <NewTierDiscountDrawer tiers={tierRows} onClose={() => setDrawer(null)} />}
       {drawer === "card" && <NewRateCardDrawer partners={partnerRows} onClose={() => setDrawer(null)} />}
@@ -535,14 +534,29 @@ export function AgencyTiersView() {
   );
 }
 
-/** AA-1189 D4: the confirm dialog's note when the business owner approves her own row (flagged). */
-function SelfApprovalNote({ approving }: { approving: { row: TierDiscountRow | RateCardRow } | null }) {
+/** The pending rows of an approve-only table (tier discounts, rate cards): the kit band, Approve behind the kit confirm;
+ *  the business owner's own row is offered as "Approve (self)" and its confirm says it is flagged (AA-1189 D4). */
+function AgencyPendingBand({ items, objectLabel, onApprove, testId }: {
+  items: ReturnType<typeof approvableItems>;
+  objectLabel: string;
+  onApprove: (id: string) => Promise<unknown> | undefined;
+  testId: string;
+}) {
   const tr = useT(MSG);
-  if (!approving?.row.self_approval) return null;
+  if (!items.length) return null;
   return (
-    <span className="mt-2 block text-[13px] text-warning" data-testid="self-approval-note">
-      {tr("You entered this row. As the business owner you may approve it yourself: it is flagged and listed under Business-owner self-approvals in the audit log for the monthly review.")}
-    </span>
+    <div className="mb-3">
+      <PendingBand
+        testId={testId}
+        objectLabel={objectLabel}
+        items={items}
+        consequences={{
+          approve: tr("Quotes priced on or after its day use it."),
+          selfApprove: tr("You entered this row. As the business owner you may approve it yourself: it is flagged and listed under Business-owner self-approvals in the audit log for the monthly review."),
+        }}
+        onApprove={(i) => onApprove(i.id)}
+      />
+    </div>
   );
 }
 

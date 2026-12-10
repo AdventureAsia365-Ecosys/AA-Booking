@@ -18,7 +18,7 @@
 // once the day has passed: 409 effective_date_passed); the FX "as of" day is the day the rate takes effect.
 // AA-1128 (B0 review): a warning banner lists each approved rule dated later that lowers a margin, floor or RRP value.
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Plus, TriangleAlert } from "lucide-react";
@@ -27,7 +27,6 @@ import { ApiError } from "@/lib/api/client";
 import { pct } from "@/lib/proposalDraft";
 import {
   pricingPolicyApi,
-  type ClosableKind,
   type ClosableRow,
   type FxRateRow,
   type PolicyPerson,
@@ -36,7 +35,6 @@ import {
 } from "@/lib/api/pricingPolicy";
 import {
   Button,
-  ConfirmDialog,
   DataTable,
   DateText,
   PageFrame,
@@ -53,7 +51,7 @@ import {
 } from "@/ui";
 import { LIST_TABS, tabCount } from "@/ui/booking/listTabs";
 import { useTx } from "@/ui/local/useTx";
-import { CloseRowButtons, ClosedNote } from "../../_shared/CloseRow";
+import { ClosedNote, PolicyPendingBand } from "../../_shared/CloseRow";
 import { NewFxRateDrawer, NewRuleDrawer } from "./PolicyDrawers";
 import { R, type RKey } from "./messages";
 import { TONE, apiErrorText, channelLabel, type RT } from "./rulesText";
@@ -96,9 +94,9 @@ function Person({ person, at }: { person: PolicyPerson | null; at?: string | nul
   );
 }
 
-/** Status pill; a pending row also gets its Approve button (or why it cannot be approved by this user) and its Reject
- *  / Withdraw buttons under it (S280, bk-058); a rejected or withdrawn row says who closed it and why. */
-function StatusCell({ kind, row, what, canWrite, onApprove }: { kind: ClosableKind; row: ClosableRow; what: string; canWrite: boolean; onApprove: () => void }) {
+/** Status pill; a pending row says who it waits for (its Approve / Reject / Withdraw are in the PendingBand above the
+ *  table, AA-1241); a rejected or withdrawn row says who closed it and why. */
+function StatusCell({ row, canWrite }: { row: ClosableRow; canWrite: boolean }) {
   const t = useT(R);
   if (row.status !== "pending") {
     return (
@@ -111,19 +109,14 @@ function StatusCell({ kind, row, what, canWrite, onApprove }: { kind: ClosableKi
   return (
     <span className="flex flex-col items-end gap-1.5 md:items-start">
       <PolicyStatusBadge status={row.status} />
-      {row.can_approve ? (
-        <span onClick={(e) => e.stopPropagation()}>
-          <Button size="sm" variant="secondary" onClick={onApprove} title={t("approveTitleHint") as string}>
-            {t("approve")}
-          </Button>
-        </span>
-      ) : row.day_passed ? (
+      {row.day_passed ? (
         // S280: a pending row past its day is never approved (409 effective_date_passed); say why instead of "Waiting".
         <span className="block text-xs leading-snug text-muted md:max-w-[160px]">{t("dayPassed")}</span>
       ) : (
-        <span className="block text-xs leading-snug text-muted md:max-w-[96px]">{canWrite ? t("needsSecond") : t("waiting")}</span>
+        // Phone cards only: on a desktop table the band above the table says who it waits for, and the Status column
+        // stays as narrow as its widest pill (the 1084 px width budget above).
+        <span className="block text-xs leading-snug text-muted md:hidden">{canWrite ? t("needsSecond") : t("waiting")}</span>
       )}
-      <CloseRowButtons kind={kind} row={row} what={what} />
     </span>
   );
 }
@@ -155,9 +148,7 @@ function MarginCell({ r }: { r: PricingRuleRow }) {
   );
 }
 
-type Approving = { kind: "rule"; row: PricingRuleRow } | { kind: "fx"; row: FxRateRow } | null;
-
-function useRuleColumns(canWrite: boolean, onApprove: (a: NonNullable<Approving>) => void): ColumnDef<PricingRuleRow, unknown>[] {
+function useRuleColumns(canWrite: boolean): ColumnDef<PricingRuleRow, unknown>[] {
   const t = useT(R);
   return [
     { id: "channel", header: t("colChannel"), accessorFn: (r) => channelLabel(t, r.channel), cell: ({ getValue }) => <span className="font-medium text-ink">{getValue() as string}</span> },
@@ -170,15 +161,7 @@ function useRuleColumns(canWrite: boolean, onApprove: (a: NonNullable<Approving>
       id: "status",
       header: t("colStatus"),
       accessorKey: "status",
-      cell: ({ row }) => (
-        <StatusCell
-          kind="rules"
-          row={row.original}
-          what={`${channelLabel(t, row.original.channel)} (${row.original.valid_from})`}
-          canWrite={canWrite}
-          onApprove={() => onApprove({ kind: "rule", row: row.original })}
-        />
-      ),
+      cell: ({ row }) => <StatusCell row={row.original} canWrite={canWrite} />,
     },
     { id: "created_by", header: t("colEnteredBy"), accessorFn: (r) => r.created_by?.name ?? "", cell: ({ row }) => <Person person={row.original.created_by} at={row.original.created_by ? row.original.created_at : null} /> },
     { id: "approved_by", header: t("colApprovedBy"), accessorFn: (r) => r.approved_by?.name ?? "", cell: ({ row }) => <Person person={row.original.approved_by} at={row.original.approved_at} /> },
@@ -186,7 +169,7 @@ function useRuleColumns(canWrite: boolean, onApprove: (a: NonNullable<Approving>
   ];
 }
 
-function useFxColumns(canWrite: boolean, onApprove: (a: NonNullable<Approving>) => void): ColumnDef<FxRateRow, unknown>[] {
+function useFxColumns(canWrite: boolean): ColumnDef<FxRateRow, unknown>[] {
   const t = useT(R);
   const lang = useLang();
   return [
@@ -209,62 +192,36 @@ function useFxColumns(canWrite: boolean, onApprove: (a: NonNullable<Approving>) 
       id: "status",
       header: t("colStatus"),
       accessorKey: "status",
-      cell: ({ row }) => (
-        <StatusCell
-          kind="fx-rates"
-          row={row.original}
-          what={`${row.original.currency} (${row.original.as_of})`}
-          canWrite={canWrite}
-          onApprove={() => onApprove({ kind: "fx", row: row.original })}
-        />
-      ),
+      cell: ({ row }) => <StatusCell row={row.original} canWrite={canWrite} />,
     },
     { id: "created_by", header: t("colEnteredBy"), accessorFn: (r) => r.created_by?.name ?? "", cell: ({ row }) => <Person person={row.original.created_by} at={row.original.created_by ? row.original.created_at : null} /> },
     { id: "approved_by", header: t("colApprovedBy"), accessorFn: (r) => r.approved_by?.name ?? "", cell: ({ row }) => <Person person={row.original.approved_by} at={row.original.approved_at} /> },
   ];
 }
 
-function ApproveDialog({ approving, busy, error, onClose, onConfirm }: { approving: Approving; busy: boolean; error: string | null; onClose: () => void; onConfirm: () => void }) {
+/** The words of a pending rule or FX row in the PendingBand (and its confirm). */
+function usePendingWords() {
   const t = useT(R);
   const { formatDate } = useFormat();
   const lang = useLang();
-  const body = (): string | null => {
-    if (approving?.kind === "fx") {
-      const r = approving.row;
-      return t("approveFxBody", r.currency, rate(r.rate_per_usd, lang), pct(r.buffer_pct), formatDate(r.as_of), r.source) as string;
-    }
-    if (approving?.kind === "rule") {
-      const r = approving.row;
-      return t("approveRuleBody", channelLabel(t, r.channel), pct(r.target_margin), pct(r.floor_margin),
-        pct(r.peak_uplift_pts).replace("%", ""), pct(r.card_fee_pct), formatDate(r.valid_from)) as string;
-    }
-    return null;
+  return {
+    rule: (r: PricingRuleRow) => t("pendingRule", channelLabel(t, r.channel), pct(r.target_margin), pct(r.floor_margin),
+      pct(r.peak_uplift_pts).replace("%", ""), pct(r.card_fee_pct), formatDate(r.valid_from)) as string,
+    fx: (r: FxRateRow) => t("pendingFx", r.currency, rate(r.rate_per_usd, lang), pct(r.buffer_pct), formatDate(r.as_of), r.source) as string,
   };
-  return (
-    <ConfirmDialog
-      open={approving !== null}
-      onClose={onClose}
-      onConfirm={onConfirm}
-      busy={busy}
-      error={error}
-      title={(approving?.kind === "fx" ? t("approveFxTitle") : t("approveRuleTitle")) as string}
-      confirmLabel={t("approve") as string}
-      message={body()}
-    />
-  );
 }
 
-function useApprove(t: RT, onDone: () => void) {
+/** Approve a rule or an FX row (the band's confirm came first); the toast names the status it took. */
+function useApprove(t: RT) {
   const qc = useQueryClient();
   const toast = useToast();
   return useMutation({
-    mutationFn: (a: NonNullable<Approving>): Promise<PricingRuleRow | FxRateRow> =>
-      a.kind === "rule" ? pricingPolicyApi.approveRule(a.row.id) : pricingPolicyApi.approveFxRate(a.row.id),
+    mutationFn: (a: { kind: "rule" | "fx"; id: string }): Promise<PricingRuleRow | FxRateRow> =>
+      a.kind === "rule" ? pricingPolicyApi.approveRule(a.id) : pricingPolicyApi.approveFxRate(a.id),
     onSuccess: (row, a) => {
       qc.invalidateQueries({ queryKey: ["pricing"] });
       const status = row.status in TONE ? (t(`status_${row.status}` as RKey) as string) : row.status;
       toast.success((a.kind === "rule" ? t("approvedRule", status) : t("approvedFx", status)) as string);
-      onDone();
     },
     onError: (err) => {
       if (err instanceof ApiError && err.code === "already_approved") qc.invalidateQueries({ queryKey: ["pricing"] });
@@ -329,10 +286,11 @@ function ScheduledDropsBanner({ drops }: { drops: RuleDrop[] }) {
 
 type ListQuery = { isLoading: boolean; isError: boolean; error: unknown; refetch: () => unknown };
 
-function RulesTab({ q, rows, columns }: { q: ListQuery; rows: PricingRuleRow[]; columns: ColumnDef<PricingRuleRow, unknown>[] }) {
+function RulesTab({ q, rows, columns, pending }: { q: ListQuery; rows: PricingRuleRow[]; columns: ColumnDef<PricingRuleRow, unknown>[]; pending: ReactNode }) {
   const t = useT(R);
   return (
     <Section title={t("tabRules")} description={t("rulesHint")}>
+      {pending}
       <DataTable<PricingRuleRow>
         tableId="pricing-rules"
         data={rows}
@@ -350,11 +308,12 @@ function RulesTab({ q, rows, columns }: { q: ListQuery; rows: PricingRuleRow[]; 
   );
 }
 
-function FxTab({ q, rows, columns, canWrite }: { q: ListQuery; rows: FxRateRow[]; columns: ColumnDef<FxRateRow, unknown>[]; canWrite: boolean }) {
+function FxTab({ q, rows, columns, canWrite, pending }: { q: ListQuery; rows: FxRateRow[]; columns: ColumnDef<FxRateRow, unknown>[]; canWrite: boolean; pending: ReactNode }) {
   const t = useT(R);
   const inForce = rows.filter((r) => r.status === "in_force").map((r) => r.currency);
   return (
     <Section title={t("tabFx")} description={inForce.length ? t("fxHintInForce", inForce.join(", ")) : t("fxHintNone")}>
+      {pending}
       <DataTable<FxRateRow>
         tableId="fx-rates"
         data={rows}
@@ -379,18 +338,14 @@ function RulesAndFx() {
   const { get, set } = useUrlFilters();
   const tab = get("tab") === "fx" ? "fx" : "rules";
   const [drawer, setDrawer] = useState<"rule" | "fx" | null>(null);
-  const [approving, setApproving] = useState<Approving>(null);
   const rules = useQuery({ queryKey: ["pricing", "rules"], queryFn: () => pricingPolicyApi.rules() });
   const fx = useQuery({ queryKey: ["pricing", "fx-rates"], queryFn: () => pricingPolicyApi.fxRates() });
   const ruleRows = useMemo(() => rules.data?.items ?? [], [rules.data]);
   const fxRows = useMemo(() => fx.data?.items ?? [], [fx.data]);
-  const approve = useApprove(t, () => setApproving(null));
-  const startApprove = (a: NonNullable<Approving>) => {
-    approve.reset();
-    setApproving(a);
-  };
-  const ruleColumns = useRuleColumns(canWrite, startApprove);
-  const fxColumns = useFxColumns(canWrite, startApprove);
+  const approve = useApprove(t);
+  const words = usePendingWords();
+  const ruleColumns = useRuleColumns(canWrite);
+  const fxColumns = useFxColumns(canWrite);
   const pendingRules = ruleRows.filter((r) => r.status === "pending").length;
   const pendingFx = fxRows.filter((r) => r.status === "pending").length;
   const drops = useMemo(() => scheduledDrops(ruleRows), [ruleRows]);
@@ -416,20 +371,16 @@ function RulesAndFx() {
         onChange={(key) => set("tab", key === "rules" ? null : key)}
       />
       {tab === "rules" ? (
-        <RulesTab q={rules} rows={ruleRows} columns={ruleColumns} />
+        <RulesTab q={rules} rows={ruleRows} columns={ruleColumns}
+          pending={<PolicyPendingBand kind="rules" rows={ruleRows} what={words.rule} objectLabel={t("objRule") as string}
+            approve={(r) => approve.mutateAsync({ kind: "rule", id: r.id })} testId="rules-pending" />} />
       ) : (
-        <FxTab q={fx} rows={fxRows} columns={fxColumns} canWrite={canWrite} />
+        <FxTab q={fx} rows={fxRows} columns={fxColumns} canWrite={canWrite}
+          pending={<PolicyPendingBand kind="fx-rates" rows={fxRows} what={words.fx} objectLabel={t("objFx") as string}
+            approve={(r) => approve.mutateAsync({ kind: "fx", id: r.id })} testId="fx-pending" />} />
       )}
-
-      <ApproveDialog
-        approving={approving}
-        busy={approve.isPending}
-        error={approve.error ? apiErrorText(t, approve.error) : null}
-        onClose={() => setApproving(null)}
-        onConfirm={() => approving && approve.mutate(approving)}
-      />
-      {drawer === "rule" && <NewRuleDrawer onClose={() => setDrawer(null)} />}
-      {drawer === "fx" && <NewFxRateDrawer onClose={() => setDrawer(null)} />}
+      {drawer === "rule" && <NewRuleDrawer rules={ruleRows} onClose={() => setDrawer(null)} />}
+      {drawer === "fx" && <NewFxRateDrawer rates={fxRows} onClose={() => setDrawer(null)} />}
     </PageFrame>
   );
 }

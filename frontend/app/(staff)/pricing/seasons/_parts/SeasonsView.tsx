@@ -7,6 +7,10 @@
 // event with days before and after). Every change waits for a second person and carries a reason (buttons from
 // ui/booking/priceVersions.ts; the API decides: 403 maker_checker, 409 range_overlaps); people show by name. Own
 // language switch (English default; messages.ts).
+// AA-1241 (S300 UI audit P2-08, decision D4): a range and a new season of the other dates are proposed in the Booking
+// ProposeFormDrawer (opened over the calendar drawer; its reason is the drawer's required reason field), the one
+// maker-checker style of Pricing. "New calendar" stays a plain form: an empty calendar changes no price (a direct,
+// audited write in the API).
 
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -27,7 +31,6 @@ import { suppliersApi } from "@/lib/api/suppliers";
 import {
   Button,
   Checkbox,
-  ConfirmDialog,
   DataTable,
   DateField,
   Drawer,
@@ -37,6 +40,8 @@ import {
   Input,
   KpiTile,
   PageFrame,
+  PendingBand,
+  ProposeFormDrawer,
   Pill,
   Section,
   Select,
@@ -47,7 +52,8 @@ import {
   useUrlFilters,
   type ColumnDef,
 } from "@/ui";
-import { CHANGE_TONE, SEASON_TONE, changeActions, needsReason, personText } from "@/ui/booking/priceVersions";
+import { CHANGE_TONE, SEASON_TONE, changeActions, personText } from "@/ui/booking/priceVersions";
+import { REASON_MAX, changeItems } from "@/ui/booking/proposePricing";
 import { S, type SeasonMessage } from "./messages";
 import { useBookingFormat } from "@/ui/local/useBookingFormat";
 import { useSelfApproval } from "@/lib/useSelfApproval";
@@ -68,58 +74,119 @@ function SeasonPill({ code }: { code: string }) {
   return <Pill tone={SEASON_TONE[code] ?? "neutral"}>{t(`season_${code}` as SeasonMessage) as string}</Pill>;
 }
 
-/** The buttons of one range or holiday event in its state; every action but an approval asks for its reason. */
+type ChangeItem = { state: SeasonRange["state"]; created_by: Person; end_requested_by: Person | null; kind?: string };
+
+/** What the viewer may do on a range or holiday event in its state (the buttons the API would accept). */
+export function useChangeActionsOf(): (item: ChangeItem) => ChangeAction[] {
+  const me = useStaff().cis_user_id;
+  const canWrite = useCan("season.write");
+  const canApproveSeason = useCan("season.approve");
+  // AA-1150: reviewing a stop-sale range (or its removal) is a stop-sale approval too (stop_sale.approve).
+  const canApproveStop = useCan("stop_sale.approve");
+  // AA-1158: the business owner approves her own season range or event (never a stop-sale: two people).
+  const selfOk = useSelfApproval().approve;
+  return (item) => {
+    const stop = item.kind === "stop_sale";
+    return changeActions(item, me, canWrite, canApproveSeason && (!stop || canApproveStop), selfOk && !stop);
+  };
+}
+
+/** AA-1241 (S300 P2-08, D4): the ranges or holiday events waiting for a second person (a proposal, or a request to
+ *  remove an approved one) in one kit PendingBand on top of their list: Approve, Reject and Withdraw behind the kit
+ *  confirm, each with the reason the API needs (ADR 0005b d1: every action but an approval). */
+export function ChangePendingBand<T extends ChangeItem & { id: string; note?: string; reason?: string; end_reason: string | null }>({
+  rows,
+  what,
+  onAct,
+  objectLabel,
+  testId,
+  className,
+}: {
+  rows: T[];
+  what: (row: T) => string;
+  onAct: (id: string, action: ChangeAction, reason?: string) => Promise<unknown>;
+  objectLabel: string;
+  testId: string;
+  /** Spacing around the band (only drawn while a row waits). */
+  className?: string;
+}) {
+  const t = useT(S);
+  const me = useStaff().cis_user_id;
+  const actionsOf = useChangeActionsOf();
+  const items = changeItems(rows, what, actionsOf, (x) => t("endingItem", x) as string, me);
+  if (!items.length) return null;
+  const ending = new Set(rows.filter((r) => r.state === "ending").map((r) => r.id));
+  return (
+    <div className={className}>
+      <PendingBand
+        testId={testId}
+        objectLabel={objectLabel}
+        items={items}
+        reasons={{ reject: { maxLength: REASON_MAX }, withdraw: { maxLength: REASON_MAX } }}
+        onApprove={(i) => onAct(i.id, ending.has(i.id) ? "end_approve" : "approve")}
+        onReject={(i, why) => onAct(i.id, ending.has(i.id) ? "end_reject" : "reject", why)}
+        onWithdraw={(i, why) => onAct(i.id, "withdraw", why)}
+      />
+    </div>
+  );
+}
+
+/** The button of an approved range or holiday event: propose to remove it (the ProposeFormDrawer, with its required
+ *  reason); a second person approves the removal in the ChangePendingBand. A pending or ending row is decided there. */
 export function ChangeButtons({
   item,
   onAct,
   busy,
+  label,
+  objectLabel,
 }: {
-  item: { state: SeasonRange["state"]; created_by: Person; end_requested_by: Person | null; kind?: string };
+  item: ChangeItem;
   onAct: (action: ChangeAction, reason?: string) => void;
   busy: boolean;
+  /** What the row is, named in the drawer's object band ("Festive: 1 to 3 Feb"), and the kind of row. */
+  label?: string;
+  objectLabel?: string;
 }) {
   const t = useT(S);
-  const me = useStaff().cis_user_id;
-  // AA-1150: reviewing a stop-sale range (or its removal) is a stop-sale approval too (stop_sale.approve).
-  const canApproveStop = useCan("stop_sale.approve");
-  const canApprove = useCan("season.approve") && (item.kind !== "stop_sale" || canApproveStop);
-  // AA-1158: the business owner approves her own season range or event (never a stop-sale: two people).
-  const selfOk = useSelfApproval().approve && item.kind !== "stop_sale";
-  const actions = changeActions(item, me, useCan("season.write"), canApprove, selfOk);
-  const [asking, setAsking] = useState<ChangeAction | null>(null);
-  if (!actions.length) return null;
+  const canEnd = useChangeActionsOf()(item).includes("end");
+  const [asking, setAsking] = useState(false);
+  if (!canEnd) return null;
   return (
     <span className="flex flex-wrap gap-1.5">
-      {actions.map((a) => (
-        <Button
-          key={a}
-          size="sm"
-          variant={a === "approve" || a === "end_approve" ? "primary" : "secondary"}
-          disabled={busy}
-          onClick={() => (needsReason(a) ? setAsking(a) : onAct(a))}
-        >
-          {t(`act_${a}` as SeasonMessage) as string}
-        </Button>
-      ))}
-      <ConfirmDialog
-        open={asking !== null}
-        onClose={() => setAsking(null)}
-        onConfirm={(reason) => {
-          const action = asking;
-          setAsking(null);
-          if (action) onAct(action, reason);
-        }}
-        title={asking === "reject" ? t("rejectTitle") : (t(`act_${asking ?? "reject"}` as SeasonMessage) as string)}
-        body={t("reasonBody")}
-        confirmLabel={t(`act_${asking ?? "reject"}` as SeasonMessage) as string}
-        reason={{ label: t("reasonLabel"), required: true, maxLength: 300 }}
-        danger={asking === "reject" || asking === "end_reject"}
-      />
+      <Button size="sm" variant="secondary" disabled={busy} onClick={() => setAsking(true)}>
+        {t("act_end") as string}
+      </Button>
+      {asking && (
+        <ProposeFormDrawer
+          onClose={() => setAsking(false)}
+          title={t("endTitle") as string}
+          objectLabel={objectLabel}
+          object={label}
+          intro={t("endIntro") as string}
+          reason={{ required: true, label: t("reasonLabel") as string, placeholder: t("reasonBody") as string, maxLength: REASON_MAX }}
+          busy={busy}
+          onSubmit={({ reason }) => {
+            setAsking(false);
+            onAct("end", reason);
+          }}
+        />
+      )}
     </span>
   );
 }
 
-function RangeForm({ calendarId, onDone }: { calendarId: string; onDone: () => void }) {
+/** A range needs its two days, or the holiday event (country and code) it follows. */
+function rangeIncomplete(followEvent: boolean, v: { country: string; event: string; first: string; last: string }): boolean {
+  return followEvent ? !v.country || !v.event : !v.first || !v.last;
+}
+
+/** The drawer's error: the missing-dates sentence after a submit, else the API's answer. */
+function rangeError(missing: boolean, err: unknown, t: ReturnType<typeof useT<typeof S.en>>): string | null {
+  if (missing) return t("rangeMissing") as string;
+  return err ? errorText(err, t("failed") as string) : null;
+}
+
+function RangeForm({ calendarId, calendarName, onDone }: { calendarId: string; calendarName: string; onDone: () => void }) {
   const t = useT(S);
   const toast = useToast();
   const qc = useQueryClient();
@@ -132,11 +199,11 @@ function RangeForm({ calendarId, onDone }: { calendarId: string; onDone: () => v
   const [event, setEvent] = useState("");
   const [before, setBefore] = useState("0");
   const [after, setAfter] = useState("0");
-  const [note, setNote] = useState("");
+  const [missing, setMissing] = useState(false);
   const events = useQuery({ queryKey: ["holiday-events", "all"], queryFn: () => seasonsApi.events(), staleTime: 60_000 });
   const followEvent = kind === "season" && code === "festive" && byEvent;
   const propose = useMutation({
-    mutationFn: () => {
+    mutationFn: (note: string) => {
       const body: RangeBody = followEvent
         ? {
             kind: "season",
@@ -155,11 +222,25 @@ function RangeForm({ calendarId, onDone }: { calendarId: string; onDone: () => v
       qc.invalidateQueries({ queryKey: ["season-calendars"] });
       onDone();
     },
-    onError: (err) => toast.error(errorText(err, t("failed"))),
   });
+  const incomplete = rangeIncomplete(followEvent, { country, event, first, last });
   const codes = [...new Set((events.data?.items ?? []).filter((e) => !country || e.country_iso2 === country).map((e) => e.code))];
   return (
-    <div className="flex flex-col gap-3 rounded-md border border-line p-3" data-testid="range-form">
+    <ProposeFormDrawer
+      onClose={onDone}
+      title={t("proposeRange")}
+      objectLabel={t("calendarLabel")}
+      object={calendarName}
+      reason={{ required: true, label: t("note"), placeholder: t("noteHint"), maxLength: REASON_MAX }}
+      busy={propose.isPending}
+      dirty={!!(first || last || event)}
+      error={rangeError(missing && incomplete, propose.error, t)}
+      onSubmit={({ reason }) => {
+        setMissing(incomplete);
+        if (!incomplete) propose.mutate(reason);
+      }}
+    >
+    <div className="flex flex-col gap-3" data-testid="range-form">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label={t("kind")}>
           <Select value={kind} onChange={(e) => setKind(e.target.value as "season" | "stop_sale")}>
@@ -222,18 +303,8 @@ function RangeForm({ calendarId, onDone }: { calendarId: string; onDone: () => v
           </Field>
         </div>
       )}
-      <Field label={t("note")} hint={t("noteHint")} required>
-        <Input maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
-      </Field>
-      <Button
-        className="self-start"
-        variant="primary"
-        disabled={propose.isPending || !note.trim() || (followEvent ? !country || !event : !first || !last)}
-        onClick={() => propose.mutate()}
-      >
-        {t("propose")}
-      </Button>
     </div>
+    </ProposeFormDrawer>
   );
 }
 
@@ -248,7 +319,8 @@ function CalendarDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   const [year, setYear] = useState(new Date().getFullYear());
   const [adding, setAdding] = useState(false);
   const [code, setCode] = useState<SeasonCode>("low");
-  const [asking, setAsking] = useState<"propose" | "reject" | null>(null);
+  const [asking, setAsking] = useState<"propose" | null>(null);
+  const [defaultReason, setDefaultReason] = useState<string | null>(null);
   const who = useWho();
   const q = useQuery({ queryKey: ["season-calendars", "one", id, year], queryFn: () => seasonsApi.calendar(id, year) });
   const refresh = () => qc.invalidateQueries({ queryKey: ["season-calendars"] });
@@ -273,7 +345,14 @@ function CalendarDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   });
   const d = q.data;
   const thisYear = new Date().getFullYear();
+  const rangeText = (r: SeasonRange) =>
+    `${r.kind === "stop_sale" ? t("stopSale") : t(`season_${r.season_code ?? "low"}` as SeasonMessage)}: ${
+      r.holiday_code
+        ? t("eventRange", r.holiday_country ?? "", r.holiday_code, r.days_before, r.days_after)
+        : t("fromTo", formatDay(r.date_from), formatDay(r.date_to))
+    }`;
   return (
+    <>
     <Drawer open onClose={onClose} title={d?.name ?? t("title")} width={720}>
       <div className="flex min-w-0 flex-col gap-4" data-testid="calendar-drawer">
         {q.isError && <p className="text-[13px] text-danger">{errorText(q.error, t("failed"))}</p>}
@@ -309,66 +388,55 @@ function CalendarDrawer({ id, onClose }: { id: string; onClose: () => void }) {
               <h3 className="text-[13px] font-semibold text-ink">{t("defaultSeason")}</h3>
               <span className="flex flex-wrap items-center gap-2">
                 <SeasonPill code={d.default_season} />
-                {d.pending_default_season && (
-                  <span className="flex min-w-0 flex-col text-xs text-muted">
-                    <span>
-                      {t("defaultPending", t(`season_${d.pending_default_season}` as SeasonMessage) as string, who(d.default_requested_by))}
-                    </span>
-                    {d.default_request_reason && <span className="break-words text-body">{t("whyLine", d.default_request_reason)}</span>}
-                  </span>
-                )}
               </span>
-              {d.pending_default_season
-                ? canApprove &&
-                  d.default_requested_by?.id !== me && (
-                    <span className="flex flex-wrap gap-1.5">
-                      <Button size="sm" variant="primary" disabled={def.isPending} onClick={() => def.mutate({ what: "approve" })}>
-                        {t("approveDefault")}
-                      </Button>
-                      <Button size="sm" variant="secondary" disabled={def.isPending} onClick={() => setAsking("reject")}>
-                        {t("rejectDefault")}
-                      </Button>
-                    </span>
-                  )
-                : canWrite && (
-                    <span className="flex flex-wrap items-center gap-2">
-                      <Select aria-label={t("defaultSeason")} value={code} onChange={(e) => setCode(e.target.value as SeasonCode)}>
-                        {SEASON_CODES.map((c) => (
-                          <option key={c} value={c}>
-                            {t(`season_${c}` as SeasonMessage) as string}
-                          </option>
-                        ))}
-                      </Select>
-                      <Button size="sm" variant="secondary" disabled={def.isPending || code === d.default_season} onClick={() => setAsking("propose")}>
-                        {t("proposeDefault")}
-                      </Button>
-                    </span>
-                  )}
-              <ConfirmDialog
-                open={asking !== null}
-                onClose={() => setAsking(null)}
-                onConfirm={(reason) => asking && def.mutate({ what: asking, reason })}
-                title={
-                  asking === "reject" ? t("rejectTitle") : t("defaultAskTitle", t(`season_${code}` as SeasonMessage) as string)
-                }
-                body={t("reasonBody")}
-                confirmLabel={asking === "reject" ? t("rejectDefault") : t("proposeDefault")}
-                reason={{ label: t("reasonLabel"), required: true, maxLength: 300 }}
-                busy={def.isPending}
-                danger={asking === "reject"}
-              />
+              {d.pending_default_season ? (
+                <PendingBand
+                  testId="default-pending"
+                  objectLabel={t("calendarLabel") as string}
+                  items={[
+                    {
+                      id: "default",
+                      title: t("defaultItem", t(`season_${d.pending_default_season}` as SeasonMessage) as string) as string,
+                      by: d.default_requested_by ? who(d.default_requested_by) : null,
+                      reason: d.default_request_reason,
+                      mine: !!me && d.default_requested_by?.id === me,
+                      canApprove: canApprove,
+                    },
+                  ]}
+                  reasons={{ reject: { maxLength: REASON_MAX } }}
+                  onApprove={() => def.mutateAsync({ what: "approve" }).catch(() => undefined)}
+                  onReject={(_, reason) => def.mutateAsync({ what: "reject", reason }).catch(() => undefined)}
+                />
+              ) : (
+                canWrite && (
+                  <span className="flex flex-wrap items-center gap-2">
+                    <Button size="sm" variant="secondary" disabled={def.isPending} onClick={() => {
+                      setCode(d.default_season === "low" ? "high" : "low");
+                      setAsking("propose");
+                    }}>
+                      {t("proposeDefault")}
+                    </Button>
+                  </span>
+                )
+              )}
             </section>
             <section className="flex flex-col gap-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-[13px] font-semibold text-ink">{t("ranges")}</h3>
                 {canWrite && !adding && (
                   <Button size="sm" variant="dashed" onClick={() => setAdding(true)}>
-                    <Plus size={13} /> {t("addRange")}
+                    <Plus size={13} /> {t("proposeRange")}
                   </Button>
                 )}
               </div>
-              {adding && <RangeForm calendarId={id} onDone={() => setAdding(false)} />}
               {!d.ranges.length && <p className="text-[13px] text-muted">{t("noRanges")}</p>}
+              <ChangePendingBand
+                testId="range-pending"
+                objectLabel={t("rangeLabel") as string}
+                rows={d.ranges}
+                what={rangeText}
+                onAct={(rangeId, action, reason) => act.mutateAsync({ rangeId, action, reason }).catch(() => undefined)}
+              />
               <ul className="flex flex-col gap-2">
                 {d.ranges.map((r) => (
                   <li key={r.id} className="flex min-w-0 flex-col gap-1.5 rounded-md border border-line px-3 py-2.5" data-testid="season-range">
@@ -389,7 +457,13 @@ function CalendarDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                     {r.end_requested_by && r.end_reason && (
                       <span className="break-words text-xs text-muted">{t("endLine", who(r.end_requested_by), r.end_reason)}</span>
                     )}
-                    <ChangeButtons item={r} busy={act.isPending} onAct={(action, reason) => act.mutate({ rangeId: r.id, action, reason })} />
+                    <ChangeButtons
+                      item={r}
+                      label={rangeText(r)}
+                      objectLabel={t("rangeLabel") as string}
+                      busy={act.isPending}
+                      onAct={(action, reason) => act.mutate({ rangeId: r.id, action, reason })}
+                    />
                   </li>
                 ))}
               </ul>
@@ -398,6 +472,41 @@ function CalendarDrawer({ id, onClose }: { id: string; onClose: () => void }) {
         )}
       </div>
     </Drawer>
+    {adding && d && <RangeForm calendarId={id} calendarName={d.name} onDone={() => setAdding(false)} />}
+    {asking === "propose" && d && (
+      <ProposeFormDrawer
+        onClose={() => setAsking(null)}
+        title={t("defaultTitle")}
+        objectLabel={t("calendarLabel")}
+        object={d.name}
+        intro={t("defaultIntro")}
+        change={{
+          before: { default_season: t(`season_${d.default_season}` as SeasonMessage) as string },
+          after: { default_season: t(`season_${code}` as SeasonMessage) as string },
+          fieldLabels: { default_season: t("defaultSeason") as string },
+        }}
+        reason={{ required: true, label: t("reasonLabel"), placeholder: t("reasonBody"), maxLength: REASON_MAX }}
+        busy={def.isPending}
+        dirty={code !== d.default_season}
+        error={defaultReason}
+        onSubmit={({ reason }) => {
+          if (code === d.default_season) return setDefaultReason(t("defaultSame"));
+          setDefaultReason(null);
+          def.mutate({ what: "propose", reason });
+        }}
+      >
+        <Field label={t("defaultSeason")} required>
+          <Select value={code} onChange={(e) => setCode(e.target.value as SeasonCode)}>
+            {SEASON_CODES.map((c) => (
+              <option key={c} value={c}>
+                {t(`season_${c}` as SeasonMessage) as string}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      </ProposeFormDrawer>
+    )}
+    </>
   );
 }
 

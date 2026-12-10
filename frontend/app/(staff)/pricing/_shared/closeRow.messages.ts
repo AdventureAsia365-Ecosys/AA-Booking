@@ -28,6 +28,10 @@ export const C = defineMessages(
     errReason: "Type a reason of 1 to 300 characters.",
     errGone: "This row no longer exists. The list is refreshed.",
     errGeneric: (code: string) => `The change was not saved (${code}).`,
+    dayPassedShort: "its day has passed: reject or withdraw it and enter it again",
+    dayStaysTaken: "It will never be used for prices. Its day stays taken: enter the corrected row with another day.",
+    dayStaysTakenReject:
+      "It will never be used for prices, and its maker sees your reason. Its day stays taken: the corrected row needs another day.",
   },
   {
     reject: "Từ chối",
@@ -52,6 +56,10 @@ export const C = defineMessages(
     errReason: "Hãy nhập lý do dài từ 1 đến 300 ký tự.",
     errGone: "Dòng này không còn nữa. Danh sách đã được làm mới.",
     errGeneric: (code: string) => `Chưa lưu được thay đổi (${code}).`,
+    dayPassedShort: "đã qua ngày của dòng: hãy từ chối hoặc rút lại rồi nhập lại",
+    dayStaysTaken: "Dòng này sẽ không bao giờ được dùng để tính giá. Ngày của dòng vẫn bị giữ: hãy nhập dòng đã sửa với ngày khác.",
+    dayStaysTakenReject:
+      "Dòng này sẽ không bao giờ được dùng để tính giá, và người nhập sẽ thấy lý do của bạn. Ngày của dòng vẫn bị giữ: dòng đã sửa cần ngày khác.",
   },
 );
 

@@ -7,14 +7,19 @@
 // margin points off, both or neither); the 422 codes invalid_early_booking / early_booking_channel show under its inputs.
 // S280 (AA-1096 settings UI audit): the text is in the page's language (messages.ts); "Valid from" / "In force from"
 // take today or a later day (min on the date field; the API refuses a past day with 422 effective_in_past).
+// AA-1241 (S300 UI audit P2-08, decision D4): both drawers are the Booking ProposeFormDrawer, the one maker-checker
+// style of Pricing ("Propose …", the object band, what changes against the row in force, who approves, "Submit for
+// approval"). The rule's own Note is the reason the approver reads, so the drawer's reason field stays off.
 
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/lib/api/client";
 import { CHANNELS, type Channel } from "@/lib/api/proposals";
-import { pricingPolicyApi } from "@/lib/api/pricingPolicy";
+import { pricingPolicyApi, type FxRateRow, type PricingRuleRow } from "@/lib/api/pricingPolicy";
+import { pct } from "@/lib/proposalDraft";
+import { ruleInForce, rulePreview, typedPct } from "@/ui/booking/proposePricing";
 import { earlyBookingAllowed, earlyBookingBody, earlyBookingError, type EarlyField } from "@/ui/booking/earlyBooking";
-import { Input, Select, FormDrawer, useT, useToast, DateField } from "@/ui";
+import { Input, Select, ProposeFormDrawer, useT, useToast, DateField } from "@/ui";
 import { FormField, errorFor, inputCls } from "../../../_parts/FormField";
 import { R, type RKey } from "./messages";
 import { apiErrorText, channelLabel, type RT } from "./rulesText";
@@ -73,7 +78,19 @@ export function PercentInput({ value, onChange, id }: { value: string; onChange:
   );
 }
 
-export function NewRuleDrawer({ onClose }: { onClose: () => void }) {
+/** "What changes" of a proposed rule: the channel's rule in force against the form, with the field labels. */
+function ruleChange(t: RT, rules: PricingRuleRow[], form: { channel: Channel; target: string; floor: string; peak: string; card: string; valid_from: string }) {
+  return {
+    ...rulePreview(ruleInForce(rules, form.channel), form, pct),
+    fieldLabels: {
+      target_margin: t("fieldTarget") as string, floor_margin: t("fieldFloor") as string,
+      peak_uplift_pts: t("fieldPeak") as string, card_fee_pct: t("fieldCard") as string,
+      valid_from: t("fieldValidFrom") as string,
+    },
+  };
+}
+
+export function NewRuleDrawer({ onClose, rules }: { onClose: () => void; rules: PricingRuleRow[] }) {
   const t = useT(R);
   const qc = useQueryClient();
   const toast = useToast();
@@ -151,18 +168,19 @@ export function NewRuleDrawer({ onClose }: { onClose: () => void }) {
   const shownEarly = earlyError ?? apiEarly;
   const earlyFor = (field: EarlyField) => errorFor(fe, field) ?? (shownEarly?.field === field ? byEnglish(t, shownEarly.message) : null);
   return (
-    <FormDrawer
-      open
+    <ProposeFormDrawer
       onClose={onClose}
       title={t("ruleTitle") as string}
-      submitLabel={t("saveAsPending") as string}
+      objectLabel={t("fieldChannel") as string}
+      object={channelLabel(t, form.channel)}
+      intro={t("ruleIntro")}
+      change={ruleChange(t, rules, form)}
       onSubmit={submit}
       busy={create.isPending}
       dirty={dirty}
       error={localError ?? errorText(t, create.error)}
       fieldErrors={fe}
     >
-      <p className="text-[13px] text-muted">{t("ruleIntro")}</p>
       <FormField label={t("fieldChannel") as string} required>
         <Select className={inputCls} value={form.channel} onChange={(e) => set("channel")(e.target.value)}>
           {CHANNELS.map((c) => (
@@ -242,11 +260,11 @@ export function NewRuleDrawer({ onClose }: { onClose: () => void }) {
       <FormField label={t("fieldNote") as string} hint={t("fieldNoteHint")} error={errorFor(fe, "note")}>
         <Input className={inputCls} maxLength={500} value={form.note} onChange={(e) => set("note")(e.target.value)} />
       </FormField>
-    </FormDrawer>
+    </ProposeFormDrawer>
   );
 }
 
-export function NewFxRateDrawer({ onClose }: { onClose: () => void }) {
+export function NewFxRateDrawer({ onClose, rates = [] }: { onClose: () => void; rates?: FxRateRow[] }) {
   const t = useT(R);
   const qc = useQueryClient();
   const toast = useToast();
@@ -293,19 +311,26 @@ export function NewFxRateDrawer({ onClose }: { onClose: () => void }) {
   }
 
   const fe = create.error instanceof ApiError ? create.error.fieldErrors : [];
+  const code = form.currency.trim().toUpperCase();
+  const current = rates.find((r) => r.currency === code && r.status === "in_force");
   return (
-    <FormDrawer
-      open
+    <ProposeFormDrawer
       onClose={onClose}
       title={t("fxTitle") as string}
-      submitLabel={t("saveAsPending") as string}
+      objectLabel={code ? (t("fieldCurrency") as string) : undefined}
+      object={code || undefined}
+      intro={t("fxIntro")}
+      change={code ? {
+        before: current ? { rate_per_usd: current.rate_per_usd, buffer_pct: pct(current.buffer_pct), as_of: current.as_of } : null,
+        after: { rate_per_usd: form.rate.trim(), buffer_pct: typedPct(form.buffer), as_of: form.as_of },
+        fieldLabels: { rate_per_usd: t("fieldRate") as string, buffer_pct: t("fieldBuffer") as string, as_of: t("fieldAsOf") as string },
+      } : undefined}
       onSubmit={submit}
       busy={create.isPending}
       dirty={dirty}
       error={localError ?? errorText(t, create.error)}
       fieldErrors={fe}
     >
-      <p className="text-[13px] text-muted">{t("fxIntro")}</p>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <FormField label={t("fieldCurrency") as string} required hint={t("fieldCurrencyHint")} error={errorFor(fe, "currency")}>
           <Input
@@ -329,6 +354,6 @@ export function NewFxRateDrawer({ onClose }: { onClose: () => void }) {
       <FormField label={t("fieldSource") as string} required hint={t("fieldSourceHint")} error={errorFor(fe, "source")}>
         <Input className={inputCls} maxLength={200} value={form.source} onChange={(e) => set("source")(e.target.value)} />
       </FormField>
-    </FormDrawer>
+    </ProposeFormDrawer>
   );
 }

@@ -26,23 +26,25 @@ import {
 import { pct } from "@/lib/proposalDraft";
 import {
   Button,
-  ConfirmDialog,
   DataTable,
   EmptyState,
-  FormDrawer,
+  ProposeFormDrawer,
   Input,
   PageFrame,
+  PendingBand,
   Pill,
   Section,
   Select,
   Skeleton,
   useCan,
+  useStaff,
   useToast,
   useUrlFilters,
   type BookingTone,
   type ColumnDef,
 } from "@/ui";
 import { FormField, errorFor, inputCls } from "../../../_parts/FormField";
+import { approvableItems } from "@/ui/booking/proposePricing";
 import { QueryError } from "@/app/(staff)/cases/_parts/QueryError";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
@@ -204,7 +206,7 @@ function CommercialPanel({ partner }: { partner: PartnerTerms }) {
       <PriceTerms partnerId={partnerId} partner={partner} />
       <AssortmentPreviewSection partnerId={partnerId} />
       <RulesSection partnerId={partnerId} />
-      {drawer && <NewRuleDrawer partnerId={partnerId} onClose={() => setDrawer(false)} />}
+      {drawer && <NewRuleDrawer partnerId={partnerId} agencyName={partner.agency_name} onClose={() => setDrawer(false)} />}
     </PageFrame>
   );
 }
@@ -303,21 +305,15 @@ function HiddenTourCell({ title, sourceId }: { title: string | null; sourceId: s
   );
 }
 
-function StatusCell({ rule, onApprove }: { rule: AssortmentRule; onApprove: () => void }) {
+/** The status pill (and "Self-approved" on a rule the business owner approved herself); a pending rule's Approve is in
+ *  the band above the table (AA-1241). */
+function StatusCell({ rule }: { rule: AssortmentRule }) {
   const tr = useT(MSG);
   const tx = useTx();
-  const action = rule.can_approve ? (
-    <Button size="sm" variant="secondary" onClick={onApprove}>
-      {rule.self_approval ? tr("Approve (self)") : tr("Approve")}
-    </Button>
-  ) : (
-    <span className="text-xs text-muted">{tr("Needs a second person")}</span>
-  );
   return (
     <span className="flex flex-col items-end gap-1.5 md:items-start">
       <Pill tone={STATUS_TONE[rule.status]}>{tx(STATUS_LABEL[rule.status])}</Pill>
       {rule.owner_self_approved && <Pill tone="warning">{tr("Self-approved")}</Pill>}
-      {rule.status === "pending" && action}
     </span>
   );
 }
@@ -332,7 +328,7 @@ function RulesSection({ partnerId }: { partnerId: string }) {
   const approveErrorText = useApproveErrorText();
   const qc = useQueryClient();
   const toast = useToast();
-  const [approving, setApproving] = useState<AssortmentRule | null>(null);
+  const me = useStaff().cis_user_id;
   const rules = useQuery({
     queryKey: ["agency-pricing", "assortment", partnerId],
     queryFn: () => agencyPricingApi.assortmentRules(partnerId),
@@ -344,27 +340,20 @@ function RulesSection({ partnerId }: { partnerId: string }) {
       qc.invalidateQueries({ queryKey: ["agency-pricing"] });
       qc.invalidateQueries({ queryKey: ["agency-tariff"] });
       toast.success(tr("Rule approved: the agency's catalog, tariff and quotes follow it now."));
-      setApproving(null);
     },
     onError: (err) => {
       if (err instanceof ApiError && (err.code === "already_approved" || err.code === "superseded")) qc.invalidateQueries({ queryKey: ["agency-pricing"] });
+      toast.error(approveErrorText(err));
     },
   });
+  const pending = approvableItems(ruleRows, (r) => tr("{0} for {1}", ruleText(r), r.agency_name), me);
   const columns: ColumnDef<AssortmentRule, unknown>[] = [
     { id: "rule", header: tr("Rule"), accessorFn: (r) => ruleText(r), cell: ({ row }) => <span className="font-medium text-ink">{ruleText(row.original)}</span> },
     {
       id: "status",
       header: tr("Status"),
       accessorKey: "status",
-      cell: ({ row }) => (
-        <StatusCell
-          rule={row.original}
-          onApprove={() => {
-            approve.reset();
-            setApproving(row.original);
-          }}
-        />
-      ),
+      cell: ({ row }) => <StatusCell rule={row.original} />,
     },
     { id: "entered", header: tr("Entered by"), accessorFn: (r) => person(r.created_by), cell: ({ row }) => <span className="text-[13px]">{person(row.original.created_by)}</span> },
     { id: "approved", header: tr("Approved by"), accessorFn: (r) => person(r.approved_by), cell: ({ row }) => <span className="text-[13px]">{person(row.original.approved_by)}</span> },
@@ -373,6 +362,23 @@ function RulesSection({ partnerId }: { partnerId: string }) {
   return (
     <>
       <Section title={tr("Assortment rules")} description={tr("Rules are never edited: enter a new rule for the same country or tour. To drop a rule, enter one with the effect Remove the rule.")}>
+        {pending.length > 0 && (
+          <div className="mb-3">
+            <PendingBand
+              testId="assortment-pending"
+              objectLabel={tr("Assortment rule")}
+              items={pending}
+              consequences={{
+                approve: tr("From now on the agency's catalog, tariff and quotes follow it."),
+                selfApprove: tr("You entered this rule. As the business owner you may approve it yourself: it is flagged for the monthly review."),
+              }}
+              onApprove={(i) => {
+                const rule = ruleRows.find((r) => r.id === i.id);
+                return rule ? approve.mutateAsync(rule).catch(() => undefined) : undefined;
+              }}
+            />
+          </div>
+        )}
         <DataTable<AssortmentRule>
           tableId="assortment-rules"
           data={ruleRows}
@@ -387,30 +393,6 @@ function RulesSection({ partnerId }: { partnerId: string }) {
           emptyDescription={tr("No rule yet: the agency sees and sells every AA tour.")}
         />
       </Section>
-      <ConfirmDialog
-        open={approving !== null}
-        onClose={() => setApproving(null)}
-        onConfirm={() => approving && approve.mutate(approving)}
-        busy={approve.isPending}
-        error={approve.error ? approveErrorText(approve.error) : null}
-        title={tr("Approve assortment rule")}
-        confirmLabel={tr("Approve")}
-        message={approving ? <ApproveMessage rule={approving} text={ruleText(approving)} /> : null}
-      />
-    </>
-  );
-}
-
-function ApproveMessage({ rule, text }: { rule: AssortmentRule; text: string }) {
-  const tr = useT(MSG);
-  return (
-    <>
-      {tr("Approve the rule {0} for {1}? From now on the agency's catalog, tariff and quotes follow it.", text, rule.agency_name)}
-      {rule.self_approval && (
-        <span className="mt-2 block text-[13px] text-warning">
-          {tr("You entered this rule. As the business owner you may approve it yourself: it is flagged for the monthly review.")}
-        </span>
-      )}
     </>
   );
 }
@@ -440,7 +422,8 @@ function apiErrorText(err: unknown): string | null {
   return err instanceof Error ? err.message : null;
 }
 
-function NewRuleDrawer({ partnerId, onClose }: { partnerId: string; onClose: () => void }) {
+/** AA-1241 (S300 UI audit P2-08, decision D4): the Booking ProposeFormDrawer, the one maker-checker style of Pricing. */
+function NewRuleDrawer({ partnerId, agencyName, onClose }: { partnerId: string; agencyName: string; onClose: () => void }) {
   const tr = useT(MSG);
   const qc = useQueryClient();
   const toast = useToast();
@@ -450,7 +433,7 @@ function NewRuleDrawer({ partnerId, onClose }: { partnerId: string; onClose: () 
     mutationFn: agencyPricingApi.createAssortmentRule,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["agency-pricing"] });
-      toast.success(tr("Rule saved as Pending. A second person has to approve it before the agency sees the change."));
+      toast.success(tr("Rule sent for approval. A second person has to approve it before the agency sees the change."));
       onClose();
     },
   });
@@ -465,11 +448,11 @@ function NewRuleDrawer({ partnerId, onClose }: { partnerId: string; onClose: () 
   }
   const fe = create.error instanceof ApiError ? create.error.fieldErrors : [];
   return (
-    <FormDrawer
-      open
+    <ProposeFormDrawer
       onClose={onClose}
-      title={tr("New assortment rule")}
-      submitLabel={tr("Save as pending")}
+      title={tr("Propose an assortment rule")}
+      objectLabel={tr("Agency")}
+      object={agencyName}
       onSubmit={submit}
       busy={create.isPending}
       dirty={!!(form.country || form.tour || form.note)}
@@ -477,7 +460,7 @@ function NewRuleDrawer({ partnerId, onClose }: { partnerId: string; onClose: () 
       fieldErrors={fe}
     >
       <RuleFields form={form} setForm={setForm} fe={fe} />
-    </FormDrawer>
+    </ProposeFormDrawer>
   );
 }
 

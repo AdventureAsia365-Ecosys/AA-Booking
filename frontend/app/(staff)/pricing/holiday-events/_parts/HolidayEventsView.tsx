@@ -5,6 +5,8 @@
 // maker-checker buttons (ui/booking/priceVersions.ts; the API decides), and a drawer to propose a new one (the code is
 // made from the name and stays the same every year). Text in ../../seasons/_parts/messages.ts (one catalogue for the
 // two season pages); own language switch.
+// AA-1241 (S300 UI audit P2-08, decision D4): the drawer is the Booking ProposeFormDrawer (the one maker-checker style
+// of Pricing); its reason is the drawer's required reason field.
 
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -16,7 +18,7 @@ import {
   DateField,
   Field,
   FilterBar,
-  FormDrawer,
+  ProposeFormDrawer,
   Input,
   PageFrame,
   Pill,
@@ -29,10 +31,11 @@ import {
   type ColumnDef,
 } from "@/ui";
 import { CHANGE_TONE, eventCode } from "@/ui/booking/priceVersions";
+import { REASON_MAX } from "@/ui/booking/proposePricing";
 
 /** AA-1190: the states of an event waiting for a second person (backend seasons_admin.state: pending, ending). */
 const WAITING_STATES: readonly string[] = ["pending", "ending"];
-import { ChangeButtons, useWho } from "../../seasons/_parts/SeasonsView";
+import { ChangeButtons, ChangePendingBand, useWho } from "../../seasons/_parts/SeasonsView";
 import { S, type SeasonMessage } from "../../seasons/_parts/messages";
 import { useBookingFormat } from "@/ui/local/useBookingFormat";
 
@@ -49,9 +52,8 @@ function NewEventDrawer({ countries, onClose }: { countries: { iso2: string; nam
   const [code, setCode] = useState("");
   const [first, setFirst] = useState("");
   const [last, setLast] = useState("");
-  const [reason, setReason] = useState("");
   const propose = useMutation({
-    mutationFn: () =>
+    mutationFn: (reason: string) =>
       seasonsApi.proposeEvent({
         country_iso2: country,
         code: code || eventCode(name),
@@ -67,14 +69,16 @@ function NewEventDrawer({ countries, onClose }: { countries: { iso2: string; nam
     },
   });
   return (
-    <FormDrawer
-      open
+    <ProposeFormDrawer
       onClose={onClose}
       title={t("newEvent")}
-      submitLabel={t("propose")}
+      objectLabel={country ? t("country") : undefined}
+      object={countries.find((c) => c.iso2 === country)?.name}
+      reason={{ required: true, label: t("reasonLabel"), placeholder: t("reasonBody"), maxLength: REASON_MAX }}
       busy={propose.isPending}
+      dirty={!!(name || first || last)}
       error={propose.error ? errorText(propose.error, t("failed")) : null}
-      onSubmit={() => propose.mutate()}
+      onSubmit={({ reason }) => propose.mutate(reason)}
     >
       <Field label={t("country")} required>
         <Select value={country} onChange={(e) => setCountry(e.target.value)}>
@@ -98,10 +102,7 @@ function NewEventDrawer({ countries, onClose }: { countries: { iso2: string; nam
       <Field label={t("lastDay")} required>
         <DateField value={last} min={first || undefined} onChange={setLast} aria-label={t("lastDay")} />
       </Field>
-      <Field label={t("reasonLabel")} hint={t("reasonBody")} required>
-        <Input maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
-      </Field>
-    </FormDrawer>
+    </ProposeFormDrawer>
   );
 }
 
@@ -146,6 +147,7 @@ function HolidayEvents() {
     onError: (err) => toast.error(errorText(err, t("failed"))),
   });
   const thisYear = new Date().getFullYear();
+  const eventText = (r: HolidayEvent) => `${r.name} (${r.country_iso2}): ${t("fromTo", formatDay(r.date_from), formatDay(r.date_to))}`;
   const columns: ColumnDef<HolidayEvent, unknown>[] = [
     { id: "country", header: t("colCountry"), accessorFn: (r) => r.country_iso2 },
     {
@@ -175,6 +177,8 @@ function HolidayEvents() {
           <Pill tone={CHANGE_TONE[row.original.state] ?? "neutral"}>{t(`state_${row.original.state}` as SeasonMessage) as string}</Pill>
           <ChangeButtons
             item={row.original}
+            label={eventText(row.original)}
+            objectLabel={t("holidayLabel") as string}
             busy={act.isPending}
             onAct={(action, reason) => act.mutate({ id: row.original.id, action, reason })}
           />
@@ -216,6 +220,15 @@ function HolidayEvents() {
       }
     >
       <Section>
+        {/* AA-1241 (S300 P2-08, D4): the events waiting for a second person, decided in the kit band. */}
+        <ChangePendingBand
+          className="mb-3"
+          testId="event-pending"
+          objectLabel={t("holidayLabel") as string}
+          rows={rows}
+          what={eventText}
+          onAct={(id, action, reason) => act.mutateAsync({ id, action, reason }).catch(() => undefined)}
+        />
         <DataTable<HolidayEvent>
           filters={
             <FilterBar

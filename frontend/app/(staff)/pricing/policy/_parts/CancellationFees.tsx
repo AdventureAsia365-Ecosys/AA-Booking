@@ -4,6 +4,9 @@
 // and any tour's own schedule, each a row valid from a day. A change is a new schedule, pending until a second person
 // with pricing.approve (AA-1155) approves it (403 own_row for its maker); the API decides, the page shows the buttons it allows
 // (can_approve). Text from the page's catalogue (messages.ts, English and Vietnamese).
+// AA-1241 (S300 UI audit P2-08, decision D4): a new schedule is proposed in the Booking ProposeFormDrawer and the
+// pending ones wait in the kit PendingBand above the table (Approve / Reject / Withdraw behind the kit confirm), the
+// one maker-checker style of Pricing.
 
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -17,11 +20,10 @@ import {
 } from "@/lib/api/pricingPolicy";
 import {
   Button,
-  ConfirmDialog,
   DataTable,
   DateField,
   Field,
-  FormDrawer,
+  ProposeFormDrawer,
   Input,
   LinkButton,
   Pill,
@@ -33,7 +35,7 @@ import {
   type BookingTone,
   type ColumnDef,
 } from "@/ui";
-import { CloseRowButtons, ClosedNote } from "../../_shared/CloseRow";
+import { ClosedNote, PolicyPendingBand } from "../../_shared/CloseRow";
 import { M, type MessageKey } from "./messages";
 import { errorText } from "./policyUi";
 
@@ -107,22 +109,20 @@ function NewScheduleDrawer({ copyOf, onClose }: { copyOf: CancellationPolicyRow 
   const setRow = (i: number, patch: Partial<TierText>) =>
     setRows((all) => all.map((row, j) => (j === i ? { ...row, ...patch } : row)));
   return (
-    <FormDrawer
-      open
+    <ProposeFormDrawer
       onClose={onClose}
       title={t("cxNewTitle") as string}
+      intro={t("cxNewHint")}
       onSubmit={() => {
         setError(null);
         save.mutate();
       }}
-      submitLabel={t("save") as string}
       busy={save.isPending}
       dirty={!!title.trim()}
       error={error}
       width={560}
     >
       <div className="flex flex-col gap-4" data-testid="cancellation-new-drawer">
-        <p className="text-[13px] text-muted">{t("cxNewHint")}</p>
         <Field label={t("cxFieldTitle")} required>
           <Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} />
         </Field>
@@ -174,7 +174,7 @@ function NewScheduleDrawer({ copyOf, onClose }: { copyOf: CancellationPolicyRow 
           <Textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} rows={2} />
         </Field>
       </div>
-    </FormDrawer>
+    </ProposeFormDrawer>
   );
 }
 
@@ -184,7 +184,6 @@ export function CancellationFees() {
   const toast = useToast();
   const canWrite = useCan("pricing.write");
   const [creating, setCreating] = useState<{ copyOf: CancellationPolicyRow | null } | null>(null);
-  const [approving, setApproving] = useState<CancellationPolicyRow | null>(null);
   const list = useQuery({
     queryKey: ["pricing", "cancellation-policies"],
     queryFn: () => pricingPolicyApi.cancellationPolicies(),
@@ -194,11 +193,9 @@ export function CancellationFees() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["pricing", "cancellation-policies"] });
       toast.success(t("approved") as string);
-      setApproving(null);
     },
     onError: (err) => {
       if (err instanceof ApiError && err.code === "already_approved") qc.invalidateQueries({ queryKey: ["pricing", "cancellation-policies"] });
-      toast.error(errorText(t, err, { step: "approve" }));
     },
   });
   const days = t("unit_days") as string;
@@ -254,15 +251,9 @@ export function CancellationFees() {
       header: "",
       cell: ({ row }) => (
         <span className="flex flex-wrap items-center gap-2" onClick={(e) => e.stopPropagation()}>
-          {row.original.can_approve && (
-            <Button size="sm" variant="primary" onClick={() => setApproving(row.original)}>
-              {t("approve")}
-            </Button>
-          )}
           {row.original.status === "pending" && row.original.day_passed && (
             <span className="text-xs text-muted">{t("cxDayPassed")}</span>
           )}
-          <CloseRowButtons kind="cancellation-policies" row={row.original} what={`${row.original.title} (${row.original.valid_from})`} />
           {canWrite && (
             <LinkButton onClick={() => setCreating({ copyOf: row.original })}>{t("cxCopy")}</LinkButton>
           )}
@@ -282,7 +273,17 @@ export function CancellationFees() {
         )
       }
     >
-      <div data-testid="cancellation-fees">
+      <div data-testid="cancellation-fees" className="flex flex-col gap-3">
+        <PolicyPendingBand
+          kind="cancellation-policies"
+          rows={list.data?.items ?? []}
+          what={(r) => `${r.title} (${r.valid_from}): ${tiersText(r.tiers, days)}`}
+          objectLabel={t("cxColSchedule") as string}
+          approve={(r) => approve.mutateAsync(r.id)}
+          approveError={(err) => errorText(t, err, { step: "approve" })}
+          testId="cancellation-pending"
+          className=""
+        />
         <DataTable<CancellationPolicyRow>
           tableId="pricing-cancellation-policies"
           data={list.data?.items ?? []}
@@ -297,15 +298,6 @@ export function CancellationFees() {
         />
       </div>
       {creating && <NewScheduleDrawer copyOf={creating.copyOf} onClose={() => setCreating(null)} />}
-      <ConfirmDialog
-        open={!!approving}
-        onClose={() => setApproving(null)}
-        busy={approve.isPending}
-        title={t("cxApproveTitle") as string}
-        body={approving ? t("cxApproveBody", approving.title, tiersText(approving.tiers, days), approving.valid_from) : null}
-        confirmLabel={t("approve") as string}
-        onConfirm={() => approving && approve.mutate(approving.id)}
-      />
     </Section>
   );
 }

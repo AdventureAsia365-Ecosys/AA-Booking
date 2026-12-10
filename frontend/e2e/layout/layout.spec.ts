@@ -842,14 +842,14 @@ for (const vp of [{ width: 390, height: 844 }, { width: 1400, height: 900 }]) {
       await drawer.getByRole("textbox", { name: /^Target margin/ }).fill("30");
       await drawer.getByRole("textbox", { name: /^Floor margin/ }).fill("18");
       await drawer.getByRole("textbox", { name: /^Early booking: days before start/ }).fill("60");
-      await drawer.getByRole("button", { name: "Save as pending" }).click();
+      await drawer.getByRole("button", { name: "Submit for approval" }).click();
       await expect(early.getByText("Enter the margin points off, or clear the days.")).toBeVisible();
       expect(posted, "one value alone is not sent").toEqual([]);
       const fit = await drawer.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
       expect(fit.scroll, "the drawer has no horizontal scroll").toBeLessThanOrEqual(fit.client);
       expect(c.consoleErrors, "console is clean").toEqual([]);
       await drawer.getByRole("textbox", { name: /^Early booking: margin points off/ }).fill("5");
-      await drawer.getByRole("button", { name: "Save as pending" }).click();
+      await drawer.getByRole("button", { name: "Submit for approval" }).click();
       await expect.poll(() => posted.length).toBe(1);
       expect(posted[0]).toMatchObject({ channel: "fixed_departure", early_days: 60, early_discount_pts: "0.0500" });
       await expect(early.getByText("Enter both values, with no more margin points off than the target margin.")).toBeVisible();

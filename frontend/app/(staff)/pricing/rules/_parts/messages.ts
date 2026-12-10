@@ -57,7 +57,6 @@ export const R = defineMessages(
     seed: "Migration seed",
     backfilled: "Back-filled",
     approve: "Approve",
-    approveTitleHint: "Approve this row (maker-checker)",
     needsSecond: "Needs a second person",
     waiting: "Waiting",
     dayPassed: "Its day has passed: it can no longer be approved. Reject or withdraw it and enter it again with a later day.",
@@ -90,12 +89,12 @@ export const R = defineMessages(
     colBuffer: "Buffer",
     colAsOf: "In force from",
     colSource: "Source",
-    approveFxTitle: "Approve FX rate",
-    approveRuleTitle: "Approve pricing rule",
-    approveFxBody: (cur: string, rate: string, buffer: string, day: string, source: string) =>
-      `Approve ${cur} at ${rate} per USD (buffer ${buffer}), in force from ${day}, source ${source}? Quotes priced from then on use it.`,
-    approveRuleBody: (channel: string, target: string, floor: string, peak: string, card: string, day: string) =>
-      `Approve ${channel}: target ${target}, floor ${floor}, peak +${peak} pts, card fee ${card}, valid from ${day}? Quotes priced on or after that day use it.`,
+    objRule: "Pricing rule",
+    objFx: "FX rate",
+    pendingFx: (cur: string, rate: string, buffer: string, day: string, source: string) =>
+      `${cur} at ${rate} per USD (buffer ${buffer}), in force from ${day}, source ${source}`,
+    pendingRule: (channel: string, target: string, floor: string, peak: string, card: string, day: string) =>
+      `${channel}: target ${target}, floor ${floor}, peak +${peak} pts, card fee ${card}, valid from ${day}`,
     approvedRule: (status: string) => `Rule approved: ${status}.`,
     approvedFx: (status: string) => `FX rate approved: ${status}.`,
     errOwnRow: "You created this row. A second person has to approve it (maker-checker).",
@@ -112,9 +111,8 @@ export const R = defineMessages(
     errInvalidFx: "The rate is not valid.",
     errFields: "Some fields are not valid.",
     errGeneric: (code: string) => `Could not save (${code}).`,
-    ruleTitle: "New pricing rule",
-    saveAsPending: "Save as pending",
-    ruleSaved: "Rule saved as Pending approval. A second person has to approve it before quotes use it.",
+    ruleTitle: "Propose a pricing rule",
+    ruleSaved: "Rule sent for approval. A second person has to approve it before quotes use it.",
     ruleIntro:
       "A rule is never edited. This adds a new row for the channel; once approved by a second person it is in force from its date (the newest approved rule on or before the pricing day wins).",
     fieldChannel: "Channel",
@@ -143,8 +141,8 @@ export const R = defineMessages(
     fieldNoteHint: "Why the change, or who confirmed it.",
     errPercent: "Enter each percentage as a number from 0 to 99.99, for example 30 or 2.5.",
     errDay: "Pick the day the rule takes effect: today or later.",
-    fxTitle: "New FX rate",
-    fxSaved: (cur: string) => `${cur} rate saved as Pending approval. A second person has to approve it before quotes use it.`,
+    fxTitle: "Propose an FX rate",
+    fxSaved: (cur: string) => `${cur} rate sent for approval. A second person has to approve it before quotes use it.`,
     fxIntro:
       "Rates are dated and never edited. Supplier costs convert to USD at the plain rate; a quote sold in this currency adds the buffer. A second person approves the row before any quote uses it.",
     fieldCurrency: "Currency",
@@ -221,7 +219,6 @@ export const R = defineMessages(
     seed: "Dữ liệu khởi tạo",
     backfilled: "Bổ sung từ dữ liệu cũ",
     approve: "Duyệt",
-    approveTitleHint: "Duyệt dòng này (người nhập và người duyệt khác nhau)",
     needsSecond: "Cần người thứ hai",
     waiting: "Đang chờ",
     dayPassed: "Đã qua ngày áp dụng: không thể duyệt nữa. Hãy từ chối hoặc rút lại dòng này rồi nhập lại với một ngày sau.",
@@ -254,12 +251,12 @@ export const R = defineMessages(
     colBuffer: "Khoản đệm",
     colAsOf: "Áp dụng từ",
     colSource: "Nguồn",
-    approveFxTitle: "Duyệt tỷ giá",
-    approveRuleTitle: "Duyệt quy tắc giá",
-    approveFxBody: (cur: string, rate: string, buffer: string, day: string, source: string) =>
-      `Duyệt ${cur} với ${rate} cho 1 USD (đệm ${buffer}), áp dụng từ ${day}, nguồn ${source}? Báo giá từ ngày đó sẽ dùng tỷ giá này.`,
-    approveRuleBody: (channel: string, target: string, floor: string, peak: string, card: string, day: string) =>
-      `Duyệt ${channel}: mục tiêu ${target}, sàn ${floor}, cao điểm +${peak} điểm, phí thẻ ${card}, áp dụng từ ${day}? Báo giá từ ngày đó sẽ dùng quy tắc này.`,
+    objRule: "Quy tắc giá",
+    objFx: "Tỷ giá",
+    pendingFx: (cur: string, rate: string, buffer: string, day: string, source: string) =>
+      `${cur} với ${rate} cho 1 USD (đệm ${buffer}), áp dụng từ ${day}, nguồn ${source}`,
+    pendingRule: (channel: string, target: string, floor: string, peak: string, card: string, day: string) =>
+      `${channel}: mục tiêu ${target}, sàn ${floor}, cao điểm +${peak} điểm, phí thẻ ${card}, áp dụng từ ${day}`,
     approvedRule: (status: string) => `Đã duyệt quy tắc: ${status}.`,
     approvedFx: (status: string) => `Đã duyệt tỷ giá: ${status}.`,
     errOwnRow: "Bạn đã nhập dòng này. Người thứ hai phải duyệt.",
@@ -276,9 +273,8 @@ export const R = defineMessages(
     errInvalidFx: "Tỷ giá không hợp lệ.",
     errFields: "Một số trường không hợp lệ.",
     errGeneric: (code: string) => `Không lưu được (${code}).`,
-    ruleTitle: "Quy tắc giá mới",
-    saveAsPending: "Lưu chờ duyệt",
-    ruleSaved: "Đã lưu quy tắc ở trạng thái Chờ duyệt. Người thứ hai phải duyệt trước khi báo giá dùng nó.",
+    ruleTitle: "Đề xuất quy tắc giá",
+    ruleSaved: "Đã gửi quy tắc để duyệt. Người thứ hai phải duyệt trước khi báo giá dùng nó.",
     ruleIntro:
       "Không sửa quy tắc đã có. Thao tác này thêm một dòng mới cho kênh; khi người thứ hai duyệt, nó áp dụng từ ngày của nó (quy tắc được duyệt mới nhất có ngày từ ngày tính giá trở về trước sẽ được dùng).",
     fieldChannel: "Kênh",
@@ -307,8 +303,8 @@ export const R = defineMessages(
     fieldNoteHint: "Vì sao thay đổi, hoặc ai đã xác nhận.",
     errPercent: "Nhập mỗi tỷ lệ là một số từ 0 đến 99,99, ví dụ 30 hoặc 2,5.",
     errDay: "Hãy chọn ngày quy tắc có hiệu lực: hôm nay hoặc sau đó.",
-    fxTitle: "Tỷ giá mới",
-    fxSaved: (cur: string) => `Đã lưu tỷ giá ${cur} ở trạng thái Chờ duyệt. Người thứ hai phải duyệt trước khi báo giá dùng nó.`,
+    fxTitle: "Đề xuất tỷ giá",
+    fxSaved: (cur: string) => `Đã gửi tỷ giá ${cur} để duyệt. Người thứ hai phải duyệt trước khi báo giá dùng nó.`,
     fxIntro:
       "Tỷ giá theo ngày và không bao giờ sửa. Giá vốn nhà cung cấp quy đổi sang USD theo tỷ giá gốc; báo giá bán bằng tiền tệ này cộng thêm khoản đệm. Người thứ hai duyệt dòng trước khi báo giá dùng nó.",
     fieldCurrency: "Tiền tệ",
