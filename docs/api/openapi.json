@@ -1229,6 +1229,35 @@
         "title": "AgencyReasonIn",
         "type": "object"
       },
+      "AlertRun": {
+        "additionalProperties": false,
+        "properties": {
+          "case_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "maxItems": 50,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Ids"
+          },
+          "dry_run": {
+            "default": true,
+            "title": "Dry Run",
+            "type": "boolean"
+          }
+        },
+        "title": "AlertRun",
+        "type": "object"
+      },
       "AliasIn": {
         "additionalProperties": false,
         "properties": {
@@ -19227,6 +19256,7 @@
     },
     "/booking/b2b-desk/bookings/{ref}/vouchers": {
       "get": {
+        "description": "Staff preview the vouchers always; the download (``preview`` false) is refused 409 ``voucher_unpaid`` /\n``voucher_lines_open`` while the booking is unpaid or a line is open, naming the open lines. While it is refused,\nthe preview is marked not valid on every voucher and carries no confirmation number.",
         "operationId": "get_vouchers_booking_b2b_desk_bookings__ref__vouchers_get",
         "parameters": [
           {
@@ -19254,6 +19284,16 @@
               ],
               "title": "Format",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "preview",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Preview",
+              "type": "boolean"
             }
           }
         ],
@@ -31033,6 +31073,54 @@
         ]
       }
     },
+    "/booking/open-lines-alert/runs": {
+      "post": {
+        "operationId": "run_open_lines_alert_booking_open_lines_alert_runs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertRun"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Run Open Lines Alert Booking Open Lines Alert Runs Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Run Open Lines Alert",
+        "tags": [
+          "operations"
+        ]
+      }
+    },
     "/booking/ops-files": {
       "post": {
         "operationId": "upload_file_booking_ops_files_post",
@@ -37426,6 +37514,61 @@
         ]
       }
     },
+    "/booking/supplier-bookings/{booking_id}/reconfirm": {
+      "post": {
+        "operationId": "reconfirm_booking_booking_supplier_bookings__booking_id__reconfirm_post",
+        "parameters": [
+          {
+            "description": "supplier booking UUID",
+            "in": "path",
+            "name": "booking_id",
+            "required": true,
+            "schema": {
+              "description": "supplier booking UUID",
+              "format": "uuid",
+              "title": "Booking Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Reconfirm Booking Booking Supplier Bookings  Booking Id  Reconfirm Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "410": {
+            "description": "b2b_only: the B2C part is retired (root ADR 0019 d8); b2c records are read-only"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Reconfirm Booking",
+        "tags": [
+          "operations"
+        ]
+      }
+    },
     "/booking/supplier-bookings/{booking_id}/request": {
       "post": {
         "operationId": "request_booking_booking_supplier_bookings__booking_id__request_post",
@@ -41957,6 +42100,59 @@
           }
         ],
         "summary": "Add Check",
+        "tags": [
+          "operations"
+        ]
+      }
+    },
+    "/booking/trip-cases/{ref}/readiness": {
+      "get": {
+        "operationId": "case_readiness_booking_trip_cases__ref__readiness_get",
+        "parameters": [
+          {
+            "description": "Trip case UUID or code (TC-000123)",
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "description": "Trip case UUID or code (TC-000123)",
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Case Readiness Booking Trip Cases  Ref  Readiness Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Case Readiness",
         "tags": [
           "operations"
         ]

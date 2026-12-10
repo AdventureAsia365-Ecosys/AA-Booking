@@ -32,6 +32,7 @@ import type { TripCaseDetail } from "@/lib/api/types";
 import { agencyOpsApi } from "@/lib/api/agencyOps";
 import { CostVsBilled } from "./CostVsBilled";
 import { SupplierGroups } from "./SupplierGroups";
+import { PretravelCard } from "./PretravelCard";
 import {
   Input,
   Select,
@@ -327,6 +328,7 @@ export function SuppliersTab({ c }: { c: TripCaseDetail }) {
       </Section>
 
       <SupplierGroups c={c} data={data} canWrite={canWrite} sold={sold} onDone={refresh} />
+      <PretravelCard c={c} canWrite={canWrite} sold={sold} />
 
       {data && versionItems(data).length > 0 && (
         <Section title={t("Items without a live booking")} description={t("Rooms and services of the approved version that no live supplier booking covers.")}>

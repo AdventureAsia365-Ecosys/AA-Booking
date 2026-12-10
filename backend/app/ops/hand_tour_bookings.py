@@ -189,6 +189,7 @@ def unbooked_row(line: Any) -> dict[str, Any]:
         "bookable": reason is None,
         "skip_reason": reason,
         "waive_reason": None,
+        "line_item_id": line["version_item_id"],  # AA-1363: a line with no operating DMC is booked by hand on it
     }
 
 

@@ -33,6 +33,7 @@ from app import b2c
 from app.auth.staff import Staff, get_pool, require
 from app.errors import Invalid
 from app.ops import files as ops_files
+from app.ops import pretravel
 from app.ops import supplier_bookings as service
 
 router = APIRouter(prefix="/booking", tags=["operations"])
@@ -160,6 +161,9 @@ async def create(body: NewBooking, ref: CaseRef, staff: CanWrite, pool: Pool) ->
             if body.version_item_id is not None:
                 raise Invalid("one_source", "a booking books a version item or a tour component, not both")
             return await service.create_part(conn, staff, ref, data)
+        # AA-1363: the itinerary item of a tour line with no components books the whole line (it makes it ready).
+        if body.version_item_id is not None and (tour := await pretravel.create_for_tour_line(conn, staff, ref, data)):
+            return tour
         return await service.create(conn, staff, ref, data)
 
 

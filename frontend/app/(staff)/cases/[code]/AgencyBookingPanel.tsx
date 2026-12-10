@@ -57,27 +57,53 @@ function useMoneyText(): (m: { amount: string; currency: string }) => string {
   return (m) => formatMoney(m.amount, m.currency);
 }
 
-/** Header button: the vouchers file of a confirmed agency booking (opens in a new tab to print). */
+// AA-1363 scope 1: the release reasons that refuse the staff download (409 voucher_unpaid / voucher_lines_open).
+const HARD_WAIT: Record<string, string> = {
+  payment: "the agency has not paid in full",
+  suppliers: "a line or a supplier booking is not confirmed",
+};
+
+/** Header button: the vouchers file of a confirmed agency booking (opens in a new tab to print). AA-1363: while the
+ *  agency has not paid in full or a line is open, it says why instead, with a preview for staff to check them. */
 export function VouchersButton({ code }: { code: string }) {
   const t = useT(MSG);
+  const tx = useTx();
   const canRead = useCan("b2b_desk.read");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
+  const release = useQuery({
+    queryKey: ["voucher-release", code],
+    queryFn: () => agencyOpsApi.voucherRelease(code),
+    enabled: canRead,
+    retry: false,
+  });
   if (!canRead) return null;
-  async function open() {
+  const why = (release.data?.release.waiting_for ?? []).filter((w) => w in HARD_WAIT);
+  async function open(preview: boolean) {
     setBusy(true);
     setFailed(null);
     try {
-      openBlob(await agencyOpsApi.vouchers(code));
+      openBlob(await agencyOpsApi.vouchers(code, preview));
     } catch (e) {
-      setFailed(e instanceof ApiError && e.status === 404 ? t("No confirmed agency booking yet") : t("The vouchers could not be opened"));
+      setFailed(e instanceof ApiError && e.status === 404 ? t("No confirmed agency booking yet") : errorText(e) || t("The vouchers could not be opened"));
     } finally {
       setBusy(false);
     }
   }
+  if (why.length > 0) {
+    return (
+      <span className="inline-flex flex-wrap items-center gap-2" data-testid="vouchers-waiting">
+        <Pill tone="warning">{t("Vouchers wait: {0}", why.map((w) => tx(HARD_WAIT[w])).join("; "))}</Pill>
+        <Button variant="ghost" size="sm" disabled={busy} onClick={() => open(true)}>
+          <FileText size={14} /> {busy ? t("Preparing…") : t("Preview vouchers")}
+        </Button>
+        {failed && <span className="text-type-caption text-danger">{failed}</span>}
+      </span>
+    );
+  }
   return (
     <span className="inline-flex items-center gap-2">
-      <Button variant="ghost" disabled={busy} onClick={open}>
+      <Button variant="ghost" disabled={busy} onClick={() => open(false)}>
         <FileText size={14} /> {busy ? t("Preparing…") : t("Vouchers")}
       </Button>
       {failed && <span className="text-[12px] text-danger">{failed}</span>}

@@ -19,12 +19,18 @@ place of service on the day. Generated from the stored data, never uploaded (B2B
 **When the agency gets them** (ADR 0024 decision 13, AA-1363 scope 1: "vouchers only when the agency has paid in
 full and every line is confirmed"; ``release``): the booking is confirmed and not cancelled, the agency paid it in full
 (its settlement invoice lines of the booking are ``paid``: a full line, or the deposit and the balance lines, the rule
-of the supplier payout gate, :func:`app.ops.payout_gate.agency_paid`), no supplier booking of the case still waits
-(``pending`` / ``requested``), and the first service day is at most ``b2b_voucher_release_days_before`` days away
-(Pricing > Policy, seeded 7 by bk-090; ops time zone). Until then the agency route answers no voucher and ``release``
-says what it waits for (``payment``, ``suppliers``, ``date``, ``cancelled``) and from which day the date allows it.
-Staff (the B2B desk) always see the vouchers of a confirmed booking with the same ``release``, so they can check
-them before the agency can download them.
+of the supplier payout gate, :func:`app.ops.payout_gate.agency_paid`), nothing keeps the case from being ready
+(``suppliers``: AA-1363, bk-094 ``v_trip_case_supply_blockers``: no agency line on the desk, no part-less tour line
+without a confirmed booking, no waiting supplier booking, no item or component without one), and the first service
+day is at most ``b2b_voucher_release_days_before`` days away (Pricing > Policy, seeded 7 by bk-090; ops time zone).
+Until then the agency route answers no voucher and ``release`` says what it waits for (``payment``, ``suppliers``,
+``date``, ``cancelled``) and from which day the date allows it.
+Staff (the B2B desk) always preview the vouchers of a confirmed booking with the same ``release``, so they can check
+them before the agency can download them; the staff download (the file staff send the agency) is refused 409
+``voucher_unpaid`` / ``voucher_lines_open`` while the booking is unpaid or a line is open (AA-1363 scope 1,
+:func:`refusal`). While it is refused, the preview cannot stand in for a voucher (:func:`not_valid`): every voucher
+loses its confirmation number and every printed page says ``PREVIEW - NOT VALID``. The agency route keeps contract
+1.22: no voucher and ``release.waiting_for``, never a 409.
 
 **No traveller names and no prices.** The agency's CRM prints its lead traveller's name on its own copy (CRM-side
 merge). A cancelled booking has no valid voucher (the list is empty). JSON (the contract ``BookingVouchers``) or
@@ -66,12 +72,21 @@ LEFT JOIN booking.b2b_quote_lines ql ON ql.quote_id = $2::uuid AND ql.line_no = 
 WHERE sb.trip_case_id = $1::uuid AND sb.status = 'confirmed'
 ORDER BY sb.service_date NULLS LAST, sb.service_time NULLS LAST, sb.code
 """
-# The case's live supplier bookings: how many still wait for the supplier, and the first service day.
+# AA-1363 (bk-094): how many things still keep the case from being ready (an agency line on the desk, a part-less tour
+# line without a confirmed booking, a waiting supplier booking, an item or tour component with no booking: every line
+# confirmed, booking.v_trip_case_supply_blockers), and the first service day of its live supplier bookings.
 SUPPLY_SQL = """
-SELECT count(*) FILTER (WHERE sb.status IN ('pending', 'requested')) AS open,
-       min(sb.service_date) FILTER (WHERE sb.status IN ('pending', 'requested', 'confirmed')) AS first_service
-FROM booking.supplier_bookings sb WHERE sb.trip_case_id = $1::uuid
+SELECT (SELECT count(*) FROM booking.v_trip_case_supply_blockers x WHERE x.trip_case_id = $1::uuid) AS open,
+       (SELECT min(sb.service_date) FROM booking.supplier_bookings sb
+         WHERE sb.trip_case_id = $1::uuid AND sb.status IN ('pending', 'requested', 'confirmed')) AS first_service
 """
+# AA-1363 scope 1: the staff download of the vouchers (the file staff send the agency) is refused while the agency has
+# not paid in full or a line is open, in this order (409 code); the preview (``preview=true``) always answers, marked
+# not valid and without confirmation numbers while a refusal holds (:func:`not_valid`).
+REFUSALS = (
+    ("payment", "voucher_unpaid", "the agency has not paid this booking in full"),
+    ("suppliers", "voucher_lines_open", "a line or a supplier booking of this booking is not confirmed yet"),
+)
 
 
 async def ops_contact(conn: asyncpg.Connection) -> dict[str, str] | None:
@@ -200,6 +215,26 @@ async def load(
     }
 
 
+def refusal(state: dict[str, Any]) -> tuple[str, str] | None:
+    """(409 code, message) that refuses the staff download of vouchers in this release state, or None (AA-1363)."""
+    waiting = set(state.get("waiting_for") or ())
+    return next(((code, text) for reason, code, text in REFUSALS if reason in waiting), None)
+
+
+NOT_VALID = "PREVIEW - NOT VALID"
+
+
+def not_valid(doc: dict[str, Any]) -> dict[str, Any]:
+    """The staff preview of vouchers whose download is refused (AA-1363 scope 1): a copy in which no voucher can be used
+    at the place of service. Every voucher loses its confirmation number and is marked ``not_valid`` (JSON); the HTML
+    prints :data:`NOT_VALID` on every voucher page, not only above the first."""
+    return {
+        **doc,
+        "not_valid": True,
+        "vouchers": [{**v, "confirmation_ref": None, "not_valid": True} for v in doc["vouchers"]],
+    }
+
+
 def public(doc: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in doc.items() if not k.startswith("_")}
 
@@ -210,6 +245,10 @@ VOUCHER_STYLE = (
 .voucher{page-break-after:always;border:1px solid #d1d9e0;border-radius:8px;padding:20px;margin-bottom:24px}
 .voucher:last-child{page-break-after:auto}.no{font-family:monospace;font-size:15px}
 .notice{border:1px solid #d4a72c;background:#fff8c5;border-radius:8px;padding:10px 14px;margin-bottom:16px}
+.void{position:relative;border:2px dashed #cf222e}
+.void::after{content:"PREVIEW - NOT VALID";position:absolute;top:45%;left:0;right:0;text-align:center;
+transform:rotate(-18deg);font-size:44px;font-weight:700;color:rgba(207,34,46,.22);pointer-events:none}
+.stamp{color:#cf222e;font-weight:700;letter-spacing:.04em;margin:0 0 8px}
 """
 )
 
@@ -246,6 +285,12 @@ def render_html(doc: dict[str, Any]) -> str:
     e = html.escape
     contact = doc["ops_contact"]
     contact_text = contact["label"] if contact else ""
+    void = bool(doc.get("not_valid"))
+    stamp = (
+        f'<p class="stamp">{e(NOT_VALID)}: not issued to the agency; the confirmation number is withheld.</p>'
+        if void
+        else ""
+    )
     pages = []
     for v in doc["vouchers"]:
         place = v.get("place") or {}
@@ -259,7 +304,7 @@ def render_html(doc: dict[str, Any]) -> str:
             ("Travellers", confirmation._travellers(v["travellers"])),
             *([("Place", place["name"])] if place.get("name") else []),
             *([("Address", place["address"])] if place.get("address") else []),
-            ("Confirmation number", v["confirmation_ref"] or "-"),
+            ("Confirmation number", "Withheld until issued" if void else v["confirmation_ref"] or "-"),
             ("Agency reference", doc["proposal_ref"]),
         ]
         if contact_text:
@@ -267,7 +312,7 @@ def render_html(doc: dict[str, Any]) -> str:
         rows = "".join(f"<dt>{e(k)}</dt><dd>{e(str(val))}</dd>" for k, val in facts)
         note = f"<p><strong>Note:</strong> {e(v['note'])}</p>" if v["note"] else ""
         pages.append(
-            '<section class="voucher">'
+            f'<section class="voucher{" void" if void else ""}">{stamp}'
             f'<p class="muted">{e(doc.get("_issuer") or "")}</p>'
             f'<h1>Service voucher <span class="no">{e(v["voucher_no"])}</span></h1>'
             f"<dl>{rows}</dl>{note}"

@@ -1717,6 +1717,22 @@ the tariff) answers 404 `partner_not_found` for it, never an empty list (S300 au
   notification `trip_case.gate_blocked` per case, target and reasons. Open checks never block a move. "Today" is the
   date in the ops time zone (`b2b_ops_timezone`, Asia/Ho_Chi_Minh) and the job's transactions run in that zone, so
   the guard's `current_date` agrees. First runs are a DRY RUN (see Jobs).
+- **Pre-travel hard gates** (AA-1363, bk-094; PR-33 steps 8 and 9; `app.ops.pretravel`, `app.ops.travel_gates`):
+  `booking.v_trip_case_supply_blockers` lists what keeps a sold trip from being ready (`desk_open`: an agency line still
+  on request; `tour_no_parts`: a confirmed tour line with no components and no confirmed booking of its itinerary item;
+  `booking_waiting`; `item_not_booked`; `part_not_booked`). The supply state is `confirming` while a `desk_open` or
+  `tour_no_parts` row exists, so `pre_departure` waits for them; `on_trip` re-checks the supply (the guard refuses a
+  case whose supply reopened after pre_departure) **and** needs every confirmed supplier booking of the travel window
+  (service date from the start to the end date, or none) confirmed or reconfirmed on or after `start_date -
+  supplier_reconfirm_days` (Pricing > Policy, seeded 7, ops time zone; reason `not_reconfirmed`). The database guard
+  names up to 10 blockers in its refusal; the job result and the gate notice name the blocking lines and the bookings
+  to reconfirm. Staff record a reconfirmation on the Suppliers tab ("Ready to travel" card, `POST
+  /booking/supplier-bookings/{id}/reconfirm`, ops.write, audited `supplier_booking.reconfirmed`; a re-request clears it,
+  bk-094 trigger); `GET /booking/trip-cases/{ref}/readiness` feeds the card. A part-less tour line (sold before the
+  split, or a hand-priced tour with no operating DMC) is booked whole by hand on its itinerary item (`POST
+  /trip-cases/{ref}/supplier-bookings` with that `version_item_id`; "Book the whole tour" on the Tour components list).
+  The daily job `bk_open_lines_alert` tells staff (`trip_case.open_lines`, once per trip and ops day) about the open
+  lines of B2B trips starting within `open_lines_alert_days` (seeded 14).
 - Writes on a cancelled / completed case are 409 `case_closed`; an inactive assignee is 422 `staff_not_assignable`.
 - `GET /booking/trip-checks` also returns `counts` (open / overdue / done / not applicable / all under the same owner,
   check, case and search filters; overdue = open and due before today, as the board) and, per row, the trip's
@@ -2508,7 +2524,14 @@ Decisions in `docs/implementation-notes/AA-1359.md`; code `app/b2b/final_quote.p
   service is at most `b2b_voucher_release_days_before` days away (Pricing > Policy, seeded 7; ops time zone). Until
   then the agency answer has no voucher and `release` says what it waits for (`payment`, `suppliers`, `date`,
   `cancelled`) and `from_date`; staff always preview them with the same `release` (the HTML says "Preview: not yet
-  issued to the agency").
+  issued to the agency"). **AA-1363 (bk-094):** `suppliers` now means any blocker of the case
+  (`v_trip_case_supply_blockers`: a desk line, a part-less tour line, a waiting or missing booking), and the staff
+  download (`preview` false, the file staff send the agency) is refused 409 `voucher_unpaid` / `voucher_lines_open`
+  (with `waiting_for` and the open `lines`) while the booking is unpaid or a line is open; `?preview=true` always
+  answers, but while the download is refused the preview is no usable voucher (`vouchers.not_valid`): every voucher has
+  `confirmation_ref` null and `not_valid` true (JSON), and every printed voucher page carries "PREVIEW - NOT VALID" and
+  "Withheld until issued" in place of the confirmation number (HTML). The case header then shows why ("Vouchers wait: …") and a "Preview vouchers" button instead of the
+  download. The agency route keeps contract 1.22 (no voucher, `release.waiting_for`; never a 409).
 - **Manifest, step 1** (`app.b2b.manifest`, `GET /booking/b2b-desk/departures/{id}/manifest`, page
   `/b2b-desk/manifest/{id}` from the desk's Departures tab, `format=html` prints): confirmed bookings on a departure
   (agency, its ref, case, travellers by age band less partial cancellations, rooms, line status) and the supplier
@@ -2647,6 +2670,7 @@ singleton index). Runner rules since AA-751 (port of CIS `shared/jobs/queue.py`)
 | `bk_price_recompute` | AA-1029 R4 (root ADR 0005 d3, ADR 0019 b15): queued by a maintenance hook whenever the watermark of its inputs moves (approvals, contract / rate / plan edits, component count, the UTC day; key = its hash). For every plan with a component or a computed row, one transaction each: the cost sheet (see "Tour price chain"), hand rows kept, the set stored only when it changed (audit `trip_plan.prices_recomputed`, dated history `cost_sheet`). A plan that fails is counted and the run raises at the end (retried; the others are stored). Payload `{plan_id?}`. Not deploy-gate exempt (seconds to a minute). |
 | `bk_case_lifecycle` | AA-682 S2 (bk-027): queued once per UTC day by the `OpsDailySchedule` hook (first pass at or after 01:00 UTC, key `bk_case_lifecycle:<UTC date>`). Moves open sold cases along the travel dates (`pre_departure`, `on_trip`, `completed`; see "Trip checks and the case lifecycle"), one gate notice `trip_case.gate_blocked` per blocked case / target / reasons (`notifications_reminder_uq`), and clears emergency contacts + check notes at trip end + 90 days. Batches of 200 cases, `FOR UPDATE SKIP LOCKED`, a savepoint per move. **DRY RUN first** (DM-7.2): a manual run is a DRY RUN unless `dry_run: false`; the scheduled run stays a DRY RUN until one live run over every case (no `case_ids`) has succeeded. Payload `{trigger, dry_run?, case_ids?}` (ids only, ≤ 50); result = mode, ops date + zone, move counts, moved / blocked case codes (≤ 50), cleared counts. Runs readable at `GET /booking/case-lifecycle/runs`. Not deploy-gate exempt (seconds). AA-969 (root ADR 0019 d16): the clearing never touches a case of the pilot tenant (`party_tenant_id`). |
 | `bk_ops_reminders` | AA-682 S2: same daily hook and key pattern. Notifications only, each once (`reminder_key`, `ON CONFLICT DO NOTHING`): `supplier_booking.waiting` (requested more than `supplier_answer_days` ago; to the requester, else the shared queue; again after a re-request) and `trip_check.due` (open check due within `trip_check_reminder_days` or overdue; to the assignee, else the shared queue; again when the due date changes). S3 (bk-028): `payment.due_soon` (a schedule row of a sent invoice due within `payment_due_soon_days`) and `invoice.overdue` (past due, at the steps of `payment_overdue_reminder_days` [1, 7], the highest step reached), each one staff row (the case's sales owner, else the shared queue) + one customer My Trips row (no e-mail); read in the ops time zone. S4 (bk-030): `supplier_bill.due` (a received or approved bill due within `supplier_bill_due_soon_days`, then once more when overdue; shared staff queue). Never writes money. Not deploy-gate exempt. |
+| `bk_open_lines_alert` | AA-1363 (bk-094): queued once per UTC day by the `OpenLinesDailySchedule` hook (first pass at or after 01:00 UTC, key `bk_open_lines_alert:<UTC date>`), or by staff (`POST /booking/open-lines-alert/runs` `{dry_run, case_ids}`, ops.write, a DRY RUN by default). B2B trips before travel (confirmed, supplier confirming, pre-departure) starting within `open_lines_alert_days` (14) with a blocker of `v_trip_case_supply_blockers` or, once the reconfirmation window opened, a booking not reconfirmed: one staff notification `trip_case.open_lines` per trip and ops day (`reminder_key` `open_lines:<ops date>`, shared queue) naming the lines (at most 10). Scheduled runs are live (an alert only). Payload ids only (`trigger`, `dry_run`, `case_ids` ≤ 50); result = mode, ops date, window, counts, case codes. Runs readable at `GET /booking/case-lifecycle/runs`. Not deploy-gate exempt (seconds). |
 | `bk_saas_invoice_draft` | AA-1037 R4 (root ADR 0019 d9): the software-fee drafts of a month (payload `period` YYYY-MM, optional `tenant_id`): every live subscription (active, past_due) of `catalog.v_tenant_billing_v1` (CIS 377; `skipped` without it) gives `subscription` / `extra_seats` lines on the agency's draft (AA-1116 S284: a per-seat plan's seats above its included seats on the `extra_seats` line, at the plan's extra-seat price, else the seat price; the CIS quote's rule) (one live invoice per agency, kind, period start and currency); a plan without a price gives a zero line (`price_missing`); a re-run replaces the job lines of a draft and leaves an issued invoice alone. Queued daily by `DraftSchedule` for the current month (key per month) and by staff (`POST /booking/agency-billing/runs`). One transaction per agency; a failing agency is counted and the run raises at the end. Not deploy-gate exempt (seconds). |
 | `bk_agency_invoice_reminders` | AA-1037 extras G4: once a day (`ReminderSchedule`, key per day; payload `day`), the overdue issued agency invoices with a balance (at most 500): per invoice the highest step reached (`agency_reminder_steps_days` + the credit stop at `suspend_after_days`) not yet in `booking.agency_invoice_reminder` is e-mailed (outside prod to the staff inbox) and recorded, or recorded `skipped` without a billing e-mail. No `SES_FROM_ADDRESS` (or no staff inbox outside prod): `skipped`, nothing written. A failed send is counted, the others are kept and the run raises (retried); a sending pause fails it. Not deploy-gate exempt (seconds). |
 | `bk_settlement_draft` | AA-1037 R4, fees only since AA-1361 (bk-084): the tour settlement drafts of a month (default: the closed month): one `cancellation_fee` line per booking cancelled before the period end (the fee less what was billed on any invoice, monthly or per booking; a credit when negative) and one `departure_fee` line per approved departure fee; one live line per (hold, role), so nothing is billed twice and an unbilled earlier event lands on the next run. A confirmed booking's deposit / balance / full are per-booking invoices (`bk_booking_invoices`). Queued daily by `DraftSchedule` for the previous month and by staff. Not deploy-gate exempt. |
@@ -3728,6 +3752,17 @@ value `{"serve_enabled": true, "serve_per_minute": 30, "serve_per_client_per_min
 10-3000. Role `booking` gains `UPDATE (value, updated_at)` on `booking.settings`, and the trigger
 `settings_update_guard` refuses it any row but `workqueue` (every other row stays read-only to the app). No new table,
 no personal data. The running code does not read the row until the code PR.
+
+### `bk-094` (AA-1363: the pre-travel hard gates — needs `bk-050`, `bk-065`)
+
+A **contract** file (MIG-4; the code PR raises readiness to bk-094). `booking.supplier_bookings` gains
+`reconfirmed_at` / `reconfirmed_by` (staff id), CHECK `supplier_bookings_reconfirmed_chk` (both or neither) and the
+trigger `supplier_bookings_reconfirm_guard` (never on insert, only on a booking that stays confirmed and not before its
+confirmation, never cleared by hand; a re-request clears it). New view `booking.v_trip_case_supply_blockers` (read-only
+to the app). `v_trip_case_supply_state` replaced with the same columns: `confirming` while a `desk_open` or
+`tour_no_parts` blocker exists. `trip_cases_post_sale_guard()` replaced: `pre_departure` and `on_trip` need the supply
+`booked` / `none` and name up to 10 blockers. Two pricing policy parameters, version 1 approved by another actor:
+`supplier_reconfirm_days` (7) and `open_lines_alert_days` (14). No new table, no personal data.
 
 ## Out of scope today
 

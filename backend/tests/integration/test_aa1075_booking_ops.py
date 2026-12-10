@@ -169,17 +169,24 @@ async def test_staff_entry_vouchers_manifest_reduce_and_cancel(
     mine = await _ok(await c.get(f"/b2b/v1/bookings/{case_id}/vouchers", headers=_m2m(m2m)))
     assert mine["vouchers"] == [] and mine["release"]["status"] == "waiting"
     assert mine["release"]["waiting_for"] == ["payment", "date"] and mine["release"]["days_before"] == 7
+    # AA-1363 scope 1: the staff download is refused while the agency has not paid in full; the preview answers.
+    refused = await c.get(f"/b2b-desk/bookings/{entry['trip_case']['code']}/vouchers", headers=sales)
+    assert refused.status_code == 409 and refused.json()["detail"] == "voucher_unpaid"
+    assert refused.json()["waiting_for"] == ["payment", "date"] and refused.json()["lines"] == []
     staff_view = await _ok(
-        await c.get(f"/b2b-desk/bookings/{entry['trip_case']['code']}/vouchers?format=json", headers=sales)
+        await c.get(f"/b2b-desk/bookings/{entry['trip_case']['code']}/vouchers?format=json&preview=true", headers=sales)
     )
     (voucher,) = staff_view["vouchers"]
     assert voucher["service_time"] == "07:45" and voucher["pickup_point"] == "Lobby, Willowmere Hotel"
-    assert voucher["confirmation_ref"] == "RR-55" and voucher["travellers"] == {"adult": 3, "child": 1, "infant": 1}
+    assert voucher["travellers"] == {"adult": 3, "child": 1, "infant": 1}
+    # AA-1363 scope 1: the preview of a refused download is no usable voucher: no confirmation number, marked not valid.
+    assert voucher["confirmation_ref"] is None and voucher["not_valid"] is True and staff_view["not_valid"] is True
     assert "supplier" not in voucher and voucher["place"] is None  # a service: never the DMC's name
-    assert "Red River DMC" not in str(staff_view)
-    page = await c.get(f"/b2b-desk/bookings/{entry['trip_case']['code']}/vouchers", headers=sales)
-    assert page.status_code == 200 and "RR-55" in page.text and "Lead traveller" in page.text
+    assert "Red River DMC" not in str(staff_view) and "RR-55" not in str(staff_view)
+    page = await c.get(f"/b2b-desk/bookings/{entry['trip_case']['code']}/vouchers?preview=true", headers=sales)
+    assert page.status_code == 200 and "RR-55" not in page.text and "Lead traveller" in page.text
     assert "Preview: not yet issued to the agency" in page.text and "Red River DMC" not in page.text
+    assert page.text.count('<section class="voucher void">') == 1 and page.text.count("PREVIEW - NOT VALID:") == 1
     assert page.headers["content-security-policy"].startswith("default-src 'none'")
 
     # The departure manifest: counts only, both bookings, the supplier booking.

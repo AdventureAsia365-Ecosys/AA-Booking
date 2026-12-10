@@ -23,6 +23,12 @@ values of that step in :mod:`app.pricing.policy_params`; section "operations", a
 
 AA-1149 (bk-065): the default and maximum length of a can-operate sale exception, in the existing section
 "operations", approved by the administrator group; read by :mod:`app.catalog.sell_exceptions`.
+
+AA-1363 (bk-094; PR-33 steps 8 and 9): the two day counts of the pre-travel gates, section "operations", approved by
+the pricing group (product / operations) like the other lifecycle days: ``supplier_reconfirm_days`` (7; a trip goes on
+trip only when every confirmed supplier booking of its travel window was confirmed or reconfirmed at most this many
+days before the start; :mod:`app.ops.lifecycle`, :mod:`app.ops.pretravel`) and ``open_lines_alert_days`` (14; the
+daily alert of open lines of a trip starting within it, :mod:`app.ops.open_lines_alert`).
 """
 
 from __future__ import annotations
@@ -40,6 +46,8 @@ ADDON_DAYS_AHEAD = "addon_days_ahead"
 CONTRACT_EXPIRY_ALERT_DAYS = "contract_expiry_alert_days"
 CONTRACT_EXPIRY_MAIL_ROLES = "contract_expiry_mail_roles"
 SEASON_SYNC_RECHECK_DAYS = "season_sync_recheck_days"
+SUPPLIER_RECONFIRM_DAYS = "supplier_reconfirm_days"  # AA-1363 (bk-094)
+OPEN_LINES_ALERT_DAYS = "open_lines_alert_days"  # AA-1363 (bk-094)
 # The built-in Booking staff roles (= app.auth.staff.STAFF_ROLES, by a test; plain data, so not imported from there).
 # Not a business option list: custom roles (booking.staff_role) follow their based_on role when the e-mail is sent.
 STAFF_ROLE_CHOICES = ("admin", "contracting", "content_creator", "finance", "sales")
@@ -152,5 +160,33 @@ SPECS: tuple[dict[str, Any], ...] = (
         "section": "operations",
         "minimum": Decimal("1"),
         "maximum": Decimal("90"),
+    },
+    {
+        "key": SUPPLIER_RECONFIRM_DAYS,
+        "type": "integer",
+        "unit": "days",
+        "question": "PR-33",
+        "group": "pricing",
+        "label": "Reconfirm suppliers before travel (days)",
+        "help": "A trip goes on trip only when every supplier booking of its travel dates was confirmed or reconfirmed "
+        "at most this many days before the start date.",
+        "used_by": "app.ops.lifecycle",
+        "section": "operations",
+        "minimum": Decimal("1"),
+        "maximum": Decimal("30"),
+    },
+    {
+        "key": OPEN_LINES_ALERT_DAYS,
+        "type": "integer",
+        "unit": "days",
+        "question": "PR-33",
+        "group": "pricing",
+        "label": "Open lines alert before travel (days)",
+        "help": "Staff are told every day about a trip starting within this many days that still has a line, a "
+        "supplier booking or a reconfirmation open.",
+        "used_by": "app.ops.open_lines_alert",
+        "section": "operations",
+        "minimum": Decimal("1"),
+        "maximum": Decimal("60"),
     },
 )

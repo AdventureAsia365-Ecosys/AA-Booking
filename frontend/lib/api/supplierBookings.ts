@@ -11,6 +11,8 @@
 //   GET   /booking/supplier-bookings/summary                          dashboard tile
 //   PATCH /booking/supplier-bookings/{id}                             facts while pending / requested, notes always
 //   POST  /booking/supplier-bookings/{id}/request | confirm | decline | cancel | rerequest
+//   POST  /booking/supplier-bookings/{id}/reconfirm                   AA-1363: the supplier reconfirmed (T-7)
+//   GET   /booking/trip-cases/{ref}/readiness                         AA-1363: what blocks the trip, what to reconfirm
 //   POST  /booking/ops-files  ·  GET /booking/ops-files/{id}/download  ·  POST /booking/ops-files/{id}/remove
 //
 // "Confirmed & Booked" is the supply state `booked` (design D1): a computed badge, never a case status.
@@ -94,6 +96,9 @@ export interface SupplierBooking {
   quantity: number | null;
   /** The tour day of a tour component. */
   tour_day: number | null;
+  /** AA-1363 (bk-094): when staff recorded the supplier's reconfirmation before travel (cleared by a re-request). */
+  reconfirmed_at?: IsoDateTime | null;
+  reconfirmed_by?: string | null;
   files: OpsFile[];
   created_at: IsoDateTime;
   updated_at: IsoDateTime;
@@ -133,6 +138,28 @@ export interface UnbookedPart {
     | "no_operating_dmc"
     | null;
   waive_reason: string | null;
+  /** AA-1363: the itinerary item of a tour line with no components; booking it books the whole line by hand. */
+  line_item_id?: string | null;
+}
+
+/** AA-1363 (bk-094): what keeps a sold trip from being ready, one row per line or booking. */
+export interface SupplyBlocker {
+  kind: "desk_open" | "tour_no_parts" | "booking_waiting" | "item_not_booked" | "part_not_booked";
+  ref: string;
+  label: string | null;
+  service_date: IsoDate | null;
+  /** The English sentence the backend writes for staff (line refs, booking codes, item positions only). */
+  text: string;
+  /** An agency line (on the desk, or a tour line without a confirmed booking). */
+  line: boolean;
+}
+
+export interface TripReadiness {
+  trip_case: { id: string; code: string; status: string };
+  ready: boolean;
+  blockers: SupplyBlocker[];
+  reconfirm: { days: number; from_date: IsoDate | null; open: boolean; missing: { id: string; code: string }[] };
+  today: IsoDate;
 }
 
 export function isPart(row: UnbookedItem | UnbookedPart): row is UnbookedPart {
@@ -227,6 +254,9 @@ export const supplierBookingsApi = {
   decline: (id: string, decline_code: DeclineCode) =>
     bkSend<SupplierBooking>(`supplier-bookings/${enc(id)}/decline`, { body: { decline_code } }),
   cancel: (id: string, reason: string) => bkSend<SupplierBooking>(`supplier-bookings/${enc(id)}/cancel`, { body: { reason } }),
+  /** AA-1363: the supplier reconfirmed a confirmed booking close to travel (audited; again later moves the time). */
+  reconfirm: (id: string) => bkSend<SupplierBooking>(`supplier-bookings/${enc(id)}/reconfirm`),
+  readiness: (ref: string) => bkGet<TripReadiness>(`trip-cases/${enc(ref)}/readiness`),
   rerequest: (id: string, reason: string) =>
     bkSend<SupplierBooking>(`supplier-bookings/${enc(id)}/rerequest`, { body: { reason } }),
   upload: (body: {

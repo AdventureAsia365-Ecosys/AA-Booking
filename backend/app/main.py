@@ -59,6 +59,7 @@ from app.observability.request_id import RequestIdMiddleware, unhandled_error_ha
 from app.observability.security_headers import SecurityHeadersMiddleware
 from app.ops import files as ops_files
 from app.ops import lifecycle as ops_lifecycle
+from app.ops import open_lines_alert
 from app.outbox import OutboxSequencer
 from app.retention import jobs as retention_jobs
 from app.routers import (
@@ -152,6 +153,8 @@ def create_app(
                 **tour_lifecycle.HANDLERS,
                 # AA-1046: the case lifecycle and the reminders move and name B2B cases only (b2c cases are history).
                 **ops_lifecycle.build_handlers(),
+                # AA-1363 (bk-094): the daily alert of open lines of a trip starting soon.
+                **open_lines_alert.HANDLERS,
                 # AA-1028 R1 slice 2: booking.b2b_partners, the projection of every CIS tenant (catalog view, CIS 357).
                 tenant_pull.KIND: tenant_pull.build_handler(settings.cognito_m2m_crm_client_id),
                 # AA-1093 L3: the Booking step of the tenant offboarding erasure (apply behind a kill switch).
@@ -208,6 +211,8 @@ def create_app(
                     contract_expiry.ExpiryDailySchedule(),
                     # AA-682 S2 (bk-027): daily case lifecycle + operations reminders.
                     ops_lifecycle.OpsDailySchedule(),
+                    # AA-1363: daily, the open lines of the trips starting within open_lines_alert_days.
+                    open_lines_alert.OpenLinesDailySchedule(),
                     # AA-975 (bk-022): stamp the feed order of committed outbox rows.
                     OutboxSequencer(),
                 ),

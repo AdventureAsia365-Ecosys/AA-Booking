@@ -36,6 +36,13 @@ const SKIP_LABEL: Record<NonNullable<UnbookedPart["skip_reason"]>, string> = {
   no_operating_dmc: "No operating DMC on the tour: add by hand", // AA-1362: a hand-priced tour, booked whole
 };
 const OPEN = new Set(["supplier_not_active", "item_not_active", null]);
+// AA-1363: a confirmed tour line with no components is booked whole by hand on its itinerary item (line_item_id); its
+// confirmation makes the line ready for travel.
+const WHOLE_LINE = new Set(["sold_before_split", "no_operating_dmc"]);
+
+function wholeLine(p: UnbookedPart): boolean {
+  return !p.quote_part_id && !!p.line_item_id && p.b2b_line_status === "confirmed" && WHOLE_LINE.has(p.skip_reason ?? "");
+}
 
 interface Group {
   id: string;
@@ -158,6 +165,7 @@ function PartRow({
             {tx(SKIP_LABEL[p.skip_reason])}
           </Pill>
         )}
+        <BookLineButton p={p} writable={writable} onBook={onBook} />
         {actionable && (
           <>
             <Button size="sm" variant="ghost" onClick={() => onBook(p)}>
@@ -170,6 +178,17 @@ function PartRow({
         )}
       </span>
     </li>
+  );
+}
+
+/** AA-1363: "Book the whole tour" on a confirmed tour line with no components (it makes the line ready to travel). */
+function BookLineButton({ p, writable, onBook }: { p: UnbookedPart; writable: boolean; onBook: (p: UnbookedPart) => void }) {
+  const t = useT(MSG);
+  if (!writable || !wholeLine(p)) return null;
+  return (
+    <Button size="sm" variant="ghost" onClick={() => onBook(p)}>
+      {t("Book the whole tour")}
+    </Button>
   );
 }
 
@@ -188,7 +207,9 @@ function supplierOptions(items: { id: string; code: string; company_name: string
 }
 
 function partBooking(part: UnbookedPart, supplier: string, what: string | null) {
-  const body = { supplier_id: supplier, quote_part_id: part.quote_part_id };
+  const body = part.quote_part_id
+    ? { supplier_id: supplier, quote_part_id: part.quote_part_id }
+    : { supplier_id: supplier, version_item_id: part.line_item_id ?? null };
   return what === null ? body : { ...body, item_description: what.trim() || null };
 }
 
