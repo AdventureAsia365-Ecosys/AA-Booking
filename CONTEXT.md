@@ -2528,7 +2528,9 @@ Decisions in `docs/implementation-notes/AA-1359.md`; code `app/b2b/final_quote.p
   (`v_trip_case_supply_blockers`: a desk line, a part-less tour line, a waiting or missing booking), and the staff
   download (`preview` false, the file staff send the agency) is refused 409 `voucher_unpaid` / `voucher_lines_open`
   (with `waiting_for` and the open `lines`) while the booking is unpaid or a line is open; `?preview=true` always
-  answers. The case header then shows why ("Vouchers wait: …") and a "Preview vouchers" button instead of the
+  answers, but while the download is refused the preview is no usable voucher (`vouchers.not_valid`): every voucher has
+  `confirmation_ref` null and `not_valid` true (JSON), and every printed voucher page carries "PREVIEW - NOT VALID" and
+  "Withheld until issued" in place of the confirmation number (HTML). The case header then shows why ("Vouchers wait: …") and a "Preview vouchers" button instead of the
   download. The agency route keeps contract 1.22 (no voucher, `release.waiting_for`; never a 409).
 - **Manifest, step 1** (`app.b2b.manifest`, `GET /booking/b2b-desk/departures/{id}/manifest`, page
   `/b2b-desk/manifest/{id}` from the desk's Departures tab, `format=html` prints): confirmed bookings on a departure

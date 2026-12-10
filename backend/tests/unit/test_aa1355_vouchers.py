@@ -132,6 +132,25 @@ async def test_staff_preview_the_vouchers_before_the_agency_gets_them() -> None:
 
 
 @pytest.mark.asyncio
+async def test_a_refused_preview_cannot_stand_in_for_a_voucher() -> None:
+    # AA-1363 scope 1: while the download is refused (unpaid), the preview withholds every confirmation number and
+    # marks every voucher page not valid, so it cannot be printed and sent before the agency pays.
+    doc = await vouchers.load(_conn(today=date(2027, 2, 28), paid=()), CASE, partner_id=None, now=NOW, staff=True)
+    assert doc is not None and vouchers.refusal(doc["release"]) is not None
+    void = vouchers.not_valid(doc)
+    body = vouchers.public(void)
+    assert body["not_valid"] is True and len(body["vouchers"]) == 2
+    assert all(v["confirmation_ref"] is None and v["not_valid"] is True for v in body["vouchers"])
+    assert [v["confirmation_ref"] for v in doc["vouchers"]] == ["INN-77", "RW-9"]  # the loaded doc is untouched
+    page = vouchers.render_html(void)
+    assert "INN-77" not in page and "RW-9" not in page
+    assert page.count('<section class="voucher void">') == 2
+    assert page.count(f'<p class="stamp">{vouchers.NOT_VALID}:') == 2  # on every voucher page, not only the first
+    plain = vouchers.render_html(doc)  # a download that is not refused stays unmarked
+    assert 'class="voucher void"' not in plain and 'class="stamp"' not in plain and "INN-77" in plain
+
+
+@pytest.mark.asyncio
 async def test_a_missing_release_value_is_unavailable() -> None:
     conn = _conn(today=date(2027, 2, 28), policy=[r for r in _policy(7) if r["param_key"] != vouchers.RELEASE_DAYS])
     with pytest.raises(policy_values.PolicyUnavailable):
