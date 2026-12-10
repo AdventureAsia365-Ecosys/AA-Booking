@@ -13,10 +13,10 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { ApiError } from "@/lib/api/client";
 import { tripChecksApi, type ReadinessState, type TripReadiness } from "@/lib/api/tripChecks";
 import { PAGE_SIZES, useOffsetPage } from "@/lib/useOffsetPage";
-import { DataTable, DateText, FilterBar, Pill, Section, TripCaseStatusBadge, useUrlFilters } from "@/ui";
+import { DataTable, DateText, FilterBar, Pill, Section, Tabs, TripCaseStatusBadge, useUrlFilters } from "@/ui";
 import { checkProgress } from "@/ui/booking/caseFacts";
 import { daysUntil } from "@/ui/booking/tripReadiness";
-import { SavedTabs } from "@/app/(staff)/_parts/SavedTabs";
+import { LIST_TABS, tabCount } from "@/ui/booking/listTabs";
 import { useT } from "@/ui/core/useI18n";
 import { MSG } from "./ReadinessBoard.messages";
 
@@ -184,12 +184,12 @@ export function ReadinessBoard() {
 
   return (
     <>
-      <SavedTabs
-        param="state"
+      <Tabs
+        {...LIST_TABS}
         ariaLabel={t("Trip readiness")}
         active={state}
-        onSelect={pickState}
-        tabs={STATES.map(({ key, label }) => ({ key, label: t(label), count: counts?.[key], countPending: !counts && board.isPending }))}
+        onChange={pickState}
+        tabs={STATES.map(({ key, label }) => ({ key, label: t(label), count: tabCount(counts?.[key], !counts && board.isPending) }))}
       />
       <Section>
         <DataTable<TripReadiness>

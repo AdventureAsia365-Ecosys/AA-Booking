@@ -21,10 +21,11 @@ import {
   PersonCell,
   Pill,
   Section,
+  Tabs,
   TripCaseStatusBadge,
   useUrlFilters,
   } from "@/ui";
-import { SavedTabs } from "@/app/(staff)/_parts/SavedTabs";
+import { LIST_TABS, tabCount as countSlot } from "@/ui/booking/listTabs";
 import { QueryError, isForbidden } from "./_parts/QueryError";
 import { StatusMultiSelect, parseStatuses } from "./_parts/StatusMultiSelect";
 import { sortStaff, useStaffDirectory } from "./_parts/StaffSelect";
@@ -150,13 +151,16 @@ export default function TripCasesPage() {
         </Section>
       ) : (
         <>
-          <SavedTabs
+          <Tabs
+            {...LIST_TABS}
+            ariaLabel={tx("Saved filters")}
             tabs={CASE_TABS.map(({ key, label }) => ({
               key,
               label: tx(label),
-              count: tabCount(key, summary.data),
-              countPending: summary.isPending && key !== "mine" && key !== "unassigned",
+              count: countSlot(tabCount(key, summary.data), summary.isPending && key !== "mine" && key !== "unassigned"),
             }))}
+            active={tab.key}
+            onChange={(key) => set("tab", key === CASE_TABS[0].key ? null : key)}
           />
           <Section>
             {list.isError ? (

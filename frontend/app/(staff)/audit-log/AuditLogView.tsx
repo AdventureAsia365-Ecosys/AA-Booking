@@ -33,6 +33,7 @@ import {
   Pill,
   Section,
   SkeletonBar,
+  Tabs,
   auditActionLabel,
   auditActionTone,
   auditEntityHref,
@@ -51,7 +52,7 @@ import {
   type DiffFormat,
   type DiffLabels,
 } from "@/ui";
-import { SavedTabs } from "@/app/(staff)/_parts/SavedTabs";
+import { LIST_TABS } from "@/ui/booking/listTabs";
 import { retryUnlessClientError } from "@/ui/booking/QueryProvider";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
@@ -374,10 +375,11 @@ function SelfApprovalTabs({ show, on, onChange }: { show: boolean; on: boolean; 
   const t = useT(MSG);
   if (!show) return null;
   return (
-    <SavedTabs
+    <Tabs
+      {...LIST_TABS}
       ariaLabel={t("Audit log views")}
       active={on ? "owner_self" : "all"}
-      onSelect={(key) => onChange(key === "owner_self")}
+      onChange={(key) => onChange(key === "owner_self")}
       tabs={[
         { key: "all", label: t("All changes") },
         { key: "owner_self", label: t("Business-owner self-approvals") },

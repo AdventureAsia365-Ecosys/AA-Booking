@@ -57,11 +57,12 @@ import {
   SegmentedControl,
   Switch,
   useCan,
+  Tabs,
   useToast,
   useUrlFilters,
   type BookingTone,
 } from "@/ui";
-import { SavedTabs } from "../../_parts/SavedTabs";
+import { LIST_TABS_WRAP, tabCount } from "@/ui/booking/listTabs";
 import { ChargeFeeModal } from "../../departures/_parts/ChargeFeeModal";
 import { InboxTab, useInbox } from "./InboxTab";
 import { DepartureTiles, DueSoonTile, OnRequestTile, SupplierTiles, deskTabs } from "./DeskHeader";
@@ -112,6 +113,7 @@ function pax(p: OnRequestLine["pax"]): string {
 
 export function B2BDeskView() {
   const t = useT(MSG);
+  const tx = useTx();
   const { get, set } = useUrlFilters();
   const tab = get("tab") || "inbox";
   // Desk UX: test agencies and superseded supplier requests are hidden from every list and count unless switched on.
@@ -142,7 +144,13 @@ export function B2BDeskView() {
       </div>
       <Section>
         <div className="mb-4">
-          <SavedTabs wrapOnPhone tabs={deskTabs(t, s, inbox.data?.total)} />
+          <Tabs
+            {...LIST_TABS_WRAP}
+            ariaLabel={tx("Saved filters")}
+            tabs={deskTabs(t, s, inbox.data?.total).map((d) => ({ ...d, count: tabCount(d.count) }))}
+            active={tab}
+            onChange={(key) => set("tab", key === "inbox" ? null : key)}
+          />
         </div>
         <DeskTab tab={tab} />
       </Section>

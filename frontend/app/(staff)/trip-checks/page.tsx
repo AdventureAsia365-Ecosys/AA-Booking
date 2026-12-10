@@ -29,13 +29,14 @@ import {
   Pill,
   Section,
   SegmentedControl,
+  Tabs,
   TripCaseStatusBadge,
   TripCheckStatusBadge,
   useCan,
   useUrlFilters,
 } from "@/ui";
 import { casePartyLabel, checkProgress, tabCountsShown } from "@/ui/booking/caseFacts";
-import { SavedTabs } from "@/app/(staff)/_parts/SavedTabs";
+import { LIST_TABS, tabCount } from "@/ui/booking/listTabs";
 import { tripChecksView, type TripChecksView } from "@/ui/booking/tripReadiness";
 import { CheckDrawer, checkTitle, isOverdue } from "./_parts/CheckDrawer";
 import { ReadinessBoard } from "./_parts/ReadinessBoard";
@@ -312,8 +313,7 @@ function useCheckTabs(fresh: TripCheckCounts | null, pending: boolean) {
   const tabs = STATUS_TABS.map(({ key, label }) => ({
     key,
     label: tx(label),
-    count: shown ? counts?.[key] : undefined,
-    countPending: shown && !counts && pending,
+    count: tabCount(shown ? counts?.[key] : undefined, shown && !counts && pending),
   }));
   return { tab, pickTab, tabs };
 }
@@ -335,6 +335,7 @@ function useListTexts(error: unknown, canRead: boolean, status: string) {
 
 /** "All checks": every check across the open sold cases, soonest due first (the list before AA-1323). */
 function CheckList({ canRead }: { canRead: boolean }) {
+  const tx = useTx();
   const { get } = useUrlFilters();
   const paging = useOffsetPage();
   const status = get("status") || "open";
@@ -347,7 +348,7 @@ function CheckList({ canRead }: { canRead: boolean }) {
 
   return (
     <>
-      {canRead && <SavedTabs active={tab} onSelect={pickTab} tabs={tabs} />}
+      {canRead && <Tabs {...LIST_TABS} ariaLabel={tx("Saved filters")} active={tab} onChange={pickTab} tabs={tabs} />}
       <Section>
         <DataTable<TripCheck>
           filters={<CheckFilters />}

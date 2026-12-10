@@ -121,8 +121,8 @@ body {
 ::-webkit-scrollbar-thumb { background: var(--aa-line); border-radius: 3px; }
 ::-webkit-scrollbar-thumb:hover { background: var(--aa-muted2); }
 
-/* AA-910 — tab strips (SavedTabs, DetailHeader, case page). They scroll sideways on a phone, but never show a
-   scrollbar: a 1 px vertical overflow (the -1px underline offset) used to draw a scrollbar under the tabs at
+/* AA-910 — tab strips (list tabs in ui/booking/listTabs.tsx, DetailHeader, case page). They scroll sideways on a
+   phone, but never show a scrollbar: a 1 px vertical overflow (the -1px underline offset) used to draw a scrollbar under the tabs at
    1440 px. `bk-tabstrip-line` draws the 1 px baseline inside the strip (an inset shadow, under the tabs' 2 px
    active underline) so nothing has to hang below it. */
 .bk-tabstrip {
@@ -136,8 +136,8 @@ body {
 .bk-tabstrip-line {
   box-shadow: inset 0 -1px 0 var(--aa-line);
 }
-/* S303 (AA-1357 live check) — `SavedTabs wrapOnPhone`: below 640 px a strip whose labels do not fit wraps to more
-   lines instead of scrolling its last tabs out of sight (the B2B desk cut "Supplier requests" at 390 px). The kit
+/* S303 (AA-1357 live check) — `LIST_TABS_WRAP` (ui/booking/listTabs.tsx): below 640 px a strip whose labels do not
+   fit wraps to more lines instead of scrolling its last tabs out of sight (the B2B desk cut "Supplier requests" at 390 px). The kit
    Tabs set `gap` inline (row and column), so the row gap needs !important; nothing overflows, so the kit's edge fade
    stays off by itself. */
 @media (max-width: 639px) {
