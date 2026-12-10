@@ -152,7 +152,6 @@ function PartRow({
   const t = useT(MSG);
   const tx = useTx();
   const actionable = writable && !!p.quote_part_id && OPEN.has(p.skip_reason);
-  const bookLine = writable && wholeLine(p);
   return (
     <li className="flex flex-wrap items-center justify-between gap-2 py-2">
       <span className="min-w-0">
@@ -166,11 +165,7 @@ function PartRow({
             {tx(SKIP_LABEL[p.skip_reason])}
           </Pill>
         )}
-        {bookLine && (
-          <Button size="sm" variant="ghost" onClick={() => onBook(p)}>
-            {t("Book the whole tour")}
-          </Button>
-        )}
+        <BookLineButton p={p} writable={writable} onBook={onBook} />
         {actionable && (
           <>
             <Button size="sm" variant="ghost" onClick={() => onBook(p)}>
@@ -183,6 +178,17 @@ function PartRow({
         )}
       </span>
     </li>
+  );
+}
+
+/** AA-1363: "Book the whole tour" on a confirmed tour line with no components (it makes the line ready to travel). */
+function BookLineButton({ p, writable, onBook }: { p: UnbookedPart; writable: boolean; onBook: (p: UnbookedPart) => void }) {
+  const t = useT(MSG);
+  if (!writable || !wholeLine(p)) return null;
+  return (
+    <Button size="sm" variant="ghost" onClick={() => onBook(p)}>
+      {t("Book the whole tour")}
+    </Button>
   );
 }
 

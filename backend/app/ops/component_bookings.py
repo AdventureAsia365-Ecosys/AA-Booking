@@ -85,9 +85,9 @@ FROM booking.b2b_holds bh
 JOIN booking.b2b_hold_lines l ON l.hold_id = bh.id
 JOIN booking.b2b_quote_lines ql ON ql.quote_id = bh.quote_id AND ql.line_no = l.line_no
 LEFT JOIN LATERAL (
-    SELECT i.id::text AS id FROM booking.trip_case_versions v
-    JOIN booking.trip_case_version_itinerary i ON i.trip_case_version_id = v.id AND i.position = ql.line_no
-    WHERE v.trip_case_id = bh.trip_case_id AND v.is_approved AND v.deleted_at IS NULL LIMIT 1
+    SELECT ti.id::text AS id FROM booking.trip_case_versions tv
+    JOIN booking.trip_case_version_itinerary ti ON ti.trip_case_version_id = tv.id AND ti.position = ql.line_no
+    WHERE tv.trip_case_id = bh.trip_case_id AND tv.is_approved AND tv.deleted_at IS NULL LIMIT 1
 ) it ON true
 WHERE bh.trip_case_id = $1::uuid AND bh.status = 'confirmed' AND ql.component_kind = 'trip_plan'
   AND ql.departure_id IS NULL AND l.status NOT IN ('declined', 'cancelled') AND ql.price_version_id IS NULL

@@ -23,7 +23,6 @@
   "backend/app/finance/supplier_orders.py::create_orders": 11,
   "backend/app/observability/sentry.py::before_send": 12,
   "backend/app/ops/files.py::upload": 16,
-  "backend/app/ops/lifecycle.py::plan": 15,
   "backend/app/ops/supplier_bills.py::record_payout": 11,
   "backend/app/ops/supplier_bills.py::update": 19,
   "backend/app/ops/supplier_bookings.py::create": 12,

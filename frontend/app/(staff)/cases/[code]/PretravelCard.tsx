@@ -27,11 +27,11 @@ function errorText(e: unknown): string {
   return e instanceof ApiError || e instanceof Error ? e.message : "Something went wrong";
 }
 
-export function PretravelCard({ c, canWrite }: { c: TripCaseDetail; canWrite: boolean }) {
+export function PretravelCard({ c, canWrite, sold }: { c: TripCaseDetail; canWrite: boolean; sold: boolean }) {
   const t = useT(MSG);
   const qc = useQueryClient();
   const toast = useToast();
-  const b2b = c.channel === "b2b";
+  const b2b = c.channel === "b2b" && sold;
   // The tab's supplier bookings (shared cache): each change there reads the readiness again.
   const bookings = useQuery({ queryKey: ["supplier-bookings", c.code], queryFn: () => supplierBookingsApi.forCase(c.code) });
   const key = ["trip-readiness", c.code, bookings.dataUpdatedAt];

@@ -75,10 +75,13 @@ class CaseFacts:
     unreconfirmed: tuple[str, ...] = ()
 
 
+Gate = tuple[str, tuple[str, ...]]  # (target, reasons)
+
+
 @dataclass
 class Plan:
     moves: list[str] = field(default_factory=list)
-    blocked: tuple[str, tuple[str, ...]] | None = None  # (target, reasons)
+    blocked: Gate | None = None
 
 
 def _on_trip_reasons(facts: CaseFacts) -> tuple[str, ...]:
@@ -91,47 +94,46 @@ def _on_trip_reasons(facts: CaseFacts) -> tuple[str, ...]:
     return tuple(reasons)
 
 
+def _step(
+    facts: CaseFacts, start: date, status: str, today: date, pre_departure_days: int
+) -> tuple[str | None, Gate | None]:
+    """The next move from ``status`` today (``start`` = the case's start date), or (None, the gate that is due but
+    blocked) / (None, None) when nothing is due yet."""
+    if status in PRE_SOURCES:
+        if start - timedelta(days=pre_departure_days) > today:
+            return None, None
+        reasons = [] if facts.supply_state in READY else ["not_booked"]
+        if status not in (B2B_PRE_SOURCES if facts.channel == "b2b" else B2C_PRE_SOURCES):
+            reasons.append("not_paid")
+        # Once the trip has started, the notice says so (a second, sharper notice).
+        blocked = ("on_trip" if start <= today else "pre_departure", tuple(reasons))
+        return (None, blocked) if reasons else ("pre_departure", None)
+    if status == "pre_departure":
+        if start > today:
+            return None, None
+        reasons = _on_trip_reasons(facts)
+        return (None, ("on_trip", reasons)) if reasons else ("on_trip", None)
+    if status == "on_trip":
+        if facts.end_date is None:
+            return None, (("completed", ("no_end_date",)) if start < today else None)
+        return ("completed", None) if facts.end_date < today else (None, None)
+    return None, None
+
+
 def plan(facts: CaseFacts, today: date, pre_departure_days: int) -> Plan:
     """The moves the facts allow today, in order, and the first gate that is due but blocked."""
     out = Plan()
-    status = facts.status
     if facts.start_date is None:
-        if status in PRE_SOURCES:
+        if facts.status in PRE_SOURCES:
             out.blocked = ("pre_departure", ("no_start_date",))
         return out
-    while True:
-        if status in PRE_SOURCES:
-            if facts.start_date - timedelta(days=pre_departure_days) > today:
-                return out
-            reasons = []
-            if facts.supply_state not in READY:
-                reasons.append("not_booked")
-            sources = B2B_PRE_SOURCES if facts.channel == "b2b" else B2C_PRE_SOURCES
-            if status not in sources:
-                reasons.append("not_paid")
-            if reasons:
-                # Once the trip has started, the notice says so (a second, sharper notice).
-                out.blocked = ("on_trip" if facts.start_date <= today else "pre_departure", tuple(reasons))
-                return out
-            status = "pre_departure"
-        elif status == "pre_departure":
-            if facts.start_date > today:
-                return out
-            if reasons := _on_trip_reasons(facts):
-                out.blocked = ("on_trip", reasons)
-                return out
-            status = "on_trip"
-        elif status == "on_trip":
-            if facts.end_date is None:
-                if facts.start_date < today:
-                    out.blocked = ("completed", ("no_end_date",))
-                return out
-            if facts.end_date >= today:
-                return out
-            status = "completed"
-        else:
-            return out
-        out.moves.append(status)
+    start = facts.start_date
+    status: str | None = facts.status
+    while status is not None:
+        status, out.blocked = _step(facts, start, status, today, pre_departure_days)
+        if status is not None:
+            out.moves.append(status)
+    return out
 
 
 def gate_text(facts: CaseFacts, target: str, reasons: tuple[str, ...], status: str) -> tuple[str, str]:
