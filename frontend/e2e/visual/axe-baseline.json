@@ -358,21 +358,9 @@
     "/suppliers/SUP-000001 [390 dark]": [],
     "/suppliers/SUP-000001 [390 light]": [],
     "/this-page-does-not-exist [1440 dark]": [],
-    "/this-page-does-not-exist [1440 light]": [
-      {
-        "rule": "color-contrast",
-        "hash": "814902a8fd26c87f",
-        "selector": ".font-display"
-      }
-    ],
+    "/this-page-does-not-exist [1440 light]": [],
     "/this-page-does-not-exist [390 dark]": [],
-    "/this-page-does-not-exist [390 light]": [
-      {
-        "rule": "color-contrast",
-        "hash": "814902a8fd26c87f",
-        "selector": ".font-display"
-      }
-    ],
+    "/this-page-does-not-exist [390 light]": [],
     "/today [1440 dark]": [],
     "/today [1440 light]": [],
     "/today [390 dark]": [],

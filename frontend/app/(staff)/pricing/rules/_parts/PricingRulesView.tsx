@@ -42,6 +42,7 @@ import {
   PageFrame,
   Pill,
   Section,
+  Tabs,
   useCan,
   formatNumber,
   useFormat,
@@ -50,7 +51,8 @@ import {
   useToast,
   useUrlFilters,
 } from "@/ui";
-import { SavedTabs } from "../../../_parts/SavedTabs";
+import { LIST_TABS, tabCount } from "@/ui/booking/listTabs";
+import { useTx } from "@/ui/local/useTx";
 import { CloseRowButtons, ClosedNote } from "../../_shared/CloseRow";
 import { NewFxRateDrawer, NewRuleDrawer } from "./PolicyDrawers";
 import { R, type RKey } from "./messages";
@@ -372,8 +374,9 @@ function FxTab({ q, rows, columns, canWrite }: { q: ListQuery; rows: FxRateRow[]
 
 function RulesAndFx() {
   const t = useT(R);
+  const tx = useTx();
   const canWrite = useCan("pricing.write");
-  const { get } = useUrlFilters();
+  const { get, set } = useUrlFilters();
   const tab = get("tab") === "fx" ? "fx" : "rules";
   const [drawer, setDrawer] = useState<"rule" | "fx" | null>(null);
   const [approving, setApproving] = useState<Approving>(null);
@@ -402,11 +405,15 @@ function RulesAndFx() {
         <strong className="text-ink">{t("bannerLead")}</strong> {t("banner")}
       </div>
       <ScheduledDropsBanner drops={drops} />
-      <SavedTabs
+      <Tabs
+        {...LIST_TABS}
+        ariaLabel={tx("Saved filters")}
         tabs={[
-          { key: "rules", label: t("tabRules") as string, count: pendingRules || undefined },
-          { key: "fx", label: t("tabFx") as string, count: pendingFx || undefined },
+          { key: "rules", label: t("tabRules") as string, count: tabCount(pendingRules || undefined) },
+          { key: "fx", label: t("tabFx") as string, count: tabCount(pendingFx || undefined) },
         ]}
+        active={tab}
+        onChange={(key) => set("tab", key === "rules" ? null : key)}
       />
       {tab === "rules" ? (
         <RulesTab q={rules} rows={ruleRows} columns={ruleColumns} />

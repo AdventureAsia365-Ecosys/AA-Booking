@@ -38,6 +38,7 @@ import {
   ChipButton,
   ConfirmDialog,
   DataTable,
+  DateField,
   DateText,
   Field,
   Input,
@@ -47,12 +48,13 @@ import {
   PageFrame,
   Section,
   Select,
+  Tabs,
   useCan,
   useStaff,
   useToast,
   useUrlFilters,
 } from "@/ui";
-import { SavedTabs } from "../../_parts/SavedTabs";
+import { LIST_TABS } from "@/ui/booking/listTabs";
 import { BillingSettings } from "./BillingSettings";
 import { HealthPill, InvoiceStatusPill, PaymentStatusPill, errorText, thisMonth } from "./shared";
 import { useLang, useT } from "@/ui/core/useI18n";
@@ -113,7 +115,8 @@ function DraftsTile({ rows, data, loading }: {
 
 export function AgencyBillingView() {
   const t = useT(MSG);
-  const { get } = useUrlFilters();
+  const tx = useTx();
+  const { get, set } = useUrlFilters();
   const tab = get("tab") || "invoices";
   const summary = useQuery({ queryKey: ["agency-billing", "summary"], queryFn: agencyBillingApi.summary });
   // AA-1116: agencies are billed in USD or VND (their CIS billing currency): each money tile lists every currency.
@@ -149,7 +152,13 @@ export function AgencyBillingView() {
         <KpiTile label={t("Overdue")} value={perCurrency((r) => r.overdue)} valueTone={overdue ? "danger" : undefined} />
         <KpiTile label={t("Waiting for approval")} value={perCurrency((r) => r.waiting)} />
       </div>
-      <SavedTabs tabs={TABS} ariaLabel={t("Agency billing")} />
+      <Tabs
+        {...LIST_TABS}
+        ariaLabel={t("Agency billing")}
+        tabs={TABS.map(({ key, label }) => ({ key, label: tx(label) }))}
+        active={tab}
+        onChange={(key) => set("tab", key === TABS[0].key ? null : key)}
+      />
       {tab === "invoices" && <InvoicesTab />}
       {tab === "payments" && <PaymentsTab />}
       {tab === "agencies" && <AgenciesTab />}
@@ -344,10 +353,10 @@ function ExportModal({ open, onClose }: { open: boolean; onClose: () => void }) 
         </Field>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label={t("From")}>
-            <Input type="date" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} />
+            <DateField value={range.from} onChange={(from) => setRange({ ...range, from })} />
           </Field>
           <Field label={t("To (included)")}>
-            <Input type="date" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} />
+            <DateField value={range.to} onChange={(to) => setRange({ ...range, to })} />
           </Field>
         </div>
       </div>

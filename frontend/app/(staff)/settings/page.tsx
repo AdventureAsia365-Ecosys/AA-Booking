@@ -38,6 +38,7 @@ import {
   SegmentedControl,
   SkeletonBar,
   Switch,
+  Tabs,
   DateText,
   staffDisplay,
   useCan,
@@ -48,7 +49,7 @@ import {
   type ThemeChoice,
   signOut,
 } from "@/ui";
-import { SavedTabs } from "@/app/(staff)/_parts/SavedTabs";
+import { LIST_TABS } from "@/ui/booking/listTabs";
 import { WorkqueueSwitch } from "@/app/(staff)/_parts/WorkqueueSwitch";
 import { retryUnlessClientError } from "@/ui/booking/QueryProvider";
 import { useBookingFormat } from "@/ui/local/useBookingFormat";
@@ -87,11 +88,18 @@ function isForbidden(e: unknown): boolean {
 
 export default function SettingsPage() {
   const tr = useT(MSG);
-  const { get } = useUrlFilters();
+  const tx = useTx();
+  const { get, set } = useUrlFilters();
   const tab = TABS.find((t) => t.key === get("tab"))?.key ?? "general";
   return (
     <PageFrame title={tr("Settings")} description={tr("Your profile, how Booking looks for you, and what you are notified about.")}>
-      <SavedTabs tabs={TABS} />
+      <Tabs
+        {...LIST_TABS}
+        ariaLabel={tx("Saved filters")}
+        tabs={TABS.map(({ key, label }) => ({ key, label: tx(label) }))}
+        active={tab}
+        onChange={(key) => set("tab", key === TABS[0].key ? null : key)}
+      />
       {tab === "general" ? <GeneralTab /> : tab === "security" ? <SecurityTab /> : <NotificationsTab />}
     </PageFrame>
   );

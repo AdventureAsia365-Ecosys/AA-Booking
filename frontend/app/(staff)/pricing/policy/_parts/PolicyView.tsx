@@ -38,6 +38,7 @@ import {
   PageFrame,
   Pill,
   Section,
+  Tabs,
   useCan,
   useFormat,
   useT,
@@ -46,7 +47,7 @@ import {
   type BookingTone,
   type ColumnDef,
 } from "@/ui";
-import { SavedTabs } from "../../../_parts/SavedTabs";
+import { LIST_TABS } from "@/ui/booking/listTabs";
 import { CancellationFees } from "./CancellationFees";
 import { ChangeDrawer } from "./ChangeDrawer";
 import { M, type MessageKey } from "./messages";
@@ -480,16 +481,19 @@ function Parameters() {
 
 function Policy() {
   const t = useT(M);
-  const { get } = useUrlFilters();
+  const { get, set } = useUrlFilters();
   const tab = get("tab") === "cancellation" ? "cancellation" : "parameters";
   return (
     <PageFrame title={t("title")} description={t("description")}>
-      <SavedTabs
+      <Tabs
+        {...LIST_TABS}
         ariaLabel={t("tabsLabel") as string}
         tabs={[
           { key: "parameters", label: t("tabParameters") as string },
           { key: "cancellation", label: t("tabCancellation") as string },
         ]}
+        active={tab}
+        onChange={(key) => set("tab", key === "parameters" ? null : key)}
       />
       {tab === "cancellation" ? <CancellationFees /> : <Parameters />}
     </PageFrame>

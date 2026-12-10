@@ -32,13 +32,14 @@ import {
   Pill,
   Section,
   Select,
+  Tabs,
   useCan,
   useToast,
   useUrlFilters,
   type BookingTone,
   type ColumnDef,
 } from "@/ui";
-import { SavedTabs } from "../../../_parts/SavedTabs";
+import { LIST_TABS, tabCount } from "@/ui/booking/listTabs";
 import { NewRateCardDrawer, NewTierDiscountDrawer, NewTierDrawer, type RateCardKind } from "./AgencyDrawers";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
@@ -85,7 +86,7 @@ export function AgencyTiersView() {
   const canWrite = useCan("pricing.write");
   const qc = useQueryClient();
   const toast = useToast();
-  const { get } = useUrlFilters();
+  const { get, set } = useUrlFilters();
   const tab = get("tab") === "agencies" ? "agencies" : get("tab") === "cards" ? "cards" : "tiers";
   const [drawer, setDrawer] = useState<DrawerKind>(null);
   const [approving, setApproving] = useState<Approving>(null);
@@ -407,12 +408,16 @@ export function AgencyTiersView() {
           </>
         )}
       </div>
-      <SavedTabs
+      <Tabs
+        {...LIST_TABS}
+        ariaLabel={tx("Saved filters")}
         tabs={[
-          { key: "tiers", label: tr("Tiers"), count: pendingCount || undefined },
+          { key: "tiers", label: tr("Tiers"), count: tabCount(pendingCount || undefined) },
           { key: "agencies", label: tr("Agencies") },
-          { key: "cards", label: tr("Rate cards"), count: pendingCards || undefined },
+          { key: "cards", label: tr("Rate cards"), count: tabCount(pendingCards || undefined) },
         ]}
+        active={tab}
+        onChange={(key) => set("tab", key === "tiers" ? null : key)}
       />
       {tab === "tiers" && (
         <>

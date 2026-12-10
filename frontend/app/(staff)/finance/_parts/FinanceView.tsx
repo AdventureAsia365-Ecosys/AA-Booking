@@ -6,8 +6,8 @@
 //   orders      supplier purchase orders (ops.read + pricing.read)
 // Every figure is net cost: commercial data, never shown to agencies.
 
-import { EmptyState, PageFrame, useCan, useUrlFilters } from "@/ui";
-import { SavedTabs } from "../../_parts/SavedTabs";
+import { EmptyState, PageFrame, Tabs, useCan, useUrlFilters } from "@/ui";
+import { LIST_TABS } from "@/ui/booking/listTabs";
 import { DeparturesTab } from "./DeparturesTab";
 import { OrdersTab } from "./OrdersTab";
 import { ProfitTab } from "./ProfitTab";
@@ -16,7 +16,7 @@ import { MSG } from "./FinanceView.messages";
 
 export function FinanceView() {
   const tr = useT(MSG);
-  const { get } = useUrlFilters();
+  const { get, set } = useUrlFilters();
   const canProfit = useCan("profit.read");
   const canPricing = useCan("pricing.read");
   const canCosts = useCan("bill.read") && canPricing;
@@ -36,7 +36,13 @@ export function FinanceView() {
         <EmptyState title={tr("No access")} description={tr("Costs need the pricing reader permission; profit needs the finance or admin role.")} />
       ) : (
         <>
-          <SavedTabs tabs={tabs} active={tab} ariaLabel={tr("Costs and profit")} />
+          <Tabs
+            {...LIST_TABS}
+            ariaLabel={tr("Costs and profit")}
+            tabs={tabs}
+            active={tab}
+            onChange={(key) => set("tab", key === tabs[0]?.key ? null : key)}
+          />
           {tab === "profit" && <ProfitTab />}
           {tab === "departures" && <DeparturesTab />}
           {tab === "orders" && <OrdersTab />}

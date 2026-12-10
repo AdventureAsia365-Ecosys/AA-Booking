@@ -28,6 +28,7 @@ import {
   Button,
   ConfirmDialog,
   DataTable,
+  DateField,
   DateText,
   Field,
   FormDrawer,
@@ -170,7 +171,7 @@ function InvoiceView({ inv }: { inv: AgencyInvoiceDetail }) {
         {draft && canWrite && (
           <div className="mt-3 flex flex-wrap items-end gap-3">
             <Field label={t("Due date (optional)")} hint={t("Empty: the agency's terms decide")}>
-              <Input type="date" value={due} onChange={(e) => setDue(e.target.value)} />
+              <DateField value={due} onChange={setDue} />
             </Field>
           </div>
         )}
@@ -459,7 +460,7 @@ function RecordPaymentDrawer({ inv, open, onClose, onDone }: { inv: AgencyInvoic
           />
         </Field>
         <Field label={t("Received on")} required>
-          <Input type="date" value={form.received_on} onChange={(e) => setForm({ ...form, received_on: e.target.value })} />
+          <DateField value={form.received_on} onChange={(received_on) => setForm({ ...form, received_on })} />
         </Field>
         <Field label={t("Bank or receipt reference")}>
           <Input value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} />

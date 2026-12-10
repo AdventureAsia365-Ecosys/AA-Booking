@@ -3,7 +3,7 @@
 //   - AA-1360: the price workbench's KPI tiles (two per row on a phone) never cut their label: "Need hotels and
 //     services" wraps to two lines instead of "Need hotels and s…" (globals.css, kit core KpiTile untouched);
 //   - AA-1357: the B2B desk's tab strip wraps on a phone, so "Supplier requests" is never cut at the edge
-//     (SavedTabs wrapOnPhone); the Supplier requests tab shows each due time in the ops time zone with its label
+//     (the kit Tabs with LIST_TABS_WRAP); the Supplier requests tab shows each due time in the ops time zone with its label
 //     ("GMT+7"), whatever the browser's zone.
 // Screenshots land in $LAYOUT_SHOTS_DIR/s303-*.png.
 

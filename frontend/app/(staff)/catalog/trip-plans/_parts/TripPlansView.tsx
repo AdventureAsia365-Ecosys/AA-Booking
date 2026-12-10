@@ -20,8 +20,8 @@ import { tripPlansApi, type TripPlanListItem } from "@/lib/api/tripPlans";
 import { PAGE_SIZES, useOffsetPage } from "@/lib/useOffsetPage";
 import { CIS_ADMIN_URL } from "@/lib/config";
 import { PLAN_SEGMENTS, PRICE_SEGMENTS, daysNights, planSegment, planSubtitle, segmentCount, segmentQuery, type PlanSegment } from "@/ui/booking/tripPlans";
-import { CisPhoto, DataTable, FilterBar, ManagedInCisLink, Money, PageFrame, Pill, Section, useCan, useStaff, useUrlFilters, RowMenu } from "@/ui";
-import { SavedTabs } from "@/app/(staff)/_parts/SavedTabs";
+import { CisPhoto, DataTable, FilterBar, ManagedInCisLink, Money, PageFrame, Pill, Section, Tabs, useCan, useStaff, useUrlFilters, RowMenu } from "@/ui";
+import { LIST_TABS_WRAP, tabCount } from "@/ui/booking/listTabs";
 import { OrphanedPlansTable } from "./OrphanedPlans";
 import { CIS_EDITOR_ROLES, SellableBadge, priceBasisLabel } from "./shared";
 import { useSellableToggle } from "./useSellableToggle";
@@ -202,17 +202,15 @@ export function TripPlansView() {
       description={t("What Booking sells, and what is left to price before agencies can buy it. Tour content is read-only here: edit it in CIS.")}
       actions={<ManagedInCisLink path="/admin/master-content" label={t("Open CIS content")} />}
     >
-      <SavedTabs
-        param="seg"
+      <Tabs
+        {...LIST_TABS_WRAP}
         ariaLabel={t("Trip plan lists")}
         active={segment}
-        onSelect={pickSegment}
-        wrapOnPhone
+        onChange={pickSegment}
         tabs={segments.map((key) => ({
           key,
           label: t(SEGMENT_LABEL[key]),
-          count: segmentCount(key, f) ?? undefined,
-          countPending: !f && facets.isPending,
+          count: tabCount(segmentCount(key, f), !f && facets.isPending),
         }))}
       />
       <Section>
