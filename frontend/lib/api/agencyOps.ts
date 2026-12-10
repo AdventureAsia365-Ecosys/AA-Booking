@@ -9,7 +9,8 @@
 //   POST /booking/b2b-desk/bookings/{ref}/cancel?dry_run (Idempotency-Key) · GET …/cancellation
 //   POST /booking/b2b-desk/bookings/{ref}/cancellation/override | /approve {fee_override_pct seen} | /reject
 //   POST /booking/b2b-desk/bookings/{ref}/lines/{line_ref}/reduce?dry_run · GET …/reductions
-//   GET  /booking/b2b-desk/bookings/{ref}/vouchers (HTML) · GET /booking/b2b-desk/departures/{id}/manifest
+//   GET  /booking/b2b-desk/bookings/{ref}/vouchers (HTML; AA-1363: 409 voucher_unpaid / voucher_lines_open unless
+//        ?preview=true; ?format=json&preview=true = the release state) · GET /booking/b2b-desk/departures/{id}/manifest
 //   GET|PUT|DELETE /booking/tour-terms/{source_id}                        a tour's deposit terms (billing_config.write)
 //   PUT  /booking/catalog/trip-plans/{source_id}/age-bands                child / infant ages (trip_plan.write)
 //   POST /booking/supplier-bookings/{id}/cancel-fee                       the supplier's cancellation fee
@@ -250,6 +251,14 @@ export interface Manifest {
   }[];
 }
 
+/** The agency's release state of the vouchers (contract booking.b2b.v1 1.22 VoucherRelease). */
+export interface VoucherRelease {
+  status: "issued" | "waiting";
+  waiting_for: ("cancelled" | "payment" | "suppliers" | "date")[];
+  from_date: IsoDate | null;
+  days_before: number;
+}
+
 export interface TourTerms {
   id: string;
   trip_plan_id: string;
@@ -326,7 +335,11 @@ export const agencyOpsApi = {
       idempotencyKey: key,
     }),
   reductions: (ref: string) => bkGet<{ items: Reduction[] }>(`b2b-desk/bookings/${enc(ref)}/reductions`),
-  vouchers: (ref: string) => html(`b2b-desk/bookings/${enc(ref)}/vouchers`),
+  vouchers: (ref: string, preview = false) =>
+    html(`b2b-desk/bookings/${enc(ref)}/vouchers${preview ? "?preview=true" : ""}`),
+  /** AA-1363: the agency's release state of the vouchers (why staff cannot download them yet). */
+  voucherRelease: (ref: string) =>
+    bkGet<{ release: VoucherRelease }>(`b2b-desk/bookings/${enc(ref)}/vouchers`, { format: "json", preview: true }),
   manifest: (departureId: string) => bkGet<Manifest>(`b2b-desk/departures/${enc(departureId)}/manifest`),
   manifestHtml: (departureId: string) => html(`b2b-desk/departures/${enc(departureId)}/manifest?format=html`),
 

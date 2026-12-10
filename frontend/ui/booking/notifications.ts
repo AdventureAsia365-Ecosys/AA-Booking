@@ -24,6 +24,8 @@ export const NOTIFICATION_TYPE_LABEL: Record<string, string> = {
   // Type filter can select each one. AA-682 operations (app/ops/lifecycle.py, supplier_bookings.py, payments.py,
   // invoices.py) and retention (app/retention/jobs.py).
   "trip_case.gate_blocked": "Case cannot move on",
+  // AA-1363 (bk-094): the daily alert of open lines of a trip starting soon (app/ops/open_lines_alert.py).
+  "trip_case.open_lines": "Open lines before travel",
   "trip_check.due": "Trip check due",
   "supplier_booking.waiting": "Supplier not answering",
   "supplier_booking.cancel_with_supplier": "Cancel with supplier",

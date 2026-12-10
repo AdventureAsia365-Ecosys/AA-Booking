@@ -306,7 +306,8 @@ async def test_on_trip_needs_the_reconfirmation(admin: asyncpg.Connection, pool:
     assert await _status(admin, sold["case"]) == "pre_departure"
     async with pool.acquire() as conn:
         ready = await pretravel.readiness(conn, sold["code"])
-    assert ready["ready"] and ready["reconfirm"]["missing"] == [booking["code"]] and ready["reconfirm"]["open"]
+    assert ready["ready"] and ready["reconfirm"]["open"]
+    assert ready["reconfirm"]["missing"] == [{"id": booking["id"], "code": booking["code"]}]
     assert ready["reconfirm"]["days"] == 7 and ready["reconfirm"]["from_date"] == today - timedelta(days=7)
 
     async with pool.acquire() as conn, conn.transaction():

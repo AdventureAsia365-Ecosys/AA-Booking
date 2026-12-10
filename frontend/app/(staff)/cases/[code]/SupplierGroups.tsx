@@ -36,6 +36,13 @@ const SKIP_LABEL: Record<NonNullable<UnbookedPart["skip_reason"]>, string> = {
   no_operating_dmc: "No operating DMC on the tour: add by hand", // AA-1362: a hand-priced tour, booked whole
 };
 const OPEN = new Set(["supplier_not_active", "item_not_active", null]);
+// AA-1363: a confirmed tour line with no components is booked whole by hand on its itinerary item (line_item_id); its
+// confirmation makes the line ready for travel.
+const WHOLE_LINE = new Set(["sold_before_split", "no_operating_dmc"]);
+
+function wholeLine(p: UnbookedPart): boolean {
+  return !p.quote_part_id && !!p.line_item_id && p.b2b_line_status === "confirmed" && WHOLE_LINE.has(p.skip_reason ?? "");
+}
 
 interface Group {
   id: string;
@@ -145,6 +152,7 @@ function PartRow({
   const t = useT(MSG);
   const tx = useTx();
   const actionable = writable && !!p.quote_part_id && OPEN.has(p.skip_reason);
+  const bookLine = writable && wholeLine(p);
   return (
     <li className="flex flex-wrap items-center justify-between gap-2 py-2">
       <span className="min-w-0">
@@ -157,6 +165,11 @@ function PartRow({
           <Pill tone="neutral" dot={false} title={p.waive_reason ?? undefined}>
             {tx(SKIP_LABEL[p.skip_reason])}
           </Pill>
+        )}
+        {bookLine && (
+          <Button size="sm" variant="ghost" onClick={() => onBook(p)}>
+            {t("Book the whole tour")}
+          </Button>
         )}
         {actionable && (
           <>
@@ -188,7 +201,9 @@ function supplierOptions(items: { id: string; code: string; company_name: string
 }
 
 function partBooking(part: UnbookedPart, supplier: string, what: string | null) {
-  const body = { supplier_id: supplier, quote_part_id: part.quote_part_id };
+  const body = part.quote_part_id
+    ? { supplier_id: supplier, quote_part_id: part.quote_part_id }
+    : { supplier_id: supplier, version_item_id: part.line_item_id ?? null };
   return what === null ? body : { ...body, item_description: what.trim() || null };
 }
 

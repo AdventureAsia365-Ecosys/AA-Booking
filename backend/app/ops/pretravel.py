@@ -99,7 +99,14 @@ async def readiness(conn: asyncpg.Connection, ref: str) -> dict[str, Any]:
     today = await lifecycle.ops_today(conn, tz)
     days = await reconfirm_days(conn, await policy_values.today_utc(conn), staff=True)
     found = await blockers(conn, case["id"])
-    missing = list(await conn.fetchval(UNRECONFIRMED_SQL, case["id"], days, tz) or [])
+    codes = list(await conn.fetchval(UNRECONFIRMED_SQL, case["id"], days, tz) or [])
+    missing = [
+        dict(r)
+        for r in await conn.fetch(
+            "SELECT id::text AS id, code FROM booking.supplier_bookings WHERE code = ANY($1::text[]) ORDER BY code",
+            codes,
+        )
+    ]
     start = case["start_date"]
     return {
         "trip_case": {"id": case["id"], "code": case["code"], "status": case["status"]},
