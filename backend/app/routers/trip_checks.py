@@ -16,7 +16,16 @@ sessions stay read-only by the global rule in ``app.auth.staff``.
 - ``GET /trip-cases/{ref}/checks``: one case's checks, board counts and the derived checks (suppliers, payment).
 - ``POST /trip-cases/{ref}/checks``: add a custom check.
 - ``PATCH /trip-checks/{id}``: status, assignee, due date, note, custom title, emergency contact (B2C only).
-- ``GET /case-lifecycle/runs``: the latest ``bk_case_lifecycle`` / ``bk_ops_reminders`` runs (mode, moves, counts).
+- ``GET /case-lifecycle/runs``: the latest ``bk_case_lifecycle`` / ``bk_ops_reminders`` / ``bk_open_lines_alert``
+  runs (mode, moves, counts).
+
+AA-1363 (bk-094, the pre-travel gates, :mod:`app.ops.pretravel`):
+
+- ``GET /trip-cases/{ref}/readiness``: what keeps a sold trip from being ready (the blocking lines) and the supplier
+  bookings still to reconfirm before it goes on trip (503 ``policy_unavailable`` without the reconfirm days in force).
+- ``POST /supplier-bookings/{id}/reconfirm``: staff record that the supplier reconfirmed a confirmed booking (409
+  ``not_confirmed`` otherwise; audited).
+- ``POST /open-lines-alert/runs`` ``{dry_run, case_ids}``: queue the daily open-lines alert now (a DRY RUN by default).
 """
 
 from __future__ import annotations
@@ -31,7 +40,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app import b2c
 from app.auth.staff import Staff, get_pool, require
-from app.ops import lifecycle
+from app.errors import NotFound
+from app.ops import lifecycle, open_lines_alert, pretravel
 from app.ops import trip_checks as service
 
 router = APIRouter(prefix="/booking", tags=["operations"])
@@ -41,6 +51,7 @@ CanRead = Annotated[Staff, Depends(require("ops.read"))]
 CanWrite = Annotated[Staff, Depends(require("ops.write"))]
 CaseRef = Annotated[str, Path(min_length=1, max_length=64, description="Trip case UUID or code (TC-000123)")]
 CheckId = Annotated[UUID, Path(description="trip check UUID")]
+BookingId = Annotated[UUID, Path(description="supplier booking UUID")]
 StaffKey = Annotated[str, Field(min_length=1, max_length=200)]
 
 
@@ -132,3 +143,36 @@ async def patch_check(body: CheckChanges, check_id: CheckId, staff: CanWrite, po
 async def lifecycle_runs(_: CanRead, pool: Pool, limit: Annotated[int, Query(ge=1, le=50)] = 20) -> dict[str, Any]:
     async with pool.acquire() as conn:
         return await lifecycle.recent_runs(conn, limit)
+
+
+# ── AA-1363: the pre-travel gates ────────────────────────────────────────────
+
+
+class AlertRun(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    dry_run: bool = True
+    case_ids: list[UUID] | None = Field(default=None, min_length=1, max_length=lifecycle.MAX_CASE_IDS)
+
+
+@router.get("/trip-cases/{ref}/readiness")
+async def case_readiness(ref: CaseRef, _: CanRead, pool: Pool) -> dict[str, Any]:
+    async with pool.acquire() as conn:
+        found = await pretravel.readiness(conn, ref)
+    if not found:
+        raise NotFound("trip_case_not_found", f"trip case {ref} not found")
+    return found
+
+
+@router.post("/supplier-bookings/{booking_id}/reconfirm", responses=b2c.GONE_RESPONSE)
+async def reconfirm_booking(booking_id: BookingId, staff: CanWrite, pool: Pool) -> dict[str, Any]:
+    async with pool.acquire() as conn, conn.transaction():
+        await b2c.refuse_b2c_supplier_booking_write(conn, str(booking_id))  # AA-1037: a b2c case is read-only
+        return await pretravel.reconfirm(conn, staff, str(booking_id))
+
+
+@router.post("/open-lines-alert/runs", status_code=202)
+async def run_open_lines_alert(body: AlertRun, staff: CanWrite, pool: Pool) -> dict[str, Any]:
+    async with pool.acquire() as conn, conn.transaction():
+        ids = [str(i) for i in body.case_ids] if body.case_ids else None
+        return await open_lines_alert.enqueue_now(conn, staff, dry_run=body.dry_run, case_ids=ids)

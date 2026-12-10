@@ -10,16 +10,20 @@ carry case codes and counts only (no personal data).
 - ``pre_departure`` once ``start_date - pre_departure_days`` is reached, when the supply is ``booked`` or ``none`` and,
   for a B2C case, the case is ``paid`` (the money track, bk-028; until then every B2C case is blocked ``not_paid``). A
   B2B case moves from ``confirmed`` / ``supplier_confirming`` (never a money status);
-- ``on_trip`` from ``pre_departure`` on the start date; ``completed`` from ``on_trip`` the day after the end date.
+- ``on_trip`` from ``pre_departure`` on the start date, once the supply is still ready and every confirmed supplier
+  booking of the travel window was (re)confirmed within ``supplier_reconfirm_days`` (AA-1363, bk-094); ``completed``
+  from ``on_trip`` the day after the end date. The pure plan, its reasons and the notice text:
+  :mod:`app.ops.travel_gates`.
 
 Moves chain in one run (a case the job missed for days catches up: confirmed → pre_departure → on_trip → completed),
 each one a system UPDATE (empty ``booking.actor``, status note "Auto: …", audit actor ``aa682:case_lifecycle``) that
-the database guard checks again. A gate that is due but blocked (``not_booked``, ``not_paid``, ``no_start_date``,
-``no_end_date``, or ``refused`` by the guard) raises one staff notification ``trip_case.gate_blocked`` per case, target
-and reasons (``notifications_reminder_uq``); the case keeps its status. Open trip checks never block a move (the trip
-date is a fact); their count travels in the notice and the result. **Dates are read in the ops time zone**
-(``b2b_ops_timezone``, default Asia/Ho_Chi_Minh): "today" is that zone's date and every write transaction sets the
-session ``TimeZone`` to it, so the guard's ``current_date`` is the same day whatever the server or pool zone.
+the database guard checks again. A gate that is due but blocked (``not_booked``, ``not_reconfirmed``, ``not_paid``,
+``no_start_date``, ``no_end_date``, or ``refused`` by the guard) raises one staff notification
+``trip_case.gate_blocked`` per case, target and reasons (``notifications_reminder_uq``), naming the blocking lines and
+the bookings to reconfirm; the case keeps its status. Open trip checks never block a move (the trip date is a fact);
+their count travels in the notice and the result. **Dates are read in the ops time zone** (``b2b_ops_timezone``,
+default Asia/Ho_Chi_Minh): "today" is that zone's date and every write transaction sets the session ``TimeZone`` to
+it, so the guard's ``current_date`` is the same day whatever the server or pool zone.
 
 It also clears, once the trip ended ``emergency_contact_keep_days`` ago (a pricing policy parameter, S279), the
 emergency contact and the notes of the case's trip checks (data standards DM-7 row of ``trip_case_checks``) and stamps
@@ -75,6 +79,23 @@ from app.jobs import queue
 from app.jobs.queue import Job
 from app.jobs.worker import Handler, PermanentError
 from app.notifications import service as notifications
+from app.ops.travel_gates import (  # noqa: F401 — the plan and its constants moved there (AA-1363), read as lifecycle.*
+    ACTIVE,
+    ALERT_KIND,
+    B2B_PRE_SOURCES,
+    B2C_PRE_SOURCES,
+    BLOCKING_ARRAY,
+    MAX_NAMED,
+    PRE_SOURCES,
+    REASON_LABEL,
+    RECONFIRM_DAYS,
+    TARGET_LABEL,
+    UNRECONFIRMED_ARRAY,
+    CaseFacts,
+    Plan,
+    gate_text,
+    plan,
+)
 from app.pricing import policy_values
 
 log = logging.getLogger(__name__)
@@ -109,21 +130,8 @@ POLICY_KEYS = (
     "supplier_answer_days",
     "trip_check_reminder_days",
     "supplier_bill_due_soon_days",
+    RECONFIRM_DAYS,  # AA-1363 (bk-094): the on_trip reconfirmation window
 )
-# Statuses a case leaves for pre_departure (bk-026 edges: B2B from confirmed / supplier_confirming, B2C from paid
-# once bk-028 adds that edge); the money statuses are listed so a B2C case waiting for its money shows as blocked.
-PRE_SOURCES = ("confirmed", "supplier_confirming", "invoice_sent", "payment_pending", "paid")
-B2B_PRE_SOURCES = frozenset({"confirmed", "supplier_confirming"})
-B2C_PRE_SOURCES = frozenset({"paid"})
-ACTIVE = (*PRE_SOURCES, "pre_departure", "on_trip")
-TARGET_LABEL = {"pre_departure": "Pre-departure", "on_trip": "On trip", "completed": "Completed"}
-REASON_LABEL = {
-    "not_booked": "suppliers not all confirmed",
-    "not_paid": "not paid in full",
-    "no_start_date": "no start date",
-    "no_end_date": "no end date",
-    "refused": "refused by the database guard",
-}
 
 
 # ── Settings ─────────────────────────────────────────────────────────────────
@@ -163,67 +171,6 @@ async def known_zone(conn: asyncpg.Connection, name: str) -> bool:
 
 async def ops_today(conn: asyncpg.Connection, tz: str) -> date:
     return await conn.fetchval("SELECT (now() AT TIME ZONE $1)::date", tz)
-
-
-# ── The plan (pure) ──────────────────────────────────────────────────────────
-
-
-@dataclass(frozen=True)
-class CaseFacts:
-    id: str
-    code: str
-    status: str
-    channel: str
-    start_date: date | None
-    end_date: date | None
-    supply_state: str
-    open_checks: int = 0
-
-
-@dataclass
-class Plan:
-    moves: list[str] = field(default_factory=list)
-    blocked: tuple[str, tuple[str, ...]] | None = None  # (target, reasons)
-
-
-def plan(facts: CaseFacts, today: date, pre_departure_days: int) -> Plan:
-    """The moves the facts allow today, in order, and the first gate that is due but blocked."""
-    out = Plan()
-    status = facts.status
-    if facts.start_date is None:
-        if status in PRE_SOURCES:
-            out.blocked = ("pre_departure", ("no_start_date",))
-        return out
-    while True:
-        if status in PRE_SOURCES:
-            if facts.start_date - timedelta(days=pre_departure_days) > today:
-                return out
-            reasons = []
-            if facts.supply_state not in ("booked", "none"):
-                reasons.append("not_booked")
-            sources = B2B_PRE_SOURCES if facts.channel == "b2b" else B2C_PRE_SOURCES
-            if status not in sources:
-                reasons.append("not_paid")
-            if reasons:
-                # Once the trip has started, the notice says so (a second, sharper notice).
-                out.blocked = ("on_trip" if facts.start_date <= today else "pre_departure", tuple(reasons))
-                return out
-            status = "pre_departure"
-        elif status == "pre_departure":
-            if facts.start_date > today:
-                return out
-            status = "on_trip"
-        elif status == "on_trip":
-            if facts.end_date is None:
-                if facts.start_date < today:
-                    out.blocked = ("completed", ("no_end_date",))
-                return out
-            if facts.end_date >= today:
-                return out
-            status = "completed"
-        else:
-            return out
-        out.moves.append(status)
 
 
 # ── Mode ─────────────────────────────────────────────────────────────────────
@@ -271,14 +218,14 @@ SELECT tc.id::text AS id FROM booking.trip_cases tc
  ORDER BY tc.id
  LIMIT $6
 """
-FACTS_SQL = """
+FACTS_SQL = f"""
 SELECT tc.id::text AS id, tc.code, tc.status, tc.channel, tc.start_date, tc.end_date, s.state AS supply_state,
        (SELECT count(*) FROM booking.trip_case_checks k WHERE k.trip_case_id = tc.id AND k.status = 'open')::int
-           AS open_checks
+           AS open_checks, {BLOCKING_ARRAY} AS blocking, {UNRECONFIRMED_ARRAY} AS unreconfirmed
   FROM booking.trip_cases tc JOIN booking.v_trip_case_supply_state s ON s.trip_case_id = tc.id
  WHERE tc.id = ANY($1::uuid[])
  ORDER BY tc.id
-"""
+"""  # noqa: S608 — constant fragments
 CLEAR_WHERE = """
     k.cleared_at IS NULL
     AND (k.emergency_contact_name IS NOT NULL OR k.emergency_contact_phone IS NOT NULL OR k.note IS NOT NULL)
@@ -316,6 +263,8 @@ def _facts(row: Any) -> CaseFacts:
         end_date=row["end_date"],
         supply_state=row["supply_state"],
         open_checks=row["open_checks"],
+        blocking=tuple(row["blocking"] or ()),
+        unreconfirmed=tuple(row["unreconfirmed"] or ()),
     )
 
 
@@ -330,13 +279,12 @@ def gate_key(case_id: str, target: str, reasons: tuple[str, ...]) -> str:
 async def _notify_gate(
     conn: asyncpg.Connection, facts: CaseFacts, target: str, reasons: tuple[str, ...], status: str
 ) -> bool:
-    why = ", ".join(REASON_LABEL.get(r, r) for r in reasons)
+    title, message = gate_text(facts, target, reasons, status)
     return await notifications.notify_staff_once(
         conn,
         type=GATE_TYPE,
-        title=f"{facts.code} cannot move to {TARGET_LABEL[target]}: {why}"[:200],
-        message=f"The travel date for {TARGET_LABEL[target]} is reached but the case is {status.replace('_', ' ')}"
-        f" ({why}). Open checks: {facts.open_checks}.",
+        title=title,
+        message=message,
         entity_type="trip_case",
         entity_id=facts.id,
         reminder_key=gate_key(facts.id, target, reasons),
@@ -392,6 +340,7 @@ class Tally:
         if len(self.blocked_cases) < MAX_LISTED:
             self.blocked_cases.append(
                 {"code": facts.code, "status": status or facts.status, "target": target, "reasons": list(reasons)}
+                | {"blocking": list(facts.blocking[:MAX_NAMED]), "unreconfirmed": list(facts.unreconfirmed[:MAX_NAMED])}
             )
 
 
@@ -465,7 +414,7 @@ async def run_lifecycle(
                 break
             after = ids[-1]
             tally.candidates += len(ids)
-            for row in await conn.fetch(FACTS_SQL, ids):
+            for row in await conn.fetch(FACTS_SQL, ids, rules[RECONFIRM_DAYS], tz):
                 facts = _facts(row)
                 steps = plan(facts, today, rules["pre_departure_days"])
                 if live:
@@ -762,8 +711,8 @@ SELECT id::text AS id, kind, status, created_by, created_at, started_at, finishe
 
 
 async def recent_runs(conn: asyncpg.Connection, limit: int = 20) -> dict[str, Any]:
-    """The latest runs of both kinds (status, mode, counts): what the lifecycle did or would do."""
-    rows = await conn.fetch(RUNS_SQL, list(KINDS), limit)
+    """The latest runs of the three kinds (status, mode, counts): what the lifecycle did or would do."""
+    rows = await conn.fetch(RUNS_SQL, [*KINDS, ALERT_KIND], limit)  # AA-1363: and the daily open-lines alert
     items = []
     for r in rows:
         item = dict(r)

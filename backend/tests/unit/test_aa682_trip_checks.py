@@ -146,6 +146,7 @@ async def test_lifecycle_days_are_the_policy_values() -> None:
         "supplier_answer_days": 2,
         "trip_check_reminder_days": 3,
         "supplier_bill_due_soon_days": 3,
+        "supplier_reconfirm_days": 7,  # AA-1363 (bk-094)
     }
     missing = [r for r in policy_rows() if r["param_key"] != "pre_departure_days"]
     with pytest.raises(policy_values.PolicyUnavailable):

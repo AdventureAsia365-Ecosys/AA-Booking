@@ -81,8 +81,8 @@ from app.b2b import (
     vouchers,
 )
 from app.b2b.components import ask_from_request
-from app.errors import NotFound, Unavailable
-from app.ops import lifecycle
+from app.errors import Conflict, NotFound, Unavailable
+from app.ops import lifecycle, pretravel
 from app.pricing import policy_values
 from app.routers.b2b import QuoteLineRequest
 
@@ -569,12 +569,19 @@ async def get_vouchers(
     _: CanRead,
     pool: Pool,
     format: Literal["json", "html"] = "html",  # noqa: A002 — the query parameter's name
+    preview: bool = False,
 ) -> Any:
+    """Staff preview the vouchers always (AA-1355); the download (``preview`` false) is refused 409 ``voucher_unpaid`` /
+    ``voucher_lines_open`` while the booking is unpaid or a line is open, naming the open lines (AA-1363)."""
     async with pool.acquire() as conn:
         try:  # staff always see the vouchers, with the agency's release state (AA-1355, ADR 0024 decision 13)
             doc = await vouchers.load(conn, ref, partner_id=None, now=datetime.now(UTC), staff=True)
         except policy_values.PolicyUnavailable as exc:
             raise Unavailable("policy_unavailable", str(exc)) from None
+        refused = None if doc is None or preview else vouchers.refusal(doc["release"])
+        if refused is not None:
+            lines = [b["text"] for b in await pretravel.blockers(conn, doc["booking_id"])]
+            raise Conflict(*refused, waiting_for=doc["release"]["waiting_for"], lines=lines[:20])
     if doc is None:
         raise NotFound("booking_not_found", "no confirmed B2B booking with this id or code")
     if format == "html":

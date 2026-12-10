@@ -80,6 +80,7 @@ def test_worker_runs_for_the_app_lifetime_when_enabled() -> None:
         "bk_tour_lifecycle_pull",
         "bk_case_lifecycle",  # AA-682 S2
         "bk_ops_reminders",
+        "bk_open_lines_alert",  # AA-1363: open lines of the trips starting soon
         "bk_tenant_pull",  # AA-1028 R1 slice 2
         "bk_tenant_erase",  # AA-1093 L3: the Booking step of the tenant offboarding erasure
         "bk_trip_plan_sync",  # AA-1029 R4: every published CIS tour gets a trip plan
@@ -116,6 +117,7 @@ def test_worker_runs_for_the_app_lifetime_when_enabled() -> None:
         "DepartureDailySchedule",  # AA-1073: the departure watch and the allotment release, once a day
         "ExpiryDailySchedule",  # AA-1151: the supplier contract expiry announcement, once a day
         "OpsDailySchedule",
+        "OpenLinesDailySchedule",  # AA-1363: the open lines of the trips starting soon, once a day
         "OutboxSequencer",
     ]
     # AA-751: retention runs keep no progress checkpoint, so a shutdown fails them instead of releasing them.

@@ -19,12 +19,16 @@ place of service on the day. Generated from the stored data, never uploaded (B2B
 **When the agency gets them** (ADR 0024 decision 13, AA-1363 scope 1: "vouchers only when the agency has paid in
 full and every line is confirmed"; ``release``): the booking is confirmed and not cancelled, the agency paid it in full
 (its settlement invoice lines of the booking are ``paid``: a full line, or the deposit and the balance lines, the rule
-of the supplier payout gate, :func:`app.ops.payout_gate.agency_paid`), no supplier booking of the case still waits
-(``pending`` / ``requested``), and the first service day is at most ``b2b_voucher_release_days_before`` days away
-(Pricing > Policy, seeded 7 by bk-090; ops time zone). Until then the agency route answers no voucher and ``release``
-says what it waits for (``payment``, ``suppliers``, ``date``, ``cancelled``) and from which day the date allows it.
-Staff (the B2B desk) always see the vouchers of a confirmed booking with the same ``release``, so they can check
-them before the agency can download them.
+of the supplier payout gate, :func:`app.ops.payout_gate.agency_paid`), nothing keeps the case from being ready
+(``suppliers``: AA-1363, bk-094 ``v_trip_case_supply_blockers``: no agency line on the desk, no part-less tour line
+without a confirmed booking, no waiting supplier booking, no item or component without one), and the first service
+day is at most ``b2b_voucher_release_days_before`` days away (Pricing > Policy, seeded 7 by bk-090; ops time zone).
+Until then the agency route answers no voucher and ``release`` says what it waits for (``payment``, ``suppliers``,
+``date``, ``cancelled``) and from which day the date allows it.
+Staff (the B2B desk) always preview the vouchers of a confirmed booking with the same ``release``, so they can check
+them before the agency can download them; the staff download (the file staff send the agency) is refused 409
+``voucher_unpaid`` / ``voucher_lines_open`` while the booking is unpaid or a line is open (AA-1363 scope 1,
+:func:`refusal`). The agency route keeps contract 1.22: no voucher and ``release.waiting_for``, never a 409.
 
 **No traveller names and no prices.** The agency's CRM prints its lead traveller's name on its own copy (CRM-side
 merge). A cancelled booking has no valid voucher (the list is empty). JSON (the contract ``BookingVouchers``) or
@@ -66,12 +70,20 @@ LEFT JOIN booking.b2b_quote_lines ql ON ql.quote_id = $2::uuid AND ql.line_no = 
 WHERE sb.trip_case_id = $1::uuid AND sb.status = 'confirmed'
 ORDER BY sb.service_date NULLS LAST, sb.service_time NULLS LAST, sb.code
 """
-# The case's live supplier bookings: how many still wait for the supplier, and the first service day.
+# AA-1363 (bk-094): how many things still keep the case from being ready (an agency line on the desk, a part-less tour
+# line without a confirmed booking, a waiting supplier booking, an item or tour component with no booking: every line
+# confirmed, booking.v_trip_case_supply_blockers), and the first service day of its live supplier bookings.
 SUPPLY_SQL = """
-SELECT count(*) FILTER (WHERE sb.status IN ('pending', 'requested')) AS open,
-       min(sb.service_date) FILTER (WHERE sb.status IN ('pending', 'requested', 'confirmed')) AS first_service
-FROM booking.supplier_bookings sb WHERE sb.trip_case_id = $1::uuid
+SELECT (SELECT count(*) FROM booking.v_trip_case_supply_blockers x WHERE x.trip_case_id = $1::uuid) AS open,
+       (SELECT min(sb.service_date) FROM booking.supplier_bookings sb
+         WHERE sb.trip_case_id = $1::uuid AND sb.status IN ('pending', 'requested', 'confirmed')) AS first_service
 """
+# AA-1363 scope 1: the staff download of the vouchers (the file staff send the agency) is refused while the agency has
+# not paid in full or a line is open, in this order (409 code); the preview (``preview=true``) always answers.
+REFUSALS = (
+    ("payment", "voucher_unpaid", "the agency has not paid this booking in full"),
+    ("suppliers", "voucher_lines_open", "a line or a supplier booking of this booking is not confirmed yet"),
+)
 
 
 async def ops_contact(conn: asyncpg.Connection) -> dict[str, str] | None:
@@ -198,6 +210,12 @@ async def load(
         "_issuer": doc.get("issuer"),
         "_staff": staff,
     }
+
+
+def refusal(state: dict[str, Any]) -> tuple[str, str] | None:
+    """(409 code, message) that refuses the staff download of vouchers in this release state, or None (AA-1363)."""
+    waiting = set(state.get("waiting_for") or ())
+    return next(((code, text) for reason, code, text in REFUSALS if reason in waiting), None)
 
 
 def public(doc: dict[str, Any]) -> dict[str, Any]:

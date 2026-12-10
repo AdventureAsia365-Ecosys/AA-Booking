@@ -32,7 +32,7 @@ def _conn(*, today: date, paid: tuple[str, ...] = ("full",), open_lines: int = 0
     conn.on("SELECT quote_id::text FROM booking.b2b_holds", "30000000-0000-4000-8000-000000000003")
     conn.on("LEFT JOIN booking.hotels h", VOUCHER_ROWS)
     conn.on(
-        "FILTER (WHERE sb.status IN ('pending', 'requested')) AS open", {"open": open_lines, "first_service": FIRST}
+        "FROM booking.v_trip_case_supply_blockers x WHERE x.trip_case_id", {"open": open_lines, "first_service": FIRST}
     )
     conn.on("SELECT (now() AT TIME ZONE", today)
     conn.on(

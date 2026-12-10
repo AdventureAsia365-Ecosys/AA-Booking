@@ -167,4 +167,50 @@ OPS_GUIDES: dict[str, dict[str, dict[str, str]]] = {
             "Giá trị ban đầu 7 ngày.",
         ),
     ),
+    # AA-1363 (bk-094): the pre-travel gates.
+    "supplier_reconfirm_days": _g(
+        (
+            "How many days before the start of a trip its supplier bookings must be confirmed or reconfirmed at the "
+            "latest. On the start date the trip goes on trip only when every confirmed supplier booking of its travel "
+            "dates was confirmed or reconfirmed (Reconfirm on the case's Suppliers tab) on or after that day; else "
+            "staff are told which bookings to reconfirm.",
+            "Reconfirmations made earlier count: less work just before travel, but a supplier's change in the last "
+            "days is caught later.",
+            "Staff reconfirm closer to travel: a late change of a supplier is caught, more calls in the last days.",
+            "Raise it when suppliers are hard to reach close to travel; lower it when late changes slip through.",
+            "Starting value 7 days (T-7).",
+        ),
+        (
+            "Booking nhà cung cấp của chuyến phải được xác nhận hoặc xác nhận lại muộn nhất bao nhiêu ngày trước ngày "
+            "bắt đầu. Đến ngày đi, chuyến chỉ sang On trip khi mọi booking nhà cung cấp đã xác nhận trong các ngày "
+            "của chuyến được xác nhận hoặc xác nhận lại (nút Reconfirm ở tab Suppliers của hồ sơ) từ ngày đó trở "
+            "đi; nếu không, nhân viên được báo cần xác nhận lại booking nào.",
+            "Xác nhận lại làm sớm hơn vẫn được tính: đỡ việc sát ngày đi, nhưng thay đổi của nhà cung cấp mấy ngày "
+            "cuối bị phát hiện muộn hơn.",
+            "Nhân viên xác nhận lại sát ngày đi hơn: bắt được thay đổi muộn của nhà cung cấp, nhiều cuộc gọi hơn mấy "
+            "ngày cuối.",
+            "Tăng khi khó liên lạc nhà cung cấp sát ngày đi; giảm khi thay đổi phút chót bị lọt.",
+            "Giá trị ban đầu 7 ngày (T-7).",
+        ),
+    ),
+    "open_lines_alert_days": _g(
+        (
+            "How many days before the start of a trip staff are told every day, once per trip and day, about what is "
+            "still open on it: an agency line on the B2B desk, a supplier booking not confirmed or not made, a "
+            "booking not reconfirmed.",
+            "The alert starts earlier: more time to close the lines, more alerts each day.",
+            "The alert starts later: fewer alerts, less time to close a line before travel.",
+            "Raise it when suppliers need long to answer; lower it when the alerts are too many to act on.",
+            "Starting value 14 days.",
+        ),
+        (
+            "Bao nhiêu ngày trước ngày bắt đầu chuyến thì nhân viên được báo mỗi ngày, mỗi chuyến một lần, về những "
+            "gì còn mở: dòng của đại lý còn trên B2B desk, booking nhà cung cấp chưa xác nhận hoặc chưa đặt, booking "
+            "chưa xác nhận lại.",
+            "Cảnh báo bắt đầu sớm hơn: nhiều thời gian đóng các dòng hơn, nhiều cảnh báo mỗi ngày hơn.",
+            "Cảnh báo bắt đầu muộn hơn: ít cảnh báo hơn, ít thời gian đóng một dòng trước ngày đi hơn.",
+            "Tăng khi nhà cung cấp cần lâu để trả lời; giảm khi cảnh báo quá nhiều để xử lý.",
+            "Giá trị ban đầu 14 ngày.",
+        ),
+    ),
 }

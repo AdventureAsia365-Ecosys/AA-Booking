@@ -77,15 +77,24 @@ ORDER BY qp.line_no, qp.part_no
 """
 # Tour lines of the confirmed hold with no part: sold before bk-065 (no snapshot); booked by hand. A hand-priced tour
 # line (a price version, AA-1189 D3) has no part either: app.ops.hand_tour_bookings books it with its operating DMC.
+# AA-1363: with the line's itinerary item (staff book the whole line on it by hand; a line whose item has a live
+# booking is not listed).
 UNSPLIT_SQL = """
-SELECT ql.line_no, ql.line_ref, ql.service_date, l.status AS line_status
+SELECT ql.line_no, ql.line_ref, ql.service_date, l.status AS line_status, it.id AS line_item_id
 FROM booking.b2b_holds bh
 JOIN booking.b2b_hold_lines l ON l.hold_id = bh.id
 JOIN booking.b2b_quote_lines ql ON ql.quote_id = bh.quote_id AND ql.line_no = l.line_no
+LEFT JOIN LATERAL (
+    SELECT i.id::text AS id FROM booking.trip_case_versions v
+    JOIN booking.trip_case_version_itinerary i ON i.trip_case_version_id = v.id AND i.position = ql.line_no
+    WHERE v.trip_case_id = bh.trip_case_id AND v.is_approved AND v.deleted_at IS NULL LIMIT 1
+) it ON true
 WHERE bh.trip_case_id = $1::uuid AND bh.status = 'confirmed' AND ql.component_kind = 'trip_plan'
   AND ql.departure_id IS NULL AND l.status NOT IN ('declined', 'cancelled') AND ql.price_version_id IS NULL
   AND NOT EXISTS (SELECT 1 FROM booking.b2b_quote_line_parts qp WHERE qp.quote_id = ql.quote_id
                    AND qp.line_no = ql.line_no)
+  AND NOT EXISTS (SELECT 1 FROM booking.supplier_bookings b WHERE b.version_item_id::text = it.id
+                   AND b.status IN ('pending', 'requested', 'confirmed'))
 ORDER BY ql.line_no
 """
 INSERT_SQL = """
@@ -235,6 +244,7 @@ async def unbooked(conn: asyncpg.Connection, case: Any) -> list[dict[str, Any]]:
                 "bookable": False,
                 "skip_reason": "sold_before_split",
                 "waive_reason": None,
+                "line_item_id": line["line_item_id"],  # AA-1363: book the whole line by hand on this item
             }
         )
     return out

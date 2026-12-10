@@ -57,6 +57,9 @@ EXPECTED_SECONDS: dict[str, int] = {
     # AA-682 S2 (bk-027): daily, batches of 200 cases / reminders; not exempt (a run takes seconds).
     "bk_case_lifecycle": 300,
     "bk_ops_reminders": 120,
+    # AA-1363 (bk-094): daily, the open lines of the B2B trips starting soon (at most 500 cases, one notification
+    # each, one transaction); not exempt (seconds).
+    "bk_open_lines_alert": 120,
     # AA-1028 R1 slice 2: the CIS tenant account projection into booking.b2b_partners, one run per 5-minute slot while
     # catalog.v_tenant_account_v1 is readable (tens of rows, one transaction); not exempt (seconds).
     "bk_tenant_pull": 120,
