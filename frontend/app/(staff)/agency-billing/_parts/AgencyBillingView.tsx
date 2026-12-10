@@ -38,6 +38,7 @@ import {
   ChipButton,
   ConfirmDialog,
   DataTable,
+  DateField,
   DateText,
   Field,
   Input,
@@ -352,10 +353,10 @@ function ExportModal({ open, onClose }: { open: boolean; onClose: () => void }) 
         </Field>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label={t("From")}>
-            <Input type="date" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} />
+            <DateField value={range.from} onChange={(from) => setRange({ ...range, from })} />
           </Field>
           <Field label={t("To (included)")}>
-            <Input type="date" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} />
+            <DateField value={range.to} onChange={(to) => setRange({ ...range, to })} />
           </Field>
         </div>
       </div>

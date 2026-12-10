@@ -1,7 +1,7 @@
 import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
-import { BRAND_RULES, SCALE_RULES, STAGED_RULES, brandConfig, kitConfig } from "./ui/core/eslint-kit.mjs";
+import { BRAND_RULES, DATE_FIELD_RULES, SCALE_RULES, STAGED_RULES, brandConfig, kitConfig } from "./ui/core/eslint-kit.mjs";
 
 // AA-994 S4b (root ADR 0016 decision 7, plan guards G1-G11) — the UI kit conformance rules, vendored with the kit core
 // (ui/core/eslint-kit.mjs, byte-identical in every app), `tailwind` preset at `error`:
@@ -27,17 +27,29 @@ import { BRAND_RULES, SCALE_RULES, STAGED_RULES, brandConfig, kitConfig } from "
 // and only shrink (the one app shell work rewrites them). Rule 14 `no-brand-object` (BRAND_RULES: no raw BRAND palette,
 // read the theme-aware K / token classes) is on everywhere, with no use left; brandConfig() runs it alone on lib/.
 // Only the kit core copy (ui/core) stays out: it is the kit itself.
+// AA-1242 (S310, S300 UI audit P2-09): rule 16 `no-native-date-input` (DATE_FIELD_RULES) is on in the same three
+// scopes: a day is entered with the kit DateField (`DateField` from "@/ui", the "YYYY-MM-DD" value, the kit day format
+// and the typed day read back in words), never `type="date"`. Switched on with no use left (nothing frozen);
+// `datetime-local` is not a day field and stays out of the rule.
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
   globalIgnores([".next/**", "out/**", "build/**", "next-env.d.ts"]),
-  kitConfig({ preset: "tailwind", files: ["app/**/*.{ts,tsx}"], rules: { ...STAGED_RULES, ...SCALE_RULES, ...BRAND_RULES } }),
+  kitConfig({
+    preset: "tailwind",
+    files: ["app/**/*.{ts,tsx}"],
+    rules: { ...STAGED_RULES, ...SCALE_RULES, ...BRAND_RULES, ...DATE_FIELD_RULES },
+  }),
   kitConfig({
     preset: "tailwind",
     files: ["ui/booking/**/*.{ts,tsx}"],
-    rules: { ...STAGED_RULES, ...SCALE_RULES, ...BRAND_RULES, "aa-kit/no-hand-styled-button": "off" },
+    rules: { ...STAGED_RULES, ...SCALE_RULES, ...BRAND_RULES, ...DATE_FIELD_RULES, "aa-kit/no-hand-styled-button": "off" },
   }),
-  kitConfig({ preset: "inline", files: ["ui/local/**/*.{ts,tsx}"], rules: { ...STAGED_RULES, ...SCALE_RULES, ...BRAND_RULES } }),
+  kitConfig({
+    preset: "inline",
+    files: ["ui/local/**/*.{ts,tsx}"],
+    rules: { ...STAGED_RULES, ...SCALE_RULES, ...BRAND_RULES, ...DATE_FIELD_RULES },
+  }),
   brandConfig({ files: ["lib/**/*.{ts,tsx}", "ui/index.ts", "*.ts"] }),
   // The kit DataTable uses TanStack's useReactTable, which the React Compiler skips (same warning in CIS). The file is
   // the kit core copy, so the rule is silenced here instead of editing it.

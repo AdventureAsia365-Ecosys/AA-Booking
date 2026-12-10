@@ -3,12 +3,14 @@
 //     the Booking strip look and the count slot); no page imports it any more.
 //   - AA-1236: the trip case list's phone card shows the case code and at most four labelled fields (column
 //     `meta.priority`), read through the kit's own phoneCardColumns rule.
+//   - AA-1242: no native date input outside the kit core; kit lint rule 16 `no-native-date-input` is on.
 // Run: node --test lib/kitAdoption.test.mjs (`npm run test:unit` runs every lib/*.test.mjs).
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
+import { ESLint } from "eslint";
 
 const FRONTEND = fileURLToPath(new URL("..", import.meta.url));
 const read = (rel) => readFileSync(join(FRONTEND, rel), "utf8");
@@ -99,4 +101,37 @@ test("AA-1236: the trip case phone card shows the code, then status, trip, dates
   const sales = cols.find((c) => c.id === "sales");
   assert.equal(sales.meta?.priority, undefined, "Sales stays on the wide table only");
   assert.equal(sales.meta?.compact, "drawer", "Sales still folds into the details drawer in compact density");
+});
+
+const DATE_RULE = "aa-kit/no-native-date-input";
+
+test("AA-1242: no native date input in page code, the Booking components or the shell", () => {
+  const hits = [...sources("app"), ...sources("ui")].filter((f) => /type=["{]+\s*["']?date["']/.test(read(f)));
+  assert.deepEqual(hits, [], "a day field is the kit DateField (\"@/ui\"), never type=\"date\"");
+});
+
+test("AA-1242: rule 16 no-native-date-input is an error on pages, Booking components and the shell, with nothing frozen", async () => {
+  const eslint = new ESLint({ cwd: FRONTEND });
+  for (const file of [join("app", "(staff)", "example", "page.tsx"), join("ui", "booking", "Example.tsx"), join("ui", "local", "Example.tsx")]) {
+    const cfg = await eslint.calculateConfigForFile(join(FRONTEND, file));
+    assert.deepEqual(cfg.rules[DATE_RULE], [2], `${DATE_RULE} is error on ${file}`);
+  }
+  const suppressions = JSON.parse(read("eslint-suppressions.json"));
+  const frozen = Object.entries(suppressions).filter(([, rules]) => DATE_RULE in rules).map(([f]) => f);
+  assert.deepEqual(frozen, [], "no native date input is frozen in the baseline");
+});
+
+test("AA-1242: a native date input in new page code fails lint; the kit DateField passes", async () => {
+  const eslint = new ESLint({ cwd: FRONTEND });
+  const filePath = join(FRONTEND, "app", "(staff)", "s310-proof", "page.tsx");
+  const [bad] = await eslint.lintText(
+    `import { Input } from "@/ui";\nexport default function Page() {\n  return <Input type="date" value="" onChange={() => {}} />;\n}\n`,
+    { filePath },
+  );
+  assert.equal(bad.messages.filter((m) => m.ruleId === DATE_RULE).length, 1);
+  const [good] = await eslint.lintText(
+    `import { DateField } from "@/ui";\nexport default function Page() {\n  return <DateField value="" onChange={() => {}} />;\n}\n`,
+    { filePath },
+  );
+  assert.deepEqual(good.messages.filter((m) => m.ruleId === DATE_RULE), []);
 });

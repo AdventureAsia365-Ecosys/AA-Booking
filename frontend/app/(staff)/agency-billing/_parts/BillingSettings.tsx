@@ -24,6 +24,7 @@ import {
   Checkbox,
   ConfirmDialog,
   DataTable,
+  DateField,
   DateText,
   Field,
   FormDrawer,
@@ -294,7 +295,7 @@ function TaxRulesSection() {
               <Textarea value={f.footer_wording} onChange={(e) => setForm({ ...f, footer_wording: e.target.value })} />
             </Field>
             <Field label={t("In force from")} required>
-              <Input type="date" value={f.effective_from} onChange={(e) => setForm({ ...f, effective_from: e.target.value })} />
+              <DateField value={f.effective_from} onChange={(effective_from) => setForm({ ...f, effective_from })} />
             </Field>
           </div>
         )}
