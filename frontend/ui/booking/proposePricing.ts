@@ -149,24 +149,27 @@ export function changeItems<T extends ChangeLike>(
 ): PendingRow[] {
   return rows
     .filter((r) => r.state === "pending" || r.state === "ending")
-    .map((r) => {
-      const acts = new Set(actionsOf(r));
-      const end = r.state === "ending";
-      const maker = end ? r.end_requested_by : r.created_by;
-      const mine = !!me && maker?.id === me;
-      const canApprove = acts.has(end ? "end_approve" : "approve");
-      return {
-        id: r.id,
-        title: end ? ending(what(r)) : what(r),
-        by: nameOf(maker),
-        at: (end ? r.end_requested_at : r.created_at) ?? null,
-        mine,
-        canApprove,
-        canReject: acts.has(end ? "end_reject" : "reject"),
-        selfApprove: mine && canApprove,
-        reason: (end ? r.end_reason : (r.reason ?? r.note)) ?? null,
-      };
-    });
+    .map((r) => (r.state === "ending" ? endingItem(r, actionsOf(r), ending(what(r)), me) : proposalItem(r, actionsOf(r), what(r), me)));
+}
+
+/** A pending range or event: its maker's proposal. */
+function proposalItem(r: ChangeLike, actions: string[], title: string, me: string | undefined): PendingRow {
+  const mine = !!me && r.created_by.id === me;
+  const canApprove = actions.includes("approve");
+  return {
+    id: r.id, title, by: nameOf(r.created_by), at: r.created_at ?? null, mine, canApprove,
+    canReject: actions.includes("reject"), selfApprove: mine && canApprove, reason: r.reason ?? r.note ?? null,
+  };
+}
+
+/** An ending range or event: a request to remove an approved one, asked by `end_requested_by`. */
+function endingItem(r: ChangeLike, actions: string[], title: string, me: string | undefined): PendingRow {
+  const mine = !!me && r.end_requested_by?.id === me;
+  const canApprove = actions.includes("end_approve");
+  return {
+    id: r.id, title, by: nameOf(r.end_requested_by), at: r.end_requested_at ?? null, mine, canApprove,
+    canReject: actions.includes("end_reject"), selfApprove: mine && canApprove, reason: r.end_reason ?? null,
+  };
 }
 
 /** The undoable agency tier move (S300 J-01): one live change per agency. `begin` starts a move and returns its ticket;
