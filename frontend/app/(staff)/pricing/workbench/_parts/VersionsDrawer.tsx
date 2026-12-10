@@ -716,13 +716,14 @@ function ListPendingBand({ items, onOpen }: { items: PriceVersion[]; onOpen: (id
   const title = useVersionTitle();
   const me = useStaff().cis_user_id;
   const pending = items.filter((v) => v.status === "pending");
+  const today = todayIso();
   return (
     <PendingBand
       testId="versions-pending"
       objectLabel={t("versionObject") as string}
       items={pending.map((v) => ({
         id: v.id,
-        title: title(v),
+        title: title(v, v.travel_to < today),
         by: who(v.created_by),
         at: v.submitted_at ?? v.created_at,
         reason: v.reason,
