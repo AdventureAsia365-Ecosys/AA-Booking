@@ -391,11 +391,6 @@
       "count": 3
     }
   },
-  "app/(staff)/pricing/agency-tiers/_parts/AgencyDrawers.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 2
-    }
-  },
   "app/(staff)/pricing/agency-tiers/_parts/AgencyTiersView.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 10
@@ -413,7 +408,7 @@
   },
   "app/(staff)/pricing/policy/_parts/CancellationFees.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 4
+      "count": 3
     }
   },
   "app/(staff)/pricing/policy/_parts/ChangeDrawer.tsx": {
@@ -430,9 +425,6 @@
     }
   },
   "app/(staff)/pricing/rules/_parts/PolicyDrawers.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 2
-    },
     "aa-kit/no-raw-spacing": {
       "count": 1
     }

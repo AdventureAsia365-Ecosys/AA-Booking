@@ -64,6 +64,11 @@ export {
 export { ConfirmModal as ConfirmDialog } from "./core/Modal";
 // AA-1239 (S300 UI audit P2-06): the kit 404 (app/not-found.tsx through app/NotFoundView.tsx).
 export { PageNotFound, type PageNotFoundProps } from "./core/PageNotFound";
+// AA-1241 (S300 UI audit P2-08): one propose / approve style — the kit drawer that proposes a change and the band of
+// the proposals waiting for a second person. Pricing pages use the Booking form of the drawer (ProposeFormDrawer).
+export { ProposeDrawer, proposeWritable, type ProposeAnswer, type ProposeDrawerProps } from "./core/ProposeDrawer";
+export { PendingBand, pendingActions, type PendingBandProps, type PendingItem } from "./core/PendingBand";
+export { PROPOSE_MESSAGES } from "./core/propose.messages";
 
 // AA-996: `DataTable` is the Booking wrapper (compact density for zoomed laptops, CSV through the formula guard,
 // `filters` in the toolbar) around the kit table.
@@ -95,6 +100,7 @@ export { useBookingFormat, type BookingFormat } from "./local/useBookingFormat";
 export * from "./booking/StatusBadge";
 export * from "./booking/Stepper";
 export * from "./booking/FormDrawer";
+export * from "./booking/ProposeFormDrawer";
 export * from "./booking/ExportCsvButton";
 export * from "./booking/WaveFrame";
 export * from "./booking/FromCis";

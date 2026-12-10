@@ -5,12 +5,15 @@
 // END card (no discount: from its first day it ends the contract rate of its scope, back to the tier); the Rate cards
 // tab opens this drawer pre-filled as an end card from a card's "End" button. The API owns every check (discount under
 // 50 %, valid_to on or after valid_from, one row per tier / partner scope, kind and date): its 422 / 409 show inline.
+// AA-1241 (S300 UI audit P2-08, decision D4): the discount and rate card drawers are the Booking ProposeFormDrawer, the
+// one maker-checker style of Pricing. "New tier" stays a plain form: a tier with no approved discount gives 0 %, so
+// adding one changes no price (its discount is proposed and approved like any other).
 
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/lib/api/client";
 import { agencyPricingApi, type PartnerTerms, type PartnerTier } from "@/lib/api/agencyPricing";
-import { DateField, FormDrawer, Input, Select, useToast } from "@/ui";
+import { DateField, FormDrawer, Input, ProposeFormDrawer, Select, useToast } from "@/ui";
 import { FormField, errorFor, inputCls } from "../../../_parts/FormField";
 import { PercentInput, percentToFraction } from "../../rules/_parts/PolicyDrawers";
 import { useT } from "@/ui/core/useI18n";
@@ -93,7 +96,7 @@ export function NewTierDiscountDrawer({ tiers, initialTier, onClose }: { tiers: 
     mutationFn: agencyPricingApi.createDiscount,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["agency-pricing"] });
-      toast.success(tr("Discount saved as Pending approval. A second person has to approve it before quotes use it."));
+      toast.success(tr("Discount sent for approval. A second person has to approve it before quotes use it."));
       onClose();
     },
   });
@@ -108,20 +111,18 @@ export function NewTierDiscountDrawer({ tiers, initialTier, onClose }: { tiers: 
   }
   const fe = create.error instanceof ApiError ? create.error.fieldErrors : [];
   return (
-    <FormDrawer
-      open
+    <ProposeFormDrawer
       onClose={onClose}
-      title={tr("New tier discount")}
-      submitLabel={tr("Save as pending")}
+      title={tr("Propose a tier discount")}
+      objectLabel={tr("Tier")}
+      object={tiers.find((x) => x.code === form.tier)?.label ?? form.tier}
+      intro={tr("A discount is never edited. This adds a dated row for the tier; once a second person approves it, it is taken off the agency price of every quote from its date.")}
       onSubmit={submit}
       busy={create.isPending}
       dirty={!!(form.pct || form.note)}
       error={localError ?? errorText(create.error)}
       fieldErrors={fe}
     >
-      <p className="text-[13px] text-muted">
-        {tr("A discount is never edited. This adds a dated row for the tier; once a second person approves it, it is taken off the agency price of every quote from its date.")}
-      </p>
       <FormField label={tr("Tier")} required>
         <Select className={inputCls} value={form.tier} onChange={(e) => setForm({ ...form, tier: e.target.value })}>
           {tiers.map((t) => (
@@ -140,7 +141,7 @@ export function NewTierDiscountDrawer({ tiers, initialTier, onClose }: { tiers: 
       <FormField label={tr("Note")} hint={tr("Why the change, or who confirmed it.")} error={errorFor(fe, "note")}>
         <Input className={inputCls} maxLength={500} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
       </FormField>
-    </FormDrawer>
+    </ProposeFormDrawer>
   );
 }
 
@@ -179,8 +180,8 @@ export function NewRateCardDrawer({
       qc.invalidateQueries({ queryKey: ["agency-pricing"] });
       toast.success(
         body.discount_pct === null
-          ? tr("End card saved as Pending approval. Once a second person approves it, the agency is back on its tier from that day.")
-          : tr("Rate card saved as Pending approval. A second person has to approve it before quotes use it."),
+          ? tr("End card sent for approval. Once a second person approves it, the agency is back on its tier from that day.")
+          : tr("Rate card sent for approval. A second person has to approve it before quotes use it."),
       );
       onClose();
     },
@@ -209,20 +210,16 @@ export function NewRateCardDrawer({
   }
   const fe = create.error instanceof ApiError ? create.error.fieldErrors : [];
   return (
-    <FormDrawer
-      open
+    <ProposeFormDrawer
       onClose={onClose}
-      title={ending ? tr("End a contract rate") : tr("New contract rate card")}
-      submitLabel={tr("Save as pending")}
+      title={ending ? tr("Propose the end of a contract rate") : tr("Propose a contract rate card")}
+      intro={tr("A rate card gives one agency its contract discount instead of the tier discount, for every tour or for one tour. A card for one tour wins over a card for every tour. An end card stops the contract rate of the same agency and tours from its first day, and the agency is back on its tier. A second person approves either before quotes use it.")}
       onSubmit={submit}
       busy={create.isPending}
       dirty={!!(form.pct || form.tour || form.ref || form.note) || form.kind !== initialKind}
       error={localError ?? errorText(create.error)}
       fieldErrors={fe}
     >
-      <p className="text-[13px] text-muted">
-        {tr("A rate card gives one agency its contract discount instead of the tier discount, for every tour or for one tour. A card for one tour wins over a card for every tour. An end card stops the contract rate of the same agency and tours from its first day, and the agency is back on its tier. A second person approves either before quotes use it.")}
-      </p>
       <FormField label={tr("Agency")} required error={errorFor(fe, "partner_id")}>
         <Select className={inputCls} value={form.partner} onChange={(e) => setForm({ ...form, partner: e.target.value })}>
           {partners.map((p) => (
@@ -264,6 +261,6 @@ export function NewRateCardDrawer({
       <FormField label={tr("Note")} error={errorFor(fe, "note")}>
         <Input className={inputCls} maxLength={500} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
       </FormField>
-    </FormDrawer>
+    </ProposeFormDrawer>
   );
 }

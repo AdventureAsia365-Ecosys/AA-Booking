@@ -37,6 +37,7 @@ import "@/app/(staff)/staff/_parts/useStaffActions.messages";
 import "@/app/(staff)/staff/page.messages";
 import "@/ui/booking/DataTable.messages";
 import "@/ui/booking/FormDrawer.messages";
+import "@/ui/booking/ProposeFormDrawer.messages";
 import "@/ui/booking/FromCis.messages";
 import "@/ui/booking/LightTable.messages";
 import "@/ui/booking/NotificationPopover.messages";

@@ -7,6 +7,10 @@
 // event with days before and after). Every change waits for a second person and carries a reason (buttons from
 // ui/booking/priceVersions.ts; the API decides: 403 maker_checker, 409 range_overlaps); people show by name. Own
 // language switch (English default; messages.ts).
+// AA-1241 (S300 UI audit P2-08, decision D4): a range and a new season of the other dates are proposed in the Booking
+// ProposeFormDrawer (opened over the calendar drawer; its reason is the drawer's required reason field), the one
+// maker-checker style of Pricing. "New calendar" stays a plain form: an empty calendar changes no price (a direct,
+// audited write in the API).
 
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -37,6 +41,7 @@ import {
   Input,
   KpiTile,
   PageFrame,
+  ProposeFormDrawer,
   Pill,
   Section,
   Select,
@@ -119,7 +124,18 @@ export function ChangeButtons({
   );
 }
 
-function RangeForm({ calendarId, onDone }: { calendarId: string; onDone: () => void }) {
+/** A range needs its two days, or the holiday event (country and code) it follows. */
+function rangeIncomplete(followEvent: boolean, v: { country: string; event: string; first: string; last: string }): boolean {
+  return followEvent ? !v.country || !v.event : !v.first || !v.last;
+}
+
+/** The drawer's error: the missing-dates sentence after a submit, else the API's answer. */
+function rangeError(missing: boolean, err: unknown, t: ReturnType<typeof useT<typeof S.en>>): string | null {
+  if (missing) return t("rangeMissing") as string;
+  return err ? errorText(err, t("failed") as string) : null;
+}
+
+function RangeForm({ calendarId, calendarName, onDone }: { calendarId: string; calendarName: string; onDone: () => void }) {
   const t = useT(S);
   const toast = useToast();
   const qc = useQueryClient();
@@ -132,11 +148,11 @@ function RangeForm({ calendarId, onDone }: { calendarId: string; onDone: () => v
   const [event, setEvent] = useState("");
   const [before, setBefore] = useState("0");
   const [after, setAfter] = useState("0");
-  const [note, setNote] = useState("");
+  const [missing, setMissing] = useState(false);
   const events = useQuery({ queryKey: ["holiday-events", "all"], queryFn: () => seasonsApi.events(), staleTime: 60_000 });
   const followEvent = kind === "season" && code === "festive" && byEvent;
   const propose = useMutation({
-    mutationFn: () => {
+    mutationFn: (note: string) => {
       const body: RangeBody = followEvent
         ? {
             kind: "season",
@@ -155,11 +171,25 @@ function RangeForm({ calendarId, onDone }: { calendarId: string; onDone: () => v
       qc.invalidateQueries({ queryKey: ["season-calendars"] });
       onDone();
     },
-    onError: (err) => toast.error(errorText(err, t("failed"))),
   });
+  const incomplete = rangeIncomplete(followEvent, { country, event, first, last });
   const codes = [...new Set((events.data?.items ?? []).filter((e) => !country || e.country_iso2 === country).map((e) => e.code))];
   return (
-    <div className="flex flex-col gap-3 rounded-md border border-line p-3" data-testid="range-form">
+    <ProposeFormDrawer
+      onClose={onDone}
+      title={t("proposeRange")}
+      objectLabel={t("calendarLabel")}
+      object={calendarName}
+      reason={{ required: true, label: t("note"), placeholder: t("noteHint"), maxLength: 300 }}
+      busy={propose.isPending}
+      dirty={!!(first || last || event)}
+      error={rangeError(missing && incomplete, propose.error, t)}
+      onSubmit={({ reason }) => {
+        setMissing(incomplete);
+        if (!incomplete) propose.mutate(reason);
+      }}
+    >
+    <div className="flex flex-col gap-3" data-testid="range-form">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label={t("kind")}>
           <Select value={kind} onChange={(e) => setKind(e.target.value as "season" | "stop_sale")}>
@@ -222,18 +252,8 @@ function RangeForm({ calendarId, onDone }: { calendarId: string; onDone: () => v
           </Field>
         </div>
       )}
-      <Field label={t("note")} hint={t("noteHint")} required>
-        <Input maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
-      </Field>
-      <Button
-        className="self-start"
-        variant="primary"
-        disabled={propose.isPending || !note.trim() || (followEvent ? !country || !event : !first || !last)}
-        onClick={() => propose.mutate()}
-      >
-        {t("propose")}
-      </Button>
     </div>
+    </ProposeFormDrawer>
   );
 }
 
@@ -249,6 +269,7 @@ function CalendarDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   const [adding, setAdding] = useState(false);
   const [code, setCode] = useState<SeasonCode>("low");
   const [asking, setAsking] = useState<"propose" | "reject" | null>(null);
+  const [defaultReason, setDefaultReason] = useState<string | null>(null);
   const who = useWho();
   const q = useQuery({ queryKey: ["season-calendars", "one", id, year], queryFn: () => seasonsApi.calendar(id, year) });
   const refresh = () => qc.invalidateQueries({ queryKey: ["season-calendars"] });
@@ -274,6 +295,7 @@ function CalendarDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   const d = q.data;
   const thisYear = new Date().getFullYear();
   return (
+    <>
     <Drawer open onClose={onClose} title={d?.name ?? t("title")} width={720}>
       <div className="flex min-w-0 flex-col gap-4" data-testid="calendar-drawer">
         {q.isError && <p className="text-[13px] text-danger">{errorText(q.error, t("failed"))}</p>}
@@ -332,30 +354,24 @@ function CalendarDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                   )
                 : canWrite && (
                     <span className="flex flex-wrap items-center gap-2">
-                      <Select aria-label={t("defaultSeason")} value={code} onChange={(e) => setCode(e.target.value as SeasonCode)}>
-                        {SEASON_CODES.map((c) => (
-                          <option key={c} value={c}>
-                            {t(`season_${c}` as SeasonMessage) as string}
-                          </option>
-                        ))}
-                      </Select>
-                      <Button size="sm" variant="secondary" disabled={def.isPending || code === d.default_season} onClick={() => setAsking("propose")}>
+                      <Button size="sm" variant="secondary" disabled={def.isPending} onClick={() => {
+                        setCode(d.default_season === "low" ? "high" : "low");
+                        setAsking("propose");
+                      }}>
                         {t("proposeDefault")}
                       </Button>
                     </span>
                   )}
               <ConfirmDialog
-                open={asking !== null}
+                open={asking === "reject"}
                 onClose={() => setAsking(null)}
-                onConfirm={(reason) => asking && def.mutate({ what: asking, reason })}
-                title={
-                  asking === "reject" ? t("rejectTitle") : t("defaultAskTitle", t(`season_${code}` as SeasonMessage) as string)
-                }
+                onConfirm={(reason) => def.mutate({ what: "reject", reason })}
+                title={t("rejectTitle")}
                 body={t("reasonBody")}
-                confirmLabel={asking === "reject" ? t("rejectDefault") : t("proposeDefault")}
+                confirmLabel={t("rejectDefault")}
                 reason={{ label: t("reasonLabel"), required: true, maxLength: 300 }}
                 busy={def.isPending}
-                danger={asking === "reject"}
+                danger
               />
             </section>
             <section className="flex flex-col gap-2">
@@ -363,11 +379,10 @@ function CalendarDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                 <h3 className="text-[13px] font-semibold text-ink">{t("ranges")}</h3>
                 {canWrite && !adding && (
                   <Button size="sm" variant="dashed" onClick={() => setAdding(true)}>
-                    <Plus size={13} /> {t("addRange")}
+                    <Plus size={13} /> {t("proposeRange")}
                   </Button>
                 )}
               </div>
-              {adding && <RangeForm calendarId={id} onDone={() => setAdding(false)} />}
               {!d.ranges.length && <p className="text-[13px] text-muted">{t("noRanges")}</p>}
               <ul className="flex flex-col gap-2">
                 {d.ranges.map((r) => (
@@ -398,6 +413,41 @@ function CalendarDrawer({ id, onClose }: { id: string; onClose: () => void }) {
         )}
       </div>
     </Drawer>
+    {adding && d && <RangeForm calendarId={id} calendarName={d.name} onDone={() => setAdding(false)} />}
+    {asking === "propose" && d && (
+      <ProposeFormDrawer
+        onClose={() => setAsking(null)}
+        title={t("defaultTitle")}
+        objectLabel={t("calendarLabel")}
+        object={d.name}
+        intro={t("defaultIntro")}
+        change={{
+          before: { default_season: t(`season_${d.default_season}` as SeasonMessage) as string },
+          after: { default_season: t(`season_${code}` as SeasonMessage) as string },
+          fieldLabels: { default_season: t("defaultSeason") as string },
+        }}
+        reason={{ required: true, label: t("reasonLabel"), placeholder: t("reasonBody"), maxLength: 300 }}
+        busy={def.isPending}
+        dirty={code !== d.default_season}
+        error={defaultReason}
+        onSubmit={({ reason }) => {
+          if (code === d.default_season) return setDefaultReason(t("defaultSame"));
+          setDefaultReason(null);
+          def.mutate({ what: "propose", reason });
+        }}
+      >
+        <Field label={t("defaultSeason")} required>
+          <Select value={code} onChange={(e) => setCode(e.target.value as SeasonCode)}>
+            {SEASON_CODES.map((c) => (
+              <option key={c} value={c}>
+                {t(`season_${c}` as SeasonMessage) as string}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      </ProposeFormDrawer>
+    )}
+    </>
   );
 }
 

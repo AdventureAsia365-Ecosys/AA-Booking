@@ -5,12 +5,15 @@
 // `can_reject` (a second person, with a reason) and `can_withdraw` (the maker); the API decides (403 own_row /
 // not_maker, 409 already_approved / already_decided). Used by Pricing rules & FX and Pricing › Policy › Cancellation
 // fees; a closed row keeps its day (the unique day of a row), so the dialogs say to enter the correction on another day.
+// AA-1241 (S300 UI audit P2-08, decision D4): the pending rows of these pages rise into one kit PendingBand on top of
+// their table (`PolicyPendingBand`): Approve, Reject (with a reason) and Withdraw each behind the kit confirm, the same
+// style as every Pricing page. The table keeps the status pill and who closed a row.
 
-import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/lib/api/client";
 import { pricingPolicyApi, type ClosableKind, type ClosableRow } from "@/lib/api/pricingPolicy";
-import { Button, ConfirmDialog, useT, useToast } from "@/ui";
+import { PendingBand, useT, useToast } from "@/ui";
+import { pendingItems } from "@/ui/booking/proposePricing";
 import { C, type CKey } from "./closeRow.messages";
 
 type CT = ReturnType<typeof useT<typeof C.en>>;
@@ -27,7 +30,7 @@ const CODES: Record<string, CKey> = {
 };
 const REFRESH = new Set(["already_approved", "already_decided", "rule_not_found", "fx_rate_not_found", "cancellation_policy_not_found"]);
 
-function errorText(t: CT, err: unknown): string {
+export function closeErrorText(t: CT, err: unknown): string {
   if (!(err instanceof ApiError)) return err instanceof Error ? err.message : String(err);
   const key = CODES[err.code];
   if (key) return t(key) as string;
@@ -35,53 +38,59 @@ function errorText(t: CT, err: unknown): string {
   return t("errGeneric", err.code || String(err.status)) as string;
 }
 
-type Step = "reject" | "withdraw";
-
-/** Reject / Withdraw buttons of one pending row; `what` names the row in the dialog ("EUR rate from 2026-11-20"). */
-export function CloseRowButtons({ kind, row, what }: { kind: ClosableKind; row: ClosableRow; what: string }) {
+/** The kit PendingBand of a rules, FX or cancellation-fee table: Withdraw and Reject call the S280 close routes, Approve
+ *  the page's own approve call (`approve`), each after the kit confirm; the API decides and its refusal is a toast. */
+export function PolicyPendingBand<T extends ClosableRow>({
+  kind, rows, what, approve, approveError, objectLabel, testId, className = "mb-3",
+}: {
+  kind: ClosableKind;
+  rows: T[];
+  what: (row: T) => string;
+  approve: (row: T) => Promise<unknown>;
+  /** The page's words for an approve refusal (its own codes); the close words otherwise. */
+  approveError?: (err: unknown) => string;
+  objectLabel: string;
+  testId?: string;
+  /** Spacing around the band (only drawn while a row is pending). */
+  className?: string;
+}) {
   const t = useT(C);
   const qc = useQueryClient();
   const toast = useToast();
-  const [step, setStep] = useState<Step | null>(null);
+  const byId = new Map(rows.map((r) => [r.id, r]));
   const close = useMutation({
-    mutationFn: ({ s, reason }: { s: Step; reason: string }) =>
-      s === "reject" ? pricingPolicyApi.rejectRow(kind, row.id, reason) : pricingPolicyApi.withdrawRow(kind, row.id),
-    onSuccess: (_, { s }) => {
+    mutationFn: ({ id, step, reason }: { id: string; step: "reject" | "withdraw"; reason: string }) =>
+      step === "reject" ? pricingPolicyApi.rejectRow(kind, id, reason) : pricingPolicyApi.withdrawRow(kind, id),
+    onSuccess: (_, { step }) => {
       qc.invalidateQueries({ queryKey: ["pricing"] });
-      toast.success(t(s === "reject" ? "rejected" : "withdrawn") as string);
-      setStep(null);
-    },
-    onError: (err) => {
-      if (err instanceof ApiError && REFRESH.has(err.code)) qc.invalidateQueries({ queryKey: ["pricing"] });
-      toast.error(errorText(t, err));
+      toast.success(t(step === "reject" ? "rejected" : "withdrawn") as string);
     },
   });
-  if (!row.can_reject && !row.can_withdraw) return null;
-  const rejecting = step === "reject";
+  const guard = async (run: () => Promise<unknown>, words: (err: unknown) => string = (err) => closeErrorText(t, err)) => {
+    try {
+      await run();
+    } catch (err) {
+      if (err instanceof ApiError && REFRESH.has(err.code)) qc.invalidateQueries({ queryKey: ["pricing"] });
+      toast.error(words(err));
+    }
+  };
+  const items = pendingItems(rows, what, t("dayPassedShort") as string);
+  if (items.length === 0) return null;
   return (
-    <span className="flex flex-wrap items-center gap-2" onClick={(e) => e.stopPropagation()}>
-      {row.can_reject && (
-        <Button size="sm" variant="secondary" onClick={() => setStep("reject")} title={t("rejectHint") as string}>
-          {t("reject")}
-        </Button>
-      )}
-      {row.can_withdraw && (
-        <Button size="sm" variant="secondary" onClick={() => setStep("withdraw")} title={t("withdrawHint") as string}>
-          {t("withdraw")}
-        </Button>
-      )}
-      <ConfirmDialog
-        open={step !== null}
-        onClose={() => setStep(null)}
-        busy={close.isPending}
-        destructive
-        title={t(rejecting ? "rejectTitle" : "withdrawTitle") as string}
-        body={t(rejecting ? "rejectBody" : "withdrawBody", what) as string}
-        confirmLabel={t(rejecting ? "reject" : "withdraw") as string}
-        reason={rejecting ? { label: t("rejectReason") as string, required: true, maxLength: 300 } : undefined}
-        onConfirm={(reason) => step && close.mutate({ s: step, reason })}
-      />
-    </span>
+    <div className={className}>
+    <PendingBand
+      testId={testId}
+      objectLabel={objectLabel}
+      items={items}
+      consequences={{ withdraw: t("dayStaysTaken") as string, reject: t("dayStaysTakenReject") as string }}
+      onWithdraw={(i) => guard(() => close.mutateAsync({ id: i.id, step: "withdraw", reason: "" }))}
+      onReject={(i, reason) => guard(() => close.mutateAsync({ id: i.id, step: "reject", reason }))}
+      onApprove={(i) => {
+        const row = byId.get(i.id);
+        return row ? guard(() => approve(row), approveError) : undefined;
+      }}
+    />
+    </div>
   );
 }
 

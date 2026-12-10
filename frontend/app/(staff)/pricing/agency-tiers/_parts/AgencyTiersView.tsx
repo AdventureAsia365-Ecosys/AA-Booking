@@ -91,6 +91,9 @@ export function AgencyTiersView() {
   const [drawer, setDrawer] = useState<DrawerKind>(null);
   const [approving, setApproving] = useState<Approving>(null);
   const [cardPrefill, setCardPrefill] = useState<CardPrefill>(null);
+  // AA-1241 (S300 UI audit J-01 / P2-08): a tier move is reversible, so it is an undoable change, not a one-click
+  // write: the select shows the new tier at once, the toast offers Undo, and the API is called when the toast closes.
+  const [moving, setMoving] = useState<Record<string, string>>({});
 
   const tiers = useQuery({ queryKey: ["agency-pricing", "tiers"], queryFn: () => agencyPricingApi.tiers() });
   const discounts = useQuery({ queryKey: ["agency-pricing", "discounts"], queryFn: () => agencyPricingApi.discounts() });
@@ -123,6 +126,24 @@ export function AgencyTiersView() {
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : tr("Could not change the tier.")),
   });
+  const forget = (id: string) =>
+    setMoving((m) => {
+      const rest = { ...m };
+      delete rest[id];
+      return rest;
+    });
+  function startMove(partner: PartnerTerms, tier: string) {
+    if (tier === partner.tier_code) return forget(partner.id);
+    setMoving((m) => ({ ...m, [partner.id]: tier }));
+    const label = tierRows.find((x) => x.code === tier)?.label ?? tier;
+    toast.undoable(tr("{0} moves to {1}. Undo within a few seconds.", partner.agency_name, tx(label)), {
+      onCommit: async () => {
+        await moveTier.mutateAsync({ partner, tier }).catch(() => undefined);
+        forget(partner.id);
+      },
+      onUndo: () => forget(partner.id),
+    });
+  }
 
   function statusCell(row: TierDiscountRow | RateCardRow, onApprove: () => void) {
     const { status, can_approve: canApprove } = row;
@@ -237,9 +258,9 @@ export function AgencyTiersView() {
             <Select
               size="sm"
               aria-label={tr("Tier of {0}", row.original.agency_name)}
-              value={row.original.tier_code}
+              value={moving[row.original.id] ?? row.original.tier_code}
               disabled={moveTier.isPending}
-              onChange={(e) => moveTier.mutate({ partner: row.original, tier: e.target.value })}
+              onChange={(e) => startMove(row.original, e.target.value)}
             >
               {tierRows.map((t) => (
                 <option key={t.code} value={t.code}>

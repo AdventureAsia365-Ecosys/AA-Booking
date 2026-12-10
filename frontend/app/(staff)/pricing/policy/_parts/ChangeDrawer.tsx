@@ -7,12 +7,16 @@
 // scheduled changes and warns when one starts later and will replace this change. The allowed range carries its unit,
 // the bound against another parameter is written out with that parameter's label and value on the day, and both are
 // checked before sending; every API error is shown in the page's language.
+// AA-1241 (S300 UI audit P2-08, decision D4): the Booking ProposeFormDrawer, the one maker-checker style of Pricing.
+// The old "Save" button with a "submit now" checkbox is now two buttons: "Submit for approval" (submit) and "Save as
+// draft" (no submit), the reason is the drawer's required reason field, and "What changes" shows the value on the day
+// against the typed one. Same API call (POST /pricing/policy with `submit`), no contract change.
 
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { policyParamsApi, textToValue, valueToText, type ParamValue, type PolicyParam } from "@/lib/api/policyParams";
 import { boundProblem, crossHolds, scheduledAfter, valueOn } from "@/lib/policyEdit";
-import { Checkbox, DateField, Field, FormDrawer, Input, Select, Textarea, useT, useToast } from "@/ui";
+import { DateField, Field, Input, ProposeFormDrawer, Select, useT, useToast } from "@/ui";
 import { M, type MessageKey } from "./messages";
 import { GuideDetails } from "./PolicyGuide";
 import { crossText, errorText, rangeText, useLabel, useShow, type T } from "./policyUi";
@@ -93,6 +97,17 @@ function ScheduledNotes({ param, day }: { param: PolicyParam; day: string }) {
   );
 }
 
+/** "What changes": the value on the effective day against the typed one (as typed while it does not parse yet). */
+function changePreview(t: T, show: ReturnType<typeof useShow>, param: PolicyParam, onDay: ParamValue | undefined,
+  text: string, effective: string) {
+  const typed = textToValue(text, param.type);
+  return {
+    before: { value: show(param, onDay) },
+    after: { value: typed === null ? text : show(param, typed), effective_from: effective },
+    fieldLabels: { value: t("fieldValue") as string, effective_from: t("fieldEffective") as string },
+  };
+}
+
 export function ChangeDrawer({ param, items, onClose }: { param: PolicyParam; items: PolicyParam[]; onClose: () => void }) {
   const t = useT(M);
   const show = useShow();
@@ -101,9 +116,8 @@ export function ChangeDrawer({ param, items, onClose }: { param: PolicyParam; it
   const toast = useToast();
   const [effective, setEffective] = useState(todayUtc());
   const onDay = valueOn(param, effective);
+  const dayValue = onDay?.value;
   const [text, setText] = useState(valueToText(onDay?.value, param.type));
-  const [reason, setReason] = useState("");
-  const [submitNow, setSubmitNow] = useState(true);
   const [error, setError] = useState<string | null>(null);
   // A new day pre-fills the value on that day, unless the maker already typed another value.
   const changeDay = (day: string) => {
@@ -113,11 +127,11 @@ export function ChangeDrawer({ param, items, onClose }: { param: PolicyParam; it
   const cross = crossText(t, show, param.cross_bound, items, effective);
   const other = param.cross_bound ? valueOn(items.find((i) => i.key === param.cross_bound?.key) ?? { current: null, scheduled: [] }, effective)?.value : null;
   const save = useMutation({
-    mutationFn: () => {
+    mutationFn: ({ reason, submit }: { reason: string; submit: boolean }) => {
       const value = textToValue(text, param.type);
       const problem = localProblem(t, param, value, other, cross);
       if (problem || value === null) throw new Error(problem ?? (t("invalidValue") as string));
-      return policyParamsApi.propose({ key: param.key, value, effective_from: effective, reason, submit: submitNow });
+      return policyParamsApi.propose({ key: param.key, value, effective_from: effective, reason, submit });
     },
     onSuccess: (v) => {
       qc.invalidateQueries({ queryKey: ["pricing", "policy"] });
@@ -126,20 +140,23 @@ export function ChangeDrawer({ param, items, onClose }: { param: PolicyParam; it
     },
     onError: (err) => setError(errorText(t, err, { param, step: "propose" })),
   });
+  const send = (submit: boolean) => ({ reason }: { reason: string }) => {
+    setError(null);
+    save.mutate({ reason, submit });
+  };
   return (
-    <FormDrawer
-      open
+    <ProposeFormDrawer
       onClose={onClose}
       title={t("drawerTitle", label) as string}
-      onSubmit={() => {
-        setError(null);
-        save.mutate();
-      }}
-      submitLabel={t("save") as string}
+      objectLabel={t("colParam") as string}
+      object={label}
+      change={changePreview(t, show, param, dayValue, text, effective)}
+      reason={{ required: true, label: t("fieldReason") as string, placeholder: t("fieldReasonHint") as string, maxLength: 300 }}
+      onSubmit={send(true)}
+      onSaveDraft={send(false)}
       busy={save.isPending}
-      dirty={!!reason.trim()}
+      dirty={text !== valueToText(dayValue, param.type)}
       error={error}
-      width={520}
     >
       <div className="flex flex-col gap-4" data-testid="policy-change-drawer">
         <GuideDetails param={param} testId="policy-change-guide" />
@@ -154,11 +171,7 @@ export function ChangeDrawer({ param, items, onClose }: { param: PolicyParam; it
         <Field label={t("fieldEffective")} required hint={t("fieldEffectiveHint") as string}>
           <DateField value={effective} onChange={changeDay} min={todayUtc()} />
         </Field>
-        <Field label={t("fieldReason")} required hint={t("fieldReasonHint") as string}>
-          <Textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} rows={3} />
-        </Field>
-        <Checkbox checked={submitNow} onChange={(e) => setSubmitNow(e.target.checked)} label={t("fieldSubmit")} />
       </div>
-    </FormDrawer>
+    </ProposeFormDrawer>
   );
 }

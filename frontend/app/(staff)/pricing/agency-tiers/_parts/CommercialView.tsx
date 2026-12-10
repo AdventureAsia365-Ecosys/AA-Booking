@@ -29,7 +29,7 @@ import {
   ConfirmDialog,
   DataTable,
   EmptyState,
-  FormDrawer,
+  ProposeFormDrawer,
   Input,
   PageFrame,
   Pill,
@@ -204,7 +204,7 @@ function CommercialPanel({ partner }: { partner: PartnerTerms }) {
       <PriceTerms partnerId={partnerId} partner={partner} />
       <AssortmentPreviewSection partnerId={partnerId} />
       <RulesSection partnerId={partnerId} />
-      {drawer && <NewRuleDrawer partnerId={partnerId} onClose={() => setDrawer(false)} />}
+      {drawer && <NewRuleDrawer partnerId={partnerId} agencyName={partner.agency_name} onClose={() => setDrawer(false)} />}
     </PageFrame>
   );
 }
@@ -440,7 +440,8 @@ function apiErrorText(err: unknown): string | null {
   return err instanceof Error ? err.message : null;
 }
 
-function NewRuleDrawer({ partnerId, onClose }: { partnerId: string; onClose: () => void }) {
+/** AA-1241 (S300 UI audit P2-08, decision D4): the Booking ProposeFormDrawer, the one maker-checker style of Pricing. */
+function NewRuleDrawer({ partnerId, agencyName, onClose }: { partnerId: string; agencyName: string; onClose: () => void }) {
   const tr = useT(MSG);
   const qc = useQueryClient();
   const toast = useToast();
@@ -450,7 +451,7 @@ function NewRuleDrawer({ partnerId, onClose }: { partnerId: string; onClose: () 
     mutationFn: agencyPricingApi.createAssortmentRule,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["agency-pricing"] });
-      toast.success(tr("Rule saved as Pending. A second person has to approve it before the agency sees the change."));
+      toast.success(tr("Rule sent for approval. A second person has to approve it before the agency sees the change."));
       onClose();
     },
   });
@@ -465,11 +466,11 @@ function NewRuleDrawer({ partnerId, onClose }: { partnerId: string; onClose: () 
   }
   const fe = create.error instanceof ApiError ? create.error.fieldErrors : [];
   return (
-    <FormDrawer
-      open
+    <ProposeFormDrawer
       onClose={onClose}
-      title={tr("New assortment rule")}
-      submitLabel={tr("Save as pending")}
+      title={tr("Propose an assortment rule")}
+      objectLabel={tr("Agency")}
+      object={agencyName}
       onSubmit={submit}
       busy={create.isPending}
       dirty={!!(form.country || form.tour || form.note)}
@@ -477,7 +478,7 @@ function NewRuleDrawer({ partnerId, onClose }: { partnerId: string; onClose: () 
       fieldErrors={fe}
     >
       <RuleFields form={form} setForm={setForm} fe={fe} />
-    </FormDrawer>
+    </ProposeFormDrawer>
   );
 }
 
