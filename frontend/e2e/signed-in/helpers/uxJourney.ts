@@ -86,6 +86,25 @@ export function shortError(e: unknown): string {
   return first.slice(0, 300);
 }
 
+/** Wait until React has attached its handlers to the element (its DOM node carries a __reactProps key). */
+export async function hydrated(target: Locator, timeoutMs = STEP_TIMEOUT_MS): Promise<void> {
+  const el = await target.first().elementHandle({ timeout: timeoutMs });
+  if (!el) throw new Error("hydrated: the element is not on the page");
+  await el.evaluate(
+    (node, ms) =>
+      new Promise<void>((resolve, reject) => {
+        const start = Date.now();
+        const tick = () => {
+          if (Object.keys(node).some((k) => k.startsWith("__reactProps"))) return resolve();
+          if (Date.now() - start > ms) return reject(new Error("not hydrated in time"));
+          setTimeout(tick, 50);
+        };
+        tick();
+      }),
+    timeoutMs,
+  );
+}
+
 /** One walk of a journey. */
 export class JourneyRun {
   private readonly steps: UxStep[] = [];
@@ -94,11 +113,19 @@ export class JourneyRun {
 
   constructor(private readonly page: Page) {}
 
-  /** Open the start page (no click: the sign-in or a link lands there) and wait until `ready` shows. */
-  async land(name: string, url: string, ready: Locator, timeoutMs = STEP_TIMEOUT_MS): Promise<void> {
+  /**
+   * Open the start page (no click: the sign-in or a link lands there) and wait until `ready` shows. `interactive`: an
+   * element the next click needs; the step also waits until React has hydrated it (a click before hydration does
+   * nothing, so the person would wait for it too).
+   */
+  async land(
+    name: string, url: string, ready: Locator, opts: { interactive?: Locator; timeoutMs?: number } = {},
+  ): Promise<void> {
+    const timeoutMs = opts.timeoutMs ?? STEP_TIMEOUT_MS;
     const t0 = Date.now();
     await this.page.goto(url, { waitUntil: "domcontentloaded", timeout: timeoutMs });
     await ready.first().waitFor({ state: "visible", timeout: timeoutMs });
+    if (opts.interactive) await hydrated(opts.interactive, timeoutMs);
     this.push(name, 0, 0, Date.now() - t0);
   }
 
