@@ -18,6 +18,12 @@ booking pages (B2B desk "Agency bookings" tab, departure manifest), skipped with
 test fails on an uncaught page error, a same-origin 5xx or any non-GET request. Screenshots at 1440 and 390, light and
 dark, land in `e2e/results/signed-in/` (`BOOKING_E2E_SHOTS_DIR` to change), one JSON per shot in `report/`.
 
+UX measurement (AA-1299): `signed-in/ux-owner-today.spec.ts` walks Today → the money tile of this month → Costs & profit
+twice and records the clicks and the time of each step (`signed-in/helpers/uxJourney.ts`, a copy of the AA-CIS-App
+recorder) into `e2e/results/ux-measure/booking-owner-profit.{json,md}`, the input of the root per-release table
+(AA-Ecosys `tools/ux/ux_report.py`, page `docs/guides/ux-measurement.md`). Run it alone with
+`npm run test:signed-in -- ux-owner-today`.
+
 ## The account
 
 - WORKFORCE staff user **`e2e-booking@e2e-mail.lumiguides.it.com`**, Cognito group **`booking-admin` only**
