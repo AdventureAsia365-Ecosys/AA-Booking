@@ -62,6 +62,8 @@ export {
 } from "./core/ChangeDiff";
 // UI spec §5 name of the kit confirm dialog (ConfirmModal absorbed the Booking ConfirmDialog in S4a).
 export { ConfirmModal as ConfirmDialog } from "./core/Modal";
+// AA-1239 (S300 UI audit P2-06): the kit 404 (app/not-found.tsx through app/NotFoundView.tsx).
+export { PageNotFound, type PageNotFoundProps } from "./core/PageNotFound";
 
 // AA-996: `DataTable` is the Booking wrapper (compact density for zoomed laptops, CSV through the formula guard,
 // `filters` in the toolbar) around the kit table.

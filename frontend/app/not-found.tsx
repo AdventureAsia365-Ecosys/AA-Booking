@@ -1,18 +1,16 @@
-// app/not-found.tsx — AA-683: unknown URL (outside the spec §3 route map).
-import Link from "next/link";
-import { StandaloneFrame } from "@/ui/local/StandaloneFrame";
+// app/not-found.tsx — AA-683: unknown URL (outside the spec §3 route map). AA-1239 (S300 UI audit P2-06): the kit
+// PageNotFound, the one 404 of every app (an h1 that says what happened, one sentence, the start page: Today). The
+// browser tab reads "Page not found · Booking" (root layout title template). The page language follows the staff
+// choice (cookie bk_lang), like the shell.
+import type { Metadata } from "next";
+import { cookies } from "next/headers";
+import { langFromCookie } from "@/ui/core/i18n";
+import { langStore } from "@/ui/local/lang";
+import { NotFoundView } from "./NotFoundView";
 
-export default function NotFound() {
-  return (
-    <StandaloneFrame className="bg-bg px-4">
-      <div className="text-center">
-        <p className="font-display text-5xl font-semibold text-accent">404</p>
-        <h1 className="mt-2 text-lg font-semibold text-ink">This page does not exist</h1>
-        <p className="mt-1 text-sm text-muted">Check the address, or go back to Today.</p>
-        <Link href="/today" className="mt-5 inline-flex rounded-full bg-accent px-5 py-2 text-[13px] font-semibold uppercase tracking-[0.06em] text-on-accent hover:bg-accent-deep">
-          Today
-        </Link>
-      </div>
-    </StandaloneFrame>
-  );
+export const metadata: Metadata = { title: "Page not found" };
+
+export default async function NotFound() {
+  const lang = langFromCookie((await cookies()).get(langStore.cookieName)?.value);
+  return <NotFoundView initialLang={lang} />;
 }

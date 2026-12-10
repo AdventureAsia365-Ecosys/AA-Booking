@@ -4,6 +4,7 @@
 //   - AA-1236: the trip case list's phone card shows the case code and at most four labelled fields (column
 //     `meta.priority`), read through the kit's own phoneCardColumns rule.
 //   - AA-1242: no native date input outside the kit core; kit lint rule 16 `no-native-date-input` is on.
+//   - AA-1239: the 404 is the kit PageNotFound (one h1, one sentence, the start page) in the UI language.
 // Run: node --test lib/kitAdoption.test.mjs (`npm run test:unit` runs every lib/*.test.mjs).
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
@@ -134,4 +135,18 @@ test("AA-1242: a native date input in new page code fails lint; the kit DateFiel
     { filePath },
   );
   assert.deepEqual(good.messages.filter((m) => m.ruleId === DATE_RULE), []);
+});
+
+test("AA-1239: the 404 is the kit PageNotFound in the language provider, with Today as the start page", () => {
+  const server = read("app/not-found.tsx");
+  assert.doesNotMatch(server, /^["']use client["']/m, "not-found.tsx stays a server file (it exports metadata)");
+  assert.match(server, /title: "Page not found"/);
+  assert.match(server, /<NotFoundView initialLang=\{lang\} \/>/);
+  assert.doesNotMatch(server, /<h1|langStore=|store=\{langStore\}/, "no hand-built heading; the store (functions) never crosses to the client");
+  const view = read("app/NotFoundView.tsx");
+  assert.match(view, /^"use client";/);
+  assert.match(view, /<I18nProvider store=\{langStore\} initialLang=\{initialLang\}>/);
+  assert.match(view, /<PageNotFound homeHref="\/today" \/>/);
+  assert.doesNotMatch(view, /<h1/);
+  assert.match(read("ui/index.ts"), /export \{ PageNotFound, type PageNotFoundProps \} from "\.\/core\/PageNotFound";/);
 });
