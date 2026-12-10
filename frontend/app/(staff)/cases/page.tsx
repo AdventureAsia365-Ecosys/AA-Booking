@@ -207,11 +207,15 @@ export default function TripCasesPage() {
 // on desktop (full text in the tooltips); a date never breaks inside itself, and the status pill never shrinks.
 // AA-996: compact density (768-1199 px, ui/booking/DataTable.tsx): customer 140 px, trip 130 px, and Sales opens in the
 // row's details drawer, so the list fits a 960 px window (a 1440 px laptop at 150 % zoom) with 20 px to spare.
+// AA-1236 (S300 UI audit P2-03): a phone card (< 768 px) shows the case code as its title, then at most four labelled
+// fields by `meta.priority` (status 1, trip 2, dates 3, customer 4) and the unlabelled open button; Sales has no
+// priority, so it stays on the wide table only (the case page shows the team).
 const CASE_COLUMNS: ColumnDef<TripCaseListItem, unknown>[] = [
   { id: "code", header: "Case", accessorKey: "code", cell: ({ row }) => <Code>{row.original.code}</Code> },
   {
     id: "customer",
     header: "For",
+    meta: { priority: 4 },
     accessorFn: (r) => casePartyLabel(r),
     cell: ({ row }) => (
       <PersonCell
@@ -225,6 +229,7 @@ const CASE_COLUMNS: ColumnDef<TripCaseListItem, unknown>[] = [
   {
     id: "trip",
     header: "Trip",
+    meta: { priority: 2 },
     accessorKey: "trip_title",
     cell: ({ row }) => (
       <span className="block max-w-[280px] text-[13px] text-body md:max-w-[130px] min-[1200px]:max-w-[170px]">
@@ -244,6 +249,7 @@ const CASE_COLUMNS: ColumnDef<TripCaseListItem, unknown>[] = [
     // CSV exports one value per visible column, so the list CSV no longer has a Pax column (the case page has it).
     id: "dates",
     header: "Dates / pax",
+    meta: { priority: 3 },
     accessorKey: "start_date",
     cell: ({ row }) => {
       const r = row.original;
@@ -276,6 +282,7 @@ const CASE_COLUMNS: ColumnDef<TripCaseListItem, unknown>[] = [
     // accessor stays the plain status (sorting and the CSV column are the status only, as on those lists).
     id: "status",
     header: "Status",
+    meta: { priority: 1 },
     accessorKey: "status",
     cell: ({ row }) => (
       <span className="flex flex-col items-start gap-1">
@@ -307,6 +314,7 @@ const CASE_COLUMNS: ColumnDef<TripCaseListItem, unknown>[] = [
     id: "open",
     header: "",
     enableSorting: false,
+    meta: { hideLabelOnCard: true },
     cell: ({ row }) => <OpenCaseLink code={row.original.code} />,
   },
 ];

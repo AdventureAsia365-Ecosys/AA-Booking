@@ -1,6 +1,8 @@
 // lib/kitAdoption.test.mjs — S310 Booking adoption of the S300 UI audit kit patterns (CIS canonical kit, synced in #458):
 //   - AA-1237: the local saved-filter tab component is folded into the kit Tabs (ui/booking/listTabs.tsx keeps only
 //     the Booking strip look and the count slot); no page imports it any more.
+//   - AA-1236: the trip case list's phone card shows the case code and at most four labelled fields (column
+//     `meta.priority`), read through the kit's own phoneCardColumns rule.
 // Run: node --test lib/kitAdoption.test.mjs (`npm run test:unit` runs every lib/*.test.mjs).
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
@@ -10,6 +12,8 @@ import { test } from "node:test";
 
 const FRONTEND = fileURLToPath(new URL("..", import.meta.url));
 const read = (rel) => readFileSync(join(FRONTEND, rel), "utf8");
+
+const { phoneCardColumns } = await import(new URL("../ui/core/dataTableView.ts", import.meta.url).href);
 
 /** Every .ts / .tsx file under `dir` (relative to frontend/), skipping the kit core copy. */
 function sources(dir) {
@@ -69,4 +73,30 @@ test("AA-1237: the Booking strip look keeps the underline variant, the strip cla
   assert.equal((src.match(/min-w-\[2ch\]/g) ?? []).length, 2);
   const css = read("app/globals.css");
   for (const cls of ["bk-tabstrip", "bk-tabstrip-line", "bk-tabstrip-wrap"]) assert.match(css, new RegExp(`\\.${cls}\\s*\\{`), `globals.css .${cls}`);
+});
+
+/** The column defs of CASE_COLUMNS in cases/page.tsx as { id, meta } (meta parsed from its object literal). */
+function caseColumns() {
+  const src = read("app/(staff)/cases/page.tsx");
+  const block = src.slice(src.indexOf("const CASE_COLUMNS"));
+  const cols = [];
+  const re = /\bid: "([a-z_]+)",([\s\S]*?)(?=\bid: "|\n\];)/g;
+  for (const m of block.matchAll(re)) {
+    const metaSrc = m[2].match(/\bmeta: (\{[^}]*\})/)?.[1];
+    const meta = metaSrc ? Function(`"use strict"; return (${metaSrc});`)() : undefined;
+    cols.push({ id: m[1], meta });
+  }
+  return cols;
+}
+
+test("AA-1236: the trip case phone card shows the code, then status, trip, dates, customer, then the open button", () => {
+  const cols = caseColumns();
+  assert.deepEqual(cols.map((c) => c.id), ["code", "customer", "trip", "dates", "status", "sales", "open"]);
+  const order = phoneCardColumns(cols, cols[0].id);
+  assert.deepEqual(order, ["status", "trip", "dates", "customer", "open"]);
+  const labelled = order.filter((id) => !cols.find((c) => c.id === id).meta?.hideLabelOnCard);
+  assert.ok(labelled.length <= 4, `at most 4 labelled fields on a phone card, got ${labelled.length}`);
+  const sales = cols.find((c) => c.id === "sales");
+  assert.equal(sales.meta?.priority, undefined, "Sales stays on the wide table only");
+  assert.equal(sales.meta?.compact, "drawer", "Sales still folds into the details drawer in compact density");
 });
