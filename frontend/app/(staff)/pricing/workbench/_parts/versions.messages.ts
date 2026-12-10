@@ -20,6 +20,11 @@ export const V = defineMessages(
     calendarAskBody: (to: string) =>
       `The tour would use ${to}. Its seasons change the peak uplift, the festive quote validity and the stop-sale of this tour's prices, so a second person approves the change first.`,
     calendarAsk: "Ask for the change",
+    calendarPropose: "Propose a change",
+    calendarProposeTitle: "Propose a season calendar",
+    calendarTour: "Tour",
+    calendarItem: (to: string) => `Season calendar: ${to}`,
+    calendarSame: "Pick another calendar: this one is in use already.",
     calendarAsked: "Change sent for approval",
     calendarPending: (to: string, who: string) => `Waiting for approval: ${to}, asked by ${who}`,
     calendarApprove: "Approve the change",
@@ -124,6 +129,11 @@ export const V = defineMessages(
     calendarAskBody: (to: string) =>
       `Tour sẽ dùng ${to}. Các mùa của lịch này thay đổi phụ thu cao điểm, thời hạn báo giá dịp lễ và ngừng bán của giá tour, nên cần người thứ hai duyệt trước.`,
     calendarAsk: "Gửi đề nghị",
+    calendarPropose: "Đề xuất thay đổi",
+    calendarProposeTitle: "Đề xuất lịch mùa",
+    calendarTour: "Tour",
+    calendarItem: (to: string) => `Lịch mùa: ${to}`,
+    calendarSame: "Hãy chọn lịch khác: lịch này đang được dùng.",
     calendarAsked: "Đã gửi đề nghị chờ duyệt",
     calendarPending: (to: string, who: string) => `Chờ duyệt: ${to}, do ${who} đề nghị`,
     calendarApprove: "Duyệt thay đổi",

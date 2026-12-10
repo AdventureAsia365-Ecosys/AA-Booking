@@ -7,7 +7,12 @@
 //     "What changes", who approves, "Submit for approval").
 //   - Policy > Cancellation fees: the pending schedule sits in its own band.
 //   - Agency tiers > Agencies: a tier move is an undoable change (the select shows the new tier, the toast offers Undo,
-//     nothing is sent before the toast closes; Undo puts the tier back).
+//     nothing is sent before the toast closes; Undo puts the tier back); setting the select back to the stored tier
+//     cancels the move, so nothing is sent when the earlier toast times out.
+//   - Agency tiers > Tiers: the pending tier discount waits in its band (Approve behind the kit confirm), and the
+//     table has no Approve button of its own.
+//   - Policy > Parameters: the pending parameter change waits in its band; Reject asks for a reason of at most 300
+//     characters (the API's limit).
 // At 1440 x 900 and 390 x 844: the drawer fits, the page never scrolls sideways, the console stays clean. Screenshots
 // (desktop and phone) go to e2e/layout/results/aa1241-*.png.
 
@@ -147,6 +152,58 @@ for (const v of VIEWPORTS) {
       await undo.click();
       await expect(select).toHaveValue(before);
       expect(seen.writes, "Undo sends nothing").toEqual([]);
+      expect(seen.consoleErrors).toEqual([]);
+    });
+
+    test(`agency tiers: setting the tier back before the toast closes writes nothing (${v.name})`, async ({ page, baseURL }) => {
+      const seen = await prepare(page, baseURL!);
+      await page.goto("/pricing/agency-tiers?tab=agencies", { waitUntil: "domcontentloaded" });
+      const select = page.locator("main").getByRole("combobox", { name: /^Tier of / }).first();
+      await expect(select).toBeVisible({ timeout: 15_000 });
+      const before = await select.inputValue();
+      const other = await select.evaluate((el, cur) => Array.from((el as HTMLSelectElement).options).map((o) => o.value).find((x) => x !== cur) ?? "", before);
+      await select.selectOption(other);
+      await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+      await select.selectOption(before);
+      await expect(select).toHaveValue(before);
+      // the first toast closes after 6 s: its commit must not write the abandoned tier
+      await page.waitForTimeout(7_000);
+      expect(seen.writes, "the abandoned move is never sent").toEqual([]);
+      await expect(select).toHaveValue(before);
+      expect(seen.consoleErrors).toEqual([]);
+    });
+
+    test(`agency tiers: the pending discount waits in its band, the table has no Approve (${v.name})`, async ({ page, baseURL }) => {
+      const seen = await prepare(page, baseURL!);
+      await page.goto("/pricing/agency-tiers", { waitUntil: "domcontentloaded" });
+      const band = page.getByTestId("discount-pending");
+      await expect(band).toBeVisible({ timeout: 15_000 });
+      await expect(band).toContainText("Waiting for approval (1)");
+      await expect(page.locator("main table").getByRole("button", { name: /^Approve/ })).toHaveCount(0);
+      await band.getByRole("button", { name: "Approve" }).click();
+      const confirm = page.getByTestId("discount-pending-confirm");
+      await expect(confirm).toBeVisible();
+      await expect(confirm).toContainText("Quotes priced on or after its day use it.");
+      await confirm.getByRole("button", { name: "Cancel" }).click();
+      await shot(page, `aa1241-discount-band-${v.name}-light`);
+      expect(seen.writes).toEqual([]);
+      expect(seen.unmocked).toEqual([]);
+      expect(seen.consoleErrors).toEqual([]);
+    });
+
+    test(`policy parameters: the pending change waits in its band; Reject takes the API's reason limit (${v.name})`, async ({ page, baseURL }) => {
+      const seen = await prepare(page, baseURL!);
+      await page.goto("/pricing/policy", { waitUntil: "domcontentloaded" });
+      const band = page.getByTestId("param-pending");
+      await expect(band).toBeVisible({ timeout: 15_000 });
+      await expect(band).toContainText("Shorter quotes in the high season");
+      await band.getByRole("button", { name: "Reject" }).click();
+      const confirm = page.getByTestId("param-pending-confirm");
+      await expect(confirm).toBeVisible();
+      await expect(confirm.getByRole("textbox")).toHaveAttribute("maxlength", "300");
+      await confirm.getByRole("button", { name: "Cancel" }).click();
+      expect(seen.writes).toEqual([]);
+      expect(seen.unmocked).toEqual([]);
       expect(seen.consoleErrors).toEqual([]);
     });
   });

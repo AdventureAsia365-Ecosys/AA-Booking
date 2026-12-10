@@ -36,6 +36,7 @@ import {
   KpiTile,
   LinkButton,
   PageFrame,
+  PendingBand,
   Pill,
   Section,
   Tabs,
@@ -48,6 +49,7 @@ import {
   type ColumnDef,
 } from "@/ui";
 import { LIST_TABS } from "@/ui/booking/listTabs";
+import { REASON_MAX } from "@/ui/booking/proposePricing";
 import { CancellationFees } from "./CancellationFees";
 import { ChangeDrawer } from "./ChangeDrawer";
 import { M, type MessageKey } from "./messages";
@@ -117,8 +119,11 @@ function OpenNote({ p, open, t }: { p: PolicyParam; open: ParamVersion; t: T }) 
   return null;
 }
 
+/** The buttons of a draft (submit, withdraw, discard). AA-1241 (S300 P2-08, D4): a pending change is decided in the
+ *  kit PendingBand on top of the parameters (`ParamPendingBand`), not here. */
 function OpenButtons({ p, open, busy, onStep }: { p: PolicyParam; open: ParamVersion; busy: boolean; onStep: StepFn }) {
   const t = useT(M);
+  if (open.status === "pending") return null;
   return (
     <span className="flex flex-wrap gap-2">
       {open.can_approve && (
@@ -293,9 +298,52 @@ function DecideDialog({ d, busy, onClose, onConfirm }: { d: Deciding; busy: bool
       body={body}
       confirmLabel={label}
       destructive={needsReason}
-      reason={needsReason ? { label: t(d?.kind === "discard" ? "discardReason" : "rejectReason") as string, required: true, maxLength: 300 } : undefined}
+      reason={needsReason ? { label: t(d?.kind === "discard" ? "discardReason" : "rejectReason") as string, required: true, maxLength: REASON_MAX } : undefined}
       onConfirm={onConfirm}
     />
+  );
+}
+
+/** The pending changes of every parameter, waiting for the parameter's approver group: Approve, Reject (with a reason)
+ *  and Withdraw (the maker) behind the kit confirm. The API decides (403 own_row / approver_group, 409
+ *  effective_date_passed / open_version) and its refusal is a toast. */
+function ParamPendingBand({ items, onStep }: {
+  items: PolicyParam[];
+  onStep: (kind: "approve" | "reject" | "withdraw", p: PolicyParam, version: ParamVersion, reason?: string) => Promise<unknown>;
+}) {
+  const t = useT(M);
+  const show = useShow();
+  const pending = items.flatMap((p) => (p.open?.status === "pending" ? [{ p, open: p.open }] : []));
+  if (!pending.length) return null;
+  const byVersion = new Map(pending.map((x) => [x.open.id, x]));
+  const step = (kind: "approve" | "reject" | "withdraw", id: string, reason?: string) => {
+    const x = byVersion.get(id);
+    return x ? onStep(kind, x.p, x.open, reason) : undefined;
+  };
+  return (
+    <div className="mb-4">
+      <PendingBand
+        testId="param-pending"
+        objectLabel={t("colParam") as string}
+        items={pending.map(({ p, open }) => {
+          return {
+            id: open.id,
+            title: `${labelOf(t, p)}: ${t("openChange", show(p, open.value), open.effective_from) as string}`,
+            by: open.created_by ? person(t, open.created_by) : null,
+            at: open.submitted_at ?? open.created_at,
+            reason: open.reason,
+            approver: approverLabel(t, p),
+            mine: open.can_withdraw,
+            canApprove: open.can_approve,
+            selfApprove: open.can_withdraw && open.can_approve,
+          };
+        })}
+        reasons={{ reject: { maxLength: REASON_MAX } }}
+        onApprove={(i) => step("approve", i.id)}
+        onReject={(i, why) => step("reject", i.id, why)}
+        onWithdraw={(i) => step("withdraw", i.id)}
+      />
+    </div>
   );
 }
 
@@ -459,6 +507,10 @@ function Parameters() {
   return (
     <>
       <Kpis items={items} ready={!!listing.data} />
+      <ParamPendingBand
+        items={items}
+        onStep={(kind, param, version, reason) => step.mutateAsync({ kind, id: version.id, reason, param }).catch(() => undefined)}
+      />
       <ParamSections
         items={items}
         columns={columns}

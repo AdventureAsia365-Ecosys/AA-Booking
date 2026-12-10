@@ -13,7 +13,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/lib/api/client";
 import { pricingPolicyApi, type ClosableKind, type ClosableRow } from "@/lib/api/pricingPolicy";
 import { PendingBand, useT, useToast } from "@/ui";
-import { pendingItems } from "@/ui/booking/proposePricing";
+import { REASON_MAX, pendingItems } from "@/ui/booking/proposePricing";
 import { C, type CKey } from "./closeRow.messages";
 
 type CT = ReturnType<typeof useT<typeof C.en>>;
@@ -83,6 +83,7 @@ export function PolicyPendingBand<T extends ClosableRow>({
       objectLabel={objectLabel}
       items={items}
       consequences={{ withdraw: t("dayStaysTaken") as string, reject: t("dayStaysTakenReject") as string }}
+      reasons={{ reject: { maxLength: REASON_MAX } }}
       onWithdraw={(i) => guard(() => close.mutateAsync({ id: i.id, step: "withdraw", reason: "" }))}
       onReject={(i, reason) => guard(() => close.mutateAsync({ id: i.id, step: "reject", reason }))}
       onApprove={(i) => {

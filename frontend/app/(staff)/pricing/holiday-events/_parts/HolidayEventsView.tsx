@@ -31,10 +31,11 @@ import {
   type ColumnDef,
 } from "@/ui";
 import { CHANGE_TONE, eventCode } from "@/ui/booking/priceVersions";
+import { REASON_MAX } from "@/ui/booking/proposePricing";
 
 /** AA-1190: the states of an event waiting for a second person (backend seasons_admin.state: pending, ending). */
 const WAITING_STATES: readonly string[] = ["pending", "ending"];
-import { ChangeButtons, useWho } from "../../seasons/_parts/SeasonsView";
+import { ChangeButtons, ChangePendingBand, useWho } from "../../seasons/_parts/SeasonsView";
 import { S, type SeasonMessage } from "../../seasons/_parts/messages";
 import { useBookingFormat } from "@/ui/local/useBookingFormat";
 
@@ -73,7 +74,7 @@ function NewEventDrawer({ countries, onClose }: { countries: { iso2: string; nam
       title={t("newEvent")}
       objectLabel={country ? t("country") : undefined}
       object={countries.find((c) => c.iso2 === country)?.name}
-      reason={{ required: true, label: t("reasonLabel"), placeholder: t("reasonBody"), maxLength: 300 }}
+      reason={{ required: true, label: t("reasonLabel"), placeholder: t("reasonBody"), maxLength: REASON_MAX }}
       busy={propose.isPending}
       dirty={!!(name || first || last)}
       error={propose.error ? errorText(propose.error, t("failed")) : null}
@@ -146,6 +147,7 @@ function HolidayEvents() {
     onError: (err) => toast.error(errorText(err, t("failed"))),
   });
   const thisYear = new Date().getFullYear();
+  const eventText = (r: HolidayEvent) => `${r.name} (${r.country_iso2}): ${t("fromTo", formatDay(r.date_from), formatDay(r.date_to))}`;
   const columns: ColumnDef<HolidayEvent, unknown>[] = [
     { id: "country", header: t("colCountry"), accessorFn: (r) => r.country_iso2 },
     {
@@ -175,6 +177,8 @@ function HolidayEvents() {
           <Pill tone={CHANGE_TONE[row.original.state] ?? "neutral"}>{t(`state_${row.original.state}` as SeasonMessage) as string}</Pill>
           <ChangeButtons
             item={row.original}
+            label={eventText(row.original)}
+            objectLabel={t("holidayLabel") as string}
             busy={act.isPending}
             onAct={(action, reason) => act.mutate({ id: row.original.id, action, reason })}
           />
@@ -216,6 +220,15 @@ function HolidayEvents() {
       }
     >
       <Section>
+        {/* AA-1241 (S300 P2-08, D4): the events waiting for a second person, decided in the kit band. */}
+        <ChangePendingBand
+          className="mb-3"
+          testId="event-pending"
+          objectLabel={t("holidayLabel") as string}
+          rows={rows}
+          what={eventText}
+          onAct={(id, action, reason) => act.mutateAsync({ id, action, reason }).catch(() => undefined)}
+        />
         <DataTable<HolidayEvent>
           filters={
             <FilterBar

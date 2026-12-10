@@ -32,8 +32,10 @@ import {
   LightTable,
   LinkButton,
   Money,
+  PendingBand,
   Pill,
   Pressable,
+  ProposeFormDrawer,
   Select,
   Tabs,
   Textarea,
@@ -44,6 +46,7 @@ import {
 } from "@/ui";
 import { draftsFrom, draftsToBody, paxBandLabel, type DraftError, type PriceDraft } from "@/ui/booking/tripPlans";
 import { VERSION_TONE, changeText, personText, versionActions } from "@/ui/booking/priceVersions";
+import { REASON_MAX } from "@/ui/booking/proposePricing";
 import { PriceMatrixEditor } from "../../../catalog/trip-plans/_parts/PriceMatrixEditor";
 import { V, type VersionMessage } from "./versions.messages";
 import { useBookingFormat } from "@/ui/local/useBookingFormat";
@@ -507,9 +510,10 @@ function VersionPanel({ id, onBack }: { id: string; onBack: () => void }) {
   );
 }
 
-/** The tour's season calendar: a change is a request with a reason; a second person (season.approve) approves or
- *  rejects it, the requester may withdraw it. */
-function PlanCalendarField({ sourceId }: { sourceId: string }) {
+/** The tour's season calendar. AA-1241 (S300 P2-08, D4): a change is proposed in the ProposeFormDrawer (the calendar,
+ *  before / after, a required reason) and waits in a kit PendingBand under the field, where a second person
+ *  (season.approve) approves or rejects it and the requester may withdraw it (each with the reason the API needs). */
+function PlanCalendarField({ sourceId, tourTitle }: { sourceId: string; tourTitle?: string | null }) {
   const t = useT(V);
   const toast = useToast();
   const qc = useQueryClient();
@@ -518,7 +522,7 @@ function PlanCalendarField({ sourceId }: { sourceId: string }) {
   const canAsk = useCan("season.write");
   const canApprove = useCan("season.approve");
   const [target, setTarget] = useState<string | null | undefined>(undefined);
-  const [open, setOpen] = useState<"approve" | "reject" | "withdraw" | null>(null);
+  const [same, setSame] = useState(false);
   const plan = useQuery({ queryKey: ["price-versions", "calendar", sourceId], queryFn: () => priceVersionsApi.planCalendar(sourceId) });
   const calendars = useQuery({
     queryKey: ["season-calendars", "destination"],
@@ -530,7 +534,6 @@ function PlanCalendarField({ sourceId }: { sourceId: string }) {
     qc.invalidateQueries({ queryKey: ["price-versions", "plan", sourceId] });
     toast.success(msg);
     setTarget(undefined);
-    setOpen(null);
   };
   const ask = useMutation({
     mutationFn: ({ id, reason }: { id: string | null; reason: string }) => priceVersionsApi.requestCalendar(sourceId, id, reason),
@@ -543,86 +546,83 @@ function PlanCalendarField({ sourceId }: { sourceId: string }) {
     onSuccess: (out, { action }) => done(t(action === "approve" ? "approved" : action === "reject" ? "rejected" : "withdrawn") as string)(out),
     onError: (err) => toast.error(errorText(err, t("failed"))),
   });
+  const run = (action: "approve" | "reject" | "withdraw", reason?: string) => decide.mutateAsync({ action, reason }).catch(() => undefined);
   const data = plan.data;
   const request = data?.request ?? null;
+  const current = data?.season_calendar_id ?? null;
   const nameOf = (id: string | null | undefined, name?: string | null) =>
     id ? (name ?? calendars.data?.items.find((c) => c.id === id)?.name ?? id) : (t("calendarNone") as string);
-  const mine = request?.requested_by.id === me;
+  const mine = !!me && request?.requested_by.id === me;
   return (
     <Field label={t("calendar")} hint={t("calendarHint")}>
       <div className="flex min-w-0 flex-col gap-2" data-testid="plan-calendar">
-        <Select
-          value={data?.season_calendar_id ?? ""}
-          disabled={!canAsk || !data || !!request || ask.isPending}
-          onChange={(e) => setTarget(e.target.value || null)}
-        >
-          <option value="">{t("calendarNone")}</option>
-          {(calendars.data?.items ?? []).map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </Select>
+        <span className="flex min-w-0 flex-wrap items-center gap-2 text-[13px] text-body">
+          <span className="min-w-0 break-words font-medium text-ink">{data ? nameOf(current) : "…"}</span>
+          {canAsk && data && !request && (
+            <Button size="sm" variant="secondary" disabled={ask.isPending} onClick={() => {
+              setSame(false);
+              setTarget(current);
+            }}>
+              {t("calendarPropose")}
+            </Button>
+          )}
+        </span>
         {request && (
-          <div className="flex min-w-0 flex-col gap-1.5 rounded-md border border-line bg-card px-3 py-2" data-testid="plan-calendar-request">
-            <span className="flex flex-wrap items-center gap-2 text-[13px] text-body">
-              <Pill tone="warning">{t("status_pending")}</Pill>
-              <span className="min-w-0 break-words">
-                {t("calendarPending", nameOf(request.season_calendar_id, request.season_calendar_name), who(request.requested_by))}
-              </span>
-            </span>
-            <span className="break-words text-xs text-body">{request.reason}</span>
-            <div className="flex flex-wrap gap-2">
-              {canApprove && !mine && (
-                <>
-                  <Button size="sm" variant="primary" onClick={() => setOpen("approve")}>
-                    {t("calendarApprove")}
-                  </Button>
-                  <Button size="sm" variant="secondary" onClick={() => setOpen("reject")}>
-                    {t("calendarReject")}
-                  </Button>
-                </>
-              )}
-              {canAsk && mine && (
-                <Button size="sm" variant="ghost" onClick={() => setOpen("withdraw")}>
-                  {t("calendarWithdraw")}
-                </Button>
-              )}
-            </div>
-            {mine && <span className="text-xs text-muted">{t("calendarOwn")}</span>}
-          </div>
+          <PendingBand
+            testId="plan-calendar-request"
+            objectLabel={t("calendar") as string}
+            items={[
+              {
+                id: "calendar",
+                title: t("calendarItem", nameOf(request.season_calendar_id, request.season_calendar_name)) as string,
+                by: who(request.requested_by),
+                at: request.requested_at,
+                reason: request.reason,
+                mine,
+                canApprove,
+              },
+            ]}
+            consequences={{ approve: t("calendarApproveBody", nameOf(request.season_calendar_id, request.season_calendar_name)) as string }}
+            reasons={{ reject: { maxLength: REASON_MAX }, withdraw: { maxLength: REASON_MAX } }}
+            onApprove={() => run("approve")}
+            onReject={(_, reason) => run("reject", reason)}
+            onWithdraw={canAsk ? (_, reason) => run("withdraw", reason) : undefined}
+          />
         )}
       </div>
-      <ConfirmDialog
-        open={target !== undefined}
-        onClose={() => setTarget(undefined)}
-        onConfirm={(reason) => ask.mutate({ id: target ?? null, reason })}
-        title={t("calendarAskTitle")}
-        body={t("calendarAskBody", nameOf(target))}
-        confirmLabel={t("calendarAsk")}
-        reason={{ label: t("reasonLabel"), required: true, maxLength: 300 }}
-        busy={ask.isPending}
-      />
-      <ConfirmDialog
-        open={open === "approve"}
-        onClose={() => setOpen(null)}
-        onConfirm={() => decide.mutate({ action: "approve" })}
-        title={t("calendarApprove")}
-        body={t("calendarApproveBody", nameOf(request?.season_calendar_id, request?.season_calendar_name))}
-        confirmLabel={t("approve")}
-        busy={decide.isPending}
-      />
-      <ConfirmDialog
-        open={open === "reject" || open === "withdraw"}
-        onClose={() => setOpen(null)}
-        onConfirm={(reason) => decide.mutate({ action: open === "withdraw" ? "withdraw" : "reject", reason })}
-        title={t(open === "withdraw" ? "calendarWithdraw" : "calendarReject")}
-        body={request?.reason ?? ""}
-        confirmLabel={t(open === "withdraw" ? "withdraw" : "reject")}
-        reason={{ label: t("reasonLabel"), required: true, maxLength: 300 }}
-        busy={decide.isPending}
-        danger
-      />
+      {target !== undefined && data && (
+        <ProposeFormDrawer
+          onClose={() => setTarget(undefined)}
+          title={t("calendarProposeTitle") as string}
+          objectLabel={t("calendarTour") as string}
+          object={tourTitle || sourceId}
+          intro={t("calendarAskBody", nameOf(target))}
+          change={{
+            before: { calendar: nameOf(current) },
+            after: { calendar: nameOf(target) },
+            fieldLabels: { calendar: t("calendar") as string },
+          }}
+          reason={{ required: true, label: t("reasonLabel") as string, maxLength: REASON_MAX }}
+          busy={ask.isPending}
+          dirty={target !== current}
+          error={same ? (t("calendarSame") as string) : null}
+          onSubmit={({ reason }) => {
+            setSame(target === current);
+            if (target !== current) ask.mutate({ id: target, reason });
+          }}
+        >
+          <Field label={t("calendar")} required>
+            <Select value={target ?? ""} onChange={(e) => setTarget(e.target.value || null)}>
+              <option value="">{t("calendarNone")}</option>
+              {(calendars.data?.items ?? []).map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </ProposeFormDrawer>
+      )}
     </Field>
   );
 }
@@ -679,7 +679,7 @@ export function VersionsDrawer({
                     <span className="text-[13px] text-muted">{t("inForceNone")}</span>
                   )}
                 </section>
-                <PlanCalendarField sourceId={sourceId} />
+                <PlanCalendarField sourceId={sourceId} tourTitle={title} />
                 <section className="flex flex-col gap-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-[13px] font-semibold text-ink">{t("versions")}</h3>

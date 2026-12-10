@@ -393,12 +393,12 @@
   },
   "app/(staff)/pricing/agency-tiers/_parts/AgencyTiersView.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 10
+      "count": 9
     }
   },
   "app/(staff)/pricing/agency-tiers/_parts/CommercialView.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 11
+      "count": 10
     }
   },
   "app/(staff)/pricing/agency-tiers/_parts/TariffView.tsx": {
