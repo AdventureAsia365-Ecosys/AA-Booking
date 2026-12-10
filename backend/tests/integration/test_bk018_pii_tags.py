@@ -159,6 +159,8 @@ ALLOWLIST: dict[str, str] = {
     "suppliers.address": "a supplier business address (AA-877 decision: a sole-trader guide's business address is "
     "covered by the supplier-contacts RoPA activity, not tagged)",
     "trip_case_version_itinerary.title": "itinerary item title (tour, hotel or service name)",
+    "v_trip_case_supply_blockers.label": "bk-094 view: a component kind, an itinerary item title or a supplier "
+    "booking's item description (service names, no customer data)",
     "job.payload": "job payloads carry ids only (DM-6.3)",
     "v_supply_hotels.name": "a hotel (business) name (bk-023 contract view of hotels.name)",
     "v_supply_hotels.address": "a hotel (business) address (bk-023 contract view of hotels.address)",
