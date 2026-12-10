@@ -19256,7 +19256,7 @@
     },
     "/booking/b2b-desk/bookings/{ref}/vouchers": {
       "get": {
-        "description": "Staff preview the vouchers always; the download (``preview`` false) is refused 409 ``voucher_unpaid`` /\n``voucher_lines_open`` while the booking is unpaid or a line is open, naming the open lines.",
+        "description": "Staff preview the vouchers always; the download (``preview`` false) is refused 409 ``voucher_unpaid`` /\n``voucher_lines_open`` while the booking is unpaid or a line is open, naming the open lines. While it is refused,\nthe preview is marked not valid on every voucher and carries no confirmation number.",
         "operationId": "get_vouchers_booking_b2b_desk_bookings__ref__vouchers_get",
         "parameters": [
           {
