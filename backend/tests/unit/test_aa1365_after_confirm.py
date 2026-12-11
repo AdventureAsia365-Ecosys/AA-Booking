@@ -5,15 +5,19 @@ same-class alternatives text. Names and places are invented; integration tests: 
 
 from __future__ import annotations
 
+import json
 from datetime import date
 from decimal import Decimal as D
 from typing import Any
 
 import pytest
 
+from app.auth.staff import Staff
 from app.b2b import alternatives, booking_amend, cancel_costs, cancellation
+from app.b2b import supplier_request_hold_end as hold_end
 from app.errors import Invalid
 from app.supply import contract_terms
+from tests.unit.fakes import ScriptedConn
 
 TODAY = date(2031, 5, 1)
 TIERS = cancellation.parse_tiers(
@@ -113,7 +117,7 @@ def _line(no: int, ref: str, component: str, day: date, *, adults: int = 2, chil
         "line_no": no, "line_ref": ref, "component_id": component, "service_date": day, "nights": None,
         "pax_adult": adults, "pax_child": children, "pax_infant": 0,
         "rooms": '[{"occupancy": "double", "count": 1, "room_type_id": null}]', "departure_id": None,
-        "availability": "on_request",
+        "availability": "on_request", "meal_plan": None, "hotel_children": 0,
     }  # fmt: skip
     return base | over
 
@@ -166,6 +170,30 @@ def test_mixed_parties_may_still_move_dates() -> None:
     assert [x.ask.adult for x in plan.lines] == [2, 1]
 
 
+def test_a_line_sold_at_half_board_keeps_its_board() -> None:
+    lines = [_line(1, "R1", ROOM, START, nights=2, meal_plan="HB"), _line(2, "T1", TOUR, START)]
+    plan = booking_amend.plan(lines, old_start=START, new_start=date(2031, 6, 9), party=None)
+    assert [x.ask.meal_plan for x in plan.lines] == ["HB", None]  # None = the default board, as sold
+
+
+def test_children_priced_by_age_need_their_ages_again() -> None:
+    lines = [_line(1, "R1", ROOM, START, adults=2, children=2, hotel_children=2), _line(2, "T1", TOUR, START)]
+    with pytest.raises(Invalid) as exc:
+        booking_amend.plan(lines, old_start=START, new_start=date(2031, 6, 9), party=None)
+    assert exc.value.code == "amend_child_ages_needed"
+    with pytest.raises(Invalid) as exc:
+        booking_amend.plan(lines, old_start=START, new_start=date(2031, 6, 9), party=None, child_ages=(7,))
+    assert exc.value.code == "amend_child_ages_count"
+    plan = booking_amend.plan(lines, old_start=START, new_start=date(2031, 6, 9), party=None, child_ages=(4, 9))
+    assert [x.ask.child_ages for x in plan.lines] == [(4, 9), ()]  # only the line that carries the children
+
+
+def test_children_without_an_age_basis_amend_without_ages() -> None:
+    lines = [_line(1, "T1", TOUR, START, children=1)]
+    plan = booking_amend.plan(lines, old_start=START, new_start=date(2031, 6, 9), party=None)
+    assert plan.lines[0].ask.child_ages == ()
+
+
 def test_the_request_key_stays_within_64_characters() -> None:
     assert booking_amend.request_ref("P-1", 2) == "P-1~amend-2"
     long = booking_amend.request_ref("X" * 64, 12)
@@ -199,3 +227,82 @@ def test_the_declined_net_per_unit() -> None:
     assert alternatives._unit_net(item) == "100.00"
     service = {"net_amount": D("90.00"), "quantity": 3, "nights": 1, "room_type_id": None, "service_id": "s"}
     assert alternatives._unit_net(service) == "30.00"
+
+
+# ── Releasing the old supply / withdrawing ───────────────────────────────────
+
+
+STAFF = Staff("ops-1", None, "Ops One", "admin", True, None)
+CASE = "71717171-7171-4171-8171-717171711365"
+HOLD = "72727272-7272-4272-8272-727272721365"
+OLD_QUOTE = "73737373-7373-4373-8373-737373731365"
+REQ = "74747474-7474-4474-8474-747474741365"
+SB = "75757575-7575-4575-8575-757575751365"
+BOOKING = {"trip_case_id": CASE, "code": "TC-001365", "hold_id": HOLD, "partner_id": "p-1", "proposal_ref": "INV-1"}
+AMENDMENT = {"id": "a-1", "code": "AM-000001", "request_ref": "INV-1~amend-1", "old_quote_id": OLD_QUOTE,
+             "partner_id": "p-1", "hold_id": HOLD}  # fmt: skip
+EARLIER = "r.proposal_ref <> $2"
+UNCONFIRMED = "status IN ('pending', 'requested') RETURNING"
+CONFIRMED = "status = 'confirmed' ORDER BY code"
+CANCEL = "SET status = 'cancelled', cancelled_at = now(), cancelled_by = $2, cancel_reason = $3"
+
+
+def _req_row(**over: Any) -> dict[str, Any]:
+    return {"id": REQ, "code": "SR-001365", "status": "confirmed", "mail_status": "sent", "was_confirmed": True,
+            "supplier_name": "Invented Lotus DMC"} | over  # fmt: skip
+
+
+def _supply_conn(*, confirmed: list[str], live: int, status: str) -> ScriptedConn:
+    return (
+        ScriptedConn()
+        .on(EARLIER, [_req_row()])
+        .on(UNCONFIRMED, [{"id": SB, "code": "SB-000901", "status": "requested"}])
+        .on(CONFIRMED, [{"code": c} for c in confirmed])
+        .on("count(*) FILTER", {"live": live, "asked": live})
+        .on("SELECT status FROM booking.trip_cases", status)
+    )
+
+
+@pytest.mark.asyncio
+async def test_applying_supersedes_earlier_requests_the_shared_way_and_keeps_confirmed_bookings() -> None:
+    conn = _supply_conn(confirmed=["SB-000900"], live=1, status="supplier_confirming")
+    out = await booking_amend._release_old_supply(conn, STAFF, BOOKING, AMENDMENT)
+    assert out == {"requests": ["SR-001365"], "supplier_bookings": ["SB-000901"],
+                   "to_cancel_with_supplier": ["SB-000900"]}  # fmt: skip
+    # Found by the items on the hold's quotes, whatever the key, the amendment's own key excluded.
+    assert conn.sql(EARLIER) == [("p-1", "INV-1~amend-1", list(booking_amend.LIVE_REQUESTS), OLD_QUOTE, HOLD)]
+    assert conn.sql(CANCEL) == [(REQ, "ops-1", "superseded")]
+    actions = [a[3] for a in conn.sql("INSERT INTO booking.audit_logs")]
+    assert actions == ["supplier_request.superseded", "supplier_booking.cancelled"]
+    (job,) = conn.sql("INSERT INTO booking.job")  # the DMC's withdrawn e-mail
+    assert json.loads(job[1])["notice"] == "withdrawn"
+    (note,) = conn.sql("INSERT INTO booking.notifications")  # one notification, not one per confirmed request
+    assert note[1] == booking_amend.NOTIFY_APPLIED and "SB-000900" in note[3] and "fee" in note[3]
+    assert "UPDATE booking.trip_cases SET status" not in " ".join(sql for sql, _ in conn.calls)  # still live
+
+
+@pytest.mark.asyncio
+async def test_a_supplier_confirming_case_with_nothing_live_moves_back_to_confirmed() -> None:
+    conn = _supply_conn(confirmed=[], live=0, status="supplier_confirming")
+    await booking_amend._release_old_supply(conn, STAFF, BOOKING, AMENDMENT)
+    assert conn.sql("UPDATE booking.trip_cases SET status = $2") == [(CASE, "confirmed")]
+    moved = [a for a in conn.sql("INSERT INTO booking.audit_logs") if a[3] == "trip_case.status_changed"]
+    assert len(moved) == 1 and "TC-001365" in moved[0]  # the case code labels the audit row
+
+
+@pytest.mark.asyncio
+async def test_a_withdrawn_amendment_ends_its_requests_with_the_dmc_told() -> None:
+    conn = ScriptedConn().on("r.proposal_ref = $2", [_req_row(status="open", was_confirmed=False)])
+    await booking_amend._withdraw(conn, AMENDMENT, "ops-1", "staff_withdrawn", actor_type="staff")
+    assert conn.sql(CANCEL) == [(REQ, "ops-1", "staff_withdrawn")]
+    (audit_row,) = conn.sql("INSERT INTO booking.audit_logs")
+    assert audit_row[3] == "supplier_request.withdrawn"
+    assert len(conn.sql("INSERT INTO booking.job")) == 1  # the withdrawn e-mail
+    assert conn.sql("UPDATE booking.b2b_amendments SET status = $2")[0][1] == "withdrawn"
+
+
+def test_the_hold_end_query_reads_the_applied_amendments() -> None:
+    sql = " ".join(hold_end.HOLD_REQUESTS_SQL.split())
+    assert "booking.b2b_amendments WHERE hold_id = $1::uuid AND status = 'applied'" in sql
+    assert "r.proposal_ref IN (SELECT request_ref FROM amended)" in sql
+    assert "UNION SELECT amend_quote_id FROM amended" in sql

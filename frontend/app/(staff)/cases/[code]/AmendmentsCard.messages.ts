@@ -31,6 +31,9 @@ export const MSG = phrasebook(
       "Empty keeps the dates": "Empty keeps the dates",
       Adults: "Adults",
       "Empty keeps the party": "Empty keeps the party",
+      "Children's ages": "Children's ages",
+      "One age per child, for example 4, 9. Needed when a hotel prices children by age.":
+        "One age per child, for example 4, 9. Needed when a hotel prices children by age.",
       Children: "Children",
       Infants: "Infants",
       Reason: "Reason",
@@ -68,6 +71,9 @@ export const MSG = phrasebook(
       "Empty keeps the dates": "Để trống thì giữ ngày cũ",
       Adults: "Người lớn",
       "Empty keeps the party": "Để trống thì giữ số khách cũ",
+      "Children's ages": "Tuổi của trẻ em",
+      "One age per child, for example 4, 9. Needed when a hotel prices children by age.":
+        "Mỗi trẻ một tuổi, ví dụ 4, 9. Cần khi khách sạn tính giá trẻ em theo tuổi.",
       Children: "Trẻ em",
       Infants: "Em bé",
       Reason: "Lý do",

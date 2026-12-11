@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 import uuid
 from collections.abc import AsyncIterator
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -258,6 +258,74 @@ async def test_a_withdrawn_or_cancelled_amendment_ends_its_requests(
     assert reasons["AM-PARTY~amend-1"] == "staff_withdrawn" and reasons["AM-PARTY~amend-2"] == "booking_cancelled"
     nothing = await _amend(c, cis, booking, start_date=DAY1)
     assert nothing.status_code == 409 and nothing.json()["detail"] == "booking_not_amendable"  # cancelled
+
+
+async def _amend_and_apply(
+    c: httpx.AsyncClient, cis: LocalCis, admin: asyncpg.Connection, booking: dict[str, Any], start: date, tag: str
+) -> dict[str, Any]:
+    """An amendment for ``start``, its supplier's yes, applied."""
+    made = await _ok(await _amend(c, cis, booking, start_date=start.isoformat()))
+    key = made["request_ref"]
+    code = await admin.fetchval("SELECT code FROM booking.supplier_requests WHERE proposal_ref = $1", key)
+    answer = {"outcome": "confirmed", "supplier_ref": f"RR-{tag}"}
+    await _ok(await c.post(f"/b2b-desk/supplier-requests/{code}/answer", json=answer, headers=_staff(cis, ADMIN)))
+    url = f"/b2b-desk/bookings/{booking['booking_id']}/amendments/{made['code']}/apply"
+    return await _ok(await c.post(url, headers=_staff(cis, ADMIN)))
+
+
+async def _requests(admin: asyncpg.Connection) -> dict[str, tuple[str, str | None]]:
+    rows = await admin.fetch("SELECT proposal_ref, status, cancel_reason FROM booking.supplier_requests")
+    return {r["proposal_ref"]: (r["status"], r["cancel_reason"]) for r in rows}
+
+
+async def test_an_amendment_after_generate_cancels_the_requested_bookings_and_moves_the_case_back(
+    client: Client, admin: asyncpg.Connection, env: dict[str, str]
+) -> None:
+    """The reviewed path: supplier bookings asked after Generate (case supplier_confirming), then an amendment."""
+    c, cis, m2m, _ = client
+    _, _, booking = await _book(c, m2m, admin, env, "AM-GEN")
+    case_id = booking["booking_id"]
+    made = await _ok(await c.post(f"/trip-cases/{case_id}/supplier-bookings/generate", headers=_staff(cis, ADMIN)))
+    [sb] = made["items"]
+    await _ok(await c.post(f"/supplier-bookings/{sb['id']}/request", headers=_staff(cis, ADMIN)))
+    status = "SELECT status FROM booking.trip_cases WHERE id = $1::uuid"
+    assert await admin.fetchval(status, case_id) == "supplier_confirming"
+
+    done = await _amend_and_apply(c, cis, admin, booking, DAY1_DATE + timedelta(days=5), "GEN")
+    assert done["status"] == "applied"
+    assert await admin.fetchval(status, case_id) == "confirmed"  # nothing live any more
+    row = await admin.fetchrow("SELECT status, updated_by FROM booking.supplier_bookings WHERE id = $1::uuid", sb["id"])
+    assert (row["status"], row["updated_by"]) == ("cancelled", ADMIN)
+    audited = await admin.fetchval(
+        "SELECT count(*) FROM booking.audit_logs WHERE action = 'supplier_booking.cancelled' AND entity_id = $1::uuid",
+        sb["id"],
+    )
+    assert audited == 1
+    superseded = await admin.fetchval(
+        "SELECT count(*) FROM booking.audit_logs a JOIN booking.supplier_requests r ON r.id = a.entity_id"
+        " WHERE a.action = 'supplier_request.superseded' AND a.after->>'reason' = 'superseded'"
+        " AND r.proposal_ref = 'AM-GEN'"
+    )
+    assert superseded == 1  # the booking's own request, audited on the request
+
+
+async def test_a_second_amendment_and_a_cancel_end_the_earlier_amendment_requests(
+    client: Client, admin: asyncpg.Connection, env: dict[str, str]
+) -> None:
+    c, cis, m2m, _ = client
+    _, _, booking = await _book(c, m2m, admin, env, "AM-TWICE")
+    await _amend_and_apply(c, cis, admin, booking, DAY1_DATE + timedelta(days=4), "T1")
+    assert await _requests(admin) == {"AM-TWICE": ("cancelled", "superseded"),
+                                      "AM-TWICE~amend-1": ("confirmed", None)}  # fmt: skip
+    await _amend_and_apply(c, cis, admin, booking, DAY1_DATE + timedelta(days=8), "T2")
+    # The first amendment's requests were for dates the booking no longer has.
+    assert await _requests(admin) == {"AM-TWICE": ("cancelled", "superseded"),
+                                      "AM-TWICE~amend-1": ("cancelled", "superseded"),
+                                      "AM-TWICE~amend-2": ("confirmed", None)}  # fmt: skip
+    cancel = f"/b2b/v1/bookings/{booking['booking_id']}/cancel"
+    await _ok(await c.post(cancel, json={"reason_code": "client_cancelled"}, headers=_m2m(m2m, "it-1365-twice")))
+    # The applied amendment's requests are the booking's: the cancel withdraws them.
+    assert (await _requests(admin))["AM-TWICE~amend-2"] == ("cancelled", "booking_cancelled")
 
 
 async def test_a_declined_room_lists_same_class_alternatives_to_offer(

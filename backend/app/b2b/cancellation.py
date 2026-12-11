@@ -492,7 +492,9 @@ async def cancel_in(
     # AA-1365 (bk-095): an amendment waiting for its suppliers ends with the booking, with its own requests.
     from app.b2b import booking_amend  # noqa: PLC0415 — booking_amend reads quotes, which read this module
 
-    await booking_amend.on_booking_cancelled(conn, booking["hold_id"], actor)
+    await booking_amend.on_booking_cancelled(
+        conn, booking["hold_id"], actor, actor_type="staff" if entered_by else "system"
+    )
     await audit.record(
         conn,
         actor_type="staff" if entered_by else "system",

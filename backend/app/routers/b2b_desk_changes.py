@@ -48,6 +48,11 @@ class AmendIn(BaseModel):
     party: PartyIn | None = None
     reason_code: Literal["client_request", "agency_request", "other"]
     note: str | None = Field(default=None, max_length=booking_amend.NOTE_MAX)
+    child_ages: list[Annotated[int, Field(ge=0, le=17)]] | None = Field(
+        default=None,
+        max_length=60,
+        description="one age per child of the new party; needed when a hotel of the booking priced children by age",
+    )
 
 
 class OfferIn(BaseModel):
@@ -73,6 +78,7 @@ async def request_amendment(
         party=party,
         reason_code=body.reason_code,
         note=body.note,
+        child_ages=tuple(body.child_ages) if body.child_ages else None,
         dry_run=dry_run,
     )
 

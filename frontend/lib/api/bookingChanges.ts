@@ -104,6 +104,8 @@ export interface AmendBody {
   party?: { adult: number; child: number; infant: number } | null;
   reason_code: AmendReason;
   note?: string | null;
+  /** One age per child of the new party; needed when a hotel of the booking priced children by age. */
+  child_ages?: number[] | null;
 }
 
 export interface AlternativeCandidate {

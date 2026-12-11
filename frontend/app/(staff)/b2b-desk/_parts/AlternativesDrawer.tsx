@@ -3,7 +3,8 @@
 // alternatives of each item it was asked for (a hotel room: other hotels of the same class in the same destination; a
 // service: the same type in the same destination; never the supplier that declined). Staff pick the ones to offer; the
 // offer is recorded and gives the text to send the agency, which chooses by quoting one again in its CRM (that quote
-// asks the new supplier first). Nets show only with pricing.read; the text never carries a price or a contact.
+// asks the new supplier first). Nets show only with pricing.read; the text never carries a price or a contact. The
+// text is a draft staff edit before they send it themselves (AA sends nothing to the agency from here).
 
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -105,7 +106,12 @@ export function AlternativesDrawer({ code, onClose }: { code: string | null; onC
           </p>
         )}
         {q.data?.items.map((item) => <ItemBlock key={item.item_no} item={item} chosen={chosen} toggle={toggle} />)}
-        {text && <Textarea value={text} readOnly rows={8} aria-label={t("Text for the agency")} />}
+        {text !== null && (
+          <>
+            <Textarea value={text} onChange={(e) => setText(e.target.value)} rows={8} aria-label={t("Text for the agency")} />
+            <p className="text-xs text-muted">{t("A draft: edit it before you send it to the agency.")}</p>
+          </>
+        )}
       </div>
     </Drawer>
   );

@@ -19,6 +19,7 @@ export const MSG = phrasebook(
       "{0} declined. Same class, other suppliers; the agency picks one by quoting it again.": (...a: unknown[]) =>
         `${a[0]} declined. Same class, other suppliers; the agency picks one by quoting it again.`,
       "Text for the agency": "Text for the agency",
+      "A draft: edit it before you send it to the agency.": "A draft: edit it before you send it to the agency.",
       Alternatives: "Alternatives",
     },
     {
@@ -35,6 +36,7 @@ export const MSG = phrasebook(
       "{0} declined. Same class, other suppliers; the agency picks one by quoting it again.": (...a: unknown[]) =>
         `${a[0]} đã từ chối. Cùng hạng, nhà cung cấp khác; đại lý chọn bằng cách báo giá lại.`,
       "Text for the agency": "Nội dung gửi đại lý",
+      "A draft: edit it before you send it to the agency.": "Bản nháp: sửa lại trước khi gửi cho đại lý.",
       Alternatives: "Phương án thay thế",
     },
   ),

@@ -1319,6 +1319,24 @@
       "AmendIn": {
         "additionalProperties": false,
         "properties": {
+          "child_ages": {
+            "anyOf": [
+              {
+                "items": {
+                  "maximum": 17.0,
+                  "minimum": 0.0,
+                  "type": "integer"
+                },
+                "maxItems": 60,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "one age per child of the new party; needed when a hotel of the booking priced children by age",
+            "title": "Child Ages"
+          },
           "note": {
             "anyOf": [
               {

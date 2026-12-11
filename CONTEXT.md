@@ -2510,14 +2510,19 @@ Decisions in `docs/implementation-notes/AA-1365.md`.
   over the tour's and the default at the quote, the confirm lock, the hold answer and `GET /terms`. Staff: Pricing >
   Policy > Cancellation fees, "Agency (its own fees)"; same maker-checker.
 - **Amendments** (`app/b2b/booking_amend.py`, staff `b2b_desk.book`, case page "Dates and party"): `POST
-  /booking/b2b-desk/bookings/{ref}/amendments` (`start_date`, `party`, `reason_code`, `note`; `?dry_run`) prices the
-  booking's lines again (dates shifted, the new party on every line, rooms then the engine default) and asks the
-  suppliers under `<proposal ref>~amend-N` (the booking's confirmed requests stay). `…/{code}/apply` once every supplier
-  line of that quote said yes (409 `supplier_not_confirmed`; 409 `amendment_quote_expired`): a new net re-prices at
-  the same margin, the result is a `b2b_final_quotes` row (provisional = the quote held, stage `after_hold`, event
-  `hold.final_quote`), the hold holds it, its seats and the trip case (start, end, party) move, the earlier requests are
-  `superseded` and the live supplier bookings cancelled (notification `b2b_booking.amended`: tell the suppliers,
-  Generate again). `…/{code}/withdraw` and the agency's cancel end the amendment's requests. Refused: a fixed-departure
+  /booking/b2b-desk/bookings/{ref}/amendments` (`start_date`, `party`, `reason_code`, `note`, `child_ages`;
+  `?dry_run`) prices the booking's lines again (dates shifted, the sold board kept from `price_note.board`, the new
+  party on every line, rooms then the engine default; children's ages asked again when a hotel priced children by age,
+  422 `amend_child_ages_needed`) and asks the suppliers under `<proposal ref>~amend-N` (the booking's confirmed
+  requests stay). `…/{code}/apply` once every supplier line of that quote said yes (409 `supplier_not_confirmed`; 409
+  `amendment_quote_expired`): a new net re-prices at the same margin, the result is a `b2b_final_quotes` row
+  (provisional = the quote held, stage `after_hold`, event `hold.final_quote`), the hold holds it, its seats and the
+  trip case (start, end, party) move. The earlier requests (by their items on the hold's quotes, so an earlier
+  amendment's too) end `superseded` through `supplier_request_hold_end.end_requests` (audit row, line event, the DMC's
+  withdrawn e-mail); supplier bookings not yet confirmed are cancelled, confirmed ones stay live as on a case cancel
+  (notification `b2b_booking.amended`: cancel them with the supplier and record the fee, then Generate again).
+  `…/{code}/withdraw` and the agency's cancel end the amendment's requests the same way; once applied, the amendment's
+  requests are the booking's (`withdraw_for_hold` reads the applied amendments' keys). Refused: a fixed-departure
   line, after a partial cancellation, a party change on lines of different parties, a past start, no change, a second
   waiting amendment. The approved version stays as sold; money follows the hold's quote.
 - **Alternatives after a decline** (`app/b2b/alternatives.py`; B2B desk > Supplier requests, a declined row,

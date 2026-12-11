@@ -133,6 +133,12 @@ function AmendmentRow({
   );
 }
 
+/** "4, 9" -> [4, 9]; empty -> null (the server says when the ages are needed). */
+function childAges(text: string): number[] | null {
+  const parts = text.split(/[\s,;]+/).filter(Boolean);
+  return parts.length ? parts.map(Number) : null;
+}
+
 function AmendDrawer({ code, onClose, onDone }: { code: string; onClose: () => void; onDone: () => void }) {
   const t = useT(MSG);
   const tx = useTx();
@@ -142,6 +148,7 @@ function AmendDrawer({ code, onClose, onDone }: { code: string; onClose: () => v
   const [adults, setAdults] = useState("");
   const [children, setChildren] = useState("0");
   const [infants, setInfants] = useState("0");
+  const [ages, setAges] = useState("");
   const [reason, setReason] = useState<AmendReason>("client_request");
   const [note, setNote] = useState("");
   const [preview, setPreview] = useState<AmendPreview | null>(null);
@@ -150,6 +157,7 @@ function AmendDrawer({ code, onClose, onDone }: { code: string; onClose: () => v
     party: adults.trim() ? { adult: Number(adults), child: Number(children || 0), infant: Number(infants || 0) } : null,
     reason_code: reason,
     note: note.trim() || null,
+    child_ages: childAges(ages),
   });
   const dry = useMutation({ mutationFn: () => bookingChangesApi.previewAmendment(code, body()), onSuccess: setPreview });
   const run = useMutation({
@@ -190,6 +198,9 @@ function AmendDrawer({ code, onClose, onDone }: { code: string; onClose: () => v
             <Input inputMode="numeric" value={infants} onChange={(e) => { setInfants(e.target.value); reset(); }} />
           </Field>
         </div>
+        <Field label={t("Children's ages")} hint={t("One age per child, for example 4, 9. Needed when a hotel prices children by age.")}>
+          <Input value={ages} onChange={(e) => { setAges(e.target.value); reset(); }} />
+        </Field>
         <Field label={t("Reason")} required>
           <Select value={reason} onChange={(e) => setReason(e.target.value as AmendReason)}
                   options={AMEND_REASONS.map((r) => ({ value: r, label: tx(AMEND_REASON_LABEL[r]) }))} />

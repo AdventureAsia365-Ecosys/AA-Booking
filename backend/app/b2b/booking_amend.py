@@ -20,15 +20,22 @@ cancelled with its fee; new dates had no path back through the suppliers. An **a
    ``held_total`` = what the agency held at) and the agency gets ``hold.final_quote`` (contract 1.18 unchanged). The
    hold then holds the final quote (the cancellation fee, the settlement draft, the vouchers and the profit view
    follow it), its lines' seats follow the new party, the trip case moves (start, end, party). The booking's earlier
-   supplier requests are cancelled ``superseded`` and its live supplier bookings cancelled (they were for the old
-   dates); one staff notification lists them (tell the suppliers, then Generate again). The old quote is kept
-   (quotes are append-only); the amendment row keeps the three quote ids.
-4. **Withdraw** (:func:`withdraw_amendment`, or the agency's cancel of the booking): the amendment's own requests are
-   cancelled (``staff_withdrawn`` / ``booking_cancelled``); the booking stays as it was.
+   supplier requests (found by their items on the quotes the hold held, so an earlier amendment's requests too) end
+   ``superseded`` the shared way (:func:`app.b2b.supplier_request_hold_end.end_requests`: an audit row each, the
+   agency's line event, the DMC's withdrawn e-mail when it got the request); its supplier bookings not yet confirmed
+   are cancelled, confirmed ones stay live as on a case cancel (staff cancel each with its supplier and record the
+   fee); one staff notification lists them (then Generate again). The old quote is kept (quotes are append-only);
+   the amendment row keeps the three quote ids. The sold board of each line is kept (``price_note.board``); the
+   children's ages are asked again when a hotel priced children by age (they are not stored).
+4. **Withdraw** (:func:`withdraw_amendment`, or the agency's cancel of the booking): the amendment's own requests end
+   the same shared way (``staff_withdrawn`` / ``booking_cancelled``); the booking stays as it was. Once applied, the
+   amendment's requests are the booking's: a later cancel of the booking withdraws them with the hold's own
+   (:func:`app.b2b.supplier_request_hold_end.withdraw_for_hold` reads the applied amendments' keys).
 
 Refused: a booking with a line on a fixed departure (422 ``amend_departure_line``: a departure moves by cancel and
 rebook), after a partial cancellation (422 ``amend_after_reduction``), a party change on lines with different parties
-(422 ``amend_mixed_party``), a start before today (ops time zone, 422 ``amend_date_passed``), nothing changed (422
+(422 ``amend_mixed_party``), children priced by age without their ages (422 ``amend_child_ages_needed`` /
+``amend_child_ages_count``), a start before today (ops time zone, 422 ``amend_date_passed``), nothing changed (422
 ``nothing_to_amend``), a second waiting amendment (409 ``amendment_waiting``), a case not confirmed / supplier
 confirming / pre-departure (409 ``booking_not_amendable``). No personal data: counts only; the staff note goes to the
 audit row of the trip case (redacted by the tenant erasure).
@@ -49,6 +56,7 @@ import asyncpg
 from app import audit
 from app.auth.staff import Staff
 from app.b2b import confirm_gate, final_quote, quotes, supplier_requests
+from app.b2b import supplier_request_hold_end as hold_end
 from app.b2b.components import LineAsk, RoomAsk
 from app.b2b.desk import ops_today
 from app.b2b.desk_bookings import staff_error
@@ -80,7 +88,8 @@ WHERE c.channel = 'b2b' AND c.deleted_at IS NULL
 """
 QUOTE_LINES_SQL = """
 SELECT line_no, line_ref, component_id, service_date, nights, pax_adult, pax_child, pax_infant, rooms::text AS rooms,
-       departure_id::text AS departure_id, availability
+       departure_id::text AS departure_id, availability, price_note->'board'->>'meal_plan' AS meal_plan,
+       COALESCE((price_note->'child_room'->>'children')::int, 0) AS hotel_children
 FROM booking.b2b_quote_lines WHERE quote_id = $1::uuid ORDER BY line_no
 """
 AMENDMENT_COLUMNS = """
@@ -126,28 +135,42 @@ WHERE id = $1::uuid
 REDUCED_SQL = "SELECT EXISTS (SELECT 1 FROM booking.b2b_line_reductions WHERE hold_id = $1::uuid)"
 COUNT_SQL = "SELECT count(*) FROM booking.b2b_amendments WHERE hold_id = $1::uuid"
 WAITING_SQL = "SELECT 1 FROM booking.b2b_amendments WHERE hold_id = $1::uuid AND status = 'waiting_suppliers'"
-# The amendment's own requests (its key) and the booking's earlier ones (an item on a quote the hold held).
-OWN_REQUESTS_SQL = """
-SELECT id::text AS id, code FROM booking.supplier_requests
-WHERE partner_id = $1::uuid AND proposal_ref = $2 AND status = ANY($3::text[])
-FOR UPDATE
+# The amendment's own requests (its key) and the booking's earlier ones: found by their items on a quote the hold
+# held (the old quote, or a provisional quote a final quote replaced), whatever their key, so the requests of an
+# earlier applied amendment (``<ref>~amend-N``) are replaced too. The columns are those
+# :func:`app.b2b.supplier_request_hold_end.end_requests` reads.
+REQUEST_COLUMNS = """
+r.id::text AS id, r.code, r.status, r.mail_status, (r.supplier_ref IS NOT NULL) AS was_confirmed,
+s.company_name AS supplier_name
 """
-EARLIER_REQUESTS_SQL = """
-SELECT r.id::text AS id, r.code FROM booking.supplier_requests r
+OWN_REQUESTS_SQL = f"""
+SELECT {REQUEST_COLUMNS}
+FROM booking.supplier_requests r JOIN booking.suppliers s ON s.id = r.supplier_id
 WHERE r.partner_id = $1::uuid AND r.proposal_ref = $2 AND r.status = ANY($3::text[])
-  AND EXISTS (SELECT 1 FROM booking.supplier_request_items i
-              WHERE i.supplier_request_id = r.id AND i.quote_id = $4::uuid)
+ORDER BY r.code
 FOR UPDATE OF r
+"""  # noqa: S608 — constant fragment
+EARLIER_REQUESTS_SQL = f"""
+SELECT {REQUEST_COLUMNS}
+FROM booking.supplier_requests r JOIN booking.suppliers s ON s.id = r.supplier_id
+WHERE r.partner_id = $1::uuid AND r.proposal_ref <> $2 AND r.status = ANY($3::text[])
+  AND EXISTS (SELECT 1 FROM booking.supplier_request_items i
+              WHERE i.supplier_request_id = r.id
+                AND (i.quote_id = $4::uuid OR i.quote_id IN (SELECT f.provisional_quote_id
+                                                             FROM booking.b2b_final_quotes f
+                                                             WHERE f.hold_id = $5::uuid)))
+ORDER BY r.code
+FOR UPDATE OF r
+"""  # noqa: S608 — constant fragment
+# Like the case-cancel rule (app.ops.supplier_bookings.on_case_cancelled): bookings not yet confirmed by a supplier
+# are cancelled; confirmed ones stay live until staff cancel them with the supplier and record its fee.
+UNCONFIRMED_BOOKINGS_SQL = """
+UPDATE booking.supplier_bookings SET status = 'cancelled', cancel_reason = $2, cancelled_at = now(), updated_by = $3
+WHERE trip_case_id = $1::uuid AND status IN ('pending', 'requested')
+RETURNING id::text AS id, code, status
 """
-CANCEL_REQUESTS_SQL = """
-UPDATE booking.supplier_requests SET status = 'cancelled', cancelled_at = now(), cancelled_by = $2,
-       cancel_reason = $3, next_reminder_at = NULL
-WHERE id = ANY($1::uuid[])
-"""
-LIVE_BOOKINGS_SQL = """
-UPDATE booking.supplier_bookings SET status = 'cancelled', cancel_reason = $2, cancelled_at = now()
-WHERE trip_case_id = $1::uuid AND status IN ('pending', 'requested', 'confirmed')
-RETURNING code, status, requested_at
+CONFIRMED_BOOKINGS_SQL = """
+SELECT code FROM booking.supplier_bookings WHERE trip_case_id = $1::uuid AND status = 'confirmed' ORDER BY code
 """
 MOVE_CASE_SQL = """
 UPDATE booking.trip_cases SET start_date = $2, end_date = end_date + $3::int, pax = $4, pax_adults = $5,
@@ -180,8 +203,21 @@ def _rooms(raw: Any) -> list[dict[str, Any]]:
     return [r for r in rooms if isinstance(r, dict)]
 
 
-def plan(lines: list[Any], *, old_start: date, new_start: date | None, party: Party | None) -> Plan:
-    """The quote request of an amendment from the booking's quote lines (pure). Raises 422 :class:`Invalid`."""
+def plan(
+    lines: list[Any],
+    *,
+    old_start: date,
+    new_start: date | None,
+    party: Party | None,
+    child_ages: tuple[int, ...] | None = None,
+) -> Plan:
+    """The quote request of an amendment from the booking's quote lines (pure). Raises 422 :class:`Invalid`.
+
+    Each line keeps the board it was sold at (``price_note.board.meal_plan``, AA-1153; none = the default board, as
+    sold). The children's ages are not stored on a quote line: a line whose hotel priced children by age
+    (``price_note.child_room``) needs them again (``child_ages``, one per child, else 422 ``amend_child_ages_needed``),
+    so the amendment never prices them at another age band than the agency's; given ages go to every line with
+    children."""
     if not lines:
         raise Invalid("nothing_to_amend", "the booking has no line to amend")
     if any(line["departure_id"] for line in lines):
@@ -195,6 +231,7 @@ def plan(lines: list[Any], *, old_start: date, new_start: date | None, party: Pa
     if shift == 0 and new_party == old_party:
         raise Invalid("nothing_to_amend", "the new start date and party are the booking's own")
     same_party = new_party == old_party
+    ages = _ages(lines, new_party, child_ages)
     asks = []
     for line in lines:
         rooms = _rooms(line["rooms"]) if same_party else []
@@ -207,9 +244,23 @@ def plan(lines: list[Any], *, old_start: date, new_start: date | None, party: Pa
             child=line["pax_child"] if same_party else new_party.children,
             infant=line["pax_infant"] if same_party else new_party.infants,
             rooms=tuple(RoomAsk(r["occupancy"], int(r.get("count") or 1), r.get("room_type_id")) for r in rooms),
+            meal_plan=line["meal_plan"] or None,
+            child_ages=ages if (line["pax_child"] if same_party else new_party.children) else (),
         )
         asks.append(quotes.AskLine(ask=ask, rooms=rooms, departure_id=None))
     return Plan(shift=shift, old_party=old_party, new_party=new_party, lines=asks)
+
+
+def _ages(lines: list[Any], party: Party, given: tuple[int, ...] | None) -> tuple[int, ...]:
+    if given:
+        if len(given) != party.children:
+            raise Invalid("amend_child_ages_count", f"give one age per child ({party.children})")
+        return tuple(given)
+    if party.children and any(line["hotel_children"] for line in lines):
+        raise Invalid(
+            "amend_child_ages_needed", "a hotel of this booking prices children by age: give each child's age"
+        )
+    return ()
 
 
 def request_ref(proposal_ref: str, number: int) -> str:
@@ -268,6 +319,7 @@ async def request_amendment(
     party: Party | None,
     reason_code: str,
     note: str | None = None,
+    child_ages: tuple[int, ...] | None = None,
     dry_run: bool = False,
     now: datetime | None = None,
 ) -> dict[str, Any]:
@@ -281,7 +333,7 @@ async def request_amendment(
         await _check(conn, booking, start_date)
         try:
             wanted = plan(await conn.fetch(QUOTE_LINES_SQL, booking["quote_id"]), old_start=booking["start_date"],
-                          new_start=start_date, party=party)  # fmt: skip
+                          new_start=start_date, party=party, child_ages=child_ages)  # fmt: skip
             if dry_run:
                 return await _preview(conn, booking, wanted, now)
             await supplier_requests.require_timings(conn, now)
@@ -450,36 +502,58 @@ async def _record_final(conn: asyncpg.Connection, staff: Staff, row: Any, final_
     await conn.execute(final_quote.EVENT_SQL, row["partner_id"], row["hold_id"], final_id, final_quote.APPLIED)
 
 
-async def _end_requests(conn: asyncpg.Connection, ids: list[str], actor: str, reason: str) -> None:
-    if ids:
-        await conn.execute(CANCEL_REQUESTS_SQL, ids, actor[:128], reason)
-
-
 async def _release_old_supply(conn: asyncpg.Connection, staff: Staff, booking: Any, row: Any) -> dict[str, Any]:
-    """The booking's earlier requests (superseded) and its live supplier bookings (old dates / party): cancelled."""
-    earlier = await conn.fetch(EARLIER_REQUESTS_SQL, booking["partner_id"], booking["proposal_ref"],
-                               list(LIVE_REQUESTS), row["old_quote_id"])  # fmt: skip
-    await _end_requests(conn, [r["id"] for r in earlier], staff.cis_user_id, "superseded")
-    cancelled = await conn.fetch(
-        LIVE_BOOKINGS_SQL, booking["trip_case_id"], f"Amended by {row['code']}: new dates or party"
-    )
-    await track.advance_case(conn, {"id": booking["trip_case_id"]}, cause=f"amendment {row['code']} applied")
+    """The supply of the old dates / party: the booking's earlier supplier requests end ``superseded`` (the DMC that
+    got the request e-mail gets the withdrawn e-mail, one audit row each); its supplier bookings not yet confirmed are
+    cancelled (one audit row each); confirmed ones stay live, as on a case cancel, until staff cancel each with its
+    supplier and record the supplier's fee. One staff notification lists them all."""
+    earlier = await conn.fetch(EARLIER_REQUESTS_SQL, booking["partner_id"], row["request_ref"], list(LIVE_REQUESTS),
+                               row["old_quote_id"], booking["hold_id"])  # fmt: skip
+    replaced = await hold_end.end_requests(
+        conn, list(earlier), reason="superseded", actor_type="staff", actor_ref=staff.cis_user_id,
+        hold_id=booking["hold_id"], tell_staff=False,
+    )  # fmt: skip
+    cause = f"Amended by {row['code']}: new dates or party"
+    cancelled = await conn.fetch(UNCONFIRMED_BOOKINGS_SQL, booking["trip_case_id"], cause, staff.cis_user_id)
+    for sb in cancelled:
+        await audit.record(
+            conn,
+            actor_type="staff",
+            actor_ref=staff.cis_user_id,
+            action="supplier_booking.cancelled",
+            entity_type="supplier_booking",
+            entity_id=sb["id"],
+            before={"status": sb["status"]},
+            after={"status": "cancelled", "amendment": row["code"]},
+            entity_label=f"{booking['code']} {sb['code']}",
+            summary=f"Cancelled {sb['code']}: {cause}",
+        )
+    confirmed = [r["code"] for r in await conn.fetch(CONFIRMED_BOOKINGS_SQL, booking["trip_case_id"])]
     told = [r["code"] for r in cancelled if r["status"] != "pending"]
-    if earlier or told:
+    await track.advance_case(
+        conn, {"id": booking["trip_case_id"], "code": booking["code"]}, cause=f"amendment {row['code']} applied"
+    )
+    if replaced or told or confirmed:
         await notifications.notify_staff(
             conn,
             type=NOTIFY_APPLIED,
-            title=f"{booking['code']} amended ({row['code']}): tell the suppliers, then generate the bookings again",
+            title=f"{booking['code']} amended ({row['code']}): release the old supply, then generate the bookings"
+            " again",
             message=" ".join(filter(None, [
-                f"Earlier requests replaced: {', '.join(r['code'] for r in earlier)}." if earlier else "",
-                f"Supplier bookings for the old dates or party cancelled: {', '.join(told)}." if told else "",
+                f"Earlier requests withdrawn (the supplier is e-mailed when it got the request): {', '.join(replaced)}."
+                if replaced else "",
+                f"Requested supplier bookings for the old dates or party, now cancelled: {', '.join(told)}. Tell the"
+                " supplier." if told else "",
+                f"Confirmed supplier bookings for the old dates or party: {', '.join(confirmed)}. Cancel each with its"
+                " supplier, then mark it cancelled with the supplier's fee." if confirmed else "",
             ])),
             entity_type="trip_case",
             entity_id=booking["trip_case_id"],
-            data={"code": booking["code"], "amendment": row["code"], "requests": [r["code"] for r in earlier],
-                  "supplier_bookings": [r["code"] for r in cancelled]},
+            data={"code": booking["code"], "amendment": row["code"], "requests": replaced,
+                  "supplier_bookings": [r["code"] for r in cancelled], "to_cancel_with_supplier": confirmed},
         )  # fmt: skip
-    return {"requests": [r["code"] for r in earlier], "supplier_bookings": [r["code"] for r in cancelled]}
+    return {"requests": replaced, "supplier_bookings": [r["code"] for r in cancelled],
+            "to_cancel_with_supplier": confirmed}  # fmt: skip
 
 
 async def apply_amendment(
@@ -534,9 +608,12 @@ async def apply_amendment(
         return await amendment_out(conn, staff, await _one(conn, booking["trip_case_id"], code))
 
 
-async def _withdraw(conn: asyncpg.Connection, row: Any, actor: str, reason: str) -> None:
+async def _withdraw(conn: asyncpg.Connection, row: Any, actor: str, reason: str, *, actor_type: str) -> None:
+    """The amendment's own requests end the shared way (audit row, agency event, the DMC's withdrawn e-mail)."""
     own = await conn.fetch(OWN_REQUESTS_SQL, row["partner_id"], row["request_ref"], list(LIVE_REQUESTS))
-    await _end_requests(conn, [r["id"] for r in own], actor, reason)
+    await hold_end.end_requests(
+        conn, list(own), reason=reason, actor_type=actor_type, actor_ref=actor, hold_id=row["hold_id"]
+    )
     await conn.execute(DECIDE_SQL, row["id"], WITHDRAWN, None, None, actor[:128])
 
 
@@ -549,7 +626,7 @@ async def withdraw_amendment(pool: asyncpg.Pool, staff: Staff, ref: str, code: s
             return await amendment_out(conn, staff, row)
         if row["status"] != WAITING:
             raise Conflict("amendment_closed", f"{code} is {row['status']}")
-        await _withdraw(conn, row, staff.cis_user_id, "staff_withdrawn")
+        await _withdraw(conn, row, staff.cis_user_id, "staff_withdrawn", actor_type="staff")
         await audit.record(
             conn,
             actor_type="staff",
@@ -564,9 +641,12 @@ async def withdraw_amendment(pool: asyncpg.Pool, staff: Staff, ref: str, code: s
         return await amendment_out(conn, staff, await _one(conn, booking["trip_case_id"], code))
 
 
-async def on_booking_cancelled(conn: asyncpg.Connection, hold_id: str, actor: str) -> int:
-    """In the agency's (or staff's) cancel transaction: a waiting amendment is withdrawn with its requests."""
+async def on_booking_cancelled(
+    conn: asyncpg.Connection, hold_id: str, actor: str, *, actor_type: str = "system"
+) -> int:
+    """In the agency's (or staff's) cancel transaction: a waiting amendment is withdrawn with its requests (an applied
+    amendment's requests are the booking's: :func:`app.b2b.supplier_request_hold_end.withdraw_for_hold` ends them)."""
     rows = await conn.fetch(HOLD_WAITING_SQL, hold_id)
     for row in rows:
-        await _withdraw(conn, row, actor, "booking_cancelled")
+        await _withdraw(conn, row, actor, "booking_cancelled", actor_type=actor_type)
     return len(rows)
