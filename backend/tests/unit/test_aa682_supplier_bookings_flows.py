@@ -627,9 +627,9 @@ async def test_confirm_with_a_voucher_on_a_b2c_case() -> None:
     assert args[:4] == (SB_ID, "confirmed", "u-1", "R-1") and args[5] == "u-1" and args[6] == 1
     assert args[8] == VOUCHER
     assert actions(conn) == ["supplier_booking.confirmed"]  # already supplier_confirming: no case move
-    (row,) = audits(conn)
-    assert row["after"] == {"status": "confirmed", "confirmation_ref": "R-1", "voucher_file_id": VOUCHER}
-    assert "B2B" not in row["summary"]
+    (a,) = audits(conn)  # AA-1403 adds ref_source / supplier_request_code (test_aa1403_request_answers)
+    assert a["after"].items() >= {"status": "confirmed", "confirmation_ref": "R-1", "voucher_file_id": VOUCHER}.items()
+    assert "B2B" not in a["summary"]
 
 
 @pytest.mark.asyncio

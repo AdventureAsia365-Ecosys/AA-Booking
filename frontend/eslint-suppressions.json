@@ -187,9 +187,6 @@
   "app/(staff)/cases/[code]/SuppliersTab.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 9
-    },
-    "aa-kit/no-raw-spacing": {
-      "count": 1
     }
   },
   "app/(staff)/cases/[code]/page.tsx": {

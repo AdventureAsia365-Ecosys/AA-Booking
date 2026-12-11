@@ -56,7 +56,7 @@ from app.auth.staff import Staff
 from app.b2b import auto_accept, desk
 from app.errors import Conflict, Forbidden, Invalid, NotFound
 from app.notifications import service as notifications
-from app.ops import component_bookings, item_bookings, track
+from app.ops import component_bookings, item_bookings, request_answers, track
 from app.ops import files as ops_files
 from app.ops.item_bookings import from_item as _from_item
 from app.ops.item_bookings import item_skip_reason as _item_skip_reason
@@ -125,34 +125,6 @@ SUPPLY_SQL = """
 SELECT items_to_book, items_booked, live, confirmed, waiting, declined, state
 FROM booking.v_trip_case_supply_state WHERE trip_case_id = $1::uuid
 """
-# Supply items of the approved version: what a booking would copy, with the supplier, the cost rows and, for a B2B
-# case, the hold line of the same position.
-ITEMS_SQL = f"""
-SELECT i.id::text AS id, i.position, i.title, i.day_from, i.day_to,
-       i.hotel_room_type_id::text AS hotel_room_type_id, i.service_id::text AS service_id,
-       {item_bookings.RATE_SUPPLIER_SQL} AS supplier_id,
-       CASE WHEN rt.id IS NOT NULL THEN h.name || ' · ' || rt.name ELSE sv.title END AS supply_label,
-       (SELECT array_agg(c.net_amount ORDER BY c.created_at, c.id) FROM booking.version_item_costs c
-         WHERE c.version_item_id = i.id) AS net_amounts,
-       (SELECT array_agg(DISTINCT c.net_currency) FROM booking.version_item_costs c
-         WHERE c.version_item_id = i.id) AS net_currencies,
-       hl.hold_id::text AS b2b_hold_id, hl.line_ref AS b2b_line_ref, hl.held_as AS b2b_held_as,
-       hl.status AS b2b_line_status,
-       (SELECT b.code FROM booking.supplier_bookings b WHERE b.version_item_id = i.id
-         AND b.status IN ('pending', 'requested', 'confirmed')) AS live_booking,
-       EXISTS (SELECT 1 FROM booking.supplier_bookings b WHERE b.version_item_id = i.id
-         AND b.status = 'declined' AND b.b2b_hold_id IS NOT NULL) AS b2b_declined
-FROM booking.trip_case_versions v
-JOIN booking.trip_case_version_itinerary i ON i.trip_case_version_id = v.id
-LEFT JOIN booking.hotel_room_types rt ON rt.id = i.hotel_room_type_id
-LEFT JOIN booking.hotels h ON h.id = rt.hotel_id
-LEFT JOIN booking.services sv ON sv.id = i.service_id
-LEFT JOIN booking.b2b_holds bh ON bh.trip_case_id = v.trip_case_id
-LEFT JOIN booking.b2b_hold_lines hl ON hl.hold_id = bh.id AND hl.line_no = i.position
-WHERE v.trip_case_id = $1::uuid AND v.is_approved AND v.deleted_at IS NULL
-  AND (i.hotel_room_type_id IS NOT NULL OR i.service_id IS NOT NULL)
-ORDER BY i.position
-"""  # noqa: S608 — constants only
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
@@ -201,9 +173,19 @@ async def _read_case(conn: asyncpg.Connection, ref: str) -> Any:
     return row
 
 
-def booking_out(row: Any, staff: Staff, files: list[dict] | None = None) -> dict[str, Any]:
+def booking_out(
+    row: Any, staff: Staff, files: list[dict] | None = None, answer: dict[str, Any] | None = None
+) -> dict[str, Any]:
     out = dict(row)
+    # AA-1403: a live booking not confirmed yet with no net is left out of "Create orders" (no PO line) and of the
+    # supplier bill check: the Suppliers tab flags it (a tour whose DMC confirmed one net for several items, or none).
+    out["net_missing"] = out["status"] in ("pending", "requested") and out["net_amount"] is None
+    # AA-1403: the supplier request answer behind the booking (ref to prefill on confirm, where the net came from).
+    out["request_answer"] = dict(answer) if answer else None
     if not staff.can("pricing.read"):
+        if out["request_answer"]:
+            out["request_answer"]["net_amount"] = None
+            out["request_answer"]["net_currency"] = None
         out["net_amount"] = None
         out["net_currency"] = None
         out["fx_rate_per_usd"] = None
@@ -258,7 +240,8 @@ async def _get(conn: asyncpg.Connection, booking_id: str, *, lock: bool = False)
 async def _one_out(conn: asyncpg.Connection, staff: Staff, booking_id: str) -> dict[str, Any]:
     row = await _get(conn, booking_id)
     attached = await ops_files.files_of(conn, "supplier_booking", [row["id"]])
-    return booking_out(row, staff, attached.get(row["id"]))
+    answers = await request_answers.for_bookings(conn, [row["id"]])
+    return booking_out(row, staff, attached.get(row["id"]), answers.get(row["id"]))
 
 
 async def supply_state(conn: asyncpg.Connection, case_id: str) -> dict[str, Any]:
@@ -333,7 +316,8 @@ async def list_for_case(conn: asyncpg.Connection, staff: Staff, ref: str) -> dic
         case["id"],
     )
     attached = await ops_files.files_of(conn, "supplier_booking", [r["id"] for r in rows])
-    items = await conn.fetch(ITEMS_SQL, case["id"])
+    answers = await request_answers.for_bookings(conn, [r["id"] for r in rows])
+    items = await conn.fetch(item_bookings.ITEMS_SQL, case["id"])
     to_book = [
         {
             "version_item_id": i["id"],
@@ -350,7 +334,7 @@ async def list_for_case(conn: asyncpg.Connection, staff: Staff, ref: str) -> dic
     return {
         "trip_case": {"id": case["id"], "code": case["code"], "status": case["status"], "channel": case["channel"]},
         "supply": await supply_state(conn, case["id"]),
-        "items": [booking_out(r, staff, attached.get(r["id"])) for r in rows],
+        "items": [booking_out(r, staff, attached.get(r["id"]), answers.get(r["id"])) for r in rows],
         "unbooked_items": to_book + await component_bookings.unbooked(conn, case),
         "documents_allowed": case["channel"] != "b2b",
     }
@@ -402,7 +386,13 @@ async def list_bookings(
         limit,
         offset,
     )
-    return {"items": [booking_out(r, staff) for r in rows], "total": int(total or 0), "limit": limit, "offset": offset}
+    answers = await request_answers.for_bookings(conn, [r["id"] for r in rows])
+    return {
+        "items": [booking_out(r, staff, answer=answers.get(r["id"])) for r in rows],
+        "total": int(total or 0),
+        "limit": limit,
+        "offset": offset,
+    }
 
 
 async def summary(conn: asyncpg.Connection) -> dict[str, Any]:
@@ -466,7 +456,7 @@ async def generate(conn: asyncpg.Connection, staff: Staff, ref: str) -> dict[str
         case["id"],
     ):
         raise Conflict("no_approved_version", f"trip case {case['code']} has no approved version")
-    items = await conn.fetch(ITEMS_SQL, case["id"])
+    items = await conn.fetch(item_bookings.ITEMS_SQL, case["id"])
     planned = [_from_item(case, i) for i in items if _item_skip_reason(case, i) is None]
     created = [new_id for data in planned if (new_id := await _insert(conn, staff, case["id"], data))]
     created += await component_bookings.generate(conn, staff, case["id"])  # AA-1149: one per sold tour component
@@ -504,7 +494,7 @@ async def create(conn: asyncpg.Connection, staff: Staff, ref: str, data: dict[st
         raise Invalid("net_pair", "net amount and currency go together")
     item_id = data.get("version_item_id")
     if item_id:
-        item = next((i for i in await conn.fetch(ITEMS_SQL, case["id"]) if i["id"] == str(item_id)), None)
+        item = next((i for i in await conn.fetch(item_bookings.ITEMS_SQL, case["id"]) if i["id"] == str(item_id)), None)
         if item is None:
             raise Invalid("item_not_bookable", "the item is not a room or service of the approved version")
         if item["live_booking"] is not None:
@@ -699,7 +689,10 @@ async def confirm(
     hotel_confirmation_ref: str | None = None,
 ) -> dict[str, Any]:
     """requested → confirmed with the supplier's ref (and a voucher of this booking, B2C only). A booking of an
-    on-request B2B line accepts the line in the same transaction (``line.confirmed``)."""
+    on-request B2B line accepts the line in the same transaction (``line.confirmed``). AA-1403: the Suppliers tab
+    prefills the ref from the supplier request's answer (:mod:`app.ops.request_answers`); the audit row says whether
+    the ref was kept (``ref_source = supplier_request``) or typed, and names the request. Always a person's click:
+    never confirmed from the request's answer, on PO send or by the system."""
     ref = (confirmation_ref or "").strip()
     if not ref or len(ref) > 100:
         raise Invalid("confirmation_ref_required", "enter the supplier's confirmation ref (1-100 characters)")
@@ -730,6 +723,7 @@ async def confirm(
     extra.update(await fx.snapshot(conn, row["net_currency"], now.date()))
     if voucher_file_id is not None:
         extra["voucher_file_id"] = voucher_file_id
+    answer = (await request_answers.for_bookings(conn, [row["id"]])).get(row["id"])
     await _set_status(conn, staff, row, "confirmed", extra)
     if _b2b_linked(row):
         await desk.answer_line(
@@ -743,7 +737,13 @@ async def confirm(
         f"{row['supplier_name']} confirmed {row['code']} (ref {ref})"
         + (" · B2B line accepted" if _b2b_linked(row) else ""),
         before={"status": row["status"]},
-        after={"status": "confirmed", "confirmation_ref": ref, "voucher_file_id": voucher_file_id},
+        after={
+            "status": "confirmed",
+            "confirmation_ref": ref,
+            "voucher_file_id": voucher_file_id,
+            "ref_source": request_answers.ref_source(ref, answer),
+            "supplier_request_code": answer["code"] if answer else None,
+        },
     )
     await _advance(conn, case, cause=f"supplier booking {row['code']} confirmed")
     return await _one_out(conn, staff, row["id"])
