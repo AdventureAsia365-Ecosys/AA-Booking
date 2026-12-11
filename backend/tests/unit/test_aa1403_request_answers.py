@@ -136,6 +136,15 @@ async def test_confirm_with_an_edited_ref_is_typed_and_still_names_the_request()
 
 
 @pytest.mark.asyncio
+async def test_confirm_without_a_request_answer_is_typed_with_no_request() -> None:
+    conn = write_conn(booking_row(status="requested"), asked=1, case_status="supplier_confirming")
+    await sb.confirm(conn, SALES, SB_ID, confirmation_ref=" R-1 ")
+    (row,) = audits(conn)
+    assert row["after"]["confirmation_ref"] == "R-1"
+    assert row["after"]["ref_source"] == "typed" and row["after"]["supplier_request_code"] is None
+
+
+@pytest.mark.asyncio
 async def test_a_pending_booking_is_still_refused_even_with_an_answered_request() -> None:
     conn = write_conn(booking_row(status="pending"))
     conn.on("DISTINCT ON (k.booking_id)", [ANSWER_ROW])

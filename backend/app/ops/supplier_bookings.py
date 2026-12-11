@@ -125,34 +125,6 @@ SUPPLY_SQL = """
 SELECT items_to_book, items_booked, live, confirmed, waiting, declined, state
 FROM booking.v_trip_case_supply_state WHERE trip_case_id = $1::uuid
 """
-# Supply items of the approved version: what a booking would copy, with the supplier, the cost rows and, for a B2B
-# case, the hold line of the same position.
-ITEMS_SQL = f"""
-SELECT i.id::text AS id, i.position, i.title, i.day_from, i.day_to,
-       i.hotel_room_type_id::text AS hotel_room_type_id, i.service_id::text AS service_id,
-       {item_bookings.RATE_SUPPLIER_SQL} AS supplier_id,
-       CASE WHEN rt.id IS NOT NULL THEN h.name || ' · ' || rt.name ELSE sv.title END AS supply_label,
-       (SELECT array_agg(c.net_amount ORDER BY c.created_at, c.id) FROM booking.version_item_costs c
-         WHERE c.version_item_id = i.id) AS net_amounts,
-       (SELECT array_agg(DISTINCT c.net_currency) FROM booking.version_item_costs c
-         WHERE c.version_item_id = i.id) AS net_currencies,
-       hl.hold_id::text AS b2b_hold_id, hl.line_ref AS b2b_line_ref, hl.held_as AS b2b_held_as,
-       hl.status AS b2b_line_status,
-       (SELECT b.code FROM booking.supplier_bookings b WHERE b.version_item_id = i.id
-         AND b.status IN ('pending', 'requested', 'confirmed')) AS live_booking,
-       EXISTS (SELECT 1 FROM booking.supplier_bookings b WHERE b.version_item_id = i.id
-         AND b.status = 'declined' AND b.b2b_hold_id IS NOT NULL) AS b2b_declined
-FROM booking.trip_case_versions v
-JOIN booking.trip_case_version_itinerary i ON i.trip_case_version_id = v.id
-LEFT JOIN booking.hotel_room_types rt ON rt.id = i.hotel_room_type_id
-LEFT JOIN booking.hotels h ON h.id = rt.hotel_id
-LEFT JOIN booking.services sv ON sv.id = i.service_id
-LEFT JOIN booking.b2b_holds bh ON bh.trip_case_id = v.trip_case_id
-LEFT JOIN booking.b2b_hold_lines hl ON hl.hold_id = bh.id AND hl.line_no = i.position
-WHERE v.trip_case_id = $1::uuid AND v.is_approved AND v.deleted_at IS NULL
-  AND (i.hotel_room_type_id IS NOT NULL OR i.service_id IS NOT NULL)
-ORDER BY i.position
-"""  # noqa: S608 — constants only
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
@@ -345,7 +317,7 @@ async def list_for_case(conn: asyncpg.Connection, staff: Staff, ref: str) -> dic
     )
     attached = await ops_files.files_of(conn, "supplier_booking", [r["id"] for r in rows])
     answers = await request_answers.for_bookings(conn, [r["id"] for r in rows])
-    items = await conn.fetch(ITEMS_SQL, case["id"])
+    items = await conn.fetch(item_bookings.ITEMS_SQL, case["id"])
     to_book = [
         {
             "version_item_id": i["id"],
@@ -484,7 +456,7 @@ async def generate(conn: asyncpg.Connection, staff: Staff, ref: str) -> dict[str
         case["id"],
     ):
         raise Conflict("no_approved_version", f"trip case {case['code']} has no approved version")
-    items = await conn.fetch(ITEMS_SQL, case["id"])
+    items = await conn.fetch(item_bookings.ITEMS_SQL, case["id"])
     planned = [_from_item(case, i) for i in items if _item_skip_reason(case, i) is None]
     created = [new_id for data in planned if (new_id := await _insert(conn, staff, case["id"], data))]
     created += await component_bookings.generate(conn, staff, case["id"])  # AA-1149: one per sold tour component
@@ -522,7 +494,7 @@ async def create(conn: asyncpg.Connection, staff: Staff, ref: str, data: dict[st
         raise Invalid("net_pair", "net amount and currency go together")
     item_id = data.get("version_item_id")
     if item_id:
-        item = next((i for i in await conn.fetch(ITEMS_SQL, case["id"]) if i["id"] == str(item_id)), None)
+        item = next((i for i in await conn.fetch(item_bookings.ITEMS_SQL, case["id"]) if i["id"] == str(item_id)), None)
         if item is None:
             raise Invalid("item_not_bookable", "the item is not a room or service of the approved version")
         if item["live_booking"] is not None:

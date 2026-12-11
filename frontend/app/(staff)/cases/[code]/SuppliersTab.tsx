@@ -8,15 +8,14 @@
 // declining declines it, the agency sees it on its event feed; no voucher or document is stored (DM-6.8).
 // The case status follows by itself (confirmed → Supplier confirming on the first request); staff never pick it.
 // AA-682 S4: below the bookings, the cost vs billed panel (bill.read + pricing.read; CostVsBilled.tsx).
-// AA-1403: when the DMC already said yes to the supplier request, Confirm offers that request's ref (a requested
-// booking only) with where it came from; staff check it against the DMC's reply and still confirm each booking. The
-// Net column names the request the net came from, and flags a live booking without a net (Create orders skips it).
+// AA-1403: Confirm offers the ref of the supplier request's yes (requested bookings only); the Net column names the
+// request the net came from and flags a live booking without a net (SupplierBookingCells.tsx).
 
 import { useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
-import { AlertTriangle, Download, FileUp, Plus, Send, Sparkles } from "lucide-react";
+import { FileUp, Plus, Send, Sparkles } from "lucide-react";
 import { ApiError } from "@/lib/api/client";
 import { suppliersApi } from "@/lib/api/suppliers";
 import {
@@ -26,7 +25,6 @@ import {
   type CaseSupplierBookings,
   type DeclineCode,
   type NewSupplierBooking,
-  type OpsFile,
   type SupplierBooking,
   type UnbookedItem,
   versionItems,
@@ -45,9 +43,7 @@ import {
   DataTable,
   DateText,
   FormDrawer,
-  LinkButton,
   Modal,
-  Money,
   Pill,
   Section,
   SupplierBookingStatusBadge,
@@ -64,7 +60,8 @@ import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
 import { MSG } from "./SuppliersTab.messages";
 import { bookingOrigin } from "@/ui/booking/supplierBookingOrigin";
-import { answeredBy, netFlag, prefillRef, refKept } from "@/ui/booking/supplierRequestPrefill";
+import { prefillRef } from "@/ui/booking/supplierRequestPrefill";
+import { BookingFiles, BookingNet, RefSource } from "./SupplierBookingCells";
 
 const MAX_FILE_BYTES = 3 * 1024 * 1024;
 const fieldCls = "w-full";
@@ -226,32 +223,7 @@ export function SuppliersTab({ c }: { c: TripCaseDetail }) {
     {
       id: "net",
       header: t("Net"),
-      cell: ({ row }) => {
-        const b = row.original;
-        const flag = netFlag(b);
-        const answer = b.request_answer;
-        const by = answeredBy(answer);
-        return (
-          <span className="flex flex-col gap-1">
-            {b.net_amount ? <Money amount={b.net_amount} currency={b.net_currency} /> : <span className="text-muted">—</span>}
-            {b.net_amount && answer && (
-              <span className="text-xs text-muted" title={by ? t("Answer recorded by {0}", by) : undefined}>
-                {t("From {0}", answer.code)}
-                {by ? ` · ${by}` : ""}
-              </span>
-            )}
-            {flag && (
-              <span
-                className="flex items-center gap-1 text-xs font-medium text-warning"
-                title={t("Create orders skips a booking without a net. Edit the booking to add it.")}
-                data-testid="net-missing"
-              >
-                <AlertTriangle size={12} aria-hidden="true" /> {t(flag)}
-              </span>
-            )}
-          </span>
-        );
-      },
+      cell: ({ row }) => <BookingNet b={row.original} />,
     },
     {
       id: "status",
@@ -289,7 +261,7 @@ export function SuppliersTab({ c }: { c: TripCaseDetail }) {
       id: "docs",
       header: t("Documents"),
       enableSorting: false,
-      cell: ({ row }) => <Files b={row.original} />,
+      cell: ({ row }) => <BookingFiles b={row.original} />,
     },
     ...(canWrite
       ? [
@@ -418,42 +390,12 @@ export function SuppliersTab({ c }: { c: TripCaseDetail }) {
   );
 }
 
-function Files({ b }: { b: SupplierBooking }) {
-  const t = useT(MSG);
-  const toast = useToast();
-  const open = useMutation({
-    mutationFn: (f: OpsFile) => supplierBookingsApi.download(f.id),
-    onSuccess: (r) => window.open(r.url, "_blank", "noopener"),
-    onError: (e) => toast.error(errorText(e)),
-  });
-  if (!b.files.length) return <span className="text-xs text-muted">—</span>;
-  return (
-    <span className="flex flex-col gap-1">
-      {b.files.map((f) => (
-        <LinkButton
-          key={f.id}
-          size="sm"
-          weight="regular"
-          onClick={() => open.mutate(f)}
-          className="max-w-[180px] overflow-hidden"
-          style={{ gap: 4 }}
-          title={t("Download {0} (link valid 5 minutes)", f.file_name)}
-        >
-          <Download size={12} className="shrink-0" />
-          <span className="truncate">{f.kind === "supplier_voucher" ? t("Voucher") : t("Confirmation")} · {f.file_name}</span>
-        </LinkButton>
-      ))}
-    </span>
-  );
-}
-
 function ConfirmBooking({ b, documents, onClose, onDone }: { b: SupplierBooking; documents: boolean; onClose: () => void; onDone: () => void }) {
   const t = useT(MSG);
   const tx = useTx();
   const toast = useToast();
   // AA-1403: a requested booking offers the ref the DMC gave on its supplier request; staff check and may edit it.
-  const offered = prefillRef(b);
-  const [ref, setRef] = useState(offered);
+  const [ref, setRef] = useState(() => prefillRef(b));
   const [hotelRef, setHotelRef] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [kind, setKind] = useState<"supplier_voucher" | "supplier_confirmation">("supplier_voucher");
@@ -505,15 +447,7 @@ function ConfirmBooking({ b, documents, onClose, onDone }: { b: SupplierBooking;
             {t("Supplier confirmation ref")} <span className="text-danger">*</span>
           </span>
           <Input size="sm" className={fieldCls} value={ref} maxLength={100} onChange={(e) => setRef(e.target.value)} placeholder={t("e.g. HTL-48213")} />
-          {offered && b.request_answer && (
-            <span className="text-xs text-muted" data-testid="confirm-ref-source">
-              {t("From {0} answered", b.request_answer.code)} <DateText value={b.request_answer.answered_at} />
-              {". "}
-              {refKept(ref, b)
-                ? t("Check it against the DMC's reply to the booking request or PO and edit it if it differs.")
-                : t("You changed it: the booking keeps the ref you confirm.")}
-            </span>
-          )}
+          <RefSource b={b} value={ref} />
         </label>
         {b.hotel_room_type_id && (
           <label className="flex flex-col gap-1">

@@ -35,6 +35,7 @@ import "@/app/(staff)/cases/[code]/NotesCard.messages";
 import "@/app/(staff)/cases/[code]/ProposalsTab.messages";
 import "@/app/(staff)/cases/[code]/StatusActions.messages";
 import "@/app/(staff)/cases/[code]/SuppliersTab.messages";
+import "@/app/(staff)/cases/[code]/SupplierBookingCells.messages";
 import "@/app/(staff)/cases/[code]/SupplierGroups.messages";
 import "@/app/(staff)/cases/[code]/PretravelCard.messages";
 import "@/app/(staff)/cases/[code]/page.messages";
