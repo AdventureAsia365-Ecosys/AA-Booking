@@ -207,6 +207,12 @@ export const api = {
         q?: string;
         /** AA-1158: "true" = only the business-owner self-approvals. */
         owner_self_approved?: "true";
+        /** AA-1405: "true" = only the decisions a listed rule made on its own (the answer then has `by_rule`). */
+        auto_decided?: "true";
+        /** AA-1405: one rule's decisions (a listed rule code; 422 otherwise). */
+        auto_rule?: string;
+        /** AA-1405: "true" = `from` / `to` are days of the ops time zone (ICT), as Today counts them. */
+        ops_days?: "true";
         limit?: number;
         before?: string;
       } = {},

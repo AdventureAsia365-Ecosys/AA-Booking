@@ -25,6 +25,10 @@ export interface MyWorkTileSpec {
    *  can overlap name their own step ("Overdue supplier bill", "Supplier bill to pay"): the two rows say why each is
    *  there (lib/todayRows.test.mjs). */
   itemType?: string;
+  /** AA-1405: what fills `{0}` in the label: the tile's window start (`filter.from`, an ISO day) or its `days`. */
+  labelArg?: "from" | "days";
+  /** AA-1405: a watch row with nothing in it is left out of Today (it never folds into "nothing waiting"). */
+  hideWhenEmpty?: boolean;
 }
 
 export const MY_WORK_TILES: readonly MyWorkTileSpec[] = [
@@ -221,6 +225,19 @@ export const MY_WORK_TILES: readonly MyWorkTileSpec[] = [
     aria: "Business-owner self-approvals this month: open them in the audit log",
     empty: "None this month",
   },
+  {
+    // AA-1405: the decisions the rules made on their own since the window start (Pricing > Policy
+    // rule_decisions_window_days, ICT days; a Monday reaches back to Saturday). A watch row, hidden when 0.
+    key: "rule_decisions",
+    capability: "audit.read",
+    group: "work",
+    path: "/audit-log",
+    label: "Decided by rules since {0}",
+    labelArg: "from",
+    aria: "Decided by rules: open the system's own decisions in the audit log",
+    empty: "None in this window",
+    hideWhenEmpty: true,
+  },
 ];
 
 export const MY_WORK_CAPABILITIES: readonly string[] = [...new Set(MY_WORK_TILES.map((t) => t.capability))];
@@ -228,6 +245,16 @@ export const MY_WORK_CAPABILITIES: readonly string[] = [...new Set(MY_WORK_TILES
 /** Does a holder of `permissions` get a My work band at all (at least one tile capability)? */
 export function hasMyWork(permissions: readonly string[]): boolean {
   return MY_WORK_CAPABILITIES.some((c) => permissions.includes(c));
+}
+
+/** The English label of a tile with its `{0}` filled from the tile (AA-1405); a label without `{0}` as it is. */
+export function tileLabel(
+  spec: Pick<MyWorkTileSpec, "label" | "labelArg">,
+  tile: { filter?: Record<string, string>; days?: number | null },
+): string {
+  if (!spec.labelArg || !spec.label.includes("{0}")) return spec.label;
+  const arg = spec.labelArg === "from" ? tile.filter?.from : tile.days != null ? String(tile.days) : undefined;
+  return arg ? spec.label.replace("{0}", arg) : spec.label.replace(/\s*\S*\s*\{0\}.*$/, "");
 }
 
 export function tileSpec(key: string): MyWorkTileSpec | undefined {

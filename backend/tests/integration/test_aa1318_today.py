@@ -18,6 +18,7 @@ import httpx
 import pytest
 import pytest_asyncio
 
+from app import my_work_open_items as open_items
 from app.db import Database
 from app.main import create_app
 from app.settings import Settings
@@ -119,12 +120,13 @@ async def test_today_fields_items_and_the_departed_trip_rule(client: Client, adm
     assert (soon["late"], soon["due_today"]) == (0, 1)
     assert soon["items"][0]["label"] == today_bill["code"]
 
-    # Approvals are "decide"; the self-approvals of the month are watched, never counted.
+    # Approvals are "decide"; the self-approvals of the month (and, AA-1405, the rule decisions) are watched, never
+    # counted.
     assert tiles["supplier_bills_to_approve"]["band"] == "decide"
     assert tiles["supplier_bills_to_approve"]["late"] is None  # no due date on an approval
     watch = tiles["owner_self_approvals"]
     assert watch["band"] == "watch" and watch["counts_toward_total"] is False
-    assert all(t["counts_toward_total"] for k, t in tiles.items() if k != "owner_self_approvals")
+    assert all(t["counts_toward_total"] for k, t in tiles.items() if k not in open_items.WATCH_TILES)
 
     # Without ?items the answer has no items (the v1 callers are unchanged).
     plain = await _ok(await c.get("/my-work/summary", headers=headers))

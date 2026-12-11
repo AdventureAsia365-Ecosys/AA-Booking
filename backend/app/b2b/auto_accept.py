@@ -22,7 +22,10 @@ and the desk accept use, :mod:`app.b2b.confirm_gate`), the line is accepted by t
 - **Audit**: ``b2b_line.accepted`` with actor type ``system`` and :data:`ACTOR`, summary "accepted on the supplier's
   confirmation"; the line keeps ``answered_at`` with no ``answered_by`` (a staff member's id only: it references
   ``booking.staff_users``), which is how the desk tells it apart (:func:`is_auto_accepted`: "Accepted on the
-  supplier's yes"). The bk-022 trigger sends ``line.confirmed`` to the agency, as for a staff accept.
+  supplier's yes"). The bk-022 trigger sends ``line.confirmed`` to the agency, as for a staff accept. AA-1405: the row
+  also carries ``after.auto_rule = supplier_full_confirm`` (:mod:`app.rule_decisions`), in the same
+  transaction as the line update, so the decision is listed under "Decided by rules" on Today and in the audit log
+  (the bk-097 CHECK lets only this rule's row carry it).
 
 Lock order as the desk answer: the hold, then its lines.
 """
@@ -34,12 +37,12 @@ from typing import Any
 
 import asyncpg
 
-from app import audit
+from app import audit, rule_decisions
 from app.b2b import confirm_gate
 
 log = logging.getLogger(__name__)
 
-ACTOR = "system:supplier_confirmation"
+ACTOR = rule_decisions.RULES[rule_decisions.B2B_FULL_CONFIRM].actor
 HOLD_SQL = """
 SELECT h.id::text AS id, h.status, h.quote_id::text AS quote_id, h.trip_case_id::text AS trip_case_id, c.code
 FROM booking.b2b_holds h LEFT JOIN booking.trip_cases c ON c.id = h.trip_case_id
@@ -146,7 +149,13 @@ async def _audit(conn: asyncpg.Connection, hold: Any, line_ref: str, cause: str)
         entity_type="trip_case",
         entity_id=hold["trip_case_id"],
         before={"line_ref": line_ref, "status": "on_request"},
-        after={"line_ref": line_ref, "status": "confirmed", "accepted_by": "supplier_confirmation", "cause": cause},
+        after={
+            "line_ref": line_ref,
+            "status": "confirmed",
+            "accepted_by": "supplier_confirmation",
+            "cause": cause,
+            **rule_decisions.marker(rule_decisions.B2B_FULL_CONFIRM),
+        },
         entity_label=hold["code"],
         summary=f"On-request line {line_ref} accepted on the supplier's confirmation",
     )

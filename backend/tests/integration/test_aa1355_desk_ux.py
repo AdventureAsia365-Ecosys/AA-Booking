@@ -114,11 +114,13 @@ async def test_a_supplier_yes_accepts_a_line_waiting_on_the_desk(
         [line] = [i for i in done["items"] if i["hold_id"] == hold_id]
         assert line["status"] == "confirmed" and line["auto_accepted"] is True and line["answered_by"] is None
         actor = await admin.fetchrow(
-            "SELECT actor_type, actor_ref FROM booking.audit_logs WHERE action = 'b2b_line.accepted'"
-            " AND entity_id = $1::uuid",
+            "SELECT actor_type, actor_ref, after->>'auto_rule' AS rule FROM booking.audit_logs"
+            " WHERE action = 'b2b_line.accepted' AND entity_id = $1::uuid",
             booked["trip_case"]["id"],
         )
         assert (actor["actor_type"], actor["actor_ref"]) == ("system", "system:supplier_confirmation")
+        # AA-1405: the decision's row carries the rule marker (Decided by rules on Today), written in the same answer
+        assert actor["rule"] == "supplier_full_confirm"
         feed = await _feed(c, m2m)
         assert ("line.confirmed", "room") in [(e["type"], e["line_ref"]) for e in feed["items"]]
 

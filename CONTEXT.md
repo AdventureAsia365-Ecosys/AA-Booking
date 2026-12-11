@@ -959,6 +959,18 @@ marker; `docs/adr/0002-three-person-approval-rules.md`; implementation notes `do
   `same_approver_payer`); `GET /audit-logs?owner_self_approved=true` and the audit log tab list them, and the My work
   tile `owner_self_approvals` (this calendar month) shows them to every `audit.read` holder, not only to the marker
   holder. Residual risk: a CIS owner can move the marker (CIS Staff page); the tile and the filter make that visible.
+- **Decided by rules** (AA-1405, bk-097; `app/rule_decisions.py`; tech lead S311: the system decides, people see the
+  exceptions): a decision the system makes alone writes `after.auto_rule = <rule code>` in its own audit row, in the
+  decision's transaction. The closed list `rule_decisions.RULES` (today one rule, `supplier_full_confirm`: the B2B
+  line accepted on its suppliers' full confirmation) equals the CHECK `audit_logs_auto_rule_chk`, so no money, approval,
+  staff or housekeeping row can ever carry the marker. The watch tile `rule_decisions` (`audit.read`; "Decided by rules
+  since <date> (N)", hidden on Today when 0, never in the badge, never late, no bell) counts them since the window
+  start with the audit list's own WHERE (`audit.count_logs`, the reader's hidden families applied):
+  `GET /audit-logs?auto_decided=true&from=<day>&ops_days=true` (`ops_days`: from / to are ICT days; the answer adds
+  `by_rule`; `auto_rule=<code>` narrows to one rule, 422 for an unknown one). Window = Pricing > Policy
+  `rule_decisions_window_days` (security section, administrator group, seeded 1; a Monday reaches back to Saturday).
+  Booking-only: not in the cross-app registry (`workqueue.LOCAL_ONLY`). A rule decision is reversed in the record's
+  own drawer (root ADR 0025 decision 3), never from the tile or the audit page.
 - **Supplier bank accounts (part 2, bk-067; `app/suppliers/bank_accounts.py`, `bank_crypto.py`)**: entered pending
   (`supplier_bank.write` = admin, contracting, finance and the content + operations role), approved by a second person
   with `supplier_bank.approve` (admin) after a call-back on a number AA already knew (`callback_note` required, 10-500
@@ -2435,7 +2447,8 @@ Decisions in `docs/implementation-notes/AA-1358.md`. No migration.
   supplier booking decline would meet an answered line). **Auto-accept** (desk UX, tech lead decision 2 of
   05/12/2026, `app.b2b.auto_accept`): a `supplier` line whose every supplier confirmed (as asked or at a new net) is
   accepted by the system, at the agency's confirm (before the desk is told) and at the supplier answer that completes
-  it on a confirmed booking (`ActionOut.auto_accepted`); audit `b2b_line.accepted`, actor type `system`, the line keeps
+  it on a confirmed booking (`ActionOut.auto_accepted`); audit `b2b_line.accepted`, actor type `system`, with
+  `after.auto_rule = supplier_full_confirm` (AA-1405, listed under Decided by rules), the line keeps
   `answered_at` with no `answered_by` (`OnRequestLine.auto_accepted`). A partial confirmation, a departure line, an
   unaskable line, an overridden line and a line with a live supplier booking stay manual; so does a line one of whose
   live supplier requests was sent under `auto_accept_full_confirm = false` (AA-1355, root ADR 0024 decision 7e: the

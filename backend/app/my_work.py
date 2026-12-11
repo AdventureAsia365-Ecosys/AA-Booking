@@ -26,6 +26,7 @@ due date among them (``earliest_due``), and the query string of the list page th
     holiday_events_to_approve   season.approve          approve   /pricing/holiday-events?approvable=me
     contracts_ending_soon       supply.write            work      /suppliers?contracts=ending (the expiring list)
     owner_self_approvals        audit.read              work      /audit-log?owner_self_approved=true&from=<month start>
+    rule_decisions              audit.read              work      /audit-log?auto_decided=true&from=<ICT day>&ops_days=…
 
 AA-1318 (root ADR 0025 decision 2, My work v2): ``my_open_cases`` needs ``trip_case.write`` (a reader of cases, such as
 finance, has no case of its own to work). Each tile also answers its ``open_items.v1`` fields (band, severity, late,
@@ -34,6 +35,12 @@ due_today, due_at, counts_toward_total and, with ``?items=N``, the first named i
 AA-1177: ``contracts_ending_soon`` counts the published supplier contracts of every kind that end within the policy
 value ``contract_expiry_alert_days`` (``app.supply.contract_expiry``, the list the Suppliers page shows with that
 filter), for the people who renew them (``supply.write``: admin, contracting); ``days`` is that window.
+
+AA-1405: ``rule_decisions`` (a watch row, like ``owner_self_approvals``) counts the decisions a listed rule made on its
+own since the window start (``after.auto_rule``, :mod:`app.rule_decisions`; window = the policy value
+``rule_decisions_window_days`` in ICT days, a Monday back to Saturday), with the reader's hidden audit families left
+out, exactly as the audit list it opens; ``days`` is that window. Booking-only: not in the cross-app registry
+(``app.workqueue.LOCAL_ONLY``).
 
 AA-1158: ``owner_self_approvals`` counts the business-owner self-approvals of the current UTC calendar month (audit
 rows with ``owner_self_approved``). It is shown to every ``audit.read`` holder, not only to the marker holder, so the
@@ -75,7 +82,7 @@ from typing import Any
 
 import asyncpg
 
-from app import audit
+from app import audit, rule_decisions
 from app import my_work_open_items as open_items
 from app.agency_billing import entity_changes
 from app.agency_billing import invoices as agency_invoices
@@ -193,6 +200,10 @@ async def _owner_self_approvals(conn: asyncpg.Connection, _: Staff) -> dict[str,
     return await audit.owner_self_approvals_month(conn)
 
 
+async def _rule_decisions(conn: asyncpg.Connection, staff: Staff) -> dict[str, Any]:
+    return await rule_decisions.tile(conn, staff)
+
+
 async def _contracts_ending_soon(conn: asyncpg.Connection, _: Staff) -> dict[str, Any]:
     return await contract_expiry.queue_count(conn)
 
@@ -297,6 +308,7 @@ TILES: tuple[Tile, ...] = (
     Tile("season_changes_to_approve", "season.approve", APPROVE, _season_changes, {"approvable": "me"}),
     Tile("holiday_events_to_approve", "season.approve", APPROVE, _holiday_events, {"approvable": "me"}),
     Tile("owner_self_approvals", "audit.read", WORK, _owner_self_approvals, {"owner_self_approved": "true"}),
+    Tile("rule_decisions", "audit.read", WORK, _rule_decisions, {"auto_decided": "true"}),  # AA-1405
 )
 CAPABILITIES: tuple[str, ...] = tuple(dict.fromkeys(t.capability for t in TILES))
 

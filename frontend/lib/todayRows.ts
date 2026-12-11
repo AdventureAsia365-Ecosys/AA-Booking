@@ -11,7 +11,8 @@
 //   "late" when its own due time has passed, "due_today" when it falls due before the end of the viewer's day, else
 //   its queue's band (so one late line of a queue that is otherwise on time still sorts first).
 // - A tile that could not be read is a queue row "not available" (never a 0).
-// - The tiles with nothing waiting are queue rows with count 0: the kit folds them into one line.
+// - The tiles with nothing waiting are queue rows with count 0: the kit folds them into one line; AA-1405: a tile whose
+//   spec says hideWhenEmpty (a watch row such as "Decided by rules") is left out instead when it read 0.
 
 import type { MyWorkItem, MyWorkSummary, MyWorkTile } from "./api/myWork";
 import type { NeedsBand, NeedsItem, NeedsQueue, NeedsRow } from "../ui/core/needsYouNow";
@@ -58,8 +59,8 @@ export function showsItems(tile: MyWorkTile): boolean {
 }
 
 export interface TodayLabels {
-  /** The queue's name in the UI language. */
-  label: (spec: MyWorkTileSpec) => string;
+  /** The queue's name in the UI language (AA-1405: with the tile, for a label that names its window). */
+  label: (spec: MyWorkTileSpec, tile: MyWorkTile) => string;
   /** The type word before an item's title ("On-request line"), in the UI language. */
   itemType: (spec: MyWorkTileSpec) => string | undefined;
   /** The button text of a row. */
@@ -74,6 +75,7 @@ export function tileRows(
   now: number,
   labels: TodayLabels,
 ): NeedsRow[] {
+  if (spec.hideWhenEmpty && tile.available && tile.count === 0) return [];
   const band = kitBand(tile.band);
   if (showsItems(tile)) {
     return (tile.items ?? []).map(
@@ -94,7 +96,7 @@ export function tileRows(
     kind: "queue",
     id: spec.key,
     band,
-    label: labels.label(spec),
+    label: labels.label(spec, tile),
     count: tile.available ? tile.count : null,
     available: tile.available,
     oldestAt: tile.oldest_at,

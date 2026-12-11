@@ -49,6 +49,11 @@ export const MSG = phrasebook(
     "Business-owner self-approvals": "Business-owner self-approvals",
     "Audit log views": "Audit log views",
     "the selected record": "the selected record",
+    "Decided by rules": "Decided by rules",
+    "Decided by rule: {0}": (...a: unknown[]) => `Decided by rule: ${a[0]}`,
+    "Decisions per rule": "Decisions per rule",
+    "{0}: {1}": (...a: unknown[]) => `${a[0]}: ${a[1]}`,
+    "Line accepted on the suppliers' full confirmation": "Line accepted on the suppliers' full confirmation",
   },
   {
     "Audit log": "Nhật ký thao tác",
@@ -93,6 +98,11 @@ export const MSG = phrasebook(
     "Business-owner self-approvals": "Chủ doanh nghiệp tự duyệt",
     "Audit log views": "Các chế độ xem nhật ký",
     "the selected record": "bản ghi đã chọn",
+    "Decided by rules": "Hệ thống tự quyết",
+    "Decided by rule: {0}": (...a: unknown[]) => `Hệ thống tự quyết theo quy tắc: ${a[0]}`,
+    "Decisions per rule": "Số quyết định theo từng quy tắc",
+    "{0}: {1}": (...a: unknown[]) => `${a[0]}: ${a[1]}`,
+    "Line accepted on the suppliers' full confirmation": "Dòng được chấp nhận vì mọi nhà cung cấp đã xác nhận đủ",
   },
   ),
 );

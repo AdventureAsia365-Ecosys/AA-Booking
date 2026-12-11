@@ -12,8 +12,8 @@ import Link from "next/link";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { CIS_MY_WORK_PATH } from "@/lib/config";
-import type { MyWorkSummary } from "@/lib/api/myWork";
-import { tileHref, tileSpec } from "@/lib/myWork";
+import type { MyWorkSummary, MyWorkTile } from "@/lib/api/myWork";
+import { tileHref, tileLabel, tileSpec, type MyWorkTileSpec } from "@/lib/myWork";
 import { countsTakenAt, todayRows } from "@/lib/todayRows";
 import { Button, ManagedInCisLink, useStaff } from "@/ui";
 import type { KitLinkComponent, KitLinkProps } from "@/ui/core/KitLink";
@@ -54,7 +54,8 @@ export function TodayInbox({
   const d = q.data;
   const now = countsTakenAt(d, 0);
   const labels = {
-    label: (spec: { label: string }) => tx(spec.label),
+    // AA-1405: a label that names its window ("Decided by rules since {0}") is filled from the tile, then translated
+    label: (spec: MyWorkTileSpec, tile: MyWorkTile) => tx(tileLabel(spec, tile)),
     itemType: (spec: { itemType?: string }) => (spec.itemType ? tx(spec.itemType) : undefined),
     open: tr("Open"),
   };

@@ -111,6 +111,7 @@ REQUIRED_SCHEMA_VERSIONS: tuple[str, ...] = (
     "bk-094",  # AA-1363: supply blockers view, booking reconfirmation, travel gate guard, two day counts; MIG-4
     "bk-095",  # AA-1365: cancellation_policies.party_tenant_id (agency policy), b2b_amendments; MIG-4
     "bk-096",  # AA-1411: supplier_request_links, answer hold hours + note, answers may change, 3 link values; MIG-4
+    "bk-097",  # AA-1405: rule_decisions_window_days, audit_logs auto_rule index + CHECK (AA-1412 window too); MIG-4
 )
 REQUIRED_SCHEMA_VERSION = max(REQUIRED_SCHEMA_VERSIONS)
 
