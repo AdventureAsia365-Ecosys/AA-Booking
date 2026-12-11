@@ -13,6 +13,9 @@ agency keeps its hold at the new price for a while, and releasing it stays free 
   AA passes on, so it adds no limit. The new-net requests counted are every one the hold's quote carries (an earlier
   final quote's too: its price is still inside the total), except a hand-priced tour's first net
   (:func:`app.b2b.final_quote.unpriced_tour_requests`: never passed on). The earliest lapse limits the agency's hold.
+- **A price hold given with the answer** (AA-1411, bk-096): when the contract states none, the DMC may state how long
+  it holds its new net when it answers (the answer link page asks for it; ``supplier_requests.answer_price_hold_hours``,
+  source :data:`ANSWER_SOURCE`); it counts like a contract hold, from the answer. The contract's value wins.
 - **A DMC that stated no hold** adds no limit: it is counted in the basis (``dmc_not_stated``) and shown to staff on
   "Waiting for suppliers" ("stated no price hold"), the contract drawer already warns ``price_hold_not_stated``.
   ADR 0024's "asked again before the price is passed on" is not enforced yet (a tech lead question in the
@@ -55,6 +58,9 @@ from app.terms import registry
 from app.terms.resolve import basis_value
 
 DMC_KEY = "price_hold_hours"
+# AA-1411 (bk-096): the source of a price hold the DMC stated with its answer (its contract, frozen in terms_basis,
+# states none): supplier_requests.answer_price_hold_hours, counted from the answer like a contract hold.
+ANSWER_SOURCE = "dmc_answer"
 # A stored value under the registry's lower bound for price_hold_hours (the contract API and its DB CHECK refuse
 # less) is refused, never applied: a 0 would read as "held until its answer".
 MIN_DMC_HOURS = int(registry.RULES[DMC_KEY].minimum or 1)  # technical-constant: mirrors the registry bound
@@ -67,12 +73,13 @@ HELD, LAPSED = "held", "lapsed"
 # The new-net requests of a quote with their frozen terms, answer time and lines; ``unpriced_tour``: a hand-priced
 # tour's first net (a trip_plan item with no net), never passed on (app.b2b.final_quote.unpriced_tour_requests).
 QUOTE_REQUESTS_SQL = """
-SELECT r.id::text AS id, r.terms_basis, r.answered_at, array_agg(DISTINCT i.line_no ORDER BY i.line_no) AS line_nos,
+SELECT r.id::text AS id, r.terms_basis, r.answered_at, r.answer_price_hold_hours,
+       array_agg(DISTINCT i.line_no ORDER BY i.line_no) AS line_nos,
        bool_or(i.trip_plan_id IS NOT NULL AND i.net_amount IS NULL) AS unpriced_tour
 FROM booking.supplier_requests r
 JOIN booking.supplier_request_items i ON i.supplier_request_id = r.id
 WHERE r.status = 'confirmed_new_net' AND i.quote_id = $1::uuid
-GROUP BY r.id, r.terms_basis, r.answered_at
+GROUP BY r.id, r.terms_basis, r.answered_at, r.answer_price_hold_hours
 ORDER BY r.id
 """
 # The DMC price lapse a final quote kept the agency's hold on (bk-089; NULL: none stated, or made before bk-089). A
@@ -134,9 +141,13 @@ def dmc_hold(
     stored: Mapping[str, Any] | None,
     answered_at: datetime | None = None,
     line_nos: Iterable[int] = (),
+    answered_hours: int | None = None,
 ) -> DmcHold:
-    """The DMC price hold of a request's stored ``terms_basis`` (a request sent before bk-087 has none)."""
+    """The DMC price hold of a request's stored ``terms_basis`` (a request sent before bk-087 has none); when the
+    contract states none, the hours the DMC gave with its answer (AA-1411, ``answered_hours``: the contract wins)."""
     value = basis_value(stored, DMC_KEY)
+    if value is None and answered_hours is not None:
+        return DmcHold(request_id, int(answered_hours), ANSWER_SOURCE, None, answered_at, tuple(line_nos))
     entry = ((stored or {}).get("rules") or {}).get(DMC_KEY) if stored else None
     source = entry.get("source") if isinstance(entry, Mapping) and value is not None else registry.NOT_STATED
     contract = (stored or {}).get("contract_id") if value is not None else None
@@ -214,7 +225,9 @@ async def quote_holds(conn: asyncpg.Connection, quote_id: str) -> list[DmcHold]:
     net left out (see the module text)."""
     rows = await conn.fetch(QUOTE_REQUESTS_SQL, quote_id)
     return [
-        dmc_hold(r["id"], _json(r["terms_basis"]), r["answered_at"], r["line_nos"] or ())
+        dmc_hold(
+            r["id"], _json(r["terms_basis"]), r["answered_at"], r["line_nos"] or (), r.get("answer_price_hold_hours")
+        )
         for r in rows
         if not r["unpriced_tour"]
     ]

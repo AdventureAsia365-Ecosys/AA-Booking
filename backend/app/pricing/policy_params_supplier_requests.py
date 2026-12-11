@@ -27,6 +27,12 @@ the interval only spaces reminders after the second one while the answer is not 
   :mod:`app.b2b.vouchers`), section "operations", approved by the pricing group.
 - AA-1322 (bk-091; UI/UX audit of 01/12/2026): ``b2b_desk_hold_ends_soon_hours`` (24), section "desk": a live agency
   hold that ends within it is listed on the B2B desk inbox (:mod:`app.b2b.desk_inbox`).
+- AA-1411 (bk-096; tech lead S311 "light and friendly for the DMC"): the DMC's answer link, section "operations",
+  approved by an administrator (:mod:`app.b2b.supplier_request_links`): ``supplier_request_link_answers`` (true: the
+  e-mails carry the link and the link takes answers; false: the e-mail asks for a reply as before),
+  ``supplier_request_link_valid_days`` (14; a link works this many days after its e-mail, less when the request
+  closes) and ``supplier_request_link_per_minute`` (20; how often one link may open or answer the page in a minute,
+  per API task; every link not yet opened that minute, real or made up, counts in one shared allowance first).
 
 :mod:`app.pricing.policy_params` builds a :class:`~app.pricing.policy_params.Param` from each spec here (plain data,
 so this module imports nothing from it).
@@ -50,8 +56,13 @@ AUTO_ACCEPT_FULL_CONFIRM = "b2b_auto_accept_full_confirm"  # AA-1355 (bk-087)
 HOLD_AFTER_PRICE_CHANGE_HOURS = "b2b_hold_after_price_change_hours"  # AA-1355 (bk-087)
 VOUCHER_RELEASE_DAYS = "b2b_voucher_release_days_before"  # AA-1355 (bk-090, ADR 0024 decision 13)
 DESK_HOLD_ENDS_SOON_HOURS = "b2b_desk_hold_ends_soon_hours"  # AA-1322 (bk-091)
+LINK_ANSWERS = "supplier_request_link_answers"  # AA-1411 (bk-096)
+LINK_VALID_DAYS = "supplier_request_link_valid_days"  # AA-1411 (bk-096)
+LINK_PER_MINUTE = "supplier_request_link_per_minute"  # AA-1411 (bk-096)
+LINK_KEYS = (LINK_ANSWERS, LINK_VALID_DAYS, LINK_PER_MINUTE)
 
 _SENDER = "app.b2b.supplier_requests"
+_LINKS = "app.b2b.supplier_request_links"
 _REMINDER = "app.b2b.supplier_request_mail"
 SPECS: tuple[dict[str, Any], ...] = (
     {
@@ -179,5 +190,46 @@ SPECS: tuple[dict[str, Any], ...] = (
         "section": "desk",
         "minimum": Decimal("1"),
         "maximum": Decimal("168"),
+    },
+    # AA-1411 (bk-096): the DMC answers through one friendly link (tech lead S311); an administrator approves.
+    {
+        "key": LINK_ANSWERS,
+        "type": "boolean",
+        "unit": None,
+        "question": "S311",
+        "group": "admin",
+        "label": "Supplier request: answer link",
+        "help": "The supplier request e-mails carry a link where the supplier confirms, declines or gives a new price "
+        "with no sign-in; off: the e-mails ask for a reply and the link pages say to reply.",
+        "used_by": _LINKS,
+        "section": "operations",
+    },
+    {
+        "key": LINK_VALID_DAYS,
+        "type": "integer",
+        "unit": "days",
+        "question": "S311",
+        "group": "admin",
+        "label": "Supplier request: answer link works for (days)",
+        "help": "Days an answer link works after its e-mail went out; it stops sooner when the request is withdrawn or "
+        "the booking is confirmed.",
+        "used_by": _LINKS,
+        "section": "operations",
+        "minimum": Decimal("1"),
+        "maximum": Decimal("60"),
+    },
+    {
+        "key": LINK_PER_MINUTE,
+        "type": "integer",
+        "unit": None,
+        "question": "S311",
+        "group": "admin",
+        "label": "Supplier request: answer link uses per minute",
+        "help": "How many times one answer link may open or answer its page in a minute (per API task); every link "
+        "not yet opened that minute, real or made up, counts in one shared allowance before the database is read.",
+        "used_by": _LINKS,
+        "section": "operations",
+        "minimum": Decimal("5"),
+        "maximum": Decimal("600"),
     },
 )

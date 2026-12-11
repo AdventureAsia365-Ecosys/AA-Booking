@@ -248,8 +248,6 @@ async def test_staff_answers_move_the_line_and_reach_the_agency_feed(
     answered = await _ok(await c.post(url, json=body, headers=sales))
     assert answered == {"code": request["code"], "status": "confirmed_new_net", "events": 2, "final_quotes": 0,
                         "auto_accepted": 0}  # fmt: skip
-    again = await c.post(url, json={"outcome": "declined", "decline_code": "sold_out"}, headers=sales)
-    _refused(again, 409, "supplier_request_closed")
     row = await admin.fetchrow("SELECT new_net_amount, new_net_currency, answered_by FROM booking.supplier_requests")
     assert (row["new_net_amount"], row["new_net_currency"], row["answered_by"]) == (Decimal("1100000.00"), "VND", SALES)
 
@@ -265,6 +263,9 @@ async def test_staff_answers_move_the_line_and_reach_the_agency_feed(
     states = await admin.fetch("SELECT line_ref, supplier_state FROM booking.v_supplier_request_lines")
     assert {r["supplier_state"] for r in states} == {"not_requested"}
     _refused(await c.post(f"{DESK}/{request['code']}/remind", headers=sales), 409, "supplier_request_closed")
+    # AA-1411: an answered request may be answered again (the latest wins), a withdrawn one never
+    again = await c.post(url, json={"outcome": "declined", "decline_code": "sold_out"}, headers=sales)
+    _refused(again, 409, "supplier_request_closed")
     _refused(await c.get(f"{DESK}/SR-999999", headers=sales), 404, "supplier_request_not_found")
 
 

@@ -180,7 +180,8 @@ function usePreview(request: SupplierRequestRow, d: Draft) {
   const preview = useQuery({
     queryKey: ["b2b-desk", "answer-preview", request.code, d.outcome, query],
     queryFn: () => supplierRequestsApi.preview(request.code, query),
-    enabled: d.outcome !== "declined" && valid,
+    // AA-1411: a changed answer (the request already answered) shows no preview: the API prices only an open request.
+    enabled: request.status === "open" && d.outcome !== "declined" && valid,
     retry: false,
   });
   return { valid, preview };
@@ -189,7 +190,7 @@ function usePreview(request: SupplierRequestRow, d: Draft) {
 function Preview({ request, d }: { request: SupplierRequestRow; d: Draft }) {
   const t = useT(MSG);
   const { valid, preview } = usePreview(request, d);
-  if (d.outcome === "declined") return null;
+  if (d.outcome === "declined" || request.status !== "open") return null;
   return (
     <section aria-label={t("Price preview")} className="rounded-lg border border-line bg-bg px-3 py-3" data-testid="answer-preview">
       <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">{t("Price preview")}</h3>

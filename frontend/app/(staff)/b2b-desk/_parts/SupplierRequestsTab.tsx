@@ -11,6 +11,9 @@
 //     and the request code in grey, the due chip ("in 5 h" / "2 h late"), the supplier price, and ONE primary action
 //     (Record answer); remind and withdraw sit in the row menu;
 //   - AA-1365: a declined request offers "Alternatives" (AlternativesDrawer.tsx: same class, other suppliers).
+//   - AA-1411: the DMC answers through the link of its e-mail; such an answer reads "Answered by the DMC via link ·
+//     <time>" with its note. An answered request has "Change answer" in the row menu (the same drawer; the latest
+//     answer wins, the audit keeps both) until a confirmed booking holds it (the API refuses then).
 //   - "Record answer" is a right-side drawer with a price preview and Save & next (RecordAnswerDrawer.tsx);
 //   - select rows → "Remind selected": the server checks each again and the toast says "2 reminded, 1 skipped: …";
 //   - the state chips carry their counts (the same numbers as the desk header), and test data stays hidden unless
@@ -45,7 +48,7 @@ import {
   useUrlFilters,
   type RowMenuItem,
 } from "@/ui";
-import { useT } from "@/ui/core/useI18n";
+import { useFormat, useT } from "@/ui/core/useI18n";
 import { AlternativesDrawer } from "./AlternativesDrawer";
 import { MSG as ALT_MSG } from "./AlternativesDrawer.messages";
 import { RecordAnswerDrawer } from "./RecordAnswerDrawer";
@@ -97,11 +100,22 @@ function RequestCell({ r }: { r: SupplierRequestRow }) {
   );
 }
 
+/** AA-1411: the answer came from the DMC's own link (backend answered_by "supplier:link"). */
+export const LINK_ACTOR = "supplier:link";
+const ANSWERED = new Set(["confirmed", "confirmed_new_net", "declined"]);
+
 function StatusCell({ r }: { r: SupplierRequestRow }) {
   const t = useTabT();
+  const { formatDateTime } = useFormat();
   return (
     <span className="flex flex-col items-start gap-1">
       <StatePill r={r} />
+      {r.answered_by === LINK_ACTOR && r.answered_at && (
+        <span className="text-xs text-muted" data-testid="answered-via-link">
+          {t("Answered by the DMC via link · {0}", formatDateTime(r.answered_at))}
+        </span>
+      )}
+      {r.answer_note && <span className="text-xs text-muted [overflow-wrap:anywhere]">{t("Note: {0}", r.answer_note)}</span>}
       {r.supplier_ref && <span className="text-xs text-muted">{t("Ref {0}", r.supplier_ref)}</span>}
       {r.new_net_amount && (
         <span className="text-xs text-muted">
@@ -126,6 +140,7 @@ function ActionsCell({ r, on }: { r: SupplierRequestRow; on: Actions }) {
   const live = r.status === "open" || r.status === "confirmed" || r.status === "confirmed_new_net";
   const menu: RowMenuItem[] = [];
   if (r.status === "open") menu.push({ label: t("Remind now"), onSelect: () => on.remind(r) });
+  if (ANSWERED.has(r.status)) menu.push({ label: t("Change answer"), onSelect: () => on.answer(r) });
   if (live) menu.push({ label: t("Withdraw"), danger: true, onSelect: () => on.withdraw(r) });
   return (
     <span className="flex items-center justify-end gap-2">

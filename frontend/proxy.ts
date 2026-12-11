@@ -26,7 +26,9 @@ import {
 } from "./lib/session";
 import { NONCE_HEADER, contentSecurityPolicy, newNonce, sentryOrigin } from "./lib/securityHeaders";
 
-const PUBLIC_PATHS = ["/login"];
+// AA-1411: the DMC's answer page (a token in the address is its only key; no staff session).
+export const SUPPLIER_ANSWER_PATH = "/supplier-answer";
+const PUBLIC_PATHS = ["/login", SUPPLIER_ANSWER_PATH];
 
 // AA-1318 (root ADR 0025 decision 5): every staff member lands on Today; the old Dashboard address "/" answers a 307 to
 // it with the query kept. Done here, not in next.config.ts redirects(), so the redirect carries the nonce CSP like

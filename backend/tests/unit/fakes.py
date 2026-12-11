@@ -111,6 +111,10 @@ POLICY_SEED: dict[str, str] = {
     "b2b_voucher_release_days_before": "7",
     # AA-1322 (bk-091): the B2B desk inbox's "hold ends soon".
     "b2b_desk_hold_ends_soon_hours": "24",
+    # AA-1411 (bk-096): the DMC's answer link.
+    "supplier_request_link_answers": "true",
+    "supplier_request_link_valid_days": "14",
+    "supplier_request_link_per_minute": "20",
     # AA-1363 (bk-094): the pre-travel gates.
     "supplier_reconfirm_days": "7",
     "open_lines_alert_days": "14",

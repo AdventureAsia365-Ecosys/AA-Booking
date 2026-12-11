@@ -130,7 +130,8 @@ def test_no_item_field_holds_traveller_identity() -> None:
     fields = tuple(f.name for f in dataclasses.fields(plan.Item))
     assert fields == plan.SUPPLIER_FIELDS
     assert [f for f in fields if IDENTITY.search(f) and f != "label"] == []
-    assert srm.MAIL_VIEW_KEYS == ("code", "due", "items", "reminder")
+    # AA-1411: plus the answer link (a random token, never a field of the request).
+    assert srm.MAIL_VIEW_KEYS == ("code", "due", "items", "reminder", "link")
 
 
 @pytest.mark.parametrize("ref", TRAVELLER)
