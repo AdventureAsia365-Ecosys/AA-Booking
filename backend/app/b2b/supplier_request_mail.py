@@ -25,6 +25,10 @@
 - **No traveller identity** (AA-1383 guard): the e-mail carries the request code, the due time and each item's
   :func:`app.b2b.supplier_request_plan.describe` text (:func:`mail_view`); the job payload is the request id and the
   reminder number. Never the agency's references, a name, an e-mail or a phone of a traveller.
+- **The answer link** (AA-1411, bk-096): the request e-mail and every reminder carry a link of their own
+  (:mod:`app.b2b.supplier_request_links`: a new token per e-mail, only its hash stored) to the page where the supplier
+  confirms, declines or gives a new price with no sign-in; the reply instructions stay below it. With the links off
+  (``supplier_request_link_answers``) or no value in force, the e-mail is as before.
 """
 
 from __future__ import annotations
@@ -40,6 +44,7 @@ from zoneinfo import ZoneInfo
 import asyncpg
 
 from app import mail_roles, mailer
+from app.b2b import supplier_request_links as links
 from app.b2b import supplier_requests as sr
 from app.jobs import queue
 from app.jobs.queue import Job
@@ -98,12 +103,13 @@ def _when(at: datetime, tz: str) -> str:
 
 
 # AA-1383 guard: the only keys of what an e-mail to a supplier shows (render_text / render_html read nothing else).
-MAIL_VIEW_KEYS = ("code", "due", "items", "reminder")
+MAIL_VIEW_KEYS = ("code", "due", "items", "reminder", "link")
 
 
-def mail_view(code: str, due: str, items: list[str], reminder: int) -> dict[str, Any]:
-    """What the supplier e-mail shows: the request code, the due time, the item lines and the reminder number."""
-    return {"code": code, "due": due, "items": list(items), "reminder": reminder}
+def mail_view(code: str, due: str, items: list[str], reminder: int, link: str | None = None) -> dict[str, Any]:
+    """What the supplier e-mail shows: the request code, the due time, the item lines, the reminder number and the
+    answer link (AA-1411; None: no link, reply by e-mail)."""
+    return {"code": code, "due": due, "items": list(items), "reminder": reminder, "link": link}
 
 
 def reminder_offset(n: int, first: int, second: int, every: int) -> int:
@@ -134,9 +140,15 @@ def render_text(view: dict[str, Any], *, redirect_note: str | None = None) -> st
     head = "Reminder: booking request" if view["reminder"] else "Booking request"
     out += [f"{head} {view['code']} from Adventure Asia", f"Please answer by {view['due']}.", ""]
     out += [f"{n}. {item}" for n, item in enumerate(view["items"], start=1)]
+    if view.get("link"):
+        out += [
+            "",
+            "Answer in one click (no sign-in; you can change your answer while the request is open):",
+            view["link"],
+        ]
     out += [
         "",
-        f"Please reply to this e-mail quoting {view['code']} with one of:",
+        ("Or reply" if view.get("link") else "Please reply") + f" to this e-mail quoting {view['code']} with one of:",
         "- confirmed, with your booking reference;",
         "- confirmed at a new net price, with your reference and the new net amount and currency;",
         "- declined, with the reason (sold out, unavailable, other).",
@@ -152,9 +164,18 @@ def render_html(view: dict[str, Any], *, redirect_note: str | None = None) -> st
     note = f"<p><em>{esc(redirect_note)}</em></p>" if redirect_note else ""
     head = "Reminder: booking request" if view["reminder"] else "Booking request"
     items = "".join(f"<li>{esc(item)}</li>" for item in view["items"])
+    link = view.get("link")
+    button = (
+        f'<p><a href="{esc(link, quote=True)}" style="display:inline-block;padding:10px 18px;border-radius:6px;'
+        'background:#8a6d1f;color:#ffffff;text-decoration:none;font-weight:600">Answer this request</a></p>'
+        "<p>No sign-in needed. You can change your answer while the request is open.</p>"
+        if link
+        else ""
+    )
+    lead = "Or reply" if link else "Please reply"
     return (
         f"{note}<h2>{esc(head)} {esc(view['code'])}</h2><p>Please answer by <strong>{esc(view['due'])}</strong>.</p>"
-        f"<ol>{items}</ol><p>Please reply to this e-mail quoting {esc(view['code'])} with one of:</p><ul>"
+        f"<ol>{items}</ol>{button}<p>{lead} to this e-mail quoting {esc(view['code'])} with one of:</p><ul>"
         "<li>confirmed, with your booking reference;</li>"
         "<li>confirmed at a new net price, with your reference and the new net amount and currency;</li>"
         "<li>declined, with the reason (sold out, unavailable, other).</li></ul>"
@@ -275,7 +296,8 @@ async def run_mail(
         await _record(pool, row, status=status, email=email, ref=None, error=reason[:500], redirected=False)
         log.warning("%s %s not sent: %s", sr.MAIL_KIND, row["code"], reason)
         return {"outcome": "not_sent", "reason": reason, "request": row["code"]}
-    view = mail_view(row["code"], _when(row["due_at"], tz), items, reminder)
+    link = await _link(pool, settings, request_id, reminder)
+    view = mail_view(row["code"], _when(row["due_at"], tz), items, reminder, link)
     message = await _routed(pool, settings, _message(settings, view, email))
     try:
         ref = str(await send_mail(message))[:200]
@@ -288,6 +310,13 @@ async def run_mail(
     redirected = settings.environment != "prod"
     await _record(pool, row, status="sent", email=email, ref=ref, error=None, redirected=redirected)
     return {"outcome": "sent", "request": row["code"], "reminder": reminder, "redirected": redirected}
+
+
+async def _link(pool: asyncpg.Pool, settings: Settings, request_id: str, reminder: int) -> str | None:
+    """AA-1411: the answer link of this e-mail (a new token, its hash stored), or None when the links are off."""
+    async with pool.acquire() as conn, conn.transaction():
+        token = await links.issue(conn, request_id, reminder)
+    return links.link_url(settings.staff_admin_url, token) if token else None
 
 
 async def run_withdrawn(

@@ -47,6 +47,7 @@ from app import my_work, workqueue_settings
 from app.auth import admin_mfa, custom_roles, e2e_owner, e2e_staff, pilot_fence
 from app.auth import staff as staff_auth
 from app.errors import Unavailable
+from app.rate_window import MinuteWindow  # AA-1411: shared with the DMC answer link
 
 log = logging.getLogger(__name__)
 
@@ -136,39 +137,6 @@ class Limits:
             per_person=values.serve_per_minute,
             per_client=values.serve_per_client_per_minute,
         )
-
-
-class MinuteWindow:
-    """Fixed one-minute windows per key, in memory (bounded: cleared when it grows past ``max_keys``)."""
-
-    def __init__(self, max_keys: int = 10_000, clock: Any = time.time) -> None:
-        self._counts: dict[str, tuple[int, int]] = {}
-        self._max = max_keys
-        self._clock = clock
-
-    def hit(self, key: str, limit: int) -> int | None:
-        """None when allowed (counted), else the seconds until the window ends (Retry-After)."""
-        return self.hit_all([(key, limit)])
-
-    def hit_all(self, limits: list[tuple[str, int]]) -> int | None:
-        """Every window checked first, then all counted: None when all allow, else the seconds until the minute ends
-        and NO window counted (a refused request uses no slot anywhere)."""
-        now = self._clock()
-        minute = int(now // 60)
-        current: dict[str, int] = {}
-        for key, limit in limits:
-            window, count = self._counts.get(key, (minute, 0))
-            current[key] = count if window == minute else 0
-            if current[key] >= limit:
-                return max(1, 60 - int(now) % 60)
-        if len(self._counts) + len(limits) > self._max:
-            self._counts.clear()
-        for key, _limit in limits:
-            self._counts[key] = (minute, current[key] + 1)
-        return None
-
-    def clear(self) -> None:
-        self._counts.clear()
 
 
 LIMITER = MinuteWindow()

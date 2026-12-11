@@ -24,10 +24,16 @@ every supplier of the quote's on-request items whether it can serve them, before
   A new quote of the same proposal that asks a supplier the same thing reuses its live request (open or answered:
   new items point the new quote at it); a live request the new quote no longer asks is cancelled (``superseded``),
   and staff are told when that request already held a supplier confirmation.
-- **Answers** (staff, B2B desk, ``b2b_desk.write``): confirm with the supplier's reference, confirm at a new net
-  (reference, amount, currency) or decline (``sold_out``, ``supplier_unavailable``, ``other``); staff can also
-  withdraw an open or confirmed request or remind now. A yes that completes the suppliers of an on-request line of a
-  confirmed booking accepts that line (:mod:`app.b2b.auto_accept`). The desk list, its counts and "Remind selected"
+- **Answers** (staff, B2B desk, ``b2b_desk.write``; or the DMC itself through the link of its e-mail, AA-1411,
+  :mod:`app.b2b.supplier_request_links`, audit actor ``supplier:link``): confirm with the supplier's reference, confirm
+  at a new net (reference, amount, currency; the DMC's price hold when its contract states none) or decline
+  (``sold_out``, ``supplier_unavailable``, ``other``), each with an optional short note; staff can also withdraw an open
+  or confirmed request or remind now. **The latest answer wins** (AA-1411, bk-096): an answered request may be answered
+  again, by the desk or the link, while no confirmed booking holds a quote of it
+  (:mod:`app.b2b.supplier_answer_change`); a new net already passed on to the agency (a final quote carries the request)
+  never goes back to "as asked" (the supplier gives the price again instead). Every answer is one audit row with the
+  answer it replaced (``before``), so the history keeps both. A yes that completes the suppliers of an on-request line
+  of a confirmed booking accepts that line (:mod:`app.b2b.auto_accept`). The desk list, its counts and "Remind selected"
   live in :mod:`app.b2b.supplier_request_desk`. Each answer pushes ``line.supplier_status`` to the agency feed
   (``booking.outbox``) for the lines of the newest quote that carries the request.
 - **Final quote** (AA-1359): a confirmed answer that completes the suppliers of a live hold prices its quote again
@@ -49,6 +55,7 @@ from typing import Any
 import asyncpg
 
 from app import audit
+from app.b2b import supplier_answer_change as change
 from app.b2b import supplier_request_plan as plan
 from app.b2b.errors import B2BError
 from app.catalog.destinations import CATALOG_ERRORS
@@ -66,7 +73,8 @@ MAIL_KIND = "bk_supplier_request_mail"
 TICK_KIND = "bk_supplier_request_tick"
 ENTITY = "supplier_request"
 LIVE = ("open", "confirmed", "confirmed_new_net")
-OUTCOMES = ("confirmed", "confirmed_new_net", "declined")
+OUTCOMES = change.ANSWERED
+LINK_ACTOR = "supplier:link"  # AA-1411: who answered through the e-mailed link (answered_by, audit actor_ref)
 DECLINE_CODES = ("sold_out", "supplier_unavailable", "other")
 STATES = ("waiting", "confirmed", "price_changed", "declined", "not_requested")
 SUPERSEDED_TYPE = "supplier_request.superseded"
@@ -181,7 +189,8 @@ SELECT r.id::text AS id, r.code, r.partner_id::text AS partner_id, p.agency_name
        r.answer_hours, r.next_reminder_at, r.reminder_count, r.last_reminded_at, r.overdue_notified_at,
        r.mail_status, r.redirected, r.mail_error, r.answered_at, r.answered_by, r.supplier_ref, r.new_net_amount,
        r.new_net_currency::text AS new_net_currency, r.decline_code, r.cancelled_at, r.cancelled_by,
-       r.cancel_reason, r.created_by, r.created_at, r.first_quote_id::text AS first_quote_id
+       r.cancel_reason, r.created_by, r.created_at, r.first_quote_id::text AS first_quote_id,
+       r.answer_price_hold_hours, r.answer_note
 FROM booking.supplier_requests r
 JOIN booking.suppliers s ON s.id = r.supplier_id
 LEFT JOIN booking.b2b_partners p ON p.id = r.partner_id
@@ -528,6 +537,70 @@ def _answer_values(
     return ref, new_net.quantize(Decimal("0.01")), currency.upper(), None
 
 
+async def answer_locked(
+    conn: asyncpg.Connection,
+    row: dict[str, Any],
+    *,
+    actor_ref: str,
+    outcome: str,
+    supplier_ref: str | None = None,
+    new_net: Decimal | None = None,
+    currency: str | None = None,
+    decline_code: str | None = None,
+    price_hold_hours: int | None = None,
+    note: str | None = None,
+) -> dict[str, Any]:
+    """Record an answer on ``row`` (a request :func:`find` locked in the caller's transaction). The one path of every
+    answer: the desk (``actor_ref`` = the staff id) and the DMC's link (:data:`LINK_ACTOR`, audit actor type
+    ``system``). Raises the conflict of :func:`app.b2b.supplier_answer_change.change_refusal`. Returns the desk's
+    ``ActionOut`` shape."""
+    sref, net, cur, code = _answer_values(outcome, supplier_ref, new_net, currency, decline_code)
+    hours, text = change.answer_extras(outcome, price_hold_hours, note)
+    refusal = await change.change_refusal(conn, row, outcome)
+    if refusal is not None:
+        raise refusal
+    before = change.answer_state(row)
+    await conn.execute(
+        "UPDATE booking.supplier_requests SET status = $2, answered_at = now(), answered_by = $3,"
+        " supplier_ref = $4, new_net_amount = $5, new_net_currency = $6, decline_code = $7,"
+        " answer_price_hold_hours = $8, answer_note = $9, next_reminder_at = NULL WHERE id = $1::uuid",
+        row["id"],
+        outcome,
+        actor_ref,
+        sref,
+        net,
+        cur,
+        code,
+        hours,
+        text,
+    )
+    link = actor_ref == LINK_ACTOR
+    changed = row["status"] != "open"
+    await audit.record(
+        conn,
+        actor_type="system" if link else "staff",
+        actor_ref=actor_ref,
+        action=f"supplier_request.{outcome}",
+        entity_type=ENTITY,
+        entity_id=row["id"],
+        before=before,
+        after={"status": outcome, "supplier_ref": sref, "new_net": str(net) if net is not None else None,
+               "currency": cur, "decline_code": code, "price_hold_hours": hours, "note": text,
+               "via": "link" if link else "desk", "changed": changed},
+        entity_label=row["code"],
+        summary=f"{row['supplier_name']} answered {outcome.replace('_', ' ')}"
+        + (" through the link" if link else "") + (" (changed answer)" if changed else ""),
+    )  # fmt: skip
+    events = await emit_status(conn, row["id"])
+    finals = accepted = 0
+    if outcome != "declined":
+        finals = await _settle(conn, row["id"], actor_ref)
+        accepted = await _accept_lines(conn, row["id"])
+    log.info("supplier_request_answered code=%s outcome=%s via=%s changed=%s events=%s finals=%s accepted=%s",
+             row["code"], outcome, "link" if link else "desk", changed, events, finals, accepted)  # fmt: skip
+    return {"code": row["code"], "status": outcome, "events": events, "final_quotes": finals, "auto_accepted": accepted}
+
+
 async def answer(
     pool: asyncpg.Pool,
     staff_ref: str,
@@ -538,46 +611,19 @@ async def answer(
     new_net: Decimal | None = None,
     currency: str | None = None,
     decline_code: str | None = None,
+    price_hold_hours: int | None = None,
+    note: str | None = None,
 ) -> dict[str, Any]:
-    """Record the supplier's answer to an open request (409 ``supplier_request_closed`` otherwise)."""
-    sref, net, cur, code = _answer_values(outcome, supplier_ref, new_net, currency, decline_code)
+    """The desk records the supplier's answer (409 when :mod:`app.b2b.supplier_answer_change` refuses it): the same
+    path as the DMC's link (:func:`answer_locked`)."""
+    _answer_values(outcome, supplier_ref, new_net, currency, decline_code)  # 422 before any lock
+    change.answer_extras(outcome, price_hold_hours, note)
     async with pool.acquire() as conn, conn.transaction():
         row = await find(conn, ref, lock=True)
-        if row["status"] != "open":
-            raise Conflict("supplier_request_closed", f"{row['code']} is {row['status']}: it is answered once")
-        await conn.execute(
-            "UPDATE booking.supplier_requests SET status = $2, answered_at = now(), answered_by = $3,"
-            " supplier_ref = $4, new_net_amount = $5, new_net_currency = $6, decline_code = $7,"
-            " next_reminder_at = NULL WHERE id = $1::uuid",
-            row["id"],
-            outcome,
-            staff_ref,
-            sref,
-            net,
-            cur,
-            code,
-        )
-        await audit.record(
-            conn,
-            actor_type="staff",
-            actor_ref=staff_ref,
-            action=f"supplier_request.{outcome}",
-            entity_type=ENTITY,
-            entity_id=row["id"],
-            before={"status": "open"},
-            after={"status": outcome, "supplier_ref": sref, "new_net": str(net) if net is not None else None,
-                   "currency": cur, "decline_code": code},
-            entity_label=row["code"],
-            summary=f"{row['supplier_name']} answered {outcome.replace('_', ' ')}",
+        return await answer_locked(
+            conn, row, actor_ref=staff_ref, outcome=outcome, supplier_ref=supplier_ref, new_net=new_net,
+            currency=currency, decline_code=decline_code, price_hold_hours=price_hold_hours, note=note,
         )  # fmt: skip
-        events = await emit_status(conn, row["id"])
-        finals = accepted = 0
-        if outcome != "declined":
-            finals = await _settle(conn, row["id"], staff_ref)
-            accepted = await _accept_lines(conn, row["id"])
-    log.info("supplier_request_answered code=%s outcome=%s events=%s finals=%s accepted=%s",
-             row["code"], outcome, events, finals, accepted)  # fmt: skip
-    return {"code": row["code"], "status": outcome, "events": events, "final_quotes": finals, "auto_accepted": accepted}
 
 
 async def _accept_lines(conn: asyncpg.Connection, request_id: str) -> int:

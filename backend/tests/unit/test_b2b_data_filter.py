@@ -87,9 +87,10 @@ async def test_a_reminder_carries_no_traveller_identity_even_with_extra_columns(
     assert ("Reminder" in message.subject) == (reminder > 0)
 
 
-def test_the_mail_view_shows_only_its_four_keys() -> None:
+def test_the_mail_view_shows_only_its_five_keys() -> None:
+    # AA-1411: plus the answer link (a random token, no data of the request or the agency).
     view = srm.mail_view("SR-000170", "15 Jun 2027 09:00 (UTC)", ["2 adults"], 1)
-    assert tuple(view) == srm.MAIL_VIEW_KEYS == ("code", "due", "items", "reminder")
+    assert tuple(view) == srm.MAIL_VIEW_KEYS == ("code", "due", "items", "reminder", "link")
 
 
 # ── DMC to agency: the builders ──────────────────────────────────────────────────────────────────────────────────

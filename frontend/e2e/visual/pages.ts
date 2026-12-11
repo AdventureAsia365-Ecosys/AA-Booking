@@ -145,4 +145,5 @@ export const EXCLUDED: Record<string, string> = {
   "/pricing/calculator": "the quote calculator posts every change to the API (writes), which the layout mock does not answer",
   "/suppliers/new": "a write form (new supplier): the layout-mock API answers reads only",
   "/suppliers/[id]/edit": "a write form (supplier edit): the layout-mock API answers reads only",
+  "/supplier-answer/[token]": "AA-1411: the DMC's public answer page (a token, no staff shell); checked by its own unit test and the live phone screenshot",
 };

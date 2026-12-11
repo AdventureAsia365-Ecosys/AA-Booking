@@ -6,7 +6,11 @@ Read ``b2b_desk.read``, write ``b2b_desk.write`` (staff tokens only; :mod:`app.b
   ops time zone (``time_zone``, setting ``b2b_ops_timezone``) the desk shows the due times in (S303 live check).
 - ``GET /supplier-requests/{ref}`` (id or ``SR-000123``): one request with its items.
 - ``POST /supplier-requests/{ref}/answer``: the supplier's answer (``confirmed`` + reference, ``confirmed_new_net`` +
-  reference, amount and currency, ``declined`` + ``decline_code``); pushes ``line.supplier_status`` to the agency.
+  reference, amount and currency, ``declined`` + ``decline_code``; optional ``price_hold_hours`` with a new net and a
+  ``note``); pushes ``line.supplier_status`` to the agency. AA-1411: the same path as the DMC's own link
+  (:mod:`app.routers.supplier_links`); an answered request may be answered again (the latest answer wins) until a
+  confirmed booking holds it (409 ``supplier_answer_locked``), never on a cancelled one (409
+  ``supplier_request_closed``). ``answered_by`` = ``supplier:link`` when the DMC answered through the link.
 - ``POST /supplier-requests/{ref}/withdraw`` and ``…/remind``: withdraw an open or confirmed request; send the next
   reminder at the next reminder run.
 
@@ -90,6 +94,11 @@ class RequestOut(Strict):
     created_by: str
     created_at: datetime
     first_quote_id: str
+    # AA-1411 (bk-096): what the latest answer carried besides its outcome.
+    answer_price_hold_hours: int | None = Field(
+        default=None, description="Hours the supplier holds its new net, stated with the answer (its contract had none)"
+    )
+    answer_note: str | None = Field(default=None, description="The short note given with the latest answer")
 
 
 class ItemOut(Strict):
@@ -143,6 +152,9 @@ class AnswerIn(Strict):
     new_net_amount: Decimal | None = Field(default=None, ge=0, max_digits=16, decimal_places=2)
     new_net_currency: str | None = Field(default=None, pattern=r"^[A-Za-z]{3}$")
     decline_code: Literal["sold_out", "supplier_unavailable", "other"] | None = None
+    # AA-1411: how long the supplier holds a new net (when its contract states none), and a short note.
+    price_hold_hours: int | None = Field(default=None, ge=1, le=720)
+    note: str | None = Field(default=None, max_length=500)
 
 
 class ActionOut(Strict):
@@ -248,6 +260,8 @@ async def answer_request(ref: Ref, body: AnswerIn, staff: CanWrite, pool: Pool) 
         new_net=body.new_net_amount,
         currency=body.new_net_currency,
         decline_code=body.decline_code,
+        price_hold_hours=body.price_hold_hours,
+        note=body.note,
     )
 
 

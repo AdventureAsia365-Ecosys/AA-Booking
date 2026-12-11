@@ -1434,6 +1434,18 @@
             ],
             "title": "New Net Currency"
           },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
           "outcome": {
             "enum": [
               "confirmed",
@@ -1442,6 +1454,19 @@
             ],
             "title": "Outcome",
             "type": "string"
+          },
+          "price_hold_hours": {
+            "anyOf": [
+              {
+                "maximum": 720.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Hold Hours"
           },
           "supplier_ref": {
             "anyOf": [
@@ -7635,6 +7660,452 @@
         "title": "Link",
         "type": "object"
       },
+      "LinkAnswer": {
+        "additionalProperties": false,
+        "properties": {
+          "answered_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answered At"
+          },
+          "decline_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decline Code"
+          },
+          "new_net_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Net Amount"
+          },
+          "new_net_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Net Currency"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "outcome": {
+            "enum": [
+              "confirmed",
+              "confirmed_new_net",
+              "declined"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "price_hold_hours": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Hold Hours"
+          },
+          "supplier_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Ref"
+          },
+          "via": {
+            "enum": [
+              "link",
+              "desk"
+            ],
+            "title": "Via",
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcome",
+          "supplier_ref",
+          "new_net_amount",
+          "new_net_currency",
+          "decline_code",
+          "price_hold_hours",
+          "note",
+          "answered_at",
+          "via"
+        ],
+        "title": "LinkAnswer",
+        "type": "object"
+      },
+      "LinkAnswerIn": {
+        "additionalProperties": false,
+        "properties": {
+          "choice": {
+            "enum": [
+              "confirm",
+              "new_price",
+              "decline"
+            ],
+            "title": "Choice",
+            "type": "string"
+          },
+          "decline_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "sold_out",
+                  "supplier_unavailable",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decline Reason"
+          },
+          "new_net_amount": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,14}|(?=[\\d.]{1,17}0*$)\\d{0,14}\\.\\d{0,2}0*$)",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Net Amount"
+          },
+          "new_net_currency": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Net Currency"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "price_hold_hours": {
+            "anyOf": [
+              {
+                "maximum": 720.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Hold Hours"
+          },
+          "supplier_ref": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Ref"
+          },
+          "version": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "choice"
+        ],
+        "title": "LinkAnswerIn",
+        "type": "object"
+      },
+      "LinkItem": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "description": "What is asked, as in the e-mail (no traveller identity)",
+            "title": "Description",
+            "type": "string"
+          },
+          "net_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The net AA expects for this item, as priced",
+            "title": "Net Amount"
+          },
+          "net_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Currency"
+          },
+          "nights": {
+            "title": "Nights",
+            "type": "integer"
+          },
+          "pax": {
+            "title": "Pax",
+            "type": "integer"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "service_date": {
+            "format": "date",
+            "title": "Service Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "description",
+          "service_date",
+          "nights",
+          "quantity",
+          "pax",
+          "net_amount",
+          "net_currency"
+        ],
+        "title": "LinkItem",
+        "type": "object"
+      },
+      "LinkPage": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LinkAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "can_confirm_as_asked": {
+            "description": "False once a new price was passed on to the client",
+            "title": "Can Confirm As Asked",
+            "type": "boolean"
+          },
+          "currencies": {
+            "description": "The currencies a new price may be given in (the request's first)",
+            "items": {
+              "type": "string"
+            },
+            "title": "Currencies",
+            "type": "array"
+          },
+          "language": {
+            "enum": [
+              "en",
+              "vi"
+            ],
+            "title": "Language",
+            "type": "string"
+          },
+          "needs_price_hold": {
+            "description": "A new price needs the hours the supplier holds it (contract: none)",
+            "title": "Needs Price Hold",
+            "type": "boolean"
+          },
+          "request": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LinkRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "After an answer: saved, stale, or why it was not taken",
+            "title": "Result"
+          },
+          "state": {
+            "enum": [
+              "open",
+              "answered",
+              "locked",
+              "closed",
+              "expired",
+              "unknown",
+              "off",
+              "busy"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "version": {
+            "description": "Send it back with the answer: the answer this page shows (empty: none yet)",
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "language",
+          "request",
+          "answer",
+          "version",
+          "needs_price_hold",
+          "can_confirm_as_asked",
+          "currencies",
+          "result"
+        ],
+        "title": "LinkPage",
+        "type": "object"
+      },
+      "LinkRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "due_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due At"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LinkItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "net_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Currency"
+          },
+          "net_total": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Total"
+          },
+          "supplier_name": {
+            "title": "Supplier Name",
+            "type": "string"
+          },
+          "time_zone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Zone"
+          }
+        },
+        "required": [
+          "code",
+          "supplier_name"
+        ],
+        "title": "LinkRequest",
+        "type": "object"
+      },
       "MealServices": {
         "additionalProperties": false,
         "properties": {
@@ -13004,6 +13475,30 @@
             "title": "Answer Hours",
             "type": "integer"
           },
+          "answer_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The short note given with the latest answer",
+            "title": "Answer Note"
+          },
+          "answer_price_hold_hours": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Hours the supplier holds its new net, stated with the answer (its contract had none)",
+            "title": "Answer Price Hold Hours"
+          },
           "answered_at": {
             "anyOf": [
               {
@@ -13318,6 +13813,30 @@
           "answer_hours": {
             "title": "Answer Hours",
             "type": "integer"
+          },
+          "answer_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The short note given with the latest answer",
+            "title": "Answer Note"
+          },
+          "answer_price_hold_hours": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Hours the supplier holds its new net, stated with the answer (its contract had none)",
+            "title": "Answer Price Hold Hours"
           },
           "answered_at": {
             "anyOf": [
@@ -38262,6 +38781,104 @@
         "summary": "Rerequest Booking",
         "tags": [
           "operations"
+        ]
+      }
+    },
+    "/booking/supplier-link/v1": {
+      "get": {
+        "operationId": "link_page_booking_supplier_link_v1_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Supplier-Link",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "title": "X-Supplier-Link",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Link Page",
+        "tags": [
+          "supplier-link"
+        ]
+      }
+    },
+    "/booking/supplier-link/v1/answer": {
+      "post": {
+        "operationId": "link_answer_booking_supplier_link_v1_answer_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Supplier-Link",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "title": "X-Supplier-Link",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkAnswerIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Link Answer",
+        "tags": [
+          "supplier-link"
         ]
       }
     },

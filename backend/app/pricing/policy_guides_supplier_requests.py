@@ -133,4 +133,61 @@ SUPPLIER_REQUEST_GUIDES: dict[str, dict[str, dict[str, str]]] = {
             "Giá trị ban đầu 24 giờ.",
         ),
     ),
+    # AA-1411 (bk-096): the DMC's answer link.
+    "supplier_request_link_answers": _g(
+        (
+            "The supplier request e-mails and reminders carry a link where the supplier confirms, says it cannot do "
+            "it or gives a new price, with no sign-in; its answer moves the booking exactly as a desk entry does.",
+            "On: suppliers answer in one click and staff type fewer answers.",
+            "Off: the e-mails ask for a reply as before, every link page says to reply, and staff type each answer.",
+            "Turn it off at once if links are misused or a supplier reports a wrong answer it did not give; turn it "
+            "on again when that is fixed.",
+            "Starting value on.",
+        ),
+        (
+            "Email yêu cầu và nhắc nhở gửi nhà cung cấp kèm một đường link để nhà cung cấp xác nhận, báo không làm "
+            "được hoặc báo giá mới, không cần đăng nhập; câu trả lời đi đúng luồng như khi nhân viên nhập.",
+            "Bật: nhà cung cấp trả lời bằng một cú nhấp, nhân viên nhập ít hơn.",
+            "Tắt: email đề nghị trả lời bằng thư như trước, mọi trang link báo hãy trả lời email, nhân viên nhập từng "
+            "câu trả lời.",
+            "Tắt ngay nếu link bị lạm dụng hoặc nhà cung cấp báo có câu trả lời họ không gửi; bật lại khi đã xử lý.",
+            "Giá trị ban đầu bật.",
+        ),
+    ),
+    "supplier_request_link_valid_days": _g(
+        (
+            "How many days an answer link works after its e-mail went out; it stops sooner when the request is "
+            "withdrawn, replaced or its booking is confirmed.",
+            "Suppliers can answer or change their answer from an older e-mail for longer.",
+            "Old e-mails stop working sooner; a late supplier uses the newest reminder's link or replies.",
+            "Raise it when suppliers answer from old e-mails and find the link ended; lower it if old links worry you.",
+            "Starting value 14 days.",
+        ),
+        (
+            "Đường link trả lời dùng được bao nhiêu ngày sau khi email được gửi; link dừng sớm hơn khi yêu cầu bị rút, "
+            "bị thay hoặc booking đã xác nhận.",
+            "Nhà cung cấp có thể trả lời hoặc đổi câu trả lời từ email cũ lâu hơn.",
+            "Email cũ hết dùng sớm hơn; nhà cung cấp trả lời muộn dùng link của lần nhắc mới nhất hoặc trả lời thư.",
+            "Tăng khi nhà cung cấp trả lời từ email cũ và thấy link đã hết; giảm nếu lo ngại link cũ.",
+            "Giá trị ban đầu 14 ngày.",
+        ),
+    ),
+    "supplier_request_link_per_minute": _g(
+        (
+            "How many times one answer link may open or answer its page in a minute (per API task); links that do "
+            "not exist share one such allowance, so guessing a link is slow.",
+            "Busy suppliers are never slowed, but a misused link can be tried more often.",
+            'Misuse is slowed harder, but a supplier who reloads a lot sees "please try again in a minute".',
+            "Lower it when the logs show many unknown links; raise it if a supplier sees the wait page in normal use.",
+            "Starting value 20 a minute.",
+        ),
+        (
+            "Một đường link trả lời được mở hoặc gửi trả lời bao nhiêu lần mỗi phút (mỗi task API); các link không "
+            "tồn tại dùng chung một hạn mức, nên đoán link rất chậm.",
+            "Nhà cung cấp bận không bao giờ bị chậm, nhưng link bị lạm dụng được thử nhiều lần hơn.",
+            'Lạm dụng bị chặn chặt hơn, nhưng nhà cung cấp tải lại nhiều sẽ thấy "vui lòng thử lại sau một phút".',
+            "Giảm khi nhật ký có nhiều link không tồn tại; tăng nếu nhà cung cấp gặp trang chờ khi dùng bình thường.",
+            "Giá trị ban đầu 20 lần mỗi phút.",
+        ),
+    ),
 }

@@ -406,7 +406,11 @@ backend/
                            hotel nights, one group per supplier, fingerprint); supplier_request_mail.py (bk_supplier_request_mail,
                            bk_supplier_request_tick + TickSchedule: e-mail, reminders, overdue notice, AA-1383 withdrawn
                            notice); supplier_request_hold_end.py (AA-1383, bk-088: a released / expired / cancelled
-                           hold withdraws the requests only it needed)
+                           hold withdraws the requests only it needed); supplier_request_links.py (AA-1411, bk-096:
+                           the DMC's answer link: hashed token per e-mail, the public page's states, answers through
+                           the desk's answer_locked as supplier:link; rate windows in app/rate_window.py)
+  app/routers/supplier_links.py  AA-1411: /booking/supplier-link/v1 (public, token in X-Supplier-Link: the page, the
+                           answer); the page is frontend/app/supplier-answer/[token]/ (proxy.ts PUBLIC_PATHS)
   app/routers/supplier_requests.py  AA-1357: /booking/b2b-desk/supplier-requests (list, detail, answer, withdraw, remind;
                            desk UX: preview, bulk remind); app/b2b/supplier_request_desk.py the desk list (what each
                            request asks), counts per state filter, remind_many; app/b2b/answer_preview.py the answer's
@@ -2343,11 +2347,38 @@ our own code). Staff page `/finance` "Costs & profit" (tabs by permission), the 
   event, no more reminders. The DMC gets a "withdrawn" e-mail (`bk_supplier_request_mail`, payload `notice =
   'withdrawn'`, never touching `mail_status`; a refused one tells the staff once) only when the request e-mail reached
   it (`mail_status = 'sent'`); a request it had confirmed also tells the staff (`supplier_request.hold_ended`).
-- **Answers** (B2B desk → "Supplier requests", `b2b_desk.write`): confirmed (supplier reference), confirmed at a new
-  net (reference, amount, currency), declined (`sold_out`, `supplier_unavailable`, `other`); withdraw an open or
+- **Answers** (B2B desk → "Supplier requests", `b2b_desk.write`, or the DMC's link below): confirmed (supplier
+  reference), confirmed at a new net (reference, amount, currency), declined (`sold_out`, `supplier_unavailable`,
+  `other`); withdraw an open or
   confirmed request; remind now. Each answer writes `line.supplier_status` to `booking.outbox` for the lines of the
   newest quote carrying the request, naming that quote (`quote_id`), so the CRM skips an answer about a quote its line
   no longer holds (a requote superseded the request) (agency feed, contract 1.15).
+- **The DMC's answer link** (AA-1411, bk-096; tech lead S311 "light and friendly": no sign-in, no OTP, no terms;
+  `app/b2b/supplier_request_links.py`, `app/routers/supplier_links.py`, page `frontend/app/supplier-answer/[token]/`):
+  the request e-mail and every reminder carry a link of their own (`https://<staff admin>/supplier-answer/<token>`,
+  32 random bytes; only the SHA-256 is stored in `booking.supplier_request_links`, one row per request and e-mail) to a
+  public page of the staff admin web (`proxy.ts` PUBLIC_PATHS) that shows the e-mail's item lines, the due time and
+  the nets AA expects, in the DMC's language when its country says so (Vietnamese for VN, else English; EN / VI
+  switch), and three answers: Confirm, Can't do it (reason), Confirm with a new price (amount, currency, and the hours
+  the DMC holds it when its contract states no price hold: `supplier_requests.answer_price_hold_hours`, counted from
+  the answer like a contract hold, `app.terms.price_hold` source `dmc_answer`), each with an optional note
+  (`answer_note`). The page server calls the public routes `GET /booking/supplier-link/v1` and `POST …/answer` with
+  the token in the `X-Supplier-Link` header (never in an API path). An answer is `answer_locked` of the desk with
+  actor `supplier:link` (`answered_by`, audit actor type `system`): same agency feed, final quote, hold rules,
+  auto-accept and decline alternatives; staff get one `supplier_request.link_answer` notification. Each answer
+  carries the version (time of the answer) the page showed: a replayed or second-tab submit writes nothing ("stale").
+  A link works until its `expires_at` and only while the request takes an answer (open, or answered with no
+  confirmed booking holding it); otherwise the page says so kindly (`locked` / `closed` / `expired` / `unknown`).
+  Pricing > Policy, section operations, admin group: `supplier_request_link_answers` (true; off = no link in the
+  e-mail, every page says to reply), `supplier_request_link_valid_days` (14) and `supplier_request_link_per_minute`
+  (20, per link per API task; unknown links share one allowance; over it the page says "try again in a minute").
+- **The latest answer wins** (AA-1411, bk-096 replaced `supplier_requests_guard`): an answered request (confirmed,
+  confirmed at a new net, declined) may be answered again, by the desk ("Change answer" in the row menu) or the link,
+  with a later `answered_at`, until a confirmed booking holds a quote of it (409 `supplier_answer_locked`); a new net a
+  final quote already carries never goes back to "as asked" (409 `new_net_passed_on`: give the price again or
+  decline). A cancelled request's answer stays fixed. Every answer is one audit row whose `before` is the answer it
+  replaced, so the history keeps both; the desk shows "Answered by the DMC via link · <time>" and the note. The price
+  preview stays for open requests only.
 - **A new net makes the final quote** (AA-1359, section below): `confirmed_new_net` stores the supplier's total net for
   the request's items; once every supplier of a held quote said yes, Booking prices it again from the confirmed nets
   (same margin). The confirm gate (AA-1358) lets a `price_changed` line pass; the final quote decides the price.

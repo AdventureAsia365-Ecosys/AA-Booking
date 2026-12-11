@@ -65,6 +65,9 @@ export interface SupplierRequest {
   created_by: string;
   created_at: IsoDateTime;
   first_quote_id: string;
+  /** AA-1411 (bk-096): hours the supplier holds its new net, stated with the answer; the latest answer's note. */
+  answer_price_hold_hours?: number | null;
+  answer_note?: string | null;
 }
 
 /** B2B desk UX: a list row, with what the request asks (the newest quote's items, summarised). */
