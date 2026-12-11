@@ -11,7 +11,9 @@ The issue's Done-when on a held room whose supplier is asked:
    once (the final quote, the agency's feed), keeping the hold no longer than the DMC holds its price;
 5. a new net passed on never goes back to "as asked"; "Can't do it" declines and the decline alternatives answer;
 6. a desk entry after the link answers wins and the audit history keeps every answer with the one it replaced;
-7. an expired link, a withdrawn request and a booked one each show their kind page and write nothing.
+7. an expired link, a withdrawn request and a booked one each show their kind page and write nothing;
+8. (review) a yes with no reference typed never reads as the DMC's own reference; a declined request closes once the
+   case moved on (quoted again, alternatives offered, the hold released): the old link and the desk change nothing.
 """
 
 from __future__ import annotations
@@ -27,9 +29,10 @@ import httpx
 import pytest
 import pytest_asyncio
 
-from app import mailer
+from app import audit, mailer
 from app.b2b import supplier_request_links as links
 from app.b2b import supplier_request_mail as srm
+from app.b2b import supplier_requests as sr
 from app.db import Database
 from app.errors import Invalid
 from app.settings import Settings
@@ -45,7 +48,7 @@ from tests.integration.test_bk020_b2b import (  # noqa: F401 — fixtures admin,
     client,
     plan,
 )
-from tests.integration.test_bk022_b2b import _feed
+from tests.integration.test_bk022_b2b import _feed, _room
 from tests.staff_tokens import LocalCis, LocalM2M
 
 FIXTURES = (admin, client, plan, requests_env)
@@ -256,3 +259,72 @@ async def test_expired_withdrawn_and_booked_links_write_nothing(
     assert (await links.answer(pool, token2, {"choice": "confirm", "version": ""}))["result"] is None
     unknown = await links.view(pool, links.new_token())
     assert unknown["state"] == "unknown" and unknown["request"] is None
+
+
+async def _moved_on_closes(c: httpx.AsyncClient, sales: dict[str, str], pool: Any, token: str, code: str) -> None:
+    """The old link shows the kind "closed" page and writes nothing; the desk's change is a friendly 409."""
+    page = await links.view(pool, token)
+    assert page["state"] == "closed" and page["answer"]["outcome"] == "declined"
+    after = await links.answer(pool, token, {"choice": "confirm", "version": page["version"]})
+    assert after["state"] == "closed" and after["answer"]["outcome"] == "declined"
+    refused = await c.post(f"{DESK}/{code}/answer", json={"outcome": "confirmed", "supplier_ref": "LATE-1"},
+                           headers=sales)  # fmt: skip
+    assert refused.status_code == 409 and refused.json()["detail"] == "supplier_request_moved_on"
+
+
+async def test_no_reference_and_a_declined_request_whose_case_moved_on(
+    client: Client, admin: asyncpg.Connection, links_env: dict[str, str]
+) -> None:
+    c, cis, m2m, db = client
+    pool = await db.pool()
+    sales = _staff(cis, SALES)
+
+    # a yes with no reference: the request code stands in, never shown as the DMC's reference
+    quote, _ = await _quote_and_hold(c, m2m, links_env, "L-1411-D")
+    request = await _request(admin, quote["quote_id"])
+    token = await _mailed_token(admin, pool, request)
+    saved = await links.answer(pool, token, {"choice": "confirm", "version": ""})
+    assert saved["result"] == "saved" and saved["answer"]["supplier_ref"] is None
+    detail = await _ok(await c.get(f"{DESK}/{request['code']}", headers=sales))
+    assert detail["status"] == "confirmed" and detail["supplier_ref"] is None
+    async with pool.acquire() as conn:
+        assert (await sr.find(conn, request["code"]))["supplier_ref"] is None
+        assert await conn.fetchval(
+            "SELECT NULLIF(supplier_ref, code) IS NULL AS hidden FROM booking.supplier_requests WHERE id = $1::uuid",
+            request["id"],
+        )
+
+    # the DMC declines, then the agency quotes the proposal again (asking the same supplier anew)
+    declined = await links.answer(pool, token, {"choice": "decline", "version": saved["version"]})
+    assert declined["result"] == "saved" and declined["state"] == "answered"
+    again = {"proposal_ref": "L-1411-D", "proposal_version": 2, "currency": "USD", "lines": [_room(links_env["room"])],
+             "request_suppliers": True}  # fmt: skip
+    await _ok(await c.post("/b2b/v1/quotes", json=again, headers=_m2m(m2m)), 201)
+    fresh = await admin.fetchval(
+        "SELECT count(*) FROM booking.supplier_requests WHERE proposal_ref = 'L-1411-D' AND status = 'open'"
+    )
+    assert fresh == 1
+    await _moved_on_closes(c, sales, pool, token, request["code"])
+
+    # staff offered the agency alternatives after a decline
+    quote_e, _ = await _quote_and_hold(c, m2m, links_env, "L-1411-E")
+    other = await _request(admin, quote_e["quote_id"])
+    token_e = await _mailed_token(admin, pool, other)
+    assert (await links.answer(pool, token_e, {"choice": "decline", "version": ""}))["result"] == "saved"
+    assert (await links.view(pool, token_e))["state"] == "answered"
+    async with admin.transaction():
+        owner = await admin.fetchval("SELECT nspowner::regrole::text FROM pg_namespace WHERE nspname = 'booking'")
+        await admin.execute(f'SET LOCAL ROLE "{owner}"')
+        await audit.record(
+            admin, actor_type="staff", actor_ref=SALES, action="supplier_request.alternatives_offered",
+            entity_type="supplier_request", entity_id=other["id"], after={"component_ids": ["x"]},
+        )  # fmt: skip
+    await _moved_on_closes(c, sales, pool, token_e, other["code"])
+
+    # the agency released its hold after the decline
+    quote_f, hold_f = await _quote_and_hold(c, m2m, links_env, "L-1411-F")
+    third = await _request(admin, quote_f["quote_id"])
+    token_f = await _mailed_token(admin, pool, third)
+    assert (await links.answer(pool, token_f, {"choice": "decline", "version": ""}))["result"] == "saved"
+    assert (await c.delete(f"/b2b/v1/holds/{hold_f['hold_id']}", headers=_m2m(m2m))).status_code == 204
+    await _moved_on_closes(c, sales, pool, token_f, third["code"])

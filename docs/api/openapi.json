@@ -7804,7 +7804,7 @@
           "new_net_amount": {
             "anyOf": [
               {
-                "minimum": 0.0,
+                "exclusiveMinimum": 0.0,
                 "type": "number"
               },
               {
@@ -7815,6 +7815,7 @@
                 "type": "null"
               }
             ],
+            "description": "Above 0: a price of 0 through the link is refused (the DMC declines instead)",
             "title": "New Net Amount"
           },
           "new_net_currency": {

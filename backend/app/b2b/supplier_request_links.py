@@ -13,8 +13,11 @@ The safety runs in the background:
   retried before its e-mail left replaces its own row's hash (the earlier token never reached anyone).
 - **When it works**: until ``expires_at`` (``supplier_request_link_valid_days`` after the e-mail, Pricing > Policy) and
   only while the request takes an answer: open, or answered and still changeable
-  (:func:`app.b2b.supplier_answer_change.change_refusal`: no confirmed booking holds it). Withdrawn, superseded,
-  ended with the hold, or booked: the page says so kindly ("already answered / closed"), never an error.
+  (:func:`app.b2b.supplier_answer_change.change_refusal`: no confirmed booking holds it, and a declined one only until
+  its case moved on: alternatives offered, quoted again, its holds ended). Withdrawn, superseded, ended with the hold,
+  moved on after a decline, or booked: the page says so kindly ("already answered / closed"), never an error.
+- **A new price is above 0** through the link (a 0 price is a decline); a yes with no reference typed stores the
+  request code, which every reader drops (never shown or prefilled as the DMC's own reference).
 - **Single use per answer**: every answer carries the ``version`` the page was showing (the time of the answer it
   replaces, empty for none). A second submit of the same page (a double click, a second tab, a replay) finds a newer
   answer and gets the "already answered" page with that answer and a way to change it, never a second write.
@@ -26,9 +29,10 @@ The safety runs in the background:
   the desk (AA-1365) follow as for a desk entry. Staff also get one notification per link answer.
 - **Switch and limits** (Pricing > Policy, section operations, an administrator approves):
   ``supplier_request_link_answers`` (off: no link in the e-mails, every link page says "please reply to the e-mail"),
-  ``supplier_request_link_valid_days`` and ``supplier_request_link_per_minute`` (per link and per API task; unknown
-  links share one allowance, so guessing is slow; a refused call shows "please try again in a minute"). No value or no
-  approved version: off (fail closed).
+  ``supplier_request_link_valid_days`` and ``supplier_request_link_per_minute`` (per API task: a link found this
+  minute has its own allowance; every other token, new, unknown or malformed, counts in ONE shared allowance before
+  the database is read, so a flood of made-up tokens costs at most that many lookups a minute; a refused call shows
+  "please try again in a minute"). No value or no approved version: off (fail closed).
 - **What the page shows**: the request code, the supplier's own name, the due time, the item lines of the e-mail
   (no traveller identity, AA-1383) and their nets; never the agency, its references, AA's selling price or margin.
   The currency picker offers the request's own currencies, then the enabled ones (CIS setting).
@@ -75,6 +79,7 @@ OPEN, ANSWERED, LOCKED, CLOSED, EXPIRED, UNKNOWN, OFF, BUSY = (
 LANGUAGES = {"VN": "vi"}  # supplier country -> page language (English otherwise)
 
 LIMITER = MinuteWindow()
+LOOKUP_WINDOW = "lookup"  # the shared window of tokens not found earlier in the minute (new, unknown, malformed)
 
 UPSERT_SQL = """
 INSERT INTO booking.supplier_request_links (supplier_request_id, mail_no, token_hash, created_at, expires_at)
@@ -169,9 +174,10 @@ def net_total(items: list[dict[str, Any]]) -> tuple[str | None, str | None]:
     return format(sum((Decimal(i["net_amount"]) for i in items), Decimal(0)), "f"), currencies.pop()
 
 
-def state_of(row: dict[str, Any], link: dict[str, Any], now: datetime, booked: bool) -> str:
-    """Where the page stands for this request and link (pure)."""
-    if row["status"] not in ("open", *sr.OUTCOMES):
+def state_of(row: dict[str, Any], link: dict[str, Any], now: datetime, booked: bool, moved_on: bool = False) -> str:
+    """Where the page stands for this request and link (pure). ``moved_on``: a declined request whose case moved on
+    (:data:`app.b2b.supplier_answer_change.CHANGE_SQL`) is closed, never answerable again."""
+    if row["status"] not in ("open", *sr.OUTCOMES) or moved_on:
         return CLOSED
     if booked:
         return LOCKED
@@ -190,7 +196,7 @@ async def _view(
     conn: asyncpg.Connection, link: dict[str, Any], row: dict[str, Any], now: datetime, result: str | None = None
 ) -> dict[str, Any]:
     found = await conn.fetchrow(change.CHANGE_SQL, row["id"])
-    state = state_of(row, link, now, bool(found["booked"]))
+    state = state_of(row, link, now, bool(found["booked"]), bool(found["moved_on"]))
     lang = language(link["country_code"])
     answer = answer_out(row)
     head = {"code": row["code"], "supplier_name": row["supplier_name"]}
@@ -222,14 +228,30 @@ async def _view(
 
 
 async def _resolve(conn: asyncpg.Connection, token: str, limit: int, *, lock: bool) -> dict[str, Any] | str:
-    """The link row of ``token``, or the state to show instead (unknown, busy). Counts the token's minute window, and
-    the shared one of unknown links."""
+    """The link row of ``token``, or the state to show instead (unknown, busy).
+
+    The rate windows (per API task, ``limit`` a minute each) are counted BEFORE any database read:
+
+    - a token found earlier in this minute has a window of its own (``link|<hash>``);
+    - every other token (new this minute, unknown or malformed) counts in ONE shared window (``lookup``) first, so a
+      flood of made-up tokens costs at most ``limit`` lookups a minute and gets ``busy`` after that, real or not;
+    - only a token the lookup found gets a key of its own, so made-up tokens never fill (or flush) the window map.
+    """
     digest = token_hash(token) if well_formed(token) else None
-    if LIMITER.hit(f"link|{digest or 'malformed'}", limit) is not None:
-        return BUSY
-    row = await conn.fetchrow(LINK_SQL + (" FOR UPDATE OF l" if lock else ""), digest) if digest else None
+    key = f"link|{digest}"
+    if digest is not None and LIMITER.counting(key):
+        if LIMITER.hit(key, limit) is not None:
+            return BUSY
+    else:
+        if LIMITER.hit(LOOKUP_WINDOW, limit) is not None:
+            return BUSY
+        if digest is None:
+            return UNKNOWN
+    row = await conn.fetchrow(LINK_SQL + (" FOR UPDATE OF l" if lock else ""), digest)
     if row is None:
-        return BUSY if LIMITER.hit("unknown", limit) is not None else UNKNOWN
+        return UNKNOWN
+    if not LIMITER.counting(key):
+        LIMITER.hit(key, limit)  # the found link's own window starts with this call
     return dict(row)
 
 
@@ -266,6 +288,9 @@ def _choice(body: dict[str, Any]) -> tuple[str, dict[str, Any]]:
             raise Invalid("invalid_supplier_answer", f"decline_reason is one of {', '.join(DECLINE_REASONS)}")
         args["decline_code"] = reason
     if outcome == "confirmed_new_net":
+        amount = body.get("new_net_amount")
+        if amount is not None and Decimal(str(amount)) <= 0:  # no money change nobody checked: a 0 price is a decline
+            raise Invalid("invalid_supplier_answer", "a new price is above 0; if you cannot do it, decline")
         args.update(new_net=body.get("new_net_amount"), currency=body.get("new_net_currency"),
                     price_hold_hours=body.get("price_hold_hours"))  # fmt: skip
     return outcome, args
@@ -292,12 +317,14 @@ async def answer(pool: asyncpg.Pool, token: str, body: dict[str, Any], now: date
             return {**page, "result": "stale"}
         if outcome == "confirmed_new_net" and page["needs_price_hold"] and not args.get("price_hold_hours"):
             raise Invalid("price_hold_needed", "say how many hours you hold this price")
+        # No reference typed: the request code stands in (the DB wants one on a yes); every reader drops a ref equal
+        # to the code (FIND_SQL, app.ops.request_answers), so it is never shown or prefilled as the DMC's own.
         reference = (body.get("supplier_ref") or "").strip() or row["code"]
         try:
             await sr.answer_locked(conn, row, actor_ref=sr.LINK_ACTOR, outcome=outcome, supplier_ref=reference, **args)
-        except Conflict as exc:  # a change the request no longer takes (new_net_passed_on): show the page as it is
+        except Conflict as exc:  # a change the request no longer takes: show the page as it is
             log.info("supplier_request_link_refused code=%s reason=%s", row["code"], exc.code)
-            return {**page, "result": exc.code}
+            return {**page, "state": CLOSED if exc.code == change.MOVED_ON else page["state"], "result": exc.code}
         await conn.execute(
             "UPDATE booking.supplier_request_links SET answer_count = answer_count + 1, answered_at = $2"
             " WHERE id = $1::uuid",

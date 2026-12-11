@@ -7,7 +7,9 @@ of :mod:`app.routers.supplier_links`, the link in the e-mails and the answer hou
   :func:`app.b2b.supplier_requests.answer_locked` with actor ``supplier:link``;
 - a new price asks for the DMC's price hold when the contract states none; the hold then counts from the answer;
 - the switch off (or no value): no link in the e-mail, every page says to reply;
-- the rate window per link, and one shared window for unknown links.
+- the rate window per link found this minute, and one shared window counted BEFORE the lookup for every other token
+  (a flood of made-up tokens is cut off without a database read and never fills the window map);
+- a declined request whose case moved on is closed; a new price through the link is above 0.
 
 All names are invented."""
 
@@ -17,6 +19,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
+import asyncpg
 import pytest
 from fastapi.testclient import TestClient
 
@@ -67,13 +70,13 @@ def _link(expires: datetime = NOW + timedelta(days=14), basis: Any = NOT_STATED,
 
 
 def _conn(row: dict[str, Any] | None = None, link: dict[str, Any] | None = None, *, booked: bool = False,
-          passed_on: bool = False) -> ScriptedConn:  # fmt: skip
+          passed_on: bool = False, moved_on: bool = False) -> ScriptedConn:  # fmt: skip
     conn = ScriptedConn()
     conn.on(ITEMS, [{"description": "Invented Kestrel Lodge - Deluxe: 2 rooms, 3 nights from 10 Mar 2027",
                      "service_date": date(2027, 3, 10), "nights": 3, "quantity": 2, "pax": 4,
                      "net_amount": Decimal("400.00"), "net_currency": "USD", "quote_id": "q1", "line_ref": "L1",
                      "item_no": 1}])  # fmt: skip
-    conn.on(CHANGE, {"booked": booked, "passed_on": passed_on})
+    conn.on(CHANGE, {"booked": booked, "passed_on": passed_on, "moved_on": moved_on})
     conn.on("FROM booking.settings WHERE key", '"Asia/Bangkok"')
     if row is not None:
         conn.on(FIND, row)
@@ -120,19 +123,20 @@ def test_net_total_needs_one_currency_and_every_net() -> None:
 
 
 @pytest.mark.parametrize(
-    ("status", "expires_in", "booked", "state"),
+    ("status", "expires_in", "booked", "moved_on", "state"),
     [
-        ("open", 1, False, "open"),
-        ("confirmed", 1, False, "answered"),
-        ("declined", 1, False, "answered"),
-        ("confirmed_new_net", 1, True, "locked"),
-        ("cancelled", 1, False, "closed"),
-        ("open", -1, False, "expired"),
+        ("open", 1, False, False, "open"),
+        ("confirmed", 1, False, False, "answered"),
+        ("declined", 1, False, False, "answered"),
+        ("declined", 1, False, True, "closed"),
+        ("confirmed_new_net", 1, True, False, "locked"),
+        ("cancelled", 1, False, False, "closed"),
+        ("open", -1, False, False, "expired"),
     ],
 )
-def test_page_states(status: str, expires_in: int, booked: bool, state: str) -> None:
+def test_page_states(status: str, expires_in: int, booked: bool, moved_on: bool, state: str) -> None:
     link = _link(NOW + timedelta(days=expires_in))
-    assert links.state_of(_row(status), link, NOW, booked) == state
+    assert links.state_of(_row(status), link, NOW, booked, moved_on) == state
 
 
 def test_the_answer_shown_says_who_gave_it() -> None:
@@ -213,6 +217,52 @@ async def test_unknown_off_and_busy() -> None:
 async def test_unknown_links_share_one_window() -> None:
     states = [(await links.view(_conn(), links.new_token(), NOW))["state"] for _ in range(21)]
     assert states.count("unknown") == 20 and states[-1] == "busy"
+
+
+@pytest.mark.asyncio
+async def test_a_flood_of_made_up_tokens_is_cut_off_before_the_database() -> None:
+    for _ in range(20):
+        await links.view(_conn(), links.new_token(), NOW)
+    assert len(links.LIMITER._counts) == 1  # made-up tokens never get a key of their own (nothing to fill or flush)
+    flood = _conn(_row(), _link())
+    for token in (links.new_token(), "not-a-token", TOKEN):  # a real token new this minute waits too
+        assert (await links.view(flood, token, NOW))["state"] == "busy"
+    assert flood.sql(LINK) == []  # refused before any lookup
+
+
+@pytest.mark.asyncio
+async def test_a_link_found_this_minute_keeps_its_own_window_during_a_flood() -> None:
+    assert (await links.view(_conn(_row(), _link()), TOKEN, NOW))["state"] == "open"
+    for _ in range(25):
+        await links.view(_conn(), links.new_token(), NOW)
+    assert (await links.view(_conn(_row(), _link()), TOKEN, NOW))["state"] == "open"
+
+
+@pytest.mark.asyncio
+async def test_a_declined_request_whose_case_moved_on_is_closed() -> None:
+    page = await links.view(_conn(_row("declined"), _link(), moved_on=True), TOKEN, NOW)
+    assert page["state"] == "closed" and "items" not in page["request"]
+    body = {"choice": "confirm", "version": links.version_of(_row("declined"))}
+    conn = _conn(_row("declined"), _link(), moved_on=True)
+    after = await links.answer(conn, TOKEN, body, NOW)
+    assert after["state"] == "closed" and conn.sql("SET status = $2") == []
+
+
+@pytest.mark.asyncio
+async def test_a_newer_live_request_turns_the_change_into_a_friendly_conflict() -> None:
+    conn = _conn(_row("declined")).on(
+        "SET status = $2, answered_at = now()", asyncpg.UniqueViolationError("supplier_requests_live_uq")
+    )
+    with pytest.raises(Conflict) as exc:
+        await sr.answer_locked(conn, _row("declined"), actor_ref=sr.LINK_ACTOR, outcome="confirmed",
+                               supplier_ref="SR-014110")  # fmt: skip
+    assert exc.value.code == change.MOVED_ON and conn.sql("INSERT INTO booking.audit_logs") == []
+
+
+def test_a_new_price_through_the_link_is_above_zero() -> None:
+    for amount in (Decimal(0), Decimal("-1")):
+        with pytest.raises(Invalid):
+            links._choice({"choice": "new_price", "new_net_amount": amount, "new_net_currency": "USD"})
 
 
 @pytest.mark.asyncio
@@ -331,4 +381,7 @@ def test_routes_need_the_header_and_pass_the_token(monkeypatch: pytest.MonkeyPat
         bad = client.post("/booking/supplier-link/v1/answer", headers={"X-Supplier-Link": TOKEN},
                           json={"choice": "new_price", "price_hold_hours": 0})  # fmt: skip
         assert bad.status_code == 422
+        zero = client.post("/booking/supplier-link/v1/answer", headers={"X-Supplier-Link": TOKEN},
+                           json={"choice": "new_price", "new_net_amount": "0", "new_net_currency": "USD"})  # fmt: skip
+        assert zero.status_code == 422
     assert calls == [("view", TOKEN), ("answer", "confirm")]

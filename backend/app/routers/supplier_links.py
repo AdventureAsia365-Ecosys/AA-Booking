@@ -10,8 +10,9 @@ token in the ``X-Supplier-Link`` header (never in a URL the API logs). Everythin
   returns the page after it (``result`` ``saved``, ``stale`` when a newer answer was already saved, or the code of a
   change the request no longer takes). A bad answer is 422 (the page checks the same first).
 
-Rate limit: ``supplier_request_link_per_minute`` per link (unknown links share one allowance), Pricing > Policy;
-over it the page state is ``busy`` ("please try again in a minute").
+Rate limit: ``supplier_request_link_per_minute`` (Pricing > Policy), per API task: a link found this minute has its
+own allowance; every other token (new, unknown, malformed) counts in one shared allowance before any database read.
+Over it the page state is ``busy`` ("please try again in a minute").
 """
 
 from __future__ import annotations
@@ -87,7 +88,10 @@ class LinkAnswerIn(Strict):
     choice: Literal["confirm", "new_price", "decline"]
     version: str = Field(default="", max_length=64)
     supplier_ref: str | None = Field(default=None, max_length=100)
-    new_net_amount: Decimal | None = Field(default=None, ge=0, max_digits=16, decimal_places=2)
+    new_net_amount: Decimal | None = Field(
+        default=None, gt=0, max_digits=16, decimal_places=2,
+        description="Above 0: a price of 0 through the link is refused (the DMC declines instead)",
+    )  # fmt: skip
     new_net_currency: str | None = Field(default=None, pattern=r"^[A-Za-z]{3}$")
     price_hold_hours: int | None = Field(default=None, ge=1, le=720)
     decline_reason: Literal["sold_out", "supplier_unavailable", "other"] | None = None

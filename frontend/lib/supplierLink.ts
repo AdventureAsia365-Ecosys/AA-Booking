@@ -81,11 +81,13 @@ export function emptyDraft(page: LinkPage): LinkDraft {
   return { choice: null, amount: "", currency, holdHours: "", reference: "", reason: "supplier_unavailable", note: "" };
 }
 
-type DraftProblem = "choose" | "amount" | "currency" | "hold" | "note" | "reference";
+type DraftProblem = "choose" | "amount" | "zero" | "currency" | "hold" | "note" | "reference";
 
-/** What a new price still lacks: the amount, the currency, the hours held when the contract states none. */
+/** What a new price still lacks: the amount (above 0: no price is a decline, the API refuses 0 too), the currency,
+ * the hours held when the contract states none. */
 function priceProblem(d: LinkDraft, page: LinkPage): DraftProblem | null {
   if (!AMOUNT.test(d.amount.trim())) return "amount";
+  if (Number(d.amount.trim()) <= 0) return "zero";
   if (!/^[A-Za-z]{3}$/.test(d.currency)) return "currency";
   if (!page.needs_price_hold) return null;
   const h = d.holdHours.trim();

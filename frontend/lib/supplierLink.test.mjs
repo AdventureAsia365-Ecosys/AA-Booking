@@ -47,6 +47,8 @@ test("the draft says kindly what is missing", () => {
   assert.equal(draftProblem({ ...d, choice: "decline" }, PAGE), null);
   const price = { ...d, choice: "new_price" };
   assert.equal(draftProblem({ ...price, amount: "12,50" }, PAGE), "amount");
+  assert.equal(draftProblem({ ...price, amount: "0" }, PAGE), "zero"); // no price is a decline, never a 0 price
+  assert.equal(draftProblem({ ...price, amount: "0.00", holdHours: "48" }, PAGE), "zero");
   assert.equal(draftProblem({ ...price, amount: "1250.5" }, PAGE), "hold");
   assert.equal(draftProblem({ ...price, amount: "1250.5", holdHours: "721" }, PAGE), "hold");
   assert.equal(draftProblem({ ...price, amount: "1250.5", holdHours: "48" }, PAGE), null);

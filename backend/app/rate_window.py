@@ -36,5 +36,10 @@ class MinuteWindow:
             self._counts[key] = (minute, current[key] + 1)
         return None
 
+    def counting(self, key: str) -> bool:
+        """True when ``key`` already has a window in the current minute (it was counted this minute)."""
+        found = self._counts.get(key)
+        return found is not None and found[0] == int(self._clock() // 60)
+
     def clear(self) -> None:
         self._counts.clear()

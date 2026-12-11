@@ -270,12 +270,17 @@ async def test_an_answer_is_recorded_once_and_reaches_the_feed() -> None:
     with pytest.raises(Conflict) as closed:
         await sr.answer(_found("cancelled"), "staff-1", REQ, outcome="confirmed", supplier_ref="RR-1")
     assert closed.value.code == "supplier_request_closed"
-    booked = _found("declined").on("AS passed_on", {"booked": True, "passed_on": False})
+    booked = _found("declined").on("AS passed_on", {"booked": True, "passed_on": False, "moved_on": False})
     with pytest.raises(Conflict) as locked:
         await sr.answer(booked, "staff-1", REQ, outcome="confirmed", supplier_ref="RR-1")
     assert locked.value.code == "supplier_answer_locked" and booked.sql("SET status = $2") == []
-    free = _found("declined").on("AS passed_on", {"booked": False, "passed_on": False})
+    free = _found("declined").on("AS passed_on", {"booked": False, "passed_on": False, "moved_on": False})
     assert (await sr.answer(free, "staff-1", REQ, outcome="confirmed", supplier_ref="RR-1"))["status"] == "confirmed"
+    # AA-1411 review: a declined request whose case moved on (alternatives, re-quote, hold ended) takes none.
+    moved = _found("declined").on("AS passed_on", {"booked": False, "passed_on": False, "moved_on": True})
+    with pytest.raises(Conflict) as gone:
+        await sr.answer(moved, "staff-1", REQ, outcome="confirmed", supplier_ref="RR-1")
+    assert gone.value.code == "supplier_request_moved_on" and moved.sql("SET status = $2") == []
 
 
 @pytest.mark.asyncio

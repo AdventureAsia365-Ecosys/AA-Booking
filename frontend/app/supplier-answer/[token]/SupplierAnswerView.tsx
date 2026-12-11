@@ -171,6 +171,7 @@ function Fields({ page, d, set, t }: { page: LinkPage; d: LinkDraft; set: (p: Pa
 const PROBLEM_TEXT = {
   choose: "Please choose an answer.",
   amount: "Please type the total as a number, for example 1250 or 1250.50.",
+  zero: "The new price must be above 0. If you cannot take it, tell us you can't do it.",
   currency: "Please choose a currency.",
   hold: "Please give the hours, from 1 to 720.",
   note: "The note is a little long (500 characters at most).",

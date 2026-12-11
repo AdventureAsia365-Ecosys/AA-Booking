@@ -2371,12 +2371,20 @@ our own code). Staff page `/finance` "Costs & profit" (tabs by permission), the 
   confirmed booking holding it); otherwise the page says so kindly (`locked` / `closed` / `expired` / `unknown`).
   Pricing > Policy, section operations, admin group: `supplier_request_link_answers` (true; off = no link in the
   e-mail, every page says to reply), `supplier_request_link_valid_days` (14) and `supplier_request_link_per_minute`
-  (20, per link per API task; unknown links share one allowance; over it the page says "try again in a minute").
+  (20 a minute per API task, counted before any database read: a link found this minute has its own allowance, every
+  other token (new, unknown, malformed) counts in one shared allowance, so a flood of made-up tokens costs at most that
+  many lookups and never fills the window map; over it the page says "try again in a minute"). A new price through the
+  link is above 0 (a 0 price is a decline). A yes with no reference typed stores the request code as the reference
+  (the DB wants one); every reader (`FIND_SQL`, `app.ops.request_answers`) drops a ref equal to the code, so it is
+  never shown or prefilled (AA-1403) as the DMC's own.
 - **The latest answer wins** (AA-1411, bk-096 replaced `supplier_requests_guard`): an answered request (confirmed,
   confirmed at a new net, declined) may be answered again, by the desk ("Change answer" in the row menu) or the link,
   with a later `answered_at`, until a confirmed booking holds a quote of it (409 `supplier_answer_locked`); a new net a
   final quote already carries never goes back to "as asked" (409 `new_net_passed_on`: give the price again or
-  decline). A cancelled request's answer stays fixed. Every answer is one audit row whose `before` is the answer it
+  decline). A cancelled request's answer stays fixed, and so does a declined one whose case moved on (409
+  `supplier_request_moved_on`, the link page reads `closed`): staff offered alternatives (AA-1365), the agency quoted
+  the proposal again (a newer quote that does not carry it) or every hold on its quotes ended; a newer live request
+  asking the same thing (`supplier_requests_live_uq`) is the same 409, never a 500. Every answer is one audit row whose `before` is the answer it
   replaced, so the history keeps both; the desk shows "Answered by the DMC via link · <time>" and the note. The price
   preview stays for open requests only.
 - **A new net makes the final quote** (AA-1359, section below): `confirmed_new_net` stores the supplier's total net for

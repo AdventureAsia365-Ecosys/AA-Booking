@@ -32,7 +32,7 @@ the interval only spaces reminders after the second one while the answer is not 
   e-mails carry the link and the link takes answers; false: the e-mail asks for a reply as before),
   ``supplier_request_link_valid_days`` (14; a link works this many days after its e-mail, less when the request
   closes) and ``supplier_request_link_per_minute`` (20; how often one link may open or answer the page in a minute,
-  per API task; unknown links share one such allowance).
+  per API task; every link not yet opened that minute, real or made up, counts in one shared allowance first).
 
 :mod:`app.pricing.policy_params` builds a :class:`~app.pricing.policy_params.Param` from each spec here (plain data,
 so this module imports nothing from it).
@@ -225,8 +225,8 @@ SPECS: tuple[dict[str, Any], ...] = (
         "question": "S311",
         "group": "admin",
         "label": "Supplier request: answer link uses per minute",
-        "help": "How many times one answer link may open or answer its page in a minute (per API task); links that do "
-        "not exist share one such allowance, so guessing is slow.",
+        "help": "How many times one answer link may open or answer its page in a minute (per API task); every link "
+        "not yet opened that minute, real or made up, counts in one shared allowance before the database is read.",
         "used_by": _LINKS,
         "section": "operations",
         "minimum": Decimal("5"),

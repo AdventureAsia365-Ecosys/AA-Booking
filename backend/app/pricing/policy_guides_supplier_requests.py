@@ -174,16 +174,16 @@ SUPPLIER_REQUEST_GUIDES: dict[str, dict[str, dict[str, str]]] = {
     ),
     "supplier_request_link_per_minute": _g(
         (
-            "How many times one answer link may open or answer its page in a minute (per API task); links that do "
-            "not exist share one such allowance, so guessing a link is slow.",
+            "How many times one answer link may open or answer its page in a minute (per API task); every link not "
+            "yet opened that minute, real or made up, counts in one shared allowance before the database is read.",
             "Busy suppliers are never slowed, but a misused link can be tried more often.",
             'Misuse is slowed harder, but a supplier who reloads a lot sees "please try again in a minute".',
             "Lower it when the logs show many unknown links; raise it if a supplier sees the wait page in normal use.",
             "Starting value 20 a minute.",
         ),
         (
-            "Một đường link trả lời được mở hoặc gửi trả lời bao nhiêu lần mỗi phút (mỗi task API); các link không "
-            "tồn tại dùng chung một hạn mức, nên đoán link rất chậm.",
+            "Một đường link trả lời được mở hoặc gửi trả lời bao nhiêu lần mỗi phút (mỗi task API); mọi link chưa "
+            "được mở trong phút đó, thật hay bịa, dùng chung một hạn mức, tính trước khi đọc cơ sở dữ liệu.",
             "Nhà cung cấp bận không bao giờ bị chậm, nhưng link bị lạm dụng được thử nhiều lần hơn.",
             'Lạm dụng bị chặn chặt hơn, nhưng nhà cung cấp tải lại nhiều sẽ thấy "vui lòng thử lại sau một phút".',
             "Giảm khi nhật ký có nhiều link không tồn tại; tăng nếu nhà cung cấp gặp trang chờ khi dùng bình thường.",

@@ -1,12 +1,14 @@
 """The supplier's answer behind a supplier booking (AA-1403): which supplier request (SR) said yes, its ref and net.
 
 When the DMC answers a supplier request "yes", the desk records the DMC's booking reference on the request
-(``supplier_requests.supplier_ref``, required for ``confirmed`` / ``confirmed_new_net``). The net already reaches the
-supplier booking (SB): a tour sold at a hand price takes the DMC's confirmed net (:mod:`app.ops.hand_tour_bookings`),
-a tour component the part's net, which a final quote scaled to the confirmed nets (AA-1359). This module finds that
-answer again for an SB, so the Suppliers tab can prefill the ref when staff confirm the SB and say where its net came
-from. The SR yes is a provisional hold, not the booking: the SB is never confirmed from it (staff click Confirm on each
-SB after the DMC learnt the booking is final through "Mark requested" or the PO).
+(``supplier_requests.supplier_ref``, required for ``confirmed`` / ``confirmed_new_net``; AA-1411: a yes through the
+DMC's link with no reference typed stores the request's own code there, which reads as no reference: never
+prefilled). The net already reaches the supplier booking (SB): a tour sold at a hand price takes the DMC's confirmed
+net (:mod:`app.ops.hand_tour_bookings`), a tour component the part's net, which a final quote scaled to the confirmed
+nets (AA-1359). This module finds that answer again for an SB, so the Suppliers tab can prefill the ref when staff
+confirm the SB and say where its net came from. The SR yes is a provisional hold, not the booking: the SB is never
+confirmed from it (staff click Confirm on each SB after the DMC learnt the booking is final through "Mark requested"
+or the PO).
 
 **Matching rules** (all must hold; one lookup for every caller):
 
@@ -45,7 +47,8 @@ WITH sb AS (
     WHERE sb.quote_part_id IS NULL AND ql.component_kind = 'trip_plan'
 )
 SELECT DISTINCT ON (k.booking_id)
-       k.booking_id::text AS booking_id, r.code, r.supplier_ref, r.answered_at, r.answered_by,
+       k.booking_id::text AS booking_id, r.code, NULLIF(r.supplier_ref, r.code) AS supplier_ref, r.answered_at,
+       r.answered_by,
        st.name AS answered_by_name, r.status,
        CASE WHEN r.status = 'confirmed_new_net' THEN r.new_net_amount ELSE ri.net_amount END AS net_amount,
        CASE WHEN r.status = 'confirmed_new_net' THEN r.new_net_currency ELSE ri.net_currency END::text AS net_currency

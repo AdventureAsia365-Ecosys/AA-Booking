@@ -183,11 +183,13 @@ WHERE v.line_ref IN (SELECT i.line_ref FROM booking.supplier_request_items i
                      WHERE i.supplier_request_id = $1::uuid AND i.quote_id = latest.quote_id)
 RETURNING line_ref
 """
+# AA-1411: a ref equal to the request code is the link's stand-in for "no reference typed": it reads as none.
 FIND_SQL = """
 SELECT r.id::text AS id, r.code, r.partner_id::text AS partner_id, p.agency_name, r.proposal_ref,
        r.supplier_id::text AS supplier_id, s.company_name AS supplier_name, r.status, r.sent_at, r.due_at,
        r.answer_hours, r.next_reminder_at, r.reminder_count, r.last_reminded_at, r.overdue_notified_at,
-       r.mail_status, r.redirected, r.mail_error, r.answered_at, r.answered_by, r.supplier_ref, r.new_net_amount,
+       r.mail_status, r.redirected, r.mail_error, r.answered_at, r.answered_by,
+       NULLIF(r.supplier_ref, r.code) AS supplier_ref, r.new_net_amount,
        r.new_net_currency::text AS new_net_currency, r.decline_code, r.cancelled_at, r.cancelled_by,
        r.cancel_reason, r.created_by, r.created_at, r.first_quote_id::text AS first_quote_id,
        r.answer_price_hold_hours, r.answer_note
@@ -560,20 +562,26 @@ async def answer_locked(
     if refusal is not None:
         raise refusal
     before = change.answer_state(row)
-    await conn.execute(
-        "UPDATE booking.supplier_requests SET status = $2, answered_at = now(), answered_by = $3,"
-        " supplier_ref = $4, new_net_amount = $5, new_net_currency = $6, decline_code = $7,"
-        " answer_price_hold_hours = $8, answer_note = $9, next_reminder_at = NULL WHERE id = $1::uuid",
-        row["id"],
-        outcome,
-        actor_ref,
-        sref,
-        net,
-        cur,
-        code,
-        hours,
-        text,
-    )
+    try:
+        async with conn.transaction():  # a savepoint: a refused update leaves the caller's transaction usable
+            await conn.execute(
+                "UPDATE booking.supplier_requests SET status = $2, answered_at = now(), answered_by = $3,"
+                " supplier_ref = $4, new_net_amount = $5, new_net_currency = $6, decline_code = $7,"
+                " answer_price_hold_hours = $8, answer_note = $9, next_reminder_at = NULL WHERE id = $1::uuid",
+                row["id"],
+                outcome,
+                actor_ref,
+                sref,
+                net,
+                cur,
+                code,
+                hours,
+                text,
+            )
+    except asyncpg.UniqueViolationError as exc:
+        # A declined request turned live again while a newer live request asks the supplier the same thing
+        # (supplier_requests_live_uq): the case moved on; never a 500.
+        raise Conflict(change.MOVED_ON, f"{row['code']}: a newer request asks the supplier the same thing") from exc
     link = actor_ref == LINK_ACTOR
     changed = row["status"] != "open"
     await audit.record(

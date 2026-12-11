@@ -35,6 +35,8 @@ export const MSG = phrasebook(defineMessages(
     "Please choose an answer.": "Please choose an answer.",
     "Please type the total as a number, for example 1250 or 1250.50.":
       "Please type the total as a number, for example 1250 or 1250.50.",
+    "The new price must be above 0. If you cannot take it, tell us you can't do it.":
+      "The new price must be above 0. If you cannot take it, tell us you can't do it.",
     "Please choose a currency.": "Please choose a currency.",
     "Please give the hours, from 1 to 720.": "Please give the hours, from 1 to 720.",
     "The note is a little long (500 characters at most).": "The note is a little long (500 characters at most).",
@@ -98,6 +100,8 @@ export const MSG = phrasebook(defineMessages(
     "Please choose an answer.": "Vui lòng chọn một câu trả lời.",
     "Please type the total as a number, for example 1250 or 1250.50.":
       "Vui lòng nhập tổng giá bằng số, ví dụ 1250 hoặc 1250.50.",
+    "The new price must be above 0. If you cannot take it, tell us you can't do it.":
+      "Giá mới phải lớn hơn 0. Nếu không nhận được, vui lòng chọn Không làm được.",
     "Please choose a currency.": "Vui lòng chọn tiền tệ.",
     "Please give the hours, from 1 to 720.": "Vui lòng nhập số giờ, từ 1 đến 720.",
     "The note is a little long (500 characters at most).": "Ghi chú hơi dài (tối đa 500 ký tự).",
