@@ -628,7 +628,13 @@ async def test_confirm_with_a_voucher_on_a_b2c_case() -> None:
     assert args[8] == VOUCHER
     assert actions(conn) == ["supplier_booking.confirmed"]  # already supplier_confirming: no case move
     (row,) = audits(conn)
-    assert row["after"] == {"status": "confirmed", "confirmation_ref": "R-1", "voucher_file_id": VOUCHER}
+    assert row["after"] == {
+        "status": "confirmed",
+        "confirmation_ref": "R-1",
+        "voucher_file_id": VOUCHER,
+        "ref_source": "typed",  # AA-1403: no supplier request answer behind this booking
+        "supplier_request_code": None,
+    }
     assert "B2B" not in row["summary"]
 
 

@@ -18,7 +18,10 @@ tour** with that DMC:
   bk-085): ``confirmed_new_net`` on a request that asked only this tour = its new net; ``confirmed`` = the item's net
   as asked (none when the hand price had no supplier cost on file). Anything else (a request mixing this tour with
   other items: its one new net cannot be split; no confirmed request) books without a net and says so in the notes,
-  for staff to enter the DMC's amount on the booking before the bill.
+  for staff to enter the DMC's amount on the booking before the bill (AA-1403: the Suppliers tab flags such a
+  booking, ``net_missing``, since "Create orders" skips a booking without a net). The same answer (code, ref, who
+  recorded it) is read back for the booking by :mod:`app.ops.request_answers`: the ref is prefilled when staff
+  confirm the booking, and the tab names the request the net came from.
 - **Skip reasons** shown on the Suppliers tab: ``booked`` (a live booking of the item), ``b2b_line_closed``,
   ``line_not_confirmed``, ``no_operating_dmc`` (the plan names no DMC: add the booking by hand, an extra item),
   ``supplier_not_active``.

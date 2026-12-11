@@ -20,6 +20,7 @@
 import { bkGet, bkSend } from "./client";
 import { DECLINE_CODES, DECLINE_LABEL, NEW_DECLINE_CODES, type DeclineCode } from "./b2bDesk";
 import type { DecimalString, IsoDate, IsoDateTime } from "./types";
+import type { RequestAnswer } from "@/ui/booking/supplierRequestPrefill";
 
 export { DECLINE_CODES, DECLINE_LABEL, NEW_DECLINE_CODES, type DeclineCode };
 
@@ -99,6 +100,11 @@ export interface SupplierBooking {
   /** AA-1363 (bk-094): when staff recorded the supplier's reconfirmation before travel (cleared by a re-request). */
   reconfirmed_at?: IsoDateTime | null;
   reconfirmed_by?: string | null;
+  /** AA-1403: the supplier request's yes behind this booking (its ref to offer on confirm, where the net came from;
+   *  the net is null without pricing.read). Null when no confirmed request of this supplier names it. */
+  request_answer?: RequestAnswer | null;
+  /** AA-1403: a pending / requested booking without a net ("Create orders" skips it). */
+  net_missing?: boolean;
   files: OpsFile[];
   created_at: IsoDateTime;
   updated_at: IsoDateTime;

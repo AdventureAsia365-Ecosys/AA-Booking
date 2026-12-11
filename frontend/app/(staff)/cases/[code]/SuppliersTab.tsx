@@ -8,12 +8,15 @@
 // declining declines it, the agency sees it on its event feed; no voucher or document is stored (DM-6.8).
 // The case status follows by itself (confirmed → Supplier confirming on the first request); staff never pick it.
 // AA-682 S4: below the bookings, the cost vs billed panel (bill.read + pricing.read; CostVsBilled.tsx).
+// AA-1403: when the DMC already said yes to the supplier request, Confirm offers that request's ref (a requested
+// booking only) with where it came from; staff check it against the DMC's reply and still confirm each booking. The
+// Net column names the request the net came from, and flags a live booking without a net (Create orders skips it).
 
 import { useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Download, FileUp, Plus, Send, Sparkles } from "lucide-react";
+import { AlertTriangle, Download, FileUp, Plus, Send, Sparkles } from "lucide-react";
 import { ApiError } from "@/lib/api/client";
 import { suppliersApi } from "@/lib/api/suppliers";
 import {
@@ -61,6 +64,7 @@ import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
 import { MSG } from "./SuppliersTab.messages";
 import { bookingOrigin } from "@/ui/booking/supplierBookingOrigin";
+import { answeredBy, netFlag, prefillRef, refKept } from "@/ui/booking/supplierRequestPrefill";
 
 const MAX_FILE_BYTES = 3 * 1024 * 1024;
 const fieldCls = "w-full";
@@ -222,8 +226,32 @@ export function SuppliersTab({ c }: { c: TripCaseDetail }) {
     {
       id: "net",
       header: t("Net"),
-      cell: ({ row }) =>
-        row.original.net_amount ? <Money amount={row.original.net_amount} currency={row.original.net_currency} /> : <span className="text-muted">—</span>,
+      cell: ({ row }) => {
+        const b = row.original;
+        const flag = netFlag(b);
+        const answer = b.request_answer;
+        const by = answeredBy(answer);
+        return (
+          <span className="flex flex-col gap-1">
+            {b.net_amount ? <Money amount={b.net_amount} currency={b.net_currency} /> : <span className="text-muted">—</span>}
+            {b.net_amount && answer && (
+              <span className="text-xs text-muted" title={by ? t("Answer recorded by {0}", by) : undefined}>
+                {t("From {0}", answer.code)}
+                {by ? ` · ${by}` : ""}
+              </span>
+            )}
+            {flag && (
+              <span
+                className="flex items-center gap-1 text-xs font-medium text-warning"
+                title={t("Create orders skips a booking without a net. Edit the booking to add it.")}
+                data-testid="net-missing"
+              >
+                <AlertTriangle size={12} aria-hidden="true" /> {t(flag)}
+              </span>
+            )}
+          </span>
+        );
+      },
     },
     {
       id: "status",
@@ -423,7 +451,9 @@ function ConfirmBooking({ b, documents, onClose, onDone }: { b: SupplierBooking;
   const t = useT(MSG);
   const tx = useTx();
   const toast = useToast();
-  const [ref, setRef] = useState("");
+  // AA-1403: a requested booking offers the ref the DMC gave on its supplier request; staff check and may edit it.
+  const offered = prefillRef(b);
+  const [ref, setRef] = useState(offered);
   const [hotelRef, setHotelRef] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [kind, setKind] = useState<"supplier_voucher" | "supplier_confirmation">("supplier_voucher");
@@ -475,6 +505,15 @@ function ConfirmBooking({ b, documents, onClose, onDone }: { b: SupplierBooking;
             {t("Supplier confirmation ref")} <span className="text-danger">*</span>
           </span>
           <Input size="sm" className={fieldCls} value={ref} maxLength={100} onChange={(e) => setRef(e.target.value)} placeholder={t("e.g. HTL-48213")} />
+          {offered && b.request_answer && (
+            <span className="text-xs text-muted" data-testid="confirm-ref-source">
+              {t("From {0} answered", b.request_answer.code)} <DateText value={b.request_answer.answered_at} />
+              {". "}
+              {refKept(ref, b)
+                ? t("Check it against the DMC's reply to the booking request or PO and edit it if it differs.")
+                : t("You changed it: the booking keeps the ref you confirm.")}
+            </span>
+          )}
         </label>
         {b.hotel_room_type_id && (
           <label className="flex flex-col gap-1">

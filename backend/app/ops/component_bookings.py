@@ -25,6 +25,10 @@ or another one). A case sold before bk-065 has no parts: its
 tour lines are listed with ``sold_before_split`` (add the bookings by hand). A tour sold at a hand price (no parts
 either, but a price version) is booked whole with its operating DMC by :mod:`app.ops.hand_tour_bookings` (AA-1362).
 
+AA-1403: the supplier request answer of a part (the request item whose ``part_nos`` hold its ``part_no``, on the
+part's quote or its final quote) is read back by :mod:`app.ops.request_answers`: one hotel item answers every night,
+so each night's booking shows the same ref to prefill on confirm.
+
 Component bookings are never linked to the hold line (the desk answers an on-request tour line itself), so confirming
 or declining one never answers the agency. :func:`create_for_part` books a part by hand (a replacement after a
 decline, or another supplier); :func:`waive` closes a part that needs no booking (reason 20..500 characters, audited;

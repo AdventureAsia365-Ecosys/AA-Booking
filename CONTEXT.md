@@ -1822,6 +1822,22 @@ the tariff) answers 404 `partner_not_found` for it, never an empty list (S300 au
   under `ops-docs/<kind>/<id>.<ext>`; `GET …/{id}/download` = a 300 s presigned GET forcing an attachment, audited
   `ops_file.downloaded`; `POST …/{id}/remove` (reason, final; a removed voucher leaves its booking). Kinds of bk-028 /
   bk-029 (payment evidence, bills, payouts) answer 422 `kind_not_available` until those slices.
+- **The supplier request's answer on the booking** (AA-1403, `app/ops/request_answers.py`, no migration): every
+  supplier booking read (case list, single read, cross-case list) carries `request_answer` = the confirmed supplier
+  request behind it (`code`, the DMC's `supplier_ref`, `answered_at`, `answered_by`, `status`, the net: the request's
+  new net when confirmed at a new net, else the item's net as asked; the net null without `pricing.read`). Matching:
+  status `confirmed` / `confirmed_new_net` only, the same supplier, the item on the booking's quote or its final quote
+  (`b2b_final_quotes`), and the part's `part_no` in the item's `part_nos` (a tour component: one hotel stay item answers
+  every night) or the item's `trip_plan_id` = the confirmed hold line's plan at the version item's position (a
+  hand-priced tour); the newest answer wins. Confirm on the Suppliers tab offers that ref for a **requested** booking
+  with its source ("From SR-… answered …; check it against the DMC's reply"); staff still click Confirm on each booking
+  (the request's yes is a provisional hold, the DMC learns the booking is final from "Mark requested" or the PO; no
+  `system` confirm, no confirm on PO send, no "confirm all"). The `supplier_booking.confirmed` audit adds `ref_source`
+  (`supplier_request` when the offered ref was kept, else `typed`) and `supplier_request_code`; undo is "Re-request".
+  `net_missing` flags a pending / requested booking without a net (the hand tour's `NO_NET_NOTE` / `SPLIT_NET_NOTE`, or
+  any booking added without one): "Create orders" skips it, so the Net column says "Enter the net before the PO". Only
+  `confirmation_ref` is offered; `hotel_confirmation_ref` stays as staff type it. Room / service lines of a hotel or
+  service quote (linked to the hold line) are not matched yet.
 - Lock order hold → case → booking on every path (the B2B cancel locks the hold, then the case), so a staff confirm and
   an agency cancel of the same booking never deadlock (integration test).
 - **Products sync**: `updated_since` filters on the latest of the plan row (touched by every component replace, also
