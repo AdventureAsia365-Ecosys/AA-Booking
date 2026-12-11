@@ -5,18 +5,20 @@
 // maker_checker). Reading needs supply.read; deciding needs stop_sale.write + stop_sale.approve, approving an end
 // stop_sale.approve.
 //
-//   GET  /booking/supply/restrictions?kind=stop_sale&review=waiting|me&limit=   the review queue, longest waiting first
+//   GET  /booking/supply/restrictions?kind=stop_sale&review=waiting|me|past&limit=   the review queue, longest waiting first
 //   POST /booking/supply/stop-sales/{id}/decision   {action: approve | reject, reason?}   (reject needs a reason)
 //   POST /booking/supply/stop-sales/{id}/end         approve the end request of an approved stop-sale
 
 import { bkGet, bkSend } from "./client";
 import type { IsoDate, IsoDateTime } from "./types";
+import type { StopSaleReview } from "@/ui/booking/stopSaleReview";
 
 const enc = encodeURIComponent;
 
-/** `waiting`: every stop-sale waiting for a second person; `me`: those the caller may decide (not entered nor asked
- *  to end by them), the view the My work tile counts. */
-export type StopSaleReview = "waiting" | "me";
+/** `waiting`: every stop-sale waiting for a second person (a pending one only while its dates are not over); `me`:
+ *  those the caller may decide (not entered nor asked to end by them), the view the My work tile counts; `past`: the
+ *  pending stop-sales whose dates are over (nothing left to decide). The pure helpers: ui/booking/stopSaleReview.ts. */
+export type { StopSaleReview } from "@/ui/booking/stopSaleReview";
 
 export interface StopSale {
   id: string;

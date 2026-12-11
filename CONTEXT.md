@@ -1949,7 +1949,8 @@ term here is the term the supplier gives AA under an AA supplier contract, never
   published contract, in effect at once (`pending`); a second person approves or rejects it later (`…/stop-sales/{id}/
   decision`, needs `stop_sale.approve` (AA-1150), never its maker: 403 `maker_checker`), its maker may withdraw it; an approved one ends only when a second
   person approves the end request (`…/end-request`, then `…/end`, which needs `stop_sale.approve`). Never deleted. The same T13 rule now applies to the
-  stop-sale ranges of season calendars (`app/pricing/seasons.py`): a pending one already counts.
+  stop-sale ranges of season calendars (`app/pricing/seasons.py`): a pending one already counts. A pending stop-sale
+  whose dates are over leaves the review views (AA-1408, see "My work"); it is never approved by the system.
 - **Engine** (`restrictions.evaluate`, one precedence for every caller): stop_sale > allotment (units left, not
   released) / free_sale (party within the limit) > on_request (also the default with no row). Allotment use = the
   component's requested or confirmed supplier bookings (one room per booking and night; a service's pax per day).
@@ -4053,7 +4054,11 @@ on a Bedrock / vendor SDK call, a vendor SDK import or a vendor endpoint in `bac
   recorded, a stop-sale they entered or asked to end), through the same `approvable=me` filter of `GET /supplier-bills`
   and `GET /agency-payments` ("Entered by" / "Recorded by" on their pages) and `review=me` of
   `GET /supply/restrictions`, whose `review=waiting|me` lists the stop-sales waiting for a second person across every
-  contract (page **/stop-sales**, Supply group: approve / reject, approve lifting). Each tile is a count, the oldest item or the earliest due date,
+  contract (page **/stop-sales**, Supply group: approve / reject, approve lifting). AA-1408: a pending stop-sale is in
+  effect from the moment it is entered, so it waits (list and tile) only while its `date_to` is on or after today in
+  the ops time zone (`b2b_ops_timezone`, bound as a date); `review=past` lists the pending ones whose dates are over
+  (the page's "Past dates (nothing to decide)" view; still decidable); an end request waits whatever its dates. The
+  page's section reads "In effect · waiting for a second look". Nothing is decided or written by itself. Each tile is a count, the oldest item or the earliest due date,
   and a link to its list with the filter it was counted with: the count runs that list's own WHERE (`bill_filters.bill_filter`,
   `case_filter`, `invoice_filter`, `payment_filter`, `restriction_filter`, trip checks `COUNT_WHERE` + `OVERDUE`, desk
   `STATE_WHERE`), so

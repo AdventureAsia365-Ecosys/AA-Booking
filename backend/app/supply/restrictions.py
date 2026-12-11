@@ -40,14 +40,16 @@ from __future__ import annotations
 import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import asyncpg
 
 from app import audit
 from app.auth.staff import Staff
 from app.errors import Conflict, Forbidden, Invalid, NotFound
+from app.ops import lifecycle
 from app.pricing import policy_values
 from app.pricing.policy_params_hotels import RELEASE_DAYS_DEFAULT
 from app.suppliers import service as suppliers
@@ -224,20 +226,38 @@ async def get_restriction(conn: asyncpg.Connection, restriction_id: str, *, lock
 
 # AA-1159: a stop-sale waits for a second person while pending (approve / reject) or while its end is asked and not
 # decided yet (approve the end). Since when it waits: entered (pending) or end asked.
+# AA-1408: a pending stop-sale is in effect from the moment it is entered, so once its last date is over (``date_to``
+# before today in the ops time zone, ``{p}`` = that date, bound) nothing is left to decide: it leaves the waiting view
+# and the My work tile (they share this WHERE) and is listed by ``review=past`` instead. It can still be decided
+# (:func:`decide_stop_sale` is unchanged); no status is written. An end request waits whatever its dates.
 WAITING = (
-    "r.inventory_kind = 'stop_sale' AND (r.status = 'pending'"
+    "r.inventory_kind = 'stop_sale' AND ((r.status = 'pending' AND r.date_to >= {p}::date)"
     " OR (r.status = 'approved' AND r.end_requested_by IS NOT NULL AND r.ended_at IS NULL))"
 )
+PAST = "r.inventory_kind = 'stop_sale' AND r.status = 'pending' AND r.date_to < {p}::date"
 WAITING_SINCE = "CASE WHEN r.status = 'pending' THEN r.created_at ELSE r.end_requested_at END"
-REVIEWS = ("waiting", "me")
+REVIEWS = ("waiting", "me", "past")
 
 
-def _review(add: Any, where: list[str], review: str, reviewer: str | None) -> None:
+async def review_today(conn: asyncpg.Connection, now: datetime | None = None) -> date:
+    """Today in the ops time zone (``b2b_ops_timezone``, Asia/Ho_Chi_Minh on a bad value), the date the review views
+    compare ``date_to`` with (AA-1408; bound as a parameter, never the UTC ``current_date``)."""
+    tz = ZoneInfo(await lifecycle.ops_timezone(conn))
+    return (now or datetime.now(UTC)).astimezone(tz).date()
+
+
+def _review(add: Any, where: list[str], review: str, reviewer: str | None, today: date | None) -> None:
     """``waiting``: every stop-sale waiting for a second person; ``me``: those ``reviewer`` may decide (never one they
-    entered or asked to end, the maker-checker rule of :func:`decide_stop_sale` and :func:`approve_end`)."""
+    entered or asked to end, the maker-checker rule of :func:`decide_stop_sale` and :func:`approve_end`); ``past``
+    (AA-1408): the pending stop-sales whose dates are over (nothing to decide; deciding them is still allowed)."""
     if review not in REVIEWS:
-        raise Invalid("invalid_filter", "review is waiting or me")
-    where.append(f"({WAITING})")
+        raise Invalid("invalid_filter", "review is waiting, me or past")
+    if today is None:
+        raise ValueError("a review view needs today's date in the ops time zone")
+    if review == "past":
+        add(f"({PAST})", today)
+        return
+    add(f"({WAITING})", today)
     if review == "me":
         add(
             "(CASE WHEN r.status = 'pending' THEN r.created_by ELSE r.end_requested_by END) <> {p}",
@@ -253,9 +273,11 @@ def restriction_filter(
     active_only: bool = False,
     review: str | None = None,
     reviewer: str | None = None,
+    today: date | None = None,
 ) -> tuple[str, list[Any]]:
     """The WHERE text and arguments over :data:`ROW_FROM`: the restriction list (``GET /supply/restrictions``) and the
-    My work stop-sale tile (AA-1159, :func:`review_queue`) both use it, so the tile equals the list total."""
+    My work stop-sale tile (AA-1159, :func:`review_queue`) both use it, so the tile equals the list total. A ``review``
+    view needs ``today`` (:func:`review_today`)."""
     where: list[str] = ["true"]
     args: list[Any] = []
 
@@ -278,7 +300,7 @@ def restriction_filter(
             " OR (r.inventory_kind <> 'stop_sale' AND k.status = 'published'))"
         )
     if review:
-        _review(add, where, review, reviewer)
+        _review(add, where, review, reviewer, today)
     return " AND ".join(where), args
 
 
@@ -296,8 +318,8 @@ async def list_restrictions(
     """Restrictions of one contract or one component, newest dates first; ``kind`` filters, ``active_only`` keeps the
     rows in effect (stop-sales pending or approved and not ended, terms of published contracts). ``review``
     (AA-1159): the stop-sales waiting for a second person across every contract (``waiting``), or only those
-    ``reviewer`` may decide (``me``), the longest waiting first. ``total`` counts every match (the page shows
-    ``limit``)."""
+    ``reviewer`` may decide (``me``), the longest waiting first; AA-1408: a pending one only while its dates are not
+    over, ``past`` lists those whose dates are. ``total`` counts every match (the page shows ``limit``)."""
     clause, args = restriction_filter(
         contract_id=contract_id,
         component_id=component_id,
@@ -305,6 +327,7 @@ async def list_restrictions(
         active_only=active_only,
         review=review,
         reviewer=reviewer,
+        today=await review_today(conn) if review else None,
     )
     total = await conn.fetchval(f"SELECT count(*) FROM {ROW_FROM} WHERE {clause}", *args)  # noqa: S608
     order = f"{WAITING_SINCE} ASC, r.id" if review else "r.date_from DESC, r.created_at DESC"
@@ -319,8 +342,8 @@ async def list_restrictions(
 
 async def review_queue(conn: asyncpg.Connection, *, reviewable_by: str) -> dict[str, Any]:
     """AA-1159 My work: how many stop-sales ``reviewable_by`` may decide (the list's ``review=me``) and since when the
-    longest of them waits."""
-    clause, args = restriction_filter(review="me", reviewer=reviewable_by)
+    longest of them waits (AA-1408: a pending stop-sale whose dates are over is not counted, like the list)."""
+    clause, args = restriction_filter(review="me", reviewer=reviewable_by, today=await review_today(conn))
     row = await conn.fetchrow(
         f"SELECT count(*)::int AS count, min({WAITING_SINCE}) AS oldest_at FROM {ROW_FROM} WHERE {clause}",  # noqa: S608
         *args,

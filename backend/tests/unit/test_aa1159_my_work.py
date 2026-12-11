@@ -539,12 +539,13 @@ def test_approvable_by_me_leaves_out_what_the_caller_entered_changed_or_recorded
 
 
 def test_restriction_review_filter_is_the_stop_sales_waiting_for_a_second_person() -> None:
-    clause, args = restrictions.restriction_filter(review="waiting")
-    assert clause == f"true AND ({restrictions.WAITING})" and args == []
+    today = date(2026, 12, 11)  # AA-1408: a pending stop-sale waits while its dates are not over (bound, ops zone)
+    clause, args = restrictions.restriction_filter(review="waiting", today=today)
+    assert clause == f"true AND ({restrictions.WAITING.format(p='$1')})" and args == [today]
     assert "r.status = 'pending'" in restrictions.WAITING and "r.end_requested_by IS NOT NULL" in restrictions.WAITING
-    clause, args = restrictions.restriction_filter(review="me", reviewer="u-5")
-    assert clause.endswith("(CASE WHEN r.status = 'pending' THEN r.created_by ELSE r.end_requested_by END) <> $1")
-    assert args == ["u-5"]
+    clause, args = restrictions.restriction_filter(review="me", reviewer="u-5", today=today)
+    assert clause.endswith("(CASE WHEN r.status = 'pending' THEN r.created_by ELSE r.end_requested_by END) <> $2")
+    assert args == [today, "u-5"]
     k = "11111111-1111-4111-8111-111111111111"
     clause, args = restrictions.restriction_filter(contract_id=k, kind="stop_sale", active_only=True)
     assert "r.supplier_contract_id = $1::uuid" in clause and "r.inventory_kind = $2" in clause
@@ -554,17 +555,23 @@ def test_restriction_review_filter_is_the_stop_sales_waiting_for_a_second_person
 
 
 @pytest.mark.asyncio
-async def test_the_restriction_list_counts_and_orders_a_review_by_waiting_time() -> None:
+async def test_the_restriction_list_counts_and_orders_a_review_by_waiting_time(monkeypatch) -> None:
+    today = date(2026, 12, 11)
+
+    async def fixed_today(_conn: Any) -> date:
+        return today
+
+    monkeypatch.setattr(restrictions, "review_today", fixed_today)
     conn = ScriptedConn().on("SELECT count(*)", 4).on("ORDER BY", [])
     out = await restrictions.list_restrictions(conn, review="me", reviewer="u-5", limit=10)
     assert out == {"items": [], "total": 4}
     listed = [(sql, args) for sql, args in conn.calls if "ORDER BY" in sql]
-    assert f"ORDER BY {restrictions.WAITING_SINCE} ASC" in listed[0][0] and listed[0][1] == ("u-5", 10)
+    assert f"ORDER BY {restrictions.WAITING_SINCE} ASC" in listed[0][0] and listed[0][1] == (today, "u-5", 10)
     stamp = datetime(2026, 11, 2, 8, 0)
     counted = ScriptedConn().on("count(*)::int AS count", {"count": 1, "oldest_at": stamp})
     out = await restrictions.review_queue(counted, reviewable_by="u-5")
     assert out == {"count": 1, "oldest_at": stamp, "earliest_due": None}
-    assert restrictions.WAITING in counted.calls[0][0] and counted.calls[0][1] == ("u-5",)
+    assert restrictions.WAITING.format(p="$1") in counted.calls[0][0] and counted.calls[0][1] == (today, "u-5")
 
 
 def test_bill_filter_supplier_case_and_search_keep_the_list_rules() -> None:

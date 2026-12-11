@@ -170,10 +170,12 @@ async def list_restrictions(
     ] = None,
     active: Annotated[bool, Query(description="only the rows in effect")] = False,
     review: Annotated[
-        Literal["waiting", "me"] | None,
+        Literal["waiting", "me", "past"] | None,
         Query(
             description="Stop-sales waiting for a second person (waiting), or only those the caller may"
-            " decide, not entered nor asked to end by them (me); the longest waiting first"
+            " decide, not entered nor asked to end by them (me); the longest waiting first. A pending stop-sale"
+            " waits only while its dates are not over (today in the ops time zone); past lists the pending ones"
+            " whose dates are over (nothing left to decide, deciding them is still allowed)"
         ),
     ] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 100,
