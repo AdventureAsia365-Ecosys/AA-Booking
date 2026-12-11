@@ -134,7 +134,8 @@ async def test_second_reminder_seeded_and_the_other_timings_unchanged(admin: asy
         "SELECT p.param_key, p.value::text AS value, p.unit, a.actor <> p.created_by AS checked"
         " FROM booking.pricing_policy p"
         " JOIN booking.pricing_policy_events a ON a.policy_id = p.id AND a.event = 'approved'"
-        " WHERE p.version_no = 1 AND p.param_key LIKE 'supplier_request_%' ORDER BY p.param_key"
+        " WHERE p.version_no = 1 AND p.param_key LIKE 'supplier_request_%'"
+        " AND p.param_key NOT LIKE 'supplier_request_link_%' ORDER BY p.param_key"  # bk-096 link keys: own test
     )
     assert [(r["param_key"], r["value"], r["unit"], r["checked"]) for r in rows] == [
         ("supplier_request_answer_hours", "24", "hours", True),

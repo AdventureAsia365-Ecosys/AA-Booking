@@ -228,7 +228,8 @@ async def test_terms_basis_is_an_object_and_fixed(admin: asyncpg.Connection, app
         await app_conn.execute(
             "UPDATE booking.supplier_requests SET terms_basis = '{}'::jsonb WHERE id = $1::uuid", request
         )
-    # The rest of the bk-081 guard still holds: a reminder counts up, never down, and an answer is accepted once.
+    # The rest of the bk-081 guard still holds: a reminder counts up, never down, and an answer never changes in place
+    # (bk-087's guard, which this module's re-run restores: "fixed"; bk-096's, AA-1411: only as a later answer).
     await app_conn.execute(
         "UPDATE booking.supplier_requests SET reminder_count = 1, last_reminded_at = now() WHERE id = $1::uuid", request
     )
@@ -242,7 +243,8 @@ async def test_terms_basis_is_an_object_and_fixed(admin: asyncpg.Connection, app
         " decline_code = 'sold_out', next_reminder_at = NULL WHERE id = $1::uuid",
         request,
     )
-    with pytest.raises(asyncpg.CheckViolationError, match="answer of a supplier request is fixed"):
+    fixed = "answer of a supplier request is fixed|later than the one it replaces"
+    with pytest.raises(asyncpg.CheckViolationError, match=fixed):
         await app_conn.execute(
             "UPDATE booking.supplier_requests SET decline_code = 'other' WHERE id = $1::uuid", request
         )
