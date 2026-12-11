@@ -91,5 +91,7 @@ async def hold_policy(conn: asyncpg.Connection, hold: Any, quote_lines: list[Any
         return cancellation.policy_out(policy, basis=cancellation.BASIS_LOCKED)
     if not quote_lines:
         return None
-    policy = await cancellation.policy_for_lines(conn, quote_lines, datetime.now(UTC).date())
+    policy = await cancellation.policy_for_lines(
+        conn, quote_lines, datetime.now(UTC).date(), partner_id=hold.get("partner_id")
+    )
     return cancellation.policy_out(policy, basis=cancellation.BASIS_TODAY)

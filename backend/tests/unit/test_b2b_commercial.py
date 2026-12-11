@@ -179,7 +179,7 @@ async def test_policy_in_force_prefers_the_plan_then_the_default() -> None:
     conn = ScriptedConn().on("FROM booking.cancellation_policies p JOIN booking.policy_approvals", None)
     assert await cancellation.policy_for_lines(conn, quote_lines(), date(2027, 2, 1)) is None
     [args] = conn.sql("FROM booking.cancellation_policies p JOIN booking.policy_approvals")
-    assert args == ("b2b", PLAN, date(2027, 2, 1), None)  # at confirm: any approved row
+    assert args == ("b2b", PLAN, date(2027, 2, 1), None, None, None)  # at confirm: any approved row
     conn.on("FROM booking.cancellation_policies p JOIN", {"id": POLICY_ID, "tiers": str(STANDARD).replace("'", '"')})
     found = await cancellation.policy_in_force(conn, None, date(2027, 2, 1))
     assert found is not None and found.id == POLICY_ID and found.tiers[0] == Tier(60, D("0.00"))
@@ -323,7 +323,7 @@ async def test_cancel_without_a_locked_policy_uses_the_one_in_force_on_the_confi
     }
     [args] = conn.sql("FROM booking.cancellation_policies p JOIN")
     # Only rows approved by the confirm count: a row approved later, even backdated, never re-prices the booking.
-    assert args == ("b2b", PLAN, NOW.date(), NOW)
+    assert args == ("b2b", PLAN, NOW.date(), NOW, None, None)
     assert "a.approved_at <= $4" in next(f for f, _ in conn.calls if "FROM booking.cancellation_policies p JOIN" in f)
     with pytest.raises(B2BError) as exc:  # none in force at all
         await cancel(cancel_conn(booking), dry_run=True)
@@ -640,6 +640,8 @@ ROW = {
     "channel": "b2b",
     "trip_plan_id": PLAN,
     "source_id": "BT-7D",
+    "party_tenant_id": None,
+    "agency_name": None,
     "valid_from": date(2027, 1, 1),
     "title": "Bhutan 7D",
     "tiers": '[{"min_days": 30, "fee_pct": 0}, {"min_days": 0, "fee_pct": 100}]',

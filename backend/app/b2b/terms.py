@@ -109,7 +109,7 @@ async def partner_terms(
             "scope": terms["scope"],
         }
     status = await conn.fetchrow(STATUS_SQL, tenant_id)
-    policy = await cancellation.policy_in_force(conn, None, today)
+    policy = await cancellation.policy_in_force(conn, None, today, tenant_id=tenant_id)
     return {
         "as_of": today,
         "payment": payment,

@@ -729,7 +729,7 @@ async def quote_in(
     )
     validity = pricing_policy.quote_validity_festive_days if festive else pricing_policy.quote_validity_days
     valid_until = now + timedelta(days=validity)
-    policy = await cancellation.policy_for_lines(conn, priced, on)
+    policy = await cancellation.policy_for_lines(conn, priced, on, partner_id=partner_id)
 
     async with conn.transaction():
         quote_id = await conn.fetchval(

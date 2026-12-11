@@ -11,6 +11,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
+import { agencyOpsApi } from "@/lib/api/agencyOps";
 import { ApiError } from "@/lib/api/client";
 import {
   pricingPolicyApi,
@@ -28,6 +29,7 @@ import {
   LinkButton,
   Pill,
   Section,
+  Select,
   Textarea,
   useCan,
   useT,
@@ -78,6 +80,8 @@ function NewScheduleDrawer({ copyOf, onClose }: { copyOf: CancellationPolicyRow 
   const toast = useToast();
   const [title, setTitle] = useState(copyOf?.title ?? "");
   const [sourceId, setSourceId] = useState(copyOf?.source_id ?? "");
+  const [agency, setAgency] = useState(copyOf?.agency_tenant_id ?? ""); // AA-1365: an agency's own schedule
+  const agencies = useQuery({ queryKey: ["b2b-desk", "agencies"], queryFn: () => agencyOpsApi.agencies(), retry: false });
   const [validFrom, setValidFrom] = useState(todayUtc());
   const [rows, setRows] = useState<TierText[]>(
     copyOf?.tiers.map((tier) => ({ min_days: String(tier.min_days), fee_pct: tier.fee_pct })) ?? [
@@ -92,7 +96,8 @@ function NewScheduleDrawer({ copyOf, onClose }: { copyOf: CancellationPolicyRow 
       if (!tiers) throw new Error(t("cxInvalidTiers") as string);
       return pricingPolicyApi.createCancellationPolicy({
         title: title.trim(),
-        source_id: sourceId.trim() || undefined,
+        source_id: agency ? undefined : sourceId.trim() || undefined,
+        agency_tenant_id: agency || undefined,
         valid_from: validFrom,
         tiers,
         note: note.trim() || undefined,
@@ -126,9 +131,21 @@ function NewScheduleDrawer({ copyOf, onClose }: { copyOf: CancellationPolicyRow 
         <Field label={t("cxFieldTitle")} required>
           <Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} />
         </Field>
-        <Field label={t("cxFieldScope")} hint={t("cxFieldScopeHint") as string}>
-          <Input value={sourceId} onChange={(e) => setSourceId(e.target.value)} maxLength={128} />
+        <Field label={t("cxFieldAgency")} hint={t("cxFieldAgencyHint") as string}>
+          <Select
+            value={agency}
+            onChange={(e) => setAgency(e.target.value)}
+            options={[
+              { value: "", label: t("cxNoAgency") as string },
+              ...(agencies.data?.items ?? []).map((a) => ({ value: a.tenant_id, label: a.agency_name })),
+            ]}
+          />
         </Field>
+        {!agency && (
+          <Field label={t("cxFieldScope")} hint={t("cxFieldScopeHint") as string}>
+            <Input value={sourceId} onChange={(e) => setSourceId(e.target.value)} maxLength={128} />
+          </Field>
+        )}
         <Field label={t("fieldEffective")} required hint={t("cxFieldFromHint") as string}>
           <DateField value={validFrom} onChange={setValidFrom} min={todayUtc()} />
         </Field>
@@ -210,7 +227,11 @@ export function CancellationFees() {
         <span className="flex min-w-0 flex-col gap-0.5">
           <span className="font-medium text-ink">{row.original.title}</span>
           <span className="text-xs text-muted">
-            {row.original.source_id ? t("cxScopeTour", row.original.source_id) : t("cxScopeDefault")}
+            {row.original.agency_tenant_id
+              ? t("cxScopeAgency", row.original.agency_name ?? row.original.agency_tenant_id)
+              : row.original.source_id
+                ? t("cxScopeTour", row.original.source_id)
+                : t("cxScopeDefault")}
           </span>
         </span>
       ),

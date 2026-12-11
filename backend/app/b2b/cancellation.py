@@ -7,6 +7,10 @@
   force only once a second person approved them (``policy_approvals``, maker-checker like pricing rules and FX rows).
   In force on a day = the newest approved row of the plan dated on or before it, else the newest approved default.
   Not the supplier-side terms (``supplier_contracts.cancellation_policy`` stays free text).
+- **An agency's own policy** (AA-1365, bk-095; business owner question 5 of the S302 gap analysis): a row with
+  ``party_tenant_id`` (the agency's tenant, no trip plan) is that agency's own schedule. Resolution: the agency's own
+  policy in force, else the plan's, else the default (:data:`IN_FORCE_SQL`; ``Policy.scope`` says which). The supplier
+  side (what a cancel costs AA) is :mod:`app.b2b.cancel_costs`.
 - **Which policy a booking uses**: the one in force when the hold was confirmed, locked on the hold
   (``b2b_holds.cancellation_policy_id``, :func:`policy_for_lines`): the plan of the booking's first ``tp:`` line, else
   the default. A policy approved after the booking never changes its fee (a hold confirmed before the policy was
@@ -24,7 +28,8 @@
   ``confirmed`` (or ``supplier_confirming`` / ``pre_departure`` once supplier bookings moved it, AA-682 critic B2) →
   ``cancelled`` (bk-005 / bk-026 edges; pending supplier bookings cancelled, requested / confirmed ones notified to
   staff; the status note names the client, reason and fee), the supplier requests only this booking needed
-  withdrawn (AA-1383, reason ``booking_cancelled``, :mod:`app.b2b.supplier_request_hold_end`), an audit row. A
+  withdrawn (AA-1383, reason ``booking_cancelled``, :mod:`app.b2b.supplier_request_hold_end`), an amendment still
+  waiting for its suppliers withdrawn with its requests (AA-1365, :mod:`app.b2b.booking_amend`), an audit row. A
   repeat returns the stored cancellation (idempotent on the booking); another partner's booking is 404.
 - **Staff admin** (``/booking/pricing/cancellation-policies``, ``pricing.read`` / ``pricing.write``; approve and
   reject ``pricing.approve``, AA-1155 T4.1): list with the status (pending, in force, scheduled, superseded), create a
@@ -157,36 +162,58 @@ def money(amount: Decimal, currency: str) -> dict[str, str]:
 
 # ── Policy in force ──────────────────────────────────────────────────────────
 
-POLICY_COLUMNS = "p.id::text AS id, p.trip_plan_id::text AS trip_plan_id, p.valid_from, p.tiers::text AS tiers"
+POLICY_COLUMNS = (
+    "p.id::text AS id, p.trip_plan_id::text AS trip_plan_id, p.valid_from, p.tiers::text AS tiers,"
+    " p.party_tenant_id::text AS party_tenant_id"
+)
+# AA-1365 (bk-095): the agency's own policy ($5 partner, or $6 its tenant) first, then the plan's, then the default.
 IN_FORCE_SQL = f"""
 SELECT {POLICY_COLUMNS}
 FROM booking.cancellation_policies p
 JOIN booking.policy_approvals a ON a.cancellation_policy_id = p.id
-WHERE p.channel = $1 AND (p.trip_plan_id = $2::uuid OR p.trip_plan_id IS NULL) AND p.valid_from <= $3
-  AND ($4::timestamptz IS NULL OR a.approved_at <= $4)
-ORDER BY (p.trip_plan_id IS NULL), p.valid_from DESC, a.approved_at DESC, p.id DESC
+WHERE p.channel = $1 AND p.valid_from <= $3 AND ($4::timestamptz IS NULL OR a.approved_at <= $4)
+  AND ((p.party_tenant_id IS NULL AND (p.trip_plan_id = $2::uuid OR p.trip_plan_id IS NULL))
+       OR p.party_tenant_id = coalesce($6::uuid,
+                                       (SELECT bp.tenant_id FROM booking.b2b_partners bp WHERE bp.id = $5::uuid)))
+ORDER BY (p.party_tenant_id IS NULL), (p.trip_plan_id IS NULL), p.valid_from DESC, a.approved_at DESC, p.id DESC
 LIMIT 1
 """  # noqa: S608 — constant fragment
 BY_ID_SQL = f"SELECT {POLICY_COLUMNS} FROM booking.cancellation_policies p WHERE p.id = $1::uuid"  # noqa: S608
+
+
+SCOPE_AGENCY, SCOPE_TOUR, SCOPE_DEFAULT = "agency", "tour", "default"
 
 
 @dataclass(frozen=True)
 class Policy:
     id: str
     tiers: tuple[Tier, ...]
+    scope: str = SCOPE_DEFAULT  # AA-1365: whose schedule it is (agency / tour / default)
+
+
+def scope_of(row: Any) -> str:
+    if row.get("party_tenant_id"):
+        return SCOPE_AGENCY
+    return SCOPE_TOUR if row.get("trip_plan_id") else SCOPE_DEFAULT
 
 
 def _policy(row: Any) -> Policy:
-    return Policy(id=row["id"], tiers=parse_tiers(row["tiers"]))
+    return Policy(id=row["id"], tiers=parse_tiers(row["tiers"]), scope=scope_of(dict(row)))
 
 
 async def policy_in_force(
-    conn: asyncpg.Connection, plan_id: str | None, on: date, *, approved_by: datetime | None = None
+    conn: asyncpg.Connection,
+    plan_id: str | None,
+    on: date,
+    *,
+    approved_by: datetime | None = None,
+    partner_id: str | None = None,
+    tenant_id: str | None = None,
 ) -> Policy | None:
-    """The newest approved policy of the plan dated on or before ``on``, else the newest approved default. With
-    ``approved_by``, only rows approved by then count (a booking confirmed then could not have been made under a row
-    approved later, even one dated earlier)."""
-    row = await conn.fetchrow(IN_FORCE_SQL, CHANNEL, plan_id, on, approved_by)
+    """The agency's own approved policy dated on or before ``on`` (AA-1365: by ``partner_id`` or ``tenant_id``), else
+    the newest of the plan, else the newest approved default. With ``approved_by``, only rows approved by then count
+    (a booking confirmed then could not have been made under a row approved later, even one dated earlier)."""
+    row = await conn.fetchrow(IN_FORCE_SQL, CHANNEL, plan_id, on, approved_by, partner_id, tenant_id)
     return _policy(row) if row is not None else None
 
 
@@ -203,10 +230,16 @@ def first_plan(lines: Sequence[Any]) -> str | None:
 
 
 async def policy_for_lines(
-    conn: asyncpg.Connection, lines: Sequence[Any], on: date, *, approved_by: datetime | None = None
+    conn: asyncpg.Connection,
+    lines: Sequence[Any],
+    on: date,
+    *,
+    approved_by: datetime | None = None,
+    partner_id: str | None = None,
 ) -> Policy | None:
-    """The policy a booking of these quote lines is cancelled under, as in force on ``on`` (the confirm day)."""
-    return await policy_in_force(conn, first_plan(lines), on, approved_by=approved_by)
+    """The policy a booking of these quote lines is cancelled under, as in force on ``on`` (the confirm day); with
+    ``partner_id`` the agency's own policy first (AA-1365)."""
+    return await policy_in_force(conn, first_plan(lines), on, approved_by=approved_by, partner_id=partner_id)
 
 
 # AA-1037 G1 (booking.b2b.v1 1.3): the policy a quote or hold answer shows. ``in_force_today`` = the policy a confirm
@@ -456,6 +489,10 @@ async def cancel_in(
         conn, booking["hold_id"], reason="booking_cancelled", actor_type="staff" if entered_by else "system",
         actor_ref=actor,
     )  # fmt: skip
+    # AA-1365 (bk-095): an amendment waiting for its suppliers ends with the booking, with its own requests.
+    from app.b2b import booking_amend  # noqa: PLC0415 — booking_amend reads quotes, which read this module
+
+    await booking_amend.on_booking_cancelled(conn, booking["hold_id"], actor)
     await audit.record(
         conn,
         actor_type="staff" if entered_by else "system",
@@ -488,13 +525,16 @@ async def cancel_in(
 MAX_ROWS = pricing_policy.MAX_ROWS
 LIST_SQL = f"""
 WITH in_force AS (
-    SELECT DISTINCT ON (p.channel, p.trip_plan_id) p.id
+    SELECT DISTINCT ON (p.channel, p.trip_plan_id, p.party_tenant_id) p.id
     FROM booking.cancellation_policies p
     JOIN booking.policy_approvals ap ON ap.cancellation_policy_id = p.id
     WHERE p.valid_from <= $1
-    ORDER BY p.channel, p.trip_plan_id, p.valid_from DESC, ap.approved_at DESC, p.id DESC
+    ORDER BY p.channel, p.trip_plan_id, p.party_tenant_id, p.valid_from DESC, ap.approved_at DESC, p.id DESC
 )
 SELECT p.id::text AS id, p.channel, p.trip_plan_id::text AS trip_plan_id, tp.source_id, p.valid_from, p.title,
+       p.party_tenant_id::text AS party_tenant_id,
+       (SELECT bp.agency_name FROM booking.b2b_partners bp WHERE bp.tenant_id = p.party_tenant_id
+         ORDER BY bp.created_at LIMIT 1) AS agency_name,
        p.tiers::text AS tiers, p.note, p.created_at, p.created_by, cs.name AS created_by_name,
        a.approved_by, aps.name AS approved_by_name, a.approved_at, {pricing_policy.CLOSURE_COLUMNS},
        {pricing_policy._STATUS.format(day="valid_from")} AS status,
@@ -506,7 +546,8 @@ LEFT JOIN booking.policy_approvals a ON a.cancellation_policy_id = p.id
 LEFT JOIN booking.staff_users cs ON cs.cis_user_id = p.created_by
 LEFT JOIN booking.staff_users aps ON aps.cis_user_id = a.approved_by
 WHERE ($2::text IS NULL OR tp.source_id = $2) AND ($3::uuid IS NULL OR p.id = $3)
-ORDER BY p.valid_from DESC, p.trip_plan_id NULLS FIRST, p.created_at DESC
+  AND ($5::uuid IS NULL OR p.party_tenant_id = $5)
+ORDER BY p.valid_from DESC, p.trip_plan_id NULLS FIRST, p.party_tenant_id NULLS FIRST, p.created_at DESC
 LIMIT $4
 """  # noqa: S608 — constant fragments only
 
@@ -518,6 +559,9 @@ def _row_out(row: Any, staff: Staff) -> dict[str, Any]:
         "channel": row["channel"],
         "trip_plan_id": row["trip_plan_id"],
         "source_id": row["source_id"],
+        "agency_tenant_id": row["party_tenant_id"],
+        "agency_name": row["agency_name"],
+        "scope": scope_of(dict(row)),
         "valid_from": row["valid_from"],
         "title": row["title"],
         "tiers": tiers_out(parse_tiers(row["tiers"])),
@@ -526,32 +570,42 @@ def _row_out(row: Any, staff: Staff) -> dict[str, Any]:
 
 
 async def list_policies(
-    conn: asyncpg.Connection, staff: Staff, *, today: date, source_id: str | None = None, limit: int = MAX_ROWS
+    conn: asyncpg.Connection,
+    staff: Staff,
+    *,
+    today: date,
+    source_id: str | None = None,
+    limit: int = MAX_ROWS,
+    agency_tenant_id: str | None = None,
 ) -> list[dict[str, Any]]:
-    rows = await conn.fetch(LIST_SQL, today, source_id, None, min(limit, MAX_ROWS))
+    rows = await conn.fetch(LIST_SQL, today, source_id, None, min(limit, MAX_ROWS), agency_tenant_id)
     return [_row_out(r, staff) for r in rows]
 
 
 async def _by_id(conn: asyncpg.Connection, staff: Staff, policy_id: str, today: date) -> dict[str, Any]:
-    row = await conn.fetchrow(LIST_SQL, today, None, policy_id, 1)
+    row = await conn.fetchrow(LIST_SQL, today, None, policy_id, 1, None)
     if row is None:
         raise NotFound("cancellation_policy_not_found", "no cancellation policy with this id")
     return _row_out(row, staff)
 
 
 def _label(row: dict[str, Any]) -> str:
-    scope = row["source_id"] or "default"
+    scope = row["source_id"] or (
+        f"agency {row['agency_name'] or row['agency_tenant_id']}" if row.get("agency_tenant_id") else "default"
+    )
     return f"{scope[:60]} from {row['valid_from']}"
 
 
 async def create_policy(conn: asyncpg.Connection, staff: Staff, data: dict[str, Any], *, today: date) -> dict[str, Any]:
-    """A new pending policy row. ``data``: title, source_id (None = the B2B default), valid_from, tiers, note."""
+    """A new pending policy row. ``data``: title, source_id (None = the B2B default), valid_from, tiers, note; AA-1365
+    ``agency_tenant_id``: an agency's own policy (agency-wide: never with a ``source_id``)."""
     pricing_policy.check_effective_day(data["valid_from"], today)
     try:
         tiers = parse_tiers(data["tiers"])
     except TierError as exc:
         raise Invalid("invalid_tiers", str(exc)) from None
     plan_id = None
+    agency = await _agency_scope(conn, data)
     if data.get("source_id"):
         plan_id = await conn.fetchval(
             "SELECT id::text FROM booking.trip_plans WHERE source_system = 'cis' AND source_id = $1", data["source_id"]
@@ -565,7 +619,8 @@ async def create_policy(conn: asyncpg.Connection, staff: Staff, data: dict[str, 
     try:
         policy_id = await conn.fetchval(
             "INSERT INTO booking.cancellation_policies (channel, trip_plan_id, valid_from, title, tiers, note,"
-            " created_by) VALUES ($1, $2::uuid, $3, $4, $5::jsonb, $6, $7) RETURNING id::text",
+            " created_by, party_tenant_id) VALUES ($1, $2::uuid, $3, $4, $5::jsonb, $6, $7, $8::uuid)"
+            " RETURNING id::text",
             CHANNEL,
             plan_id,
             data["valid_from"],
@@ -573,6 +628,7 @@ async def create_policy(conn: asyncpg.Connection, staff: Staff, data: dict[str, 
             tiers_json(tiers),
             note,
             staff.cis_user_id,
+            agency,
         )
     except asyncpg.UniqueViolationError:
         raise Conflict(
@@ -586,13 +642,27 @@ async def create_policy(conn: asyncpg.Connection, staff: Staff, data: dict[str, 
         action="cancellation_policy.created",
         entity_type="cancellation_policy",
         entity_id=policy_id,
-        after={k: row[k] for k in ("source_id", "valid_from", "title", "tiers", "note")},
+        after={k: row[k] for k in ("source_id", "agency_tenant_id", "valid_from", "title", "tiers", "note")},
         entity_label=_label(row),
         summary=f"New cancellation policy {_label(row)}: "
         + ", ".join(f"{t['min_days']}+ d {t['fee_pct']}%" for t in row["tiers"])
         + " (pending approval)",
     )
     return row
+
+
+async def _agency_scope(conn: asyncpg.Connection, data: dict[str, Any]) -> str | None:
+    """AA-1365: the agency tenant of a new policy (None: a tour's or the default), checked against the registry."""
+    tenant = data.get("agency_tenant_id")
+    if not tenant:
+        return None
+    if data.get("source_id"):
+        raise Invalid("agency_policy_is_agency_wide", "an agency's own policy covers all its tours: leave the tour out")
+    found = await conn.fetchval("SELECT tenant_id::text FROM booking.b2b_partners WHERE tenant_id = $1::uuid LIMIT 1",
+                                str(tenant))  # fmt: skip
+    if found is None:
+        raise NotFound("agency_not_found", "no agency with this tenant id")
+    return found
 
 
 async def approve_policy(conn: asyncpg.Connection, staff: Staff, policy_id: str, *, today: date) -> dict[str, Any]:

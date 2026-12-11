@@ -105,6 +105,10 @@ export interface CancellationPolicyRow extends ClosableRow {
   channel: string;
   trip_plan_id: string | null;
   source_id: string | null;
+  /** AA-1365: an agency's own schedule (agency-wide); scope = whose schedule it is. */
+  agency_tenant_id?: string | null;
+  agency_name?: string | null;
+  scope?: "agency" | "tour" | "default";
   valid_from: IsoDate;
   title: string;
   /** min_days descending. */
@@ -116,6 +120,8 @@ export interface NewCancellationPolicyBody {
   title: string;
   /** Omit for the B2B default schedule. */
   source_id?: string;
+  /** AA-1365: an agency's own schedule (never with source_id). */
+  agency_tenant_id?: string;
   valid_from: IsoDate;
   tiers: { min_days: number; fee_pct: string }[];
   note?: string;

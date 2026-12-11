@@ -20,6 +20,7 @@
 import { ApiError, BFF_BASE, bkGet, bkSend } from "./client";
 import type { IsoDate, IsoDateTime } from "./types";
 import type { AgencyInvoiceStatus, TermsBasis } from "./agencyBilling";
+import type { AaView } from "./bookingChanges";
 
 /** AA-1361: one per-booking agency invoice of a booking (staff). */
 export interface BookingInvoiceRow {
@@ -173,6 +174,8 @@ export interface CancelResult {
   cancelled_at: IsoDateTime | null;
   trip_case_code: string;
   cancellation: Cancellation | null;
+  /** AA-1365: the supplier fees and AA's net (staff with pricing.read; null otherwise or once cancelled). */
+  aa_view?: AaView | null;
 }
 
 export interface Cancellation {

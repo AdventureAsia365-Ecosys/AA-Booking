@@ -311,6 +311,7 @@ class CancellationPolicyCreate(BaseModel):
 
     title: str = Field(min_length=1, max_length=120)
     source_id: str | None = Field(default=None, min_length=1, max_length=128)
+    agency_tenant_id: uuid.UUID | None = None  # an agency's own schedule (agency-wide, never with source_id)
     valid_from: date
     tiers: list[TierIn] = Field(min_length=1, max_length=cancellation.MAX_TIERS)
     note: str | None = Field(default=None, max_length=500)
@@ -322,10 +323,14 @@ async def list_cancellation_policies(
     pool: Pool,
     source_id: Annotated[str | None, Query(min_length=1, max_length=128)] = None,
     limit: Annotated[int, Query(ge=1, le=cancellation.MAX_ROWS)] = cancellation.MAX_ROWS,
+    agency_tenant_id: uuid.UUID | None = None,
 ) -> dict[str, Any]:
     today = _today()
+    agency = str(agency_tenant_id) if agency_tenant_id else None
     async with pool.acquire() as conn:
-        items = await cancellation.list_policies(conn, staff, today=today, source_id=source_id, limit=limit)
+        items = await cancellation.list_policies(
+            conn, staff, today=today, source_id=source_id, limit=limit, agency_tenant_id=agency
+        )
     return {"items": items, "today": today}
 
 
@@ -335,6 +340,7 @@ async def create_cancellation_policy(
 ) -> dict[str, Any]:
     data = body.model_dump()
     data["tiers"] = [{"min_days": t.min_days, "fee_pct": t.fee_pct} for t in body.tiers]
+    data["agency_tenant_id"] = str(body.agency_tenant_id) if body.agency_tenant_id else None
     async with pool.acquire() as conn, conn.transaction():
         return await cancellation.create_policy(conn, staff, data, today=_today())
 

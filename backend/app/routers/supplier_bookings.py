@@ -13,14 +13,16 @@ global rule in ``app.auth.staff``.
 - ``GET /supplier-bookings`` (``supplier_id``, ``status``, ``from``, ``to``, ``open_case``): the supplier Bookings tab,
   the ops queue; ``status=requested&open_case=true`` is the list the Today tile "Supplier answers pending" opens.
 - ``GET /supplier-bookings/summary``: the dashboard tile "Supplier answers pending".
-- ``GET|PATCH /supplier-bookings/{id}``; ``POST …/request | confirm | decline | cancel | rerequest``.
+- ``GET|PATCH /supplier-bookings/{id}``; ``POST …/request | confirm | decline | cancel | rerequest``. AA-1365: a cancel
+  without a fee records the supplier's fee from its contract's cancellation tiers (``pricing.read``;
+  ``app.b2b.cancel_costs``); ``GET …/{id}/cancel-fee-estimate`` shows it first.
 - ``POST /ops-files`` (base64 JSON), ``GET /ops-files/{id}/download`` (presigned 300 s, audited),
   ``POST /ops-files/{id}/remove``.
 """
 
 from __future__ import annotations
 
-from datetime import date, time
+from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from typing import Annotated, Any, Literal
 from uuid import UUID
@@ -31,7 +33,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app import b2c
 from app.auth.staff import Staff, get_pool, require
-from app.errors import Invalid
+from app.b2b import cancel_costs
+from app.errors import Forbidden, Invalid, NotFound
 from app.ops import files as ops_files
 from app.ops import pretravel
 from app.ops import supplier_bookings as service
@@ -253,14 +256,28 @@ async def decline_booking(body: DeclineIn, booking_id: BookingId, staff: CanWrit
 async def cancel_booking(body: CancelIn, booking_id: BookingId, staff: CanWrite, pool: Pool) -> dict[str, Any]:
     async with pool.acquire() as conn, conn.transaction():
         await b2c.refuse_b2c_supplier_booking_write(conn, str(booking_id))  # AA-1037
+        fee, currency, reason = body.supplier_cancel_fee, body.supplier_cancel_fee_currency, body.reason
+        if fee is None and staff.can("pricing.read"):  # AA-1365: the contract's tiers, never typed by hand
+            found = await cancel_costs.booking_fee(conn, str(booking_id), datetime.now(UTC).date())
+            if found is not None and found.basis == cancel_costs.BASIS_TIERS:
+                fee, currency = found.fee, found.exposure.currency
+                reason = f"{reason.strip()} (supplier fee {found.fee_pct}% from the contract's cancellation tiers)"
         return await service.cancel(
-            conn,
-            staff,
-            str(booking_id),
-            reason=body.reason,
-            supplier_cancel_fee=body.supplier_cancel_fee,
-            supplier_cancel_fee_currency=body.supplier_cancel_fee_currency,
+            conn, staff, str(booking_id), reason=reason, supplier_cancel_fee=fee, supplier_cancel_fee_currency=currency
         )
+
+
+@router.get("/supplier-bookings/{booking_id}/cancel-fee-estimate")
+async def cancel_fee_estimate(booking_id: BookingId, staff: CanRead, pool: Pool) -> dict[str, Any]:
+    """The supplier's fee if this booking were cancelled today, from its contract's tiers (``basis`` ``contract_tiers``;
+    ``not_confirmed`` / ``no_net`` / ``no_tiers`` give no figure). Needs ``pricing.read`` (a net amount)."""
+    if not staff.can("pricing.read"):
+        raise Forbidden("forbidden", "the supplier's fee is a net amount: pricing.read")
+    async with pool.acquire() as conn:
+        found = await cancel_costs.booking_fee(conn, str(booking_id), datetime.now(UTC).date())
+    if found is None:
+        raise NotFound("supplier_booking_not_live", "no requested or confirmed supplier booking with this id")
+    return cancel_costs.fee_out(found, None)
 
 
 @router.post("/supplier-bookings/{booking_id}/cancel-fee", responses=b2c.GONE_RESPONSE)

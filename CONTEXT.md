@@ -1143,7 +1143,8 @@ marker; `docs/adr/0002-three-person-approval-rules.md`; implementation notes `do
   `Idempotency-Key`, `reason_code`; `booking_id` = the trip case id) charges the fee of the booking's
   **cancellation policy**: a schedule of tiers `{min_days, fee_pct}` per trip plan or the B2B default
   (`booking.cancellation_policies`, append-only, in force once a second person approved it, staff
-  `/booking/pricing/cancellation-policies`). The policy in force on the confirm day is locked on the hold
+  `/booking/pricing/cancellation-policies`; AA-1365: an agency's own policy wins over both). The policy in force on the
+  confirm day is locked on the hold
   (`b2b_holds.cancellation_policy_id`; bk-021 backfills the seeded default on holds confirmed before it; a hold
   without one resolves it among the rows approved by its `confirmed_at`, so a later or backdated row never re-prices
   it). Days before departure = trip case start − UTC day of the cancel; the tier
@@ -2493,6 +2494,39 @@ Decisions in `docs/implementation-notes/AA-1359.md`; code `app/b2b/final_quote.p
   AA-1355 (root ADR 0024 decision 13, contract 1.22, bk-090) a voucher names only the place of service (a hotel
   night's hotel name and address) and the venue's confirmation number, never the DMC company.
 
+## Changes after AA confirmed (AA-1365, bk-095; S302 gap analysis 2.3)
+
+Decisions in `docs/implementation-notes/AA-1365.md`.
+
+- **What a cancel costs AA** (`app/b2b/cancel_costs.py`): the staff cancel (dry run and real) answers `aa_view` for
+  staff with `pricing.read`: the agency fee and whose schedule set it (`policy_scope` agency / tour / default), each
+  supplier's fee and AA's net (`aa_net_usd`, `aa_net` in the quote currency; null while a fee is unknown). A supplier's
+  fee: the cancellation tiers of its newest published contract in force on the service date x the net of each
+  requested / confirmed supplier booking of the case, or of its confirmed supplier request when no live booking of that
+  supplier exists yet; a request never answered costs nothing; no net or no tiers = no figure. Never in
+  `booking.b2b.v1`. A supplier booking cancelled with no fee given records the tier fee (`supplier_cancel_fee`, the
+  reason names the %); `GET /booking/supplier-bookings/{id}/cancel-fee-estimate` shows it first.
+- **The agency's own cancellation policy**: a `cancellation_policies` row with `party_tenant_id` (agency-wide) wins
+  over the tour's and the default at the quote, the confirm lock, the hold answer and `GET /terms`. Staff: Pricing >
+  Policy > Cancellation fees, "Agency (its own fees)"; same maker-checker.
+- **Amendments** (`app/b2b/booking_amend.py`, staff `b2b_desk.book`, case page "Dates and party"): `POST
+  /booking/b2b-desk/bookings/{ref}/amendments` (`start_date`, `party`, `reason_code`, `note`; `?dry_run`) prices the
+  booking's lines again (dates shifted, the new party on every line, rooms then the engine default) and asks the
+  suppliers under `<proposal ref>~amend-N` (the booking's confirmed requests stay). `…/{code}/apply` once every supplier
+  line of that quote said yes (409 `supplier_not_confirmed`; 409 `amendment_quote_expired`): a new net re-prices at
+  the same margin, the result is a `b2b_final_quotes` row (provisional = the quote held, stage `after_hold`, event
+  `hold.final_quote`), the hold holds it, its seats and the trip case (start, end, party) move, the earlier requests are
+  `superseded` and the live supplier bookings cancelled (notification `b2b_booking.amended`: tell the suppliers,
+  Generate again). `…/{code}/withdraw` and the agency's cancel end the amendment's requests. Refused: a fixed-departure
+  line, after a partial cancellation, a party change on lines of different parties, a past start, no change, a second
+  waiting amendment. The approved version stays as sold; money follows the hold's quote.
+- **Alternatives after a decline** (`app/b2b/alternatives.py`; B2B desk > Supplier requests, a declined row,
+  "Alternatives"): `GET /booking/b2b-desk/supplier-requests/{ref}/alternatives` lists per item other hotels of the
+  same class (destination + star rating) or services of the same type and destination, of another active supplier,
+  with a rate check on the first service date (nets only with `pricing.read`); `POST …/alternatives/offer`
+  (`b2b_desk.write`) audits the offer and answers the text staff send the agency (names, dates, `rt:` / `sv:` ids; no
+  price or contact). The agency chooses by quoting again.
+
 ## Agency booking operations (AA-1075, bk-047; S275 study items bk-11..bk-15, bk-18)
 
 - **Staff-entered bookings** (`app.b2b.desk_bookings`, staff `/booking/b2b-desk/entries`, page B2B → "Agency
@@ -3763,6 +3797,16 @@ to the app). `v_trip_case_supply_state` replaced with the same columns: `confirm
 `tour_no_parts` blocker exists. `trip_cases_post_sale_guard()` replaced: `pre_departure` and `on_trip` need the supply
 `booked` / `none` and name up to 10 blockers. Two pricing policy parameters, version 1 approved by another actor:
 `supplier_reconfirm_days` (7) and `open_lines_alert_days` (14). No new table, no personal data.
+
+### `bk-095` (AA-1365: changes after confirmation — needs `bk-019`, `bk-020`, `bk-021`)
+
+A **contract** file (MIG-4; the code PR raises readiness to bk-095). `booking.cancellation_policies` gains
+`party_tenant_id` (an agency's own policy, agency-wide: CHECK `cancellation_policies_agency_chk`); the scope unique
+index becomes `cancellation_policies_scope_v2_uq` (channel, trip plan, agency, day; NULLS NOT DISTINCT), the bk-021
+index is dropped. New table `booking.b2b_amendments` (`AM-000123`: hold, case, partner, the old / amendment / final
+quote, old and new start date and party, totals `conf:commercial`, status `waiting_suppliers` -> `applied` |
+`withdrawn` once, guard trigger `b2b_amendments_guard`, one waiting per hold; the app updates the decision columns
+only). No free text, no personal data.
 
 ## Out of scope today
 
