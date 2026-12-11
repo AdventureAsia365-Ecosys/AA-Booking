@@ -60,7 +60,7 @@ APPROVE_TILES = (
     "holiday_events_to_approve",
 )
 # AA-1158: every audit.read holder (group work, listed last); AA-1405: the decisions the rules made on their own
-OVERSIGHT_TILES = ("owner_self_approvals", "rule_decisions")
+OVERSIGHT_TILES = ("owner_self_approvals", "rule_decisions", "cancellations_aa_loss")  # AA-1412: the last
 
 
 async def _purge_stop_sales(conn: asyncpg.Connection) -> None:
@@ -325,6 +325,10 @@ async def _list_total(c: httpx.AsyncClient, headers: dict[str, str], key: str, t
         return body["total"]
     if key == "owner_self_approvals":
         assert f["owner_self_approved"] == "true" and f["from"].endswith("-01")
+        body = await _ok(await c.get("/audit-logs", params={**f, "limit": 200}, headers=headers))
+        return len(body["items"])
+    if key == "cancellations_aa_loss":  # AA-1412
+        assert f["action"] == "b2b_cancellation.aa_loss" and f["ops_days"] == "true" and f["from"]
         body = await _ok(await c.get("/audit-logs", params={**f, "limit": 200}, headers=headers))
         return len(body["items"])
     if key == "rule_decisions":  # AA-1405

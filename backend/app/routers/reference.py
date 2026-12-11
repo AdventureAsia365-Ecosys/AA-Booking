@@ -76,6 +76,9 @@ async def list_audit_logs(
         bool | None, Query(description="true: only the decisions a listed rule made on its own (Decided by rules)")
     ] = None,
     auto_rule: Annotated[str | None, Query(max_length=64, description="one rule's decisions (a listed rule)")] = None,
+    action: Annotated[
+        str | None, Query(max_length=80, description="one exact action, e.g. b2b_cancellation.aa_loss")
+    ] = None,
     ops_days: Annotated[
         bool | None, Query(description="true: from / to are days of the ops time zone (ICT), as Today counts them")
     ] = None,
@@ -98,6 +101,7 @@ async def list_audit_logs(
             hidden_families=bank_accounts.hidden_audit_families(staff),
             auto_decided=auto_decided,
             auto_rule=auto_rule,
+            action=action,
             tz=await lifecycle.ops_timezone(conn) if ops_days else None,
         )
     if "by_rule" in out:

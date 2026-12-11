@@ -54,6 +54,7 @@ export const MSG = phrasebook(
     "Decisions per rule": "Decisions per rule",
     "{0}: {1}": (...a: unknown[]) => `${a[0]}: ${a[1]}`,
     "Line accepted on the suppliers' full confirmation": "Line accepted on the suppliers' full confirmation",
+    "AA pays supplier fees": "AA pays supplier fees",
   },
   {
     "Audit log": "Nhật ký thao tác",
@@ -103,6 +104,7 @@ export const MSG = phrasebook(
     "Decisions per rule": "Số quyết định theo từng quy tắc",
     "{0}: {1}": (...a: unknown[]) => `${a[0]}: ${a[1]}`,
     "Line accepted on the suppliers' full confirmation": "Dòng được chấp nhận vì mọi nhà cung cấp đã xác nhận đủ",
+    "AA pays supplier fees": "AA trả phí nhà cung cấp",
   },
   ),
 );

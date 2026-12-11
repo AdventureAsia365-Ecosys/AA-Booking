@@ -15,6 +15,8 @@
 // AA-1405: a third view "Decided by rules" (auto_decided=true, the target of the Today watch row; ops_days=true reads
 // from / to as ICT days, as Today counts them): a line per rule with its count (each opens that rule's rows) and a rule
 // chip on every row the system decided on its own.
+// AA-1412: a fourth view "AA pays supplier fees" (action=b2b_cancellation.aa_loss, the target of the Today watch row
+// of agency cancellations that leave AA paying supplier fees).
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
@@ -66,7 +68,10 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const RULE_RE = /^[a-z][a-z0-9_]{0,63}$/;
 /** The saved views (tabs): every change, owner_self_approved=true, auto_decided=true. */
-type AuditView = "all" | "owner_self" | "rules";
+type AuditView = "all" | "owner_self" | "rules" | "aa_loss";
+/** AA-1412: the audit action of an agency cancellation that leaves AA paying supplier fees. */
+const AA_LOSS_ACTION = "b2b_cancellation.aa_loss";
+const ACTION_RE = /^[a-z][a-z0-9_]*\.[a-z0-9_.]+$/;
 /** AA-1405: the rules the system decides by (the API's rule codes) and their labels. */
 const RULE_LABEL: Record<string, string> = {
   supplier_full_confirm: "Line accepted on the suppliers' full confirmation",
@@ -86,12 +91,14 @@ function readFilters(get: (key: string) => string) {
     auto_decided: ownerSelfParam(get("auto_decided")),
     auto_rule: valid(RULE_RE, "auto_rule"),
     ops_days: ownerSelfParam(get("ops_days")),
+    action: valid(ACTION_RE, "action"),
     limit: PAGE_SIZE,
   };
 }
 
 /** The saved view a set of filters is (the tab shown as active). */
 function viewOf(filters: ReturnType<typeof readFilters>): AuditView {
+  if (filters.action === AA_LOSS_ACTION) return "aa_loss";
   if (filters.auto_decided || filters.auto_rule) return "rules";
   return filters.owner_self_approved ? "owner_self" : "all";
 }
@@ -156,6 +163,7 @@ export function AuditLogView() {
             owner_self_approved: next === "owner_self" ? "true" : null,
             auto_decided: next === "rules" ? "true" : null,
             auto_rule: null,
+            action: next === "aa_loss" ? AA_LOSS_ACTION : null,
           })
         }
       />
@@ -180,7 +188,7 @@ export function AuditLogView() {
               { key: "actor", label: t("Staff member"), allLabel: t("All staff"), options: staffOptions, width: 180 },
             ]}
             dateRange={{ fromKey: "from", toKey: "to", label: t("Date") }}
-            extraKeys={["entity_id", "owner_self_approved", "auto_decided", "auto_rule", "ops_days"]}
+            extraKeys={["entity_id", "owner_self_approved", "auto_decided", "auto_rule", "ops_days", "action"]}
           >
             {entityId && (
               <span className="inline-flex h-9 max-w-full items-center gap-1.5 rounded-full border border-accent-border bg-accent-tint px-3 text-[13px] text-accent-deep">
@@ -452,6 +460,7 @@ function AuditViewTabs({ show, active, onChange }: { show: boolean; active: Audi
         { key: "all", label: t("All changes") },
         { key: "owner_self", label: t("Business-owner self-approvals") },
         { key: "rules", label: t("Decided by rules") },
+        { key: "aa_loss", label: t("AA pays supplier fees") },
       ]}
     />
   );

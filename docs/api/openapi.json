@@ -19294,6 +19294,25 @@
             }
           },
           {
+            "description": "one exact action, e.g. b2b_cancellation.aa_loss",
+            "in": "query",
+            "name": "action",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 80,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "one exact action, e.g. b2b_cancellation.aa_loss",
+              "title": "Action"
+            }
+          },
+          {
             "description": "true: from / to are days of the ops time zone (ICT), as Today counts them",
             "in": "query",
             "name": "ops_days",

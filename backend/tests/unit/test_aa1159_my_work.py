@@ -21,7 +21,7 @@ from app.agency_billing import entity_changes
 from app.agency_billing import invoices as agency_invoices
 from app.agency_billing import payments as agency_payments
 from app.auth.staff import PERMISSIONS, Staff, current_staff, get_pool
-from app.b2b import desk
+from app.b2b import cancel_loss, desk
 from app.catalog import price_version_queue, price_workbench
 from app.errors import Unavailable
 from app.main import create_app
@@ -106,6 +106,7 @@ def test_open_case_statuses_leave_out_only_the_closed_ones() -> None:
                 "holiday_events_to_approve",
                 "owner_self_approvals",
                 "rule_decisions",  # AA-1405
+                "cancellations_aa_loss",  # AA-1412
             ],
         ),
         (
@@ -278,6 +279,21 @@ def stubbed(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, dict[str, Any]]]
             "rule_decisions",
         ),
     )
+    # AA-1412: the cancellations that leave AA paying supplier fees, over the policy window.
+    monkeypatch.setattr(
+        cancel_loss,
+        "tile",
+        _queue(
+            {
+                "count": 2,
+                "oldest_at": stamp,
+                "days": 30,
+                "filter": {"action": "b2b_cancellation.aa_loss", "from": "2026-11-01", "ops_days": "true"},
+            },
+            calls,
+            "aa_loss",
+        ),
+    )
     return calls
 
 
@@ -341,6 +357,12 @@ def test_summary_answers_each_tile_with_its_filter(make_client, stubbed) -> None
         "days": 1,
     }
     # AA-1405: a watch row: never late, never in the badge, no severity
+    assert tiles["cancellations_aa_loss"]["filter"] == {
+        "action": "b2b_cancellation.aa_loss",
+        "from": "2026-11-01",
+        "ops_days": "true",
+    }
+    assert tiles["cancellations_aa_loss"]["days"] == 30 and tiles["cancellations_aa_loss"]["band"] == "watch"
     watch = ("band", "severity", "late", "due_today", "counts_toward_total")
     assert {k: tiles["rule_decisions"][k] for k in watch} == {
         "band": "watch",

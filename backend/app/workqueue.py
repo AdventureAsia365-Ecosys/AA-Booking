@@ -86,6 +86,7 @@ QUEUES: dict[str, tuple[str, bool]] = {
     "season_changes_to_approve": ("decide", False),
     "holiday_events_to_approve": ("decide", False),
     "owner_self_approvals": ("watch", False),
+    "cancellations_aa_loss": ("watch", False),  # AA-1412
 }
 
 # My work tiles that stay Booking-only: never served to a peer app's Today (not in the root registry).

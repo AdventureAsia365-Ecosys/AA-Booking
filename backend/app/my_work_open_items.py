@@ -6,7 +6,7 @@ The Today page (``/today``) reads ``GET /booking/my-work/summary`` like the old 
 - ``band``: ``late`` (something in the queue is past its due time), ``due_today`` (due by the end of today in the ops
   time zone ``b2b_ops_timezone``, ICT, and not late), ``decide`` (an approval waiting for the viewer), ``do`` (work)
   or ``watch`` (shown, never added to the badge: the business-owner self-approvals of the month; AA-1405 the
-  decisions the rules made on their own).
+  decisions the rules made on their own; AA-1412 the cancellations that leave AA paying supplier fees).
 - ``severity``: ``danger`` (late), ``warn`` (due today, or an approval waiting), ``info`` (work waiting) or ``none``.
 - ``late`` / ``due_today``: counts of the tile's own items, from the tile's own due column; ``null`` when the queue has
   no due date (never 0 then). ``due_at``: the earliest due time (the tile's ``earliest_due``; for on-request lines
@@ -55,7 +55,7 @@ LATE, DUE_TODAY, DECIDE, DO, WATCH = "late", "due_today", "decide", "do", "watch
 BANDS = (LATE, DUE_TODAY, DECIDE, DO, WATCH)
 SEVERITIES = ("danger", "warn", "info", "none")
 
-WATCH_TILES = frozenset({"owner_self_approvals", "rule_decisions"})
+WATCH_TILES = frozenset({"owner_self_approvals", "rule_decisions", "cancellations_aa_loss"})
 # Every item of these tiles is already past its due date.
 OVERDUE_TILES = frozenset(
     {"trip_checks_overdue", "trip_checks_unassigned", "supplier_bills_overdue", "agency_invoices_overdue"}
