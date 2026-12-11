@@ -40593,7 +40593,7 @@
             }
           },
           {
-            "description": "Stop-sales waiting for a second person (waiting), or only those the caller may decide, not entered nor asked to end by them (me); the longest waiting first",
+            "description": "Stop-sales waiting for a second person (waiting), or only those the caller may decide, not entered nor asked to end by them (me); the longest waiting first. A pending stop-sale waits only while its dates are not over (today in the ops time zone); past lists the pending ones whose dates are over (nothing left to decide, deciding them is still allowed)",
             "in": "query",
             "name": "review",
             "required": false,
@@ -40602,7 +40602,8 @@
                 {
                   "enum": [
                     "waiting",
-                    "me"
+                    "me",
+                    "past"
                   ],
                   "type": "string"
                 },
@@ -40610,7 +40611,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Stop-sales waiting for a second person (waiting), or only those the caller may decide, not entered nor asked to end by them (me); the longest waiting first",
+              "description": "Stop-sales waiting for a second person (waiting), or only those the caller may decide, not entered nor asked to end by them (me); the longest waiting first. A pending stop-sale waits only while its dates are not over (today in the ops time zone); past lists the pending ones whose dates are over (nothing left to decide, deciding them is still allowed)",
               "title": "Review"
             }
           },

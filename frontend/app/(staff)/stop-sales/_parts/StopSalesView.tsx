@@ -2,9 +2,12 @@
 // app/(staff)/stop-sales/_parts/StopSalesView.tsx — Supply → Stop-sales (AA-1159; stop-sales AA-1145, bk-060, T13).
 // The stop-sales on supplier contracts that wait for a second person, across every supplier, the longest waiting
 // first: a pending one (approve / reject with a reason) or an approved one whose end was asked (approve lifting it).
-// GET /booking/supply/restrictions?kind=stop_sale&review=waiting|me (supply.read). `?review=me` (the My work tile's
+// GET /booking/supply/restrictions?kind=stop_sale&review=waiting|me|past (supply.read). `?review=me` (the My work tile's
 // view) keeps only what the viewer may decide: never a stop-sale they entered or asked to end (maker-checker, the API
 // refuses those with 403 maker_checker). Deciding needs stop_sale.approve (and stop_sale.write for approve / reject).
+// AA-1408: a pending stop-sale already closes its dates, so the section says "In effect · waiting for a second look";
+// one whose dates are over has nothing left to decide and leaves that view (and the My work tile) for "Past dates"
+// (`?review=past`), where it can still be decided. No status changes by itself: this only filters the view.
 
 import { useState } from "react";
 import Link from "next/link";
@@ -29,6 +32,7 @@ import {
   useUrlFilters,
 } from "@/ui";
 import { useT } from "@/ui/core/useI18n";
+import { reviewCopy, reviewFromUrl, reviewToUrl } from "@/ui/booking/stopSaleReview";
 import { MSG } from "./StopSalesView.messages";
 
 /** When the request started waiting: the stop-sale was entered (review) or its end was asked (lifting). */
@@ -47,7 +51,7 @@ export function StopSalesView() {
     <PageFrame
       title={t("Stop-sales")}
       description={t(
-        "Stop-sales on supplier contracts that wait for a second person. A stop-sale closes the dates the moment it is entered; another person approves or rejects it, and lifting one also takes a second person.",
+        "A stop-sale closes its dates the moment it is entered: the dates below are already closed for sale. Another person takes a second look later and approves or rejects it; lifting an approved one also takes a second person.",
       )}
     >
       {canRead ? (
@@ -62,7 +66,8 @@ export function StopSalesView() {
 function StopSalesList() {
   const t = useT(MSG);
   const { get, set } = useUrlFilters();
-  const review: StopSaleReview = get("review") === "me" ? "me" : "waiting";
+  const review: StopSaleReview = reviewFromUrl(get("review"));
+  const copy = reviewCopy(review);
   const me = useStaff();
   const canApprove = useCan("stop_sale.approve");
   const canWrite = useCan("stop_sale.write");
@@ -136,8 +141,10 @@ function StopSalesList() {
     {
       id: "waits",
       header: t("Waits for"),
-      cell: ({ row }) =>
-        waitsFor(row.original) === "review" ? <Pill tone="warning">{t("Review")}</Pill> : <Pill tone="info">{t("Lifting it")}</Pill>,
+      cell: ({ row }) => {
+        if (review === "past") return <Pill tone="neutral">{t("Dates over")}</Pill>;
+        return waitsFor(row.original) === "review" ? <Pill tone="warning">{t("Second look")}</Pill> : <Pill tone="info">{t("Lifting it")}</Pill>;
+      },
     },
     {
       id: "by",
@@ -179,15 +186,16 @@ function StopSalesList() {
   ];
 
   return (
-    <Section title={t("Waiting for review")} description={list.data ? t("{0} waiting", list.data.total) : undefined}>
+    <Section title={t(copy.title)} description={list.data ? t(copy.count, list.data.total) : undefined}>
       <div className="mb-3 flex gap-3">
         <Field label={t("Show")}>
           <Select
             value={review}
-            onChange={(e) => set("review", e.target.value === "me" ? "me" : null)}
+            onChange={(e) => set("review", reviewToUrl(reviewFromUrl(e.target.value)))}
             options={[
               { value: "waiting", label: t("Everything waiting") },
               { value: "me", label: t("Only what I can decide") },
+              { value: "past", label: t("Past dates (nothing to decide)") },
             ]}
           />
         </Field>
@@ -201,8 +209,8 @@ function StopSalesList() {
         loading={list.isLoading}
         error={list.isError ? errorText(list.error) : null}
         onRetry={() => list.refetch()}
-        emptyTitle={t("Nothing waits for review")}
-        emptyDescription={t("A stop-sale is entered on a published supplier contract; it shows here until a second person decides it.")}
+        emptyTitle={t(copy.emptyTitle)}
+        emptyDescription={t(copy.emptyDescription)}
         tableMinWidth={960}
       />
       <ConfirmDialog
