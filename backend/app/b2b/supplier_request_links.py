@@ -149,10 +149,12 @@ def version_of(row: dict[str, Any]) -> str:
     return at.isoformat() if at is not None else ""
 
 
-def answer_out(row: dict[str, Any]) -> dict[str, Any] | None:
+def answer_out(row: dict[str, Any], *, public: bool = False) -> dict[str, Any] | None:
+    """The answer a request holds. ``public`` (the DMC's link page): a note the desk wrote stays staff-only."""
     if row["status"] not in sr.OUTCOMES:
         return None
     net = row.get("new_net_amount")
+    via = "link" if row.get("answered_by") == sr.LINK_ACTOR else "desk"
     return {
         "outcome": row["status"],
         "supplier_ref": row.get("supplier_ref"),
@@ -160,9 +162,9 @@ def answer_out(row: dict[str, Any]) -> dict[str, Any] | None:
         "new_net_currency": row.get("new_net_currency"),
         "decline_code": row.get("decline_code"),
         "price_hold_hours": row.get("answer_price_hold_hours"),
-        "note": row.get("answer_note"),
+        "note": None if public and via == "desk" else row.get("answer_note"),
         "answered_at": row.get("answered_at"),
-        "via": "link" if row.get("answered_by") == sr.LINK_ACTOR else "desk",
+        "via": via,
     }
 
 
@@ -198,7 +200,7 @@ async def _view(
     found = await conn.fetchrow(change.CHANGE_SQL, row["id"])
     state = state_of(row, link, now, bool(found["booked"]), bool(found["moved_on"]))
     lang = language(link["country_code"])
-    answer = answer_out(row)
+    answer = answer_out(row, public=True)
     head = {"code": row["code"], "supplier_name": row["supplier_name"]}
     if state in (CLOSED, EXPIRED):  # kind, short: the code (and the answer it holds), nothing more
         return _bare(state, lang, request=head, answer=answer, result=result)

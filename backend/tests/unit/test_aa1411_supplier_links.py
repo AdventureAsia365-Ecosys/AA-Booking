@@ -146,6 +146,14 @@ def test_the_answer_shown_says_who_gave_it() -> None:
     assert desk["via"] == "desk" and desk["new_net_amount"] == "410.00"
 
 
+def test_the_link_page_never_shows_a_note_the_desk_wrote() -> None:
+    desk_row = _row("confirmed", answered_by="staff-9") | {"answer_note": "Internal: phoned the owner"}
+    assert links.answer_out(desk_row, public=True)["note"] is None
+    assert links.answer_out(desk_row)["note"] == "Internal: phoned the owner"
+    link_row = _row("confirmed") | {"answer_note": "Peak week"}
+    assert links.answer_out(link_row, public=True)["note"] == "Peak week"
+
+
 def test_the_page_choice_maps_to_the_desk_outcomes() -> None:
     assert links._choice({"choice": "confirm"}) == ("confirmed", {"note": None})
     assert links._choice({"choice": "decline"})[1]["decline_code"] == "supplier_unavailable"
