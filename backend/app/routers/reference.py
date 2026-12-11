@@ -9,10 +9,12 @@ from typing import Annotated, Any
 import asyncpg
 from fastapi import APIRouter, Depends, Query
 
-from app import audit, reference
+from app import audit, reference, rule_decisions
 from app.agency_billing import currencies
 from app.auth.staff import Staff, current_staff, get_pool, require
 from app.b2b import quotes
+from app.errors import Invalid
+from app.ops import lifecycle
 from app.pricing import engine
 from app.suppliers import bank_accounts
 
@@ -70,9 +72,18 @@ async def list_audit_logs(
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     before: Annotated[str | None, Query(max_length=100, description="next_before of the previous page")] = None,
     owner_self_approved: Annotated[bool | None, Query(description="true: only business-owner self-approvals")] = None,
+    auto_decided: Annotated[
+        bool | None, Query(description="true: only the decisions a listed rule made on its own (Decided by rules)")
+    ] = None,
+    auto_rule: Annotated[str | None, Query(max_length=64, description="one rule's decisions (a listed rule)")] = None,
+    ops_days: Annotated[
+        bool | None, Query(description="true: from / to are days of the ops time zone (ICT), as Today counts them")
+    ] = None,
 ) -> dict[str, Any]:
+    if auto_rule is not None and auto_rule not in rule_decisions.RULES:
+        raise Invalid("unknown_rule", "auto_rule must be a listed rule")
     async with pool.acquire() as conn:
-        return await audit.list_logs(
+        out = await audit.list_logs(
             conn,
             actor=actor,
             entity_type=entity_type,
@@ -85,4 +96,10 @@ async def list_audit_logs(
             owner_self_approved=owner_self_approved,
             # AA-1393: the supplier bank account rows only to who may list the bank accounts (as on the supplier page)
             hidden_families=bank_accounts.hidden_audit_families(staff),
+            auto_decided=auto_decided,
+            auto_rule=auto_rule,
+            tz=await lifecycle.ops_timezone(conn) if ops_days else None,
         )
+    if "by_rule" in out:
+        out["by_rule"] = rule_decisions.by_rule_out(out["by_rule"])
+    return out

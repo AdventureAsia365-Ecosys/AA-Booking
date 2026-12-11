@@ -88,6 +88,10 @@ QUEUES: dict[str, tuple[str, bool]] = {
     "owner_self_approvals": ("watch", False),
 }
 
+# My work tiles that stay Booking-only: never served to a peer app's Today (not in the root registry).
+# AA-1405 v1: the "Decided by rules" watch row is for Booking's own Today only.
+LOCAL_ONLY = frozenset({"rule_decisions"})
+
 ROW_SQL = (
     f"SELECT {staff_auth.STAFF_COLUMNS} FROM booking.staff_users "  # noqa: S608 — constants only
     "WHERE cognito_iss = $1 AND cognito_sub = $2"

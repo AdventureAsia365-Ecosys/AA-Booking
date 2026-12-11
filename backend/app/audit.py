@@ -7,6 +7,7 @@ import uuid
 from collections.abc import Callable, Iterable, Mapping
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import asyncpg
 
@@ -65,6 +66,10 @@ async def record(
 
 # AA-1158: the audit filter of business-owner self-approvals (the partial index audit_logs_owner_self_idx, bk-064).
 OWNER_SELF = "(l.after->>'owner_self_approved') = 'true'"
+# AA-1405: the decisions a listed rule made on its own (after.auto_rule; partial index audit_logs_auto_rule_idx and the
+# closed list of the CHECK audit_logs_auto_rule_chk, bk-097; app.rule_decisions).
+AUTO_DECIDED = "(l.after->>'auto_rule') IS NOT NULL"
+LOG_FROM = "FROM booking.audit_logs l LEFT JOIN booking.staff_users s ON s.cis_user_id = l.actor_ref"
 
 
 async def owner_self_approvals_month(conn: asyncpg.Connection) -> dict[str, Any]:
@@ -79,8 +84,9 @@ async def owner_self_approvals_month(conn: asyncpg.Connection) -> dict[str, Any]
     return {**dict(row), "filter": {"owner_self_approved": "true", "from": start.isoformat()}}
 
 
-def _day_start(value: date | None) -> datetime | None:
-    return None if value is None else datetime.combine(value, time.min, tzinfo=UTC)
+def _day_start(value: date | None, tz: str | None = None) -> datetime | None:
+    """The first instant of the day ``value``: UTC midnight, or with ``tz`` (AA-1405) midnight in that zone."""
+    return None if value is None else datetime.combine(value, time.min, tzinfo=ZoneInfo(tz) if tz else UTC)
 
 
 def _loads(raw: str | None) -> Any:
@@ -108,8 +114,9 @@ def _record_filters(
     entity_id: str | None,
     date_from: date | None,
     date_to: date | None,
+    tz: str | None = None,
 ) -> None:
-    """The who / what / when filters of :func:`list_logs` (``date_to`` inclusive)."""
+    """The who / what / when filters of :func:`list_logs` (``date_to`` inclusive; days in ``tz``, else UTC)."""
     if actor:
         add("l.actor_ref = {p}", actor)
     if entity_type:
@@ -117,9 +124,78 @@ def _record_filters(
     if entity_id:
         add("l.entity_id = {p}::uuid", entity_id)
     if date_from:
-        add("l.created_at >= {p}", _day_start(date_from))
+        add("l.created_at >= {p}", _day_start(date_from, tz))
     if date_to:
-        add("l.created_at < {p}", _day_start(date_to + timedelta(days=1)))
+        add("l.created_at < {p}", _day_start(date_to + timedelta(days=1), tz))
+
+
+class _Where:
+    """The WHERE of :func:`list_logs` and :func:`count_logs` (one text for both, so a count equals its list)."""
+
+    def __init__(self) -> None:
+        self.where: list[str] = []
+        self.args: list[Any] = []
+
+    def add(self, fragment: str, value: Any) -> None:
+        self.args.append(value)
+        self.where.append(fragment.format(p=f"${len(self.args)}"))
+
+    def clause(self) -> str:
+        return f"WHERE {' AND '.join(self.where)}" if self.where else ""
+
+
+def _filters(
+    *,
+    actor: str | None = None,
+    entity_type: str | None = None,
+    entity_id: str | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    q: str | None = None,
+    owner_self_approved: bool | None = None,
+    hidden_families: tuple[str, ...] = (),
+    auto_decided: bool | None = None,
+    auto_rule: str | None = None,
+    tz: str | None = None,
+) -> _Where:
+    w = _Where()
+    _record_filters(
+        w.add, actor=actor, entity_type=entity_type, entity_id=entity_id, date_from=date_from, date_to=date_to, tz=tz
+    )
+    if owner_self_approved:
+        w.where.append(OWNER_SELF)
+    if auto_decided or auto_rule:
+        w.where.append(AUTO_DECIDED)
+    if auto_rule:
+        w.add("(l.after->>'auto_rule') = {p}", auto_rule)
+    if hidden_families:
+        w.add("split_part(l.action, '.', 1) <> ALL({p}::text[])", list(hidden_families))
+    if q and q.strip():
+        w.add(
+            "(l.summary ILIKE {p} OR l.action ILIKE {p} OR l.entity_label ILIKE {p} OR s.name ILIKE {p})",
+            paging.contains(q),
+        )
+    return w
+
+
+async def count_logs(conn: asyncpg.Connection, **filters: Any) -> dict[str, Any]:
+    """The number of rows :func:`list_logs` lists with the same filters (every page) and the oldest one's time."""
+    w = _filters(**filters)
+    row = await conn.fetchrow(
+        f"SELECT count(*)::int AS count, min(l.created_at) AS oldest_at {LOG_FROM} {w.clause()}",  # noqa: S608
+        *w.args,
+    )
+    return dict(row)
+
+
+async def _by_rule(conn: asyncpg.Connection, w: _Where) -> list[dict[str, Any]]:
+    """AA-1405: the listed rows per rule code (every page, before the cursor), most first."""
+    rows = await conn.fetch(
+        f"SELECT l.after->>'auto_rule' AS rule, count(*)::int AS count {LOG_FROM} {w.clause()}"  # noqa: S608
+        " GROUP BY 1 ORDER BY 2 DESC, 1",
+        *w.args,
+    )
+    return [{"rule": r["rule"], "count": r["count"]} for r in rows]
 
 
 async def list_logs(
@@ -135,6 +211,9 @@ async def list_logs(
     limit: int = 50,
     owner_self_approved: bool | None = None,
     hidden_families: tuple[str, ...] = (),
+    auto_decided: bool | None = None,
+    auto_rule: str | None = None,
+    tz: str | None = None,
 ) -> dict[str, Any]:
     """Newest first, keyset-paged (``before`` = the ``next_before`` of the previous page, ``app.paging``).
 
@@ -146,39 +225,39 @@ async def list_logs(
     (``app.audit_names``), so the UI never shows an id as a record's label.
 
     ``hidden_families`` (AA-1393): action families (the part before the first dot) the reader may not see, left out
-    before the limit, e.g. ``supplier_bank_account`` for a reader who may not list a supplier's bank accounts."""
-    where: list[str] = []
-    args: list[Any] = []
+    before the limit, e.g. ``supplier_bank_account`` for a reader who may not list a supplier's bank accounts.
 
-    def add(fragment: str, value: Any) -> None:
-        args.append(value)
-        where.append(fragment.format(p=f"${len(args)}"))
-
-    _record_filters(
-        add, actor=actor, entity_type=entity_type, entity_id=entity_id, date_from=date_from, date_to=date_to
+    AA-1405: ``auto_decided=True`` lists only the decisions a listed rule made on its own (``after.auto_rule``,
+    :mod:`app.rule_decisions`), ``auto_rule`` one rule's; the answer then also carries ``by_rule`` (the rows per rule
+    over every page). ``tz`` (the ops time zone): ``date_from`` / ``date_to`` are days of that zone, not UTC days.
+    :func:`count_logs` counts with the same WHERE (the Today watch tiles)."""
+    w = _filters(
+        actor=actor,
+        entity_type=entity_type,
+        entity_id=entity_id,
+        date_from=date_from,
+        date_to=date_to,
+        q=q,
+        owner_self_approved=owner_self_approved,
+        hidden_families=hidden_families,
+        auto_decided=auto_decided,
+        auto_rule=auto_rule,
+        tz=tz,
     )
-    if owner_self_approved:
-        where.append(OWNER_SELF)
-    if hidden_families:
-        add("split_part(l.action, '.', 1) <> ALL({p}::text[])", list(hidden_families))
-    if q and q.strip():
-        add(
-            "(l.summary ILIKE {p} OR l.action ILIKE {p} OR l.entity_label ILIKE {p} OR s.name ILIKE {p})",
-            paging.contains(q),
-        )
+    by_rule = await _by_rule(conn, w) if (auto_decided or auto_rule) else None
     cursor = paging.decode(before)
     if cursor:
-        args.append(cursor[0])
-        add(f"(l.created_at, l.id) < (${len(args)}, {{p}}::uuid)", cursor[1])
-    clause = f"WHERE {' AND '.join(where)}" if where else ""
+        w.args.append(cursor[0])
+        w.add(f"(l.created_at, l.id) < (${len(w.args)}, {{p}}::uuid)", cursor[1])
+    args = w.args
     args.append(min(limit, MAX_PAGE))
     rows = await conn.fetch(
         f"""
         SELECT l.id::text AS id, l.created_at, l.actor_type, l.actor_ref, s.name AS actor_name, l.action,
                l.entity_type, l.entity_id::text AS entity_id, l.entity_label, l.summary,
                l.before::text AS before, l.after::text AS after
-        FROM booking.audit_logs l LEFT JOIN booking.staff_users s ON s.cis_user_id = l.actor_ref
-        {clause}
+        {LOG_FROM}
+        {w.clause()}
         ORDER BY l.created_at DESC, l.id DESC
         LIMIT ${len(args)}
         """,  # noqa: S608 — fixed fragments, values are bound
@@ -200,4 +279,7 @@ async def list_logs(
         for r in rows
     ]
     next_before = paging.next_cursor(items, args[-1])
-    return {"items": items, "next_before": next_before, "names": await audit_names.resolve(conn, items)}
+    out = {"items": items, "next_before": next_before, "names": await audit_names.resolve(conn, items)}
+    if by_rule is not None:
+        out["by_rule"] = by_rule
+    return out

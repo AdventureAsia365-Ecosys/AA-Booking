@@ -119,3 +119,21 @@ test("S309 UAT: the supplier bill queues each name their own item type", async (
   assert.equal(new Set(bills.map((s) => s.itemType)).size, bills.length);
   assert.ok(bills.every((s) => s.itemType && s.itemType !== "Supplier bill"));
 });
+
+test("AA-1405: a hideWhenEmpty watch row is left out at 0, shown when it has decisions, not available stays", () => {
+  const rules = spec("rule_decisions", { hideWhenEmpty: true });
+  assert.deepEqual(tileRows(rules, tile("rule_decisions", { count: 0, band: "watch" }), "/audit-log", NOW, LABELS), []);
+  const [two] = tileRows(rules, tile("rule_decisions", { count: 2, band: "watch", counts_toward_total: false }), "/audit-log", NOW, LABELS);
+  assert.deepEqual([two.kind, two.band, two.count, two.countsTowardTotal], ["queue", "watch", 2, false]);
+  const [gone] = tileRows(rules, tile("rule_decisions", { available: false, count: null, band: "watch" }), "/audit-log", NOW, LABELS);
+  assert.deepEqual([gone.kind, gone.available, gone.count], ["queue", false, null]);
+  // a tile without the flag still folds its 0 into the "nothing waiting" line (owner self-approvals)
+  const [folded] = tileRows(spec("owner_self_approvals"), tile("owner_self_approvals", { count: 0, band: "watch" }), "/audit-log", NOW, LABELS);
+  assert.deepEqual([folded.kind, folded.count], ["queue", 0]);
+});
+
+test("AA-1405: the queue label is built with the tile (a label that names its window)", () => {
+  const withTile = { ...LABELS, label: (s, t) => `${s.label} ${t.filter.from}` };
+  const [row] = tileRows(spec("rule_decisions"), tile("rule_decisions", { filter: { from: "2026-12-06" }, count: 9 }), "/x", NOW, withTile);
+  assert.equal(row.label, "L rule_decisions 2026-12-06");
+});

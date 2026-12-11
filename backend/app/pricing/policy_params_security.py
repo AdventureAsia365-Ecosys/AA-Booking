@@ -14,6 +14,11 @@ same section and approved by the administrator group. Read by :mod:`app.supplier
 (``booking.supplier_payouts_bank_lock``, the same value in force). Also the call-back window: how many days back the
 approval of a bank account looks for changes of the supplier's contacts (the person who entered the account may not
 have changed them; anyone else's change is shown on the approval card). Read by :mod:`app.suppliers.bank_accounts`.
+
+AA-1405 (bk-097, tech lead S311 automation over approval): how many ICT days back the "Decided by rules" watch row of
+Today counts the decisions the rules made on their own, in the same section and approved by the administrator group
+(the oversight of the system's own decisions is never widened or narrowed by one person). Read by
+:mod:`app.rule_decisions`.
 """
 
 from __future__ import annotations
@@ -23,6 +28,7 @@ from typing import Any
 
 BANK_LOCK_HOURS = "supplier_bank_payout_lock_hours"
 CONTACT_CHANGE_DAYS = "supplier_bank_contact_change_days"
+RULE_DECISIONS_WINDOW_DAYS = "rule_decisions_window_days"
 
 SPECS: tuple[dict[str, Any], ...] = (
     {
@@ -99,5 +105,19 @@ SPECS: tuple[dict[str, Any], ...] = (
         "section": "security",
         "minimum": Decimal("1"),
         "maximum": Decimal("365"),
+    },
+    {
+        "key": RULE_DECISIONS_WINDOW_DAYS,
+        "type": "integer",
+        "unit": "days",
+        "question": "S311",
+        "group": "admin",
+        "label": "Decided by rules: days shown on Today",
+        "help": "Today lists the decisions the system made on its own (lines accepted on the suppliers' full "
+        "confirmation) from this many days back; on a Monday it always reaches back to Saturday.",
+        "used_by": "app.rule_decisions",
+        "section": "security",
+        "minimum": Decimal("1"),
+        "maximum": Decimal("31"),
     },
 )

@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-const { MY_WORK_TILES, MY_WORK_CAPABILITIES, hasMyWork, tileHref, tileSpec } = await import(
+const { MY_WORK_TILES, MY_WORK_CAPABILITIES, hasMyWork, tileHref, tileLabel, tileSpec } = await import(
   new URL("./myWork.ts", import.meta.url).href
 );
 const { pageRule } = await import(new URL("./rbac.ts", import.meta.url).href);
@@ -55,4 +55,18 @@ test("the price setup card: makers who read prices, each step opens the workbenc
   // AA-1318: one vocabulary with the price setup page ("Sellable" is done; this step is the switch left to flip)
   assert.equal(PRICE_SETUP_STEPS.find((s) => s.step === "make_sellable").label, "Ready to make sellable");
   assert.ok(!PRICE_SETUP_STEPS.some((s) => s.label === "Ready to sell"));
+});
+
+test("AA-1405: Decided by rules is an audit.read watch row hidden at 0, labelled with its window start", () => {
+  const spec = tileSpec("rule_decisions");
+  assert.equal(spec.capability, "audit.read");
+  assert.equal(spec.path, "/audit-log");
+  assert.equal(spec.hideWhenEmpty, true);
+  assert.equal(tileLabel(spec, { filter: { from: "2026-12-12" } }), "Decided by rules since 2026-12-12");
+  assert.equal(tileLabel(spec, { filter: {} }), "Decided by rules");
+  assert.equal(tileLabel(tileSpec("owner_self_approvals"), { filter: { from: "2026-12-01" } }), "Business-owner self-approvals");
+  assert.equal(
+    tileHref(spec.path, { auto_decided: "true", from: "2026-12-12", ops_days: "true" }),
+    "/audit-log?auto_decided=true&from=2026-12-12&ops_days=true",
+  );
 });

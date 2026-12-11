@@ -115,4 +115,27 @@ SECURITY_GUIDES: dict[str, dict[str, dict[str, str]]] = {
             "Giá trị ban đầu là 30 ngày, đề xuất cùng bước gọi lại xác nhận (nhóm quản trị có thể đổi).",
         ),
     ),
+    "rule_decisions_window_days": _g(
+        (
+            'How many days back the "Decided by rules" row on Today counts the decisions the system made on its own '
+            "(today: an on-request line accepted because every supplier confirmed it in full). The row opens exactly "
+            "those audit rows, so the business owner and the tech lead spot-check the rule instead of every line.",
+            "Raise it when the row is checked less often (for example twice a week), so no decision falls out of the "
+            "window unseen.",
+            "Lower it when the row is checked every day and older decisions are only noise.",
+            "Change it when the checking routine changes; days are counted in the operations time zone.",
+            "Starting value 1 day; on a Monday the window also covers Saturday and Sunday.",
+        ),
+        (
+            'Dòng "Hệ thống tự quyết" trên trang Hôm nay đếm các quyết định hệ thống tự đưa ra trong bấy nhiêu ngày '
+            "gần nhất (hiện nay: một dòng chờ xác nhận được chấp nhận vì mọi nhà cung cấp đã xác nhận đủ). Dòng này mở "
+            "đúng các bản ghi nhật ký đó, để chủ doanh nghiệp và trưởng nhóm kỹ thuật kiểm tra ngẫu nhiên quy tắc thay "
+            "vì kiểm từng dòng.",
+            "Tăng khi dòng này được xem thưa hơn (ví dụ hai lần một tuần), để không quyết định nào trôi khỏi khung mà "
+            "chưa ai thấy.",
+            "Giảm khi dòng này được xem mỗi ngày và các quyết định cũ hơn chỉ gây nhiễu.",
+            "Đổi khi lịch kiểm tra thay đổi; ngày được tính theo múi giờ vận hành.",
+            "Giá trị ban đầu là 1 ngày; vào thứ Hai khung còn gồm cả thứ Bảy và Chủ nhật.",
+        ),
+    ),
 }

@@ -471,6 +471,8 @@ export interface AuditLogItem {
  *  inside the page's before / after snapshots that the server could resolve (lower-case UUID keys). */
 export interface AuditLogPage extends CursorPage<AuditLogItem> {
   names?: Record<string, string>;
+  /** AA-1405: with auto_decided / auto_rule, the listed rows per rule over every page (most first). */
+  by_rule?: { rule: string; label: string; count: number }[];
 }
 
 export interface HealthResponse {

@@ -12,6 +12,9 @@
 // (`names` of each page), else its stored label unless that looks like an id, else its type alone; summaries show
 // their dates and times in the viewer's zone and their status keys as labels (kit localizeText); the change grid is the
 // kit ChangeDiff with Booking field and status labels.
+// AA-1405: a third view "Decided by rules" (auto_decided=true, the target of the Today watch row; ops_days=true reads
+// from / to as ICT days, as Today counts them): a line per rule with its count (each opens that rule's rows) and a rule
+// chip on every row the system decided on its own.
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
@@ -61,25 +64,48 @@ import { MSG } from "./AuditLogView.messages";
 const PAGE_SIZE = 50;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const RULE_RE = /^[a-z][a-z0-9_]{0,63}$/;
+/** The saved views (tabs): every change, owner_self_approved=true, auto_decided=true. */
+type AuditView = "all" | "owner_self" | "rules";
+/** AA-1405: the rules the system decides by (the API's rule codes) and their labels. */
+const RULE_LABEL: Record<string, string> = {
+  supplier_full_confirm: "Line accepted on the suppliers' full confirmation",
+};
+
+/** The list's filters from the URL (each maps 1:1 to the API; an unreadable value is left out). */
+function readFilters(get: (key: string) => string) {
+  const valid = (re: RegExp, key: string) => (re.test(get(key)) ? get(key) : undefined);
+  return {
+    entity_type: get("entity_type") || undefined,
+    actor: get("actor") || undefined,
+    from: valid(DATE_RE, "from"),
+    to: valid(DATE_RE, "to"),
+    entity_id: valid(UUID_RE, "entity_id"),
+    q: get("q").trim().slice(0, 200) || undefined, // the API caps q at 200 (422 beyond)
+    owner_self_approved: ownerSelfParam(get("owner_self_approved")),
+    auto_decided: ownerSelfParam(get("auto_decided")),
+    auto_rule: valid(RULE_RE, "auto_rule"),
+    ops_days: ownerSelfParam(get("ops_days")),
+    limit: PAGE_SIZE,
+  };
+}
+
+/** The saved view a set of filters is (the tab shown as active). */
+function viewOf(filters: ReturnType<typeof readFilters>): AuditView {
+  if (filters.auto_decided || filters.auto_rule) return "rules";
+  return filters.owner_self_approved ? "owner_self" : "all";
+}
 
 export function AuditLogView() {
   const t = useT(MSG);
   const tx = useTx();
   const canRead = useCan("audit.read");
-  const { get, set } = useUrlFilters();
+  const { get, set, setMany } = useUrlFilters();
   const entityId = get("entity_id");
   const entityIdValid = UUID_RE.test(entityId);
-  const filters = {
-    entity_type: get("entity_type") || undefined,
-    actor: get("actor") || undefined,
-    from: DATE_RE.test(get("from")) ? get("from") : undefined,
-    to: DATE_RE.test(get("to")) ? get("to") : undefined,
-    entity_id: entityIdValid ? entityId : undefined,
-    q: get("q").trim().slice(0, 200) || undefined, // the API caps q at 200 (422 beyond)
-    owner_self_approved: ownerSelfParam(get("owner_self_approved")),
-    limit: PAGE_SIZE,
-  };
-  const filtered = Object.entries(filters).some(([k, v]) => k !== "limit" && v !== undefined);
+  const filters = readFilters(get);
+  const view = viewOf(filters);
+  const filtered = Object.entries(filters).some(([k, v]) => k !== "limit" && k !== "ops_days" && v !== undefined);
 
   const feed = useInfiniteQuery({
     queryKey: ["audit", "log", filters],
@@ -122,7 +148,24 @@ export function AuditLogView() {
         </Button>
       }
     >
-      <SelfApprovalTabs show={canRead} on={!!filters.owner_self_approved} onChange={(on) => set("owner_self_approved", on ? "true" : null)} />
+      <AuditViewTabs
+        show={canRead}
+        active={view}
+        onChange={(next) =>
+          setMany({
+            owner_self_approved: next === "owner_self" ? "true" : null,
+            auto_decided: next === "rules" ? "true" : null,
+            auto_rule: null,
+          })
+        }
+      />
+      {view === "rules" && !forbidden && (
+        <RuleCounts
+          byRule={feed.data?.pages[0]?.by_rule}
+          active={filters.auto_rule}
+          onPick={(rule) => setMany({ auto_decided: "true", auto_rule: rule })}
+        />
+      )}
       <Section padded={false}>
         <div className="border-b border-line2 px-4 py-4 sm:px-5">
           <FilterBar
@@ -137,7 +180,7 @@ export function AuditLogView() {
               { key: "actor", label: t("Staff member"), allLabel: t("All staff"), options: staffOptions, width: 180 },
             ]}
             dateRange={{ fromKey: "from", toKey: "to", label: t("Date") }}
-            extraKeys={["entity_id", "owner_self_approved"]}
+            extraKeys={["entity_id", "owner_self_approved", "auto_decided", "auto_rule", "ops_days"]}
           >
             {entityId && (
               <span className="inline-flex h-9 max-w-full items-center gap-1.5 rounded-full border border-accent-border bg-accent-tint px-3 text-[13px] text-accent-deep">
@@ -273,6 +316,7 @@ function AuditRow({
           <Pill tone={auditActionTone(row)} dot={false} upper>
             {tx(auditActionLabel(row))}
           </Pill>
+          <RuleChip row={row} />
           <span className="text-[12px] text-muted">{tx(auditEntityLabel(row.entity_type))}</span>
           {label &&
             (href ? (
@@ -366,24 +410,75 @@ function ListSkeleton() {
   );
 }
 
-/** AA-1158: the saved filter "Business-owner self-approvals" (also the target of the My work tile). */
+/** A "true" flag of the URL (AA-1158 owner_self_approved; AA-1405 auto_decided, ops_days), else unset. */
 function ownerSelfParam(value: string): "true" | undefined {
   return value === "true" ? "true" : undefined;
 }
 
-function SelfApprovalTabs({ show, on, onChange }: { show: boolean; on: boolean; onChange: (on: boolean) => void }) {
+/** AA-1405: the chip of a row the system decided on its own (none on any other row). */
+function RuleChip({ row }: { row: AuditLogItem }) {
+  const t = useT(MSG);
+  const tx = useTx();
+  const rule = ruleOf(row);
+  if (!rule) return null;
+  return (
+    <span data-testid="audit-rule">
+      <Pill tone="neutral" dot={false}>
+        {t("Decided by rule: {0}", tx(RULE_LABEL[rule] ?? rule))}
+      </Pill>
+    </span>
+  );
+}
+
+/** AA-1405: the rule a row was decided by (after.auto_rule), if any. */
+function ruleOf(row: AuditLogItem): string | null {
+  const after = row.after as Record<string, unknown> | null;
+  const rule = after && typeof after === "object" ? after.auto_rule : null;
+  return typeof rule === "string" && rule ? rule : null;
+}
+
+/** The saved views: every change, the business-owner self-approvals (AA-1158) and the decisions the rules made on
+ *  their own (AA-1405); each is also the target of a Today row. */
+function AuditViewTabs({ show, active, onChange }: { show: boolean; active: AuditView; onChange: (view: AuditView) => void }) {
   const t = useT(MSG);
   if (!show) return null;
   return (
     <Tabs
       {...LIST_TABS}
       ariaLabel={t("Audit log views")}
-      active={on ? "owner_self" : "all"}
-      onChange={(key) => onChange(key === "owner_self")}
+      active={active}
+      onChange={(key) => onChange(key as AuditView)}
       tabs={[
         { key: "all", label: t("All changes") },
         { key: "owner_self", label: t("Business-owner self-approvals") },
+        { key: "rules", label: t("Decided by rules") },
       ]}
     />
+  );
+}
+
+/** AA-1405: one line per rule with its count over every page; a rule opens only its own rows. */
+function RuleCounts({
+  byRule,
+  active,
+  onPick,
+}: {
+  byRule: { rule: string; label: string; count: number }[] | undefined;
+  active: string | undefined;
+  onPick: (rule: string | null) => void;
+}) {
+  const t = useT(MSG);
+  const tx = useTx();
+  if (!byRule || byRule.length === 0) return null;
+  return (
+    <ul className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm" aria-label={t("Decisions per rule")} data-testid="audit-by-rule">
+      {byRule.map((r) => (
+        <li key={r.rule}>
+          <LinkButton size="sm" onClick={() => onPick(active === r.rule ? null : r.rule)} aria-pressed={active === r.rule}>
+            {t("{0}: {1}", tx(RULE_LABEL[r.rule] ?? r.label), r.count)}
+          </LinkButton>
+        </li>
+      ))}
+    </ul>
   );
 }

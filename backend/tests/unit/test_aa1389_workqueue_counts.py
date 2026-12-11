@@ -406,6 +406,8 @@ def test_the_booking_keys_match_the_registry_and_my_work():
     registry = json.loads((ROOT / "docs/contracts/rules/workqueue.registry.v1.json").read_text())
     booking = registry["apps"]["booking"]["queues"]
     assert list(booking) == list(wq.QUEUES)
-    assert set(wq.QUEUES) == {t.key for t in my_work.TILES}
+    # AA-1405: a Booking-only tile (LOCAL_ONLY) is never in the registry and never served to a peer
+    assert not set(wq.QUEUES) & wq.LOCAL_ONLY
+    assert set(wq.QUEUES) | wq.LOCAL_ONLY == {t.key for t in my_work.TILES}
     for key, (band, all_late) in wq.QUEUES.items():
         assert booking[key]["band"] == band and (booking[key]["due"] == "overdue") is all_late

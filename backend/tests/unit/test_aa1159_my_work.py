@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from app import audit, my_work
+from app import audit, my_work, rule_decisions
 from app.agency_billing import entity_changes
 from app.agency_billing import invoices as agency_invoices
 from app.agency_billing import payments as agency_payments
@@ -105,6 +105,7 @@ def test_open_case_statuses_leave_out_only_the_closed_ones() -> None:
                 "season_changes_to_approve",
                 "holiday_events_to_approve",
                 "owner_self_approvals",
+                "rule_decisions",  # AA-1405
             ],
         ),
         (
@@ -262,6 +263,21 @@ def stubbed(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, dict[str, Any]]]
             "owner_self",
         ),
     )
+    # AA-1405: the rule decisions of the window (the counter reads the window and the reader itself).
+    monkeypatch.setattr(
+        rule_decisions,
+        "tile",
+        _queue(
+            {
+                "count": 3,
+                "oldest_at": stamp,
+                "days": 1,
+                "filter": {"auto_decided": "true", "from": "2026-11-01", "ops_days": "true"},
+            },
+            calls,
+            "rule_decisions",
+        ),
+    )
     return calls
 
 
@@ -313,6 +329,26 @@ def test_summary_answers_each_tile_with_its_filter(make_client, stubbed) -> None
         "days": 60,
     }
     assert tiles["owner_self_approvals"]["filter"] == {"owner_self_approved": "true", "from": "2026-11-01"}
+    assert _v1(tiles["rule_decisions"]) | {"oldest_at": None} == {
+        "key": "rule_decisions",
+        "capability": "audit.read",
+        "group": "work",
+        "filter": {"auto_decided": "true", "from": "2026-11-01", "ops_days": "true"},
+        "available": True,
+        "count": 3,
+        "oldest_at": None,
+        "earliest_due": None,
+        "days": 1,
+    }
+    # AA-1405: a watch row: never late, never in the badge, no severity
+    watch = ("band", "severity", "late", "due_today", "counts_toward_total")
+    assert {k: tiles["rule_decisions"][k] for k in watch} == {
+        "band": "watch",
+        "severity": "none",
+        "late": None,
+        "due_today": None,
+        "counts_toward_total": False,
+    }
     assert _v1(tiles["stop_sales_to_review"]) | {"oldest_at": None} == {
         "key": "stop_sales_to_review",
         "capability": "stop_sale.approve",

@@ -19255,6 +19255,61 @@
               "description": "true: only business-owner self-approvals",
               "title": "Owner Self Approved"
             }
+          },
+          {
+            "description": "true: only the decisions a listed rule made on its own (Decided by rules)",
+            "in": "query",
+            "name": "auto_decided",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "true: only the decisions a listed rule made on its own (Decided by rules)",
+              "title": "Auto Decided"
+            }
+          },
+          {
+            "description": "one rule's decisions (a listed rule)",
+            "in": "query",
+            "name": "auto_rule",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "one rule's decisions (a listed rule)",
+              "title": "Auto Rule"
+            }
+          },
+          {
+            "description": "true: from / to are days of the ops time zone (ICT), as Today counts them",
+            "in": "query",
+            "name": "ops_days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "true: from / to are days of the ops time zone (ICT), as Today counts them",
+              "title": "Ops Days"
+            }
           }
         ],
         "responses": {
