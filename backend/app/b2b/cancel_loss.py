@@ -34,7 +34,7 @@ import asyncpg
 
 from app import audit, rule_decisions
 from app.auth.staff import Staff
-from app.errors import Unavailable
+from app.errors import ServiceError, Unavailable
 from app.notifications import service as notifications
 from app.pricing import policy_values
 from app.suppliers import bank_accounts
@@ -132,8 +132,16 @@ async def record(
                 data={"case_code": case_code, "reason": reason, "aa_net_usd": after["aa_net_usd"]},
             )
             return reason
-    except (asyncpg.PostgresError, ArithmeticError, LookupError, TypeError, ValueError) as exc:
-        # The agency's cancel never waits on this warning: logged for the error monitors, the cancel goes on.
+    except (
+        asyncpg.PostgresError,
+        asyncpg.InterfaceError,
+        ServiceError,
+        ArithmeticError,
+        LookupError,
+        TypeError,
+        ValueError,
+    ) as exc:
+        # The agency cancel never waits on this warning (ServiceError covers Unavailable: no FX rate or policy):
         log.error("b2b_cancel_aa_loss_failed case=%s error=%s", case_id, type(exc).__name__)
         return None
 

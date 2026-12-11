@@ -161,7 +161,11 @@ async def test_a_keep_money_cancel_writes_nothing(monkeypatch: pytest.MonkeyPatc
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("error", [asyncpg.DataError, ArithmeticError, KeyError], ids=["db", "math", "key"])
+@pytest.mark.parametrize(
+    "error",
+    [asyncpg.DataError, asyncpg.InterfaceError, Unavailable, ArithmeticError, KeyError],
+    ids=["db", "conn", "unavailable", "math", "key"],
+)
 async def test_a_failing_warning_never_raises_into_the_cancel(monkeypatch: pytest.MonkeyPatch, error: type) -> None:
     async def _broken(*_a: Any) -> dict[str, Any]:
         raise error("planted")
