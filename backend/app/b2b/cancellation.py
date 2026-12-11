@@ -29,7 +29,9 @@
   ``cancelled`` (bk-005 / bk-026 edges; pending supplier bookings cancelled, requested / confirmed ones notified to
   staff; the status note names the client, reason and fee), the supplier requests only this booking needed
   withdrawn (AA-1383, reason ``booking_cancelled``, :mod:`app.b2b.supplier_request_hold_end`), an amendment still
-  waiting for its suppliers withdrawn with its requests (AA-1365, :mod:`app.b2b.booking_amend`), an audit row. A
+  waiting for its suppliers withdrawn with its requests (AA-1365, :mod:`app.b2b.booking_amend`), an audit row; AA-1412:
+  when the suppliers' fees exceed the agency's fee (or one is unknown), an AA-loss audit row and a notification for the
+  business owner and the tech lead (:mod:`app.b2b.cancel_loss`; the fee and the answer never change). A
   repeat returns the stored cancellation (idempotent on the booking); another partner's booking is 404.
 - **Staff admin** (``/booking/pricing/cancellation-policies``, ``pricing.read`` / ``pricing.write``; approve and
   reject ``pricing.approve``, AA-1155 T4.1): list with the status (pending, in force, scheduled, superseded), create a
@@ -464,6 +466,18 @@ async def cancel_in(
         now,
         "staff" if entered_by else "api",
         entered_by,
+    )
+    # AA-1412: AA paying supplier fees on this cancel is recorded and told to the business owner and the tech lead,
+    # read now (before the requested supplier bookings and requests are withdrawn below), the staff dry run's numbers.
+    # A warning only: it never changes the fee or the answer, and a failure never stops the cancel (its own savepoint).
+    from app.b2b import cancel_loss  # noqa: PLC0415 — cancel_loss reads cancel_costs, which reads this module
+
+    await cancel_loss.record(
+        conn,
+        case_id=ident,
+        case_code=booking["code"],
+        result=_result(ident, dry_run=True, policy_id=policy.id, fee=fee, currency=currency, cancelled_at=None),
+        today=now.astimezone(UTC).date(),
     )
     await conn.execute(
         "UPDATE booking.b2b_hold_lines SET status = 'cancelled' WHERE hold_id = $1::uuid"

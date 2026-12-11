@@ -19,6 +19,9 @@ AA-1405 (bk-097, tech lead S311 automation over approval): how many ICT days bac
 Today counts the decisions the rules made on their own, in the same section and approved by the administrator group
 (the oversight of the system's own decisions is never widened or narrowed by one person). Read by
 :mod:`app.rule_decisions`.
+
+AA-1412 (bk-097, S311 owner agenda item 2): how many ICT days (today included) the "Cancellations where AA pays
+supplier fees" watch row of Today lists, same section and group. Read by :mod:`app.b2b.cancel_loss`.
 """
 
 from __future__ import annotations
@@ -29,6 +32,7 @@ from typing import Any
 BANK_LOCK_HOURS = "supplier_bank_payout_lock_hours"
 CONTACT_CHANGE_DAYS = "supplier_bank_contact_change_days"
 RULE_DECISIONS_WINDOW_DAYS = "rule_decisions_window_days"
+AA_LOSS_WINDOW_DAYS = "cancellation_aa_loss_window_days"
 
 SPECS: tuple[dict[str, Any], ...] = (
     {
@@ -119,5 +123,19 @@ SPECS: tuple[dict[str, Any], ...] = (
         "section": "security",
         "minimum": Decimal("1"),
         "maximum": Decimal("31"),
+    },
+    {
+        "key": AA_LOSS_WINDOW_DAYS,
+        "type": "integer",
+        "unit": "days",
+        "question": "S311",
+        "group": "admin",
+        "label": "Cancellations where AA pays supplier fees: days shown on Today",
+        "help": "Today lists the agency cancellations of this many days (today included) where the suppliers' fees "
+        "exceed the agency's fee, or a supplier fee is unknown. The agency's fee never changes.",
+        "used_by": "app.b2b.cancel_loss",
+        "section": "security",
+        "minimum": Decimal("1"),
+        "maximum": Decimal("365"),
     },
 )

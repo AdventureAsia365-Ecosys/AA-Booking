@@ -156,6 +156,7 @@ def _filters(
     hidden_families: tuple[str, ...] = (),
     auto_decided: bool | None = None,
     auto_rule: str | None = None,
+    action: str | None = None,
     tz: str | None = None,
 ) -> _Where:
     w = _Where()
@@ -168,6 +169,8 @@ def _filters(
         w.where.append(AUTO_DECIDED)
     if auto_rule:
         w.add("(l.after->>'auto_rule') = {p}", auto_rule)
+    if action:
+        w.add("l.action = {p}", action)
     if hidden_families:
         w.add("split_part(l.action, '.', 1) <> ALL({p}::text[])", list(hidden_families))
     if q and q.strip():
@@ -213,6 +216,7 @@ async def list_logs(
     hidden_families: tuple[str, ...] = (),
     auto_decided: bool | None = None,
     auto_rule: str | None = None,
+    action: str | None = None,
     tz: str | None = None,
 ) -> dict[str, Any]:
     """Newest first, keyset-paged (``before`` = the ``next_before`` of the previous page, ``app.paging``).
@@ -229,7 +233,8 @@ async def list_logs(
 
     AA-1405: ``auto_decided=True`` lists only the decisions a listed rule made on its own (``after.auto_rule``,
     :mod:`app.rule_decisions`), ``auto_rule`` one rule's; the answer then also carries ``by_rule`` (the rows per rule
-    over every page). ``tz`` (the ops time zone): ``date_from`` / ``date_to`` are days of that zone, not UTC days.
+    over every page). AA-1412: ``action`` = one exact action (``b2b_cancellation.aa_loss``, the cancellations where AA
+    pays supplier fees). ``tz`` (the ops time zone): ``date_from`` / ``date_to`` are days of that zone, not UTC days.
     :func:`count_logs` counts with the same WHERE (the Today watch tiles)."""
     w = _filters(
         actor=actor,
@@ -242,6 +247,7 @@ async def list_logs(
         hidden_families=hidden_families,
         auto_decided=auto_decided,
         auto_rule=auto_rule,
+        action=action,
         tz=tz,
     )
     by_rule = await _by_rule(conn, w) if (auto_decided or auto_rule) else None

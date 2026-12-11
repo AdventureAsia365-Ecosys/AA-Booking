@@ -13,7 +13,7 @@ const BACKEND_STAFF_TYPES = [
   "tour.reinstated", "b2b.on_request", "trip_case.gate_blocked", "trip_check.due", "supplier_booking.waiting",
   "supplier_booking.cancel_with_supplier", "payment.recorded", "payment.due_soon", "invoice.overdue", "invoice.overpaid",
   "invoice.balance_reopened", "invoice.case_cancelled", "supplier_bill.due", "supplier_bill.approved", "retention.held",
-  "supplier_bill.early_payout_requested", "trip_case.open_lines",
+  "supplier_bill.early_payout_requested", "trip_case.open_lines", "cancel_cost.aa_loss",
 ];
 
 test("every backend staff type has a human label (no raw key in a chip or the Type filter)", () => {

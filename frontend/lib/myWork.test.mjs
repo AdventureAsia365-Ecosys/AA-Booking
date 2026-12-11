@@ -70,3 +70,15 @@ test("AA-1405: Decided by rules is an audit.read watch row hidden at 0, labelled
     "/audit-log?auto_decided=true&from=2026-12-12&ops_days=true",
   );
 });
+
+test("AA-1412: the AA-loss cancellations are an audit.read watch row labelled with its window in days", () => {
+  const spec = tileSpec("cancellations_aa_loss");
+  assert.equal(spec.capability, "audit.read");
+  assert.equal(spec.hideWhenEmpty, undefined); // a 0 folds into "nothing waiting", like the other watch rows
+  assert.equal(tileLabel(spec, { days: 30 }), "Cancellations where AA pays supplier fees (last 30 days)");
+  assert.equal(tileLabel(spec, { days: null }), "Cancellations where AA pays supplier fees");
+  assert.equal(
+    tileHref(spec.path, { action: "b2b_cancellation.aa_loss", from: "2026-11-12", ops_days: "true" }),
+    "/audit-log?action=b2b_cancellation.aa_loss&from=2026-11-12&ops_days=true",
+  );
+});

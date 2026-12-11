@@ -138,4 +138,31 @@ SECURITY_GUIDES: dict[str, dict[str, dict[str, str]]] = {
             "Giá trị ban đầu là 1 ngày; vào thứ Hai khung còn gồm cả thứ Bảy và Chủ nhật.",
         ),
     ),
+    "cancellation_aa_loss_window_days": _g(
+        (
+            'How many days (today included) the row "Cancellations where AA pays supplier fees" on Today lists. A '
+            "cancellation is listed when an agency cancels a confirmed booking and the suppliers' cancellation fees "
+            "by contract tier exceed the agency's fee, or a supplier fee cannot be computed. The agency's fee and its "
+            "cancellation never change; the row is a warning so AA can talk to the supplier.",
+            "Raise it when the row is checked less often, so no loss leaves the list before someone talked to the "
+            "supplier.",
+            "Lower it when old cases are settled and only add noise.",
+            "Change it when the routine for following up supplier fees changes; days are counted in the operations "
+            "time zone.",
+            "Starting value 30 days (tech lead decision S311: warn only, never change the agency's fee).",
+        ),
+        (
+            'Dòng "Huỷ đặt chỗ khiến AA phải trả phí nhà cung cấp" trên trang Hôm nay liệt kê các trường hợp trong '
+            "bấy nhiêu ngày (tính cả hôm nay). Một trường hợp được liệt kê khi đại lý huỷ một đặt chỗ đã xác nhận và "
+            "phí huỷ của nhà cung cấp theo bậc hợp đồng cao hơn phí của đại lý, hoặc không tính được phí của một nhà "
+            "cung cấp. Phí của đại lý và việc huỷ không bao giờ thay đổi; dòng này là cảnh báo để AA trao đổi với "
+            "nhà cung cấp.",
+            "Tăng khi dòng này được xem thưa hơn, để không khoản lỗ nào rời danh sách trước khi có người trao đổi "
+            "với nhà cung cấp.",
+            "Giảm khi các trường hợp cũ đã xử lý xong và chỉ gây nhiễu.",
+            "Đổi khi quy trình theo dõi phí nhà cung cấp thay đổi; ngày được tính theo múi giờ vận hành.",
+            "Giá trị ban đầu là 30 ngày (quyết định S311 của trưởng nhóm kỹ thuật: chỉ cảnh báo, không đổi phí của "
+            "đại lý).",
+        ),
+    ),
 }

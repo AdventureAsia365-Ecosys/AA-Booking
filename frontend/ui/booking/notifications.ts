@@ -26,6 +26,8 @@ export const NOTIFICATION_TYPE_LABEL: Record<string, string> = {
   "trip_case.gate_blocked": "Case cannot move on",
   // AA-1363 (bk-094): the daily alert of open lines of a trip starting soon (app/ops/open_lines_alert.py).
   "trip_case.open_lines": "Open lines before travel",
+  // AA-1412: an agency cancel left AA paying supplier fees (app/b2b/cancel_loss.py; audit.read holders only).
+  "cancel_cost.aa_loss": "AA pays supplier fees",
   "trip_check.due": "Trip check due",
   "supplier_booking.waiting": "Supplier not answering",
   "supplier_booking.cancel_with_supplier": "Cancel with supplier",

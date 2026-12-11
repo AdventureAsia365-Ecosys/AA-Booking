@@ -72,6 +72,7 @@ POLICY_SEED: dict[str, str] = {
     "supplier_bank_payout_lock_hours": "24",  # AA-1158 part 2 (bk-067)
     "supplier_bank_contact_change_days": "30",  # AA-1158 part 2 (bk-067)
     "rule_decisions_window_days": "1",  # AA-1405 (bk-097)
+    "cancellation_aa_loss_window_days": "30",  # AA-1412 (bk-097)
     # AA-1171 (bk-063)
     "ops_jobs_stuck_after_s": "900",
     "ops_jobs_overdue_factor": '"2"',

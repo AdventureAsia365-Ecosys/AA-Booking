@@ -238,6 +238,20 @@ export const MY_WORK_TILES: readonly MyWorkTileSpec[] = [
     empty: "None in this window",
     hideWhenEmpty: true,
   },
+  {
+    // AA-1412: agency cancellations that leave AA paying supplier fees (or with a supplier fee unknown), over Pricing >
+    // Policy cancellation_aa_loss_window_days (ICT days, today included). A watch row: no due date, no reminder; each
+    // named item is a case with AA's net and the suppliers, opening the case.
+    key: "cancellations_aa_loss",
+    capability: "audit.read",
+    group: "work",
+    path: "/audit-log",
+    label: "Cancellations where AA pays supplier fees (last {0} days)",
+    labelArg: "days",
+    aria: "Cancellations where AA pays supplier fees: open them in the audit log",
+    empty: "No cancellation costs AA",
+    itemType: "Cancelled booking",
+  },
 ];
 
 export const MY_WORK_CAPABILITIES: readonly string[] = [...new Set(MY_WORK_TILES.map((t) => t.capability))];

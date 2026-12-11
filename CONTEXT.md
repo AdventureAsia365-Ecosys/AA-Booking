@@ -2575,6 +2575,18 @@ Decisions in `docs/implementation-notes/AA-1365.md`.
   supplier exists yet; a request never answered costs nothing; no net or no tiers = no figure. Never in
   `booking.b2b.v1`. A supplier booking cancelled with no fee given records the tier fee (`supplier_cancel_fee`, the
   reason names the %); `GET /booking/supplier-bookings/{id}/cancel-fee-estimate` shows it first.
+- **AA pays supplier fees: a warning, never a fee change** (AA-1412, `app/b2b/cancel_loss.py`; tech lead S311: warn
+  only). Every recorded agency cancel (`cancel_in`, the B2B path and the staff cancel for the agency) computes the AA
+  view right after the `b2b_cancellations` row, before the cancel withdraws requested supplier bookings and requests
+  (the staff dry run's numbers). AA loses money, or a supplier fee is unknown: one audit row `b2b_cancellation.aa_loss`
+  (actor `system:cancel_costs`; amounts, supplier fee lines, the suppliers AA pays, policy id and scope) and one
+  shared-queue notification `cancel_cost.aa_loss` (family mapped to `audit.read`: only the business owner and the tech
+  lead see it). AA keeps money: nothing. The check runs in a savepoint and never raises: the agency's answer, fee and
+  cancel are the same with it on or failing. Watch tile `cancellations_aa_loss` (`audit.read`, in the cross-app
+  registry; "Cancellations where AA pays supplier fees (last N days)"): the rows of Pricing > Policy
+  `cancellation_aa_loss_window_days` (security section, administrator group, seeded 30; ICT days, today included),
+  read with the audit list's WHERE (`/audit-logs?action=b2b_cancellation.aa_loss&from=<day>&ops_days=true`), each
+  named item a case with AA's net, the suppliers and a link to the case. No due date, no reminder, no late count.
 - **The agency's own cancellation policy**: a `cancellation_policies` row with `party_tenant_id` (agency-wide) wins
   over the tour's and the default at the quote, the confirm lock, the hold answer and `GET /terms`. Staff: Pricing >
   Policy > Cancellation fees, "Agency (its own fees)"; same maker-checker.
