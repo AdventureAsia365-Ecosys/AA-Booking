@@ -91,12 +91,14 @@ ASSORTMENT = _ids("partner_assortment_rules", f"partner_id IN ({PARTNER})")
 # nor counts them), with the predicate that selects the agency's rows.
 EXTRA: dict[str, str] = {
     "booking.agency_invoice_line": f"invoice_id IN ({INVOICES})",
+    "booking.b2b_amendments": f"partner_id IN ({PARTNER})",
     "booking.b2b_final_quotes": f"partner_id IN ({PARTNER})",
     "booking.b2b_hold_lines": f"hold_id IN ({HOLDS})",
     "booking.b2b_line_reductions": f"partner_id IN ({PARTNER})",
     "booking.b2b_quote_line_parts": f"quote_id IN ({QUOTES})",
     "booking.b2b_quote_lines": f"quote_id IN ({QUOTES})",
     "booking.billing_terms": "party_tenant_id = $1",
+    "booking.cancellation_policies": "party_tenant_id = $1",
     "booking.departure_allotments": f"partner_id IN ({PARTNER})",
     "booking.departure_costs": f"supplier_booking_id IN ({SUPPLIER_BOOKINGS})",
     "booking.notification_reads": f"notification_id IN ({NOTIFICATIONS})",
