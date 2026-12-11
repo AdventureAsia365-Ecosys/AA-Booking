@@ -1316,6 +1316,77 @@
         "title": "AllotmentIn",
         "type": "object"
       },
+      "AmendIn": {
+        "additionalProperties": false,
+        "properties": {
+          "child_ages": {
+            "anyOf": [
+              {
+                "items": {
+                  "maximum": 17.0,
+                  "minimum": 0.0,
+                  "type": "integer"
+                },
+                "maxItems": 60,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "one age per child of the new party; needed when a hotel of the booking priced children by age",
+            "title": "Child Ages"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "party": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PartyIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason_code": {
+            "enum": [
+              "client_request",
+              "agency_request",
+              "other"
+            ],
+            "title": "Reason Code",
+            "type": "string"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
+          }
+        },
+        "required": [
+          "reason_code"
+        ],
+        "title": "AmendIn",
+        "type": "object"
+      },
       "AnswerIn": {
         "additionalProperties": false,
         "properties": {
@@ -2861,6 +2932,18 @@
       "CancellationPolicyCreate": {
         "additionalProperties": false,
         "properties": {
+          "agency_tenant_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agency Tenant Id"
+          },
           "note": {
             "anyOf": [
               {
@@ -9779,6 +9862,27 @@
         "title": "NoHotelNightsIn",
         "type": "object"
       },
+      "OfferIn": {
+        "additionalProperties": false,
+        "properties": {
+          "component_ids": {
+            "items": {
+              "maxLength": 64,
+              "minLength": 4,
+              "type": "string"
+            },
+            "maxItems": 10,
+            "minItems": 1,
+            "title": "Component Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "component_ids"
+        ],
+        "title": "OfferIn",
+        "type": "object"
+      },
       "OpsContact": {
         "additionalProperties": false,
         "properties": {
@@ -10317,6 +10421,36 @@
           "tier_code"
         ],
         "title": "PartnerTierPatch",
+        "type": "object"
+      },
+      "PartyIn": {
+        "additionalProperties": false,
+        "properties": {
+          "adult": {
+            "maximum": 60.0,
+            "minimum": 1.0,
+            "title": "Adult",
+            "type": "integer"
+          },
+          "child": {
+            "default": 0,
+            "maximum": 60.0,
+            "minimum": 0.0,
+            "title": "Child",
+            "type": "integer"
+          },
+          "infant": {
+            "default": 0,
+            "maximum": 20.0,
+            "minimum": 0.0,
+            "title": "Infant",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "adult"
+        ],
+        "title": "PartyIn",
         "type": "object"
       },
       "Pax": {
@@ -18667,6 +18801,260 @@
         ]
       }
     },
+    "/booking/b2b-desk/bookings/{ref}/amendments": {
+      "get": {
+        "operationId": "list_amendments_booking_b2b_desk_bookings__ref__amendments_get",
+        "parameters": [
+          {
+            "description": "trip case id or code",
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "description": "trip case id or code",
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response List Amendments Booking B2B Desk Bookings  Ref  Amendments Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Amendments",
+        "tags": [
+          "b2b"
+        ]
+      },
+      "post": {
+        "description": "Ask for new dates and/or a new party: the booking is priced again and its suppliers asked (``dry_run``: the\nprice only, nothing kept, nobody asked).",
+        "operationId": "request_amendment_booking_b2b_desk_bookings__ref__amendments_post",
+        "parameters": [
+          {
+            "description": "trip case id or code",
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "description": "trip case id or code",
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Ref",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Dry Run",
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AmendIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Request Amendment Booking B2B Desk Bookings  Ref  Amendments Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Request Amendment",
+        "tags": [
+          "b2b"
+        ]
+      }
+    },
+    "/booking/b2b-desk/bookings/{ref}/amendments/{code}/apply": {
+      "post": {
+        "description": "Every supplier of the amendment said yes: the booking holds its final quote and moves to the new dates.",
+        "operationId": "apply_amendment_booking_b2b_desk_bookings__ref__amendments__code__apply_post",
+        "parameters": [
+          {
+            "description": "trip case id or code",
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "description": "trip case id or code",
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Ref",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "maxLength": 24,
+              "pattern": "^AM-[0-9]{6,}$",
+              "title": "Code",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Apply Amendment Booking B2B Desk Bookings  Ref  Amendments  Code  Apply Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Apply Amendment",
+        "tags": [
+          "b2b"
+        ]
+      }
+    },
+    "/booking/b2b-desk/bookings/{ref}/amendments/{code}/withdraw": {
+      "post": {
+        "operationId": "withdraw_amendment_booking_b2b_desk_bookings__ref__amendments__code__withdraw_post",
+        "parameters": [
+          {
+            "description": "trip case id or code",
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "description": "trip case id or code",
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Ref",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "maxLength": 24,
+              "pattern": "^AM-[0-9]{6,}$",
+              "title": "Code",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Withdraw Amendment Booking B2B Desk Bookings  Ref  Amendments  Code  Withdraw Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Withdraw Amendment",
+        "tags": [
+          "b2b"
+        ]
+      }
+    },
     "/booking/b2b-desk/bookings/{ref}/cancel": {
       "post": {
         "operationId": "cancel_for_agency_booking_b2b_desk_bookings__ref__cancel_post",
@@ -21783,6 +22171,124 @@
           }
         ],
         "summary": "Get Request",
+        "tags": [
+          "b2b"
+        ]
+      }
+    },
+    "/booking/b2b-desk/supplier-requests/{ref}/alternatives": {
+      "get": {
+        "description": "Same-class alternatives of each item of a declined supplier request.",
+        "operationId": "list_alternatives_booking_b2b_desk_supplier_requests__ref__alternatives_get",
+        "parameters": [
+          {
+            "description": "supplier request id or code",
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "description": "supplier request id or code",
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response List Alternatives Booking B2B Desk Supplier Requests  Ref  Alternatives Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Alternatives",
+        "tags": [
+          "b2b"
+        ]
+      }
+    },
+    "/booking/b2b-desk/supplier-requests/{ref}/alternatives/offer": {
+      "post": {
+        "description": "Record the alternatives offered to the agency and answer the text to send it.",
+        "operationId": "offer_alternatives_booking_b2b_desk_supplier_requests__ref__alternatives_offer_post",
+        "parameters": [
+          {
+            "description": "supplier request id or code",
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "description": "supplier request id or code",
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfferIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Offer Alternatives Booking B2B Desk Supplier Requests  Ref  Alternatives Offer Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Offer Alternatives",
         "tags": [
           "b2b"
         ]
@@ -31522,6 +32028,23 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "agency_tenant_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agency Tenant Id"
+            }
           }
         ],
         "responses": {
@@ -37379,6 +37902,59 @@
           }
         ],
         "summary": "Record Cancel Fee",
+        "tags": [
+          "operations"
+        ]
+      }
+    },
+    "/booking/supplier-bookings/{booking_id}/cancel-fee-estimate": {
+      "get": {
+        "description": "The supplier's fee if this booking were cancelled today, from its contract's tiers (``basis`` ``contract_tiers``;\n``not_confirmed`` / ``no_net`` / ``no_tiers`` give no figure). Needs ``pricing.read`` (a net amount).",
+        "operationId": "cancel_fee_estimate_booking_supplier_bookings__booking_id__cancel_fee_estimate_get",
+        "parameters": [
+          {
+            "description": "supplier booking UUID",
+            "in": "path",
+            "name": "booking_id",
+            "required": true,
+            "schema": {
+              "description": "supplier booking UUID",
+              "format": "uuid",
+              "title": "Booking Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Cancel Fee Estimate Booking Supplier Bookings  Booking Id  Cancel Fee Estimate Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Cancel Fee Estimate",
         "tags": [
           "operations"
         ]

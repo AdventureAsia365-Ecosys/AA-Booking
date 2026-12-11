@@ -37,7 +37,7 @@ import asyncpg
 
 from app import audit
 from app.auth.staff import Staff
-from app.b2b import cancellation
+from app.b2b import cancel_costs, cancellation
 from app.b2b.desk_bookings import staff_error
 from app.b2b.errors import B2BError
 from app.errors import Conflict, Forbidden, Invalid, NotFound
@@ -199,27 +199,41 @@ async def staff_cancel(
     now = now or datetime.now(UTC)
     async with pool.acquire() as conn, conn.transaction():
         booking = await staff_booking(conn, ref)
+        args = {
+            "partner_id": booking["partner_id"],
+            "client_id": booking["m2m_client_id"],
+            "booking_id": booking["trip_case_id"],
+            "reason_code": reason_code,
+            "idempotency_key": idempotency_key,
+            "now": now,
+            "entered_by": staff.cis_user_id,
+        }
         try:
-            result = await cancellation.cancel_in(
-                conn,
-                partner_id=booking["partner_id"],
-                client_id=booking["m2m_client_id"],
-                booking_id=booking["trip_case_id"],
-                reason_code=reason_code,
-                dry_run=dry_run,
-                idempotency_key=idempotency_key,
-                now=now,
-                entered_by=staff.cis_user_id,
-            )
+            # AA-1365: AA's side (supplier fees, AA's net) is read before a real cancel withdraws requested bookings.
+            view = await _aa_view(conn, staff, booking, args, now)
+            result = await cancellation.cancel_in(conn, dry_run=dry_run, **args)
         except B2BError as exc:
             raise staff_error(exc) from None
-        out: dict[str, Any] = {**result, "trip_case_code": booking["code"], "cancellation": None}
+        out: dict[str, Any] = {**result, "trip_case_code": booking["code"], "cancellation": None, "aa_view": view}
         if not dry_run:
             if fee_override_pct is not None:
                 await _request(conn, staff, booking, fee_override_pct, waive_reason)
             row = await conn.fetchrow(CANCELLATION_SQL, booking["trip_case_id"])
             out["cancellation"] = cancellation_out(row, staff) if row else None
     return out
+
+
+async def _aa_view(
+    conn: asyncpg.Connection, staff: Staff, booking: Any, args: dict[str, Any], now: datetime
+) -> dict[str, Any] | None:
+    """AA-1365: what the suppliers charge and what AA keeps (``app.b2b.cancel_costs``); nets, so ``pricing.read``
+    only. A booking already cancelled answers its stored result and no view."""
+    if not staff.can("pricing.read") or await conn.fetchval(
+        "SELECT 1 FROM booking.b2b_cancellations WHERE trip_case_id = $1::uuid", booking["trip_case_id"]
+    ):
+        return None
+    preview = await cancellation.cancel_in(conn, dry_run=True, **args)
+    return await cancel_costs.aa_view(conn, booking["trip_case_id"], preview, now.astimezone(UTC).date())
 
 
 async def _locked_cancellation(conn: asyncpg.Connection, booking: Any) -> Any:

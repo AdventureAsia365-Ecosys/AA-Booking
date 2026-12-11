@@ -728,7 +728,7 @@ async def confirm_in(
     found = await confirm_gate.require(conn, hold, held, caller, supplier_override)  # AA-1358: suppliers said yes
     case_id, code = await _open_case(conn, caller, hold, quote, lines)
     # AA-974: the cancellation policy in force today is locked on the hold; a later cancel charges by it.
-    policy = await cancellation.policy_for_lines(conn, lines, datetime.now(UTC).date())
+    policy = await cancellation.policy_for_lines(conn, lines, datetime.now(UTC).date(), partner_id=hold["partner_id"])
     # The hold first: the line.confirmed events (bk-022 trigger on the lines) read its trip case as booking_id.
     await conn.execute(
         "UPDATE booking.b2b_holds SET status = 'confirmed', confirmed_at = now(), trip_case_id = $2::uuid,"

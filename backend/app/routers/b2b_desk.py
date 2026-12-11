@@ -361,9 +361,9 @@ FROM booking.b2b_partners WHERE status = 'active' ORDER BY agency_name
 
 
 async def _agency_picker(staff: Annotated[Staff, Depends(current_staff)]) -> Staff:
-    """Who picks an agency: staff entering a booking (``b2b_desk.book``) or setting a tour's agency terms
-    (``billing_config.write``, finance)."""
-    if not (staff.can("b2b_desk.book") or staff.can("billing_config.write")):
+    """Who picks an agency: staff entering a booking (``b2b_desk.book``), setting a tour's agency terms
+    (``billing_config.write``, finance) or an agency's own cancellation fees (``pricing.write``)."""
+    if not (staff.can("b2b_desk.book") or staff.can("billing_config.write") or staff.can("pricing.write")):
         raise HTTPException(status_code=403, detail="forbidden")
     return staff
 

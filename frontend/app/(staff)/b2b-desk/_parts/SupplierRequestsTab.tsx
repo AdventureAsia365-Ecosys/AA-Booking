@@ -10,6 +10,7 @@
 //   - each row says what is asked: the supplier in bold, then "tour / hotel · date · nights · travellers", the agency
 //     and the request code in grey, the due chip ("in 5 h" / "2 h late"), the supplier price, and ONE primary action
 //     (Record answer); remind and withdraw sit in the row menu;
+//   - AA-1365: a declined request offers "Alternatives" (AlternativesDrawer.tsx: same class, other suppliers).
 //   - "Record answer" is a right-side drawer with a price preview and Save & next (RecordAnswerDrawer.tsx);
 //   - select rows → "Remind selected": the server checks each again and the toast says "2 reminded, 1 skipped: …";
 //   - the state chips carry their counts (the same numbers as the desk header), and test data stays hidden unless
@@ -45,6 +46,8 @@ import {
   type RowMenuItem,
 } from "@/ui";
 import { useT } from "@/ui/core/useI18n";
+import { AlternativesDrawer } from "./AlternativesDrawer";
+import { MSG as ALT_MSG } from "./AlternativesDrawer.messages";
 import { RecordAnswerDrawer } from "./RecordAnswerDrawer";
 import { AskedLine, DueChip, StatePill } from "./SupplierRequestCells";
 import { MSG } from "./SupplierRequestsTab.messages";
@@ -114,10 +117,12 @@ interface Actions {
   answer: (r: SupplierRequestRow) => void;
   remind: (r: SupplierRequestRow) => void;
   withdraw: (r: SupplierRequestRow) => void;
+  alternatives: (r: SupplierRequestRow) => void; // AA-1365: same-class alternatives after a decline
 }
 
 function ActionsCell({ r, on }: { r: SupplierRequestRow; on: Actions }) {
   const t = useTabT();
+  const tAlt = useT(ALT_MSG);
   const live = r.status === "open" || r.status === "confirmed" || r.status === "confirmed_new_net";
   const menu: RowMenuItem[] = [];
   if (r.status === "open") menu.push({ label: t("Remind now"), onSelect: () => on.remind(r) });
@@ -127,6 +132,11 @@ function ActionsCell({ r, on }: { r: SupplierRequestRow; on: Actions }) {
       {r.status === "open" && (
         <Button size="sm" variant="primary" onClick={() => on.answer(r)} ariaLabel={t("Record the answer of {0}", r.code)}>
           {t("Record answer")}
+        </Button>
+      )}
+      {r.status === "declined" && (
+        <Button size="sm" variant="ghost" onClick={() => on.alternatives(r)}>
+          {tAlt("Alternatives")}
         </Button>
       )}
       {menu.length > 0 && <RowMenu items={menu} label={t("More actions for {0}", r.code)} />}
@@ -253,10 +263,16 @@ export function SupplierRequestsTab() {
   });
   const [answering, setAnswering] = useState<SupplierRequestRow | null>(null);
   const [withdrawing, setWithdrawing] = useState<SupplierRequestRow | null>(null);
+  const [alternativesOf, setAlternativesOf] = useState<string | null>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: ["b2b-desk"] });
   const { remind, remindMany, withdraw } = useRequestActions(refresh);
   const rows = list.data?.items ?? [];
-  const actions: Actions = { answer: setAnswering, remind: remind.mutate, withdraw: setWithdrawing };
+  const actions: Actions = {
+    answer: setAnswering,
+    remind: remind.mutate,
+    withdraw: setWithdrawing,
+    alternatives: (r) => setAlternativesOf(r.code),
+  };
 
   return (
     <>
@@ -307,6 +323,7 @@ export function SupplierRequestsTab() {
         withdraw={withdraw}
         refresh={refresh}
       />
+      <AlternativesDrawer code={alternativesOf} onClose={() => setAlternativesOf(null)} />
     </>
   );
 }

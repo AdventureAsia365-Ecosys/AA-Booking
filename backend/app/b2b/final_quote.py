@@ -494,6 +494,41 @@ async def _guard(conn: asyncpg.Connection, hold: Any, stage: str, provisional: D
     return hold_stage(AFTER_HOLD, Decimal(carried) if carried is not None else provisional, total)
 
 
+async def copy_priced(
+    conn: asyncpg.Connection,
+    quote: Any,
+    priced: list[tuple[Any, Decimal, Decimal]],
+    ratios: dict[str, Decimal],
+    *,
+    total: Decimal,
+    digest: str,
+    until: datetime,
+    now: datetime,
+) -> str:
+    """Store the priced copy of ``quote`` (its lines at the final prices, its parts and request items with the new
+    nets scaled by each request's ratio) and return its id. AA-1365: an amendment's final quote uses it too."""
+    final_id = await conn.fetchval(INSERT_QUOTE_SQL, quote["id"], total, digest, until, now)
+    await conn.execute(
+        INSERT_LINES_SQL,
+        quote["id"],
+        final_id,
+        [line["line_no"] for line, _, _ in priced],
+        [price for _, price, _ in priced],
+        [net for _, _, net in priced],
+    )
+    part_keys = await conn.fetch(
+        "SELECT i.line_no, unnest(i.part_nos) AS part_no, i.supplier_request_id::text AS request_id"
+        " FROM booking.supplier_request_items i WHERE i.quote_id = $1::uuid",
+        quote["id"],
+    )
+    scaled = [(p["line_no"], p["part_no"], ratios[p["request_id"]]) for p in part_keys if p["request_id"] in ratios]
+    await conn.execute(
+        INSERT_PARTS_SQL, quote["id"], final_id, [s[0] for s in scaled], [s[1] for s in scaled], [s[2] for s in scaled]
+    )
+    await conn.execute(INSERT_ITEMS_SQL, quote["id"], final_id, list(ratios), list(ratios.values()))
+    return final_id
+
+
 async def _store(
     conn: asyncpg.Connection,
     hold: Any,
@@ -513,25 +548,7 @@ async def _store(
         kept = await price_hold.for_final_quote(conn, hold["id"], quote["id"], hold["expires_at"], now)
     except policy_values.PolicyUnavailable as exc:  # AA-side data missing: like a missing FX rate (503)
         raise B2BError("unavailable", f"the hold after a price change cannot be set: {exc}") from None
-    final_id = await conn.fetchval(INSERT_QUOTE_SQL, quote["id"], total, digest, kept.until, now)
-    await conn.execute(
-        INSERT_LINES_SQL,
-        quote["id"],
-        final_id,
-        [line["line_no"] for line, _, _ in priced],
-        [price for _, price, _ in priced],
-        [net for _, _, net in priced],
-    )
-    part_keys = await conn.fetch(
-        "SELECT i.line_no, unnest(i.part_nos) AS part_no, i.supplier_request_id::text AS request_id"
-        " FROM booking.supplier_request_items i WHERE i.quote_id = $1::uuid",
-        quote["id"],
-    )
-    scaled = [(p["line_no"], p["part_no"], ratios[p["request_id"]]) for p in part_keys if p["request_id"] in ratios]
-    await conn.execute(
-        INSERT_PARTS_SQL, quote["id"], final_id, [s[0] for s in scaled], [s[1] for s in scaled], [s[2] for s in scaled]
-    )
-    await conn.execute(INSERT_ITEMS_SQL, quote["id"], final_id, list(ratios), list(ratios.values()))
+    final_id = await copy_priced(conn, quote, priced, ratios, total=total, digest=digest, until=kept.until, now=now)
     row_id = await conn.fetchval(
         INSERT_FINAL_SQL,
         hold["id"],

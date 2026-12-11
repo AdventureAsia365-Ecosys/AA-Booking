@@ -95,7 +95,7 @@ async def test_policy_of_booking_locked_else_in_force_at_confirm() -> None:
     got = await cancellation.policy_of_booking(conn, policy_id=None, quote_id=QUOTE, confirmed_at=NOW)
     assert got is not None
     [args] = conn.sql("JOIN booking.policy_approvals a")
-    assert args == ("b2b", PLAN, NOW.date(), NOW)
+    assert args == ("b2b", PLAN, NOW.date(), NOW, None, None)
 
 
 @pytest.mark.asyncio

@@ -40,13 +40,13 @@ def _order_by(sql: str, *, cte: bool) -> str:
             "cancellation.LIST_SQL in_force",
             cancellation.LIST_SQL,
             True,
-            "p.channel, p.trip_plan_id, p.valid_from DESC, ap.approved_at DESC, p.id DESC",
+            "p.channel, p.trip_plan_id, p.party_tenant_id, p.valid_from DESC, ap.approved_at DESC, p.id DESC",
         ),
         (
             "cancellation.IN_FORCE_SQL",
             cancellation.IN_FORCE_SQL,
             False,
-            "(p.trip_plan_id IS NULL), p.valid_from DESC, a.approved_at DESC, p.id DESC",
+            "(p.party_tenant_id IS NULL), (p.trip_plan_id IS NULL), p.valid_from DESC, a.approved_at DESC, p.id DESC",
         ),
     ],
 )

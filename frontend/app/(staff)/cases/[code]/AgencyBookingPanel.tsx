@@ -7,6 +7,8 @@
 //   for a lower fee or a waiver with a reason.
 // - The cancellation card: the policy fee, the fee charged, a lower fee waiting for approval (a second person with
 //   b2b_desk.approve approves or rejects it, never the one who asked).
+// - AA-1365: the cancel preview shows AA's side (supplier fees from the contract tiers, AA's net; AaViewCard), and
+//   "Dates and party" asks the suppliers again for new dates or a new party (AmendmentsCard).
 // Every change reaches the agency's CRM as an event. Travellers are counts by age band only.
 
 import { useState } from "react";
@@ -33,7 +35,9 @@ import { Button, DateText, Field, FormDrawer, Input, Pill, Section, Select, Text
 import { useT } from "@/ui/core/useI18n";
 import { useBookingFormat } from "@/ui/local/useBookingFormat";
 import { useTx } from "@/ui/local/useTx";
+import { AaViewCard } from "./AaViewCard";
 import { MSG } from "./AgencyBookingPanel.messages";
+import { AmendmentsCard } from "./AmendmentsCard";
 import { BookingTermsNote } from "./BookingTermsNote";
 import { DoubleDinnerNote } from "./DoubleDinnerNote";
 
@@ -174,6 +178,7 @@ export function AgencyBookingPanel({ c }: { c: TripCaseDetail }) {
       ) : (
         <p className="text-[13px] text-muted">{t("Confirmed. No cancellation.")}</p>
       )}
+      <AmendmentsCard code={c.code} canBook={canBook} live={live} />
       {(reductions.data?.items.length ?? 0) > 0 && (
         <div className="mt-4">
           <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted">{t("Fewer travellers")}</p>
@@ -328,6 +333,7 @@ function CancelDrawer({ code, onClose, onDone }: { code: string; onClose: () => 
             </p>
           </div>
         )}
+        {preview?.aa_view && <AaViewCard view={preview.aa_view} />}
       </div>
     </FormDrawer>
   );
