@@ -3882,6 +3882,18 @@ quote, old and new start date and party, totals `conf:commercial`, status `waiti
 `withdrawn` once, guard trigger `b2b_amendments_guard`, one waiting per hold; the app updates the decision columns
 only). No free text, no personal data.
 
+### `bk-097` (AA-1405 and AA-1412: the rule decisions and AA-loss watch tiles — needs `bk-050`, `bk-064`)
+
+A **contract** file (MIG-4; the code PRs raise readiness to bk-097). Two pricing policy parameters, version 1 made by
+the migration and approved by another actor, Pricing > Policy section security, administrator group:
+`rule_decisions_window_days` = 1 (ICT days the "Decided by rules" tile counts back; a Monday also covers Saturday and
+Sunday) and `cancellation_aa_loss_window_days` = 30 (ICT days, today included, of the "Cancellations where AA pays
+supplier fees" tile). The partial index `audit_logs_auto_rule_idx` (`after ->> 'auto_rule'`, the bk-064 pattern) and
+the CHECK `audit_logs_auto_rule_chk`: only a listed rule decision may carry `after.auto_rule` (today one entry: a system
+`b2b_line.accepted` by `system:supplier_confirmation` with rule `supplier_full_confirm`); no money, approval,
+staff or housekeeping row can (a row with no `actor_ref` is refused too). No new table, no personal data. The running
+code neither writes the marker nor reads the keys until the code PRs.
+
 ## Out of scope today
 
 A payment provider (money is marked by hand, AA-682 D6), tax lines / the legal VAT e-invoice on the B2C invoices
