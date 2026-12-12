@@ -248,7 +248,7 @@ function VersionPanel({ id, onBack }: { id: string; onBack: () => void }) {
           </div>
           {/* Above both branches, so the per-draft results of "Submit all drafts of this import file" stay shown after
               the opened draft turns pending (AA-1400). */}
-          <ImportFileSubmit detail={d} canSubmit={d.status === "draft" && d.created_by.id === me && canWrite} />
+          <ImportFileSubmit detail={d} />
           {d.status === "draft" && d.created_by.id === me && canWrite ? (
             <>
               <DraftBand detail={d} onDone={onBack} />

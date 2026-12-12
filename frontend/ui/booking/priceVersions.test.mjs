@@ -8,6 +8,7 @@ import {
   SHEET_REASONS,
   batchChunks,
   batchSelection,
+  canSubmitFile,
   changeActions,
   changeText,
   eligibleIds,
@@ -144,4 +145,13 @@ test("the confirm lists exactly the ticked versions, in sheet order", () => {
   const items = [{ id: "a", label: "A" }, { id: "b", label: "B" }, { id: "c", label: "C" }];
   assert.deepEqual(selectedRows(items, [{ id: "c" }, { id: "a" }]).map((i) => i.id), ["a", "c"]);
   assert.deepEqual(selectedRows(items, []), []);
+});
+
+test("submit-all-drafts shows only on the caller's own open import draft, with write rights", () => {
+  const draft = { source: "import", status: "draft", created_by: who("maker") };
+  assert.equal(canSubmitFile(draft, "maker", true), true);
+  assert.equal(canSubmitFile(draft, "maker", false), false);
+  assert.equal(canSubmitFile(draft, "someone-else", true), false);
+  assert.equal(canSubmitFile({ ...draft, status: "pending" }, "maker", true), false);
+  assert.equal(canSubmitFile({ ...draft, source: "manual" }, "maker", true), false);
 });

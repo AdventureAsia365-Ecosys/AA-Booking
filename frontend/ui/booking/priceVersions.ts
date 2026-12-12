@@ -213,3 +213,13 @@ export function selectedRows<T extends { id: string }>(items: readonly T[], sele
   const ids = new Set(selection.map((s) => s.id));
   return items.filter((i) => ids.has(i.id));
 }
+
+/** "Submit all drafts of this import file" shows only on the caller's own open workbook-import draft, for someone who
+ *  may write versions (ImportFileSubmit.tsx). Pure. */
+export function canSubmitFile(
+  detail: { source: string; status: string; created_by: { id: string } },
+  me: string,
+  canWrite: boolean,
+): boolean {
+  return canWrite && detail.source === "import" && detail.status === "draft" && detail.created_by.id === me;
+}

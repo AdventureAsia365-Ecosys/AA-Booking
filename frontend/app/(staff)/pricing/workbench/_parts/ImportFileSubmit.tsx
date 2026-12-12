@@ -11,7 +11,8 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { priceVersionsApi, type BatchRowResult, type VersionDetail } from "@/lib/api/priceVersions";
-import { Button, ProposeFormDrawer, useT, useToast } from "@/ui";
+import { Button, ProposeFormDrawer, useCan, useStaff, useT, useToast } from "@/ui";
+import { canSubmitFile } from "@/ui/booking/priceVersions";
 import { REASON_MAX } from "@/ui/booking/proposePricing";
 import { errorText } from "./VersionDecisions";
 import { R } from "./reviewSheet.messages";
@@ -46,43 +47,71 @@ function FileResults({ done }: { done: Done }) {
   );
 }
 
-/** `canSubmit`: the version is the caller's own open draft and they may write versions (the button shows only then).
- *  The results of a submit stay shown whatever the version's status is now. */
-export function ImportFileSubmit({ detail, canSubmit }: { detail: VersionDetail; canSubmit: boolean }) {
+/** The submit of every draft of the file: on an answer, the per-draft results from the list taken at Submit (and any
+ *  draft the server added since), the drawer closed, the lists reloaded. */
+function useFileSubmit(detail: VersionDetail, onDone: (done: Done) => void, onFail: (message: string) => void) {
   const t = useT(R);
   const toast = useToast();
   const qc = useQueryClient();
-  const [open, setOpen] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<Done | null>(null);
-  const drafts = useQuery({
-    queryKey: ["price-versions", "import-file", detail.id],
-    queryFn: () => priceVersionsApi.importFileDrafts(detail.id),
-    enabled: open,
-  });
-  const list: Draft[] = drafts.data?.items ?? [];
-  const submit = useMutation({
+  return useMutation({
     mutationFn: ({ reason }: { reason: string; snapshot: Draft[] }) => priceVersionsApi.submitImportFile(detail.id, reason),
     onSuccess: (out, { snapshot }) => {
-      // Every draft the server answered for, in the order of the list the maker saw (and any it added since).
       const known = new Set(snapshot.map((d) => d.id));
       const extra = out.items
         .filter((r) => !known.has(r.id))
         .map((r) => ({ id: r.id, source_id: r.source_id ?? "", version_no: r.version_no ?? 0, label: "—" }));
-      setDone({ drafts: [...snapshot, ...extra], results: new Map(out.items.map((r) => [r.id, r])) });
-      setOpen(false);
+      onDone({ drafts: [...snapshot, ...extra], results: new Map(out.items.map((r) => [r.id, r])) });
       if (out.submitted < out.items.length) toast.error(t("filePartial", out.submitted, out.items.length));
       else toast.success(t("fileDone", out.submitted, out.items.length));
       qc.invalidateQueries({ queryKey: ["price-versions"] });
       qc.invalidateQueries({ queryKey: ["price-workbench"] });
     },
     onError: (err) => {
-      setError(errorText(err, t("failed")));
+      onFail(errorText(err, t("failed")));
       // A failed request may still have submitted some drafts: reload what is still open.
       qc.invalidateQueries({ queryKey: ["price-versions"] });
     },
   });
-  const showButton = canSubmit && detail.source === "import" && detail.status === "draft";
+}
+
+/** The propose drawer: the maker's open drafts of the file (taken as the list when Submit is pressed) and one reason. */
+function FileDrawer({ detail, onClose, onDone }: { detail: VersionDetail; onClose: () => void; onDone: (done: Done) => void }) {
+  const t = useT(R);
+  const [error, setError] = useState<string | null>(null);
+  const drafts = useQuery({
+    queryKey: ["price-versions", "import-file", detail.id],
+    queryFn: () => priceVersionsApi.importFileDrafts(detail.id),
+  });
+  const list: Draft[] = drafts.data?.items ?? [];
+  const submit = useFileSubmit(detail, onDone, setError);
+  return (
+    <ProposeFormDrawer
+      testId="import-file-submit-drawer"
+      onClose={onClose}
+      title={t("fileTitle")}
+      objectLabel={t("fileObject")}
+      object={detail.label}
+      intro={drafts.data ? t("fileIntro", list.length) : t("fileLoading")}
+      preview={<DraftList drafts={list} results={new Map()} />}
+      reason={{ required: true, label: t("reason"), maxLength: REASON_MAX }}
+      whoCanApprove={t("fileWho")}
+      busy={submit.isPending || !drafts.data}
+      error={error}
+      onSubmit={({ reason }) => {
+        setError(null);
+        submit.mutate({ reason, snapshot: list });
+      }}
+    />
+  );
+}
+
+/** Rendered by the version panel above its draft / pending branches: the results of a submit stay shown (and the
+ *  drawer stays mounted) whatever the version's status is now. */
+export function ImportFileSubmit({ detail }: { detail: VersionDetail }) {
+  const t = useT(R);
+  const showButton = canSubmitFile(detail, useStaff().cis_user_id, useCan("price_version.write"));
+  const [open, setOpen] = useState(false);
+  const [done, setDone] = useState<Done | null>(null);
   if (!showButton && !open && !done) return null;
   return (
     <>
@@ -93,21 +122,12 @@ export function ImportFileSubmit({ detail, canSubmit }: { detail: VersionDetail;
       )}
       {done && <FileResults done={done} />}
       {open && (
-        <ProposeFormDrawer
-          testId="import-file-submit-drawer"
+        <FileDrawer
+          detail={detail}
           onClose={() => setOpen(false)}
-          title={t("fileTitle")}
-          objectLabel={t("fileObject")}
-          object={detail.label}
-          intro={drafts.data ? t("fileIntro", list.length) : t("fileLoading")}
-          preview={<DraftList drafts={list} results={new Map()} />}
-          reason={{ required: true, label: t("reason"), maxLength: REASON_MAX }}
-          whoCanApprove={t("fileWho")}
-          busy={submit.isPending || !drafts.data}
-          error={error}
-          onSubmit={({ reason }) => {
-            setError(null);
-            submit.mutate({ reason, snapshot: list });
+          onDone={(d) => {
+            setDone(d);
+            setOpen(false);
           }}
         />
       )}
