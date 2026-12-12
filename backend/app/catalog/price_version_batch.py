@@ -63,7 +63,7 @@ B2B = "b2b"
 # The most versions one approve-batch request may carry: an API input bound that keeps one request (each item an
 # approval, a re-check and a matrix rebuild) far inside the API Gateway timeout. Not a business cap: the review sheet
 # sends a larger selection as several requests of BATCH_CHUNK (frontend ui/booking/priceVersions.ts).
-BATCH_MAX = 50
+BATCH_MAX = 50  # technical-constant: API input bound of one request, not a business limit
 DETAIL_SQL = "SELECT id::text AS id, diff, impact FROM booking.price_list_versions WHERE id = ANY($1::uuid[])"
 MARGINS_SQL = (
     "SELECT version_id::text AS version_id, position, effective_margin FROM booking.price_list_version_rows"
