@@ -106,7 +106,7 @@ async def _pending(
 async def _approved_audits(admin: asyncpg.Connection, ids: list[str]) -> list[dict[str, Any]]:  # noqa: F811
     rows = await admin.fetch(
         "SELECT entity_id::text AS id, actor_ref, after FROM booking.audit_logs WHERE action = 'price_version.approved'"
-        " AND entity_id = ANY($1::uuid[]) ORDER BY created_at",
+        " AND entity_id = ANY($1::uuid[]) ORDER BY entity_id",
         ids,
     )
     return [{"id": r["id"], "actor": r["actor_ref"], **_json(r["after"])} for r in rows]
