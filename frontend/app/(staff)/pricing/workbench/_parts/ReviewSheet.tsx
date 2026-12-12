@@ -53,7 +53,7 @@ function SheetRow({
       <span className="flex min-w-0 flex-wrap items-start gap-2">
         <Checkbox checked={ticked} disabled={!item.eligible} onChange={(e) => onTick(e.target.checked)} aria-label={t("pick", title) as string} />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="break-words text-[13px] font-semibold text-ink">{title}</span>
+          <span className="break-words text-sm font-semibold text-ink">{title}</span>
           <span className="text-xs text-muted">
             {t("by", who(item.created_by))} · {summaryText(t, item)}
           </span>
@@ -89,7 +89,7 @@ function Results({ rows }: { rows: { item: ReviewSheetItem; result: BatchRowResu
   const t = useT(R);
   return (
     <section className="flex flex-col gap-1 rounded-md border border-line bg-bg px-4 py-3" data-testid="review-sheet-results">
-      <h3 className="text-[13px] font-semibold text-ink">{t("resultsTitle")}</h3>
+      <h3 className="text-sm font-semibold text-ink">{t("resultsTitle")}</h3>
       {rows.map(({ item, result }) => (
         <span key={item.id} className={`break-words text-xs ${result.ok ? "text-body" : "text-danger"}`}>
           {t("version", item.source_id, item.version_no, item.label)}: {resultText(t, result)}
@@ -111,7 +111,7 @@ function SheetBody({
   onOpen: (tourKey: string) => void;
 }) {
   const t = useT(R);
-  if (items.length === 0) return <p className="text-[13px] text-muted">{t("empty")}</p>;
+  if (items.length === 0) return <p className="text-sm text-muted">{t("empty")}</p>;
   return (
     <ul className="rounded-md border border-line">
       {items.map((item) => (
@@ -120,6 +120,12 @@ function SheetBody({
       ))}
     </ul>
   );
+}
+
+function Loading({ error }: { error: unknown }) {
+  const t = useT(R);
+  if (error) return <p className="text-sm text-danger">{errorText(error, t("loadFailed"))}</p>;
+  return <p className="text-sm text-muted">{t("loading")}</p>;
 }
 
 export function ReviewSheet({ onClose, onOpen }: { onClose: () => void; onOpen: (tourKey: string) => void }) {
@@ -169,11 +175,9 @@ export function ReviewSheet({ onClose, onOpen }: { onClose: () => void; onOpen: 
   return (
     <Drawer open onClose={onClose} title={t("title")} width={880} footer={footer} testId="review-sheet">
       <div className="flex flex-col gap-3">
-        <p className="text-[13px] text-body">{t("intro")}</p>
+        <p className="text-sm text-body">{t("intro")}</p>
         {results.length > 0 && <Results rows={results} />}
-        {q.isError && <p className="text-[13px] text-danger">{errorText(q.error, t("loadFailed"))}</p>}
-        {q.isLoading && <p className="text-[13px] text-muted">{t("loading")}</p>}
-        {q.data && <SheetBody items={items} chosen={chosen} onTick={tick} onOpen={onOpen} />}
+        {q.data ? <SheetBody items={items} chosen={chosen} onTick={tick} onOpen={onOpen} /> : <Loading error={q.error} />}
       </div>
       <ConfirmDialog
         open={confirming}
