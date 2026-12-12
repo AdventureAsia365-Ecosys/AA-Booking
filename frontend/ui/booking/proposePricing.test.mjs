@@ -167,9 +167,15 @@ test("every Pricing proposal uses the ProposeFormDrawer (no 'Save as pending', n
 const DECIDE_CALL = /\.(approve[A-Za-z]*|decide[A-Z][A-Za-z]*|reject[A-Za-z]*|withdraw[A-Za-z]*|discard[A-Za-z]*)\(/;
 const BAND = /<(PendingBand|PolicyPendingBand|ChangePendingBand|AgencyPendingBand|ParamPendingBand|ParamDraftBand)\b/;
 
+// AA-1400 (S312): the one batch decision. The review sheet approves several server-checked clean price versions in one
+// action (each still its own approval and audit row) behind one kit confirm; the kit PendingBand decides one row at a
+// time and has no batch mode yet. Every other decision on that sheet opens the version, where its PendingBand decides.
+const BATCH_DECISION_OK = new Set(["workbench/_parts/ReviewSheet.tsx"]);
+
 test("no inline 'Ask to change' confirm on a Pricing page, and every page that decides a proposal uses the PendingBand", () => {
   const offenders = [];
   for (const [rel, full] of files(PRICING)) {
+    if (BATCH_DECISION_OK.has(rel)) continue;
     const src = readFileSync(full, "utf8");
     if (/<ConfirmDialog\b/.test(src)) offenders.push(`${rel}: an inline ConfirmDialog`);
     if (DECIDE_CALL.test(src) && !BAND.test(src)) offenders.push(`${rel}: decides a proposal outside a PendingBand`);
@@ -201,4 +207,5 @@ test("the decision-button guard catches the shapes it replaced", () => {
 test("the allowed plain forms still exist (the list does not rot)", () => {
   const all = new Set(files(PRICING).map(([rel]) => rel));
   for (const rel of PLAIN_FORM_OK) assert.ok(all.has(rel), rel);
+  for (const rel of BATCH_DECISION_OK) assert.ok(all.has(rel), rel);
 });
