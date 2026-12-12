@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.0](https://github.com/AdventureAsia365-Ecosys/AA-Booking/compare/v0.24.0...v0.25.0) (2026-12-12)
+
+
+### Features
+
+* approve clean price versions from one review sheet and submit every draft of one import file ([#477](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/477)) ([3979e7a](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/3979e7a4f664b8baf59ce17179abe5490c40d47e))
+
 ## [0.24.0](https://github.com/AdventureAsia365-Ecosys/AA-Booking/compare/v0.23.0...v0.24.0) (2026-12-11)
 
 
