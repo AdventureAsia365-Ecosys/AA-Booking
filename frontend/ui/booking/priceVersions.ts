@@ -156,3 +156,41 @@ export function eventCode(name: string): string {
     .slice(0, 40);
   return /^[a-z]/.test(code) ? code : `e_${code}`.slice(0, 40);
 }
+
+// ── AA-1400: the review sheet ────────────────────────────────────────────────
+
+/** Why the server keeps a pending version off a batch (app/catalog/price_version_batch.py REASONS, same order). */
+export const SHEET_REASONS = [
+  "not_pending",
+  "own_version",
+  "provisional",
+  "no_diff",
+  "first_price",
+  "rows_removed",
+  "highlighted",
+  "below_floor",
+  "floor_unknown",
+  "window_passed",
+] as const;
+export type SheetReason = (typeof SHEET_REASONS)[number];
+
+/** The message key of a reason (reviewSheet.messages.ts); an unknown reason from a newer API reads as "other". */
+export function sheetReasonKey(reason: string): `reason_${SheetReason}` | "reason_other" {
+  return (SHEET_REASONS as readonly string[]).includes(reason) ? (`reason_${reason}` as `reason_${SheetReason}`) : "reason_other";
+}
+
+/** The items a batch sends: the ticked ones the server marked eligible, each with the SHA-256 of the frozen diff the
+ *  sheet loaded (never one the client computes). The client never makes an item eligible. */
+export function batchSelection(
+  items: readonly { id: string; eligible: boolean; diff_sha256: string | null }[],
+  ticked: ReadonlySet<string>,
+): { id: string; diff_sha256: string }[] {
+  return items
+    .filter((i) => i.eligible && ticked.has(i.id) && !!i.diff_sha256)
+    .map((i) => ({ id: i.id, diff_sha256: i.diff_sha256 as string }));
+}
+
+/** Pre-ticked when the sheet opens: every eligible item. */
+export function eligibleIds(items: readonly { id: string; eligible: boolean }[]): Set<string> {
+  return new Set(items.filter((i) => i.eligible).map((i) => i.id));
+}

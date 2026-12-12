@@ -13,6 +13,11 @@
 //                                       &approvable=me                 AA-1190: only those the caller may approve
 //   GET|PUT /booking/catalog/price-versions/{id}                       one version / the maker saves a draft
 //   POST /booking/catalog/price-versions/{id}/submit|approve|reject|withdraw, GET …/withdraw-preview
+//   GET  /booking/catalog/price-versions/review-sheet                  AA-1400: every pending version, its frozen diff,
+//                                                                       eligible + reasons (price_version.approve)
+//   POST /booking/catalog/price-versions/approve-batch                 approve the clean ones in one action
+//   GET  /booking/catalog/price-versions/{id}/import-file-drafts       the caller's open drafts of that workbook file
+//   POST /booking/catalog/price-versions/{id}/submit-import-file       submit them all with one reason
 //   GET|POST /booking/pricing/season-calendars, GET …/{id}?year=, POST …/{id}/ranges, …/{id}/default[/approve|reject]
 //   POST /booking/pricing/season-ranges/{id}/{action}
 //   GET|POST /booking/pricing/holiday-events, POST /booking/pricing/holiday-events/{id}/{action}
@@ -109,6 +114,51 @@ export interface VersionDetail extends PriceVersion {
   impact: VersionImpact | null;
 }
 
+/** AA-1400: one pending version on the review sheet. `eligible` and `reasons` come from the server (it re-checks
+ *  each version when the batch is approved); `diff_sha256` is the SHA-256 of the frozen `diff` shown. */
+export interface ReviewSheetItem extends PriceVersion {
+  diff: VersionDiff | null;
+  impact: VersionImpact | null;
+  summary: {
+    rows: number;
+    added?: number;
+    changed?: number;
+    unchanged?: number;
+    removed?: number;
+    highlighted?: number;
+    min_change_pct: DecimalString | null;
+    max_change_pct: DecimalString | null;
+    below_floor: boolean;
+  };
+  eligible: boolean;
+  reasons: string[];
+}
+
+export interface ReviewSheet {
+  items: ReviewSheetItem[];
+  highlight_pct: DecimalString;
+  today: IsoDate;
+}
+
+/** One row of a batch answer (approve-batch, submit-import-file): done, or refused with the API's code. */
+export interface BatchRowResult {
+  id: string;
+  ok: boolean;
+  version_no?: number;
+  source_id?: string;
+  status?: number;
+  code?: string;
+  message?: string;
+  reasons?: string[];
+}
+
+export interface BatchResult {
+  batch_id: string;
+  batch_size: number;
+  approved: number;
+  items: BatchRowResult[];
+}
+
 export interface InForceSpan {
   version_id: string;
   version_no: number;
@@ -155,6 +205,14 @@ export const priceVersionsApi = {
   withdraw: (id: string, reason: string) =>
     bkSend<VersionDetail>(`catalog/price-versions/${enc(id)}/withdraw`, { body: { reason } }),
   withdrawPreview: (id: string) => bkGet<WithdrawPreview>(`catalog/price-versions/${enc(id)}/withdraw-preview`),
+  reviewSheet: () => bkGet<ReviewSheet>("catalog/price-versions/review-sheet"),
+  approveBatch: (items: { id: string; diff_sha256: string }[]) =>
+    bkSend<BatchResult>("catalog/price-versions/approve-batch", { body: { items } }),
+  importFileDrafts: (id: string) => bkGet<{ items: PriceVersion[] }>(`catalog/price-versions/${enc(id)}/import-file-drafts`),
+  submitImportFile: (id: string, reason: string) =>
+    bkSend<{ submitted: number; items: BatchRowResult[] }>(`catalog/price-versions/${enc(id)}/submit-import-file`, {
+      body: { reason },
+    }),
   planCalendar: (sourceId: string) => bkGet<PlanCalendar>(`catalog/trip-plans/${enc(sourceId)}/season-calendar`),
   requestCalendar: (sourceId: string, calendarId: string | null, reason: string) =>
     bkSend<PlanCalendar>(`catalog/trip-plans/${enc(sourceId)}/season-calendar`, {

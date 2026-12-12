@@ -49,6 +49,7 @@ import { REASON_MAX } from "@/ui/booking/proposePricing";
 import { V, type VersionMessage } from "./versions.messages";
 import { DraftBand, DraftEditor, PendingVersionBand, WithdrawPublished, errorText, todayIso, useVersionTitle, useWho } from "./VersionDecisions";
 import { useBookingFormat } from "@/ui/local/useBookingFormat";
+import { ImportFileSubmit } from "./ImportFileSubmit";
 import { safeDiff, safeImpact } from "@/lib/versionDiff";
 
 type Tab = "components" | "versions";
@@ -95,7 +96,8 @@ function VersionCard({ v, onOpen }: { v: PriceVersion; onOpen: () => void }) {
   );
 }
 
-function DiffView({ detail }: { detail: VersionDetail }) {
+/** The frozen diff and impact of a version (also on the review sheet, ReviewSheet.tsx, AA-1400). */
+export function DiffView({ detail }: { detail: Pick<VersionDetail, "diff" | "impact"> }) {
   const t = useT(V);
   const { formatDay } = useBookingFormat();
   // S299: a version bk-054 migrated from the price history froze {"rows": [], "migrated": true}; older diffs lack later
@@ -247,6 +249,7 @@ function VersionPanel({ id, onBack }: { id: string; onBack: () => void }) {
           {d.status === "draft" && d.created_by.id === me && canWrite ? (
             <>
               <DraftBand detail={d} onDone={onBack} />
+              <ImportFileSubmit detail={d} />
               <DraftEditor key={d.id + d.row_count} detail={d} />
             </>
           ) : (

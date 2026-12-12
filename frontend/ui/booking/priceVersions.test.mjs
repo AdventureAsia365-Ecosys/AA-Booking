@@ -3,7 +3,19 @@
 // Run: node --test ui/booking/priceVersions.test.mjs (`npm run test:unit` runs every ui/booking/*.test.mjs).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { changeActions, changeText, eventCode, needsReason, personText, versionActions, versionBandFlags } from "./priceVersions.ts";
+import {
+  SHEET_REASONS,
+  batchSelection,
+  changeActions,
+  changeText,
+  eligibleIds,
+  eventCode,
+  needsReason,
+  personText,
+  sheetReasonKey,
+  versionActions,
+  versionBandFlags,
+} from "./priceVersions.ts";
 
 const who = (id, name = null) => ({ id, name });
 
@@ -94,4 +106,22 @@ test("AA-1158: the business owner approves her own pending work, never rejects i
   assert.deepEqual(changeActions(range, "owner", true, true, true), ["approve", "withdraw"]);
   const ending = { state: "ending", created_by: who("x"), end_requested_by: who("owner") };
   assert.deepEqual(changeActions(ending, "owner", true, true, true), []);
+});
+
+// AA-1400: the review sheet.
+test("every server reason has a message key; an unknown one reads as other", () => {
+  for (const r of SHEET_REASONS) assert.equal(sheetReasonKey(r), `reason_${r}`);
+  assert.equal(sheetReasonKey("a_newer_reason"), "reason_other");
+});
+
+test("a batch only ever sends ticked items the server marked eligible, with the sheet's SHA", () => {
+  const items = [
+    { id: "a", eligible: true, diff_sha256: "1".repeat(64) },
+    { id: "b", eligible: false, diff_sha256: "2".repeat(64) },
+    { id: "c", eligible: true, diff_sha256: "3".repeat(64) },
+    { id: "d", eligible: true, diff_sha256: null },
+  ];
+  assert.deepEqual([...eligibleIds(items)], ["a", "c", "d"]);
+  assert.deepEqual(batchSelection(items, new Set(["a", "b", "d"])), [{ id: "a", diff_sha256: "1".repeat(64) }]);
+  assert.deepEqual(batchSelection(items, new Set(["b"])), []);
 });
