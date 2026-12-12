@@ -194,3 +194,22 @@ export function batchSelection(
 export function eligibleIds(items: readonly { id: string; eligible: boolean }[]): Set<string> {
   return new Set(items.filter((i) => i.eligible).map((i) => i.id));
 }
+
+/** How many versions one approve-batch request carries. A transport size, not a business cap: each version is an
+ *  approval, a re-check and a matrix rebuild on the server, so a request of this size stays far inside the API Gateway
+ *  timeout. Must stay at or under the API's input bound (backend app/catalog/price_version_batch.py BATCH_MAX). */
+export const BATCH_CHUNK = 10;
+
+/** The selection cut into requests of at most `size`, in order (sent one after another, never in parallel). */
+export function batchChunks<T>(selection: readonly T[], size: number = BATCH_CHUNK): T[][] {
+  const step = Math.max(1, Math.floor(size));
+  const out: T[][] = [];
+  for (let i = 0; i < selection.length; i += step) out.push(selection.slice(i, i + step));
+  return out;
+}
+
+/** The sheet rows of a selection, in sheet order (the confirm names each version the one action approves). */
+export function selectedRows<T extends { id: string }>(items: readonly T[], selection: readonly { id: string }[]): T[] {
+  const ids = new Set(selection.map((s) => s.id));
+  return items.filter((i) => ids.has(i.id));
+}

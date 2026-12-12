@@ -37,15 +37,20 @@ export const R = defineMessages(
     approve: (n: number) => (n === 1 ? "Approve 1 version" : `Approve ${n} versions`),
     confirmTitle: (n: number) => (n === 1 ? "Approve 1 price version?" : `Approve ${n} price versions?`),
     confirmBody:
-      "Each version is approved exactly as its changes are shown above, with your name, one by one. A version that changed since you opened the sheet, or is no longer clean, stays waiting.",
+      "Each version below is approved exactly as its changes are shown on the sheet, with your name, one by one. A version that changed since you opened the sheet, or is no longer clean, stays waiting.",
     confirm: "Approve",
     cancel: "Cancel",
     done: (approved: number, total: number) => `${approved} of ${total} approved`,
+    donePartial: (approved: number, total: number) =>
+      `${approved} of ${total} approved: the others are listed with the reason`,
+    approving: (sent: number, total: number) => `Approving ${sent} of ${total}…`,
+    stopped: (approved: number, total: number) =>
+      `The batch stopped after ${approved} of ${total} approved. Some other versions may already be approved: the sheet was reloaded.`,
     resultsTitle: "Result of the last batch",
     resultOk: "approved",
     resultStale: "changed since you opened the sheet: reload",
     resultRefused: (why: string) => `not approved: ${why}`,
-    failed: "The batch could not be sent.",
+    failed: "The drafts could not be submitted.",
     fileSubmit: "Submit all drafts of this import file",
     fileTitle: "Submit every draft of this import file",
     fileIntro: (n: number) =>
@@ -56,6 +61,8 @@ export const R = defineMessages(
     fileDrafts: "Drafts",
     fileLoading: "Loading the drafts…",
     fileDone: (n: number, total: number) => `${n} of ${total} submitted`,
+    filePartial: (n: number, total: number) => `${n} of ${total} submitted: the others are listed with the reason`,
+    fileResultsTitle: "Result of submitting the import file",
     fileWho: "A second person approves each version; nothing prices until then.",
     reason: "Reason",
   },
@@ -91,15 +98,20 @@ export const R = defineMessages(
     approve: (n: number) => `Duyệt ${n} phiên bản`,
     confirmTitle: (n: number) => `Duyệt ${n} phiên bản giá?`,
     confirmBody:
-      "Mỗi phiên bản được duyệt đúng như các thay đổi hiển thị ở trên, mang tên bạn, từng bản một. Bản nào đã đổi từ lúc bạn mở bảng, hoặc không còn sạch, vẫn chờ duyệt.",
+      "Mỗi phiên bản dưới đây được duyệt đúng như các thay đổi hiển thị trên bảng, mang tên bạn, từng bản một. Bản nào đã đổi từ lúc bạn mở bảng, hoặc không còn sạch, vẫn chờ duyệt.",
     confirm: "Duyệt",
     cancel: "Huỷ",
     done: (approved: number, total: number) => `Đã duyệt ${approved} trên ${total}`,
+    donePartial: (approved: number, total: number) =>
+      `Đã duyệt ${approved} trên ${total}: các bản còn lại được liệt kê kèm lý do`,
+    approving: (sent: number, total: number) => `Đang duyệt ${sent} trên ${total}…`,
+    stopped: (approved: number, total: number) =>
+      `Lần duyệt dừng lại sau khi duyệt ${approved} trên ${total}. Một số bản khác có thể đã được duyệt: bảng đã được tải lại.`,
     resultsTitle: "Kết quả lần duyệt vừa rồi",
     resultOk: "đã duyệt",
     resultStale: "đã thay đổi từ lúc bạn mở bảng: tải lại",
     resultRefused: (why: string) => `chưa duyệt: ${why}`,
-    failed: "Không gửi được lần duyệt.",
+    failed: "Không gửi duyệt được các bản nháp.",
     fileSubmit: "Gửi duyệt mọi bản nháp của file nhập này",
     fileTitle: "Gửi duyệt mọi bản nháp của file nhập này",
     fileIntro: (n: number) =>
@@ -108,6 +120,8 @@ export const R = defineMessages(
     fileDrafts: "Bản nháp",
     fileLoading: "Đang tải các bản nháp…",
     fileDone: (n: number, total: number) => `Đã gửi ${n} trên ${total}`,
+    filePartial: (n: number, total: number) => `Đã gửi ${n} trên ${total}: các bản còn lại được liệt kê kèm lý do`,
+    fileResultsTitle: "Kết quả gửi duyệt file nhập",
     fileWho: "Người thứ hai duyệt từng phiên bản; chưa có giá nào áp dụng trước lúc đó.",
     reason: "Lý do",
   },

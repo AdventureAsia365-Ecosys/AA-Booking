@@ -120,7 +120,9 @@ class ApproveBatchBody(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    items: list[BatchItem] = Field(min_length=1)
+    # An API input bound (like DraftBody.items), not a business cap: the review sheet sends its selection in chunks
+    # well under it, so one request stays far inside the gateway timeout.
+    items: list[BatchItem] = Field(min_length=1, max_length=price_version_batch.BATCH_MAX)
 
     @field_validator("items")
     @classmethod

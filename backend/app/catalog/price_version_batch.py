@@ -18,7 +18,8 @@ Fewer clicks, never fewer people. Maker-checker stays per version: each approved
   ``window_passed`` (the last travel day is before today: Reject only).
 - :func:`review_sheet`: every pending version, oldest first, with its frozen diff and impact (the diff shown before
   approval, d9), its diff SHA-256, a summary, ``eligible`` and ``reasons``. Reads only.
-- :func:`approve_batch`: one ``batch_id`` and ``batch_size`` (the number of items asked) for the request; each item in
+- :func:`approve_batch`: one ``batch_id`` and ``batch_size`` (the number of items asked) for the request (at most
+  :data:`BATCH_MAX`, an API input bound; the sheet sends a larger selection in several requests); each item in
   its own transaction through :func:`app.catalog.price_versions.approve` with ``batch`` (strict maker-checker) and a
   re-check of :func:`reasons` on the locked row (409 ``not_eligible`` with the reasons), so a row is either published
   with its matrix rebuild and audit row, or untouched. One result per item; a batch can partly succeed.
@@ -59,6 +60,10 @@ REASONS = (
     "window_passed",
 )
 B2B = "b2b"
+# The most versions one approve-batch request may carry: an API input bound that keeps one request (each item an
+# approval, a re-check and a matrix rebuild) far inside the API Gateway timeout. Not a business cap: the review sheet
+# sends a larger selection as several requests of BATCH_CHUNK (frontend ui/booking/priceVersions.ts).
+BATCH_MAX = 50
 DETAIL_SQL = "SELECT id::text AS id, diff, impact FROM booking.price_list_versions WHERE id = ANY($1::uuid[])"
 MARGINS_SQL = (
     "SELECT version_id::text AS version_id, position, effective_margin FROM booking.price_list_version_rows"
@@ -267,6 +272,8 @@ async def approve_batch(conn: asyncpg.Connection, staff: Staff, items: Sequence[
         raise Invalid("no_items", "choose at least one version")
     if len({vid for vid, _ in items}) != len(items):
         raise Invalid("duplicate_version", "a version is listed twice")
+    if len(items) > BATCH_MAX:
+        raise Invalid("batch_too_large", f"send at most {BATCH_MAX} versions per request")
     batch = {"batch_id": str(uuid.uuid4()), "batch_size": len(items)}
     results = [await _approve_one(conn, staff, vid, sha, batch) for vid, sha in items]
     approved = sum(1 for r in results if r["ok"])

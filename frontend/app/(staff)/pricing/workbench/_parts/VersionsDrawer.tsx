@@ -246,10 +246,12 @@ function VersionPanel({ id, onBack }: { id: string; onBack: () => void }) {
             {d.rejected_by && <span className="text-xs text-danger">{t("rejectedBy", who(d.rejected_by), d.reject_reason ?? "")}</span>}
             {d.withdrawn_by && <span className="text-xs text-muted">{t("withdrawnBy", who(d.withdrawn_by), d.withdraw_reason ?? "")}</span>}
           </div>
+          {/* Above both branches, so the per-draft results of "Submit all drafts of this import file" stay shown after
+              the opened draft turns pending (AA-1400). */}
+          <ImportFileSubmit detail={d} canSubmit={d.status === "draft" && d.created_by.id === me && canWrite} />
           {d.status === "draft" && d.created_by.id === me && canWrite ? (
             <>
               <DraftBand detail={d} onDone={onBack} />
-              <ImportFileSubmit detail={d} />
               <DraftEditor key={d.id + d.row_count} detail={d} />
             </>
           ) : (

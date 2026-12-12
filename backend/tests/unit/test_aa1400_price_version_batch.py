@@ -214,6 +214,18 @@ def test_batch_body_rejects_bad_sha_extra_fields_duplicates_and_empty(
     assert calls == []
 
 
+def _many(n: int) -> list[dict[str, str]]:
+    return [{"id": f"00000000-0000-4000-8000-{i:012d}", "diff_sha256": SHA} for i in range(n)]
+
+
+def test_batch_body_rejects_an_oversize_list_and_takes_the_bound(calls: list[Any], as_staff: Any) -> None:
+    c = as_staff(CHECKER)
+    assert c.post(f"{PV}/approve-batch", json={"items": _many(batch.BATCH_MAX + 1)}).status_code == 422
+    assert calls == []
+    assert c.post(f"{PV}/approve-batch", json={"items": _many(batch.BATCH_MAX)}).status_code == 200
+    assert [name for name, _ in calls] == ["approve_batch"] and len(calls[0][1][1]) == batch.BATCH_MAX
+
+
 def test_batch_and_sheet_need_price_version_approve(calls: list[Any], as_staff: Any) -> None:
     for staff in (SALES, CONTRACTING):
         c = as_staff(staff)
@@ -272,6 +284,9 @@ async def test_batch_service_refuses_without_permission_empty_or_duplicates() ->
         await batch.approve_batch(ScriptedConn(), CHECKER, [])
     with pytest.raises(Invalid):
         await batch.approve_batch(ScriptedConn(), CHECKER, [(VID, SHA), (VID, SHA)])
+    with pytest.raises(Invalid) as too_many:
+        await batch.approve_batch(ScriptedConn(), CHECKER, [(i["id"], SHA) for i in _many(batch.BATCH_MAX + 1)])
+    assert too_many.value.code == "batch_too_large"
 
 
 @pytest.mark.asyncio

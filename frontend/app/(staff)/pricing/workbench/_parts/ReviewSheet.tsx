@@ -3,17 +3,21 @@
 // price versions waiting for approval, opened from the pending list of Price setup (the My work tile "Price versions
 // to approve"). One row per pending version (GET /booking/catalog/price-versions/review-sheet): tour, version, maker,
 // the change range, the impact, and its FULL frozen diff inline (the same table as the Versions tab, so the diff is
-// shown before approval). The server says which versions are clean (`eligible`, `reasons`); those are ticked, the
-// others greyed with the reason and an Open link to the tour's Versions tab, where they are decided one by one. One
-// "Approve N versions" action behind the kit confirm sends the ticked ones with the SHA-256 of the diff the sheet
-// loaded (ui/booking/priceVersions.ts batchSelection); each version still gets its own approval and audit row, and the
-// result of each row is shown (approved, or why not). Only for `price_version.approve`.
+// shown before approval). The server says which versions are clean (`eligible`, `reasons`); those are ticked, and a
+// ticked row always shows its full diff (nothing is approved with its diff folded away), the others
+// greyed with the reason and an Open link to the tour's Versions tab, where they are decided one by one. One
+// "Approve N versions" action behind the kit confirm (which lists every ticked version) sends the ticked ones with the
+// SHA-256 of the diff the sheet loaded (ui/booking/priceVersions.ts batchSelection), in requests of BATCH_CHUNK sent one
+// after another with the progress on the button, so a large import never meets the gateway timeout; each version still
+// gets its own approval and audit row, and the result of each row is shown (approved, or why not). When a request
+// fails part way, the results so far are kept and the sheet reloads (some versions may already be approved). Only for
+// `price_version.approve`.
 
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { priceVersionsApi, type BatchRowResult, type ReviewSheetItem } from "@/lib/api/priceVersions";
 import { Button, Checkbox, ConfirmDialog, Drawer, LinkButton, Pill, useT, useToast } from "@/ui";
-import { batchSelection, eligibleIds, sheetReasonKey } from "@/ui/booking/priceVersions";
+import { batchChunks, batchSelection, eligibleIds, selectedRows, sheetReasonKey } from "@/ui/booking/priceVersions";
 import { safeImpact } from "@/lib/versionDiff";
 import { DiffView } from "./VersionsDrawer";
 import { errorText, useWho } from "./VersionDecisions";
@@ -44,7 +48,9 @@ function SheetRow({
 }) {
   const t = useT(R);
   const who = useWho();
+  // A ticked row always shows its full diff (the diff is shown before approval, d9); an unticked row may open it.
   const [expanded, setExpanded] = useState(false);
+  const shown = ticked || expanded;
   const impact = safeImpact(item.impact);
   const title = t("version", item.source_id, item.version_no, item.label) as string;
   return (
@@ -69,11 +75,11 @@ function SheetRow({
           )}
         </span>
         <span className="flex flex-wrap gap-2">
-          <LinkButton onClick={() => setExpanded(!expanded)}>{t(expanded ? "hideDiff" : "showDiff")}</LinkButton>
+          {!ticked && <LinkButton onClick={() => setExpanded(!expanded)}>{t(expanded ? "hideDiff" : "showDiff")}</LinkButton>}
           <LinkButton onClick={onOpen}>{t("openVersion")}</LinkButton>
         </span>
       </span>
-      {expanded && <DiffView detail={item} />}
+      {shown && <DiffView detail={item} />}
     </li>
   );
 }
@@ -122,6 +128,47 @@ function SheetBody({
   );
 }
 
+type Selection = { id: string; diff_sha256: string }[];
+type Sent = { rows: { item: ReviewSheetItem; result: BatchRowResult }[]; asked: number; stopped: unknown };
+
+/** Send the selection in chunks, one request after another; keep every row result, and stop at the first request
+ *  that fails (its versions may or may not be approved: the sheet reloads to show what is still waiting). */
+async function sendInChunks(items: ReviewSheetItem[], selection: Selection, onProgress: (sent: number) => void): Promise<Sent> {
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const rows: Sent["rows"] = [];
+  let sent = 0;
+  for (const part of batchChunks(selection)) {
+    try {
+      const out = await priceVersionsApi.approveBatch(part);
+      for (const r of out.items) {
+        const item = byId.get(r.id);
+        if (item) rows.push({ item, result: r });
+      }
+    } catch (err) {
+      return { rows, asked: selection.length, stopped: err };
+    }
+    sent += part.length;
+    onProgress(sent);
+  }
+  return { rows, asked: selection.length, stopped: null };
+}
+
+function ConfirmList({ rows }: { rows: ReviewSheetItem[] }) {
+  const t = useT(R);
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="m-0">{t("confirmBody")}</p>
+      <ul className="m-0 flex max-h-60 flex-col gap-0.5 overflow-y-auto pl-4 text-xs" data-testid="review-sheet-confirm-list">
+        {rows.map((i) => (
+          <li key={i.id} className="list-disc break-words">
+            {t("version", i.source_id, i.version_no, i.label)}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function Loading({ error }: { error: unknown }) {
   const t = useT(R);
   if (error) return <p className="text-sm text-danger">{errorText(error, t("loadFailed"))}</p>;
@@ -136,23 +183,31 @@ export function ReviewSheet({ onClose, onOpen }: { onClose: () => void; onOpen: 
   const items = q.data?.items ?? [];
   const [ticked, setTicked] = useState<Set<string> | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [progress, setProgress] = useState<{ sent: number; total: number } | null>(null);
   const [results, setResults] = useState<{ item: ReviewSheetItem; result: BatchRowResult }[]>([]);
   const chosen = ticked ?? eligibleIds(items);
   const selection = batchSelection(items, chosen);
+  const reload = () => {
+    qc.invalidateQueries({ queryKey: ["price-versions"] });
+    qc.invalidateQueries({ queryKey: ["price-workbench"] });
+  };
   const approve = useMutation({
-    mutationFn: () => priceVersionsApi.approveBatch(selection),
-    onSuccess: (out) => {
-      const byId = new Map(items.map((i) => [i.id, i]));
-      setResults(out.items.flatMap((r) => (byId.has(r.id) ? [{ item: byId.get(r.id) as ReviewSheetItem, result: r }] : [])));
-      toast.success(t("done", out.approved, out.batch_size));
-      setConfirming(false);
-      setTicked(null);
-      qc.invalidateQueries({ queryKey: ["price-versions"] });
-      qc.invalidateQueries({ queryKey: ["price-workbench"] });
+    mutationFn: ({ sheet, picked }: { sheet: ReviewSheetItem[]; picked: Selection }) => {
+      setProgress({ sent: 0, total: picked.length });
+      return sendInChunks(sheet, picked, (sent) => setProgress({ sent, total: picked.length }));
     },
-    onError: (err) => {
-      setConfirming(false);
-      toast.error(errorText(err, t("failed")));
+    onSuccess: (out) => {
+      setResults(out.rows);
+      const approved = out.rows.filter((r) => r.result.ok).length;
+      if (out.stopped) toast.error(t("stopped", approved, out.asked));
+      else if (approved < out.asked) toast.error(t("donePartial", approved, out.asked));
+      else toast.success(t("done", approved, out.asked));
+    },
+    onError: (err) => toast.error(errorText(err, t("stopped", 0, selection.length))),
+    onSettled: () => {
+      setProgress(null);
+      setTicked(null);
+      reload();
     },
   });
   const tick = (id: string, on: boolean) => {
@@ -163,17 +218,18 @@ export function ReviewSheet({ onClose, onOpen }: { onClose: () => void; onOpen: 
   };
   const footer = (
     <div className="flex flex-wrap justify-end gap-2">
-      <Button variant="secondary" onClick={onClose}>
+      <Button variant="secondary" onClick={onClose} disabled={approve.isPending}>
         {t("cancel")}
       </Button>
       <Button variant="primary" disabled={!selection.length || approve.isPending} onClick={() => setConfirming(true)}
         testId="review-sheet-approve">
-        {t("approve", selection.length)}
+        {progress ? t("approving", progress.sent, progress.total) : t("approve", selection.length)}
       </Button>
     </div>
   );
   return (
-    <Drawer open onClose={onClose} title={t("title")} width={880} footer={footer} testId="review-sheet">
+    <Drawer open onClose={approve.isPending ? () => undefined : onClose} title={t("title")} width={880} footer={footer}
+      testId="review-sheet">
       <div className="flex flex-col gap-3">
         <p className="text-sm text-body">{t("intro")}</p>
         {results.length > 0 && <Results rows={results} />}
@@ -182,9 +238,13 @@ export function ReviewSheet({ onClose, onOpen }: { onClose: () => void; onOpen: 
       <ConfirmDialog
         open={confirming}
         onClose={() => setConfirming(false)}
-        onConfirm={() => approve.mutate()}
+        onConfirm={() => {
+          // The confirm closes and the progress shows on the sheet's button ("Approving 20 of 87…").
+          setConfirming(false);
+          approve.mutate({ sheet: items, picked: selection });
+        }}
         title={t("confirmTitle", selection.length) as string}
-        body={t("confirmBody")}
+        body={<ConfirmList rows={selectedRows(items, selection)} />}
         confirmLabel={t("confirm") as string}
         cancelLabel={t("cancel") as string}
         busy={approve.isPending}

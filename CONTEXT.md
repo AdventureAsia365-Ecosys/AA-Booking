@@ -1482,7 +1482,8 @@ forms' services.
   other row without a net / `effective_margin`; a channel without a floor rule), `window_passed` (last travel day
   before today). Only existing Policy values (`diff_highlight_pct`, Pricing > Rules `floor_margin`); no new setting.
   `POST …/approve-batch` (`price_version.approve`; body `{"items": [{"id", "diff_sha256"}]}`, at least one, no
-  duplicate; no size cap: the work is bounded by the pending versions) makes one `batch_id` and `batch_size` (the
+  duplicate, at most `BATCH_MAX` = 50 items: an API input bound like `DraftBody.items`, not a business cap; the sheet
+  sends a larger selection as several requests of 10, one after another) makes one `batch_id` and `batch_size` (the
   items asked) and runs each item in its own transaction through `price_versions.approve(..., batch=, recheck=)`: the
   strict maker-checker (403 `maker_checker` for the caller's own, never a self-approval), 409 `not_pending`, 409
   `diff_changed`, then the sheet's rules again on the locked row (409 `not_eligible` with `reasons`); the approval,

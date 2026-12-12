@@ -4,7 +4,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  BATCH_CHUNK,
   SHEET_REASONS,
+  batchChunks,
   batchSelection,
   changeActions,
   changeText,
@@ -13,6 +15,7 @@ import {
   needsReason,
   personText,
   sheetReasonKey,
+  selectedRows,
   versionActions,
   versionBandFlags,
 } from "./priceVersions.ts";
@@ -124,4 +127,21 @@ test("a batch only ever sends ticked items the server marked eligible, with the 
   assert.deepEqual([...eligibleIds(items)], ["a", "c", "d"]);
   assert.deepEqual(batchSelection(items, new Set(["a", "b", "d"])), [{ id: "a", diff_sha256: "1".repeat(64) }]);
   assert.deepEqual(batchSelection(items, new Set(["b"])), []);
+});
+
+test("the review sheet sends its selection in chunks, in order, never one oversize request", () => {
+  const ids = Array.from({ length: 23 }, (_, i) => `v${i}`);
+  const parts = batchChunks(ids, 10);
+  assert.deepEqual(parts.map((p) => p.length), [10, 10, 3]);
+  assert.deepEqual(parts.flat(), ids);
+  assert.deepEqual(batchChunks([], 10), []);
+  assert.deepEqual(batchChunks(["a", "b"], 0), [["a"], ["b"]]);
+  assert.ok(BATCH_CHUNK >= 1 && BATCH_CHUNK <= 50, "a chunk stays under the API bound (BATCH_MAX = 50)");
+  assert.equal(batchChunks(ids).every((p) => p.length <= BATCH_CHUNK), true);
+});
+
+test("the confirm lists exactly the ticked versions, in sheet order", () => {
+  const items = [{ id: "a", label: "A" }, { id: "b", label: "B" }, { id: "c", label: "C" }];
+  assert.deepEqual(selectedRows(items, [{ id: "c" }, { id: "a" }]).map((i) => i.id), ["a", "c"]);
+  assert.deepEqual(selectedRows(items, []), []);
 });
