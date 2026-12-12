@@ -1,5 +1,73 @@
 # Changelog
 
+## [0.24.0](https://github.com/AdventureAsia365-Ecosys/AA-Booking/compare/v0.23.0...v0.24.0) (2026-12-11)
+
+
+### Features
+
+* an agency cancellation that leaves AA paying supplier fees is recorded and shown to the business owner and the tech lead on Today ([#476](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/476)) ([60796ea](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/60796eab2c9a36f549af94b641e89466563740ac))
+* B2B desk custom role without supplier bills, payouts or bank accounts ([#444](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/444)) ([7729273](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/77292731853d8d747034916f6bbf76f6e6b53bbd))
+* B2B desk inbox of what agencies wait on, service date passed, ([63404a3](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/63404a31dd69580eb1999bc384fccf6352ce6c62))
+* B2B desk inbox of what agencies wait on, service date passed, Agency bookings page ([#439](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/439)) ([63404a3](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/63404a31dd69580eb1999bc384fccf6352ce6c62))
+* Booking adopts the kit Tabs, phone card priorities, DateField and PageNotFound ([#461](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/461)) ([bfe1c83](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/bfe1c83f8240c93fc97838395b73a790d988b4de))
+* Booking Today page with Needs you now, KPI tiles with the ([f79a915](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/f79a915397cf51147cd1aa1cda71cf25d76fe8de))
+* Booking Today with the business owner's decisions first ([#442](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/442)) ([f79a915](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/f79a915397cf51147cd1aa1cda71cf25d76fe8de))
+* business owner's Today page with Only you decide first, decisions ([f79a915](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/f79a915397cf51147cd1aa1cda71cf25d76fe8de))
+* business owner's Today read with the decisions only she takes, ([f79a915](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/f79a915397cf51147cd1aa1cda71cf25d76fe8de))
+* changes after confirmation: supplier cancel fees, agency cancellation policy, date and party amendments, decline alternatives ([#469](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/469)) ([2d42562](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/2d42562be67678c500ff4dd6cc8e1c4633cc3f99))
+* DMC package grid per DMC and one-step publish of its package rates ([#427](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/427)) ([b56527c](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/b56527c10c470392a416e7bc2ec03c8a4fb9bf00))
+* every business-owner Today number opens its list, and Booking status chips use the kit Badge ([#459](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/459)) ([7906978](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/79069788cf69156623f5184a4b59a8b0d7869b8d))
+* GET /booking/workqueue/v1/counts answers the CIS and CRM Today ([846886d](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/846886de5ae2843b06ba3c6c9c0ba93e846131f5))
+* keep the agency hold after a final price change and refuse a confirm of an unseen rise ([#431](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/431)) ([3b0b307](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/3b0b307433f76729b7b305d43fcaff26429d3d40))
+* kit lint on the Booking shell and no raw BRAND palette anywhere ([#455](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/455)) ([1eed1dc](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/1eed1dc801659442dfff9a6600db81c1d85e2a8a))
+* migration bk-095 for changes after confirmation (agency cancellation policy scope, booking amendments) ([#468](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/468)) ([5743b13](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/5743b134827ea63dfb550e2ca67697c27618b92e))
+* migration bk-096 for the DMC's answer link (hashed link per e-mail, answer hold hours and note, changeable answers, three link settings) ([#472](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/472)) ([b731600](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/b73160056c300bd9974a803dcc764592474ffe8c))
+* migration bk-097, the rule decisions window, the audit marker index and CHECK, and the AA-loss window ([#474](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/474)) ([ba6f3ac](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/ba6f3acb99a0c059ffc1d50321b7c7d6b6f2b2ba))
+* My work v2 open-items fields, overdue checks of trips not ([f79a915](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/f79a915397cf51147cd1aa1cda71cf25d76fe8de))
+* one friendly link for the DMC to confirm, decline or give a new price on a supplier request ([#473](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/473)) ([f0c4567](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/f0c4567b3aa1cf7246eabb1b9974a3173c75f96e))
+* one propose and approve style on every Booking pricing page ([#464](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/464)) ([76bf86a](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/76bf86a037d0b96c7b5ba57dbdea64da6dfa20bf))
+* one-tour DMC package price form, Quick add DMC, dropdowns and Advanced mark on the item-by-item templates ([#429](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/429)) ([68ed3f4](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/68ed3f46a3db985fc1d1487a828ac4be250e3dbf))
+* per-partner restore drill for the go-live gate ([#460](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/460)) ([ce0aa14](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/ce0aa1436c9b9fd142d0dc3af4028344af91baed))
+* pre-travel gates migration bk-094 (supplier booking reconfirmation, supply blockers view, travel gate guard, two day counts) ([#466](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/466)) ([d209088](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/d209088e8566b05f638e93e340eeb5a516669042))
+* pre-travel gates: blockers and reconfirmation in the lifecycle, open-lines alert job, voucher refusals ([#467](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/467)) ([889006c](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/889006c3e2103a79f72aaa6d66e829ae24ecf92d))
+* prefill the supplier request ref when confirming a supplier booking and show where the net came from ([#470](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/470)) ([c17a3eb](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/c17a3eb201045ad478679f0b50d4d21c6afbbf86))
+* price list versions decide in the pricing PendingBand, one maker-checker style ([#465](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/465)) ([58b5e7f](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/58b5e7f129cf6ed9dde482f1cb4a12991cd6f6cd))
+* quote any party, one traveller included, from the supplier's ([1795c32](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/1795c32099041be38a80d0366446f2c163b58442))
+* quote any party, one traveller included, from the supplier's ([b8644a5](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/b8644a536c5956294ed31af8e468c91bed254327))
+* quote any party, one traveller included, from the supplier's smallest band and note it for the desk ([#435](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/435)) ([b8644a5](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/b8644a536c5956294ed31af8e468c91bed254327))
+* quote any party, one traveller included, from the supplier's smallest band and note it for the desk ([#438](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/438)) ([1795c32](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/1795c32099041be38a80d0366446f2c163b58442))
+* Reply-To role mailboxes on Booking system e-mail ([b9a6341](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/b9a6341f16d2217b7d63012209d768fea031ab53))
+* Reply-To role mailboxes on Booking system e-mail ([#436](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/436)) ([b9a6341](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/b9a6341f16d2217b7d63012209d768fea031ab53))
+* stop-sale review shows only live dates and says pending stop-sales are already in effect ([#471](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/471)) ([56a51b9](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/56a51b9901d0c32ebca0471f279b9c6f57761d5c))
+* supply records - supplier 360 readiness, hotel page, Sellable on hotels, services and add-ons ([#451](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/451)) ([59a7c3b](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/59a7c3bdce605aa345a16a64773f76716fac119c))
+* Today links "Your job here" to the role guide at your role ([#452](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/452)) ([3d28a00](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/3d28a008b4ccceb21ce05a1841b7bd7492c0e880))
+* Today shows the decisions the rules made on their own in a watch row that opens exactly those audit rows ([#475](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/475)) ([5823dfc](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/5823dfc8322471082d28fc854ff50303f55bb6ab))
+* traveller vouchers name the place only and wait for full payment; ([1795c32](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/1795c32099041be38a80d0366446f2c163b58442))
+* trip readiness board, departures timeline, sell-ready trip plans and one name per Booking page ([#456](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/456)) ([280a9c6](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/280a9c64da464f6830ab562d2f27877a190c3c6c))
+* UX measurement journey from Today to the profit of the month (agent-run) ([#462](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/462)) ([d913177](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/d913177420a1bc34fc065ee6d6a1680cd09a35b0))
+* workqueue counts route (counts only, other apps' staff tokens) ([#445](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/445)) ([846886d](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/846886de5ae2843b06ba3c6c9c0ba93e846131f5))
+
+
+### Bug Fixes
+
+* a decision queue without named rows links by its count ([f79a915](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/f79a915397cf51147cd1aa1cda71cf25d76fe8de))
+* Booking workqueue switch and limits in a dedicated admin settings ([846886d](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/846886de5ae2843b06ba3c6c9c0ba93e846131f5))
+* desk inbox links keep test data and open the hold's own tab, one ([63404a3](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/63404a31dd69580eb1999bc384fccf6352ce6c62))
+* generate books a hand-priced tour with its operating DMC; desk request search ([#426](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/426)) ([ade076f](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/ade076fd9145f2a11ee6cbc609558d8f416d56b2))
+* the business-owner money tiles take one column on phones despite ([cce5ef5](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/cce5ef5d90f44be1b21c0b6dc189c586c5ac45f6))
+* the business-owner money tiles take one column on phones despite the shared two-up KPI rule ([#449](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/449)) ([cce5ef5](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/cce5ef5d90f44be1b21c0b6dc189c586c5ac45f6))
+* the business-owner Today money tiles stack in one column on phones ([d1c85c5](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/d1c85c51a7fa4b54071d737961c8e3fc3cdfefc8))
+* the business-owner Today money tiles stack in one column on phones so the USD values fit ([#448](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/448)) ([d1c85c5](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/d1c85c51a7fa4b54071d737961c8e3fc3cdfefc8))
+* the Dev E2E pricing maker may quick-add a synthetic DMC and price its own package, publish checks every priced tour ([#433](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/433)) ([feb4c34](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/feb4c34efcd22d76f03a0495d94d29d27d91db84))
+* the supplier bank account list needs supplier bills or a bank ([7729273](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/77292731853d8d747034916f6bbf76f6e6b53bbd))
+* Today supplier answers tile opens the bookings it counts, bill rows name their queue, skip link target ([#457](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/457)) ([d217cf4](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/d217cf4b1f6632a26737f1b606640542d674f7d9))
+* typed response model for the Booking workqueue counts and the ([846886d](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/846886de5ae2843b06ba3c6c9c0ba93e846131f5))
+
+
+### Performance Improvements
+
+* the agency tariff looks up each priced plan once and the ops time zone list once per process ([#432](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/432)) ([0488cf1](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/0488cf128f3dfa1d3a1441f55f6dbc1ee99fcc81))
+
 ## [0.23.0](https://github.com/AdventureAsia365-Ecosys/AA-Booking/compare/v0.22.0...v0.23.0) (2026-12-07)
 
 
