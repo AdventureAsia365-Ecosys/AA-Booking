@@ -120,6 +120,10 @@ def test_the_identities_and_their_writes_are_exactly_the_reviewed_ones() -> None
                     e2e_staff.PRICE_VERSION_WITHDRAW,
                     e2e_staff.PRICE_VERSION_APPROVE,
                     e2e_staff.PRICE_VERSION_REJECT,
+                    # A10e-10 (AA-1400): the review sheet's batch (a probe of its own versions, 403 maker_checker) and
+                    # the submit of one import file; tests/unit/test_aa1400_e2e_review_sheet.py.
+                    e2e_staff.PRICE_VERSION_APPROVE_BATCH,
+                    e2e_staff.PRICE_VERSION_SUBMIT_IMPORT,
                     # A10e-3 (AA-1091 S280): the synthetic supply; tests/unit/test_aa1091_e2e_synthetic_supply.py.
                     e2e_staff.SUPPLIER_CREATE,
                     e2e_staff.SUPPLIER_DEACTIVATE,
@@ -153,6 +157,7 @@ def test_the_identities_and_their_writes_are_exactly_the_reviewed_ones() -> None
                     e2e_staff.PRICE_VERSION_APPROVE,
                     e2e_staff.PRICE_VERSION_REJECT,
                     e2e_staff.PRICE_VERSION_WITHDRAW,
+                    e2e_staff.PRICE_VERSION_APPROVE_BATCH,  # A10e-10 (AA-1400): the maker's versions only
                     e2e_staff.CONTRACT_STATUS,
                     e2e_staff.SUPPLIER_ACTIVATE,  # AA-1158: the synthetic supplier starts pending
                     # A10e-6 (S290): the E2E owner's band changes and the maker's synthetic bills only.
@@ -206,6 +211,8 @@ def test_the_identities_and_their_writes_are_exactly_the_reviewed_ones() -> None
         e2e_staff.SUPPLIER_REQUEST_WITHDRAW,  # A10e-8 (S306)
         e2e_staff.QUICK_ADD,  # A10e-9 (AA-1381 S307)
         e2e_staff.PACKAGE_PRICE,  # A10e-9 (AA-1381 S307)
+        e2e_staff.PRICE_VERSION_APPROVE_BATCH,  # A10e-10 (AA-1400)
+        e2e_staff.PRICE_VERSION_SUBMIT_IMPORT,  # A10e-10 (AA-1400)
     }
     for writer in e2e_staff.E2E_WRITERS.values():
         assert set(writer.grants) <= writer.writes
