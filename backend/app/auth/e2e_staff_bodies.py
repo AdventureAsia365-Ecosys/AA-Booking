@@ -1,4 +1,4 @@
-"""Body checks of the Dev-only E2E writers (root ADR 0006a A10e-1..A10e-9), beside :mod:`app.auth.e2e_staff`.
+"""Body checks of the Dev-only E2E writers (root ADR 0006a A10e-1..A10e-10), beside :mod:`app.auth.e2e_staff`.
 
 A leaf module: pure functions of the parsed JSON body, no database, no import of the auth core.
 :mod:`app.auth.e2e_staff` maps each allow-listed write to one of them (``BODY_CHECKS``) and runs it before any DB access
@@ -202,3 +202,23 @@ def package_price_body_ok(body: Any) -> bool:
     if not _fields_ok(body, frozenset({PACKAGE_TOUR_KEY}), _PACKAGE_PRICE_FIELDS):
         return False
     return isinstance(body[PACKAGE_TOUR_KEY], str) and body.get("notes") is None
+
+
+# A10e-10 (AA-1400): the review sheet's batch approve and the submit of one import file.
+_BATCH_ITEM_FIELDS = frozenset({"id", "diff_sha256"})
+
+
+def batch_body_ok(body: Any) -> bool:
+    """Exactly ``{"items": [{"id": <text>, "diff_sha256": <text>}, ...]}``, at least one item (the route's own model
+    checks the values; every id is then checked to be the maker's version of a synthetic plan)."""
+    if not isinstance(body, dict) or set(body) != {"items"} or not isinstance(body["items"], list) or not body["items"]:
+        return False
+    return all(
+        isinstance(i, dict) and set(i) == _BATCH_ITEM_FIELDS and all(isinstance(v, str) for v in i.values())
+        for i in body["items"]
+    )
+
+
+def reason_body_ok(body: Any) -> bool:
+    """Exactly ``{"reason": <text>}`` (the route bounds its length)."""
+    return isinstance(body, dict) and set(body) == {"reason"} and isinstance(body["reason"], str)
