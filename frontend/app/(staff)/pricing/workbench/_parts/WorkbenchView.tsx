@@ -69,6 +69,8 @@ import { QuickAddDmcButton } from "../../../suppliers/_parts/QuickAddDmcDrawer";
 import { OPERABLE_META, OperableCell } from "./OperableCell";
 import { useTx } from "@/ui/local/useTx";
 import { M, type MessageKey } from "./messages";
+import { ReviewSheet } from "./ReviewSheet";
+import { R } from "./reviewSheet.messages";
 
 const RECOMPUTE_MAX = 50;
 const UNRATED_SHOWN = 3;
@@ -571,17 +573,23 @@ function PendingVersions({ onOpen }: { onOpen: (tourKey: string) => void }) {
 
 function PendingVersionsList({ onOpen, onClose }: { onOpen: (tourKey: string) => void; onClose: () => void }) {
   const t = useT(M);
+  const tr = useT(R);
   const q = useQuery({ queryKey: ["price-versions", "pending", "me"], queryFn: () => priceVersionsApi.pending("me") });
   const items = q.data?.items ?? [];
+  const canApprove = useCan("price_version.approve"); // AA-1400: the review sheet (approve clean ones in one action)
+  const [sheet, setSheet] = useState(false);
   return (
     <Section
       testId="pending-versions"
       title={q.data ? t("pendingTitle", items.length) : t("pendingTitleLoading")}
       description={t("pendingDescription")}
       actions={
-        <Button size="sm" variant="ghost" onClick={onClose} testId="pending-versions-close">
-          {t("pendingClose")}
-        </Button>
+        <span className="flex flex-wrap gap-2">
+          {canApprove && <Button size="sm" variant="secondary" onClick={() => setSheet(true)} testId="review-sheet-open">{tr("open")}</Button>}
+          <Button size="sm" variant="ghost" onClick={onClose} testId="pending-versions-close">
+            {t("pendingClose")}
+          </Button>
+        </span>
       }
       padded={false}
     >
@@ -610,6 +618,7 @@ function PendingVersionsList({ onOpen, onClose }: { onOpen: (tourKey: string) =>
           ))}
         </ul>
       )}
+      {sheet && <ReviewSheet onClose={() => setSheet(false)} onOpen={(key) => { setSheet(false); onOpen(key); }} />}
     </Section>
   );
 }

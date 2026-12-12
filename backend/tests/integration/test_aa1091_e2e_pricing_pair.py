@@ -227,3 +227,49 @@ async def test_without_cis_401_every_answer_is_false(admin: asyncpg.Connection, 
     assert not any([await _plan(booking, name) for name in TOURS])
     assert not await e2e_staff.plans_synthetic(booking, [TOURS["unused"]])
     assert not await _version(booking, rows["maker"]["unused"])
+
+
+async def test_review_sheet_writes_need_every_version_synthetic(
+    admin: asyncpg.Connection, booking: asyncpg.Connection
+) -> None:
+    """AA-1400 (A10e-10): the batch approve needs every id to be the maker's version of a synthetic plan; the submit
+    of one import file needs every open draft of that file on a synthetic plan."""
+    await _stub(admin, CIS_401_COLUMNS)
+    rows = await _seed(admin)
+    maker, other = rows["maker"], rows["other"]
+    batch = e2e_staff.PRICE_VERSION_APPROVE_BATCH[1]
+
+    def body(*ids: Any) -> dict[str, Any]:
+        return {"items": [{"id": str(i), "diff_sha256": "c" * 64} for i in ids]}
+
+    assert await e2e_staff.is_synthetic_record(booking, batch, {}, body(maker["unused"], maker["synthetic_quote"]))
+    assert not await e2e_staff.is_synthetic_record(booking, batch, {}, body(maker["unused"], maker["real_quote"]))
+    assert not await e2e_staff.is_synthetic_record(booking, batch, {}, body(maker["unused"], other["unused"]))
+    assert not await e2e_staff.is_synthetic_record(booking, batch, {}, body(maker["unused"], uuid.uuid4()))
+
+    plans = rows["plans"]
+
+    async def imported(plan: str, creator: str, no: int) -> Any:
+        """An open draft of one workbook file (``d`` * 64) on ``plan`` by ``creator``."""
+        async with admin.transaction():
+            await admin.execute("SET LOCAL ROLE bk_owner")
+            return await admin.fetchval(
+                "INSERT INTO booking.price_list_versions (trip_plan_id, version_no, label, tariff_year, travel_from,"
+                " travel_to, created_by, source, source_sha256) VALUES ($1, $2, 'Synthetic import', 2031, $3, $4, $5,"
+                " 'import', $6) RETURNING id",
+                plans[plan],
+                no,
+                START,
+                START + timedelta(days=365),
+                creator,
+                "d" * 64,
+            )
+
+    submit = e2e_staff.PRICE_VERSION_SUBMIT_IMPORT[1]
+    assert not await e2e_staff.is_synthetic_record(booking, submit, {"version_id": str(maker["unused"])})  # no file
+    path = {"version_id": str(await imported("unused", MAKER_KEY, 3))}
+    await imported("synthetic_quote", MAKER_KEY, 3)
+    await imported("real_quote", OTHER_KEY, 3)  # another person's draft of the same file: not the maker's file
+    assert await e2e_staff.is_synthetic_record(booking, submit, path)
+    await imported("real_allotment", MAKER_KEY, 3)  # the same file also priced a plan a real agency uses
+    assert not await e2e_staff.is_synthetic_record(booking, submit, path)

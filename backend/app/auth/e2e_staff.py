@@ -49,9 +49,7 @@ agency payment recorded by one finance user and approved by another (maker-check
   synthetic only when its supplier was created by the E2E pricing maker and still carries the mark
   (:data:`SUPPLIER_SYNTHETIC_SQL` and its hotel / service / contract forms); hotels and services being created are
   checked by the supplier their body names (:data:`BODY_SUPPLIER`). Paths take a UUID or a code (``SUP-`` / ``HTL-`` /
-  ``SVC-`` + digits).
-
-- **Synthetic activities (A10e-4, AA-1151 S289).** The maker also imports its synthetic supplier's activity catalogue
+  ``SVC-`` + digits). Synthetic activities (A10e-4, AA-1151 S289): the maker also imports its supplier's activities
   (:data:`ACTIVITY_SHEET_IMPORT`, route check :func:`app.auth.e2e_staff_supply.check_activity_sheet`); the E2E owner
   (A10h) publishes the offers.
 
@@ -72,6 +70,8 @@ agency payment recorded by one finance user and approved by another (maker-check
   same record check, no body), the rehearsal cleanup's fallback when an ended hold did not close it.
   A10e-9 (AA-1381, S307): the pricing maker's Quick add DMC (:data:`QUICK_ADD`, a :data:`NEW_RECORD`: marked name,
   ``example.invalid`` e-mail) and one-tour package price (:data:`PACKAGE_PRICE`, in :mod:`app.auth.e2e_staff_supply`).
+  A10e-10 (AA-1400): the checker's review-sheet batch approve (the maker's is a probe: 403 maker_checker) and the
+  maker's submit of one import file, its own versions of synthetic plans only (:mod:`app.auth.e2e_staff_pricing`).
 
 - **Policy decisions and bills (A10e-6, AA-1175 / AA-1158 S290).** The checker approves or rejects only the E2E owner's
   (A10h) group-size band changes; the maker enters a bill only for its synthetic supplier on a synthetic agency's case,
@@ -90,9 +90,8 @@ agency payment recorded by one finance user and approved by another (maker-check
   ``e2e_read_only`` unless it is also an allow-listed write, which then takes the synthetic-record rule. No
   route-scoped grant (A10g).
 
-Reads keep the permissions of the identity's Booking role (``sales`` / ``finance`` / ``contracting``), like any member
-of that group.
-Every allowed write runs the route unchanged, so its normal audit row names the identity (``cog:<sub>``) as the actor.
+Reads keep the Booking role's permissions (``sales`` / ``finance`` / ``contracting``). Every allowed write runs the
+route unchanged, so its normal audit row names the identity (``cog:<sub>``) as the actor.
 
 TEMPORARY: removed with the A10 family at go-live (AA-1054): drop this module and its call in ``app.auth.staff``.
 """
@@ -162,6 +161,10 @@ PRICE_VERSION_SUBMIT = ("POST", f"{_VERSION}/submit")
 PRICE_VERSION_APPROVE = ("POST", f"{_VERSION}/approve")
 PRICE_VERSION_REJECT = ("POST", f"{_VERSION}/reject")
 PRICE_VERSION_WITHDRAW = ("POST", f"{_VERSION}/withdraw")
+PRICE_VERSION_APPROVE_BATCH = ("POST", "/booking/catalog/price-versions/approve-batch")  # A10e-10 (+ e2e_staff_pricing)
+PRICE_VERSION_SUBMIT_IMPORT = ("POST", f"{_VERSION}/submit-import-file")  # A10e-10
+# The decisions both pricing identities may send (the service refuses the maker's own: 403 maker_checker).
+PRICE_DECISIONS = (PRICE_VERSION_APPROVE, PRICE_VERSION_REJECT, PRICE_VERSION_WITHDRAW, PRICE_VERSION_APPROVE_BATCH)
 
 # A10e-3 (AA-1091 S280): the synthetic supply the live check prices from (root ADR 0006a A10e-3).
 SUPPLIER_CREATE = ("POST", "/booking/suppliers")
@@ -225,6 +228,8 @@ BODY_CHECKS: Mapping[tuple[str, str], Callable[[Any], bool]] = MappingProxyType(
         SUPPLIER_REQUEST_WITHDRAW: bodies.no_body,  # A10e-8
         QUICK_ADD: bodies.quick_add_body_ok,  # A10e-9
         PACKAGE_PRICE: bodies.package_price_body_ok,  # A10e-9
+        PRICE_VERSION_APPROVE_BATCH: bodies.batch_body_ok,  # A10e-10
+        PRICE_VERSION_SUBMIT_IMPORT: bodies.reason_body_ok,  # A10e-10
     }
 )
 
@@ -251,10 +256,9 @@ class E2EWriter:
 
 E2E_WRITERS: Mapping[str, E2EWriter] = MappingProxyType(
     {
-        # Supplier ops: send a supplier booking of a synthetic agency's case, then confirm it (booking-sales: ops.write
-        # and b2b_desk.write, which an on-request B2B line needs).
-        # A10e-1 (S278 l18): it also cancels a synthetic departure (body exactly {"status": "cancelled"}), holding
-        # trip_plan.write for that request only.
+        # Supplier ops: send, then confirm, a supplier booking of a synthetic agency's case (booking-sales: ops.write
+        # and b2b_desk.write, which an on-request B2B line needs). A10e-1 (S278 l18): it also cancels a synthetic
+        # departure (body exactly {"status": "cancelled"}), holding trip_plan.write for that request only.
         E2E_BOOKING_STAFF_EMAIL: E2EWriter(
             "booking_staff",
             frozenset({"booking-sales"}),
@@ -283,11 +287,9 @@ E2E_WRITERS: Mapping[str, E2EWriter] = MappingProxyType(
                     PRICE_WORKBENCH_ACTION,
                     PRICE_VERSION_SAVE,
                     PRICE_VERSION_SUBMIT,
-                    PRICE_VERSION_WITHDRAW,
-                    PRICE_VERSION_APPROVE,
-                    PRICE_VERSION_REJECT,
-                    # A10e-3: the synthetic supply (its own supplier only; the contract publish is refused by the
-                    # service for the maker of the draft, 403 maker_checker).
+                    *PRICE_DECISIONS,  # approve / reject / batch: probes of its own versions (A10e-10)
+                    PRICE_VERSION_SUBMIT_IMPORT,
+                    # A10e-3: the synthetic supply (its own supplier; its contract publish is 403 maker_checker).
                     SUPPLIER_CREATE,
                     SUPPLIER_DEACTIVATE,
                     RATE_SHEET_IMPORT,
@@ -309,19 +311,16 @@ E2E_WRITERS: Mapping[str, E2EWriter] = MappingProxyType(
             # A10e-5: entering a desk booking needs b2b_desk.book (admin, sales), held by this one request only.
             MappingProxyType({DESK_ENTRY: frozenset({"b2b_desk.book"})}),
         ),
-        # A10e-2 pricing checker: approves, rejects or withdraws (published: restores the superseded one) a version
-        # the pricing maker made on a synthetic plan. A10e-3: publishes or expires a contract of the maker's synthetic
-        # supplier (the second person of the contract maker-checker); AA-1158: activates that synthetic supplier (it
-        # starts pending; the second person of the activation). A10e-6: decides the E2E owner's band changes and
-        # approves the maker's synthetic bills.
+        # A10e-2 pricing checker: approves (A10e-10: also from the review sheet), rejects or withdraws a version the
+        # pricing maker made on a synthetic plan. A10e-3: publishes or expires a contract of the maker's synthetic
+        # supplier; AA-1158: activates that synthetic supplier (it starts pending; the second person). A10e-6: decides
+        # the E2E owner's band changes and approves the maker's synthetic bills.
         E2E_PRICING_CHECKER_EMAIL: E2EWriter(
             "pricing_checker",
             frozenset({"booking-contracting"}),
             frozenset(
                 {
-                    PRICE_VERSION_APPROVE,
-                    PRICE_VERSION_REJECT,
-                    PRICE_VERSION_WITHDRAW,
+                    *PRICE_DECISIONS,
                     CONTRACT_STATUS,
                     SUPPLIER_ACTIVATE,
                     POLICY_APPROVE,
@@ -505,6 +504,7 @@ CHECKED_IN_ROUTE: frozenset[str] = frozenset({PRICE_IMPORT[1]})
 RECORD_CHECKED: frozenset[str] = frozenset(
     {HOTEL_SUPPLIER_LINK[1], DESK_ENTRY[1], SUPPLIER_REQUEST_ANSWER[1], SUPPLIER_REQUEST_WITHDRAW[1], PACKAGE_PRICE[1]}
     | {CONTRACT_STATUS[1]}  # A10e-9: the contract (A10e-3 rule) and, for a publish, the tours it relinks
+    | {PRICE_VERSION_APPROVE_BATCH[1], PRICE_VERSION_SUBMIT_IMPORT[1]}  # A10e-10 (app.auth.e2e_staff_pricing)
 )  # A10e-8: the withdraw as the answer; A10e-9: the package price (its DMC from the path, its tour from the body)
 # A10e-6: policy decisions and supplier bills (app.auth.e2e_staff_finance.check_record).
 FINANCE_CHECKED: frozenset[str] = frozenset({POLICY_APPROVE[1], POLICY_REJECT[1], BILL_CREATE[1], BILL_APPROVE[1]})

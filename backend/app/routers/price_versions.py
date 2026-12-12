@@ -4,9 +4,13 @@
 Versions of a plan (reads ``pricing.read``; drafts ``price_version.write``; decisions ``price_version.approve``):
 ``GET|POST /booking/catalog/trip-plans/{source_id}/price-versions``, ``GET /booking/catalog/price-versions?status=
 pending`` (the checker's queue), ``GET|PUT /booking/catalog/price-versions/{id}``, ``POST …/{id}/submit|approve|
-reject|withdraw``, ``GET …/{id}/withdraw-preview``. The plan's season calendar: ``GET /booking/catalog/trip-plans/
-{source_id}/season-calendar`` (``pricing.read``), ``PUT`` asks for a change with a reason (``season.write``),
-``POST …/season-calendar/approve|reject|withdraw`` (a second person with ``season.approve``; the requester withdraws).
+reject|withdraw``, ``GET …/{id}/withdraw-preview``. The review sheet (``app/catalog/price_version_batch.py``):
+``GET /booking/catalog/price-versions/review-sheet`` and ``POST …/approve-batch`` (``price_version.approve``; each
+version its own approval and audit row, never the maker's own); every draft of one workbook file:
+``GET …/{id}/import-file-drafts`` and ``POST …/{id}/submit-import-file`` (``price_version.write``, one reason).
+The plan's season calendar: ``GET /booking/catalog/trip-plans/{source_id}/season-calendar`` (``pricing.read``),
+``PUT`` asks for a change with a reason (``season.write``), ``POST …/season-calendar/approve|reject|withdraw`` (a
+second person with ``season.approve``; the requester withdraws).
 
 Seasons (reads ``pricing.read``; proposals ``season.write``; decisions ``season.approve``; a reason on every
 proposal, withdrawal, removal request and rejection):
@@ -24,10 +28,10 @@ from typing import Annotated, Any, Literal
 
 import asyncpg
 from fastapi import APIRouter, Depends, Path, Query
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.auth.staff import Staff, get_pool, require
-from app.catalog import price_versions
+from app.catalog import price_version_batch, price_versions
 from app.pricing import seasons_admin
 from app.routers.catalog import PriceRowIn, SourceId
 
@@ -104,6 +108,30 @@ class ApproveBody(BaseModel):
     diff_sha256: str = Field(pattern=r"^[0-9a-fA-F]{64}$", description="the SHA-256 of the diff the checker saw")
 
 
+class BatchItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: uuid.UUID
+    diff_sha256: str = Field(pattern=r"^[0-9a-fA-F]{64}$", description="the SHA-256 of the diff shown on the sheet")
+
+
+class ApproveBatchBody(BaseModel):
+    """The versions the checker approves from the review sheet, each with the SHA-256 of the diff they saw."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # An API input bound (like DraftBody.items), not a business cap: the review sheet sends its selection in chunks
+    # well under it, so one request stays far inside the gateway timeout.
+    items: list[BatchItem] = Field(min_length=1, max_length=price_version_batch.BATCH_MAX)
+
+    @field_validator("items")
+    @classmethod
+    def _distinct(cls, items: list[BatchItem]) -> list[BatchItem]:
+        if len({i.id for i in items}) != len(items):
+            raise ValueError("a version is listed twice")
+        return items
+
+
 class PlanCalendarBody(BaseModel):
     """Ask for another calendar of the plan (None = no calendar), with the reason a second person reads."""
 
@@ -171,6 +199,24 @@ async def pending_versions(
         return await price_versions.pending(conn, staff, approvable=approvable == "me")
 
 
+@router.get("/booking/catalog/price-versions/review-sheet")
+async def review_sheet(staff: CanApproveVersions, pool: Pool) -> dict[str, Any]:
+    """Every pending version with its frozen diff and impact, and whether it may be approved from the sheet (with the
+    reasons when not). Registered before the version id route."""
+    async with pool.acquire() as conn:
+        return await price_version_batch.review_sheet(conn, staff)
+
+
+@router.post("/booking/catalog/price-versions/approve-batch")
+async def approve_batch(body: ApproveBatchBody, staff: CanApproveVersions, pool: Pool) -> dict[str, Any]:
+    """Approve clean versions in one action: one result per version, each in its own transaction (a batch can partly
+    succeed); the maker's own version is refused (403 maker_checker), a version that is not clean any more 409
+    not_eligible, a stale diff 409 diff_changed."""
+    items = [(str(i.id), i.diff_sha256) for i in body.items]
+    async with pool.acquire() as conn:
+        return await price_version_batch.approve_batch(conn, staff, items)
+
+
 @router.get("/booking/catalog/price-versions/{version_id}")
 async def get_version(version_id: VersionId, staff: CanReadPrices, pool: Pool) -> dict[str, Any]:
     async with pool.acquire() as conn:
@@ -190,6 +236,22 @@ async def submit_version(
 ) -> dict[str, Any]:
     async with pool.acquire() as conn, conn.transaction():
         return await price_versions.submit(conn, staff, str(version_id), body.reason)
+
+
+@router.get("/booking/catalog/price-versions/{version_id}/import-file-drafts")
+async def import_file_drafts(version_id: VersionId, staff: CanWriteVersions, pool: Pool) -> dict[str, Any]:
+    """The caller's open drafts of the workbook file this draft came from."""
+    async with pool.acquire() as conn:
+        return await price_version_batch.import_file_drafts(conn, staff, str(version_id))
+
+
+@router.post("/booking/catalog/price-versions/{version_id}/submit-import-file")
+async def submit_import_file(
+    version_id: VersionId, body: ReasonBody, staff: CanWriteVersions, pool: Pool
+) -> dict[str, Any]:
+    """Submit every open draft of that workbook file with one reason; one result per draft."""
+    async with pool.acquire() as conn:
+        return await price_version_batch.submit_import_file(conn, staff, str(version_id), body.reason)
 
 
 @router.post("/booking/catalog/price-versions/{version_id}/approve")

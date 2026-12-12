@@ -1,0 +1,130 @@
+// app/(staff)/pricing/workbench/_parts/reviewSheet.messages.ts — AA-1400: the UI text of the price-version review
+// sheet (ReviewSheet.tsx) and of "Submit all drafts of this import file" (ImportFileSubmit.tsx), English first,
+// Vietnamese second (ui/core/i18n.ts). English is the default.
+
+import { defineMessages } from "@/ui";
+
+export const R = defineMessages(
+  {
+    open: "Review sheet",
+    title: "Review sheet: price versions waiting for approval",
+    intro:
+      "Every version waiting for approval, with its changes. The clean ones are ticked: you can approve them in one action, and each still gets its own approval with your name. The others open one by one.",
+    loading: "Loading…",
+    empty: "No price version is waiting for approval.",
+    loadFailed: "The review sheet could not be loaded.",
+    version: (tour: string, no: number, label: string) => `${tour} · v${no} · ${label}`,
+    by: (who: string) => `Made by ${who}`,
+    summary: (rows: number, low: string, high: string) => `${rows} rows · change ${low} to ${high}`,
+    summaryNoChange: (rows: number) => `${rows} rows`,
+    impact: (quotes: number, departures: number, b2b: number) =>
+      `Open quotes ${quotes} · departures ${departures} · agency rows changed ${b2b}`,
+    showDiff: "Show the changes",
+    hideDiff: "Hide the changes",
+    openVersion: "Open",
+    pick: (title: string) => `Approve ${title} in this batch`,
+    reason_not_pending: "already decided",
+    reason_own_version: "your own version",
+    reason_provisional: "provisional price",
+    reason_no_diff: "no changes to show: open to review",
+    reason_first_price: "first price: open to review",
+    reason_rows_removed: "dates removed",
+    reason_highlighted: "large change: open to review",
+    reason_below_floor: "row below floor",
+    reason_floor_unknown: "margin cannot be checked",
+    reason_window_passed: "date window passed: reject only",
+    reason_other: "open to review",
+    approve: (n: number) => (n === 1 ? "Approve 1 version" : `Approve ${n} versions`),
+    confirmTitle: (n: number) => (n === 1 ? "Approve 1 price version?" : `Approve ${n} price versions?`),
+    confirmBody:
+      "Each version below is approved exactly as its changes are shown on the sheet, with your name, one by one. A version that changed since you opened the sheet, or is no longer clean, stays waiting.",
+    confirm: "Approve",
+    cancel: "Cancel",
+    done: (approved: number, total: number) => `${approved} of ${total} approved`,
+    donePartial: (approved: number, total: number) =>
+      `${approved} of ${total} approved: the others are listed with the reason`,
+    approving: (sent: number, total: number) => `Approving ${sent} of ${total}…`,
+    stopped: (approved: number, total: number) =>
+      `The batch stopped after ${approved} of ${total} approved. Some other versions may already be approved: the sheet was reloaded.`,
+    resultsTitle: "Result of the last batch",
+    resultOk: "approved",
+    resultStale: "changed since you opened the sheet: reload",
+    resultRefused: (why: string) => `not approved: ${why}`,
+    failed: "The drafts could not be submitted.",
+    fileSubmit: "Submit all drafts of this import file",
+    fileTitle: "Submit every draft of this import file",
+    fileIntro: (n: number) =>
+      n === 1
+        ? "1 draft of this workbook file waits to be submitted. It goes to a second person for approval with the reason below."
+        : `${n} drafts of this workbook file wait to be submitted. Each goes to a second person for approval with the reason below.`,
+    fileObject: "Workbook import",
+    fileDrafts: "Drafts",
+    fileLoading: "Loading the drafts…",
+    fileDone: (n: number, total: number) => `${n} of ${total} submitted`,
+    filePartial: (n: number, total: number) => `${n} of ${total} submitted: the others are listed with the reason`,
+    fileResultsTitle: "Result of submitting the import file",
+    fileWho: "A second person approves each version; nothing prices until then.",
+    reason: "Reason",
+  },
+  {
+    open: "Bảng duyệt",
+    title: "Bảng duyệt: các phiên bản giá chờ duyệt",
+    intro:
+      "Mọi phiên bản đang chờ duyệt, kèm các thay đổi. Các bản sạch đã được chọn sẵn: bạn duyệt chúng trong một lần, mỗi bản vẫn có lượt duyệt riêng mang tên bạn. Các bản còn lại mở ra duyệt từng bản.",
+    loading: "Đang tải…",
+    empty: "Không có phiên bản giá nào chờ duyệt.",
+    loadFailed: "Không tải được bảng duyệt.",
+    version: (tour: string, no: number, label: string) => `${tour} · v${no} · ${label}`,
+    by: (who: string) => `Người lập: ${who}`,
+    summary: (rows: number, low: string, high: string) => `${rows} dòng · thay đổi ${low} đến ${high}`,
+    summaryNoChange: (rows: number) => `${rows} dòng`,
+    impact: (quotes: number, departures: number, b2b: number) =>
+      `Báo giá đang mở ${quotes} · chuyến khởi hành ${departures} · dòng giá đại lý đổi ${b2b}`,
+    showDiff: "Xem các thay đổi",
+    hideDiff: "Ẩn các thay đổi",
+    openVersion: "Mở",
+    pick: (title: string) => `Duyệt ${title} trong lần này`,
+    reason_not_pending: "đã được quyết định",
+    reason_own_version: "phiên bản của chính bạn",
+    reason_provisional: "giá tạm",
+    reason_no_diff: "không có thay đổi để xem: mở ra duyệt",
+    reason_first_price: "giá đầu tiên: mở ra duyệt",
+    reason_rows_removed: "có ngày bị bỏ",
+    reason_highlighted: "thay đổi lớn: mở ra duyệt",
+    reason_below_floor: "có dòng dưới mức sàn",
+    reason_floor_unknown: "không kiểm được biên lợi nhuận",
+    reason_window_passed: "các ngày khởi hành đã qua: chỉ có thể từ chối",
+    reason_other: "mở ra duyệt",
+    approve: (n: number) => `Duyệt ${n} phiên bản`,
+    confirmTitle: (n: number) => `Duyệt ${n} phiên bản giá?`,
+    confirmBody:
+      "Mỗi phiên bản dưới đây được duyệt đúng như các thay đổi hiển thị trên bảng, mang tên bạn, từng bản một. Bản nào đã đổi từ lúc bạn mở bảng, hoặc không còn sạch, vẫn chờ duyệt.",
+    confirm: "Duyệt",
+    cancel: "Huỷ",
+    done: (approved: number, total: number) => `Đã duyệt ${approved} trên ${total}`,
+    donePartial: (approved: number, total: number) =>
+      `Đã duyệt ${approved} trên ${total}: các bản còn lại được liệt kê kèm lý do`,
+    approving: (sent: number, total: number) => `Đang duyệt ${sent} trên ${total}…`,
+    stopped: (approved: number, total: number) =>
+      `Lần duyệt dừng lại sau khi duyệt ${approved} trên ${total}. Một số bản khác có thể đã được duyệt: bảng đã được tải lại.`,
+    resultsTitle: "Kết quả lần duyệt vừa rồi",
+    resultOk: "đã duyệt",
+    resultStale: "đã thay đổi từ lúc bạn mở bảng: tải lại",
+    resultRefused: (why: string) => `chưa duyệt: ${why}`,
+    failed: "Không gửi duyệt được các bản nháp.",
+    fileSubmit: "Gửi duyệt mọi bản nháp của file nhập này",
+    fileTitle: "Gửi duyệt mọi bản nháp của file nhập này",
+    fileIntro: (n: number) =>
+      `${n} bản nháp của file Excel này chờ gửi duyệt. Mỗi bản được gửi tới người thứ hai duyệt, kèm lý do dưới đây.`,
+    fileObject: "File Excel đã nhập",
+    fileDrafts: "Bản nháp",
+    fileLoading: "Đang tải các bản nháp…",
+    fileDone: (n: number, total: number) => `Đã gửi ${n} trên ${total}`,
+    filePartial: (n: number, total: number) => `Đã gửi ${n} trên ${total}: các bản còn lại được liệt kê kèm lý do`,
+    fileResultsTitle: "Kết quả gửi duyệt file nhập",
+    fileWho: "Người thứ hai duyệt từng phiên bản; chưa có giá nào áp dụng trước lúc đó.",
+    reason: "Lý do",
+  },
+);
+
+export type ReviewSheetMessage = keyof typeof R.en;

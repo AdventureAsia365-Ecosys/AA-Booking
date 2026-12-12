@@ -3,7 +3,23 @@
 // Run: node --test ui/booking/priceVersions.test.mjs (`npm run test:unit` runs every ui/booking/*.test.mjs).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { changeActions, changeText, eventCode, needsReason, personText, versionActions, versionBandFlags } from "./priceVersions.ts";
+import {
+  BATCH_CHUNK,
+  SHEET_REASONS,
+  batchChunks,
+  batchSelection,
+  canSubmitFile,
+  changeActions,
+  changeText,
+  eligibleIds,
+  eventCode,
+  needsReason,
+  personText,
+  sheetReasonKey,
+  selectedRows,
+  versionActions,
+  versionBandFlags,
+} from "./priceVersions.ts";
 
 const who = (id, name = null) => ({ id, name });
 
@@ -94,4 +110,48 @@ test("AA-1158: the business owner approves her own pending work, never rejects i
   assert.deepEqual(changeActions(range, "owner", true, true, true), ["approve", "withdraw"]);
   const ending = { state: "ending", created_by: who("x"), end_requested_by: who("owner") };
   assert.deepEqual(changeActions(ending, "owner", true, true, true), []);
+});
+
+// AA-1400: the review sheet.
+test("every server reason has a message key; an unknown one reads as other", () => {
+  for (const r of SHEET_REASONS) assert.equal(sheetReasonKey(r), `reason_${r}`);
+  assert.equal(sheetReasonKey("a_newer_reason"), "reason_other");
+});
+
+test("a batch only ever sends ticked items the server marked eligible, with the sheet's SHA", () => {
+  const items = [
+    { id: "a", eligible: true, diff_sha256: "1".repeat(64) },
+    { id: "b", eligible: false, diff_sha256: "2".repeat(64) },
+    { id: "c", eligible: true, diff_sha256: "3".repeat(64) },
+    { id: "d", eligible: true, diff_sha256: null },
+  ];
+  assert.deepEqual([...eligibleIds(items)], ["a", "c", "d"]);
+  assert.deepEqual(batchSelection(items, new Set(["a", "b", "d"])), [{ id: "a", diff_sha256: "1".repeat(64) }]);
+  assert.deepEqual(batchSelection(items, new Set(["b"])), []);
+});
+
+test("the review sheet sends its selection in chunks, in order, never one oversize request", () => {
+  const ids = Array.from({ length: 23 }, (_, i) => `v${i}`);
+  const parts = batchChunks(ids, 10);
+  assert.deepEqual(parts.map((p) => p.length), [10, 10, 3]);
+  assert.deepEqual(parts.flat(), ids);
+  assert.deepEqual(batchChunks([], 10), []);
+  assert.deepEqual(batchChunks(["a", "b"], 0), [["a"], ["b"]]);
+  assert.ok(BATCH_CHUNK >= 1 && BATCH_CHUNK <= 50, "a chunk stays under the API bound (BATCH_MAX = 50)");
+  assert.equal(batchChunks(ids).every((p) => p.length <= BATCH_CHUNK), true);
+});
+
+test("the confirm lists exactly the ticked versions, in sheet order", () => {
+  const items = [{ id: "a", label: "A" }, { id: "b", label: "B" }, { id: "c", label: "C" }];
+  assert.deepEqual(selectedRows(items, [{ id: "c" }, { id: "a" }]).map((i) => i.id), ["a", "c"]);
+  assert.deepEqual(selectedRows(items, []), []);
+});
+
+test("submit-all-drafts shows only on the caller's own open import draft, with write rights", () => {
+  const draft = { source: "import", status: "draft", created_by: who("maker") };
+  assert.equal(canSubmitFile(draft, "maker", true), true);
+  assert.equal(canSubmitFile(draft, "maker", false), false);
+  assert.equal(canSubmitFile(draft, "someone-else", true), false);
+  assert.equal(canSubmitFile({ ...draft, status: "pending" }, "maker", true), false);
+  assert.equal(canSubmitFile({ ...draft, source: "manual" }, "maker", true), false);
 });

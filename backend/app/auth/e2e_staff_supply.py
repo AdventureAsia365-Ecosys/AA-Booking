@@ -28,6 +28,8 @@ holds the checks kept out of that file so it stays within the code-health size c
   ``published``) checks the same two rules again for every tour the contract has a package rate for
   (:data:`CONTRACT_TOURS_OPEN_SQL`): that covers a real link made after the save and the package grid of a rate sheet
   import (A10e-3, supplier-only check). An expire (the cleanup) keeps the A10e-3 supplier rule only.
+- A10e-10 (AA-1400): the review sheet's batch approve and the submit of one import file are checked in
+  :mod:`app.auth.e2e_staff_pricing` (dispatched from :func:`check_record`).
 """
 
 from __future__ import annotations
@@ -40,6 +42,7 @@ import asyncpg
 from fastapi import HTTPException
 
 from app.auth import e2e_staff_bodies as bodies
+from app.auth import e2e_staff_pricing
 from app.auth.e2e_staff import (
     CONTRACT_STATUS,
     CONTRACT_SYNTHETIC_SQL,
@@ -238,4 +241,4 @@ async def check_record(
         return await _package_price_synthetic(conn, params, body)
     if route == CONTRACT_STATUS[1]:
         return await _contract_synthetic(conn, params, body)
-    return False
+    return await e2e_staff_pricing.check_record(conn, route, params, body)  # A10e-10 (AA-1400): the review sheet

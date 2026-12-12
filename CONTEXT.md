@@ -369,7 +369,9 @@ backend/
   app/catalog/version_matrix.py  AA-1091: the overlap rule (winning dates, superseded, uncovered) and the hand rows of the
                            effective matrix cut by version and season
   app/catalog/version_diff.py  AA-1091: the frozen diff of a version; AA-1189 D3: its b2b rows' margin against the
-                           tour's component cost (cost_sheet.compute), flagged under the b2b rule's floor
+                           tour's component cost (cost_sheet.compute), flagged under the b2b rule's floor; the impact
+  app/catalog/price_version_batch.py  AA-1400: the review sheet (which pending versions are clean, why not), the batch
+                           approve (each version its own approval + audit row) and the submit of one import file
   app/b2b/hand_price.py    AA-1189 D3: a tour without components is quoted from its published b2b version rows
                            (price_version_id, provisional; 409 price_not_published); quote_hash.py / quote_store.py:
                            the quote's price hash and stored lines (split out of quotes.py)
@@ -1469,6 +1471,31 @@ forms' services.
   a B2B quote line before and after the migration and the first rebuild).
 - Makers and checkers come back from the API as people (`{id, name}` from the staff directory, `app/auth/people.py`;
   a `migration:` / `system:` / `seed:` marker has no name and the admin shows a label for it).
+- **Review sheet and batch approve** (AA-1400, root ADR 0005b d9 Note; `app/catalog/price_version_batch.py`): fewer
+  clicks, never fewer people. `GET /booking/catalog/price-versions/review-sheet` (`price_version.approve`, registered
+  before the version id route) lists every pending version, oldest first, with its frozen diff and impact, its
+  `diff_sha256`, a summary (rows, lowest / highest change) and `eligible` + `reasons`. A version is clean only when none
+  of these holds: `not_pending`, `own_version` (the caller made it; the business owner included, even with
+  `owner_self_approval_allowed` on), `provisional`, `no_diff` (missing, migrated, no row), `first_price` (an `added`
+  row, d8), `rows_removed`, `highlighted` (frozen, or above today's `diff_highlight_pct`), `below_floor` (frozen, or
+  under today's channel floor), `floor_unknown` (a b2b row of a tour with components without `component_margin`; any
+  other row without a net / `effective_margin`; a channel without a floor rule), `window_passed` (last travel day
+  before today). Only existing Policy values (`diff_highlight_pct`, Pricing > Rules `floor_margin`); no new setting.
+  `POST …/approve-batch` (`price_version.approve`; body `{"items": [{"id", "diff_sha256"}]}`, at least one, no
+  duplicate, at most `BATCH_MAX` = 50 items: an API input bound like `DraftBody.items`, not a business cap; the sheet
+  sends a larger selection as several requests of 10, one after another) makes one `batch_id` and `batch_size` (the
+  items asked) and runs each item in its own transaction through `price_versions.approve(..., batch=, recheck=)`: the
+  strict maker-checker (403 `maker_checker` for the caller's own, never a self-approval), 409 `not_pending`, 409
+  `diff_changed`, then the sheet's rules again on the locked row (409 `not_eligible` with `reasons`); the approval,
+  the matrix rebuild and one `price_version.approved` audit row (with `batch_id`, `batch_size`) per version, so a row
+  is either fully approved or untouched, and a database error on one row is that row's `500 internal_error`. One result
+  per item; a batch can partly succeed. Maker side: `GET …/{id}/import-file-drafts` and `POST …/{id}/submit-import-file`
+  (`price_version.write`, body `{reason}`): the caller's open drafts of the same workbook file (`source = import`, the
+  same `source_sha256`), each submitted in its own transaction (`pending_exists` and the others per draft); a draft
+  not from an import is 409 `not_an_import_draft`, another person's 403 `not_the_maker`. Staff UI: "Review sheet" on
+  the pending list of Price setup (`ReviewSheet.tsx`: eligible rows ticked, the others greyed with the reason and an
+  Open link, each row's full diff inline, one confirmed "Approve N versions", the result of each row), "Submit all
+  drafts of this import file" on the maker's import draft (`ImportFileSubmit.tsx`).
 - **Hand price versions as the agency price** (AA-1189 D3, S295 pricing decision D3 option A, contract 1.9;
   `app/b2b/hand_price.py`): a tour **without components** and with a published version is quoted from the b2b rows of
   the effective matrix that its versions wrote (dates inclusive, the party's band, the quote currency first, then USD):
@@ -4296,6 +4323,13 @@ on a Bedrock / vendor SDK call, a vendor SDK import or a vendor endpoint in `bac
   and no other supplier prices (a real CIS tour included); its synthetic package link stays after the cleanup's
   expire (`trip_plan.package_set` audit rows name it). No grant: `contracting` holds `supply.write`. Checks in
   `app/auth/e2e_staff_supply.py`.
+  A10e-10 (AA-1400, the review-sheet live check): the checker also sends the batch approve (POST
+  `/booking/catalog/price-versions/approve-batch`, body exactly `{"items": [{"id", "diff_sha256"}, ...]}`) only when
+  EVERY id is the maker's version of a synthetic plan (one query, `e2e_staff_pricing.VERSIONS_SYNTHETIC_SQL`; one real
+  id refuses the request); the maker sends it too, as a probe the service refuses (403 `maker_checker`). The maker
+  submits one import file (POST `…/{id}/submit-import-file`, body exactly `{reason}`) only when the path's version is
+  its version of a synthetic plan and every open draft of that file is on a synthetic plan
+  (`e2e_staff_pricing.FILE_SYNTHETIC_SQL`). No grant. Checks in `app/auth/e2e_staff_pricing.py`.
 - Image scan (AA-879): Trivy in "Docker Build Check" fails on any fixable CRITICAL/HIGH finding (`ignore-unfixed`);
   accepted ones go into `.trivyignore` with a `# reason` line and `exp:YYYY-MM-DD` ≤ 90 days ahead.
 

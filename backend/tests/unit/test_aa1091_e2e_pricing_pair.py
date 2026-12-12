@@ -91,6 +91,7 @@ def test_the_pair_shares_only_the_decisions_and_holds_one_grant() -> None:
         e2e_staff.PRICE_VERSION_APPROVE,
         e2e_staff.PRICE_VERSION_REJECT,
         e2e_staff.PRICE_VERSION_WITHDRAW,
+        e2e_staff.PRICE_VERSION_APPROVE_BATCH,  # A10e-10 (AA-1400): the service refuses the maker's own versions
         e2e_staff.CONTRACT_STATUS,  # A10e-3: the service refuses the draft's maker (403 maker_checker)
     }
     # A10e-5 (AA-1153 S289): the maker's only grant is b2b_desk.book on its synthetic desk entry; the checker has none.

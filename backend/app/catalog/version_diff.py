@@ -14,6 +14,8 @@
   > Rules; nothing new to set). A row the components cannot price (no rate in force, a currency without a rate) has
   ``component_margin`` null and ``component_reason``. The diff says ``component_basis`` (true when the tour has
   components). Warn only: the price stands (the agency is still quoted from the components for such a tour).
+- :func:`impact`: what the version touches, frozen with the diff at submit (moved here from
+  :mod:`app.catalog.price_versions`, file size limit, AA-1400).
 """
 
 from __future__ import annotations
@@ -29,6 +31,7 @@ from app.catalog import cost_sheet
 from app.pricing import engine, repository
 
 ONE_DAY = timedelta(days=1)
+SHOWN_REFS = 20
 COMPONENTS_SQL = "SELECT count(*) FROM booking.trip_plan_components WHERE trip_plan_id = $1::uuid"
 
 
@@ -162,3 +165,31 @@ def _margin(
     except engine.PricingError as exc:
         return None, str(exc)
     return margin.quantize(engine.RATIO, rounding=ROUND_HALF_UP), None
+
+
+IMPACT_QUOTES_SQL = """
+SELECT DISTINCT q.id::text AS id
+FROM booking.b2b_quotes q JOIN booking.b2b_quote_lines l ON l.quote_id = q.id
+WHERE l.component_id = $1 AND q.valid_until > now() AND l.service_date >= $2 AND l.service_date < $3
+"""
+IMPACT_DEPARTURES_SQL = """
+SELECT d.start_date FROM booking.departures d
+WHERE d.trip_plan_id = $1::uuid AND d.status <> 'cancelled' AND d.start_date >= $2 AND d.start_date < $3
+ORDER BY d.start_date
+"""
+
+
+async def impact(conn: asyncpg.Connection, plan_id: str, window: tuple[date, date], diff: dict[str, Any]) -> dict:
+    """What the version touches (d9): open quotes with a line of the plan in the window (they re-price when they
+    expire), the plan's departures in the window and the b2b rows (tariff, RRP) that change."""
+    quotes = [r["id"] for r in await conn.fetch(IMPACT_QUOTES_SQL, f"tp:{plan_id}", *window)]
+    departures = [r["start_date"] for r in await conn.fetch(IMPACT_DEPARTURES_SQL, plan_id, *window)]
+    b2b = [r for r in diff["rows"] if r["channel"] == engine.Channel.B2B.value and r["kind"] != "unchanged"]
+    return {
+        "open_quotes": len(quotes),
+        "open_quote_ids": quotes[:SHOWN_REFS],
+        "departures": len(departures),
+        "departure_dates": departures[:SHOWN_REFS],
+        "b2b_rows_changed": len(b2b),
+        "rows_removed": len(diff["removed"]),
+    }

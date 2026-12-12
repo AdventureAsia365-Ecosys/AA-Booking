@@ -1487,6 +1487,26 @@
         "title": "AnswerIn",
         "type": "object"
       },
+      "ApproveBatchBody": {
+        "additionalProperties": false,
+        "description": "The versions the checker approves from the review sheet, each with the SHA-256 of the diff they saw.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BatchItem"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ApproveBatchBody",
+        "type": "object"
+      },
       "ApproveIn": {
         "additionalProperties": false,
         "properties": {
@@ -1788,6 +1808,28 @@
           "pax_min"
         ],
         "title": "BandNet",
+        "type": "object"
+      },
+      "BatchItem": {
+        "additionalProperties": false,
+        "properties": {
+          "diff_sha256": {
+            "description": "the SHA-256 of the diff shown on the sheet",
+            "pattern": "^[0-9a-fA-F]{64}$",
+            "title": "Diff Sha256",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "diff_sha256"
+        ],
+        "title": "BatchItem",
         "type": "object"
       },
       "BillChanges": {
@@ -26900,6 +26942,84 @@
         ]
       }
     },
+    "/booking/catalog/price-versions/approve-batch": {
+      "post": {
+        "description": "Approve clean versions in one action: one result per version, each in its own transaction (a batch can partly\nsucceed); the maker's own version is refused (403 maker_checker), a version that is not clean any more 409\nnot_eligible, a stale diff 409 diff_changed.",
+        "operationId": "approve_batch_booking_catalog_price_versions_approve_batch_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveBatchBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Approve Batch Booking Catalog Price Versions Approve Batch Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Approve Batch",
+        "tags": [
+          "price-versions"
+        ]
+      }
+    },
+    "/booking/catalog/price-versions/review-sheet": {
+      "get": {
+        "description": "Every pending version with its frozen diff and impact, and whether it may be approved from the sheet (with the\nreasons when not). Registered before the version id route.",
+        "operationId": "review_sheet_booking_catalog_price_versions_review_sheet_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Review Sheet Booking Catalog Price Versions Review Sheet Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Review Sheet",
+        "tags": [
+          "price-versions"
+        ]
+      }
+    },
     "/booking/catalog/price-versions/{version_id}": {
       "get": {
         "operationId": "get_version_booking_catalog_price_versions__version_id__get",
@@ -27074,6 +27194,59 @@
         ]
       }
     },
+    "/booking/catalog/price-versions/{version_id}/import-file-drafts": {
+      "get": {
+        "description": "The caller's open drafts of the workbook file this draft came from.",
+        "operationId": "import_file_drafts_booking_catalog_price_versions__version_id__import_file_drafts_get",
+        "parameters": [
+          {
+            "description": "price list version id",
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "description": "price list version id",
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Import File Drafts Booking Catalog Price Versions  Version Id  Import File Drafts Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Import File Drafts",
+        "tags": [
+          "price-versions"
+        ]
+      }
+    },
     "/booking/catalog/price-versions/{version_id}/reject": {
       "post": {
         "operationId": "reject_version_booking_catalog_price_versions__version_id__reject_post",
@@ -27193,6 +27366,69 @@
           }
         ],
         "summary": "Submit Version",
+        "tags": [
+          "price-versions"
+        ]
+      }
+    },
+    "/booking/catalog/price-versions/{version_id}/submit-import-file": {
+      "post": {
+        "description": "Submit every open draft of that workbook file with one reason; one result per draft.",
+        "operationId": "submit_import_file_booking_catalog_price_versions__version_id__submit_import_file_post",
+        "parameters": [
+          {
+            "description": "price list version id",
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "description": "price list version id",
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReasonBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Submit Import File Booking Catalog Price Versions  Version Id  Submit Import File Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Submit Import File",
         "tags": [
           "price-versions"
         ]

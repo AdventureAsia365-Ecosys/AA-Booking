@@ -30,6 +30,7 @@ import "@/app/(staff)/pricing/workbench/_parts/NoHotelNights.messages";
 import "@/app/(staff)/pricing/workbench/_parts/PackageGridDrawer.messages";
 import "@/app/(staff)/pricing/workbench/_parts/PackagePriceDrawer.messages";
 import "@/app/(staff)/pricing/workbench/_parts/versions.messages";
+import "@/app/(staff)/pricing/workbench/_parts/reviewSheet.messages";
 import "@/app/(staff)/roles/_parts/RolesView.messages";
 import "@/app/(staff)/settings/page.messages";
 import "@/app/(staff)/staff/[cisUserId]/page.messages";

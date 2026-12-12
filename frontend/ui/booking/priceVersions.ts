@@ -156,3 +156,70 @@ export function eventCode(name: string): string {
     .slice(0, 40);
   return /^[a-z]/.test(code) ? code : `e_${code}`.slice(0, 40);
 }
+
+// ── AA-1400: the review sheet ────────────────────────────────────────────────
+
+/** Why the server keeps a pending version off a batch (app/catalog/price_version_batch.py REASONS, same order). */
+export const SHEET_REASONS = [
+  "not_pending",
+  "own_version",
+  "provisional",
+  "no_diff",
+  "first_price",
+  "rows_removed",
+  "highlighted",
+  "below_floor",
+  "floor_unknown",
+  "window_passed",
+] as const;
+export type SheetReason = (typeof SHEET_REASONS)[number];
+
+/** The message key of a reason (reviewSheet.messages.ts); an unknown reason from a newer API reads as "other". */
+export function sheetReasonKey(reason: string): `reason_${SheetReason}` | "reason_other" {
+  return (SHEET_REASONS as readonly string[]).includes(reason) ? (`reason_${reason}` as `reason_${SheetReason}`) : "reason_other";
+}
+
+/** The items a batch sends: the ticked ones the server marked eligible, each with the SHA-256 of the frozen diff the
+ *  sheet loaded (never one the client computes). The client never makes an item eligible. */
+export function batchSelection(
+  items: readonly { id: string; eligible: boolean; diff_sha256: string | null }[],
+  ticked: ReadonlySet<string>,
+): { id: string; diff_sha256: string }[] {
+  return items
+    .filter((i) => i.eligible && ticked.has(i.id) && !!i.diff_sha256)
+    .map((i) => ({ id: i.id, diff_sha256: i.diff_sha256 as string }));
+}
+
+/** Pre-ticked when the sheet opens: every eligible item. */
+export function eligibleIds(items: readonly { id: string; eligible: boolean }[]): Set<string> {
+  return new Set(items.filter((i) => i.eligible).map((i) => i.id));
+}
+
+/** How many versions one approve-batch request carries. A transport size, not a business cap: each version is an
+ *  approval, a re-check and a matrix rebuild on the server, so a request of this size stays far inside the API Gateway
+ *  timeout. Must stay at or under the API's input bound (backend app/catalog/price_version_batch.py BATCH_MAX). */
+export const BATCH_CHUNK = 10;
+
+/** The selection cut into requests of at most `size`, in order (sent one after another, never in parallel). */
+export function batchChunks<T>(selection: readonly T[], size: number = BATCH_CHUNK): T[][] {
+  const step = Math.max(1, Math.floor(size));
+  const out: T[][] = [];
+  for (let i = 0; i < selection.length; i += step) out.push(selection.slice(i, i + step));
+  return out;
+}
+
+/** The sheet rows of a selection, in sheet order (the confirm names each version the one action approves). */
+export function selectedRows<T extends { id: string }>(items: readonly T[], selection: readonly { id: string }[]): T[] {
+  const ids = new Set(selection.map((s) => s.id));
+  return items.filter((i) => ids.has(i.id));
+}
+
+/** "Submit all drafts of this import file" shows only on the caller's own open workbook-import draft, for someone who
+ *  may write versions (ImportFileSubmit.tsx). Pure. */
+export function canSubmitFile(
+  detail: { source: string; status: string; created_by: { id: string } },
+  me: string,
+  canWrite: boolean,
+): boolean {
+  return canWrite && detail.source === "import" && detail.status === "draft" && detail.created_by.id === me;
+}

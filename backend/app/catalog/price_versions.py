@@ -36,7 +36,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -47,7 +47,7 @@ from app import audit
 from app.auth import people, self_approval
 from app.auth.staff import Staff
 from app.catalog import cost_sheet, price_version_queue, trip_plan_prices, version_diff, version_matrix
-from app.catalog.version_diff import diff_rows  # noqa: F401 — re-exported (tests read it from this module)
+from app.catalog.version_diff import diff_rows, impact  # noqa: F401 — re-exported (tests read them from this module)
 from app.errors import Conflict, Forbidden, Invalid, NotFound, Unavailable
 from app.pricing import engine, policy_values, repository, seasons
 
@@ -56,7 +56,6 @@ REASON_MAX = 300
 LABEL_MAX = 80
 SOURCES = ("staff", "import", "cost_sheet", "provisional")
 OPEN = ("draft", "pending")
-SHOWN_REFS = 20
 
 VERSION_SQL = """
 SELECT v.id::text AS id, v.trip_plan_id::text AS trip_plan_id, p.source_id, v.version_no, v.label, v.tariff_year,
@@ -514,34 +513,6 @@ async def _floors(conn: asyncpg.Connection, day: date) -> dict[str, Decimal]:
     return out
 
 
-IMPACT_QUOTES_SQL = """
-SELECT DISTINCT q.id::text AS id
-FROM booking.b2b_quotes q JOIN booking.b2b_quote_lines l ON l.quote_id = q.id
-WHERE l.component_id = $1 AND q.valid_until > now() AND l.service_date >= $2 AND l.service_date < $3
-"""
-IMPACT_DEPARTURES_SQL = """
-SELECT d.start_date FROM booking.departures d
-WHERE d.trip_plan_id = $1::uuid AND d.status <> 'cancelled' AND d.start_date >= $2 AND d.start_date < $3
-ORDER BY d.start_date
-"""
-
-
-async def impact(conn: asyncpg.Connection, plan_id: str, window: tuple[date, date], diff: dict[str, Any]) -> dict:
-    """What the version touches (d9): open quotes with a line of the plan in the window (they re-price when they
-    expire), the plan's departures in the window and the b2b rows (tariff, RRP) that change."""
-    quotes = [r["id"] for r in await conn.fetch(IMPACT_QUOTES_SQL, f"tp:{plan_id}", *window)]
-    departures = [r["start_date"] for r in await conn.fetch(IMPACT_DEPARTURES_SQL, plan_id, *window)]
-    b2b = [r for r in diff["rows"] if r["channel"] == engine.Channel.B2B.value and r["kind"] != "unchanged"]
-    return {
-        "open_quotes": len(quotes),
-        "open_quote_ids": quotes[:SHOWN_REFS],
-        "departures": len(departures),
-        "departure_dates": departures[:SHOWN_REFS],
-        "b2b_rows_changed": len(b2b),
-        "rows_removed": len(diff["removed"]),
-    }
-
-
 async def submit(conn: asyncpg.Connection, staff: Staff, version_id: str, reason: str | None) -> dict[str, Any]:
     """The maker submits their draft with a reason; the diff and impact are frozen (d9)."""
     _can_write(staff)
@@ -631,14 +602,26 @@ async def _rebuild(conn: asyncpg.Connection, staff: Staff, plan_id: str, action:
     return {"states_moved": moved, "matrix": result.get("outcome")}
 
 
-async def approve(conn: asyncpg.Connection, staff: Staff, version_id: str, diff_sha256: str) -> dict[str, Any]:
-    """A second person publishes a pending version, having seen its diff (the SHA-256 must match)."""
+async def approve(
+    conn: asyncpg.Connection,
+    staff: Staff,
+    version_id: str,
+    diff_sha256: str,
+    *,
+    batch: dict[str, Any] | None = None,
+    recheck: Callable[[asyncpg.Record], Awaitable[None]] | None = None,
+) -> dict[str, Any]:
+    """A second person publishes a pending version, having seen its diff (the SHA-256 must match). AA-1400: from the
+    review sheet (``batch``, :mod:`app.catalog.price_version_batch`) never the maker, the business owner included, and
+    ``recheck`` refuses the locked row unless it is still clean; ``batch`` (its id and size) joins the audit row."""
     row = await _version(conn, version_id, lock=True)
-    own = await _checker(conn, row, staff, approve=True)  # AA-1158 Q5: the business owner's own, flagged
+    own = await _checker(conn, row, staff, approve=batch is None)  # AA-1158 Q5: the business owner's own, flagged
     if row["status"] != "pending":
         raise Conflict("not_pending", f"version {row['version_no']} is {row['status']}")
     if (diff_sha256 or "").strip().lower() != row["diff_sha256"]:
         raise Conflict("diff_changed", "the diff you saw is not the one submitted: reload the version")
+    if recheck is not None:
+        await recheck(row)
     await conn.execute(
         "UPDATE booking.price_list_versions SET status = 'published', approved_by = $2, approved_at = now(),"
         " updated_at = now(), owner_self_approved = ($2 = created_by) WHERE id = $1::uuid",
@@ -646,7 +629,8 @@ async def approve(conn: asyncpg.Connection, staff: Staff, version_id: str, diff_
         staff.cis_user_id,
     )
     effect = await _rebuild(conn, staff, row["trip_plan_id"], "price_version.published", version_id)
-    await _audit(conn, staff, "price_version.approved", version_id, row["source_id"], effect | self_approval.flag(own))
+    after = effect | self_approval.flag(own) | (batch or {})
+    await _audit(conn, staff, "price_version.approved", version_id, row["source_id"], after)
     return {**(await get_version(conn, staff, version_id)), "effect": effect}
 
 
