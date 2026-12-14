@@ -3933,6 +3933,19 @@ the CHECK `audit_logs_auto_rule_chk`: only a listed rule decision may carry `aft
 staff or housekeeping row can (a row with no `actor_ref` is refused too). No new table, no personal data. The running
 code neither writes the marker nor reads the keys until the code PRs.
 
+### `bk-098` (AA-1416: an agency cancel cancels every DMC booking and passes the DMC fees on — needs `bk-021`, `bk-081`)
+
+A **contract** file (MIG-4; the code PR raises readiness to bk-098). New table `booking.supplier_cancel_requests`: one
+row per DMC exposure of an agency cancellation (a supplier booking asked for or confirmed, or a confirmed supplier
+request without one): `told_via` (`request_mail` = the cancel e-mail of its supplier request, `staff` = the desk tells
+the DMC), the contract-tier fee on the cancel day (`fee_basis`, `contract_fee` + currency, `conf:commercial`), the share
+charged on to the agency (`passed_on`, the cancellation's currency), and the DMC's confirmation (`status` `asked` ->
+`confirmed` with `dmc_fee` + currency, who, when). Role `booking` inserts, reads and updates only the confirmation
+columns, never deletes. One pricing policy parameter, version 1 made by the migration and approved by another actor,
+Pricing > Policy section payments, finance group: `b2b_cancel_fee_rule` = `max_policy_or_supplier` (the agency fee is
+the higher of its tier fee and the DMC fees passed through; `supplier_plus_policy` = the DMC fees plus the tier fee as
+AA's own fee). No personal data. The running code reads neither until the code PR.
+
 ## Out of scope today
 
 A payment provider (money is marked by hand, AA-682 D6), tax lines / the legal VAT e-invoice on the B2C invoices
