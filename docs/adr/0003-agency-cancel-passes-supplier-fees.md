@@ -1,7 +1,7 @@
 # ADR 0003 — An agency cancel cancels every DMC booking and passes the DMC fees on; AA never absorbs them
 
-- **Status:** Proposed (15/12/2026, S313). Accepted when the tech lead accepts it with the fee rule the business owner
-  picks (owner agenda item below).
+- **Status:** Accepted (15/12/2026, S313): the tech lead accepted it with the default fee rule
+  `max_policy_or_supplier`. The business owner may still switch the rule on Pricing > Policy (owner agenda item below).
 - **Implements:** root ADR 0005a decision 4 (the customer-side cancellation fee is a Booking policy, the supplier-side
   terms stay the supplier's) and root ADR 0024 (contract-driven B2B policies: the DMC contract's cancellation tiers).
   Amends the AA-1365 / AA-1412 design of this repo (what a cancel costs AA, the AA-loss watch row).
