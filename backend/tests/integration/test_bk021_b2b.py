@@ -89,6 +89,7 @@ async def rules(admin: asyncpg.Connection, plan: dict[str, str]) -> AsyncIterato
         async with admin.transaction():
             owner = await admin.fetchval("SELECT nspowner::regrole::text FROM pg_namespace WHERE nspname = 'booking'")
             await admin.execute(f'SET LOCAL ROLE "{owner}"')
+            await admin.execute("DELETE FROM booking.supplier_cancel_requests")  # AA-1416 (bk-098)
             await admin.execute("DELETE FROM booking.b2b_cancellations")
             await admin.execute("UPDATE booking.b2b_holds SET cancellation_policy_id = NULL")
             await admin.execute("DELETE FROM booking.cancellation_policies WHERE id <> $1::uuid", SEED)

@@ -53,7 +53,7 @@ import asyncpg
 
 from app import audit
 from app.auth.staff import Staff
-from app.b2b import auto_accept, desk
+from app.b2b import auto_accept, desk, supplier_cancels
 from app.errors import Conflict, Forbidden, Invalid, NotFound
 from app.notifications import service as notifications
 from app.ops import component_bookings, item_bookings, request_answers, track
@@ -801,8 +801,7 @@ async def record_cancel_fee(
     conn: asyncpg.Connection, staff: Staff, booking_id: str, *, fee: Decimal | None, currency: str | None
 ) -> dict[str, Any]:
     """AA-1075 (bk-14): the supplier answered a cancel with its fee (or none: clear it). Only on a cancelled booking;
-    the profit views count it as the booking's cost until a bill of it is approved. Needs ``pricing.read`` too (a
-    net amount)."""
+    the profit views count it until a bill of it is approved. Needs ``pricing.read`` too (a net amount)."""
     _need(staff, "pricing.read")
     _check_fee(fee, currency)
     _case, row = await _lock_for_write(conn, booking_id)
@@ -829,6 +828,7 @@ async def record_cancel_fee(
         before={"supplier_cancel_fee": row["supplier_cancel_fee"], "currency": row["supplier_cancel_fee_currency"]},
         after={"supplier_cancel_fee": fee, "currency": currency},
     )
+    await supplier_cancels.sync_from_booking(conn, staff, row["id"], fee, currency)  # AA-1416: its DMC line
     return await _one_out(conn, staff, row["id"])
 
 
@@ -875,6 +875,7 @@ async def cancel(
         | ({"supplier_cancel_fee": supplier_cancel_fee} if supplier_cancel_fee is not None else {}),
     )
     await _advance(conn, case, cause=f"supplier booking {row['code']} cancelled")
+    await supplier_cancels.sync_from_booking(conn, staff, row["id"], supplier_cancel_fee, supplier_cancel_fee_currency)
     return await _one_out(conn, staff, row["id"])
 
 

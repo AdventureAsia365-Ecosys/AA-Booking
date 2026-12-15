@@ -35,9 +35,12 @@ export interface SupplierFee {
   fee_pct: string | null;
   fee: MoneyText | null;
   fee_usd: string | null;
+  /** AA-1416: the part of this fee charged on to the agency (its currency); null = could not be passed on. */
+  passed_on?: MoneyText | null;
 }
 
-/** AA's side of a cancel: the agency fee, the supplier fees and what AA keeps (negative: the cancel costs AA). */
+/** AA's side of a cancel (AA-1416): the agency fee covers the supplier fees, so AA's net is zero or more; a supplier
+ * fee that could not be passed on is a contract mismatch to fix the terms. */
 export interface AaView {
   agency_fee: MoneyText;
   agency_fee_usd: string;
@@ -46,7 +49,11 @@ export interface AaView {
   complete: boolean;
   aa_net_usd: string | null;
   aa_net: MoneyText | null;
-  aa_loses: boolean;
+  contract_mismatch: boolean;
+  fee_rule: "max_policy_or_supplier" | "supplier_plus_policy" | null;
+  policy_fee: MoneyText | null;
+  supplier_fees_passed_on: MoneyText | null;
+  gap: MoneyText | null;
   policy_scope: "agency" | "tour" | "default" | null;
 }
 

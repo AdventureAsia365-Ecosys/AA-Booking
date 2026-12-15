@@ -233,9 +233,9 @@ async def list_logs(
 
     AA-1405: ``auto_decided=True`` lists only the decisions a listed rule made on its own (``after.auto_rule``,
     :mod:`app.rule_decisions`), ``auto_rule`` one rule's; the answer then also carries ``by_rule`` (the rows per rule
-    over every page). AA-1412: ``action`` = one exact action (``b2b_cancellation.aa_loss``, the cancellations where AA
-    pays supplier fees). ``tz`` (the ops time zone): ``date_from`` / ``date_to`` are days of that zone, not UTC days.
-    :func:`count_logs` counts with the same WHERE (the Today watch tiles)."""
+    over every page). AA-1412: ``action`` = one exact action (AA-1416: ``b2b_cancellation.contract_mismatch``, the
+    cancellations with a contract mismatch). ``tz`` (the ops time zone): ``date_from`` / ``date_to`` are days of that
+    zone, not UTC days. :func:`count_logs` counts with the same WHERE (the Today watch tiles)."""
     w = _filters(
         actor=actor,
         entity_type=entity_type,

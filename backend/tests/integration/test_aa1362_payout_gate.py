@@ -343,5 +343,6 @@ async def test_a_cancelled_agency_booking_is_settled_by_its_cancellation_fee(
     finally:
         async with admin_conn.transaction():
             await admin_conn.execute("SET LOCAL ROLE bk_owner")
+            await admin_conn.execute("DELETE FROM booking.supplier_cancel_requests")  # AA-1416 (bk-098)
             await admin_conn.execute("DELETE FROM booking.b2b_cancellations WHERE policy_id = $1::uuid", policy)
             await admin_conn.execute("DELETE FROM booking.cancellation_policies WHERE id = $1::uuid", policy)

@@ -77,14 +77,16 @@ def test_aa_net_is_the_agency_fee_less_the_supplier_fees() -> None:
     fees = [(cancel_costs.supplier_fee(_exposure(), TODAY), D("100"))]
     out = cancel_costs.summarise(D("250.00"), "USD", D("1"), fees)
     assert (out["agency_fee_usd"], out["supplier_fee_total_usd"], out["aa_net_usd"]) == ("250.00", "100.00", "150.00")
-    assert out["complete"] and not out["aa_loses"]
+    assert out["complete"] and not out["contract_mismatch"]
     assert out["supplier_fees"][0]["basis"] == "contract_tiers"
 
 
-def test_a_cancel_can_cost_aa_money_in_the_quote_currency() -> None:
+def test_supplier_fees_above_the_agency_fee_are_a_contract_mismatch_in_the_quote_currency() -> None:
+    """AA-1416: the agency fee passes the DMC fees on, so a negative net only appears when the booking's total could
+    not carry them; it is a contract mismatch to fix, never an accepted AA cost."""
     fees = [(cancel_costs.supplier_fee(_exposure(service_date=date(2031, 5, 3)), TODAY), D("400"))]
     out = cancel_costs.summarise(D("2500000"), "VND", D("25000"), fees)  # 100 USD agency fee, 400 USD to the supplier
-    assert out["aa_net_usd"] == "-300.00" and out["aa_loses"]
+    assert out["aa_net_usd"] == "-300.00" and out["contract_mismatch"] and "aa_loses" not in out
     assert out["aa_net"] == {"amount": "-7500000", "currency": "VND"}
 
 
@@ -94,7 +96,7 @@ def test_an_unknown_supplier_fee_leaves_aa_net_open() -> None:
         (cancel_costs.supplier_fee(_exposure(terms=contract_terms.EMPTY, ref="SB-000902"), TODAY), None),
     ]
     out = cancel_costs.summarise(D("250.00"), "USD", D("1"), fees)
-    assert not out["complete"] and out["aa_net_usd"] is None and out["aa_net"] is None
+    assert not out["complete"] and out["aa_net_usd"] is None and out["aa_net"] is None and out["contract_mismatch"]
     assert out["supplier_fee_total_usd"] == "100.00"
 
 

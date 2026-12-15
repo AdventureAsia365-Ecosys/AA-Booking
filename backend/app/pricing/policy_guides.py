@@ -19,6 +19,7 @@ Text only, no logic: the definitions (types, ranges, approvers) stay in ``policy
 
 from __future__ import annotations
 
+from app.pricing.policy_guides_cancel import CANCEL_GUIDES
 from app.pricing.policy_guides_hotels import HOTELS_GUIDES
 from app.pricing.policy_guides_ops import OPS_GUIDES
 from app.pricing.policy_guides_prices import PRICES_GUIDES
@@ -770,6 +771,7 @@ GUIDES: dict[str, dict[str, dict[str, str]]] = {
     **HOTELS_GUIDES,  # AA-1153 (bk-069): hotel contracting thresholds (policy_guides_hotels.py)
     **SUPPLIER_REQUEST_GUIDES,  # AA-1357 (bk-081): supplier request timings (policy_guides_supplier_requests.py)
     **TERMS_GUIDES,  # AA-1355 (bk-087): AA defaults of contract-driven terms (policy_guides_terms.py)
+    **CANCEL_GUIDES,  # AA-1416 (bk-098): the agency cancellation fee rule (policy_guides_cancel.py)
 }
 
 

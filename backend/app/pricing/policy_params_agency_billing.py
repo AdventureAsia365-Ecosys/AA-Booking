@@ -10,13 +10,16 @@ the existing section "agency billing" of Pricing > Policy, approved by finance l
 A change applies to invoices issued after it.
 
 :mod:`app.pricing.policy_params` builds a :class:`~app.pricing.policy_params.Param` from each spec here (plain data,
-so this module imports nothing from it).
+so this module imports nothing from it). AA-1416 (bk-098): the agency cancellation fee rule (another money rule of the
+agency, section payments) rides along at the end (:mod:`app.pricing.policy_params_cancel`).
 """
 
 from __future__ import annotations
 
 from decimal import Decimal
 from typing import Any
+
+from app.pricing import policy_params_cancel
 
 DEPOSIT_DUE_BUSINESS_DAYS = "agency_deposit_due_business_days"
 KEYS = (DEPOSIT_DUE_BUSINESS_DAYS,)
@@ -37,4 +40,5 @@ SPECS: tuple[dict[str, Any], ...] = (
         "minimum": Decimal("0"),
         "maximum": Decimal("10"),
     },
+    *policy_params_cancel.SPECS,  # AA-1416 (bk-098)
 )

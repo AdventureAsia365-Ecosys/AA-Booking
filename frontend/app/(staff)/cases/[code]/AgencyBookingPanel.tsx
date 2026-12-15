@@ -9,6 +9,7 @@
 //   b2b_desk.approve approves or rejects it, never the one who asked).
 // - AA-1365: the cancel preview shows AA's side (supplier fees from the contract tiers, AA's net; AaViewCard), and
 //   "Dates and party" asks the suppliers again for new dates or a new party (AmendmentsCard).
+// - AA-1416: once cancelled, each supplier asked to cancel and its confirmation (SupplierCancelsCard).
 // Every change reaches the agency's CRM as an event. Travellers are counts by age band only.
 
 import { useState } from "react";
@@ -40,6 +41,7 @@ import { MSG } from "./AgencyBookingPanel.messages";
 import { AmendmentsCard } from "./AmendmentsCard";
 import { BookingTermsNote } from "./BookingTermsNote";
 import { DoubleDinnerNote } from "./DoubleDinnerNote";
+import { SupplierCancelsCard } from "./SupplierCancelsCard";
 
 interface ConfirmationLine {
   line_ref: string;
@@ -178,6 +180,7 @@ export function AgencyBookingPanel({ c }: { c: TripCaseDetail }) {
       ) : (
         <p className="text-[13px] text-muted">{t("Confirmed. No cancellation.")}</p>
       )}
+      <SupplierCancelsCard code={c.code} data={cancellation.data} onChange={refresh} />
       <AmendmentsCard code={c.code} canBook={canBook} live={live} />
       {(reductions.data?.items.length ?? 0) > 0 && (
         <div className="mt-4">

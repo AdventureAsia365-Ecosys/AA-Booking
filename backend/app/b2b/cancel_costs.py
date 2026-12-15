@@ -1,7 +1,9 @@
-"""What cancelling a confirmed agency booking costs AA (AA-1365 scope 1; S302 gap analysis 2.3, "agency cancels").
+"""What the suppliers charge when an agency cancels a confirmed booking (AA-1365 scope 1; AA-1416).
 
-The agency's fee is :mod:`app.b2b.cancellation` (the policy locked on the hold: the agency's own, else the tour's, else
-the B2B default). This module is the other side: what the **suppliers** charge AA, and what AA keeps.
+The agency's schedule fee is :mod:`app.b2b.cancellation` (the policy locked on the hold: the agency's own, else the
+tour's, else the B2B default). This module is the supplier side: what each **DMC** charges for the cancel by its
+contract. AA-1416 (tech lead S312): those fees are passed on to the agency (:mod:`app.b2b.cancel_charge`), so AA's net
+on a cancel is never below zero by design; a gap is a contract mismatch to fix, never an AA cost.
 
 - **What a supplier holds for the booking** (:func:`exposures`): every supplier booking of the trip case that the
   supplier was asked for (``requested``) or confirmed; and, for a supplier with no live supplier booking on the case
@@ -13,10 +15,12 @@ the B2B default). This module is the other side: what the **suppliers** charge A
   cancel day; fee = net x % half-up to the currency unit, never above the net. A request the supplier never answered
   costs nothing (``not_confirmed``); no net or no tiers on the contract = no figure (``no_net`` / ``no_tiers``: staff
   enter the supplier's fee by hand, as before).
-- **AA's net** (:func:`aa_view`): the agency fee in USD (the quote's plain rate, as ``v_case_profit``) less the
-  supplier fees in USD (the booking's confirm-time rate, else the approved rate in force on the cancel day). Positive:
-  AA keeps money; negative: the cancel costs AA. Null when a fee is unknown or a rate is missing (``complete`` false).
-  Staff only, ``pricing.read`` (nets): never in ``booking.b2b.v1`` (DM-6.11, the B2B data filter).
+- **AA's net** (:func:`aa_view`): the agency fee in USD (the quote's plain rate, as ``v_case_profit``; the fee
+  already carries the DMC fees passed on) less the supplier fees in USD (the booking's confirm-time rate, else the
+  approved rate in force on the cancel day): zero or more. Null when a fee is unknown or a rate is missing
+  (``complete`` false). ``contract_mismatch``: a DMC fee not passed on (unknown, or above the booking's total), the
+  case for fixing the terms. Staff only, ``pricing.read`` (nets): never in ``booking.b2b.v1`` (DM-6.11, the B2B data
+  filter).
 - **A supplier booking cancelled by staff** (:func:`booking_fee`): when staff give no fee, the contract-tier fee is
   recorded on the cancelled booking (``supplier_cancel_fee``; the profit views count it until a bill is approved);
   staff correct it on the booking when the supplier charges something else.
@@ -118,6 +122,7 @@ class Exposure:
     fx_rate_per_usd: Decimal | None = None
     contract_id: str | None = None
     terms: contract_terms.Terms = contract_terms.EMPTY
+    supplier_id: str | None = None  # AA-1416: the DMC asked to cancel (booking.supplier_cancel_requests)
 
 
 @dataclass(frozen=True)
@@ -154,6 +159,7 @@ def _row_exposure(source: str, row: Any) -> Exposure:
         net=None if row["net"] is None else Decimal(row["net"]),
         currency=(row["currency"] or "").strip() or None,
         fx_rate_per_usd=None if row["fx_rate_per_usd"] is None else Decimal(row["fx_rate_per_usd"]),
+        supplier_id=row["supplier_id"],
     )
 
 
@@ -224,7 +230,7 @@ def fee_out(item: SupplierFee, usd: Decimal | None) -> dict[str, Any]:
 def summarise(
     agency_fee: Decimal, currency: str, quote_rate: Decimal, fees: list[tuple[SupplierFee, Decimal | None]]
 ) -> dict[str, Any]:
-    """AA's side of a cancel (pure): the agency fee and the supplier fees in USD, and what AA keeps (or loses)."""
+    """AA's side of a cancel (pure): the agency fee and the supplier fees in USD, and AA's net."""
     agency_usd = agency_fee if currency == engine.BASE_CURRENCY else agency_fee / quote_rate
     known = [usd for item, usd in fees if item.fee is not None]
     complete = all(item.fee is not None and usd is not None for item, usd in fees)
@@ -241,7 +247,7 @@ def summarise(
         "complete": complete,
         "aa_net_usd": _q(net_usd),
         "aa_net": cancellation.money(net_local, currency) if net_local is not None else None,
-        "aa_loses": net_usd is not None and net_usd < 0,
+        "contract_mismatch": net_usd is None or net_usd < 0,
     }
 
 
@@ -250,9 +256,31 @@ async def policy_scope(conn: asyncpg.Connection, policy_id: str | None) -> str |
     return cancellation.scope_of(dict(row)) if row else None
 
 
-async def aa_view(conn: asyncpg.Connection, case_id: str, result: dict[str, Any], today: date) -> dict[str, Any] | None:
-    """The staff dry run's AA side for a cancel ``result`` (``cancellation.cancel_in``'s answer); None without a
-    confirmed hold. Read before the cancel writes (a real cancel withdraws the requested bookings)."""
+def charge_out(out: dict[str, Any], charge: Any) -> dict[str, Any]:
+    """AA-1416: how the agency's fee was made (:class:`app.b2b.cancel_charge.Charge`): the schedule fee, the DMC fees
+    passed on, the rule, the gap, and each line's share passed on."""
+    if charge is None:
+        return {**out, "fee_rule": None, "policy_fee": None, "supplier_fees_passed_on": None, "gap": None}
+    passed = {(x.fee.exposure.source, x.fee.exposure.ref): x.passed_on for x in charge.lines}
+    for line in out["supplier_fees"]:
+        value = passed.get((line["source"], line["ref"]))
+        line["passed_on"] = None if value is None else cancellation.money(value, charge.currency)
+    return {
+        **out,
+        "fee_rule": charge.rule,
+        "policy_fee": cancellation.money(charge.policy_fee, charge.currency),
+        "supplier_fees_passed_on": cancellation.money(charge.supplier_total, charge.currency),
+        "gap": cancellation.money(charge.gap, charge.currency) if charge.gap > 0 else None,
+        "contract_mismatch": bool(out["contract_mismatch"] or charge.mismatch),
+    }
+
+
+async def aa_view(
+    conn: asyncpg.Connection, case_id: str, result: dict[str, Any], today: date, charge: Any = None
+) -> dict[str, Any] | None:
+    """The staff dry run's AA side for a cancel ``result`` (``cancellation.cancel_in``'s answer) and the ``charge``
+    behind its fee (AA-1416); None without a confirmed hold. Read before the cancel writes (a real cancel withdraws
+    the requested bookings)."""
     quote = await conn.fetchrow(QUOTE_SQL, case_id)
     if quote is None:
         return None
@@ -265,6 +293,7 @@ async def aa_view(conn: asyncpg.Connection, case_id: str, result: dict[str, Any]
         for i in items
     ]
     out = summarise(Decimal(result["fee"]["amount"]), currency, Decimal(quote["fx_rate_per_usd"]), fees)
+    out = charge_out(out, charge)
     out["policy_scope"] = await policy_scope(conn, result["fee_basis"]["policy_id"])
     if not out["complete"]:
         log.info("b2b_cancel_aa_view_incomplete case=%s items=%s", case_id, len(items))

@@ -228,7 +228,7 @@ is on the page whose row lists that heading.
 | [Agency booking operations](docs/context/agency-booking-operations.md) | Staff agency bookings, vouchers, cancellations and the retired customer payment routes | Agency booking operations (AA-1075, bk-047; S275 study items bk-11..bk-15, bk-18); My Payments: customer routes (AA-682 S5, contract `booking.customer.v1`): retired (AA-1046) |
 | [Deferred work (`booking.job`) and tenant erasure](docs/context/jobs-and-erasure.md) | The `booking.job` kinds and the tenant erasure flow | Deferred work (`booking.job`, O3/O9); Tenant erasure (AA-1093 L3, bk-057; root plan `docs/audits/2026-11-13-S279-session/aa1093-plan.md` Part 2) |
 | [Database rules](docs/context/database-rules.md) | How migrations ship, the owner and runtime roles, the migration guard, isolation from CIS and the column tags | Database rules |
-| [Migrations `bk-001` onwards](docs/context/migrations.md) | One section per migration file: what it adds and what it needs | `bk-001` to `bk-097`, one section per migration (the migration guard reads none of them) |
+| [Migrations `bk-001` onwards](docs/context/migrations.md) | One section per migration file: what it adds and what it needs | `bk-001` to `bk-098`, one section per migration (the migration guard reads none of them) |
 | [Out of scope today](docs/context/out-of-scope.md) | What Booking deliberately does not do yet (payment provider, e-invoice API, customer e-mail and more) | Out of scope today |
 | [Staff admin frontend](docs/context/staff-admin-frontend.md) | The Next.js staff admin: sign-in, BFF, pages and checks | Staff admin frontend (AA-683) |
 

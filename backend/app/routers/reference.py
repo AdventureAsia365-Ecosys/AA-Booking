@@ -77,7 +77,7 @@ async def list_audit_logs(
     ] = None,
     auto_rule: Annotated[str | None, Query(max_length=64, description="one rule's decisions (a listed rule)")] = None,
     action: Annotated[
-        str | None, Query(max_length=80, description="one exact action, e.g. b2b_cancellation.aa_loss")
+        str | None, Query(max_length=80, description="one exact action, e.g. b2b_cancellation.contract_mismatch")
     ] = None,
     ops_days: Annotated[
         bool | None, Query(description="true: from / to are days of the ops time zone (ICT), as Today counts them")

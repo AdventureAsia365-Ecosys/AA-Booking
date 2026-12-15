@@ -213,7 +213,7 @@ export const api = {
         auto_rule?: string;
         /** AA-1405: "true" = `from` / `to` are days of the ops time zone (ICT), as Today counts them. */
         ops_days?: "true";
-        /** AA-1412: one exact action (b2b_cancellation.aa_loss: the cancellations where AA pays supplier fees). */
+        /** AA-1412: one exact action (AA-1416: b2b_cancellation.contract_mismatch, the cancellations with a contract mismatch). */
         action?: string;
         limit?: number;
         before?: string;

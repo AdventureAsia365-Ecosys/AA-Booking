@@ -147,7 +147,8 @@
   `Idempotency-Key`, `reason_code`; `booking_id` = the trip case id) charges the fee of the booking's
   **cancellation policy**: a schedule of tiers `{min_days, fee_pct}` per trip plan or the B2B default
   (`booking.cancellation_policies`, append-only, in force once a second person approved it, staff
-  `/booking/pricing/cancellation-policies`; AA-1365: an agency's own policy wins over both). The policy in force on the
+  `/booking/pricing/cancellation-policies`; AA-1365: an agency's own policy wins over both; AA-1416: the DMC fees are
+  passed on to the agency by `b2b_cancel_fee_rule`, see "Changes after AA confirmed"). The policy in force on the
   confirm day is locked on the hold
   (`b2b_holds.cancellation_policy_id`; bk-021 backfills the seeded default on holds confirmed before it; a hold
   without one resolves it among the rows approved by its `confirmed_at`, so a later or backdated row never re-prices

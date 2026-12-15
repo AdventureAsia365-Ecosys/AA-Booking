@@ -226,14 +226,19 @@ async def staff_cancel(
 async def _aa_view(
     conn: asyncpg.Connection, staff: Staff, booking: Any, args: dict[str, Any], now: datetime
 ) -> dict[str, Any] | None:
-    """AA-1365: what the suppliers charge and what AA keeps (``app.b2b.cancel_costs``); nets, so ``pricing.read``
-    only. A booking already cancelled answers its stored result and no view."""
+    """AA-1365: what the suppliers charge and AA's net (``app.b2b.cancel_costs``); AA-1416: how the agency's fee
+    passes the DMC fees on. Nets, so ``pricing.read`` only. A booking already cancelled answers its stored result and
+    no view."""
     if not staff.can("pricing.read") or await conn.fetchval(
         "SELECT 1 FROM booking.b2b_cancellations WHERE trip_case_id = $1::uuid", booking["trip_case_id"]
     ):
         return None
-    preview = await cancellation.cancel_in(conn, dry_run=True, **args)
-    return await cancel_costs.aa_view(conn, booking["trip_case_id"], preview, now.astimezone(UTC).date())
+    charges: list[Any] = []
+    preview = await cancellation.cancel_in(conn, dry_run=True, charge_out=charges, **args)
+    today = now.astimezone(UTC).date()
+    return await cancel_costs.aa_view(
+        conn, booking["trip_case_id"], preview, today, charge=charges[0] if charges else None
+    )
 
 
 async def _locked_cancellation(conn: asyncpg.Connection, booking: Any) -> Any:
