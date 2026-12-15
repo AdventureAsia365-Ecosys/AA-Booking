@@ -43,7 +43,7 @@ in [docs/adr/0001-implements-root-0004.md](docs/adr/0001-implements-root-0004.md
 | `GET /booking/audit-logs` | Admin audit log (`actor`, `entity_type`, `entity_id`, `from`, `to`, `before`) |
 
 Staff routes need `Authorization: Bearer <CIS staff JWT>` (`aud=booking`); see
-[CONTEXT.md](CONTEXT.md#staff-authentication-and-permissions-aa-680-adr-0004-o1).
+[staff authentication and permissions](docs/context/staff-auth-and-approvals.md) (a detail page of CONTEXT.md).
 
 ## Local development
 
@@ -84,7 +84,7 @@ curl -s localhost:8000/booking/health
 
 `migrations/NNN_name.sql`, version key `bk-NNN`. Review here, copy byte-for-byte to
 `AA-CIS-Infra/db/migrations/booking/`, then run DB Migrate (`check`, then `apply`) on AA-CIS-Infra
-`main`. Rules and the guard: [CONTEXT.md](CONTEXT.md#database-rules).
+`main`. Rules and the guard: [database rules](docs/context/database-rules.md) (a detail page of CONTEXT.md).
 
 ## CI / deploy
 
