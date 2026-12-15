@@ -66,6 +66,7 @@ OVERDUE_TYPE = "supplier_request.overdue"
 MAIL_FAILED_TYPE = "supplier_request.mail_failed"
 WITHDRAWN = "withdrawn"  # AA-1383: payload notice of the withdrawn e-mail (app.b2b.supplier_request_hold_end)
 WITHDRAWN_FAILED_TYPE = "supplier_request.withdrawn_mail_failed"
+CANCEL_REASON = "booking_cancelled"  # AA-1416: the withdrawn notice becomes a cancellation the DMC confirms
 
 DUE_SQL = """
 SELECT EXISTS (SELECT 1 FROM booking.supplier_requests WHERE status = 'open' AND next_reminder_at <= now())
@@ -73,7 +74,7 @@ SELECT EXISTS (SELECT 1 FROM booking.supplier_requests WHERE status = 'open' AND
                WHERE status = 'open' AND overdue_notified_at IS NULL AND due_at <= now())
 """
 MAIL_SQL = """
-SELECT r.id::text AS id, r.code, r.status, r.due_at, r.reminder_count, s.company_name AS supplier_name,
+SELECT r.id::text AS id, r.code, r.status, r.due_at, r.reminder_count, s.company_name AS supplier_name, r.cancel_reason,
        coalesce((SELECT c ->> 'email' FROM jsonb_array_elements(s.role_contacts) c
                  WHERE c ->> 'role' = 'reservations' AND coalesce(c ->> 'email', '') <> '' LIMIT 1),
                 nullif(s.contact_email, '')) AS supplier_email
@@ -193,6 +194,31 @@ def render_withdrawn_text(view: dict[str, Any], *, redirect_note: str | None = N
     return "\n".join(out)
 
 
+def render_cancel_text(view: dict[str, Any], *, redirect_note: str | None = None) -> str:
+    """AA-1416: the agency cancelled the booking this request served: the DMC is asked to cancel what it holds and to
+    confirm, with the cancellation fee its terms charge (none: say so). The desk records the answer on the case."""
+    out = [*([redirect_note, ""] if redirect_note else [])]
+    out += [f"Cancellation: booking request {view['code']} from Adventure Asia", ""]
+    out += ["The booking this request was for has been cancelled. Please cancel:", ""]
+    out += [f"{n}. {item}" for n, item in enumerate(view["items"], start=1)]
+    out += ["", "Please reply to confirm the cancellation, with the cancellation fee your terms charge for it (or that",
+            "there is none).", "", "-- ", "Adventure Asia, automatic message."]  # fmt: skip
+    return "\n".join(out)
+
+
+def render_cancel_html(view: dict[str, Any], *, redirect_note: str | None = None) -> str:
+    esc = html.escape
+    note = f"<p><em>{esc(redirect_note)}</em></p>" if redirect_note else ""
+    items = "".join(f"<li>{esc(item)}</li>" for item in view["items"])
+    return (
+        f"{note}<h2>Cancellation: booking request {esc(view['code'])}</h2>"
+        f"<p>The booking this request was for has been cancelled. Please cancel:</p><ol>{items}</ol>"
+        "<p>Please reply to confirm the cancellation, with the cancellation fee your terms charge for it (or that "
+        "there is none).</p>"
+        "<p>Adventure Asia, automatic message.</p>"
+    )
+
+
 def render_withdrawn_html(view: dict[str, Any], *, redirect_note: str | None = None) -> str:
     esc = html.escape
     note = f"<p><em>{esc(redirect_note)}</em></p>" if redirect_note else ""
@@ -215,13 +241,18 @@ def _reason(settings: Settings, email: str | None) -> str | None:
     return None
 
 
-def _message(settings: Settings, view: dict[str, Any], email: str, *, withdrawn: bool = False) -> mailer.Message:
+def _message(
+    settings: Settings, view: dict[str, Any], email: str, *, withdrawn: bool = False, cancel: bool = False
+) -> mailer.Message:
     prod = settings.environment == "prod"
     note = (
         None if prod else f"Test copy: on {settings.environment} this request goes to the staff inbox, not to {email}."
     )
     prefix = "" if prod else f"[{settings.environment}] "
-    if withdrawn:
+    if cancel:
+        subject = f"{prefix}Cancellation: booking request {view['code']}, please confirm"
+        text, body = render_cancel_text(view, redirect_note=note), render_cancel_html(view, redirect_note=note)
+    elif withdrawn:
         subject = f"{prefix}Withdrawn: booking request {view['code']}"
         text, body = render_withdrawn_text(view, redirect_note=note), render_withdrawn_html(view, redirect_note=note)
     else:
@@ -335,7 +366,10 @@ async def run_withdrawn(
     email = row["supplier_email"]
     reason = _reason(settings, email)
     if reason is None:
-        message = _message(settings, mail_view(row["code"], "", items, 0), email, withdrawn=True)
+        # AA-1416: a request withdrawn because the agency cancelled the booking asks the DMC to confirm the cancel
+        # and its fee (booking.supplier_cancel_requests); any other withdrawal needs no reply.
+        cancel = row.get("cancel_reason") == CANCEL_REASON
+        message = _message(settings, mail_view(row["code"], "", items, 0), email, withdrawn=True, cancel=cancel)
         try:
             ref = str(await send_mail(await _routed(pool, settings, message)))
         except mailer.MailError as exc:

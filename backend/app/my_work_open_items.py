@@ -55,7 +55,7 @@ LATE, DUE_TODAY, DECIDE, DO, WATCH = "late", "due_today", "decide", "do", "watch
 BANDS = (LATE, DUE_TODAY, DECIDE, DO, WATCH)
 SEVERITIES = ("danger", "warn", "info", "none")
 
-WATCH_TILES = frozenset({"owner_self_approvals", "rule_decisions", "cancellations_aa_loss"})
+WATCH_TILES = frozenset({"owner_self_approvals", "rule_decisions", "cancellations_contract_mismatch"})
 # Every item of these tiles is already past its due date.
 OVERDUE_TILES = frozenset(
     {"trip_checks_overdue", "trip_checks_unassigned", "supplier_bills_overdue", "agency_invoices_overdue"}

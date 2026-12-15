@@ -75,6 +75,7 @@ async def purge(conn: asyncpg.Connection) -> None:
         await conn.execute("DELETE FROM booking.invoice_sequence")
         partners = "SELECT id FROM booking.b2b_partners WHERE agency_name LIKE 'it-1037%'"
         # AA-1361: the cancel tests leave cancellation rows (they reference the holds and cases)
+        await conn.execute("DELETE FROM booking.supplier_cancel_requests")  # AA-1416 (bk-098)
         await conn.execute(f"DELETE FROM booking.b2b_cancellations WHERE partner_id IN ({partners})")  # noqa: S608
         await conn.execute(f"DELETE FROM booking.b2b_holds WHERE partner_id IN ({partners})")  # noqa: S608
         await conn.execute(f"DELETE FROM booking.b2b_quotes WHERE partner_id IN ({partners})")  # noqa: S608

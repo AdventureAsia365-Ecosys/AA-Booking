@@ -27,7 +27,7 @@ due date among them (``earliest_due``), and the query string of the list page th
     contracts_ending_soon       supply.write            work      /suppliers?contracts=ending (the expiring list)
     owner_self_approvals        audit.read              work      /audit-log?owner_self_approved=true&from=<month start>
     rule_decisions              audit.read              work      /audit-log?auto_decided=true&from=<ICT day>&ops_days=…
-    cancellations_aa_loss       audit.read              work      /audit-log?action=b2b_cancellation.aa_loss&from=…
+    cancellations_contract_mismatch audit.read          work      /audit-log?action=b2b_cancellation.contract_mismatch…
 
 AA-1318 (root ADR 0025 decision 2, My work v2): ``my_open_cases`` needs ``trip_case.write`` (a reader of cases, such as
 finance, has no case of its own to work). Each tile also answers its ``open_items.v1`` fields (band, severity, late,
@@ -43,10 +43,11 @@ own since the window start (``after.auto_rule``, :mod:`app.rule_decisions`; wind
 out, exactly as the audit list it opens; ``days`` is that window. Booking-only: not in the cross-app registry
 (``app.workqueue.LOCAL_ONLY``).
 
-AA-1412: ``cancellations_aa_loss`` (a watch row) counts the agency cancellations that leave AA paying supplier fees
-(or with a supplier fee unknown), the ``b2b_cancellation.aa_loss`` audit rows of :mod:`app.b2b.cancel_loss`, over the
-policy window ``cancellation_aa_loss_window_days`` (ICT days, today included), and names the first cases with AA's net
-and the suppliers; ``days`` is that window. In the cross-app registry (watch band, counts only).
+AA-1416 (replaces the AA-1412 "AA pays supplier fees" row): ``cancellations_contract_mismatch`` (a watch row) counts
+the agency cancellations with a contract mismatch (a DMC fee the agency's fee could not carry, or a DMC confirming a
+fee above its contract), the ``b2b_cancellation.contract_mismatch`` audit rows of :mod:`app.b2b.cancel_mismatch`, over
+the policy window ``cancellation_aa_loss_window_days`` (ICT days, today included), and names the first cases with the
+gap and the suppliers; ``days`` is that window. In the cross-app registry (watch band, counts only).
 
 AA-1158: ``owner_self_approvals`` counts the business-owner self-approvals of the current UTC calendar month (audit
 rows with ``owner_self_approved``). It is shown to every ``audit.read`` holder, not only to the marker holder, so the
@@ -95,7 +96,7 @@ from app.agency_billing import invoices as agency_invoices
 from app.agency_billing import payments as agency_payments
 from app.auth import self_approval
 from app.auth.staff import Staff
-from app.b2b import cancel_loss, desk
+from app.b2b import cancel_mismatch, desk
 from app.catalog import cost_sheet, price_version_queue, price_workbench
 from app.errors import Forbidden, Unavailable
 from app.ops import bill_approvals, bill_filters, supplier_bills, trip_checks
@@ -210,8 +211,8 @@ async def _rule_decisions(conn: asyncpg.Connection, staff: Staff) -> dict[str, A
     return await rule_decisions.tile(conn, staff)
 
 
-async def _cancellations_aa_loss(conn: asyncpg.Connection, staff: Staff) -> dict[str, Any]:
-    return await cancel_loss.tile(conn, staff)
+async def _cancellations_contract_mismatch(conn: asyncpg.Connection, staff: Staff) -> dict[str, Any]:
+    return await cancel_mismatch.tile(conn, staff)
 
 
 async def _contracts_ending_soon(conn: asyncpg.Connection, _: Staff) -> dict[str, Any]:
@@ -319,8 +320,12 @@ TILES: tuple[Tile, ...] = (
     Tile("holiday_events_to_approve", "season.approve", APPROVE, _holiday_events, {"approvable": "me"}),
     Tile("owner_self_approvals", "audit.read", WORK, _owner_self_approvals, {"owner_self_approved": "true"}),
     Tile("rule_decisions", "audit.read", WORK, _rule_decisions, {"auto_decided": "true"}),  # AA-1405
-    Tile(  # AA-1412
-        "cancellations_aa_loss", "audit.read", WORK, _cancellations_aa_loss, {"action": cancel_loss.ACTION}
+    Tile(  # AA-1416
+        "cancellations_contract_mismatch",
+        "audit.read",
+        WORK,
+        _cancellations_contract_mismatch,
+        {"action": cancel_mismatch.ACTION},
     ),
 )
 CAPABILITIES: tuple[str, ...] = tuple(dict.fromkeys(t.capability for t in TILES))
@@ -394,7 +399,7 @@ ITEMS: dict[str, open_items.ItemsFn] = {
     "supplier_bills_due_soon": open_items.bill_items(_due_soon_bill_filter),
     "supplier_bills_to_approve": open_items.bill_items(_to_approve_bill_filter),
     "supplier_bills_to_pay": open_items.bill_items(_to_pay_bill_filter),
-    "cancellations_aa_loss": cancel_loss.items,  # AA-1412: the case, AA's net and the suppliers
+    "cancellations_contract_mismatch": cancel_mismatch.items,  # AA-1416: the case, the gap and the suppliers
 }
 
 

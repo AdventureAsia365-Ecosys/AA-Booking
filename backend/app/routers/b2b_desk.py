@@ -29,7 +29,7 @@ AA-1075 (bk-047):
 - ``POST /bookings/{ref}/cancel`` (``b2b_desk.book``, ``?dry_run``, ``Idempotency-Key``), ``GET
   /bookings/{ref}/cancellation``, ``POST /bookings/{ref}/cancellation/override`` (``b2b_desk.book``) and ``…/approve``
   / ``…/reject`` (``b2b_desk.approve``), ``POST /bookings/{ref}/lines/{line_ref}/reduce`` and ``GET
-  /bookings/{ref}/reductions`` (``app.b2b.amendments``).
+  /bookings/{ref}/reductions`` (``app.b2b.amendments``). AA-1416: the cancellation read lists each DMC asked to cancel.
 - ``GET /bookings/{ref}/vouchers`` (HTML by default, ``format=json``; ``app.b2b.vouchers``).
 - ``GET /bookings/{ref}/payment-terms`` (AA-1361, decision D4c): the deposit % and due day and the balance date the
   booking's agency invoices follow, which source set each one ("DMC terms: <supplier>" or "AA default") and its
@@ -78,6 +78,7 @@ from app.b2b import (
     manifest,
     price_adjustments,
     quotes,
+    supplier_cancels,
     vouchers,
 )
 from app.b2b.components import ask_from_request
@@ -494,7 +495,9 @@ async def cancel_for_agency(
 @router.get("/bookings/{ref}/cancellation")
 async def get_cancellation(ref: BookingRef, staff: CanRead, pool: Pool) -> dict[str, Any]:
     async with pool.acquire() as conn:
-        return {"cancellation": await amendments.get_cancellation(conn, staff, ref)}
+        case_id = (await amendments.staff_booking(conn, ref))["trip_case_id"]
+        cancels = await supplier_cancels.list_for_case(conn, staff, case_id)  # AA-1416: each DMC asked to cancel
+        return {"cancellation": await amendments.get_cancellation(conn, staff, ref), "supplier_cancels": cancels}
 
 
 @router.post("/bookings/{ref}/cancellation/override")

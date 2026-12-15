@@ -23,6 +23,7 @@ import "@/app/(staff)/b2b-desk/_parts/SupplierOverrideField.messages";
 import "@/app/(staff)/b2b-desk/_parts/SupplierRequestsTab.messages";
 import "@/app/(staff)/b2b-desk/manifest/[id]/_parts/ManifestView.messages";
 import "@/app/(staff)/cases/[code]/AaViewCard.messages";
+import "@/app/(staff)/cases/[code]/SupplierCancelsCard.messages";
 import "@/app/(staff)/cases/[code]/AgencyBookingPanel.messages";
 import "@/app/(staff)/cases/[code]/AmendmentsCard.messages";
 import "@/app/(staff)/cases/[code]/BookingTermsNote.messages";

@@ -239,17 +239,18 @@ export const MY_WORK_TILES: readonly MyWorkTileSpec[] = [
     hideWhenEmpty: true,
   },
   {
-    // AA-1412: agency cancellations that leave AA paying supplier fees (or with a supplier fee unknown), over Pricing >
-    // Policy cancellation_aa_loss_window_days (ICT days, today included). A watch row: no due date, no reminder; each
-    // named item is a case with AA's net and the suppliers, opening the case.
-    key: "cancellations_aa_loss",
+    // AA-1416 (replaces the AA-1412 AA-loss row): agency cancellations with a contract mismatch (a supplier fee that
+    // could not be passed on to the agency, or a supplier confirming a fee above its contract), over Pricing > Policy
+    // cancellation_aa_loss_window_days (ICT days, today included). A watch row: no due date, no reminder; each named
+    // item is a case with the gap and the suppliers, opening the case.
+    key: "cancellations_contract_mismatch",
     capability: "audit.read",
     group: "work",
     path: "/audit-log",
-    label: "Cancellations where AA pays supplier fees (last {0} days)",
+    label: "Cancellations with a contract mismatch (last {0} days)",
     labelArg: "days",
-    aria: "Cancellations where AA pays supplier fees: open them in the audit log",
-    empty: "No cancellation costs AA",
+    aria: "Cancellations with a contract mismatch: open them in the audit log",
+    empty: "No contract mismatch",
     itemType: "Cancelled booking",
   },
 ];

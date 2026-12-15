@@ -15,8 +15,8 @@
 // AA-1405: a third view "Decided by rules" (auto_decided=true, the target of the Today watch row; ops_days=true reads
 // from / to as ICT days, as Today counts them): a line per rule with its count (each opens that rule's rows) and a rule
 // chip on every row the system decided on its own.
-// AA-1412: a fourth view "AA pays supplier fees" (action=b2b_cancellation.aa_loss, the target of the Today watch row
-// of agency cancellations that leave AA paying supplier fees).
+// AA-1416: a fourth view "Contract mismatches" (action=b2b_cancellation.contract_mismatch, the target of the Today
+// watch row of agency cancellations whose supplier fees could not be passed on; replaces the AA-1412 view).
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
@@ -68,9 +68,9 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const RULE_RE = /^[a-z][a-z0-9_]{0,63}$/;
 /** The saved views (tabs): every change, owner_self_approved=true, auto_decided=true. */
-type AuditView = "all" | "owner_self" | "rules" | "aa_loss";
+type AuditView = "all" | "owner_self" | "rules" | "mismatch";
 /** AA-1412: the audit action of an agency cancellation that leaves AA paying supplier fees. */
-const AA_LOSS_ACTION = "b2b_cancellation.aa_loss";
+const MISMATCH_ACTION = "b2b_cancellation.contract_mismatch";
 const ACTION_RE = /^[a-z][a-z0-9_]*\.[a-z0-9_.]+$/;
 /** AA-1405: the rules the system decides by (the API's rule codes) and their labels. */
 const RULE_LABEL: Record<string, string> = {
@@ -98,7 +98,7 @@ function readFilters(get: (key: string) => string) {
 
 /** The saved view a set of filters is (the tab shown as active). */
 function viewOf(filters: ReturnType<typeof readFilters>): AuditView {
-  if (filters.action === AA_LOSS_ACTION) return "aa_loss";
+  if (filters.action === MISMATCH_ACTION) return "mismatch";
   if (filters.auto_decided || filters.auto_rule) return "rules";
   return filters.owner_self_approved ? "owner_self" : "all";
 }
@@ -163,7 +163,7 @@ export function AuditLogView() {
             owner_self_approved: next === "owner_self" ? "true" : null,
             auto_decided: next === "rules" ? "true" : null,
             auto_rule: null,
-            action: next === "aa_loss" ? AA_LOSS_ACTION : null,
+            action: next === "mismatch" ? MISMATCH_ACTION : null,
           })
         }
       />
@@ -460,7 +460,7 @@ function AuditViewTabs({ show, active, onChange }: { show: boolean; active: Audi
         { key: "all", label: t("All changes") },
         { key: "owner_self", label: t("Business-owner self-approvals") },
         { key: "rules", label: t("Decided by rules") },
-        { key: "aa_loss", label: t("AA pays supplier fees") },
+        { key: "mismatch", label: t("Contract mismatches") },
       ]}
     />
   );

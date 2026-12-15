@@ -54,6 +54,9 @@ async def purge_ops(conn: asyncpg.Connection) -> None:
         await purge_billing(conn)
         await purge_bills(conn)
         await conn.execute("DELETE FROM booking.ops_files")
+        if await conn.fetchval("SELECT to_regclass('booking.supplier_cancel_requests')") is not None:  # bk-098 on
+            # AA-1416: an agency cancel asks each DMC to cancel; those rows name supplier bookings and requests (FKs).
+            await conn.execute("DELETE FROM booking.supplier_cancel_requests")
         if await conn.fetchval("SELECT to_regclass('booking.supplier_requests')") is not None:  # bk-081 on
             # AA-1357: supplier requests name the test suppliers and quotes (FKs); append-only for the app role.
             await conn.execute("DELETE FROM booking.supplier_request_items")

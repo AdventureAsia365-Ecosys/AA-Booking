@@ -20,8 +20,9 @@ Today counts the decisions the rules made on their own, in the same section and 
 (the oversight of the system's own decisions is never widened or narrowed by one person). Read by
 :mod:`app.rule_decisions`.
 
-AA-1412 (bk-097, S311 owner agenda item 2): how many ICT days (today included) the "Cancellations where AA pays
-supplier fees" watch row of Today lists, same section and group. Read by :mod:`app.b2b.cancel_loss`.
+AA-1412 (bk-097, S311 owner agenda item 2), relabelled by AA-1416 (tech lead S312: AA never pays a supplier fee by
+design): how many ICT days (today included) the "Cancellations with a contract mismatch" watch row of Today lists, same
+section and group. Read by :mod:`app.b2b.cancel_mismatch`; the key name stays (bk-097 seeded it).
 """
 
 from __future__ import annotations
@@ -130,10 +131,10 @@ SPECS: tuple[dict[str, Any], ...] = (
         "unit": "days",
         "question": "S311",
         "group": "admin",
-        "label": "Cancellations where AA pays supplier fees: days shown on Today",
-        "help": "Today lists the agency cancellations of this many days (today included) where the suppliers' fees "
-        "exceed the agency's fee, or a supplier fee is unknown. The agency's fee never changes.",
-        "used_by": "app.b2b.cancel_loss",
+        "label": "Cancellations with a contract mismatch: days shown on Today",
+        "help": "Today lists the agency cancellations of this many days (today included) where a supplier's fee "
+        "could not be passed on to the agency (unknown, above the booking total, or above its contract terms).",
+        "used_by": "app.b2b.cancel_mismatch",
         "section": "security",
         "minimum": Decimal("1"),
         "maximum": Decimal("365"),
