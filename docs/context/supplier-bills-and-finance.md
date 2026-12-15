@@ -39,7 +39,8 @@
   an older monthly line) in status `paid` (approved payments; a payment waiting for its checker or a part payment does
   not count). A **cancelled** agency booking (`b2b_cancellations`) is settled by its cancellation fee whatever the
   bill's kind: no live line of it above 0 unpaid, and its monthly `cancellation_fee` line exists or the paid lines
-  cover the fee (cancellation fee + partial cancellation fees). Refused with 409 `agency_deposit_unpaid` /
+  cover the fee (cancellation fee with its adjustments + partial cancellation fees; AA-1426: an adjustment not invoiced
+  yet counts as an unpaid line, an adjustment's line never as the fee line). Refused with 409 `agency_deposit_unpaid` /
   `agency_balance_unpaid` / `agency_cancellation_fee_unpaid` (every unpaid booking cancelled) (message naming the cases and invoices,
   `payout_gate` in the body); the bill detail carries `payout_gate` (`open` / `blocked` / `released` /
   `not_applicable`: a bill with no line on an agency booking, such as a departure's shared costs, is never held) and
@@ -92,7 +93,7 @@ our own code). Staff page `/finance` "Costs & profit" (tabs by permission), the 
   cannot be read); the UI shows it, else `Tour <key prefix>`, never the raw key.
 - **Profit** (`v_case_profit`, `v_departure_profit`, `v_agency_profit_month`; `GET /finance/profit/cases | departures |
   agencies`, permission **`profit.read`** = admin, finance; proposed default): revenue = the confirmed quote total (or
-  the cancellation fee), costs = billed, else planned, else the quote while nothing is booked; margin = profit /
+  the cancellation fee with its adjustments, AA-1426), costs = billed, else planned, else the quote while nothing is booked; margin = profit /
   revenue. Never in `booking.b2b.v1`. AA-1318: the case totals add `costed` / `uncosted` (a case is costed when it is
   cancelled or its cost is above zero) and `margin_costed_only` (the margin of the costed cases alone); the Costs &
   profit Margin tile and the Today profit tile say "N with no cost yet" with that margin.

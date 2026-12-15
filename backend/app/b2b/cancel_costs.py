@@ -45,6 +45,7 @@ log = logging.getLogger(__name__)
 
 USD_PLACES = Decimal("0.01")  # technical-constant: cent precision of a USD figure
 BASIS_TIERS, BASIS_NOT_CONFIRMED, BASIS_NO_NET, BASIS_NO_TIERS = "contract_tiers", "not_confirmed", "no_net", "no_tiers"
+KNOWN_BASES = (BASIS_TIERS, BASIS_NOT_CONFIRMED)  # AA-1426: the estimate of the cancel is a figure
 SOURCE_BOOKING, SOURCE_REQUEST = "supplier_booking", "supplier_request"
 
 # Supplier bookings the supplier was asked for or confirmed.

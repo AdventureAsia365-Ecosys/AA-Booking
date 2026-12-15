@@ -1,4 +1,5 @@
-"""Guides (EN / VI) of the agency cancellation fee rule (AA-1416, bk-098; :mod:`app.pricing.policy_params_cancel`).
+"""Guides (EN / VI) of the agency cancellation fee rule (AA-1416, bk-098) and of the waive limit of its later
+adjustments (AA-1426, bk-099); :mod:`app.pricing.policy_params_cancel`.
 
 Merged into :data:`app.pricing.policy_guides.GUIDES`; the same five parts as every guide (what, raise, lower, when,
 example).
@@ -38,6 +39,28 @@ CANCEL_GUIDES: dict[str, dict[str, dict[str, str]]] = {
             "riêng của AA chỉ còn phần dư.",
             "Đổi khi chủ doanh nghiệp quyết định điều khoản huỷ của đại lý liên hệ với điều khoản của DMC ra sao.",
             "Giá trị ban đầu max_policy_or_supplier (tech lead chốt S312, tới khi chủ doanh nghiệp chọn).",
+        ),
+    ),
+    "b2b_cancel_adjustment_waive_limit_usd": _g(
+        (
+            "A supplier (DMC) often confirms its cancellation fee after the agency was charged. The agency's charge is "
+            "then recomputed by the same rule, and an increase goes on its monthly settlement. An increase up to this "
+            "amount (in USD, at the booking's rate) is not billed: AA pays it. A decrease is always credited.",
+            "Small increases are forgiven; AA pays them out of its own margin.",
+            "More increases are billed; at 0 every increase is billed and AA never pays a supplier fee.",
+            "Change it when very small settlement lines cost more to explain to agencies than they bring in.",
+            "Starting value 0 (tech lead decision S312: AA never absorbs a supplier fee). With 5, an increase of 4.50 "
+            "USD is recorded as waived and one of 150 USD is billed in full.",
+        ),
+        (
+            "Nhà cung cấp (DMC) thường xác nhận phí huỷ sau khi đại lý đã bị tính phí. Khi đó phí của đại lý được tính "
+            "lại theo đúng quy tắc cũ, phần tăng đưa vào bảng quyết toán tháng. Phần tăng không vượt quá số tiền này "
+            "(USD, quy đổi theo tỷ giá của booking) thì không tính: AA trả. Phần giảm luôn được ghi có.",
+            "Phần tăng nhỏ được bỏ qua; AA trả bằng lãi của mình.",
+            "Tính nhiều phần tăng hơn; ở mức 0 mọi phần tăng đều tính và AA không bao giờ trả phí nhà cung cấp.",
+            "Đổi khi các dòng quyết toán rất nhỏ tốn công giải thích với đại lý hơn số tiền thu được.",
+            "Giá trị ban đầu 0 (tech lead chốt S312: AA không gánh phí nhà cung cấp). Với mức 5, phần tăng 4.50 USD "
+            "được ghi là bỏ qua, phần tăng 150 USD tính đủ.",
         ),
     ),
 }

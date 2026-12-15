@@ -29,7 +29,8 @@ backend/
                            departure row lock, line availability, staff departure edits), holds.py (place / read /
                            release / confirm → B2B trip case + approved version), expiry.py (bk_b2b_hold_expire job + hook);
                            AA-974: holds.py also extend once + re-hold limit, cancellation.py (fee policies: tiers,
-                           in force, staff admin; cancel / dry run → b2b_cancellations); AA-1030: agency_pricing.py
+                           in force, staff admin; cancel / dry run → b2b_cancellations), cancel_adjust.py (AA-1426: the
+                           charge after a DMC confirms its fee); AA-1030: agency_pricing.py
                            (partner tiers, tier discounts, contract rate cards: the discount a quote line gets,
                            maker-checker staff admin, partner tier assignment); AA-1073 (bk-046): departures.py also
                            the minimum / sales cutoff / decision date, the allotment seat count and the recurring

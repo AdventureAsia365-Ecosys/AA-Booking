@@ -191,9 +191,30 @@ export interface SupplierCancel {
   contract_fee: MoneyText | null;
   passed_on: MoneyText | null;
   dmc_fee: MoneyText | null;
+  /** AA-1426: what this supplier's confirmation billed to the agency (negative: credited); null when nothing. */
+  adjusted?: MoneyText | null;
   confirmed_at: IsoDateTime | null;
   confirmed_by: string | null;
   asked_at: IsoDateTime;
+}
+
+/** AA-1426 (pricing.read): the agency's cancellation charge in all, the supplier fees and AA's net after adjustments. */
+export interface CancelAaSide {
+  fee: MoneyText;
+  adjusted: MoneyText;
+  charged: MoneyText;
+  supplier_fees: MoneyText;
+  /** null while a supplier fee is not known (complete false). */
+  aa_net: MoneyText | null;
+  complete: boolean;
+  waived: MoneyText | null;
+  not_billed: MoneyText | null;
+}
+
+export interface CancellationRead {
+  cancellation: Cancellation | null;
+  supplier_cancels?: SupplierCancel[];
+  aa_side?: CancelAaSide | null;
 }
 
 export interface Cancellation {
@@ -206,6 +227,9 @@ export interface Cancellation {
   policy_fee: MoneyText;
   fee: MoneyText;
   refundable: MoneyText;
+  /** AA-1426: billed (or credited, negative) after the cancel, and the charge in all. */
+  adjusted?: MoneyText | null;
+  charged?: MoneyText;
   override: {
     fee_pct: string;
     reason: string;
@@ -334,7 +358,7 @@ export const agencyOpsApi = {
     dryRun: boolean,
   ) => bkSend<CancelResult>(`b2b-desk/bookings/${enc(ref)}/cancel${dryRun ? "?dry_run=true" : ""}`, { body, idempotencyKey: key }),
   cancellation: (ref: string) =>
-    bkGet<{ cancellation: Cancellation | null; supplier_cancels?: SupplierCancel[] }>(`b2b-desk/bookings/${enc(ref)}/cancellation`),
+    bkGet<CancellationRead>(`b2b-desk/bookings/${enc(ref)}/cancellation`),
   confirmSupplierCancel: (ref: string, id: string, body: { fee: string; currency: string }) =>
     bkSend<SupplierCancel>(`b2b-desk/bookings/${enc(ref)}/supplier-cancels/${enc(id)}/confirm`, { body }),
   // AA-1361 decision D4c: the terms the booking's agency invoices follow and its per-booking invoices.
