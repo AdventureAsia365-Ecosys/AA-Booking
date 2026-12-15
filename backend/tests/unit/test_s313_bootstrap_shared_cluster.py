@@ -1,8 +1,8 @@
 """The integration bootstrap refuses a local cluster that AA-Partner's bootstrap already set up (lesson S296).
 
 Two lanes ran the Booking and the Partner integration tests on one local Postgres: Partner's bootstrap sets the shared
-role ``booking`` to NOLOGIN and this one sets it back to LOGIN, so each run broke the other app's tests. The guard is the
-refusal itself; CI starts a fresh container per job and never meets it.
+role ``booking`` to NOLOGIN and this one sets it back to LOGIN, so each run broke the other app's tests. The guard is
+the refusal itself; CI starts a fresh container per job and never meets it.
 """
 
 from __future__ import annotations
