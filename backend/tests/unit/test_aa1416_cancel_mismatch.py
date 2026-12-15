@@ -109,9 +109,21 @@ def test_the_rule_is_an_admin_setting_with_both_options() -> None:
         ({"net": D("100"), "currency": "USD"}, "AUD", D("1.5"), {}, "60.00"),  # USD fee to an AUD quote
         ({"net": D("100"), "currency": "USD"}, "AUD", None, {}, None),  # no quote rate
         ({"status": "requested"}, "USD", None, {}, "0"),  # never confirmed: nothing
+        ({"status": "requested", "net": None, "currency": None}, "USD", None, {}, "0"),  # no net nor currency yet
         ({"terms": contract_terms.EMPTY}, "USD", None, {}, None),  # no tiers on the contract
     ],
-    ids=["same", "vnd", "own-rate", "round-up", "no-rate", "usd-to-aud", "no-quote-rate", "requested", "no-tiers"],
+    ids=[
+        "same",
+        "vnd",
+        "own-rate",
+        "round-up",
+        "no-rate",
+        "usd-to-aud",
+        "no-quote-rate",
+        "requested",
+        "requested-no-net",
+        "no-tiers",
+    ],
 )
 def test_each_dmc_fee_in_the_agency_currency(
     over: dict[str, Any], currency: str, quote_rate: Decimal | None, rates: dict[str, Decimal], want: str | None
@@ -119,6 +131,13 @@ def test_each_dmc_fee_in_the_agency_currency(
     item = cancel_costs.supplier_fee(_exposure(**over), TODAY)
     got = cancel_charge.passed_on(item, currency, quote_rate, rates)
     assert got == (None if want is None else D(want))
+
+
+def test_a_requested_booking_with_no_net_is_no_mismatch() -> None:
+    fee = cancel_costs.supplier_fee(_exposure(status="requested", net=None, currency=None), TODAY)
+    line = Line(fee, cancel_charge.passed_on(fee, "USD", None, {}))
+    assert (line.passed_on, line.basis) == (D("0"), cancel_costs.BASIS_NOT_CONFIRMED)
+    assert not _charge((line,), fee="10.00").mismatch
 
 
 def test_a_line_with_a_fee_but_no_rate_says_so() -> None:

@@ -109,10 +109,10 @@ def passed_on(
     """One DMC fee in the agency's ``currency`` (rounded up), or None when it cannot be computed (pure). ``rates``: the
     approved rate per USD in force by currency; ``quote_rate``: the quote's rate per USD (its currency)."""
     fee, own = item.fee, item.exposure.currency
+    if fee is not None and fee == 0:
+        return ZERO  # nothing to pass on, whatever the currency (a requested booking may carry no net or currency)
     if fee is None or not own:
         return None
-    if fee == 0:
-        return ZERO
     if own == currency:
         return round_up(fee, currency)
     if own == engine.BASE_CURRENCY:
