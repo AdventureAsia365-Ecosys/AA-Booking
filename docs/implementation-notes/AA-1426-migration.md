@@ -20,6 +20,9 @@ Migration-only PR of the MIG-4 chain (lane l19, S313). The code PR's note is `AA
 - `migrations/099_cancel_fee_adjustments.sql` (contract class, no `-- migrate:` line),
   `backend/tests/integration/test_bk099_schema.py`, `docs/context/migrations.md`.
 - `backend/app/b2b/partner_restore_drill.py`: the new table joins the per-agency restore drill footprint, as bk-098 did.
+- `test_aa1075_booking_ops.py`, `test_bk045_schema.py`, `test_bk047_schema.py`: a test that replays bk-045 or bk-047 puts
+  bk-099 back right after. Those files hold the older `v_case_profit` and cancellations guard, and the Integration Tests
+  share one session database, so a later file would otherwise meet a profit view without the adjustments.
 
 ## Tradeoffs
 

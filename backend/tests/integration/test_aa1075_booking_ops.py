@@ -60,11 +60,11 @@ NEW_EVENTS = ["booking.created_by_aa", "booking.line_reduced", "booking.fee_chan
 @pytest_asyncio.fixture
 async def bk047(migrated_admin_dsn: str) -> AsyncIterator[None]:
     """Tests of bk-022 / bk-045 / bk-046 re-run those files (older outbox trigger, CHECKs, views): put bk-047 back
-    first; afterwards delete the outbox rows of the bk-047 event types, so a later re-run of an older file's CHECK
-    finds none (the flow commits)."""
+    first, then bk-099 (AA-1426: it replaces bk-047's profit view and cancellations guard); afterwards delete the outbox
+    rows of the bk-047 event types, so a later re-run of an older file's CHECK finds none (the flow commits)."""
     conn = await asyncpg.connect(migrated_admin_dsn)
     try:
-        await apply_migrations(conn, only=[47])
+        await apply_migrations(conn, only=[47, 99])
     finally:
         await conn.close()
     yield
