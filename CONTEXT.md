@@ -2603,7 +2603,7 @@ Decisions in `docs/implementation-notes/AA-1365.md`.
   supplier exists yet; a request never answered costs nothing; no net or no tiers = no figure. Never in
   `booking.b2b.v1`. A supplier booking cancelled with no fee given records the tier fee (`supplier_cancel_fee`, the
   reason names the %); `GET /booking/supplier-bookings/{id}/cancel-fee-estimate` shows it first.
-- **An agency cancel passes the DMC fees on; AA never absorbs them** (AA-1416, tech lead S312; ADR 0003, Proposed;
+- **An agency cancel passes the DMC fees on; AA never absorbs them** (AA-1416, tech lead S312; ADR 0003, Accepted;
   replaces the AA-1412 "AA pays supplier fees" warning). Every agency cancel (`cancel_in`: the B2B path and the staff
   cancel for the agency, dry run and real) reads every DMC exposure of the case before it withdraws anything and
   charges the agency its schedule fee combined with the DMC fees passed on (`app/b2b/cancel_charge.py`: each DMC fee by
