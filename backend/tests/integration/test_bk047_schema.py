@@ -29,9 +29,10 @@ CLIENT = "it1075client"
 @pytest_asyncio.fixture
 async def conn(migrated_admin_dsn: str, migrated_booking_dsn: str) -> AsyncIterator[asyncpg.Connection]:
     # Tests of bk-022 / bk-045 / bk-046 re-run those files, which put back the older outbox trigger, CHECKs and views.
+    # bk-099 (AA-1426) replaces bk-047's profit view and cancellations guard: every re-run of bk-047 puts it back.
     admin = await asyncpg.connect(migrated_admin_dsn)
     try:
-        await apply_migrations(admin, only=[47])
+        await apply_migrations(admin, only=[47, 99])
     finally:
         await admin.close()
     c = await asyncpg.connect(migrated_booking_dsn)
@@ -123,11 +124,11 @@ async def _policy(c: asyncpg.Connection) -> str:
 async def test_registered_and_rerun_is_a_no_op(migrated_admin_dsn: str) -> None:
     admin = await asyncpg.connect(migrated_admin_dsn)
     try:
-        await apply_migrations(admin, only=[47])
+        await apply_migrations(admin, only=[47, 99])
         assert await admin.fetchval("SELECT 1 FROM booking.v_schema_versions WHERE version = 'bk-047'") == 1
         before = await admin.fetchval("SELECT count(*) FROM pg_catalog.pg_constraint")
         triggers = await admin.fetchval("SELECT count(*) FROM pg_catalog.pg_trigger WHERE NOT tgisinternal")
-        await apply_migrations(admin, only=[47])
+        await apply_migrations(admin, only=[47, 99])
         assert await admin.fetchval("SELECT count(*) FROM pg_catalog.pg_constraint") == before
         assert await admin.fetchval("SELECT count(*) FROM pg_catalog.pg_trigger WHERE NOT tgisinternal") == triggers
         for table in ("b2b_desk_bookings", "b2b_line_reductions", "trip_plan_billing_terms"):
@@ -458,7 +459,7 @@ async def test_erasure_redacts_the_staff_reasons_and_nothing_else(migrated_admin
     """DM-6.7: override_reason / waive_reason are pii:free_text; on erasure they are set to '[redacted]' (bk_owner,
     a reviewed DB Migrate run-script), even on a final row. Any other change in the same update is still refused."""
     admin = await asyncpg.connect(migrated_admin_dsn)
-    await apply_migrations(admin, only=[47])
+    await apply_migrations(admin, only=[47, 99])
     tx = admin.transaction()
     await tx.start()
     try:
