@@ -321,8 +321,9 @@ async def test_two_dmcs_confirming_at_once_never_bill_twice(walk: Walk) -> None:
     assert sum(x["amount"] for x in await w.settle()) == D("30.00")
 
 
-async def test_the_cancellation_row_is_what_serialises_the_adjustments(walk: Walk) -> None:
-    """Without the case lock of the route: a second writer waits for the first and then sees its adjustment."""
+async def test_the_cancellation_lock_is_what_serialises_the_adjustments(walk: Walk) -> None:
+    """Without the case lock of the route, and as the app role (no UPDATE on b2b_cancellations): a second writer waits
+    for the first (the cancellation's advisory lock) and then sees its adjustment."""
     w = await walk.cancelled("CF-LOCK", 0)
     row = {"id": w.ids[SECOND_DMC], "cancellation_id": await w.admin.fetchval(
         "SELECT id::text FROM booking.b2b_cancellations WHERE trip_case_id = $1::uuid", w.case),
@@ -345,7 +346,7 @@ async def test_the_cancellation_row_is_what_serialises_the_adjustments(walk: Wal
 
         waiting = asyncio.create_task(other())
         await asyncio.sleep(0.3)
-        assert not waiting.done()  # held by the cancellation row
+        assert not waiting.done()  # held by the cancellation lock
         await tx.commit()
         assert await waiting == 0
     assert await w.amounts() == [D("10.00")]

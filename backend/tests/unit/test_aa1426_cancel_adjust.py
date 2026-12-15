@@ -190,7 +190,7 @@ async def test_an_increase_is_billed_once_with_its_audit_row_and_a_settlement_ru
     assert row[:6] == ("k-1", "c-1", "r-b", "dmc_confirmed", MAX, "USD")
     assert row[6:12] == (D("0.00"), D("1014.00"), D("864.00"), D("150.00"), D("0"), D("0"))
     flat = [sql for sql, _ in conn.calls]
-    lock = next(i for i, sql in enumerate(flat) if "FOR UPDATE OF k" in sql)
+    lock = next(i for i, sql in enumerate(flat) if "booking.b2b_cancellation:" in sql)
     assert lock < next(i for i, sql in enumerate(flat) if "FROM booking.supplier_cancel_requests x" in sql)
     assert lock < next(i for i, sql in enumerate(flat) if "FROM booking.b2b_cancel_adjustments" in sql)
     [audit] = conn.sql("INSERT INTO booking.audit_logs")
@@ -276,7 +276,9 @@ async def test_a_lower_fee_approved_after_a_credit_never_credits_twice() -> None
     assert row[2:4] == (None, "fee_lowered") and row[8:10] == (D("-764.00"), D("764.00"))
     untouched = _conn(k, [line], [])
     await cancel_adjust.on_fee_lowered(untouched, ADMIN, "k-1")  # type: ignore[arg-type]
-    assert not untouched.sql("FOR UPDATE OF k") and not untouched.sql(INSERT)  # never adjusted: nothing to check
+    assert not untouched.sql("booking.b2b_cancellation:") and not untouched.sql(
+        INSERT
+    )  # never adjusted: nothing to check
 
 
 # ── what staff see ───────────────────────────────────────────────────────────

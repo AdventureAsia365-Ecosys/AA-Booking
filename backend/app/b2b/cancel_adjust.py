@@ -63,7 +63,11 @@ JOIN booking.b2b_holds h ON h.id = k.hold_id
 JOIN booking.b2b_quotes q ON q.id = h.quote_id
 """
 # The lock order of every writer here: the hold (when it needs it), the case, the DMC line, the cancellation.
-LOCKED_SQL = CANCELLATION_SQL + "WHERE k.id = $1::uuid FOR UPDATE OF k"
+# The cancellation is locked with a transaction advisory lock on its id, not FOR UPDATE: the app role has no UPDATE on
+# booking.b2b_cancellations (append-only, bk-047 guard), and a row lock needs UPDATE privilege (S313 CI: "permission
+# denied for table b2b_cancellations"). Every adjustment writer takes this lock first, so they still run one at a time.
+LOCK_SQL = "SELECT pg_advisory_xact_lock(hashtextextended('booking.b2b_cancellation:' || $1::text, 0))"
+LOCKED_SQL = CANCELLATION_SQL + "WHERE k.id = $1::uuid"
 BY_CASE_SQL = CANCELLATION_SQL + "WHERE k.trip_case_id = $1::uuid"
 # The DMC lines of a cancellation, with the rate the supplier booking took when it was confirmed (in its net currency).
 LINES_SQL = """
@@ -239,6 +243,7 @@ async def _settle(
     conn: asyncpg.Connection, staff: Staff, cancellation_id: str, *, request_id: str | None, cause: str
 ) -> Outcome:
     """Bring the agency's charge in line (see the module docstring), in the caller's transaction."""
+    await conn.execute(LOCK_SQL, cancellation_id)
     k = await conn.fetchrow(LOCKED_SQL, cancellation_id)
     # Read after the lock: a confirmation of another DMC that held it is now visible with its adjustment.
     parts = await _parts(conn, k)
