@@ -92,6 +92,7 @@ ASSORTMENT = _ids("partner_assortment_rules", f"partner_id IN ({PARTNER})")
 EXTRA: dict[str, str] = {
     "booking.agency_invoice_line": f"invoice_id IN ({INVOICES})",
     "booking.b2b_amendments": f"partner_id IN ({PARTNER})",
+    "booking.b2b_cancel_adjustments": f"trip_case_id IN ({CASES})",  # AA-1426 (bk-099)
     "booking.b2b_final_quotes": f"partner_id IN ({PARTNER})",
     "booking.b2b_hold_lines": f"hold_id IN ({HOLDS})",
     "booking.b2b_line_reductions": f"partner_id IN ({PARTNER})",

@@ -936,3 +936,18 @@ columns, never deletes. One pricing policy parameter, version 1 made by the migr
 Pricing > Policy section payments, finance group: `b2b_cancel_fee_rule` = `max_policy_or_supplier` (the agency fee is
 the higher of its tier fee and the DMC fees passed through; `supplier_plus_policy` = the DMC fees plus the tier fee as
 AA's own fee). No personal data. The running code reads neither until the code PR.
+
+### `bk-099` (AA-1426: an agency's cancellation charge follows the fee a DMC confirms later — needs `bk-041`, `bk-047`, `bk-098`)
+
+A **contract** file (MIG-4; the code PR raises readiness to bk-099). New append-only table
+`booking.b2b_cancel_adjustments`: one row per change of an agency's cancellation charge after the cancel (`reason`
+`dmc_confirmed` with its `supplier_cancel_request_id`, or `fee_lowered`), the `fee_rule`, `policy_fee`, `supplier_total`,
+`charged_before`, the signed `amount` billed or credited, `waived_amount` (an increase under the waive limit) and
+`not_billed_amount` (DMC fees above the booking's total); role `booking` inserts and reads only. `b2b_cancellations`
+gains `fee_rule` (nullable: the rule the cancel charged by; the bk-047 guard keeps it fixed). `agency_invoice_line` gains
+`source_cancel_adjustment_id` (the adjustment a `cancellation_fee` line bills, one live line each:
+`agency_invoice_line_cancel_adjustment_uq`); `agency_invoice_line_hold_uq` is rebuilt to leave those lines out.
+`v_case_profit` replaced with the same columns: the revenue of a cancelled case includes its adjustments. One pricing
+policy parameter, version 1 made by the migration and approved by another actor, Pricing > Policy section payments,
+finance group: `b2b_cancel_adjustment_waive_limit_usd` = 0 (USD; an increase up to it is not billed). No personal data.
+The running code reads and writes none of it until the code PR.
