@@ -77,6 +77,7 @@ async def cancel_env(admin: asyncpg.Connection, env: dict[str, str]) -> AsyncIte
     finally:
         async with admin.transaction():
             await _owner(admin)
+            await admin.execute("DELETE FROM booking.b2b_cancel_adjustments")  # AA-1426 (bk-099), reference them
             await admin.execute("DELETE FROM booking.supplier_cancel_requests")
             await admin.execute(
                 "DELETE FROM booking.b2b_cancellations WHERE policy_id IN"
@@ -232,7 +233,10 @@ async def test_an_agency_cancel_cancels_every_dmc_and_passes_their_fees_on(
     assert row["actor_ref"] == "system:cancel_charge" and row["after"]["reason"] == "dmc_fee_above_contract"
     assert row["after"]["suppliers"] == [FIRST_DMC]
     assert (await admin.fetchval("SELECT fee_amount FROM booking.b2b_cancellations WHERE id = $1::uuid",
-                                 stored["id"])) == dmc_fees  # the agency's fee never changes  # fmt: skip
+                                 stored["id"])) == dmc_fees  # the fee of the cancel stays as charged  # fmt: skip
+    # AA-1426: the 4 USD above the estimate are billed to the agency as an adjustment, and the alert says so.
+    assert above["adjusted"] == {"amount": "4.00", "currency": "USD"}
+    assert row["after"]["billed"] == {"amount": "4.00", "currency": "USD"}
     tile = await _tile(c, cis)
     assert tile["band"] == "watch" and tile["filter"]["action"] == "b2b_cancellation.contract_mismatch"
     code = await admin.fetchval("SELECT code FROM booking.trip_cases WHERE id = $1::uuid", case_id)

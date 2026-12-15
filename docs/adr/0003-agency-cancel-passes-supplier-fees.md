@@ -5,7 +5,7 @@
 - **Implements:** root ADR 0005a decision 4 (the customer-side cancellation fee is a Booking policy, the supplier-side
   terms stay the supplier's) and root ADR 0024 (contract-driven B2B policies: the DMC contract's cancellation tiers).
   Amends the AA-1365 / AA-1412 design of this repo (what a cancel costs AA, the AA-loss watch row).
-- **Linear:** AA-1416 (tech lead decision S312, 12/12/2026).
+- **Linear:** AA-1416 (tech lead decision S312, 12/12/2026); amended by AA-1426 (S313, 15/12/2026, below).
 
 ## Context
 
@@ -44,8 +44,9 @@ ADR lives here.
    the booking's total, or a DMC confirming a fee above its contract. Each is a **contract mismatch**: one audit row
    `b2b_cancellation.contract_mismatch` and one notification for the business owner and the tech lead (`audit.read`),
    listed on the Today watch row "Cancellations with a contract mismatch" (registry key
-   `cancellations_contract_mismatch`), to fix the agency or DMC terms. It is never an accepted AA cost, and the
-   agency's fee is never re-priced after the cancel.
+   `cancellations_contract_mismatch`), to fix the agency or DMC terms. It is never an accepted AA cost. (Amended by
+   AA-1426: the fee of the cancel is never rewritten, but a DMC's confirmed fee moves the agency's charge by an
+   adjustment.)
 4. **The AA-loss framing is gone.** The `aa_loss` audit row, notification and Today row are no longer written (rows
    already written stay as history); the staff card shows the policy fee, the DMC fees passed on, the rule and AA's
    net, and a contract-mismatch flag instead of "AA loses". The window parameter `cancellation_aa_loss_window_days`
@@ -53,6 +54,29 @@ ADR lives here.
 5. **Unchanged:** a departure AA itself cancelled costs the agency nothing (AA's own decision, not an agency cancel);
    a lower fee or waiver stays a two-person decision (`b2b_desk.approve`), a deliberate commercial act recorded on
    the cancellation, never the default flow.
+
+## Amendment (AA-1426, S313): the charge follows the fees the DMCs confirm
+
+The S313 live walk showed the gap decision 3 left open: a DMC whose fee was unknown at the cancel confirmed 150 USD, the
+alert was raised, and AA paid it. AA never absorbs a DMC fee, so a confirmation now moves the agency's charge:
+
+1. **Recompute, never a per-DMC difference.** On each confirmation the charge is computed again by the rule stored on the
+   cancellation (`fee_rule`), with the confirmed fees in place of their estimates, the other DMCs at their estimate, the
+   same conversion and the same cap. Adjustment = that charge less everything already charged for the cancellation. With
+   a policy fee of 1000 and a DMC estimate of 800, a confirmed 900 changes nothing: the policy fee already covers it.
+2. **The charge of the cancel is history.** Each adjustment is an append-only row (`booking.b2b_cancel_adjustments`,
+   bk-099) linked to the cancellation and the DMC cancel request, with an audit row, and is billed as its own
+   `cancellation_fee` line on the agency's current settlement draft: a charge when positive, a credit when negative,
+   nothing at zero. An invoiced line is reversed only by voiding its invoice.
+3. **The upper bound stays.** DMC fees above what is left of the booking's total are not billed; they stay a contract
+   mismatch, shown as "not billed". The mismatch row also stays for a fee above the contract, and says what was billed.
+4. **One setting**: `b2b_cancel_adjustment_waive_limit_usd` (Pricing > Policy, finance group), an increase not billed up
+   to this amount, seeded 0.
+5. **An approved lower fee is kept.** It covers the charge of the cancel; what the DMC fees add above it comes on top.
+6. **Only the DMC's own answer moves the charge.** A fee the system computes from the contract when staff cancel the
+   supplier booking with no fee is AA's estimate (of the agency's cancel day): the line stays asked. A fee staff clear
+   means the DMC charges nothing: confirmed as 0, credited.
+7. The agency sees a neutral line ("final cancellation costs confirmed"), never a DMC name, net or fee (DM-6.11).
 
 ## Owner agenda item (business owner)
 
@@ -65,15 +89,17 @@ Pricing > Policy (`b2b_cancel_fee_rule`); prices and terms stay the business own
 - **Positive:** no agency cancel leaves AA paying a DMC; every DMC hears of the cancel from the same flow; the gaps
   that remain point at the terms to fix, with the case and the DMC named.
 - **Negative:** an agency may pay more than its schedule says when the DMC terms are stricter: the agency terms
-  should be aligned with the DMC terms (the mismatch row shows where). A DMC fee confirmed above its contract after
-  the cancel is not charged to the agency automatically (the agency's fee is fixed at the cancel).
+  should be aligned with the DMC terms (the mismatch row shows where). The charge may still move after the cancel, until
+  every DMC confirmed (amendment AA-1426).
 - The DMC confirms by replying to the e-mail today; the desk records it. A DMC answer page for cancels (the AA-1411
   link) is a later slice: the table already holds what it would write.
 
 ## Alternatives considered
 
 - **Keep the AA-loss warning** (AA-1412): rejected by the tech lead (S312): a loss by design is wrong business logic.
-- **Re-price the agency when the DMC confirms a higher fee**: rejected for now: the agency was given a fee at the
-  cancel (contract `CancellationResult`); a higher DMC fee is a contract question for people, shown as a mismatch.
+- **Re-price the agency when the DMC confirms a higher fee**: rejected at first, adopted by the amendment (AA-1426) as
+  separate adjustment lines: the fee answered at the cancel (contract `CancellationResult`) stays as it was.
+- **Bill each DMC's own difference** (confirmed less estimated): rejected (AA-1426): under the rule the agency's policy
+  fee may already cover it, so it would over-bill; the whole charge is recomputed instead.
 - **A hard-coded rule**: rejected: a business rule is an admin setting (tech lead S279), and the business owner has
   not picked one yet.

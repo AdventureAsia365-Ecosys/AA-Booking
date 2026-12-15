@@ -14,7 +14,9 @@ recorded but not yet approved by a second person does not count, nor does a part
   negative; its unpaid booking invoices were voided at the cancel). Settled when no live line of the booking with an
   amount above 0 is unpaid and either that line exists or the paid lines cover the fee (a fee fully covered by the
   deposit already paid gets no line). So the supplier's own cancellation charge is paid once the agency settled its
-  fee, without an early payout.
+  fee, without an early payout. AA-1426: the fee includes its adjustments (a DMC confirmed its fee after the cancel,
+  ``b2b_cancel_adjustments``), each billed as its own line; an increase not invoiced yet is an unpaid line here
+  (status ``unbilled``), so AA never pays that DMC before the agency does.
 
 A bill's agency bookings are the holds of its lines (``supplier_bookings.b2b_hold_id``, else the hold of the line's
 trip case). A bill with no line on an agency booking (a departure's shared costs, a statement of bookings made by
@@ -62,22 +64,34 @@ SELECT DISTINCT coalesce(sb.b2b_hold_id, h.id)::text AS hold_id, tc.code AS trip
   LEFT JOIN booking.trip_cases tc ON tc.id = sb.trip_case_id
  WHERE it.bill_id = $1::uuid AND coalesce(sb.b2b_hold_id, h.id) IS NOT NULL
 """
+UNBILLED = "unbilled"
 AGENCY_LINES_SQL = """
-SELECT l.source_hold_id::text AS hold_id, l.line_role, l.amount, i.status, i.number, i.due_date
+SELECT l.source_hold_id::text AS hold_id, l.line_role, l.amount, i.status, i.number, i.due_date,
+       l.source_cancel_adjustment_id IS NOT NULL AS adjustment
   FROM booking.agency_invoice_line l
   JOIN booking.agency_invoice i ON i.id = l.invoice_id
  WHERE l.source_hold_id = ANY($1::uuid[]) AND NOT l.voided AND i.status <> 'void'
    AND l.line_role IN ('deposit', 'balance', 'full', 'cancellation_fee')
- ORDER BY l.source_hold_id, l.line_role, i.number NULLS LAST
+UNION ALL
+SELECT c.hold_id::text, 'cancellation_fee', a.amount, 'unbilled', NULL, NULL, true
+  FROM booking.b2b_cancel_adjustments a
+  JOIN booking.b2b_cancellations c ON c.id = a.cancellation_id
+ WHERE c.hold_id = ANY($1::uuid[]) AND a.amount > 0
+   AND NOT EXISTS (SELECT 1 FROM booking.agency_invoice_line il
+                    WHERE il.source_cancel_adjustment_id = a.id AND NOT il.voided)
+ ORDER BY hold_id, line_role, number NULLS LAST
 """
-# The cancelled holds and the fee the agency owes for each (the cancellation's fee and its partial cancellations', the
-# amount the monthly settlement bills as the cancellation fee: app.agency_billing.drafts).
+# The cancelled holds and the fee the agency owes for each (the cancellation's fee with its adjustments, and its partial
+# cancellations', the amounts the monthly settlement bills as the cancellation fee: app.agency_billing.drafts).
 CANCELLED_SQL = """
-SELECT c.hold_id::text AS hold_id, c.fee_amount + coalesce(r.fees, 0) AS fee
+SELECT c.hold_id::text AS hold_id, c.fee_amount + coalesce(r.fees, 0) + coalesce(a.adjusted, 0) AS fee
   FROM booking.b2b_cancellations c
   LEFT JOIN LATERAL (
       SELECT sum(x.fee_amount) AS fees FROM booking.b2b_line_reductions x WHERE x.hold_id = c.hold_id
   ) r ON true
+  LEFT JOIN LATERAL (
+      SELECT sum(x.amount) AS adjusted FROM booking.b2b_cancel_adjustments x WHERE x.cancellation_id = c.id
+  ) a ON true
  WHERE c.hold_id = ANY($1::uuid[])
 """
 BILL_LINES_SQL = "SELECT supplier_booking_id::text FROM booking.supplier_bill_items WHERE bill_id = $1::uuid"
@@ -110,11 +124,12 @@ def agency_paid(roles_paid: Iterable[str], need: str) -> bool:
 
 def cancel_settled(lines: Iterable[Mapping[str, Any]], fee: Any) -> bool:
     """The agency settled a cancelled booking (pure): no live line above 0 is unpaid, and the cancellation fee line
-    exists (its amount is the fee less what was billed) or the paid lines cover the fee."""
+    exists (its amount is the fee less what was billed; an adjustment's line is not that one) or the paid lines cover
+    the fee."""
     mine = list(lines)
     if any(Decimal(x["amount"]) > 0 and x["status"] != "paid" for x in mine):
         return False
-    if any(x["line_role"] == "cancellation_fee" for x in mine):
+    if any(x["line_role"] == "cancellation_fee" and not x.get("adjustment") for x in mine):
         return True
     return sum((Decimal(x["amount"]) for x in mine if x["status"] == "paid"), Decimal(0)) >= Decimal(fee or 0)
 
@@ -158,6 +173,8 @@ class Gate:
 
 
 def _invoice_text(inv: Mapping[str, Any]) -> str:
+    if inv["status"] == UNBILLED:
+        return "a cancellation fee adjustment not invoiced yet"
     number = inv.get("number") or "draft"
     due = inv.get("due_date")
     return f"{number} {inv['status']}" + (f", due {due.isoformat()}" if due else "")

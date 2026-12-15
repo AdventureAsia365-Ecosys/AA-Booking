@@ -20,6 +20,9 @@ agency, and AA never absorbs a supplier fee by design (AA's net on the case is n
   agency's total can carry. That is never an accepted AA cost: :mod:`app.b2b.cancel_mismatch` alerts the business owner
   and the tech lead to fix the terms.
 
+**After the cancel** (AA-1426): a DMC that confirms another fee moves the agency's charge by the same rule
+(:mod:`app.b2b.cancel_adjust`); the rule read here is stored on the cancellation (``fee_rule``, bk-099).
+
 The agency sees only its fee (``booking.b2b.v1`` ``CancellationResult``): never a supplier name, net or fee (DM-6.11,
 the FIT middle layer). Pure parts (:func:`apply_rule`, :func:`passed_on`) are unit tested without a database.
 """
@@ -106,9 +109,22 @@ def passed_on(
     quote_rate: Decimal | None,
     rates: dict[str, Decimal],
 ) -> Decimal | None:
-    """One DMC fee in the agency's ``currency`` (rounded up), or None when it cannot be computed (pure). ``rates``: the
-    approved rate per USD in force by currency; ``quote_rate``: the quote's rate per USD (its currency)."""
-    fee, own = item.fee, item.exposure.currency
+    """One DMC fee by its contract in the agency's ``currency`` (:func:`to_agency`); None when not known (pure)."""
+    x = item.exposure
+    return to_agency(item.fee, x.currency, x.fx_rate_per_usd, currency, quote_rate, rates)
+
+
+def to_agency(
+    fee: Decimal | None,
+    own: str | None,
+    own_rate: Decimal | None,
+    currency: str,
+    quote_rate: Decimal | None,
+    rates: dict[str, Decimal],
+) -> Decimal | None:
+    """A DMC fee in its ``own`` currency as the agency's ``currency`` (rounded up), or None when it cannot be computed
+    (pure). ``own_rate``: the supplier booking's rate per USD; ``rates``: the approved rate per USD in force by
+    currency; ``quote_rate``: the quote's rate per USD (its currency). AA-1426 converts a confirmed fee the same way."""
     if fee is not None and fee == 0:
         return ZERO  # nothing to pass on, whatever the currency (a requested booking may carry no net or currency)
     if fee is None or not own:
@@ -117,8 +133,8 @@ def passed_on(
         return round_up(fee, currency)
     if own == engine.BASE_CURRENCY:
         usd = fee
-    elif item.exposure.fx_rate_per_usd:
-        usd = fee / item.exposure.fx_rate_per_usd
+    elif own_rate:
+        usd = fee / own_rate
     elif own in rates:
         usd = fee / rates[own]
     else:

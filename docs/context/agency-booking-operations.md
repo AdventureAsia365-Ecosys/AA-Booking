@@ -59,7 +59,9 @@
   case cancel, pending and requested supplier bookings are cancelled (a request is withdrawn: staff tell the
   supplier) and confirmed ones raise "cancel with supplier"; the supplier's fee is recorded on the cancelled booking
   (`supplier_cancel_fee` + currency, `POST /booking/supplier-bookings/{id}/cancel-fee` or with the cancel) and is the
-  booking's cost in `v_cost_variance` / `v_case_profit` until a bill of it is approved.
+  booking's cost in `v_cost_variance` / `v_case_profit` until a bill of it is approved. AA-1426: that fee also moves the
+  agency's charge ([Changes after AA confirmed](supplier-requests-and-quotes.md)): an adjustment row billed or credited on
+  the monthly settlement, counted in the revenue of `v_case_profit`; the stored `fee_amount` stays.
 - **Partial cancellation** (`amendments.reduce_line`; agency `POST /booking/b2b/v1/bookings/{id}/lines/{ref}/reduce`,
   contract 1.7; staff `POST /booking/b2b-desk/bookings/{ref}/lines/{line_ref}/reduce`, case "Fewer travellers"): fewer
   travellers on one per-person line (tour, activity, entrance, meal; rooms, transfers and guides are re-quoted), at

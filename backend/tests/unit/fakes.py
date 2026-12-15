@@ -74,6 +74,7 @@ POLICY_SEED: dict[str, str] = {
     "rule_decisions_window_days": "1",  # AA-1405 (bk-097)
     "cancellation_aa_loss_window_days": "30",  # AA-1412 (bk-097)
     "b2b_cancel_fee_rule": '"max_policy_or_supplier"',  # AA-1416 (bk-098)
+    "b2b_cancel_adjustment_waive_limit_usd": '"0"',  # AA-1426 (bk-099)
     # AA-1171 (bk-063)
     "ops_jobs_stuck_after_s": "900",
     "ops_jobs_overdue_factor": '"2"',

@@ -269,7 +269,8 @@ Decisions in `docs/implementation-notes/AA-1365.md`.
   requested / confirmed supplier booking of the case, or of its confirmed supplier request when no live booking of that
   supplier exists yet; a request never answered costs nothing; no net or no tiers = no figure. Never in
   `booking.b2b.v1`. A supplier booking cancelled with no fee given records the tier fee (`supplier_cancel_fee`, the
-  reason names the %); `GET /booking/supplier-bookings/{id}/cancel-fee-estimate` shows it first.
+  reason names the %; after an agency's cancel, the tier of the agency's cancel day); `GET
+  /booking/supplier-bookings/{id}/cancel-fee-estimate` shows it first.
 - **An agency cancel passes the DMC fees on; AA never absorbs them** (AA-1416, tech lead S312; ADR 0003, Accepted;
   replaces the AA-1412 "AA pays supplier fees" warning). Every agency cancel (`cancel_in`: the B2B path and the staff
   cancel for the agency, dry run and real) reads every DMC exposure of the case before it withdraws anything and
@@ -286,7 +287,8 @@ Decisions in `docs/implementation-notes/AA-1365.md`.
   read (`GET /booking/b2b-desk/bookings/{ref}/cancellation`) lists them (`supplier_cancels`; fees with `pricing.read`);
   `POST …/supplier-cancels/{id}/confirm` (`ops.write` + `pricing.read`; `{fee, currency}`) records the DMC's
   confirmation and fee and cancels the supplier booking behind it with that fee (or records the fee on a cancelled
-  one); cancelling a supplier booking with a fee on the Suppliers tab confirms its line too. **Contract mismatch**
+  one); cancelling a supplier booking with a typed fee on the Suppliers tab, or recording its fee there (empty = the DMC
+  charges nothing, confirmed as 0), confirms its line too; a fee the system computed from the contract does not. **Contract mismatch**
   (`app/b2b/cancel_mismatch.py`): a DMC fee that cannot be computed (no net, no tiers, no rate: `fee_unknown`), DMC
   fees above the booking's total (`above_booking_total`), or a DMC confirming a fee above its contract
   (`dmc_fee_above_contract`) writes one audit row `b2b_cancellation.contract_mismatch` (actor `system:cancel_charge`)
@@ -298,6 +300,25 @@ Decisions in `docs/implementation-notes/AA-1365.md`.
   ops_days=true`), each named item a case with the gap and the suppliers. The staff `aa_view` shows the policy fee,
   the DMC fees passed on, the rule, AA's net (zero or more) and `contract_mismatch`; no "AA loses". The bk-097
   `b2b_cancellation.aa_loss` rows stay as history and are no longer written.
+- **The agency's charge follows the fee a DMC confirms later** (AA-1426, bk-099; ADR 0003 amendment;
+  `app/b2b/cancel_adjust.py`): each confirmation (the desk's confirm route or a fee on the Suppliers tab) recomputes the
+  charge by the cancellation's own rule (`b2b_cancellations.fee_rule`; null = the rule in force on the cancel day) with
+  the confirmed fees in place of their estimates, unconfirmed DMCs at their estimate, the same cap at the booking's
+  total and the same conversion (the supplier booking's rate in its net currency, else the approved rate of the cancel
+  day, else of the confirmation day; rounded up). **Adjustment = that charge less everything already charged** (the fee
+  of the cancel, never rewritten, plus the earlier adjustments), never a per-DMC difference: above zero billed, below
+  zero credited, zero nothing. One append-only row in `booking.b2b_cancel_adjustments` and one audit row
+  `b2b_cancellation.fee_adjusted`, under a lock of the cancellation row (lock order: hold, case, DMC line,
+  cancellation), so two DMCs confirming at once never bill twice; then a `bk_settlement_draft` run of the current month
+  for the agency is queued. Pricing > Policy `b2b_cancel_adjustment_waive_limit_usd` (section payments, finance group,
+  seeded 0 = bill everything): an increase up to it is recorded as waived, and counts again with the next confirmation.
+  DMC fees above the booking's total, and a fee with no exchange rate, are **not billed** and stay a contract mismatch.
+  An approved lower fee (two-person) covers the charge of the cancel: only what the DMC fees add above that charge comes
+  on top; approving one after an adjustment re-checks the charge. Staff see it on the cancellation read: `adjusted` per
+  DMC line and `aa_side` (`pricing.read`: charged in all, supplier fees, `aa_net`, `waived`, `not_billed`), `adjusted` /
+  `charged` on the cancellation; the mismatch row, its notification and the My work item say "Billed to the agency
+  <amount>" (or credited / not billed). The agency sees only a neutral cancellation fee line on its settlement invoice;
+  `booking.b2b.v1` is unchanged and a repeated cancel answers the fee of the cancel.
 - **The agency's own cancellation policy**: a `cancellation_policies` row with `party_tenant_id` (agency-wide) wins
   over the tour's and the default at the quote, the confirm lock, the hold answer and `GET /terms`. Staff: Pricing >
   Policy > Cancellation fees, "Agency (its own fees)"; same maker-checker.

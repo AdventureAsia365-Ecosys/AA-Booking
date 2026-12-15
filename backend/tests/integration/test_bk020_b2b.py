@@ -61,6 +61,10 @@ async def _clean(conn: asyncpg.Connection) -> None:
         # AA-682 (bk-026): supplier bookings reference B2B hold lines and cases.
         await conn.execute("UPDATE booking.supplier_bookings SET voucher_file_id = NULL")
         await conn.execute("DELETE FROM booking.ops_files")
+        # AA-1426 (bk-099): the cancellation charge adjustments reference cancellations and DMC cancel requests, and
+        # settlement lines reference them.
+        await conn.execute("DELETE FROM booking.agency_invoice_line WHERE source_cancel_adjustment_id IS NOT NULL")
+        await conn.execute("DELETE FROM booking.b2b_cancel_adjustments")
         # AA-1416 (bk-098): the DMC cancel requests reference cancellations, supplier bookings and requests.
         await conn.execute("DELETE FROM booking.supplier_cancel_requests")
         await conn.execute("DELETE FROM booking.supplier_bookings")

@@ -9,7 +9,8 @@
   the cancellation; the fee does not change yet. :func:`approve_override` (``b2b_desk.approve``, never the requester:
   403 ``maker_checker``, CHECK) applies it: fee = the cancelled total x % half-up to the currency unit, refundable =
   the rest; the agency gets ``booking.fee_changed``. :func:`reject_override` clears a pending request. An approved
-  override is final (guard trigger).
+  override is final (guard trigger). It lowers the fee of the cancel; a DMC fee confirmed later is billed on top of it
+  (AA-1426, :mod:`app.b2b.cancel_adjust`).
 - **Partial cancellation** (:func:`reduce_line`, agency ``POST /booking/b2b/v1/bookings/{id}/lines/{ref}/reduce`` and
   staff ``POST /booking/b2b-desk/bookings/{ref}/lines/{line_ref}/reduce``): fewer travellers on one per-person line
   (a tour, an activity, an entrance or a meal; rooms, transfers and guides are priced per room or vehicle, so those
@@ -37,7 +38,7 @@ import asyncpg
 
 from app import audit
 from app.auth.staff import Staff
-from app.b2b import cancel_costs, cancellation
+from app.b2b import cancel_adjust, cancel_costs, cancellation
 from app.b2b.desk_bookings import staff_error
 from app.b2b.errors import B2BError
 from app.errors import Conflict, Forbidden, Invalid, NotFound
@@ -65,7 +66,8 @@ CANCELLATION_SQL = """
 SELECT x.id::text AS id, x.hold_id::text AS hold_id, x.trip_case_id::text AS trip_case_id, x.currency::text AS currency,
        x.total_b2b_price, x.fee_pct, x.fee_amount, x.refundable_amount, x.fee_override_pct, x.waive_reason,
        x.override_by, x.override_at, x.override_approved_by, x.override_approved_at, x.entered_via, x.entered_by,
-       x.reason_code, x.cancelled_at, ob.name AS override_by_name, ab.name AS override_approved_by_name
+       x.reason_code, x.cancelled_at, ob.name AS override_by_name, ab.name AS override_approved_by_name,
+       (SELECT sum(a.amount) FROM booking.b2b_cancel_adjustments a WHERE a.cancellation_id = x.id) AS adjusted
 FROM booking.b2b_cancellations x
 LEFT JOIN booking.staff_users ob ON ob.cis_user_id = x.override_by
 LEFT JOIN booking.staff_users ab ON ab.cis_user_id = x.override_approved_by
@@ -149,6 +151,7 @@ def cancellation_out(row: Any, staff: Staff) -> dict[str, Any]:
     total = Decimal(row["total_b2b_price"])
     policy_fee = cancellation.compute_fee(total, Decimal(row["fee_pct"]), currency)
     pending = row["override_by"] is not None and row["override_approved_by"] is None
+    adjusted = Decimal(row.get("adjusted") or 0)
     return {
         "id": row["id"],
         "reason_code": row["reason_code"],
@@ -158,7 +161,10 @@ def cancellation_out(row: Any, staff: Staff) -> dict[str, Any]:
         "fee_pct": format(Decimal(row["fee_pct"]).quantize(Decimal("0.01")), "f"),
         "policy_fee": _money(policy_fee, currency),
         "fee": _money(Decimal(row["fee_amount"]), currency),
-        "refundable": _money(Decimal(row["refundable_amount"]), currency),
+        "refundable": _money(Decimal(row["refundable_amount"]) - adjusted, currency),  # total less charged (below)
+        # AA-1426: billed (+) or credited (-) after the cancel, once the suppliers confirmed; the charge in all.
+        "adjusted": _money(adjusted, currency) if adjusted else None,
+        "charged": _money(Decimal(row["fee_amount"]) + adjusted, currency),
         "override": None
         if row["override_by"] is None
         else {
@@ -242,6 +248,8 @@ async def _aa_view(
 
 
 async def _locked_cancellation(conn: asyncpg.Connection, booking: Any) -> Any:
+    # AA-1426: the case before the cancellation, as a DMC confirmation locks them (app.b2b.supplier_cancels).
+    await conn.execute("SELECT 1 FROM booking.trip_cases WHERE id = $1::uuid FOR UPDATE", booking["trip_case_id"])
     row = await conn.fetchrow(CANCELLATION_SQL + " FOR UPDATE OF x", booking["trip_case_id"])
     if row is None:
         raise Conflict("not_cancelled", f"{booking['code']} is not cancelled; cancel it first")
@@ -358,6 +366,7 @@ async def approve_override(
             entity_label=booking["code"],
             summary=f"Approved the lower cancellation fee of {booking['code']}: {fee} {currency}",
         )
+        await cancel_adjust.on_fee_lowered(conn, staff, row["id"])  # AA-1426: a charge adjusted before is checked again
         return cancellation_out(await conn.fetchrow(CANCELLATION_SQL, booking["trip_case_id"]), staff)
 
 

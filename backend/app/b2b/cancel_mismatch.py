@@ -9,7 +9,9 @@ contracts do not fit together, and that is something to **fix in the terms**, ne
   DMC fees above what is left of the booking's total (``above_booking_total``: the agency's fee is capped there).
 - **At the DMC's confirmation** (:func:`record_at_confirm`, :mod:`app.b2b.supplier_cancels`): the DMC confirms a fee
   above the one its contract tiers gave on the cancel day, a fee for a line whose contract fee was unknown, or a fee
-  in another currency (``dmc_fee_above_contract``). The agency's fee was fixed at the cancel and is never re-priced.
+  in another currency (``dmc_fee_above_contract``). The agency's charge follows it (AA-1426,
+  :mod:`app.b2b.cancel_adjust`): the row, the notification and the tile say what was billed to the agency, or why not
+  (``billed`` / ``credited`` / ``waived`` / ``not_billed`` / ``no_rate`` of ``after``). The terms still need fixing.
 
 Each writes one audit row ``b2b_cancellation.contract_mismatch`` on the trip case (actor ``system:cancel_charge``;
 reason, the gap, the DMC lines) and one staff notification ``cancel_cost.contract_mismatch`` (family ``cancel_cost``:
@@ -34,7 +36,7 @@ import asyncpg
 
 from app import audit, rule_decisions
 from app.auth.staff import Staff
-from app.b2b import cancellation
+from app.b2b import cancel_adjust, cancellation
 from app.b2b.cancel_charge import Charge
 from app.errors import ServiceError, Unavailable
 from app.notifications import service as notifications
@@ -91,7 +93,8 @@ def _summary(code: str, after: dict[str, Any]) -> str:
     if after["reason"] == REASON_UNKNOWN:
         return f"Cancelled booking {code}: a supplier fee could not be computed from the contract terms ({who})"
     if after["reason"] == REASON_DMC_ABOVE:
-        return f"Cancelled booking {code}: {who} confirmed a fee above its contract terms"
+        done = cancel_adjust.text(after) or "The agency's fee already covers it"
+        return f"Cancelled booking {code}: {who} confirmed a fee above its contract terms. {done}"
     gap = after["gap"] or {}
     over = f"{gap.get('amount')} {gap.get('currency')}"
     return f"Cancelled booking {code}: supplier fees exceed the booking total by {over}"
@@ -150,10 +153,16 @@ def dmc_gap(row: dict[str, Any], fee: Decimal, currency: str) -> bool:
 
 
 async def record_at_confirm(
-    conn: asyncpg.Connection, *, row: dict[str, Any], fee: Decimal, currency: str
+    conn: asyncpg.Connection,
+    *,
+    row: dict[str, Any],
+    fee: Decimal,
+    currency: str,
+    agency: dict[str, Any] | None = None,
 ) -> str | None:
     """The DMC confirmed ``fee`` for the cancel line ``row`` (``booking.supplier_cancel_requests`` joined with its
-    case and supplier): the mismatch row when it is above its contract terms. Runs in the caller's transaction."""
+    case and supplier): the mismatch row when it is above its contract terms. ``agency`` (AA-1426): what the
+    confirmation did to the agency's charge (:meth:`app.b2b.cancel_adjust.Outcome.out`). In the caller's transaction."""
     if not dmc_gap(row, fee, currency):
         return None
     contract = row.get("contract_fee")
@@ -168,6 +177,7 @@ async def record_at_confirm(
         "passed_on": None if row.get("passed_on") is None else format(Decimal(row["passed_on"]), "f"),
         "gap": None,
         "suppliers": [row["supplier"]],
+        **(agency or {}),
     }
     await _write(conn, case_id=row["trip_case_id"], case_code=row["case_code"], after=after)
     return REASON_DMC_ABOVE
@@ -211,13 +221,13 @@ async def tile(conn: asyncpg.Connection, staff: Staff) -> dict[str, Any]:
 
 
 def _reason_text(after: dict[str, Any]) -> str:
-    """One Today line: the gap (``?`` when a fee is unknown) and the suppliers (no words: any UI language)."""
+    """One Today line: the gap (``?`` when a fee is unknown), the suppliers and what the agency was billed (AA-1426)."""
     gap = after.get("gap") or after.get("dmc_fee")
     names = list(after.get("suppliers") or [])
     more = len(names) - SHOWN_SUPPLIERS
     shown = ", ".join(names[:SHOWN_SUPPLIERS]) + (f" +{more}" if more > 0 else "")
     amount = f"{gap['amount']} {gap['currency']}" if gap else "?"
-    return " · ".join(x for x in (amount, shown) if x)
+    return " · ".join(x for x in (amount, shown, cancel_adjust.text(after)) if x)
 
 
 async def items(conn: asyncpg.Connection, staff: Staff, _f: dict[str, Any], n: int) -> list[dict[str, Any]]:

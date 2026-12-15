@@ -58,13 +58,18 @@ cancellations ``b2b_line_reductions``, AA-1075: their fee joins a later cancella
 - a cancelled booking (cancelled before the period end): one ``cancellation_fee`` line = the fee less what was billed
   on any invoice, monthly or per booking (a credit when negative), and nothing else after it.
 
+- **an adjustment of that fee** (AA-1426, bk-099 ``b2b_cancel_adjustments``, made before the period end: a DMC confirmed
+  its fee after the cancel, :mod:`app.b2b.cancel_adjust`): its own ``cancellation_fee`` line, a credit when negative,
+  naming the adjustment (``source_cancel_adjustment_id``; one live line each). It never joins the line of the fee, so an
+  invoice already issued stays as it is, and its text never names a supplier (the agency reads it, DM-6.11). The
+  confirmation queues a run of the current month for the agency.
 - an approved departure fee (AA-1073 rest, bk-048 ``departure_fees``, approved before the period end): one
   ``departure_fee`` line (seats x price per seat, in the fee's currency) naming the fee (``source_fee_id``; one live
   line per fee, bk-048 index), on the agency's draft even when it has no booking that month.
 
-One live line per (hold, role) (bk-041 index), so nothing is billed twice; an event of an earlier period that was never
-billed lands on the next run. Lines go on the agency's draft of the period in the quote's currency; when that invoice is
-already issued they wait for the next period (``period_issued``).
+One live line per (hold, role) (bk-041 index; per adjustment for those), so nothing is billed twice; an event of an
+earlier period that was never billed lands on the next run. Lines go on the agency's draft of the period in the quote's
+currency; when that invoice is already issued they wait for the next period (``period_issued``).
 
 Each agency is its own transaction; a failing agency is counted and the run raises at the end (retried), the others are
 stored. Not deploy-gate exempt (seconds).
@@ -395,8 +400,9 @@ async def insert_lines(conn: asyncpg.Connection, invoice_id: str, kind: str, lin
         amount = (ln["quantity"] * ln["unit_price"]).quantize(CENT, rounding=ROUND_HALF_UP)
         await conn.execute(
             "INSERT INTO booking.agency_invoice_line (invoice_id, invoice_kind, line_no, line_role, product, plan_key,"
-            " source_hold_id, description, quantity, unit_price, amount, created_by, source_fee_id)"
-            " VALUES ($1::uuid, $2, $3, $4, $5, $6, $7::uuid, $8, $9, $10, $11, $12, $13::uuid)",
+            " source_hold_id, description, quantity, unit_price, amount, created_by, source_fee_id,"
+            " source_cancel_adjustment_id)"
+            " VALUES ($1::uuid, $2, $3, $4, $5, $6, $7::uuid, $8, $9, $10, $11, $12, $13::uuid, $14::uuid)",
             invoice_id,
             kind,
             n,
@@ -410,6 +416,7 @@ async def insert_lines(conn: asyncpg.Connection, invoice_id: str, kind: str, lin
             amount,
             actor,
             ln.get("source_fee_id"),
+            ln.get("source_cancel_adjustment_id"),
         )
     return len(lines)
 
@@ -536,8 +543,23 @@ SELECT h.id::text AS hold_id, p.tenant_id, tc.code AS trip_case_code, h.proposal
 BILLED_SQL = """
 SELECT source_hold_id::text AS hold_id, line_role, sum(amount) AS amount
   FROM booking.agency_invoice_line
- WHERE source_hold_id = ANY($1::uuid[]) AND NOT voided
+ WHERE source_hold_id = ANY($1::uuid[]) AND NOT voided AND source_cancel_adjustment_id IS NULL
  GROUP BY source_hold_id, line_role
+"""
+# AA-1426 (bk-099): the adjustments of a cancellation charge not on a live line yet, by agency.
+ADJUSTMENTS_SQL = """
+SELECT a.id::text AS adjustment_id, p.tenant_id, a.currency::text AS currency, a.amount, h.id::text AS hold_id,
+       h.proposal_ref, tc.code AS trip_case_code, tc.start_date AS departure
+  FROM booking.b2b_cancel_adjustments a
+  JOIN booking.b2b_cancellations c ON c.id = a.cancellation_id
+  JOIN booking.b2b_holds h ON h.id = c.hold_id
+  JOIN booking.b2b_partners p ON p.id = c.partner_id
+  JOIN booking.trip_cases tc ON tc.id = a.trip_case_id
+ WHERE a.amount <> 0 AND a.created_at < $1
+   AND ($2::uuid IS NULL OR p.tenant_id = $2::uuid)
+   AND NOT EXISTS (SELECT 1 FROM booking.agency_invoice_line il
+                    WHERE il.source_cancel_adjustment_id = a.id AND NOT il.voided)
+ ORDER BY p.tenant_id, a.created_at, a.id
 """
 
 
@@ -567,6 +589,34 @@ def fee_line(fee: Any) -> dict[str, Any]:
     }
 
 
+def adjustment_line(row: Any) -> dict[str, Any]:
+    """The settlement line of one adjustment of a cancellation charge (pure). The agency reads the text: its booking and
+    a neutral reason, never a supplier."""
+    what = "Cancellation fee adjustment" if Decimal(row["amount"]) > 0 else "Cancellation fee credit"
+    dep = f", departs {row['departure'].isoformat()}" if row["departure"] else ""
+    return {
+        "line_role": "cancellation_fee",
+        "source_hold_id": row["hold_id"],
+        "source_cancel_adjustment_id": row["adjustment_id"],
+        "quantity": Decimal(1),
+        "unit_price": Decimal(row["amount"]),
+        "description": f"{what} (final cancellation costs confirmed): {row['trip_case_code'] or row['proposal_ref']}"
+        f" ({row['proposal_ref']}){dep}"[:300],
+    }
+
+
+async def _other_lines(
+    conn: asyncpg.Connection, end_ts: datetime, tenant_id: str | None
+) -> dict[Any, list[tuple[str, dict[str, Any]]]]:
+    """(currency, line) of the departure fees and the cancellation fee adjustments to bill, by agency."""
+    out: dict[Any, list[tuple[str, dict[str, Any]]]] = defaultdict(list)
+    for f in await conn.fetch(FEES_SQL, end_ts, tenant_id):
+        out[f["tenant_id"]].append((f["currency"].strip(), fee_line(f)))
+    for a in await conn.fetch(ADJUSTMENTS_SQL, end_ts, tenant_id):
+        out[a["tenant_id"]].append((a["currency"].strip(), adjustment_line(a)))
+    return out
+
+
 async def run_settlement(pool: asyncpg.Pool, *, period: str | None, tenant_id: str | None, actor: str
                          ) -> dict[str, Any]:  # fmt: skip
     today = datetime.now(UTC).date()
@@ -574,10 +624,7 @@ async def run_settlement(pool: asyncpg.Pool, *, period: str | None, tenant_id: s
     end_ts = datetime(end.year, end.month, end.day, tzinfo=UTC)
     async with pool.acquire() as conn:
         rows = await conn.fetch(HOLDS_SQL, end_ts, tenant_id)
-        fee_rows = await conn.fetch(FEES_SQL, end_ts, tenant_id)
-    fees_by_tenant: dict[Any, list[Any]] = defaultdict(list)
-    for f in fee_rows:
-        fees_by_tenant[f["tenant_id"]].append(f)
+        other_lines = await _other_lines(conn, end_ts, tenant_id)
     holds: dict[Any, list[Hold]] = defaultdict(list)
     for r in rows:
         # AA-1075 (bk-14): partial cancellations take their refundable part off the total (their fee stays billed);
@@ -600,7 +647,7 @@ async def run_settlement(pool: asyncpg.Pool, *, period: str | None, tenant_id: s
             )  # fmt: skip
         )
     counts = _empty_counts()
-    for tid in list(holds) + [t for t in fees_by_tenant if t not in holds]:
+    for tid in list(holds) + [t for t in other_lines if t not in holds]:
         agency_holds = holds.get(tid, [])
         counts["agencies"] += 1
         try:
@@ -620,8 +667,8 @@ async def run_settlement(pool: asyncpg.Pool, *, period: str | None, tenant_id: s
                     per_currency[h.currency] += settlement_lines(
                         h, billed.get(h.hold_id, {}), by_plan.get(h.plan_id, terms), end
                     )
-                for f in fees_by_tenant.get(tid, []):
-                    per_currency[f["currency"].strip()].append(fee_line(f))
+                for currency, line in other_lines.get(tid, []):
+                    per_currency[currency].append(line)
                 done: dict[str, int] = defaultdict(int)
                 for currency, lines in per_currency.items():
                     if not lines:

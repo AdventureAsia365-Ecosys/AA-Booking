@@ -13,10 +13,13 @@ no booking yet):
 - **Confirmed** (:func:`confirm`, ``POST /booking/b2b-desk/bookings/{ref}/supplier-cancels/{id}/confirm``; ``ops.write``
   and ``pricing.read``): the DMC's fee as it confirmed it (0 = none). A supplier booking behind the line is cancelled
   with that fee (or, already cancelled, gets the fee): the profit views count it until the DMC's bill is approved.
-  A later confirmation replaces the fee (audited). A fee above the contract's is a contract mismatch
-  (:func:`app.b2b.cancel_mismatch.record_at_confirm`). The agency's fee never changes.
+  A later confirmation replaces the fee (audited). **The agency's charge follows** (AA-1426,
+  :mod:`app.b2b.cancel_adjust`): what the recomputed charge adds or takes off is billed or credited on its settlement
+  draft. A fee above the contract's is also a contract mismatch (:func:`app.b2b.cancel_mismatch.record_at_confirm`),
+  with the amount billed.
 - **Synced from the Suppliers tab** (:func:`sync_from_booking`): staff who cancel the supplier booking with the DMC's
-  fee there (or record the fee) confirm its line the same way.
+  fee there (or record the fee; none = it charges nothing, 0) confirm its line the same way. A fee the system filled in
+  from the contract's tiers is not the DMC's answer: the line stays asked at its estimate.
 - **Read** (:func:`list_for_case`): the case shows the state per DMC (asked / confirmed, how told, fees with
   ``pricing.read`` only).
 
@@ -26,7 +29,7 @@ No personal data: ids, codes, supplier names, amounts.
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -34,7 +37,7 @@ import asyncpg
 
 from app import audit
 from app.auth.staff import Staff
-from app.b2b import cancel_mismatch, cancellation
+from app.b2b import cancel_adjust, cancel_mismatch, cancellation
 from app.b2b.cancel_charge import Charge
 from app.errors import Forbidden, Invalid, NotFound
 from app.notifications import service as notifications
@@ -64,7 +67,8 @@ c.code AS case_code, x.supplier_id::text AS supplier_id, s.company_name AS suppl
 x.supplier_booking_id::text AS supplier_booking_id, x.supplier_request_id::text AS supplier_request_id, x.ref,
 x.told_via, x.fee_basis, x.contract_fee, x.contract_fee_currency::text AS contract_fee_currency, x.passed_on,
 k.currency::text AS currency, x.status, x.dmc_fee, x.dmc_fee_currency::text AS dmc_fee_currency, x.confirmed_at,
-x.confirmed_by, x.created_at
+x.confirmed_by, x.created_at,
+(SELECT sum(a.amount) FROM booking.b2b_cancel_adjustments a WHERE a.supplier_cancel_request_id = x.id) AS adjusted
 """
 FROM = """
 FROM booking.supplier_cancel_requests x
@@ -75,6 +79,13 @@ JOIN booking.b2b_cancellations k ON k.id = x.cancellation_id
 LIST_SQL = f"SELECT {COLUMNS} {FROM} WHERE x.trip_case_id = $1::uuid ORDER BY x.ref, x.id"  # noqa: S608 — constants
 ONE_SQL = f"SELECT {COLUMNS} {FROM} WHERE x.id = $1::uuid AND x.trip_case_id = $2::uuid FOR UPDATE OF x"  # noqa: S608
 BY_BOOKING_SQL = f"SELECT {COLUMNS} {FROM} WHERE x.supplier_booking_id = $1::uuid ORDER BY x.created_at DESC LIMIT 1"  # noqa: S608
+CANCEL_DAY_SQL = """
+SELECT (k.cancelled_at AT TIME ZONE 'UTC')::date
+FROM booking.supplier_cancel_requests x JOIN booking.b2b_cancellations k ON k.id = x.cancellation_id
+WHERE x.supplier_booking_id = $1::uuid ORDER BY x.created_at DESC, x.id LIMIT 1
+"""
+HOLD_LOCK_SQL = "SELECT 1 FROM booking.b2b_holds WHERE trip_case_id = $1::uuid ORDER BY id FOR UPDATE"
+CASE_LOCK_SQL = "SELECT 1 FROM booking.trip_cases WHERE id = $1::uuid FOR UPDATE"
 CONFIRM_SQL = """
 UPDATE booking.supplier_cancel_requests
 SET status = 'confirmed', dmc_fee = $2, dmc_fee_currency = $3, confirmed_at = $4, confirmed_by = $5
@@ -102,6 +113,7 @@ def row_out(row: Any, staff: Staff) -> dict[str, Any]:
         "contract_fee": _money(row["contract_fee"], row["contract_fee_currency"]) if fees else None,
         "passed_on": _money(row["passed_on"], row["currency"]) if fees else None,
         "dmc_fee": _money(row["dmc_fee"], row["dmc_fee_currency"]) if fees else None,
+        "adjusted": _money(row.get("adjusted"), row["currency"]) if fees else None,  # AA-1426: billed / credited (-)
         "confirmed_at": row["confirmed_at"],
         "confirmed_by": row["confirmed_by"],
         "asked_at": row["created_at"],
@@ -191,10 +203,12 @@ def _check(fee: Decimal, currency: str) -> str:
 async def _set(
     conn: asyncpg.Connection, staff: Staff, row: Any, fee: Decimal, currency: str, *, via: str
 ) -> dict[str, Any]:
-    """Confirm (or re-confirm) the DMC line ``row`` with ``fee``; audit, and the mismatch row when above contract."""
+    """Confirm (or re-confirm) the DMC line ``row`` with ``fee``; audit, the agency's charge brought in line (AA-1426),
+    and the mismatch row when above contract."""
     same = row["status"] == "confirmed" and Decimal(row["dmc_fee"]) == fee and row["dmc_fee_currency"] == currency
-    if same:
-        return dict(row)
+    if same:  # nothing new from the DMC; the charge is still checked (a rate approved since, an older confirmation)
+        moved = await cancel_adjust.on_confirmed(conn, staff, dict(row))
+        return {**dict(row), "adjusted": _adjusted(row, moved)}
     now = datetime.now(UTC)
     await conn.execute(CONFIRM_SQL, row["id"], fee, currency, now, staff.cis_user_id)
     await audit.record(
@@ -209,9 +223,16 @@ async def _set(
         entity_label=row["case_code"],
         summary=f"{row['supplier']} confirmed the cancel of {row['ref']}, fee {fee} {currency}",
     )
-    await cancel_mismatch.record_at_confirm(conn, row=dict(row), fee=fee, currency=currency)
+    moved = await cancel_adjust.on_confirmed(conn, staff, dict(row))
+    await cancel_mismatch.record_at_confirm(conn, row=dict(row), fee=fee, currency=currency, agency=moved.out())
     return {**dict(row), "status": "confirmed", "dmc_fee": fee, "dmc_fee_currency": currency, "confirmed_at": now,
-            "confirmed_by": staff.cis_user_id}  # fmt: skip
+            "confirmed_by": staff.cis_user_id, "adjusted": _adjusted(row, moved)}  # fmt: skip
+
+
+def _adjusted(row: Any, moved: cancel_adjust.Outcome) -> Decimal | None:
+    """The line's adjustments after ``moved`` (None while it has none)."""
+    before = row.get("adjusted")
+    return before if moved.amount == 0 else Decimal(before or 0) + moved.amount
 
 
 async def confirm(
@@ -221,6 +242,10 @@ async def confirm(
     if not (staff.can("ops.write") and staff.can("pricing.read")):
         raise Forbidden("forbidden", "recording a supplier's cancellation fee needs ops.write and pricing.read")
     currency = _check(fee, currency)
+    # The hold and the case first, in the order of every supplier booking write (its cancel below, the Suppliers tab):
+    # two confirmations of a case run one after the other and never deadlock.
+    await conn.execute(HOLD_LOCK_SQL, case_id)
+    await conn.execute(CASE_LOCK_SQL, case_id)
     row = await conn.fetchrow(ONE_SQL, request_id, case_id)
     if row is None:
         raise NotFound("supplier_cancel_not_found", "no supplier cancellation with this id on this booking")
@@ -243,13 +268,20 @@ async def confirm(
     return row_out(out, staff)
 
 
+async def cancel_day(conn: asyncpg.Connection, booking_id: str) -> date | None:
+    """The day the agency cancelled, for a supplier booking with a line of an agency cancellation (else None): its
+    contract fee is the one of that day, whenever staff cancel the booking on the Suppliers tab."""
+    return await conn.fetchval(CANCEL_DAY_SQL, booking_id)
+
+
 async def sync_from_booking(
     conn: asyncpg.Connection, staff: Staff, booking_id: str, fee: Decimal | None, currency: str | None
 ) -> None:
-    """Staff cancelled a supplier booking with the DMC's fee (or recorded it) on the Suppliers tab: its line of an
-    agency cancellation is confirmed with that fee. Nothing when the booking has no such line or no fee was given."""
-    if fee is None or not currency:
-        return
+    """Staff recorded the DMC's answer on the Suppliers tab: the booking's line of an agency cancellation is confirmed
+    with that fee. ``fee`` None: the DMC charges nothing, confirmed as 0 so the agency is credited. Nothing when the
+    booking has no such line. Call it only with the DMC's answer, never with a fee computed from its contract."""
     row = await conn.fetchrow(BY_BOOKING_SQL + " FOR UPDATE OF x", booking_id)
-    if row is not None:
-        await _set(conn, staff, row, Decimal(fee), currency.strip(), via="supplier_booking")
+    if row is None:
+        return
+    own = currency or row["dmc_fee_currency"] or row["contract_fee_currency"] or row["currency"]
+    await _set(conn, staff, row, Decimal(fee or 0), own.strip(), via="supplier_booking")

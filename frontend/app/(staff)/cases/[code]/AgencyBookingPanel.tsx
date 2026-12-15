@@ -210,6 +210,21 @@ export function AgencyBookingPanel({ c }: { c: TripCaseDetail }) {
   );
 }
 
+/** AA-1426: the fee moved once a supplier confirmed its own (billed or credited on the agency's settlement). */
+function AdjustedRows({ x }: { x: Cancellation }) {
+  const t = useT(MSG);
+  const money = useMoneyText();
+  if (!x.adjusted) return null;
+  return (
+    <>
+      <dt className="text-muted">{t("Adjusted after the cancel")}</dt>
+      <dd>{money(x.adjusted)}</dd>
+      <dt className="text-muted">{t("Charged in all")}</dt>
+      <dd className="font-medium text-ink">{money(x.charged ?? x.fee)}</dd>
+    </>
+  );
+}
+
 function CancellationCard({
   x,
   canAsk,
@@ -240,6 +255,7 @@ function CancellationCard({
         <dd>{money(x.policy_fee)}</dd>
         <dt className="text-muted">{t("Fee charged")}</dt>
         <dd className="font-medium text-ink">{money(x.fee)}</dd>
+        <AdjustedRows x={x} />
         <dt className="text-muted">{t("Refundable")}</dt>
         <dd>{money(x.refundable)}</dd>
       </dl>

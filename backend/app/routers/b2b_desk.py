@@ -66,6 +66,7 @@ from app.agency_billing import booking_invoices
 from app.auth.staff import Staff, current_staff, get_pool, require
 from app.b2b import (
     amendments,
+    cancel_adjust,
     confirmation,
     departure_board,
     departure_fees,
@@ -497,7 +498,11 @@ async def get_cancellation(ref: BookingRef, staff: CanRead, pool: Pool) -> dict[
     async with pool.acquire() as conn:
         case_id = (await amendments.staff_booking(conn, ref))["trip_case_id"]
         cancels = await supplier_cancels.list_for_case(conn, staff, case_id)  # AA-1416: each DMC asked to cancel
-        return {"cancellation": await amendments.get_cancellation(conn, staff, ref), "supplier_cancels": cancels}
+        return {
+            "cancellation": await amendments.get_cancellation(conn, staff, ref),
+            "supplier_cancels": cancels,
+            "aa_side": await cancel_adjust.case_view(conn, staff, case_id),  # AA-1426: charged in all, AA's net
+        }
 
 
 @router.post("/bookings/{ref}/cancellation/override")

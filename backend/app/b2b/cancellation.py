@@ -36,7 +36,8 @@
   (:mod:`app.b2b.cancel_charge`; dry run and real cancel alike), so AA never absorbs a supplier fee by design;
   ``fee_basis.fee_pct`` stays the schedule's %. Every DMC of the case is asked to cancel and its confirmation and fee
   are recorded per line (:mod:`app.b2b.supplier_cancels`); a DMC fee the agency's fee could not carry is a contract
-  mismatch alert to fix the terms (:mod:`app.b2b.cancel_mismatch`), never an AA cost.
+  mismatch alert to fix the terms (:mod:`app.b2b.cancel_mismatch`), never an AA cost. A DMC that confirms another fee
+  later moves the charge by adjustment rows (AA-1426, :mod:`app.b2b.cancel_adjust`); the stored fee stays.
 - **Staff admin** (``/booking/pricing/cancellation-policies``, ``pricing.read`` / ``pricing.write``; approve and
   reject ``pricing.approve``, AA-1155 T4.1): list with the status (pending, in force, scheduled, superseded), create a
   pending row, approve another person's row.
@@ -307,8 +308,8 @@ INSERT_SQL = """
 INSERT INTO booking.b2b_cancellations
     (hold_id, trip_case_id, partner_id, m2m_client_id, policy_id, reason_code, idempotency_key, departure_date,
      days_before_departure, fee_pct, currency, total_b2b_price, fee_amount, refundable_amount, cancelled_at,
-     entered_via, entered_by)
-VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5::uuid, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+     entered_via, entered_by, fee_rule)
+VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5::uuid, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
 RETURNING id::text
 """
 
@@ -510,6 +511,7 @@ async def cancel_in(
         now,
         "staff" if entered_by else "api",
         entered_by,
+        None if charge is None else charge.rule,  # AA-1426: a later DMC confirmation recomputes by the same rule
     )
     # AA-1416: a DMC fee the agency's fee could not carry (unknown, or above the booking's total) is a contract
     # mismatch for the business owner and the tech lead to fix the terms (its own savepoint; never stops the cancel).

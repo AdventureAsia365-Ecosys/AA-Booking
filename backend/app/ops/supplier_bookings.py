@@ -800,8 +800,8 @@ def _check_fee(fee: Decimal | None, currency: str | None) -> None:
 async def record_cancel_fee(
     conn: asyncpg.Connection, staff: Staff, booking_id: str, *, fee: Decimal | None, currency: str | None
 ) -> dict[str, Any]:
-    """AA-1075 (bk-14): the supplier answered a cancel with its fee (or none: clear it). Only on a cancelled booking;
-    the profit views count it until a bill of it is approved. Needs ``pricing.read`` too (a net amount)."""
+    """AA-1075 (bk-14): the supplier's fee for a cancel (None: it charges nothing; AA-1426: its agency cancel line is
+    confirmed with it, None = 0). Only on a cancelled booking; ``pricing.read`` too (a net amount)."""
     _need(staff, "pricing.read")
     _check_fee(fee, currency)
     _case, row = await _lock_for_write(conn, booking_id)
@@ -840,6 +840,7 @@ async def cancel(
     reason: str,
     supplier_cancel_fee: Decimal | None = None,
     supplier_cancel_fee_currency: str | None = None,
+    fee_confirmed: bool = True,  # AA-1426 False: computed from the contract, not the supplier's answer: bills nobody
 ) -> dict[str, Any]:
     """pending / requested / confirmed → cancelled with a reason (AA-1075: and the supplier's cancellation fee when it
     is known; ``pricing.read``). Refused on a B2B line the agency was told is confirmed (only the agency's cancel
@@ -847,8 +848,9 @@ async def cancel(
     reason = (reason or "").strip()
     if not reason:
         raise Invalid("reason_required", "say why the booking is cancelled")
-    _check_fee(supplier_cancel_fee, supplier_cancel_fee_currency)
-    if supplier_cancel_fee is not None:
+    fee, currency = supplier_cancel_fee, supplier_cancel_fee_currency
+    _check_fee(fee, currency)
+    if fee is not None:
         _need(staff, "pricing.read")
     case, row = await _lock_for_write(conn, booking_id)
     if row["status"] == "cancelled":
@@ -858,11 +860,8 @@ async def cancel(
     if row["status"] not in LIVE:
         raise Conflict("illegal_transition", f"{row['code']} is {row['status']}", status=row["status"])
     extra: dict[str, Any] = {"cancel_reason": reason[:500], "cancelled_at": _now()}
-    if supplier_cancel_fee is not None:
-        extra |= {
-            "supplier_cancel_fee": supplier_cancel_fee,
-            "supplier_cancel_fee_currency": supplier_cancel_fee_currency,
-        }
+    if fee is not None:
+        extra |= {"supplier_cancel_fee": fee, "supplier_cancel_fee_currency": currency}
     await _set_status(conn, staff, row, "cancelled", extra)
     await _audit(
         conn,
@@ -872,10 +871,11 @@ async def cancel(
         f"Cancelled {row['code']}: {reason[:200]}",
         before={"status": row["status"]},
         after={"status": "cancelled", "reason": reason[:500]}
-        | ({"supplier_cancel_fee": supplier_cancel_fee} if supplier_cancel_fee is not None else {}),
+        | ({"supplier_cancel_fee": fee} if fee is not None else {}),
     )
     await _advance(conn, case, cause=f"supplier booking {row['code']} cancelled")
-    await supplier_cancels.sync_from_booking(conn, staff, row["id"], supplier_cancel_fee, supplier_cancel_fee_currency)
+    if fee is not None and fee_confirmed:  # None: the supplier has not answered yet
+        await supplier_cancels.sync_from_booking(conn, staff, row["id"], fee, currency)
     return await _one_out(conn, staff, row["id"])
 
 
