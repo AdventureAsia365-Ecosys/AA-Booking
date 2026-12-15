@@ -20,6 +20,9 @@ every DMC, the confirmation, the contract-mismatch alert, ADR 0003).
 
 - `migrations/098_supplier_cancel_requests.sql` (contract class, no `-- migrate:` line),
   `backend/tests/integration/test_bk098_schema.py`, `CONTEXT.md` (the bk-098 entry).
+- `backend/app/b2b/partner_restore_drill.py`: the new table joins the per-agency restore drill footprint (`EXTRA`,
+  by `trip_case_id`), in this PR as bk-096 did, so the drill's "every keyed table is listed" test (replaying every
+  migration) and the Dev restore drill stay green once the file is applied.
 
 ## Tradeoffs
 
