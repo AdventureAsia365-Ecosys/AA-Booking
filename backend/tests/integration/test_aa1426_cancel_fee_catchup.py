@@ -392,8 +392,18 @@ async def test_a_voided_settlement_is_drafted_again_with_both_lines(walk: Walk) 
     assert sorted(x["amount"] for x in await w.settle()) == [D("10.00"), D("16.00")]
 
 
+# bk-047's column grant on b2b_cancellations (the override / waive route), word for word.
+BK047_OVERRIDE_GRANT = (
+    "GRANT UPDATE (fee_override_pct, waive_reason, override_by, override_at, override_approved_by,"
+    " override_approved_at, fee_amount, refundable_amount) ON booking.b2b_cancellations TO booking"
+)
+
+
 async def test_an_approved_waiver_stays_and_a_credit_is_never_given_twice(walk: Walk) -> None:
     w = await walk.cancelled("CF-WAIVE", 5)
+    # The override route locks the cancellation through bk-047's column UPDATE grant, as on Dev. Tests that replay
+    # bk-021 (REVOKE UPDATE ON the table) drop that column grant in the shared CI database, so restore it here.
+    await w.admin.execute(BK047_OVERRIDE_GRANT)
     await w.confirm(FIRST_DMC, "1.00")  # credited down to the agency's own fee
     url = f"/b2b-desk/bookings/{w.case}/cancellation/override"
     ask = {"fee_override_pct": 0, "waive_reason": "Goodwill for a regular agency"}
