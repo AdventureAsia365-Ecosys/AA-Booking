@@ -73,7 +73,10 @@ alert was raised, and AA paid it. AA never absorbs a DMC fee, so a confirmation 
 4. **One setting**: `b2b_cancel_adjustment_waive_limit_usd` (Pricing > Policy, finance group), an increase not billed up
    to this amount, seeded 0.
 5. **An approved lower fee is kept.** It covers the charge of the cancel; what the DMC fees add above it comes on top.
-6. The agency sees a neutral line ("final cancellation costs confirmed"), never a DMC name, net or fee (DM-6.11).
+6. **Only the DMC's own answer moves the charge.** A fee the system computes from the contract when staff cancel the
+   supplier booking with no fee is AA's estimate (of the agency's cancel day): the line stays asked. A fee staff clear
+   means the DMC charges nothing: confirmed as 0, credited.
+7. The agency sees a neutral line ("final cancellation costs confirmed"), never a DMC name, net or fee (DM-6.11).
 
 ## Owner agenda item (business owner)
 

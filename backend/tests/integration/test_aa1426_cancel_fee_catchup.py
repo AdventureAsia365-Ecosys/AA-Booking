@@ -7,6 +7,8 @@ nothing of it was charged. The DMCs confirm their fees later:
 - both DMCs confirming at once are billed exactly once each (the cancellation row is locked);
 - the fee of the cancel is never rewritten; a voided settlement is drafted again with both lines;
 - a fee above the booking's total is billed up to it and the rest shown as not billed;
+- on the Suppliers tab: a cancel with no fee given records the contract's tier of the agency's cancel day and bills
+  nothing (the DMC has not answered); a typed fee bills; a cleared fee (the DMC charges nothing) credits the agency;
 - an approved lower fee stays: the later DMC fee comes on top, a credit is never given twice;
 - the agency reads a neutral line: no supplier, net or DMC fee (DM-6.11)."""
 
@@ -59,7 +61,7 @@ USD = "USD"
 
 @pytest_asyncio.fixture
 async def billing(admin: asyncpg.Connection, cancel_env: dict[str, str]) -> AsyncIterator[dict[str, str]]:  # noqa: F811
-    """The AA-1416 env; afterwards every invoice, billing entity and adjustment of these tests goes."""
+    """The AA-1416 env; afterwards every invoice, billing entity, adjustment and fee-changed event of it goes."""
     try:
         yield cancel_env
     finally:
@@ -73,6 +75,8 @@ async def billing(admin: asyncpg.Connection, cancel_env: dict[str, str]) -> Asyn
             await admin.execute("DELETE FROM booking.billing_entity WHERE code LIKE 'IT1037%'")
             await admin.execute("DELETE FROM booking.invoice_sequence")
             await admin.execute("DELETE FROM booking.job WHERE kind = $1", drafts.SETTLEMENT_KIND)
+            # The approved lower fee's event: a later replay of an older outbox CHECK (bk-046) would refuse it.
+            await admin.execute("DELETE FROM booking.outbox WHERE event_type = 'booking.fee_changed'")
 
 
 class Walk:
@@ -81,15 +85,22 @@ class Walk:
     def __init__(self, client: Any, admin: asyncpg.Connection, env: dict[str, str]) -> None:
         self.c, self.cis, self.m2m, self.db = client
         self.admin, self.env = admin, env
-        self.case = ""
+        self.case = self.booking = ""
         self.total = D(0)
         self.ids: dict[str, str] = {}
 
-    async def cancelled(self, ref: str, pct: int) -> Walk:
+    async def cancelled(self, ref: str, pct: int, *, booked: bool = False) -> Walk:
+        """``booked``: AA had booked the first DMC's room (a confirmed supplier booking, ``self.booking``)."""
         await _tiers(self.admin)  # only the first DMC's contract has cancellation tiers
         await _agency_policy(self.c, self.cis, pct)
         _, _, booking = await _book(self.c, self.m2m, self.admin, self.env, ref)
         self.case = booking["booking_id"]
+        if booked:
+            url = f"/trip-cases/{self.case}/supplier-bookings/generate"
+            made = await _ok(await self.c.post(url, headers=_staff(self.cis, ADMIN)))
+            [self.booking] = [x["id"] for x in made["items"] if x["supplier"]["name"] == FIRST_DMC]
+            await self.tab("request")
+            await self.tab("confirm", confirmation_ref="RR-1426")
         answer = await _ok(await self.c.post(f"/b2b/v1/bookings/{self.case}/cancel",
                                              json={"reason_code": "client_cancelled"},
                                              headers=_m2m(self.m2m, f"it-1426-{ref}")))  # fmt: skip
@@ -104,6 +115,26 @@ class Walk:
         return await _ok(
             await self.c.post(url, json={"fee": fee, "currency": currency}, headers=_staff(self.cis, ADMIN))
         )
+
+    async def tab(self, action: str, **body: Any) -> dict[str, Any]:
+        """One action on the first DMC's supplier booking, as the Suppliers tab sends it."""
+        url = f"/supplier-bookings/{self.booking}/{action}"
+        return await _ok(await self.c.post(url, json=body or None, headers=_staff(self.cis, ADMIN)))
+
+    async def days_pass(self, days: int) -> None:
+        """``days`` later: the cancel and the service are that much nearer to the past (test data past the guards)."""
+        async with self.admin.transaction():
+            await _owner(self.admin)
+            for table in ("b2b_cancellations", "supplier_bookings"):
+                await self.admin.execute(f"ALTER TABLE booking.{table} DISABLE TRIGGER USER")
+            await self.admin.execute(
+                "UPDATE booking.b2b_cancellations SET cancelled_at = cancelled_at - make_interval(days => $2)"
+                " WHERE trip_case_id = $1::uuid", self.case, days)  # fmt: skip
+            await self.admin.execute(
+                "UPDATE booking.supplier_bookings SET service_date = service_date - $2::int WHERE id = $1::uuid",
+                self.booking, days)  # fmt: skip
+            for table in ("b2b_cancellations", "supplier_bookings"):
+                await self.admin.execute(f"ALTER TABLE booking.{table} ENABLE TRIGGER USER")
 
     async def read(self) -> dict[str, Any]:
         url = f"/b2b-desk/bookings/{self.case}/cancellation"
@@ -219,6 +250,50 @@ async def test_a_fee_the_agency_fee_covers_changes_nothing(walk: Walk) -> None:
     assert got["adjusted"] is None and await w.amounts() == []
     assert await w.admin.fetchval("SELECT count(*) FROM booking.job WHERE kind = $1", drafts.SETTLEMENT_KIND) == 0
     assert (D((await w.read())["aa_side"]["aa_net"]["amount"])) == w.fee - D("26.00")
+
+
+async def test_a_supplier_booking_cancelled_with_no_fee_never_bills_the_agency(walk: Walk) -> None:
+    """The desk cancels the booking on the Suppliers tab with a reason only, 15 days after the agency cancelled and in
+    the 100 % tier: the fee recorded is the contract's of the agency's cancel day, and it is not the DMC's answer."""
+    w = await walk.cancelled("CF-TAB-ASK", 0, booked=True)
+    line = (await _lines(w.admin, w.case))[FIRST_DMC]
+    assert (line["source"], line["passed_on"], w.fee) == ("supplier_booking", D("16.00"), D("16.00"))
+    await w.days_pass(15)
+    url = f"/supplier-bookings/{w.booking}/cancel-fee-estimate"
+    estimate = await _ok(await w.c.get(url, headers=_staff(w.cis, ADMIN)))
+    assert (estimate["fee_pct"], estimate["fee"]["amount"]) == ("40.00", "16.00")
+    done = await w.tab("cancel", reason="Told the DMC by phone")
+    assert done["status"] == "cancelled" and D(done["supplier_cancel_fee"]) == D("16.00")
+    line = (await _lines(w.admin, w.case))[FIRST_DMC]
+    assert (line["status"], line["dmc_fee"]) == ("asked", None) and await w.amounts() == []
+    # The DMC then answers: that moves the charge.
+    await w.tab("cancel-fee", supplier_cancel_fee="40.00", supplier_cancel_fee_currency=USD)
+    assert await w.amounts() == [D("24.00")]
+    assert (await _lines(w.admin, w.case))[FIRST_DMC]["status"] == "confirmed"
+
+
+async def test_a_fee_cleared_on_the_suppliers_tab_credits_the_agency(walk: Walk) -> None:
+    w = await walk.cancelled("CF-TAB-CLEAR", 0, booked=True)
+    await w.tab("cancel", reason="Told the DMC", supplier_cancel_fee="40.00", supplier_cancel_fee_currency=USD)
+    assert await w.amounts() == [D("24.00")]  # a typed fee is the DMC's answer
+    none = {"supplier_cancel_fee": None, "supplier_cancel_fee_currency": None}
+    done = await w.tab("cancel-fee", **none)  # "Leave it empty when it charges nothing"
+    assert done["supplier_cancel_fee"] is None
+    line = (await _lines(w.admin, w.case))[FIRST_DMC]
+    assert (line["status"], line["dmc_fee"]) == ("confirmed", D("0.00"))
+    assert await w.amounts() == [D("24.00"), D("-40.00")]
+    side = (await w.read())["aa_side"]
+    assert (side["charged"]["amount"], side["supplier_fees"]["amount"]) == ("0.00", "0.00")
+    assert [x["amount"] for x in await w.settle()] == [D("16.00"), D("24.00"), D("-40.00")]
+    await w.tab("cancel-fee", **none)  # the same answer again
+    assert len(await w.amounts()) == 2
+
+
+async def test_the_first_answer_no_fee_credits_the_estimate(walk: Walk) -> None:
+    w = await walk.cancelled("CF-TAB-NONE", 0, booked=True)
+    await w.tab("cancel", reason="Told the DMC")
+    await w.tab("cancel-fee", supplier_cancel_fee=None, supplier_cancel_fee_currency=None)
+    assert await w.amounts() == [D("-16.00")]
 
 
 async def test_a_fee_in_another_currency_converts_at_the_cancel_day_rate(walk: Walk) -> None:

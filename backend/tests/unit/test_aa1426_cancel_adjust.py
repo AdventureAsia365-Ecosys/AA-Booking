@@ -17,8 +17,9 @@ from app.agency_billing import drafts
 from app.auth.staff import Staff
 from app.b2b import amendments, cancel_adjust, cancel_charge, cancel_mismatch, supplier_cancels
 from app.b2b.cancel_adjust import Part
-from app.ops import payout_gate
+from app.ops import payout_gate, supplier_bookings
 from app.pricing import policy_params
+from tests.unit import test_aa682_supplier_bookings_flows as flows
 from tests.unit.fakes import ScriptedConn
 
 D = Decimal
@@ -376,3 +377,58 @@ def test_the_dmc_is_paid_once_the_agency_settled_the_adjustment(
     assert gate.blocks is not settled
     if lines[-1]["status"] == payout_gate.UNBILLED:
         assert "not invoiced yet" in (gate.message or "")
+
+
+# ── the supplier's answer on the Suppliers tab ───────────────────────────────
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("fee", "currency", "line", "confirmed"),
+    [
+        (D("40.00"), "EUR", {}, (D("40.00"), "EUR")),
+        (None, None, {"dmc_fee_currency": "VND"}, (D("0"), "VND")),  # a correction: the DMC charges nothing
+        (None, None, {"contract_fee_currency": "VND"}, (D("0"), "VND")),  # its first answer
+        (None, None, {}, (D("0"), "USD")),  # no estimate either: the cancellation's currency
+    ],
+    ids=["typed", "cleared", "first-answer-none", "no-estimate"],
+)
+async def test_the_suppliers_tab_answer_confirms_the_line(
+    monkeypatch: pytest.MonkeyPatch, fee: Decimal | None, currency: str | None, line: dict[str, Any], confirmed: tuple
+) -> None:
+    got: list[tuple[Any, ...]] = []
+
+    async def _set(_conn: Any, _staff: Staff, row: Any, value: Decimal, own: str, *, via: str) -> None:
+        got.append((row["id"], value, own, via))
+
+    monkeypatch.setattr(supplier_cancels, "_set", _set)
+    row = {"id": "r-1", "dmc_fee_currency": None, "contract_fee_currency": None, "currency": "USD"} | line
+    conn = ScriptedConn().on("WHERE x.supplier_booking_id", row)
+    await supplier_cancels.sync_from_booking(conn, ADMIN, "b-1", fee, currency)  # type: ignore[arg-type]
+    assert got == [("r-1", *confirmed, "supplier_booking")]
+    # A booking with no line of an agency cancellation: nothing.
+    await supplier_cancels.sync_from_booking(ScriptedConn(), ADMIN, "b-2", fee, currency)  # type: ignore[arg-type]
+    assert len(got) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("fee", "answered", "synced"),
+    [(D("40"), True, 1), (D("40"), False, 0), (None, True, 0)],
+    ids=["the-supplier-said", "computed-from-the-contract", "not-known-yet"],
+)
+async def test_only_the_suppliers_own_fee_confirms_the_line_at_the_cancel(
+    monkeypatch: pytest.MonkeyPatch, fee: Decimal | None, answered: bool, synced: int
+) -> None:
+    calls: list[tuple[Any, ...]] = []
+
+    async def _sync(*args: Any) -> None:
+        calls.append(args)
+
+    monkeypatch.setattr(supplier_cancels, "sync_from_booking", _sync)
+    conn = flows.write_conn(flows.booking_row(status="confirmed"), flows.case_row(channel="b2b"), live=0)
+    await supplier_bookings.cancel(
+        conn, ADMIN, flows.SB_ID, reason="Told the DMC", supplier_cancel_fee=fee,
+        supplier_cancel_fee_currency=None if fee is None else "USD", fee_confirmed=answered,
+    )  # fmt: skip
+    assert len(calls) == synced and len(conn.sql(flows.SET_STATUS)) == 1

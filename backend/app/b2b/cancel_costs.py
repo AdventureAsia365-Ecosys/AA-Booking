@@ -23,7 +23,8 @@ on a cancel is never below zero by design; a gap is a contract mismatch to fix, 
   filter).
 - **A supplier booking cancelled by staff** (:func:`booking_fee`): when staff give no fee, the contract-tier fee is
   recorded on the cancelled booking (``supplier_cancel_fee``; the profit views count it until a bill is approved);
-  staff correct it on the booking when the supplier charges something else.
+  staff correct it on the booking when the supplier charges something else. AA-1426: after an agency's cancel it is the
+  tier of the agency's cancel day, and it never counts as the supplier's answer (the agency is not billed by it).
 """
 
 from __future__ import annotations
