@@ -29,10 +29,14 @@
   ``cancelled`` (bk-005 / bk-026 edges; pending supplier bookings cancelled, requested / confirmed ones notified to
   staff; the status note names the client, reason and fee), the supplier requests only this booking needed
   withdrawn (AA-1383, reason ``booking_cancelled``, :mod:`app.b2b.supplier_request_hold_end`), an amendment still
-  waiting for its suppliers withdrawn with its requests (AA-1365, :mod:`app.b2b.booking_amend`), an audit row; AA-1412:
-  when the suppliers' fees exceed the agency's fee (or one is unknown), an AA-loss audit row and a notification for the
-  business owner and the tech lead (:mod:`app.b2b.cancel_loss`; the fee and the answer never change). A
+  waiting for its suppliers withdrawn with its requests (AA-1365, :mod:`app.b2b.booking_amend`), an audit row. A
   repeat returns the stored cancellation (idempotent on the booking); another partner's booking is 404.
+- **The DMCs' fees are the agency's** (AA-1416, tech lead S312; AA-Booking ADR 0003): the fee the agency is charged is
+  its schedule's fee combined with every DMC's contract fee by the rule ``b2b_cancel_fee_rule``
+  (:mod:`app.b2b.cancel_charge`; dry run and real cancel alike), so AA never absorbs a supplier fee by design;
+  ``fee_basis.fee_pct`` stays the schedule's %. Every DMC of the case is asked to cancel and its confirmation and fee
+  are recorded per line (:mod:`app.b2b.supplier_cancels`); a DMC fee the agency's fee could not carry is a contract
+  mismatch alert to fix the terms (:mod:`app.b2b.cancel_mismatch`), never an AA cost.
 - **Staff admin** (``/booking/pricing/cancellation-policies``, ``pricing.read`` / ``pricing.write``; approve and
   reject ``pricing.approve``, AA-1155 T4.1): list with the status (pending, in force, scheduled, superseded), create a
   pending row, approve another person's row.
@@ -295,7 +299,9 @@ SELECT EXISTS (
     WHERE l.hold_id = $1::uuid AND d.status = 'cancelled'
 )
 """
-QUOTE_SQL = "SELECT total_b2b_price, currency::text AS currency FROM booking.b2b_quotes WHERE id = $1::uuid"
+QUOTE_SQL = (
+    "SELECT total_b2b_price, currency::text AS currency, fx_rate_per_usd FROM booking.b2b_quotes WHERE id = $1::uuid"
+)
 QUOTE_LINES_SQL = "SELECT line_no, component_id FROM booking.b2b_quote_lines WHERE quote_id = $1::uuid"
 INSERT_SQL = """
 INSERT INTO booking.b2b_cancellations
@@ -303,6 +309,7 @@ INSERT INTO booking.b2b_cancellations
      days_before_departure, fee_pct, currency, total_b2b_price, fee_amount, refundable_amount, cancelled_at,
      entered_via, entered_by)
 VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5::uuid, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+RETURNING id::text
 """
 
 
@@ -397,6 +404,41 @@ async def cancel_booking(
     return result
 
 
+async def _charged(
+    conn: asyncpg.Connection, booking: Any, quote: Any, fee: Fee, *, total: Decimal, currency: str, now: datetime
+) -> tuple[Fee, Any]:
+    """The fee the agency is charged and the :class:`app.b2b.cancel_charge.Charge` behind it (None on a departure AA
+    cancelled: no fee, whatever reason_code the agency sends). AA-1416: the DMCs' contract fees are passed on to the
+    agency by the rule of ``b2b_cancel_fee_rule``."""
+    from app.b2b import cancel_charge  # noqa: PLC0415 — cancel_charge reads cancel_costs, which reads this module
+
+    if await conn.fetchval(AA_CANCELLED_SQL, booking["hold_id"]):
+        zero = Decimal("0")
+        return Fee(days_before=fee.days_before, fee_pct=zero, fee=zero, refundable=fee.fee + fee.refundable), None
+    rate = quote.get("fx_rate_per_usd")
+    charge = await cancel_charge.compute(
+        conn,
+        case_id=booking["trip_case_id"],
+        quote_id=booking["quote_id"],
+        currency=currency,
+        quote_rate=None if rate is None else Decimal(rate),
+        total=total,
+        policy_fee=fee.fee,
+        today=now.astimezone(UTC).date(),
+    )
+    return Fee(days_before=fee.days_before, fee_pct=fee.fee_pct, fee=charge.fee, refundable=total - charge.fee), charge
+
+
+def _status_note(head: str, fee: Fee, currency: str, passed: Any) -> str:
+    """The case status note of the cancel; with DMC fees passed on (AA-1416) it names the schedule fee and them."""
+    if passed is None:
+        return f"{head}; fee {fee.fee_pct}% = {fee.fee} {currency}"
+    return (
+        f"{head}; fee {fee.fee} {currency} (schedule {fee.fee_pct}% = {passed.policy_fee}, supplier fees passed on"
+        f" {passed.supplier_total})"
+    )
+
+
 # AA-1075 (bk-14): the removed seats of partial cancellations (app.b2b.reductions) leave the total a later cancel
 # charges by.
 REDUCED_SQL = "SELECT coalesce(sum(removed_amount), 0) FROM booking.b2b_line_reductions WHERE hold_id = $1::uuid"
@@ -413,9 +455,13 @@ async def cancel_in(
     idempotency_key: str,
     now: datetime,
     entered_by: str | None = None,
+    charge_out: list[Any] | None = None,
 ) -> dict[str, Any]:
     """:func:`cancel_booking` inside the caller's transaction. ``entered_by`` (AA-1075, bk-14): AA staff cancel for
-    the agency (an e-mailed request); the row says ``entered_via = 'staff'`` and the audit names the staff member."""
+    the agency (an e-mailed request); the row says ``entered_via = 'staff'`` and the audit names the staff member.
+    ``charge_out`` (AA-1416, staff only): receives the :class:`app.b2b.cancel_charge.Charge` behind the fee (none on
+    a departure AA cancelled), for the staff dry run's AA view; never part of the agency's answer."""
+
     ident = booking_id
     booking = await conn.fetchrow(BOOKING_SQL + ("" if dry_run else " FOR UPDATE OF h"), ident, partner_id)
     if booking is None:
@@ -440,14 +486,12 @@ async def cancel_in(
         departure=booking["start_date"],
         today=now.astimezone(UTC).date(),
     )
-    if await conn.fetchval(AA_CANCELLED_SQL, booking["hold_id"]):
-        # AA cancelled a departure of this booking: no fee, whatever reason_code the agency sends.
-        fee = Fee(
-            days_before=fee.days_before, fee_pct=Decimal("0"), fee=Decimal("0"), refundable=fee.fee + fee.refundable
-        )
+    fee, charge = await _charged(conn, booking, quote, fee, total=total, currency=currency, now=now)
+    if charge_out is not None and charge is not None:
+        charge_out.append(charge)
     if dry_run:
         return _result(ident, dry_run=True, policy_id=policy.id, fee=fee, currency=currency, cancelled_at=None)
-    await conn.execute(
+    cancellation_id = await conn.fetchval(
         INSERT_SQL,
         booking["hold_id"],
         ident,
@@ -467,18 +511,12 @@ async def cancel_in(
         "staff" if entered_by else "api",
         entered_by,
     )
-    # AA-1412: AA paying supplier fees on this cancel is recorded and told to the business owner and the tech lead,
-    # read now (before the requested supplier bookings and requests are withdrawn below), the staff dry run's numbers.
-    # A warning only: it never changes the fee or the answer, and a failure never stops the cancel (its own savepoint).
-    from app.b2b import cancel_loss  # noqa: PLC0415 — cancel_loss reads cancel_costs, which reads this module
+    # AA-1416: a DMC fee the agency's fee could not carry (unknown, or above the booking's total) is a contract
+    # mismatch for the business owner and the tech lead to fix the terms (its own savepoint; never stops the cancel).
+    from app.b2b import cancel_mismatch, supplier_cancels  # noqa: PLC0415 — both read cancel_charge (this module)
 
-    await cancel_loss.record(
-        conn,
-        case_id=ident,
-        case_code=booking["code"],
-        result=_result(ident, dry_run=True, policy_id=policy.id, fee=fee, currency=currency, cancelled_at=None),
-        today=now.astimezone(UTC).date(),
-    )
+    if charge is not None:
+        await cancel_mismatch.record_at_cancel(conn, case_id=ident, case_code=booking["code"], charge=charge)
     await conn.execute(
         "UPDATE booking.b2b_hold_lines SET status = 'cancelled' WHERE hold_id = $1::uuid"
         " AND status IN ('available', 'on_request', 'confirmed')",
@@ -486,10 +524,9 @@ async def cancel_in(
     )
     actor = entered_by or f"m2m:{client_id}"
     await conn.execute("SELECT set_config('booking.actor', $1, true)", entered_by or "")
-    await conn.execute(
-        "SELECT set_config('booking.status_note', $1, true)",
-        f"B2B cancel by {actor} ({reason_code}); fee {fee.fee_pct}% = {fee.fee} {currency}"[:500],
-    )
+    passed = charge is not None and charge.supplier_total > 0
+    note = _status_note(f"B2B cancel by {actor} ({reason_code})", fee, currency, charge if passed else None)
+    await conn.execute("SELECT set_config('booking.status_note', $1, true)", note[:500])
     await conn.execute("UPDATE booking.trip_cases SET status = 'cancelled' WHERE id = $1::uuid", ident)
     # AA-682: pending supplier bookings are cancelled; requested / confirmed ones raise "cancel with supplier".
     cascade = await supplier_bookings.on_case_cancelled(
@@ -499,10 +536,17 @@ async def cancel_in(
     # credit stop on a cancelled booking); the monthly draft then bills the whole cancellation fee.
     await booking_invoices.release_cancelled(conn, booking["hold_id"])
     # AA-1383 (bk-088): the supplier requests still open (or confirmed) for this booking end with it.
-    await supplier_request_hold_end.withdraw_for_hold(
+    withdrawn = await supplier_request_hold_end.withdraw_for_hold(
         conn, booking["hold_id"], reason="booking_cancelled", actor_type="staff" if entered_by else "system",
         actor_ref=actor,
     )  # fmt: skip
+    # AA-1416: every DMC of the booking is asked to cancel (its request's cancel e-mail, else the desk); its
+    # confirmation and fee are recorded per line on the case.
+    if charge is not None and cancellation_id:
+        await supplier_cancels.open_for_cancel(
+            conn, cancellation_id=cancellation_id, case_id=ident, case_code=booking["code"], charge=charge,
+            withdrawn=list(withdrawn or []), actor_type="staff" if entered_by else "system", actor_ref=actor,
+        )  # fmt: skip
     # AA-1365 (bk-095): an amendment waiting for its suppliers ends with the booking, with its own requests.
     from app.b2b import booking_amend  # noqa: PLC0415 — booking_amend reads quotes, which read this module
 
@@ -528,7 +572,16 @@ async def cancel_in(
             "fee": fee.fee,
             "currency": currency,
             "idempotency_key": idempotency_key,
-        },
+        }
+        | (
+            {
+                "fee_rule": charge.rule,
+                "policy_fee": charge.policy_fee,
+                "supplier_fees_passed_on": charge.supplier_total,
+            }
+            if passed
+            else {}
+        ),
         entity_label=booking["code"],
         summary=f"B2B booking {booking['code']} cancelled ({reason_code}), fee {fee.fee} {currency}"
         + (" (entered by AA staff)" if entered_by else ""),

@@ -8,11 +8,16 @@
 - ``GET /supplier-requests/{ref}/alternatives`` (``b2b_desk.read``) and ``POST …/alternatives/offer``
   (``b2b_desk.write``): same-class alternatives after a supplier declined, and the text staff send the agency
   (``app.b2b.alternatives``). Nets only with ``pricing.read``.
+- AA-1416: ``POST /bookings/{ref}/supplier-cancels/{id}/confirm`` (``b2b_desk.read`` route gate; the service needs
+  ``ops.write`` and ``pricing.read``): a DMC confirmed the cancel of an agency-cancelled booking, with its fee
+  (``app.b2b.supplier_cancels``); the cancellation read in ``b2b_desk.py`` lists the DMCs.
 """
 
 from __future__ import annotations
 
+import uuid
 from datetime import date
+from decimal import Decimal
 from typing import Annotated, Any, Literal
 
 import asyncpg
@@ -20,7 +25,7 @@ from fastapi import APIRouter, Depends, Path
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth.staff import Staff, get_pool, require
-from app.b2b import alternatives, booking_amend
+from app.b2b import alternatives, amendments, booking_amend, supplier_cancels
 
 router = APIRouter(prefix="/booking/b2b-desk", tags=["b2b"])
 
@@ -112,3 +117,25 @@ async def offer_alternatives(body: OfferIn, ref: RequestRef, staff: CanWrite, po
     """Record the alternatives offered to the agency and answer the text to send it."""
     async with pool.acquire() as conn, conn.transaction():
         return await alternatives.offer(conn, staff, ref, body.component_ids)
+
+
+class SupplierCancelConfirmIn(BaseModel):
+    """AA-1416: the fee the DMC confirmed for the cancel (0 = none), in the currency it charges."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    fee: Decimal = Field(ge=0, max_digits=16, decimal_places=2)
+    currency: str = Field(pattern=r"^[A-Z]{3}$")
+
+
+@router.post("/bookings/{ref}/supplier-cancels/{cancel_id}/confirm")
+async def confirm_supplier_cancel(
+    body: SupplierCancelConfirmIn, ref: BookingRef, cancel_id: uuid.UUID, staff: CanRead, pool: Pool
+) -> dict[str, Any]:
+    """Record a DMC's confirmation of an agency cancel with its fee (``ops.write`` and ``pricing.read``)."""
+    async with pool.acquire() as conn, conn.transaction():
+        booking = await amendments.staff_booking(conn, ref)
+        return await supplier_cancels.confirm(
+            conn, staff, case_id=booking["trip_case_id"], request_id=str(cancel_id), fee=body.fee,
+            currency=body.currency,
+        )  # fmt: skip

@@ -79,8 +79,8 @@ FAMILY_CAPABILITY: dict[str, str] = {
     "billing_terms": "agency_billing.read",
     "invoice": "billing.read",  # the retired B2C money rows (AA-682 S3), kept as history
     "payment": "billing.read",
-    # AA-1412: an agency cancel that leaves AA paying supplier fees (supplier names, AA's net): the business owner and
-    # the tech lead, the readers of the audit log and of the Today watch row (app.b2b.cancel_loss).
+    # AA-1416: a contract mismatch on an agency cancel (supplier names, fees; app.b2b.cancel_mismatch) and the AA-1412
+    # rows kept as history: the business owner and the tech lead, the readers of the audit log and of the watch row.
     "cancel_cost": "audit.read",
 }
 # "net" only as a whole word of the family (supplier_net, net_rate), not inside one (network). Python re and the

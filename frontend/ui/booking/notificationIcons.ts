@@ -34,7 +34,9 @@ export const NOTIFICATION_TYPE_ICON: Record<string, LucideIcon> = {
   "trip_case.status_changed": Repeat,
   "trip_case.gate_blocked": AlertTriangle,
   "trip_case.open_lines": AlertTriangle, // AA-1363
-  "cancel_cost.aa_loss": AlertTriangle, // AA-1412
+  "cancel_cost.aa_loss": AlertTriangle, // AA-1412 (history)
+  "cancel_cost.contract_mismatch": AlertTriangle, // AA-1416
+  "supplier_cancel.asked": AlertTriangle, // AA-1416
   "proposal.approved": BadgeCheck,
   "tour.retired": MapPinOff,
   "tour.reinstated": MapPinCheck,

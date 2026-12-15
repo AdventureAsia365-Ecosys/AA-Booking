@@ -112,6 +112,7 @@ REQUIRED_SCHEMA_VERSIONS: tuple[str, ...] = (
     "bk-095",  # AA-1365: cancellation_policies.party_tenant_id (agency policy), b2b_amendments; MIG-4
     "bk-096",  # AA-1411: supplier_request_links, answer hold hours + note, answers may change, 3 link values; MIG-4
     "bk-097",  # AA-1405: rule_decisions_window_days, audit_logs auto_rule index + CHECK (AA-1412 window too); MIG-4
+    "bk-098",  # AA-1416: supplier_cancel_requests + b2b_cancel_fee_rule (agency cancel passes the DMC fees on); MIG-4
 )
 REQUIRED_SCHEMA_VERSION = max(REQUIRED_SCHEMA_VERSIONS)
 

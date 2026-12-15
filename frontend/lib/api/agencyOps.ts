@@ -8,6 +8,7 @@
 //   POST /booking/b2b-desk/entries/ask-suppliers                          AA-1358: ask the suppliers before entering
 //   POST /booking/b2b-desk/bookings/{ref}/cancel?dry_run (Idempotency-Key) · GET …/cancellation
 //   POST /booking/b2b-desk/bookings/{ref}/cancellation/override | /approve {fee_override_pct seen} | /reject
+//   POST /booking/b2b-desk/bookings/{ref}/supplier-cancels/{id}/confirm {fee, currency}   AA-1416: a DMC's cancel
 //   POST /booking/b2b-desk/bookings/{ref}/lines/{line_ref}/reduce?dry_run · GET …/reductions
 //   GET  /booking/b2b-desk/bookings/{ref}/vouchers (HTML; AA-1363: 409 voucher_unpaid / voucher_lines_open unless
 //        ?preview=true; ?format=json&preview=true = the release state) · GET /booking/b2b-desk/departures/{id}/manifest
@@ -178,6 +179,23 @@ export interface CancelResult {
   aa_view?: AaView | null;
 }
 
+/** AA-1416: one DMC asked to cancel after the agency cancelled (fees only with pricing.read). */
+export interface SupplierCancel {
+  id: string;
+  ref: string;
+  source: "supplier_booking" | "supplier_request";
+  supplier: string;
+  told_via: "request_mail" | "staff";
+  status: "asked" | "confirmed";
+  fee_basis: "contract_tiers" | "not_confirmed" | "no_net" | "no_tiers" | "no_rate";
+  contract_fee: MoneyText | null;
+  passed_on: MoneyText | null;
+  dmc_fee: MoneyText | null;
+  confirmed_at: IsoDateTime | null;
+  confirmed_by: string | null;
+  asked_at: IsoDateTime;
+}
+
 export interface Cancellation {
   id: string;
   reason_code: CancelReason;
@@ -315,7 +333,10 @@ export const agencyOpsApi = {
     key: string,
     dryRun: boolean,
   ) => bkSend<CancelResult>(`b2b-desk/bookings/${enc(ref)}/cancel${dryRun ? "?dry_run=true" : ""}`, { body, idempotencyKey: key }),
-  cancellation: (ref: string) => bkGet<{ cancellation: Cancellation | null }>(`b2b-desk/bookings/${enc(ref)}/cancellation`),
+  cancellation: (ref: string) =>
+    bkGet<{ cancellation: Cancellation | null; supplier_cancels?: SupplierCancel[] }>(`b2b-desk/bookings/${enc(ref)}/cancellation`),
+  confirmSupplierCancel: (ref: string, id: string, body: { fee: string; currency: string }) =>
+    bkSend<SupplierCancel>(`b2b-desk/bookings/${enc(ref)}/supplier-cancels/${enc(id)}/confirm`, { body }),
   // AA-1361 decision D4c: the terms the booking's agency invoices follow and its per-booking invoices.
   paymentTerms: (ref: string) => bkGet<{ terms: BookingPaymentTerms | null }>(`b2b-desk/bookings/${enc(ref)}/payment-terms`),
   requestOverride: (ref: string, body: { fee_override_pct: string; waive_reason: string }) =>

@@ -15170,6 +15170,36 @@
         "title": "SubmitBody",
         "type": "object"
       },
+      "SupplierCancelConfirmIn": {
+        "additionalProperties": false,
+        "description": "AA-1416: the fee the DMC confirmed for the cancel (0 = none), in the currency it charges.",
+        "properties": {
+          "currency": {
+            "pattern": "^[A-Z]{3}$",
+            "title": "Currency",
+            "type": "string"
+          },
+          "fee": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,14}|(?=[\\d.]{1,17}0*$)\\d{0,14}\\.\\d{0,2}0*$)",
+                "type": "string"
+              }
+            ],
+            "title": "Fee"
+          }
+        },
+        "required": [
+          "fee",
+          "currency"
+        ],
+        "title": "SupplierCancelConfirmIn",
+        "type": "object"
+      },
       "SupplierFields": {
         "additionalProperties": false,
         "properties": {
@@ -19336,7 +19366,7 @@
             }
           },
           {
-            "description": "one exact action, e.g. b2b_cancellation.aa_loss",
+            "description": "one exact action, e.g. b2b_cancellation.contract_mismatch",
             "in": "query",
             "name": "action",
             "required": false,
@@ -19350,7 +19380,7 @@
                   "type": "null"
                 }
               ],
-              "description": "one exact action, e.g. b2b_cancellation.aa_loss",
+              "description": "one exact action, e.g. b2b_cancellation.contract_mismatch",
               "title": "Action"
             }
           },
@@ -20273,6 +20303,80 @@
           }
         ],
         "summary": "Get Reductions",
+        "tags": [
+          "b2b"
+        ]
+      }
+    },
+    "/booking/b2b-desk/bookings/{ref}/supplier-cancels/{cancel_id}/confirm": {
+      "post": {
+        "description": "Record a DMC's confirmation of an agency cancel with its fee (``ops.write`` and ``pricing.read``).",
+        "operationId": "confirm_supplier_cancel_booking_b2b_desk_bookings__ref__supplier_cancels__cancel_id__confirm_post",
+        "parameters": [
+          {
+            "description": "trip case id or code",
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "description": "trip case id or code",
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Ref",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cancel_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Cancel Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplierCancelConfirmIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Confirm Supplier Cancel Booking B2B Desk Bookings  Ref  Supplier Cancels  Cancel Id  Confirm Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Confirm Supplier Cancel",
         "tags": [
           "b2b"
         ]

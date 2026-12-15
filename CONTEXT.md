@@ -1161,7 +1161,8 @@ marker; `docs/adr/0002-three-person-approval-rules.md`; implementation notes `do
   `Idempotency-Key`, `reason_code`; `booking_id` = the trip case id) charges the fee of the booking's
   **cancellation policy**: a schedule of tiers `{min_days, fee_pct}` per trip plan or the B2B default
   (`booking.cancellation_policies`, append-only, in force once a second person approved it, staff
-  `/booking/pricing/cancellation-policies`; AA-1365: an agency's own policy wins over both). The policy in force on the
+  `/booking/pricing/cancellation-policies`; AA-1365: an agency's own policy wins over both; AA-1416: the DMC fees are
+  passed on to the agency by `b2b_cancel_fee_rule`, see "Changes after AA confirmed"). The policy in force on the
   confirm day is locked on the hold
   (`b2b_holds.cancellation_policy_id`; bk-021 backfills the seeded default on holds confirmed before it; a hold
   without one resolves it among the rows approved by its `confirmed_at`, so a later or backdated row never re-prices
@@ -2602,18 +2603,34 @@ Decisions in `docs/implementation-notes/AA-1365.md`.
   supplier exists yet; a request never answered costs nothing; no net or no tiers = no figure. Never in
   `booking.b2b.v1`. A supplier booking cancelled with no fee given records the tier fee (`supplier_cancel_fee`, the
   reason names the %); `GET /booking/supplier-bookings/{id}/cancel-fee-estimate` shows it first.
-- **AA pays supplier fees: a warning, never a fee change** (AA-1412, `app/b2b/cancel_loss.py`; tech lead S311: warn
-  only). Every recorded agency cancel (`cancel_in`, the B2B path and the staff cancel for the agency) computes the AA
-  view right after the `b2b_cancellations` row, before the cancel withdraws requested supplier bookings and requests
-  (the staff dry run's numbers). AA loses money, or a supplier fee is unknown: one audit row `b2b_cancellation.aa_loss`
-  (actor `system:cancel_costs`; amounts, supplier fee lines, the suppliers AA pays, policy id and scope) and one
-  shared-queue notification `cancel_cost.aa_loss` (family mapped to `audit.read`: only the business owner and the tech
-  lead see it). AA keeps money: nothing. The check runs in a savepoint and never raises: the agency's answer, fee and
-  cancel are the same with it on or failing. Watch tile `cancellations_aa_loss` (`audit.read`, in the cross-app
-  registry; "Cancellations where AA pays supplier fees (last N days)"): the rows of Pricing > Policy
-  `cancellation_aa_loss_window_days` (security section, administrator group, seeded 30; ICT days, today included),
-  read with the audit list's WHERE (`/audit-logs?action=b2b_cancellation.aa_loss&from=<day>&ops_days=true`), each
-  named item a case with AA's net, the suppliers and a link to the case. No due date, no reminder, no late count.
+- **An agency cancel passes the DMC fees on; AA never absorbs them** (AA-1416, tech lead S312; ADR 0003, Proposed;
+  replaces the AA-1412 "AA pays supplier fees" warning). Every agency cancel (`cancel_in`: the B2B path and the staff
+  cancel for the agency, dry run and real) reads every DMC exposure of the case before it withdraws anything and
+  charges the agency its schedule fee combined with the DMC fees passed on (`app/b2b/cancel_charge.py`: each DMC fee by
+  its contract tiers, in the quote currency through USD, rounded up to the currency unit), by Pricing > Policy
+  `b2b_cancel_fee_rule` (section payments, finance group, bk-098): `max_policy_or_supplier` (default) = the higher of
+  the two, `supplier_plus_policy` = DMC fees + the schedule fee; never above the booking's remaining total. The rule is
+  read only when a DMC fee is passed on (503 `unavailable` with none in force). `fee_basis.fee_pct` stays the
+  schedule's %; `booking.b2b.v1` is unchanged and names no supplier. **Every DMC is asked to cancel**
+  (`app/b2b/supplier_cancels.py`, `booking.supplier_cancel_requests`): one row per exposure with its contract fee, the
+  share passed on and `told_via` (`request_mail` when its supplier request's e-mail reached it: the AA-1383 withdrawn
+  e-mail of a `booking_cancelled` request is the cancellation e-mail asking the DMC to confirm with its fee; else
+  `staff`), one staff notification `supplier_cancel.asked`, one audit row `supplier_cancel.asked`. The cancellation
+  read (`GET /booking/b2b-desk/bookings/{ref}/cancellation`) lists them (`supplier_cancels`; fees with `pricing.read`);
+  `POST …/supplier-cancels/{id}/confirm` (`ops.write` + `pricing.read`; `{fee, currency}`) records the DMC's
+  confirmation and fee and cancels the supplier booking behind it with that fee (or records the fee on a cancelled
+  one); cancelling a supplier booking with a fee on the Suppliers tab confirms its line too. **Contract mismatch**
+  (`app/b2b/cancel_mismatch.py`): a DMC fee that cannot be computed (no net, no tiers, no rate: `fee_unknown`), DMC
+  fees above the booking's total (`above_booking_total`), or a DMC confirming a fee above its contract
+  (`dmc_fee_above_contract`) writes one audit row `b2b_cancellation.contract_mismatch` (actor `system:cancel_charge`)
+  and one shared-queue notification `cancel_cost.contract_mismatch` (`audit.read`); at the cancel it runs in a
+  savepoint and never raises. Watch tile `cancellations_contract_mismatch` (`audit.read`, in the cross-app registry;
+  "Cancellations with a contract mismatch (last N days)"): the rows of Pricing > Policy
+  `cancellation_aa_loss_window_days` (key kept from bk-097; security section, administrator group; ICT days, today
+  included), read with the audit list's WHERE (`/audit-logs?action=b2b_cancellation.contract_mismatch&from=<day>&
+  ops_days=true`), each named item a case with the gap and the suppliers. The staff `aa_view` shows the policy fee,
+  the DMC fees passed on, the rule, AA's net (zero or more) and `contract_mismatch`; no "AA loses". The bk-097
+  `b2b_cancellation.aa_loss` rows stay as history and are no longer written.
 - **The agency's own cancellation policy**: a `cancellation_policies` row with `party_tenant_id` (agency-wide) wins
   over the tour's and the default at the quote, the confirm lock, the hold answer and `GET /terms`. Staff: Pricing >
   Policy > Cancellation fees, "Agency (its own fees)"; same maker-checker.
