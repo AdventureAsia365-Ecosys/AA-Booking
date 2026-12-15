@@ -23,6 +23,10 @@ Roles created (X1 plan, AA-Ecosys docs/audits/2026-10-17-S241-x1/x1-plan.md):
 
 The grants ``bk_owner`` needs on ``shared`` (CIS 243, X1 S4) are in ``stub_shared.sql``, which the tests
 apply as ``aa_cis_admin``.
+
+One cluster per app: the bootstrap refuses a cluster that AA-Partner's integration bootstrap has set up (role
+``crm_app`` or a CRM test database), because that bootstrap sets ``booking`` to NOLOGIN and the two lanes then break
+each other's tests (S296). CI starts a fresh container per job, so CI never meets that case.
 """
 
 from __future__ import annotations
@@ -40,6 +44,28 @@ OWNER = "bk_owner"
 APP = "booking"
 CIS_READER = "cis_app"
 TP_READER = "tripplanner"
+# What AA-Partner's integration bootstrap leaves on a cluster: its runtime role and its test database.
+FOREIGN_ROLE = "crm_app"
+FOREIGN_DATABASES = ("crm_ci", "crm_test")
+SHARED_CLUSTER_MESSAGE = "this cluster serves the other app's tests; use a separate cluster"
+
+
+async def foreign_app_marks(conn: asyncpg.Connection) -> list[str]:
+    """What on this cluster shows that AA-Partner's integration bootstrap has set it up (empty on a fresh cluster)."""
+    marks: list[str] = []
+    if await conn.fetchval("SELECT 1 FROM pg_roles WHERE rolname = $1", FOREIGN_ROLE):
+        marks.append(f"role {FOREIGN_ROLE} exists")
+    for row in await conn.fetch(
+        "SELECT datname FROM pg_database WHERE datname = ANY($1::text[]) ORDER BY datname", list(FOREIGN_DATABASES)
+    ):
+        marks.append(f"database {row['datname']} exists")
+    return marks
+
+
+async def refuse_shared_cluster(conn: asyncpg.Connection) -> None:
+    marks = await foreign_app_marks(conn)
+    if marks:
+        raise SystemExit(f"{SHARED_CLUSTER_MESSAGE} ({', '.join(marks)})")
 
 
 async def _ensure_role(conn: asyncpg.Connection, name: str, attributes: str, password: str | None) -> None:
@@ -69,6 +95,7 @@ async def bootstrap(superuser_dsn: str, admin_dsn: str) -> None:
     try:
         if not await conn.fetchval("SELECT rolsuper FROM pg_roles WHERE rolname = current_user"):
             raise SystemExit(f"{target.username!r} is not a superuser")
+        await refuse_shared_cluster(conn)
         if await conn.fetchval("SELECT rolsuper FROM pg_roles WHERE rolname = $1", MASTER):
             raise SystemExit(
                 f"{MASTER} is a superuser (it is the container's bootstrap user, which cannot lose SUPERUSER): "
