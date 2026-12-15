@@ -112,6 +112,7 @@ EXTRA: dict[str, str] = {
     "booking.staff_assignments": f"trip_case_id IN ({CASES})",
     "booking.supplier_bill_items": f"bill_id IN ({BILLS}) OR supplier_booking_id IN ({SUPPLIER_BOOKINGS})",
     "booking.supplier_bills": f"trip_case_id IN ({CASES})",
+    "booking.supplier_cancel_requests": f"trip_case_id IN ({CASES})",  # AA-1416 (bk-098)
     "booking.supplier_payouts": f"bill_id IN ({BILLS})",
     "booking.supplier_request_items": f"supplier_request_id IN ({REQUESTS})",
     "booking.supplier_request_links": f"supplier_request_id IN ({REQUESTS})",  # AA-1411 (bk-096)
