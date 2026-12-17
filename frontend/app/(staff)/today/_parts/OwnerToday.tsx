@@ -63,12 +63,20 @@ export function OwnerToday({
   inbox: boolean;
 }) {
   const d = owner.data;
-  const invoices = overdueInvoices(work);
+  const tr = useT(MSG);
+  // The two reads decide on their own whose queues they answer: never the caller's own list under the preview's note.
+  const notHers = d.viewer === "preview" && work.data !== undefined && work.data.viewer !== "preview";
+  const invoices = notHers ? { tile: undefined, href: "/agency-billing?status=overdue" } : overdueInvoices(work);
   return (
     <>
       {d.viewer === "preview" && <PreviewNote />}
       <OwnerDecisions queues={d.decide ?? []} now={Date.parse(d.as_of) || 0} preview={d.viewer === "preview"} />
-      {inbox ? <TodayInbox q={work} exclude={decisionKeys(d)} /> : null}
+      {notHers && (
+        <p role="alert" className="text-type-small text-danger">
+          {tr("The business owner's other queues could not be read. Reload the page.")}
+        </p>
+      )}
+      {inbox && !notHers ? <TodayInbox q={work} exclude={decisionKeys(d)} /> : null}
       <OwnerMoney invoices={invoices.tile} invoicesHref={invoices.href} />
       <BusinessParts d={d} />
     </>

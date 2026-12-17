@@ -2731,7 +2731,7 @@ export function answer(method: string, path: string, query: URLSearchParams): Fi
   if (p === "trip-checks") return ok({ items: range(ROWS).map(tripCheck), total: 73, limit: ROWS, offset: 0 } satisfies TripCheckPage);
   if (p === "case-lifecycle/runs") return ok({ items: LIFECYCLE_RUNS, scheduled_mode: "live", schedule_utc_hour: 1 });
   if (p === "today/owner") return ok(query.get("preview") === "true" ? OWNER_TODAY : OWNER_NONE); // AA-1394
-  if (p === "my-work/summary") return ok(MY_WORK);
+  if (p === "my-work/summary") return ok(query.get("preview") === "true" ? { ...MY_WORK, viewer: "preview" } : MY_WORK);
   if (p === "my-work/price-setup") return ok(PRICE_SETUP);
   if (p === "supply/restrictions" && query.get("kind") === "stop_sale") {
     const items = range(3).map(stopSale).filter((s) => query.get("review") !== "me" || s.created_by !== "u-layout");

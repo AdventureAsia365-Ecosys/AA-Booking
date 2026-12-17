@@ -42,8 +42,11 @@ async def my_work_summary(
 ) -> dict[str, Any]:
     my_work.require_any(staff)
     async with pool.acquire() as conn:
-        reader = (await access.reader(conn, staff, preview=True))[1] if preview else staff
-        return await my_work.summary(conn, staff, items=items, reader=reader)
+        if not preview:
+            return await my_work.summary(conn, staff, items=items, reader=staff)
+        # whose queues these are: the page shows none under the business owner's name when they are the caller's own
+        who, reader = await access.reader(conn, staff, preview=True)
+        return {**await my_work.summary(conn, staff, items=items, reader=reader), "viewer": who}
 
 
 @router.get("/my-work/price-setup")

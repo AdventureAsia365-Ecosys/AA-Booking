@@ -14,6 +14,7 @@ export const M = defineMessages(
     pendingAllTitle: (n: number | string) => `Price versions waiting for approval: ${n}`,
     pendingAllDescription: "Every version waiting, your own included. Open a row to see the diff; a version you made is approved by another person.",
     pendingEmpty: "No price version waits for your approval.",
+    pendingAllEmpty: "No price version waits for approval.",
     pendingClose: "Close this list",
     pendingBy: (who: string) => `Submitted by ${who}`,
     description:
@@ -273,6 +274,7 @@ export const M = defineMessages(
     pendingAllTitle: (n: number | string) => `Phiên bản giá đang chờ duyệt: ${n}`,
     pendingAllDescription: "Mọi phiên bản đang chờ, kể cả của bạn. Mở một dòng để xem phần thay đổi; phiên bản do bạn lập thì người khác duyệt.",
     pendingEmpty: "Không có phiên bản giá nào chờ bạn duyệt.",
+    pendingAllEmpty: "Không có phiên bản giá nào đang chờ duyệt.",
     pendingClose: "Đóng danh sách này",
     pendingBy: (who: string) => `Người nộp: ${who}`,
     description:

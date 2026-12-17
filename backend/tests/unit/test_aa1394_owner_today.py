@@ -327,6 +327,15 @@ def test_the_change_of_a_version_comes_from_its_frozen_diff() -> None:
     assert (got["before"], got["after"], got["currency"]) == ("900.00", "950.00", "USD")
     gone = {**one, "summary": {**one["summary"], "removed": 1}}
     assert price_versions.change_of(gone)["after"] is None
+    # under 0.05 % the diff's own up / down are 0 (its percentage is rounded): the amounts still moved
+    small = {
+        "rows": [_diff_row("changed", "2450.00", "2451.00"), _diff_row("changed", "2301.00", "2300.00")],
+        "summary": {"added": 0, "up": 0, "down": 0, "removed": 0},
+    }
+    got = price_versions.change_of(small)
+    assert (got["up"], got["down"], got["before"]) == (1, 1, None)
+    got = price_versions.change_of({**small, "rows": small["rows"][:1]})
+    assert (got["up"], got["down"], got["before"], got["after"]) == (1, 0, "2450.00", "2451.00")
     for unreadable in (None, {"rows": [], "migrated": True}):
         assert price_versions.change_of(unreadable)["up"] is None  # never a made-up 0
 

@@ -59,17 +59,17 @@ function PendingVersionsList({ scope, titleOf, onOpen, onClose }: { scope: Scope
       }
       padded={false}
     >
-      <PendingRows items={q.data?.items} error={q.error} titleOf={titleOf} onOpen={onOpen} />
+      <PendingRows scope={scope} items={q.data?.items} error={q.error} titleOf={titleOf} onOpen={onOpen} />
       {sheet && <ReviewSheet onClose={() => setSheet(false)} onOpen={(key) => { setSheet(false); onOpen(key); }} />}
     </Section>
   );
 }
 
-function PendingRows({ items, error, titleOf, onOpen }: { items: PriceVersion[] | undefined; error: Error | null; titleOf: TitleOf; onOpen: Open }) {
+function PendingRows({ scope, items, error, titleOf, onOpen }: { scope: Scope; items: PriceVersion[] | undefined; error: Error | null; titleOf: TitleOf; onOpen: Open }) {
   const t = useT(M);
   if (error) return <p className="px-5 py-4 text-type-small text-danger">{error.message}</p>;
   if (!items) return <p className="px-5 py-4 text-type-small text-muted">{t("pendingLoading")}</p>;
-  if (items.length === 0) return <p className="px-5 py-4 text-type-small text-muted">{t("pendingEmpty")}</p>;
+  if (items.length === 0) return <p className="px-5 py-4 text-type-small text-muted">{t(scope === "all" ? "pendingAllEmpty" : "pendingEmpty")}</p>;
   return (
     <ul>
       {items.map((v) => (

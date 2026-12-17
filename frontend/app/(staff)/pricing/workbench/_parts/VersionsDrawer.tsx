@@ -45,6 +45,7 @@ import {
 } from "@/ui";
 import { paxBandLabel } from "@/ui/booking/tripPlans";
 import { VERSION_TONE, changeText } from "@/ui/booking/priceVersions";
+import { tourName } from "@/ui/booking/priceWorkbench";
 import { REASON_MAX } from "@/ui/booking/proposePricing";
 import { V, type VersionMessage } from "./versions.messages";
 import { DraftBand, DraftEditor, PendingVersionBand, WithdrawPublished, errorText, todayIso, useVersionTitle, useWho } from "./VersionDecisions";
@@ -444,7 +445,7 @@ export function VersionsDrawer({
   });
   const data = list.data;
   return (
-    <Drawer open onClose={onClose} title={t("title", title ?? sourceId)} width={TOUR_DRAWER_WIDTH}>
+    <Drawer open onClose={onClose} title={t("title", tourName({ title: title ?? null, tour_key: sourceId }, t("unnamedTour")))} width={TOUR_DRAWER_WIDTH}>
       <div className="flex min-w-0 flex-col gap-4" data-testid="versions-drawer">
         <PlanTabs active="versions" onTab={onTab} />
         {selected ? (

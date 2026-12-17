@@ -98,8 +98,9 @@ async def for_preview(conn: asyncpg.Connection, caller: Staff) -> OwnerReader | 
 def page_filter(reader: Reader, query: dict[str, str]) -> dict[str, str]:
     """The query string of the list page a queue opens. Unchanged for the signed-in person. In the preview a "mine to
     approve" filter (``approvable=me``, ``review=me``, ``pending_versions=me``) would mean the tech lead, who may find
-    none of the items the queue counts, so it becomes the page's "everything waiting" view. The suppliers page has no
-    such view for bank accounts (``bank=pending`` needs ``approvable=me``): that filter stays."""
+    none of the items the queue counts, so the filter goes: the price versions open their list of every waiting version,
+    the other pages their own default list (some show more than what waits). The suppliers page has no such view for
+    bank accounts (``bank=pending`` needs ``approvable=me``): that filter stays."""
     if not isinstance(reader, OwnerReader) or "bank" in query:
         return dict(query)
     out = {k: v for k, v in query.items() if k not in ("approvable", "review")}

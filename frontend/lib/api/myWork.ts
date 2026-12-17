@@ -61,6 +61,8 @@ export interface MyWorkSummary {
   role: string;
   tiles: MyWorkTile[];
   generated_at: IsoDateTime;
+  /** Only in an answer to `preview=true`: whose queues these are (null: the caller's own, the preview was refused). */
+  viewer?: "business_owner" | "preview" | null;
 }
 
 export interface PriceSetupProgress {

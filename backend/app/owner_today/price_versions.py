@@ -16,6 +16,7 @@ import json
 import logging
 from collections.abc import Mapping
 from datetime import timedelta
+from decimal import Decimal
 from typing import Any
 from urllib.parse import urlencode
 
@@ -40,6 +41,17 @@ def page(source_id: str, version_id: str) -> str:
     return "/pricing/workbench?" + urlencode({"tour": source_id, "tab": "versions", "version": version_id})
 
 
+def _moves(rows: list[Mapping[str, Any]]) -> dict[str, int]:
+    """Prices that go up and down, from the amounts: the diff's own ``up`` / ``down`` follow a percentage rounded to
+    0.1, so a small change (2,450 to 2,451) would read as no change at all."""
+    steps = [
+        Decimal(str(r["new_amount"])) - Decimal(str(r["old_amount"]))
+        for r in rows
+        if r.get("kind") == "changed" and r.get("new_amount") is not None and r.get("old_amount") is not None
+    ]
+    return {"up": sum(1 for s in steps if s > 0), "down": sum(1 for s in steps if s < 0)}
+
+
 def change_of(diff: Any) -> dict[str, Any]:
     """The frozen diff in numbers (null counts: a version without a readable diff) and, when exactly one price changes,
     that price: ``before`` (null for a new one), ``after`` and ``currency``."""
@@ -47,8 +59,8 @@ def change_of(diff: Any) -> dict[str, Any]:
     summary = diff.get("summary") if isinstance(diff, Mapping) else None
     if not summary:
         return {**dict.fromkeys(COUNTS), "before": None, "after": None, "currency": None}
-    counts = {k: int(summary.get(k) or 0) for k in COUNTS}
     changed = [r for r in diff.get("rows") or [] if r.get("kind") != "unchanged"]
+    counts = {k: int(summary.get(k) or 0) for k in COUNTS} | _moves(changed)
     one = changed[0] if len(changed) == 1 and not counts["removed"] else {}
     return {**counts, "before": one.get("old_amount"), "after": one.get("new_amount"), "currency": one.get("currency")}
 

@@ -385,7 +385,9 @@ async def test_the_leads_own_work_waits_in_her_band_and_in_his_preview(
             return {t["key"]: (t["available"], t["count"]) for t in body["tiles"]}
 
         own = counts(await _ok(await c.get("/my-work/summary", headers=his)))
-        under = counts(await _ok(await c.get("/my-work/summary", params={"preview": "true"}, headers=his)))
+        preview = await _ok(await c.get("/my-work/summary", params={"preview": "true"}, headers=his))
+        assert preview["viewer"] == "preview"  # the page shows these queues as hers only with this mark
+        under = counts(preview)
         assert await admin.fetchval(audit_count) == audit_rows  # read only: no audit row, his or hers
         assert under == counts(await _ok(await c.get("/my-work/summary", headers=hers)))
         assert own["price_versions_to_approve"][1] == under["price_versions_to_approve"][1] - 1
