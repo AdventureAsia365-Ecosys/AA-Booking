@@ -5,6 +5,7 @@
 // The API re-checks owner and downward (a role that sees more than the owner is refused).
 
 import { useState } from "react";
+import Link from "next/link";
 import { Eye } from "lucide-react";
 import type { StaffRoles } from "@/lib/api/staffRoles";
 import { STAFF_ROLES, roleName } from "@/lib/rbac";
@@ -81,6 +82,13 @@ export function ViewAsStart({ data }: { data: StaffRoles }) {
           {error}
         </p>
       ) : null}
+      {/* S314: the business owner is a mark on a person, not a role, so she is not in the list; her page has its own preview. */}
+      <p className="mt-3 text-xs text-muted" data-testid="view-as-owner-hint">
+        {t("ownerHint")}{" "}
+        <Link href="/today?view=owner" className="font-semibold text-accent-deep hover:underline">
+          {t("ownerHintLink")}
+        </Link>
+      </p>
     </Section>
   );
 }
