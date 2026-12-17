@@ -31,7 +31,6 @@ import asyncpg
 
 from app import audit, catalog, paging
 from app.auth import owner_reader, self_approval
-from app.auth.owner_reader import Reader
 from app.auth.staff import Staff
 from app.errors import Conflict, Forbidden, Invalid, NotFound
 from app.suppliers import bank_accounts, pack_activation, profile, profile_options, readiness
@@ -297,7 +296,7 @@ async def _approvable(
         add(NOT_A_MAKER, staff.cis_user_id)
 
 
-async def queue(conn: asyncpg.Connection, reader: Reader) -> dict[str, Any]:
+async def queue(conn: asyncpg.Connection, reader: owner_reader.Reader) -> dict[str, Any]:
     """AA-1158 My work: the pending suppliers ``reader`` may activate (the ``approvable=me`` list) and the oldest."""
     args: list[Any] = []
     where = "s.status = 'pending'"

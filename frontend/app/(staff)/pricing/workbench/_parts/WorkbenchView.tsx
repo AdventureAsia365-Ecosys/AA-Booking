@@ -21,7 +21,6 @@ import Link from "next/link";
 import { AlertTriangle, Check, Download, FileUp, Minus, X } from "lucide-react";
 import { READINESS_STATUSES, priceReadinessApi, type UnratedComponent } from "@/lib/api/priceReadiness";
 import { OPERABLE_STATUSES } from "@/lib/api/operability";
-import { priceVersionsApi } from "@/lib/api/priceVersions";
 import {
   NEXT_STEPS,
   WORKBENCH_CHECKS,
@@ -44,14 +43,12 @@ import {
 import {
   Button,
   DataTable,
-  DateText,
   FilterBar,
   KpiTile,
   LinkButton,
   Money,
   PageFrame,
   Pill,
-  Pressable,
   Section,
   Tabs,
   useCan,
@@ -69,8 +66,7 @@ import { QuickAddDmcButton } from "../../../suppliers/_parts/QuickAddDmcDrawer";
 import { OPERABLE_META, OperableCell } from "./OperableCell";
 import { useTx } from "@/ui/local/useTx";
 import { M, type MessageKey } from "./messages";
-import { ReviewSheet } from "./ReviewSheet";
-import { R } from "./reviewSheet.messages";
+import { PendingVersions } from "./PendingVersions";
 
 const RECOMPUTE_MAX = 50;
 const UNRATED_SHOWN = 3;
@@ -544,7 +540,7 @@ function Workbench() {
       )}
       {drawer && drawer.tab === "versions" && (
         <VersionsDrawer
-          key={`${drawer.tourKey}:${drawer.version ?? ""}`}
+          key={`${drawer.tourKey}:${drawer.version}`}
           sourceId={drawer.tourKey}
           title={tourTitle(drawer.tourKey, items)}
           version={drawer.version}
@@ -561,79 +557,6 @@ function Workbench() {
  * name from the workbench rows the page already holds (the key when the row is not listed). */
 function tourTitle(tourKey: string, items: readonly { tour_key: string; title: string | null }[]): string | null {
   return items.find((i) => i.tour_key === tourKey)?.title ?? null;
-}
-
-/** AA-1190: `?pending_versions=me` (the My work tile "Price versions to approve"): the pending versions the viewer may
- *  approve (GET /booking/catalog/price-versions?status=pending&approvable=me, the tile's own count), oldest first; a
- *  row opens that tour's Versions tab, where the diff is approved. AA-1394: `=all` (the preview of the business owner's
- *  Today) lists every pending version, the viewer's own included; a row names the tour by its title, never its key. */
-function PendingVersions({ onOpen, titleOf }: { onOpen: (tourKey: string) => void; titleOf: (tourKey: string) => string | null }) {
-  const { get, set } = useUrlFilters();
-  const scope = get("pending_versions");
-  if (scope !== "me" && scope !== "all") return null;
-  return <PendingVersionsList key={scope} all={scope === "all"} titleOf={titleOf} onOpen={onOpen} onClose={() => set("pending_versions", null)} />;
-}
-
-function PendingVersionsList({
-  all,
-  titleOf,
-  onOpen,
-  onClose,
-}: {
-  all: boolean;
-  titleOf: (tourKey: string) => string | null;
-  onOpen: (tourKey: string) => void;
-  onClose: () => void;
-}) {
-  const t = useT(M);
-  const tr = useT(R);
-  const q = useQuery({ queryKey: ["price-versions", "pending", all ? "all" : "me"], queryFn: () => priceVersionsApi.pending(all ? undefined : "me") });
-  const items = q.data?.items ?? [];
-  const canApprove = useCan("price_version.approve"); // AA-1400: the review sheet (approve clean ones in one action)
-  const [sheet, setSheet] = useState(false);
-  return (
-    <Section
-      testId="pending-versions"
-      title={all ? t("pendingAllTitle", q.data ? items.length : "…") : q.data ? t("pendingTitle", items.length) : t("pendingTitleLoading")}
-      description={t(all ? "pendingAllDescription" : "pendingDescription")}
-      actions={
-        <span className="flex flex-wrap gap-2">
-          {canApprove && <Button size="sm" variant="secondary" onClick={() => setSheet(true)} testId="review-sheet-open">{tr("open")}</Button>}
-          <Button size="sm" variant="ghost" onClick={onClose} testId="pending-versions-close">
-            {t("pendingClose")}
-          </Button>
-        </span>
-      }
-      padded={false}
-    >
-      {q.isError ? (
-        <p className="px-5 py-4 text-[13px] text-danger">{(q.error as Error).message}</p>
-      ) : !q.data ? (
-        <p className="px-5 py-4 text-[13px] text-muted">{t("pendingLoading")}</p>
-      ) : items.length === 0 ? (
-        <p className="px-5 py-4 text-[13px] text-muted">{t("pendingEmpty")}</p>
-      ) : (
-        <ul>
-          {items.map((v) => (
-            <li key={v.id} className="border-b border-line2 last:border-b-0">
-              <Pressable onClick={() => onOpen(v.source_id)} testId={`pending-version-${v.id}`}>
-                <span className="flex w-full flex-wrap items-center justify-between gap-2 px-5 py-3 text-left hover:bg-bg">
-                  <span className="flex min-w-0 flex-col gap-0.5">
-                    <span className="break-words text-[13px] font-semibold text-ink">
-                      {tourName({ title: titleOf(v.source_id), tour_key: v.source_id }, t("unnamedTour"))} · v{v.version_no} · {v.label}
-                    </span>
-                    <span className="text-xs text-muted">{t("pendingBy", v.created_by?.name ?? v.created_by?.id ?? "")}</span>
-                  </span>
-                  {v.submitted_at ? <DateText value={v.submitted_at} relative className="text-xs text-muted" /> : null}
-                </span>
-              </Pressable>
-            </li>
-          ))}
-        </ul>
-      )}
-      {sheet && <ReviewSheet onClose={() => setSheet(false)} onOpen={(key) => { setSheet(false); onOpen(key); }} />}
-    </Section>
-  );
 }
 
 /** The page; its language is the staff shell's (AA-1128: the switch is in the top bar, ui/local/AdminShell.tsx). */
