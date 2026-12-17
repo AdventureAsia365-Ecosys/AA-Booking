@@ -46,7 +46,8 @@ from typing import Any
 import asyncpg
 
 from app import audit
-from app.auth import self_approval
+from app.auth import owner_reader, self_approval
+from app.auth.owner_reader import Reader
 from app.auth.staff import Staff
 from app.b2b import partners
 from app.errors import Conflict, Forbidden, Invalid, NotFound
@@ -334,11 +335,11 @@ APPROVE_SQL = {
 NOT_FOUND = {"partner_tier_discount": "tier_discount_not_found", "partner_rate_card": "rate_card_not_found"}
 
 
-def _approval_fields(row: Any, staff: Staff, may_self: bool) -> dict[str, Any]:
+def _approval_fields(row: Any, staff: Reader, may_self: bool) -> dict[str, Any]:
     """The maker-checker fields of a row (:func:`app.pricing.policy._common`) with the AA-1189 D4 self-approval: the
     business owner's own pending row is approvable while the switches are on (``may_self``), flagged."""
     out = pricing_policy._common(row, staff)
-    own = row["status"] == "pending" and row["created_by"] == staff.cis_user_id
+    own = row["status"] == "pending" and row["created_by"] == owner_reader.key(staff)
     mine = own and may_self and staff.can(pricing_policy.APPROVE)
     out["can_approve"] = bool(out["can_approve"] or mine)
     out["self_approval"] = bool(mine)
@@ -346,14 +347,14 @@ def _approval_fields(row: Any, staff: Staff, may_self: bool) -> dict[str, Any]:
     return out
 
 
-async def _may_self(conn: asyncpg.Connection, staff: Staff, rows: Any) -> bool:
+async def _may_self(conn: asyncpg.Connection, staff: Reader, rows: Any) -> bool:
     """Whether the caller may self-approve partner prices now; read only when one of ``rows`` is their pending row."""
-    if not any(r["status"] == "pending" and r["created_by"] == staff.cis_user_id for r in rows):
+    if not any(r["status"] == "pending" and r["created_by"] == owner_reader.key(staff) for r in rows):
         return False
-    return await self_approval.may_self_approve(conn, staff, self_approval.PARTNER_PRICE)
+    return await owner_reader.may_approve_own(conn, staff, self_approval.PARTNER_PRICE)
 
 
-def _discount_row(row: Any, staff: Staff, may_self: bool = False) -> dict[str, Any]:
+def _discount_row(row: Any, staff: Reader, may_self: bool = False) -> dict[str, Any]:
     return {
         **_approval_fields(row, staff, may_self),
         "tier_code": row["tier_code"],
@@ -364,7 +365,7 @@ def _discount_row(row: Any, staff: Staff, may_self: bool = False) -> dict[str, A
     }
 
 
-def _card_row(row: Any, staff: Staff, may_self: bool = False) -> dict[str, Any]:
+def _card_row(row: Any, staff: Reader, may_self: bool = False) -> dict[str, Any]:
     return {
         **_approval_fields(row, staff, may_self),
         "partner_id": row["partner_id"],
@@ -381,7 +382,7 @@ def _card_row(row: Any, staff: Staff, may_self: bool = False) -> dict[str, Any]:
 
 
 async def list_tier_discounts(
-    conn: asyncpg.Connection, staff: Staff, *, today: date, tier_code: str | None = None, limit: int = MAX_ROWS
+    conn: asyncpg.Connection, staff: Reader, *, today: date, tier_code: str | None = None, limit: int = MAX_ROWS
 ) -> list[dict[str, Any]]:
     rows = await conn.fetch(DISCOUNTS_SQL, today, tier_code, None, min(limit, MAX_ROWS))
     may_self = await _may_self(conn, staff, rows)
@@ -389,7 +390,7 @@ async def list_tier_discounts(
 
 
 async def list_rate_cards(
-    conn: asyncpg.Connection, staff: Staff, *, today: date, partner_id: str | None = None, limit: int = MAX_ROWS
+    conn: asyncpg.Connection, staff: Reader, *, today: date, partner_id: str | None = None, limit: int = MAX_ROWS
 ) -> list[dict[str, Any]]:
     """The rate cards (one partner's with ``partner_id``: 404 ``partner_not_found`` for an unknown id)."""
     if partner_id is not None:

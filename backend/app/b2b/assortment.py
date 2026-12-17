@@ -42,7 +42,8 @@ from typing import Any
 import asyncpg
 
 from app import audit
-from app.auth import self_approval
+from app.auth import owner_reader, self_approval
+from app.auth.owner_reader import Reader
 from app.auth.staff import Staff
 from app.b2b import partners
 from app.b2b.components import PREFIX_PLAN, parse_component
@@ -315,9 +316,9 @@ APPROVE_SQL = (
 COUNTRY_SQL = "SELECT iso2::text AS iso2, name FROM catalog.v_country WHERE iso2 = $1"
 
 
-def _approval_fields(row: Any, staff: Staff, may_self: bool) -> dict[str, Any]:
+def _approval_fields(row: Any, staff: Reader, may_self: bool) -> dict[str, Any]:
     out = pricing_policy._common(row, staff)
-    own = row["status"] == "pending" and row["created_by"] == staff.cis_user_id
+    own = row["status"] == "pending" and row["created_by"] == owner_reader.key(staff)
     mine = own and may_self and staff.can(pricing_policy.APPROVE)
     out["can_approve"] = bool(out["can_approve"] or mine)
     out["self_approval"] = bool(mine)
@@ -325,13 +326,13 @@ def _approval_fields(row: Any, staff: Staff, may_self: bool) -> dict[str, Any]:
     return out
 
 
-async def _may_self(conn: asyncpg.Connection, staff: Staff, rows: Any) -> bool:
-    if not any(r["status"] == "pending" and r["created_by"] == staff.cis_user_id for r in rows):
+async def _may_self(conn: asyncpg.Connection, staff: Reader, rows: Any) -> bool:
+    if not any(r["status"] == "pending" and r["created_by"] == owner_reader.key(staff) for r in rows):
         return False
-    return await self_approval.may_self_approve(conn, staff, self_approval.PARTNER_PRICE)
+    return await owner_reader.may_approve_own(conn, staff, self_approval.PARTNER_PRICE)
 
 
-def _row(row: Any, staff: Staff, may_self: bool = False) -> dict[str, Any]:
+def _row(row: Any, staff: Reader, may_self: bool = False) -> dict[str, Any]:
     return {
         **_approval_fields(row, staff, may_self),
         "partner_id": row["partner_id"],
@@ -346,7 +347,7 @@ def _row(row: Any, staff: Staff, may_self: bool = False) -> dict[str, Any]:
 
 
 async def list_rules(
-    conn: asyncpg.Connection, staff: Staff, *, partner_id: str | None = None, limit: int = MAX_ROWS
+    conn: asyncpg.Connection, staff: Reader, *, partner_id: str | None = None, limit: int = MAX_ROWS
 ) -> list[dict[str, Any]]:
     """The assortment rules (one partner's with ``partner_id``: 404 ``partner_not_found`` for an unknown id)."""
     if partner_id is not None:

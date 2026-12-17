@@ -37,7 +37,7 @@ import asyncpg
 
 from app import pilot
 from app.agency_billing import invoices as agency_invoices
-from app.auth.staff import Staff
+from app.auth.owner_reader import Reader
 from app.b2b import funnel_lists
 from app.catalog import cost_sheet, price_readiness, price_workbench
 from app.errors import Unavailable
@@ -61,7 +61,7 @@ def _desk_href(tab: str, first: date, last: date) -> str:
     return "/b2b-desk?" + urlencode({"tab": tab, "from": first.isoformat(), "to": last.isoformat(), "test": "1"})
 
 
-async def funnel(conn: asyncpg.Connection, staff: Staff, today: date) -> dict[str, Any] | None:
+async def funnel(conn: asyncpg.Connection, staff: Reader, today: date) -> dict[str, Any] | None:
     if not (staff.can("b2b_desk.read") and staff.can("trip_case.read")):
         return None
     first, last = month_of(today)
@@ -109,7 +109,7 @@ def by_country(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return sorted(out, key=lambda r: (-r["sellable"], r["country"]))
 
 
-async def sellable(conn: asyncpg.Connection, staff: Staff) -> dict[str, Any] | None:
+async def sellable(conn: asyncpg.Connection, staff: Reader) -> dict[str, Any] | None:
     if not staff.can("pricing.read"):
         return None
     try:
@@ -149,7 +149,7 @@ async def _invoices(conn: asyncpg.Connection, tenant_id: str, status: str) -> di
     return {"count": int(got["count"] or 0), "href": f"/agency-billing?{query}"}
 
 
-async def pilots(conn: asyncpg.Connection, staff: Staff) -> dict[str, Any] | None:
+async def pilots(conn: asyncpg.Connection, staff: Reader) -> dict[str, Any] | None:
     if not staff.can("agency_billing.read"):
         return None
     tenants = await pilot.pilot_tenants(conn)

@@ -41,7 +41,8 @@ from zoneinfo import ZoneInfo
 import asyncpg
 
 from app.agency_billing import invoices as agency_invoices
-from app.auth.staff import Staff
+from app.auth import owner_reader
+from app.auth.owner_reader import Reader
 from app.b2b import desk, desk_filters
 from app.ops import bill_filters, lifecycle, supplier_bills, trip_checks
 from app.supply import contract_expiry
@@ -148,7 +149,7 @@ def severity_of(band: str, count: int | None) -> str:
 
 # ── named items ──────────────────────────────────────────────────────────────
 
-ItemsFn = Callable[[asyncpg.Connection, Staff, dict[str, Any], int], Awaitable[list[dict[str, Any]]]]
+ItemsFn = Callable[[asyncpg.Connection, Reader, dict[str, Any], int], Awaitable[list[dict[str, Any]]]]
 
 
 def _iso(value: Any) -> str | None:
@@ -159,9 +160,9 @@ def _item(ident: str, label: str, href: str, *, reason: str | None = None, since
     return {"id": ident, "label": label, "reason": reason, "href": href, "since": _iso(since), "due_at": _iso(due)}
 
 
-async def _case_items(conn: asyncpg.Connection, staff: Staff, _f: dict[str, Any], n: int) -> list[dict[str, Any]]:
+async def _case_items(conn: asyncpg.Connection, staff: Reader, _f: dict[str, Any], n: int) -> list[dict[str, Any]]:
     open_statuses = [st for st in trip_cases.STATUSES if st not in trip_cases.TERMINAL_STATUSES]
-    clause, args = trip_cases.case_filter(statuses=open_statuses, assignee=staff.cis_user_id)
+    clause, args = trip_cases.case_filter(statuses=open_statuses, assignee=owner_reader.key(staff))
     rows = await conn.fetch(
         f"SELECT tc.code, tc.created_at, {trip_cases.PARTY_AGENCY} FROM booking.trip_cases tc WHERE {clause}"  # noqa: S608
         f" ORDER BY tc.created_at DESC LIMIT ${len(args) + 1}",
@@ -176,8 +177,8 @@ async def _case_items(conn: asyncpg.Connection, staff: Staff, _f: dict[str, Any]
     ]
 
 
-def _check_items(assignee: Callable[[Staff], str]) -> ItemsFn:
-    async def _fetch(conn: asyncpg.Connection, staff: Staff, _f: dict[str, Any], n: int) -> list[dict[str, Any]]:
+def _check_items(assignee: Callable[[Reader], str]) -> ItemsFn:
+    async def _fetch(conn: asyncpg.Connection, staff: Reader, _f: dict[str, Any], n: int) -> list[dict[str, Any]]:
         rows = await conn.fetch(
             f"SELECT k.id::text AS id, k.title, k.due_date, tc.code {trip_checks.CHECK_FROM}"  # noqa: S608
             f" WHERE {trip_checks.COUNT_WHERE} AND {trip_checks.OVERDUE}"
@@ -197,7 +198,7 @@ def _check_items(assignee: Callable[[Staff], str]) -> ItemsFn:
     return _fetch
 
 
-async def _on_request_items(conn: asyncpg.Connection, _s: Staff, _f: dict[str, Any], n: int) -> list[dict[str, Any]]:
+async def _on_request_items(conn: asyncpg.Connection, _s: Reader, _f: dict[str, Any], n: int) -> list[dict[str, Any]]:
     listed = await desk.list_on_request(conn, state="open", limit=n)
     out = []
     for line in listed["items"]:
@@ -219,10 +220,10 @@ async def _on_request_items(conn: asyncpg.Connection, _s: Staff, _f: dict[str, A
     return out
 
 
-def bill_items(filters: Callable[[asyncpg.Connection, Staff], Awaitable[dict[str, Any]]]) -> ItemsFn:
+def bill_items(filters: Callable[[asyncpg.Connection, Reader], Awaitable[dict[str, Any]]]) -> ItemsFn:
     """The first bills of a bill tile, by the /billing list's order, with the tile's own filter kwargs."""
 
-    async def _fetch(conn: asyncpg.Connection, staff: Staff, _f: dict[str, Any], n: int) -> list[dict[str, Any]]:
+    async def _fetch(conn: asyncpg.Connection, staff: Reader, _f: dict[str, Any], n: int) -> list[dict[str, Any]]:
         clause, args = bill_filters.bill_filter(**await filters(conn, staff))
         rows = await conn.fetch(
             f"SELECT b.code, s.company_name AS supplier_name, b.due_date, b.created_at {supplier_bills.BILL_FROM}"  # noqa: S608
@@ -245,7 +246,7 @@ def bill_items(filters: Callable[[asyncpg.Connection, Staff], Awaitable[dict[str
     return _fetch
 
 
-async def _invoice_items(conn: asyncpg.Connection, _s: Staff, _f: dict[str, Any], n: int) -> list[dict[str, Any]]:
+async def _invoice_items(conn: asyncpg.Connection, _s: Reader, _f: dict[str, Any], n: int) -> list[dict[str, Any]]:
     cond, args = agency_invoices.invoice_filter(status="overdue")
     rows = await conn.fetch(
         f"SELECT i.number, p.agency_name, i.due_date, i.created_at {agency_invoices.INVOICE_FROM}"  # noqa: S608
@@ -268,7 +269,7 @@ async def _invoice_items(conn: asyncpg.Connection, _s: Staff, _f: dict[str, Any]
 
 ITEMS: dict[str, ItemsFn] = {
     "my_open_cases": _case_items,
-    "trip_checks_overdue": _check_items(lambda s: s.cis_user_id),
+    "trip_checks_overdue": _check_items(owner_reader.key),
     "trip_checks_unassigned": _check_items(lambda _s: "none"),
     "b2b_on_request": _on_request_items,
     "agency_invoices_overdue": _invoice_items,
@@ -280,7 +281,7 @@ ITEMS: dict[str, ItemsFn] = {
 
 async def extend(
     conn: asyncpg.Connection,
-    staff: Staff,
+    staff: Reader,
     tile: dict[str, Any],
     raw: dict[str, Any] | None,
     at: Clock,

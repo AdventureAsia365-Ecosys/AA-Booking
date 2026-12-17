@@ -31,6 +31,8 @@ from typing import Any
 import asyncpg
 
 from app import audit
+from app.auth import owner_reader
+from app.auth.owner_reader import Reader
 from app.auth.staff import Staff
 from app.errors import Conflict, Forbidden, Invalid, NotFound
 from app.pricing import engine
@@ -175,7 +177,7 @@ def _person(ref: str | None, name: str | None) -> dict[str, Any] | None:
     return {"id": ref, "name": name}
 
 
-def _common(row: Any, staff: Staff) -> dict[str, Any]:
+def _common(row: Any, reader: Reader) -> dict[str, Any]:
     pending = row["status"] == "pending"
     # Rows read without DAY_PASSED (agency tier discounts and rate cards) have no approve-by-day rule.
     day_passed = pending and bool(row.get("day_passed"))
@@ -187,7 +189,10 @@ def _common(row: Any, staff: Staff) -> dict[str, Any]:
         "approved_by": _person(row["approved_by"], row["approved_by_name"]),
         "approved_at": row["approved_at"],
         # Maker-checker, as the approve endpoint decides it (the UI only shows the button).
-        "can_approve": pending and not day_passed and staff.can(APPROVE) and row["created_by"] != staff.cis_user_id,
+        "can_approve": pending
+        and not day_passed
+        and reader.can(APPROVE)
+        and row["created_by"] != owner_reader.key(reader),
         "day_passed": day_passed,
     }
 

@@ -49,7 +49,8 @@ from typing import Any
 import asyncpg
 
 from app import audit
-from app.auth import custom_roles, self_approval
+from app.auth import custom_roles, owner_reader, self_approval
+from app.auth.owner_reader import OwnerReader, Reader
 from app.auth.staff import Staff
 from app.errors import Conflict, Forbidden, Invalid, NotFound
 from app.pricing import policy_values
@@ -382,26 +383,41 @@ PENDING_ANY = (
 )
 
 
+async def approvable_scope(conn: asyncpg.Connection, reader: Reader) -> tuple[bool, str | None]:
+    """The queue of ``reader``: (may decide a pending account at all, the person whose entries are left out or None).
+    Staff: :func:`approver_kind`. AA-1394: the business owner as a reader (the preview) is the first approver of S289 by
+    definition, while the previewing session may be none (the Dev-only E2E owner); reads only."""
+    if isinstance(reader, OwnerReader):
+        sees = reader.can("supplier_bank.approve")
+    else:
+        sees = await approver_kind(conn, reader) is not None
+    if not sees:
+        return False, None
+    return True, None if await owner_reader.may_approve_own(conn, reader) else owner_reader.key(reader)
+
+
 async def approvable_filter(conn: asyncpg.Connection, staff: Staff, where: list[str], add: Any) -> None:
     """``bank=pending&approvable=me``: suppliers whose pending bank account the caller may approve now (not entered by
     them unless they may self-approve; none unless the business owner or the tech lead, :func:`approver_kind`)."""
-    if await approver_kind(conn, staff) is None:
+    sees, not_by = await approvable_scope(conn, staff)
+    if not sees:
         where.append("false")
-    elif await self_approval.may_self_approve(conn, staff):
+    elif not_by is None:
         where.append(PENDING_ANY)
     else:
-        add(PENDING_NOT_MINE, staff.cis_user_id)
+        add(PENDING_NOT_MINE, not_by)
 
 
-async def queue(conn: asyncpg.Connection, staff: Staff) -> dict[str, Any]:
-    """AA-1158 part 2 My work: the pending bank accounts ``staff`` may approve now (the list filter above) and the
+async def queue(conn: asyncpg.Connection, reader: Reader) -> dict[str, Any]:
+    """AA-1158 part 2 My work: the pending bank accounts ``reader`` may approve now (the list filter above) and the
     oldest."""
     args: list[Any] = []
     where = "a.status = 'pending'"
-    if await approver_kind(conn, staff) is None:
+    sees, not_by = await approvable_scope(conn, reader)
+    if not sees:
         where += " AND false"
-    elif not await self_approval.may_self_approve(conn, staff):
-        args.append(staff.cis_user_id)
+    elif not_by is not None:
+        args.append(not_by)
         where += " AND a.entered_by <> $1"
     row = await conn.fetchrow(
         f"SELECT count(*)::int AS count, min(a.entered_at) AS oldest_at FROM booking.supplier_bank_account a"  # noqa: S608

@@ -30,7 +30,8 @@ from typing import Any
 import asyncpg
 
 from app import audit, catalog, paging
-from app.auth import self_approval
+from app.auth import owner_reader, self_approval
+from app.auth.owner_reader import Reader
 from app.auth.staff import Staff
 from app.errors import Conflict, Forbidden, Invalid, NotFound
 from app.suppliers import bank_accounts, pack_activation, profile, profile_options, readiness
@@ -296,14 +297,14 @@ async def _approvable(
         add(NOT_A_MAKER, staff.cis_user_id)
 
 
-async def queue(conn: asyncpg.Connection, staff: Staff) -> dict[str, Any]:
-    """AA-1158 My work: the pending suppliers ``staff`` may activate now (the ``approvable=me`` list) and the oldest."""
+async def queue(conn: asyncpg.Connection, reader: Reader) -> dict[str, Any]:
+    """AA-1158 My work: the pending suppliers ``reader`` may activate (the ``approvable=me`` list) and the oldest."""
     args: list[Any] = []
     where = "s.status = 'pending'"
-    if not staff.can("supplier.activate"):
+    if not reader.can("supplier.activate"):
         where += " AND false"
-    elif not await self_approval.may_self_approve(conn, staff):
-        args.append(staff.cis_user_id)
+    elif not await owner_reader.may_approve_own(conn, reader):
+        args.append(owner_reader.key(reader))
         where += " AND " + NOT_A_MAKER.replace("{p}", "$1")
     row = await conn.fetchrow(
         f"SELECT count(*)::int AS count, min(s.created_at) AS oldest_at FROM booking.suppliers s WHERE {where}",  # noqa: S608
