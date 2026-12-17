@@ -31,8 +31,8 @@ async def admin(migrated_admin_dsn: str) -> AsyncIterator[asyncpg.Connection]:
 
 async def _supplier(admin: asyncpg.Connection, name: str) -> str:
     return await admin.fetchval(
-        "INSERT INTO booking.suppliers (company_name, categories, status, created_by, updated_by)"
-        " VALUES ($1, ARRAY['dmc'], 'pending', 'test:aa1430', 'test:aa1430') RETURNING id::text",
+        "INSERT INTO booking.suppliers (company_name, categories, status)"
+        " VALUES ($1, ARRAY['dmc'], 'pending') RETURNING id::text",
         name,
     )
 
