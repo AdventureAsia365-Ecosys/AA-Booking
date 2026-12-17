@@ -131,13 +131,13 @@ export function DmcListDrawer({ onClose }: { onClose: () => void }) {
       }
     >
       <div className="flex min-w-0 flex-col gap-4" data-testid="dmc-list-drawer">
-        <p className="text-[13px] text-muted">
+        <p className="text-type-small text-muted">
           {t("One row per supplier. Count first: nothing is saved, and every row shows whether it is new, adds to a supplier, conflicts with one or is invalid. Apply then creates the new suppliers pending activation, fills the empty fields of the matched ones and hides the old suppliers a row replaces. Hidden suppliers keep their history and are never deleted. Conflicting and invalid rows are skipped.")}
         </p>
         <LinkButton className="self-start" onClick={downloadTemplate}>
           <Download size={14} /> {t("Download the blank DMC list")}
         </LinkButton>
-        <label className="flex flex-col gap-1.5 text-[13px] font-medium text-ink">
+        <label className="flex flex-col gap-1.5 text-type-small font-medium text-ink">
           {t("Filled DMC list (.xlsx)")}
           <input
             type="file"
@@ -151,13 +151,13 @@ export function DmcListDrawer({ onClose }: { onClose: () => void }) {
           />
         </label>
         {error && (
-          <p className="rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-[13px] text-body" role="alert">
+          <p className="rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-type-small text-body" role="alert">
             {tx(error)}
           </p>
         )}
         {counted && (
           <div className="flex min-w-0 flex-col gap-2 rounded-md border border-line" data-testid="dmc-list-counts">
-            <div className="flex flex-wrap gap-2 px-5 pt-4 text-[13px] text-body">
+            <div className="flex flex-wrap gap-2 px-5 pt-4 text-type-small text-body">
               {COUNT_ORDER.map((s) => (
                 <Pill key={s} tone={STATUS_TONE[s]}>
                   {tx(STATUS_LABEL[s])}: {counted.counts[s]}

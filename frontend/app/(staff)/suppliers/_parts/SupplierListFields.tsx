@@ -32,7 +32,7 @@ export function DmcListFacts({ s }: { s: SupplierDetail }) {
   return (
     <Section title={t("DMC list")}>
       {s.hidden_at && (
-        <p className="mb-3 rounded-md border border-warning-border bg-warning-soft px-3 py-2 text-[13px] text-body" data-testid="supplier-hidden">
+        <p className="mb-3 rounded-md border border-warning-border bg-warning-soft px-3 py-2 text-type-small text-body" data-testid="supplier-hidden">
           {t("Hidden: left out of every picker, history kept.")} {s.hidden_reason}
           {s.merged_into_code && (
             <>
@@ -182,7 +182,7 @@ export function HideButton({ s }: { s: SupplierDetail }) {
           }
         >
           <div className="flex min-w-0 flex-col gap-4" data-testid="supplier-hide-drawer">
-            <p className="text-[13px] text-muted">
+            <p className="text-type-small text-muted">
               {t("A hidden supplier leaves every picker. Its tours, bookings, bills and history stay, and it is never deleted.")}
             </p>
             <Field label={t("Reason")}>
@@ -192,7 +192,7 @@ export function HideButton({ s }: { s: SupplierDetail }) {
               <Input className={inputCls} maxLength={64} value={replacement} onChange={(e) => setReplacement(e.target.value)} placeholder="SUP-000123" />
             </Field>
             {hide.error && (
-              <p className="rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-[13px] text-body" role="alert">
+              <p className="rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-type-small text-body" role="alert">
                 {tx((hide.error as Error).message)}
               </p>
             )}
