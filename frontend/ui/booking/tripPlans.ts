@@ -102,19 +102,32 @@ function msIsoDay(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
 }
 
+/** The travel dates of a price version (both days included): every row of the version lies inside them. */
+export interface RowWindow {
+  from: string;
+  to: string;
+}
+
+function usableWindow(w?: RowWindow): RowWindow | undefined {
+  return w && ISO_DAY.test(w.from) && ISO_DAY.test(w.to) && w.from <= w.to ? w : undefined;
+}
+
 /** A new row that does not overlap the last one: the next season after it (same channel, currency, band and window
  *  length, starting the day after it ends); when its dates are not usable yet, the next pax band on the same dates.
- *  Without a row: a fresh 2-pax B2C row for next year. */
-export function newDraft(after?: PriceDraft, today?: string): PriceDraft {
+ *  Without a row: a fresh 2-pax B2B row for next year. With a `window`, the row starts inside it: the first row covers
+ *  the whole window, the next one ends with it, and after its last day comes the next pax band on the same dates. */
+export function newDraft(after?: PriceDraft, today?: string, window?: RowWindow): PriceDraft {
+  const win = usableWindow(window);
   seq += 1;
   const year = Number((today ?? "2026-01-01").slice(0, 4)) + 1;
   if (after) {
     const next: PriceDraft = { ...after, key: `new-${seq}`, season: "", peak: false, amount: "", net_amount: "", computed: false };
     const from = isoDayMs(after.valid_from);
     const to = isoDayMs(after.valid_to);
-    if (from !== null && to !== null && to >= from) {
+    if (from !== null && to !== null && to >= from && !(win && msIsoDay(to + DAY_MS) > win.to)) {
+      const last = msIsoDay(to + DAY_MS + (to - from));
       next.valid_from = msIsoDay(to + DAY_MS);
-      next.valid_to = msIsoDay(to + DAY_MS + (to - from));
+      next.valid_to = win && last > win.to ? win.to : last;
     } else if (PAX.test(after.pax_max.trim()) && Number(after.pax_max) < 999) {
       next.pax_min = String(Number(after.pax_max) + 1);
       next.pax_max = "";
@@ -126,8 +139,8 @@ export function newDraft(after?: PriceDraft, today?: string): PriceDraft {
     channel: "b2b",
     season: "",
     peak: false,
-    valid_from: `${year}-01-01`,
-    valid_to: `${year}-12-31`,
+    valid_from: win?.from ?? `${year}-01-01`,
+    valid_to: win?.to ?? `${year}-12-31`,
     pax_min: "2",
     pax_max: "2",
     currency: "USD",
@@ -204,17 +217,21 @@ function overlaps(a: PriceRowBody, b: PriceRowBody): boolean {
   return dates && pax;
 }
 
-/** Validate the editor rows and build the PUT body; `errors` is empty when the body can be sent. */
-export function draftsToBody(drafts: PriceDraft[]): { items: PriceRowBody[]; errors: DraftError[] } {
+/** Validate the editor rows and build the PUT body; `errors` is empty when the body can be sent. With a `window`, a date
+ *  outside the version's travel dates is an error of its field (the API refuses it: 422 row_outside_window). */
+export function draftsToBody(drafts: PriceDraft[], window?: RowWindow): { items: PriceRowBody[]; errors: DraftError[] } {
   const items: PriceRowBody[] = [];
   const errors: DraftError[] = [];
+  const win = usableWindow(window);
   drafts.forEach((d, row) => {
     const bad = (field: DraftError["field"], message: string) => errors.push({ row, field, message });
     const amount = d.amount.trim();
     const net = d.net_amount.trim();
     if (!ISO_DAY.test(d.valid_from)) bad("valid_from", "Pick the first day.");
+    else if (win && (d.valid_from < win.from || d.valid_from > win.to)) bad("valid_from", "Outside the version's travel dates.");
     if (!ISO_DAY.test(d.valid_to)) bad("valid_to", "Pick the last day.");
     else if (ISO_DAY.test(d.valid_from) && d.valid_to < d.valid_from) bad("valid_to", "Ends before it starts.");
+    else if (win && d.valid_to > win.to) bad("valid_to", "After the version's last travel date.");
     const min = PAX.test(d.pax_min.trim()) ? Number(d.pax_min) : NaN;
     const max = d.pax_max.trim() === "" ? null : PAX.test(d.pax_max.trim()) ? Number(d.pax_max) : NaN;
     if (!(min >= 1 && min <= 999)) bad("pax_min", "1 to 999.");

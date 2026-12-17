@@ -160,3 +160,31 @@ test("segment queries and counts", () => {
   assert.equal(segmentCount("ready", { ...f, stages: undefined }), null);
   assert.equal(segmentCount("all", undefined), null);
 });
+
+// S314: a price version of the 2026-11-01 tariff year refused its own default row (1 Jan to 31 Dec of the next year).
+const TARIFF_YEAR = { from: "2026-11-01", to: "2027-10-31" };
+
+test("a new row of a price version starts inside the version's travel dates", () => {
+  const first = { ...newDraft(undefined, "2026-12-17", TARIFF_YEAR), amount: "10" };
+  assert.deepEqual([first.valid_from, first.valid_to], ["2026-11-01", "2027-10-31"]);
+  // The window is used up: the next pax band on the same dates.
+  const band = { ...newDraft(first, "2026-12-17", TARIFF_YEAR), amount: "9" };
+  assert.deepEqual([band.valid_from, band.valid_to, band.pax_min, band.pax_max], ["2026-11-01", "2027-10-31", "3", ""]);
+  assert.deepEqual(draftsToBody([first, band], TARIFF_YEAR).errors, []);
+  // A season in the middle: the next one ends with the window at the latest.
+  const season = { ...first, valid_to: "2027-06-30" };
+  const next = { ...newDraft(season, "2026-12-17", TARIFF_YEAR), amount: "8" };
+  assert.deepEqual([next.valid_from, next.valid_to], ["2027-07-01", "2027-10-31"]);
+  assert.deepEqual(draftsToBody([season, next], TARIFF_YEAR).errors, []);
+  // A half-typed window is no window.
+  assert.equal(newDraft(undefined, "2026-12-17", { from: "", to: "2027-10-31" }).valid_from, "2027-01-01");
+});
+
+test("a row date outside the version's travel dates is an error of its field", () => {
+  const errors = (over) => draftsToBody([row(over)], TARIFF_YEAR).errors.map((e) => e.field);
+  assert.deepEqual(errors({ valid_from: "2027-01-01", valid_to: "2027-12-31" }), ["valid_to"]);
+  assert.deepEqual(errors({ valid_from: "2026-10-31", valid_to: "2027-10-31" }), ["valid_from"]);
+  assert.deepEqual(errors({ valid_from: "2026-11-01", valid_to: "2027-10-31" }), []);
+  // Without a version's window only the row's own order counts.
+  assert.deepEqual(draftsToBody([row({ valid_from: "2027-01-01", valid_to: "2027-12-31" })]).errors, []);
+});

@@ -124,12 +124,13 @@ export function DraftEditor({ detail }: { detail: VersionDetail }) {
   const [proposing, setProposing] = useState(false);
   const [proposeError, setProposeError] = useState<string | null>(null);
 
+  const window = { from: facts.travel_from, to: facts.travel_to };
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["price-versions"] });
     qc.invalidateQueries({ queryKey: ["price-workbench"] });
   };
   const body = (reason: string | null) => {
-    const { items, errors } = draftsToBody(rows);
+    const { items, errors } = draftsToBody(rows, window);
     setRowErrors(errors);
     if (errors.length) throw new Error(t("fixRows", errors.length));
     return {
@@ -176,7 +177,7 @@ export function DraftEditor({ detail }: { detail: VersionDetail }) {
     },
   });
   const openPropose = () => {
-    const { errors } = draftsToBody(rows);
+    const { errors } = draftsToBody(rows, window);
     setRowErrors(errors);
     if (errors.length) {
       toast.error(t("fixRows", errors.length));
@@ -214,7 +215,7 @@ export function DraftEditor({ detail }: { detail: VersionDetail }) {
           <DateField value={facts.sale_to} onChange={(v) => setFacts({ ...facts, sale_to: v })} aria-label={t("saleTo")} />
         </Field>
       </div>
-      <PriceMatrixEditor rows={rows} onChange={setRows} errors={rowErrors} saved={[]} today={today} />
+      <PriceMatrixEditor rows={rows} onChange={setRows} errors={rowErrors} saved={[]} today={today} window={window} />
       {belowField}
       <div className="flex flex-wrap gap-2">
         <Button variant="secondary" disabled={busy} onClick={() => save.mutate()}>
