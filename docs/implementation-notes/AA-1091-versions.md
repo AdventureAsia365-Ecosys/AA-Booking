@@ -276,3 +276,25 @@ Six reviewer findings, all accepted:
 - Local reproduction needs a UTC Postgres and `TZ=UTC` (CI runs both in UTC). A cluster made by `initdb` on a UTC+7
   laptop between 00:00 and 07:00 local time fails three date-sensitive tests (finance FX snapshot, tour terms, the
   bk-032 price matrix) on main as well; that is the local clock, not this branch.
+
+## S314 (17/12/2026): the dates of a price row in a version
+
+### Decisions
+
+- Found by the tech lead in a live demo: a new row defaulted to 1 January to 31 December of the next year, while a
+  version of the tariff year ends on 31 October, so every first draft was refused with "row 1: its dates must lie
+  inside the version's travel dates", after Submit and in another panel.
+- A new row now starts inside the version's travel dates: the first row covers them, the next season ends with them at
+  the latest, and after their last day comes the next pax band on the same dates.
+- The editor shows the allowed dates and marks a wrong date on its own field before the propose drawer opens. The API
+  rule (422 `row_outside_window`) is unchanged and stays the guard.
+
+### Changed
+
+- `frontend/ui/booking/tripPlans.ts` (`RowWindow`, `newDraft`, `draftsToBody`), `PriceMatrixEditor.tsx`,
+  `VersionDecisions.tsx`, their English and Vietnamese messages, unit tests and the AA-1241 layout spec.
+
+### Should know
+
+- The window is optional: without it both helpers behave as before. The layout fixture's draft rows now lie inside its
+  version's dates.

@@ -270,6 +270,20 @@ for (const v of VIEWPORTS) {
       const editor = page.getByTestId("version-draft");
       await expect(editor.getByRole("button", { name: /^(Withdraw|Approve|Reject)$/ })).toHaveCount(0);
 
+      // S314: the allowed dates are shown, and a row that ends after them is marked on its field, not refused after Submit.
+      await expect(editor).toContainText("The dates of a row stay between");
+      const lastDay = editor.getByRole("textbox", { name: "Row 1 valid to" });
+      const was = await lastDay.inputValue();
+      await lastDay.fill("30 Apr 2028");
+      await lastDay.blur();
+      await editor.getByRole("button", { name: "Submit for approval" }).click();
+      await expect(page.getByTestId("version-propose-drawer")).toHaveCount(0);
+      await expect(editor).toContainText("After the version's last travel date.");
+      await shot(page, `s314-version-row-outside-${v.name}-light`);
+      await page.getByRole("button", { name: "Dismiss" }).click();
+      await lastDay.fill(was);
+      await lastDay.blur();
+
       // Submit opens the Pricing propose drawer: the reason first, who approves, "Submit for approval".
       await editor.getByRole("button", { name: "Submit for approval" }).click();
       const propose = page.getByTestId("version-propose-drawer");
