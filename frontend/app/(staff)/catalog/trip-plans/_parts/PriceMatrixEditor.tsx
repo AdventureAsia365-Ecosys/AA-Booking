@@ -60,6 +60,8 @@ export function PriceMatrixEditor({
   const inForce = useCurrenciesInForce();
   const { formatDay } = useBookingFormat();
   const tx = useTx();
+  const firstDay = window?.from || undefined;
+  const lastDay = window?.to || undefined;
   const set = (i: number, patch: Partial<PriceDraft>) => onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const errorOf = (i: number, field: DraftError["field"]) => errors.find((e) => e.row === i && e.field === field)?.message;
 
@@ -72,8 +74,8 @@ export function PriceMatrixEditor({
       <p className="-mt-1 text-xs text-muted">
         {t("One row per channel, season and pax band. Enter the price per person, or the net cost per person to price it with the channel's pricing rule and today's approved FX rate (a price next to a net cost overrides it).")}
       </p>
-      {window?.from && window.to && (
-        <p className="-mt-1 text-xs text-muted">{t("The dates of a row stay between {0} and {1}, the travel dates of this version.", formatDay(window.from), formatDay(window.to))}</p>
+      {firstDay && lastDay && (
+        <p className="-mt-1 text-xs text-muted">{t("The dates of a row stay between {0} and {1}, the travel dates of this version.", formatDay(firstDay), formatDay(lastDay))}</p>
       )}
       {rows.length === 0 && (
         <p className="rounded-md border border-dashed border-line px-3 py-4 text-center text-[13px] text-muted">{t("No prices yet. Add the first row.")}</p>
@@ -124,10 +126,10 @@ export function PriceMatrixEditor({
                 <Input className={inputCls} maxLength={80} placeholder={t("Green season, Dry season…")} value={r.season} onChange={(e) => set(i, { season: e.target.value })} />
               </Field>
               <Field label={t("Valid from")} error={errorOf(i, "valid_from")} className="col-span-2 sm:col-span-2">
-                <DateField className={inputCls} value={r.valid_from} min={window?.from || undefined} max={window?.to || undefined} onChange={(v) => set(i, { valid_from: v })} aria-label={t("Row {0} valid from", i + 1)} />
+                <DateField className={inputCls} value={r.valid_from} min={firstDay} max={lastDay} onChange={(v) => set(i, { valid_from: v })} aria-label={t("Row {0} valid from", i + 1)} />
               </Field>
               <Field label={t("Valid to")} error={errorOf(i, "valid_to")} className="col-span-2 sm:col-span-2">
-                <DateField className={inputCls} value={r.valid_to} min={r.valid_from || undefined} max={window?.to || undefined} onChange={(v) => set(i, { valid_to: v })} aria-label={t("Row {0} valid to", i + 1)} />
+                <DateField className={inputCls} value={r.valid_to} min={r.valid_from || undefined} max={lastDay} onChange={(v) => set(i, { valid_to: v })} aria-label={t("Row {0} valid to", i + 1)} />
               </Field>
               <Field label={t("Pax from")} error={errorOf(i, "pax_min")}>
                 <Input className={inputCls} inputMode="numeric" value={r.pax_min} onChange={(e) => set(i, { pax_min: e.target.value })} />
