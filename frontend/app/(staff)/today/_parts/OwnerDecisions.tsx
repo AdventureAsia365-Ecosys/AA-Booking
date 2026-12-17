@@ -1,21 +1,23 @@
 "use client";
 // app/(staff)/today/_parts/OwnerDecisions.tsx
-// AA-1394 (root ADR 0025 decision 5, Note S308) — "Only you decide", first on the business owner's Today: supplier
-// payouts and bills, supplier bank-detail changes, agency terms, agency prices and billing-detail changes, each queue
+// AA-1394 (root ADR 0025 decision 5, Note S308) — "Only you decide", first on the business owner's Today: tour price
+// versions, supplier payouts and bills, supplier bank-detail changes, agency terms, agency prices and billing-detail changes, each queue
 // counted like its list page (GET /booking/today/owner `decide`). A row shows who it is for, the amount (USD, from
 // the bill's own rate), how long it has waited and the change; it is a button that opens the drawer where she decides
-// (OwnerDecisionDrawer), never an approval on the row. A queue with more than its five named rows links to its list
+// (OwnerDecisionDrawer), never an approval on the row. A tour price version is a link to that version instead: its
+// approval needs the diff on screen. In the tech lead's preview the drawer only shows the item. A queue with more than its five named rows links to its list
 // ("Open all N"). Under the queues, the CIS row "Tour content to approve (CIS)": a link without a number until the
 // cross-app counts ship (root ADR 0025 decision 6).
 
 import Link from "next/link";
 import { useState } from "react";
-import type { Decision, DecisionQueue } from "@/lib/api/ownerToday";
-import { QUEUE_TITLES, moreInQueue, waitedDays, waitingTotal } from "@/lib/ownerDecisions";
+import type { Decision, DecisionQueue, PriceChange } from "@/lib/api/ownerToday";
+import { QUEUE_TITLES, drawerOf, moreInQueue, priceChangeWords, waitedDays, waitingTotal } from "@/lib/ownerDecisions";
 import { CIS_REVIEW_PATH } from "@/lib/config";
 import { ErrorState, ManagedInCisLink, Money, Pressable, Section } from "@/ui";
 import type { Translator } from "@/ui/core/i18n";
 import { useT } from "@/ui/core/useI18n";
+import { useBookingFormat } from "@/ui/local/useBookingFormat";
 import { useTx } from "@/ui/local/useTx";
 import { OwnerDecisionDrawer } from "./OwnerDecisionDrawer";
 import { MSG } from "./OwnerToday.messages";
@@ -51,26 +53,64 @@ function ChangeText({ d }: { d: Decision }) {
   );
 }
 
+/** "Version 3, travel 1 Apr 2027 to 31 Oct 2027", then what changes: the counts, and the price before and after when it
+ *  is a single one. */
+function PriceLines({ d, change }: { d: Decision; change: PriceChange }) {
+  const tr = useT(MSG);
+  const { formatDay } = useBookingFormat();
+  const words = {
+    unknown: () => tr("Open it to read the change"),
+    none: () => tr("No price changes"),
+    counts: () => tr("{0} new, {1} up, {2} down", change.added, change.up, change.down),
+    removed: () => tr("{0} new, {1} up, {2} down, {3} removed", change.added, change.up, change.down, change.removed),
+  }[priceChangeWords(change)]();
+  return (
+    <>
+      <span className="text-type-caption text-muted">
+        {tr("Version {0}, travel {1} to {2}", d.version, formatDay(change.travel_from), formatDay(change.travel_to))}
+      </span>
+      <span className="text-type-caption text-body">
+        {words}
+        {change.after && (
+          <>
+            {" · "}
+            {change.before ? <Money amount={change.before} currency={change.currency} /> : tr("none")} →{" "}
+            <Money amount={change.after} currency={change.currency} strong />
+          </>
+        )}
+      </span>
+    </>
+  );
+}
+
+const ROW_CLASS = "transition hover:bg-panel";
+
 function DecisionRow({ d, now, onOpen }: { d: Decision; now: number; onOpen: (d: Decision) => void }) {
   const tr = useT(MSG);
   const tx = useTx();
   const waited = waitedText(tr, d, now);
+  const body = (
+    <span className="flex min-h-[56px] w-full items-center gap-3 px-4 py-2.5 text-left">
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="truncate text-type-small font-semibold text-ink">{tx(d.label)}</span>
+        {d.price_change ? <PriceLines d={d} change={d.price_change} /> : null}
+        <span className="truncate text-type-caption text-muted">{[d.detail ? tx(d.detail) : null, waited].filter(Boolean).join(" · ")}</span>
+        <ChangeText d={d} />
+      </span>
+      <AmountCell d={d} />
+    </span>
+  );
   return (
-    <li>
-      <Pressable
-        onClick={() => onOpen(d)}
-        testId={`owner-decision-${d.id}`}
-        className="border-b border-line transition hover:bg-panel"
-      >
-        <span className="flex min-h-[56px] w-full items-center gap-3 px-4 py-2.5 text-left">
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="truncate text-type-small font-semibold text-ink">{tx(d.label)}</span>
-            <span className="truncate text-type-caption text-muted">{[d.detail ? tx(d.detail) : null, waited].filter(Boolean).join(" · ")}</span>
-            <ChangeText d={d} />
-          </span>
-          <AmountCell d={d} />
-        </span>
-      </Pressable>
+    <li className="border-b border-line">
+      {drawerOf(d.kind) === "page" ? (
+        <Link href={d.href} data-testid={`owner-decision-${d.id}`} className={`block ${ROW_CLASS}`}>
+          {body}
+        </Link>
+      ) : (
+        <Pressable onClick={() => onOpen(d)} testId={`owner-decision-${d.id}`} className={ROW_CLASS}>
+          {body}
+        </Pressable>
+      )}
     </li>
   );
 }
@@ -137,11 +177,14 @@ function CisContentRow() {
 export function OwnerDecisions({
   queues,
   now,
+  preview = false,
   error,
   onRetry,
 }: {
   queues: DecisionQueue[];
   now: number;
+  /** The tech lead's preview: a row opens the item without any approval. */
+  preview?: boolean;
   error?: string | null;
   onRetry?: () => void;
 }) {
@@ -153,7 +196,7 @@ export function OwnerDecisions({
     <Section
       testId="owner-decisions"
       title={tr("Only you decide")}
-      description={tr("Supplier payouts, bank-detail changes, agency terms and agency prices wait for your decision. Open a row to see the change and decide in the drawer.")}
+      description={tr("Tour prices, supplier payouts, bank-detail changes, agency terms and agency prices wait for your decision. Open a row to see the change and decide.")}
       actions={total > 0 ? <span className="text-type-small font-semibold text-warning">{tr("{0} waiting", total)}</span> : null}
       padded={false}
     >
@@ -167,7 +210,7 @@ export function OwnerDecisions({
         <p className="border-b border-line px-4 py-3 text-type-small text-muted">{tr("Nothing waits for your decision.")}</p>
       )}
       <CisContentRow />
-      <OwnerDecisionDrawer decision={open} onClose={() => setOpen(null)} />
+      <OwnerDecisionDrawer decision={open} preview={preview} onClose={() => setOpen(null)} />
     </Section>
   );
 }

@@ -2450,6 +2450,12 @@ export const OWNER_TODAY: OwnerToday = {
   viewer: "preview",
   month: { from: "2026-10-01", to: "2026-10-31" },
   decide: [
+    { key: "price_versions_to_approve", capability: "price_version.approve", available: true, count: 2, oldest_at: EARLIER, href: "/pricing/workbench?pending_versions=me", items: [
+      decision("price_version", "pv-3", "Invented Bay and Lantern Islands Slow Journey with a long tour title", { href: "/pricing/workbench?tour=tour-1&tab=versions&version=pv-3", version: 3,
+        price_change: { travel_from: "2027-04-01", travel_to: "2027-10-31", added: 1, up: 2, down: 0, removed: 0, before: null, after: null, currency: null } }),
+      decision("price_version", "pv-5", "Invented Ridge Trek", { href: "/pricing/workbench?tour=tour-1&tab=versions&version=pv-5", version: 5,
+        price_change: { travel_from: "2026-06-01", travel_to: "2026-09-30", added: 0, up: 1, down: 0, removed: 0, before: "900.00", after: "950.00", currency: "USD" } }),
+    ] },
     { key: "supplier_bills_to_pay", capability: "payout.write", available: true, count: 2, oldest_at: EARLIER, href: "/billing?bill_status=approved&approvable=me", items: [
       decision("bill_pay", "SB-0912", "Riverside Lodge Company with a long invented trading name", { detail: "SB-0912 · RL-2026-118", amount: { value: "28500000.00", currency: "VND", usd: "1120.00" }, due_at: "2026-10-25" }),
       decision("bill_pay", "SB-0913", "Coach Partners", { detail: "SB-0913 · CP-77", amount: { value: "640.00", currency: "THB", usd: null } }),
@@ -2686,6 +2692,8 @@ export function answer(method: string, path: string, query: URLSearchParams): Fi
   if (p === "pricing/holiday-events") return ok(HOLIDAY_EVENTS);
   if (at(0) === "catalog" && at(1) === "trip-plans" && at(3) === "price-versions") return ok(PRICE_VERSIONS);
   if (at(0) === "catalog" && at(1) === "trip-plans" && at(3) === "season-calendar") return ok(PLAN_CALENDAR);
+  // AA-1190 / AA-1394: the pending versions; `approvable=me` leaves the viewer's own out
+  if (p === "catalog/price-versions") return ok({ items: PRICE_VERSIONS.items.filter((v) => v.status === "pending" && (query.get("approvable") !== "me" || v.created_by.id !== STAFF_ME.cis_user_id)) });
   if (at(0) === "catalog" && at(1) === "price-versions" && at(3) === "withdraw-preview") return ok(WITHDRAW_PREVIEW);
   if (at(0) === "catalog" && at(1) === "price-versions" && seg.length === 3) {
     const v = PRICE_VERSIONS.items.find((x) => x.id === at(2));
@@ -2723,7 +2731,7 @@ export function answer(method: string, path: string, query: URLSearchParams): Fi
   if (p === "trip-checks") return ok({ items: range(ROWS).map(tripCheck), total: 73, limit: ROWS, offset: 0 } satisfies TripCheckPage);
   if (p === "case-lifecycle/runs") return ok({ items: LIFECYCLE_RUNS, scheduled_mode: "live", schedule_utc_hour: 1 });
   if (p === "today/owner") return ok(query.get("preview") === "true" ? OWNER_TODAY : OWNER_NONE); // AA-1394
-  if (p === "my-work/summary") return ok(MY_WORK);
+  if (p === "my-work/summary") return ok(query.get("preview") === "true" ? { ...MY_WORK, viewer: "preview" } : MY_WORK);
   if (p === "my-work/price-setup") return ok(PRICE_SETUP);
   if (p === "supply/restrictions" && query.get("kind") === "stop_sale") {
     const items = range(3).map(stopSale).filter((s) => query.get("review") !== "me" || s.created_by !== "u-layout");

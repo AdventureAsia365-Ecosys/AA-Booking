@@ -163,8 +163,9 @@
   `app.auth.self_approval.is_business_owner`, read server side and uncached, fail closed), `preview` (`?preview=true`
   from a holder of the platform owner marker `is_owner`, never from a Preview-only, inactive or view-as session; the
   page asks for it with `/today?view=owner`) or null (only `{contract, viewer, as_of}`, nothing else is read). For a
-  viewer it adds `decide`, the "Only you decide" queues in order (supplier payouts `payout.write`, supplier bills
-  `bill.approve`, supplier bank changes `supplier_bank.approve`, all three counted by the My work tile's own counter;
+  viewer it adds `decide`, the "Only you decide" queues in order (tour price versions `price_version.approve`, supplier
+  payouts `payout.write`, supplier bills `bill.approve`, supplier bank changes `supplier_bank.approve`, all four counted
+  by the My work tile's own counter;
   agency terms clauses `terms_clause.approve`, the drafts she did not last edit; agency prices `pricing.approve`, the
   tier discounts, rate cards and assortment rules the staff lists mark pending with `can_approve`; billing-detail
   changes `billing_config.approve`, count only), each with up to 5 named rows (`{id, kind, ref, label, detail, amount
@@ -174,7 +175,16 @@
   `pilots` (the B2B partners of the pilot tenants with holds, bookings and invoices open / overdue,
   `agency_billing.read`). A row opens a drawer (the bill drawer, the supplier's bank card, or a price / clause card
   whose Approve posts to the row's own approve endpoint, which re-checks everything); nothing on the page approves from
-  a row. Money this month = the Today profit tile (costed-only flag) plus revenue, cost and overdue agency invoices.
+  a row. A **tour price version** row (S314) names the
+  tour, the version, its travel dates and what the frozen diff changes (new / up / down / removed, and the price before
+  and after when one price changes); it is a link to the version itself,
+  `/pricing/workbench?tour=<key>&tab=versions&version=<id>`, because the approval carries the SHA-256 of the diff on screen. **The preview reads as the business
+  owner** (`app/auth/owner_reader.py`): every queue read takes a `Reader`, the signed-in staff member or an
+  `OwnerReader` (her maker rule and switches, the capabilities both hold), so the tech lead's own work and the bank
+  accounts are in the band and, with `GET /booking/my-work/summary?preview=true`, in the list under it. An `OwnerReader`
+  has no staff key, role or Cognito subject, so no write path accepts it. In the preview a row opens a drawer without any
+  approval, and links open the page's "everything waiting" view (`pending_versions=all`, no `approvable=me`).
+  Money this month = the Today profit tile (costed-only flag) plus revenue, cost and overdue agency invoices.
   The "Tour content to approve (CIS)" row links to the CIS review queue without a number until the cross-app counts
   ship. Her sidebar leaves out the engineering entries (Staff, Roles; `NavEntry.engineering`), display only. Before AA-1318 (the band on
   the dashboard), AA-1159: the dashboard opened with a **My work** band (`GET /booking/my-work/summary`,

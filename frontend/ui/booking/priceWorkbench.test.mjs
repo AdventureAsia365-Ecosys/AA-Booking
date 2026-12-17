@@ -126,8 +126,14 @@ test("the older ?versions=<tour key> link still opens the Versions tab; ?tour= w
 });
 
 test("opening and closing write one URL form and drop the old key", () => {
-  assert.deepEqual(drawerQuery({ tourKey: KEY, tab: "versions" }), { tour: KEY, tab: "versions", versions: null });
-  assert.deepEqual(drawerQuery(null), { tour: null, tab: null, versions: null });
+  assert.deepEqual(drawerQuery({ tourKey: KEY, tab: "versions" }), { tour: KEY, tab: "versions", version: null, versions: null });
+  assert.deepEqual(drawerQuery(null), { tour: null, tab: null, version: null, versions: null });
+});
+
+test("a link to one version opens it on the Versions tab only, and closing drops it", () => {
+  assert.deepEqual(drawerFromQuery(query(`tour=${KEY}&tab=versions&version=v-1`)), { tourKey: KEY, tab: "versions", version: "v-1" });
+  assert.deepEqual(drawerFromQuery(query(`tour=${KEY}&tab=components&version=v-1`)), { tourKey: KEY, tab: "components" });
+  assert.equal(drawerQuery({ tourKey: KEY, tab: "versions" }).version, null);
 });
 
 test("the link to a tour's drawer round-trips through the query reader", () => {

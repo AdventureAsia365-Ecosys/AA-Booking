@@ -493,7 +493,7 @@ async def test_the_season_and_holiday_queues_pass_the_approver(monkeypatch, staf
     async def _owner(_conn: Any, _staff: Staff, kind: str = "approve") -> bool:
         return owner
 
-    monkeypatch.setattr(season_approvals.self_approval, "may_self_approve", _owner)
+    monkeypatch.setattr(season_approvals.owner_reader.self_approval, "may_self_approve", _owner)
     stamp = datetime(2026, 11, 2, 8, 0)
     conn = ScriptedConn().on("AS oldest_at", {"count": 3, "oldest_at": stamp})
     assert await season_approvals.seasons_waiting_queue(conn, staff) == {"count": 3, "oldest_at": stamp}
@@ -521,7 +521,7 @@ async def test_the_holiday_list_approvable_view(monkeypatch) -> None:
     async def _owner(*_args: Any, **_kw: Any) -> bool:
         return False
 
-    monkeypatch.setattr(season_approvals.self_approval, "may_self_approve", _owner)
+    monkeypatch.setattr(season_approvals.owner_reader.self_approval, "may_self_approve", _owner)
     conn = ScriptedConn()
     await seasons_admin.list_events(conn, CONTRACTING, "vn", 2027, approvable=True)
     _placeholders_match(conn)

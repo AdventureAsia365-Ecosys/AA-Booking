@@ -11,7 +11,10 @@ export const M = defineMessages(
     pendingTitleLoading: "Price versions waiting for your approval",
     pendingDescription: "Submitted by another person (or by you, when the business owner may approve their own work). Open a row to see the diff and approve or reject it on the tour's Versions tab.",
     pendingLoading: "Loading the versions…",
+    pendingAllTitle: (n: number | string) => `Price versions waiting for approval: ${n}`,
+    pendingAllDescription: "Every version waiting, your own included. Open a row to see the diff; a version you made is approved by another person.",
     pendingEmpty: "No price version waits for your approval.",
+    pendingAllEmpty: "No price version waits for approval.",
     pendingClose: "Close this list",
     pendingBy: (who: string) => `Submitted by ${who}`,
     description:
@@ -268,7 +271,10 @@ export const M = defineMessages(
     pendingTitleLoading: "Phiên bản giá chờ bạn duyệt",
     pendingDescription: "Do người khác nộp (hoặc của chính bạn, khi chủ doanh nghiệp được tự duyệt). Mở một dòng để xem phần thay đổi rồi duyệt hoặc từ chối ở tab Phiên bản của tour.",
     pendingLoading: "Đang tải các phiên bản…",
+    pendingAllTitle: (n: number | string) => `Phiên bản giá đang chờ duyệt: ${n}`,
+    pendingAllDescription: "Mọi phiên bản đang chờ, kể cả của bạn. Mở một dòng để xem phần thay đổi; phiên bản do bạn lập thì người khác duyệt.",
     pendingEmpty: "Không có phiên bản giá nào chờ bạn duyệt.",
+    pendingAllEmpty: "Không có phiên bản giá nào đang chờ duyệt.",
     pendingClose: "Đóng danh sách này",
     pendingBy: (who: string) => `Người nộp: ${who}`,
     description:

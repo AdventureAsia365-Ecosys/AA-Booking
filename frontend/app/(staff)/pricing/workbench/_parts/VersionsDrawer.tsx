@@ -45,6 +45,7 @@ import {
 } from "@/ui";
 import { paxBandLabel } from "@/ui/booking/tripPlans";
 import { VERSION_TONE, changeText } from "@/ui/booking/priceVersions";
+import { tourName } from "@/ui/booking/priceWorkbench";
 import { REASON_MAX } from "@/ui/booking/proposePricing";
 import { V, type VersionMessage } from "./versions.messages";
 import { DraftBand, DraftEditor, PendingVersionBand, WithdrawPublished, errorText, todayIso, useVersionTitle, useWho } from "./VersionDecisions";
@@ -416,11 +417,14 @@ function ListPendingBand({ items, onOpen }: { items: PriceVersion[]; onOpen: (id
 export function VersionsDrawer({
   sourceId,
   title,
+  version,
   onClose,
   onTab,
 }: {
   sourceId: string;
   title?: string | null;
+  /** AA-1394: the version to open first (`&version=<id>` in the URL); the list is one "Back" away. */
+  version?: string;
   onClose: () => void;
   onTab: (tab: Tab) => void;
 }) {
@@ -429,7 +433,7 @@ export function VersionsDrawer({
   const toast = useToast();
   const qc = useQueryClient();
   const canWrite = useCan("price_version.write");
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(version ?? null);
   const list = useQuery({ queryKey: ["price-versions", "plan", sourceId], queryFn: () => priceVersionsApi.list(sourceId) });
   const create = useMutation({
     mutationFn: () => priceVersionsApi.create(sourceId, { copy_from: "in_force" }),
@@ -441,7 +445,7 @@ export function VersionsDrawer({
   });
   const data = list.data;
   return (
-    <Drawer open onClose={onClose} title={t("title", title ?? sourceId)} width={TOUR_DRAWER_WIDTH}>
+    <Drawer open onClose={onClose} title={t("title", tourName({ title: title ?? null, tour_key: sourceId }, t("unnamedTour")))} width={TOUR_DRAWER_WIDTH}>
       <div className="flex min-w-0 flex-col gap-4" data-testid="versions-drawer">
         <PlanTabs active="versions" onTab={onTab} />
         {selected ? (

@@ -18,6 +18,7 @@ from typing import Any
 import asyncpg
 
 from app.auth import self_approval
+from app.auth.owner_reader import OwnerReader, Reader
 from app.auth.staff import Staff
 from app.errors import Forbidden, Unavailable
 from app.suppliers import bank_accounts
@@ -31,8 +32,8 @@ class OwnerPaths:
     pay: bool = False  # record the payout of a bill she approved (flagged same_approver_payer)
 
 
-async def owner_paths(conn: asyncpg.Connection, staff: Staff) -> OwnerPaths:
-    if not await self_approval.is_business_owner(conn, staff):
+async def owner_paths(conn: asyncpg.Connection, reader: Reader) -> OwnerPaths:
+    if not isinstance(reader, OwnerReader) and not await self_approval.is_business_owner(conn, reader):
         return OwnerPaths()
     return OwnerPaths(
         approve=await self_approval.switch_on(conn, self_approval.APPROVE),

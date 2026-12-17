@@ -7,6 +7,9 @@
 //   bank                    the supplier's Bank accounts card (call-back note, approve or reject) in a drawer
 //   price / clause          the change (now -> new), how long it waited, and Approve, which posts to the row's own
 //                           approve endpoint (the API checks the maker-checker rule and the self-approval switches)
+// A tour price version has no drawer here: its row is a link to the version (lib/ownerDecisions.ts drawerOf "page").
+// In the tech lead's preview every kind opens PreviewDrawer: the item, who decides it, and the link to its own page,
+// where his own rights apply. Nothing is approved from the preview.
 // After a decision the owner's summary and My work are read again.
 
 import Link from "next/link";
@@ -19,7 +22,8 @@ import { agencyPricingApi } from "@/lib/api/agencyPricing";
 import { ApiError } from "@/lib/api/client";
 import type { Decision } from "@/lib/api/ownerToday";
 import { drawerOf } from "@/lib/ownerDecisions";
-import { Button, DateText, Drawer, useToast } from "@/ui";
+import { Button, DateText, Drawer, Money, useToast } from "@/ui";
+import { Callout } from "@/ui/core/Callout";
 import type { Translator } from "@/ui/core/i18n";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
@@ -56,6 +60,14 @@ function ChangeLines({ d }: { d: Decision }) {
   const tx = useTx();
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-type-small" data-testid="owner-decision-change">
+      {d.amount && (
+        <>
+          <dt className="text-muted">{tr("Amount")}</dt>
+          <dd>
+            <Money amount={d.amount.value} currency={d.amount.currency} strong />
+          </dd>
+        </>
+      )}
       {d.change && (
         <>
           <dt className="text-muted">{tr("Now")}</dt>
@@ -146,10 +158,37 @@ function BankDrawer({ d, onClose }: { d: Decision; onClose: () => void }) {
   );
 }
 
+/** The preview: the item and who decides it. No approve control at all, whatever the viewer's own rights are. */
+function PreviewDrawer({ d, onClose }: { d: Decision; onClose: () => void }) {
+  const tr = useT(MSG);
+  const tx = useTx();
+  const footer = (
+    <span className="flex flex-wrap items-center justify-end gap-2">
+      <Link href={d.href} className="mr-auto text-type-small font-semibold text-accent-deep hover:underline">
+        {tr("Open the full page")}
+      </Link>
+      <Button variant="ghost" onClick={onClose}>
+        {tr("Close")}
+      </Button>
+    </span>
+  );
+  return (
+    <Drawer open onClose={onClose} title={tx(d.label)} footer={footer} width={520} testId="owner-decision-preview">
+      <div className="flex flex-col gap-4">
+        {d.detail && <p className="text-type-small text-muted">{tx(d.detail)}</p>}
+        <ChangeLines d={d} />
+        {d.text && <p className="whitespace-pre-wrap rounded-md border border-line p-3 text-type-small">{d.text}</p>}
+        <Callout tone="info">{tr("Preview only. The business owner decides this item here; nothing can be approved from the preview.")}</Callout>
+      </div>
+    </Drawer>
+  );
+}
+
 /** The drawer of the open decision (null: none open). */
-export function OwnerDecisionDrawer({ decision, onClose }: { decision: Decision | null; onClose: () => void }) {
+export function OwnerDecisionDrawer({ decision, preview, onClose }: { decision: Decision | null; preview: boolean; onClose: () => void }) {
   const refresh = useRefreshToday();
   if (!decision) return null;
+  if (preview) return <PreviewDrawer d={decision} onClose={onClose} />;
   const kind = drawerOf(decision.kind);
   if (kind === "bill") {
     const close = () => {

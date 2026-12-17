@@ -6,6 +6,7 @@ import { defineMessages } from "@/ui";
 export const V = defineMessages(
   {
     title: (tour: string) => `Prices · ${tour}`,
+    unnamedTour: "Tour",
     tabComponents: "Hotels & services",
     tabVersions: "Versions",
     intro:
@@ -124,6 +125,7 @@ export const V = defineMessages(
   },
   {
     title: (tour: string) => `Giá · ${tour}`,
+    unnamedTour: "Tour",
     tabComponents: "Khách sạn & dịch vụ",
     tabVersions: "Phiên bản",
     intro:

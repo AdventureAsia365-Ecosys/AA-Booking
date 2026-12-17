@@ -1,9 +1,10 @@
-"""AA-1394 — the shape of one decision row of the business-owner Today (:mod:`.decide`, :mod:`.prices`).
+"""AA-1394 — the shape of one decision row of the business-owner Today (:mod:`.decide`, :mod:`.prices`,
+:mod:`.price_versions`).
 
-``{id, kind, ref, label, href, detail, amount, change, version, text, since, due_at}``: every field present, null when
-it does not apply. ``id`` = ``<kind>:<ref>`` (unique on the page); ``ref`` is what the drawer needs to open the record
-(a bill code, a supplier code, a clause code, a price row id). Labels never carry an account number, a free-text reason
-or a UUID.
+``{id, kind, ref, label, href, detail, amount, change, price_change, version, text, since, due_at}``: every field
+present, null when it does not apply. ``id`` = ``<kind>:<ref>`` (unique on the page); ``ref`` is what the drawer needs
+to open the record (a bill code, a supplier code, a clause code, a price row or price version id). Labels never carry
+an account number, a free-text reason or a UUID.
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ from decimal import Decimal
 from typing import Any
 
 CENT = Decimal("0.01")
-FIELDS = ("detail", "amount", "change", "version", "text")
+FIELDS = ("detail", "amount", "change", "price_change", "version", "text")
 
 
 def iso(value: Any) -> str | None:

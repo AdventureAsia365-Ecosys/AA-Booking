@@ -61,6 +61,8 @@ export interface MyWorkSummary {
   role: string;
   tiles: MyWorkTile[];
   generated_at: IsoDateTime;
+  /** Only in an answer to `preview=true`: whose queues these are (null: the caller's own, the preview was refused). */
+  viewer?: "business_owner" | "preview" | null;
 }
 
 export interface PriceSetupProgress {
@@ -75,7 +77,8 @@ export interface PriceSetupProgress {
 
 export const myWorkApi = {
   summary: () => bkGet<MyWorkSummary>("my-work/summary"),
-  /** AA-1318: the Today page's read (the first `items` named items per queue). */
-  today: (items = 5) => bkGet<MyWorkSummary>("my-work/summary", { items }),
+  /** AA-1318: the Today page's read (the first `items` named items per queue). AA-1394: `preview` = the business owner's
+   *  queues, for the tech lead's preview only (the API ignores it for anyone else). */
+  today: (items = 5, preview = false) => bkGet<MyWorkSummary>("my-work/summary", preview ? { items, preview: "true" } : { items }),
   priceSetup: () => bkGet<PriceSetupProgress>("my-work/price-setup"),
 };

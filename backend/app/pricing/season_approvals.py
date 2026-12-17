@@ -5,7 +5,7 @@ removal decisions) apply a maker-checker that this module restates as SQL, so th
 approve" and "Holiday events to approve" count only what the viewer can act on:
 
 - never a proposal or a removal request of the viewer's own, except the business owner's own proposal while she may
-  self-approve (AA-1158 Q5, :func:`app.auth.self_approval.may_self_approve`: a season range, a default season, a
+  self-approve (AA-1158 Q5, :func:`app.auth.owner_reader.may_approve_own`: a season range, a default season, a
   holiday event; never a stop-sale range, never a removal);
 - a stop-sale range (and its removal) only for a ``stop_sale.approve`` holder (AA-1150).
 
@@ -21,8 +21,8 @@ from typing import Any
 
 import asyncpg
 
-from app.auth import self_approval
-from app.auth.staff import Staff
+from app.auth import owner_reader
+from app.auth.owner_reader import Reader
 
 RANGE_APPROVABLE = (
     "((r.kind <> 'stop_sale' OR $3::boolean) AND ("
@@ -59,32 +59,32 @@ FROM booking.holiday_events e WHERE {EVENT_APPROVABLE}
 """  # noqa: S608 — constants only
 
 
-async def approver(conn: asyncpg.Connection, staff: Staff) -> tuple[str, bool, bool]:
-    """The ``$1, $2, $3`` of the range and default filters: the caller, whether they may approve their own proposal now
+async def approver(conn: asyncpg.Connection, reader: Reader) -> tuple[str, bool, bool]:
+    """The ``$1, $2, $3`` of the range and default filters: the reader, whether they may approve their own proposal now
     and whether they review stop-sales."""
-    own = await self_approval.may_self_approve(conn, staff)
-    return staff.cis_user_id, own, staff.can("stop_sale.approve")
+    own = await owner_reader.may_approve_own(conn, reader)
+    return owner_reader.key(reader), own, reader.can("stop_sale.approve")
 
 
-async def event_args(conn: asyncpg.Connection, staff: Staff) -> tuple[str, bool]:
+async def event_args(conn: asyncpg.Connection, reader: Reader) -> tuple[str, bool]:
     """The ``$1, $2`` of :data:`EVENT_APPROVABLE` (an event has no stop-sale)."""
-    return (await approver(conn, staff))[:2]
+    return (await approver(conn, reader))[:2]
 
 
-async def seasons_waiting_queue(conn: asyncpg.Connection, staff: Staff) -> dict[str, Any]:
-    """The season changes (ranges, their removals, default seasons) ``staff`` may approve, and the oldest ask."""
-    row = await conn.fetchrow(SEASONS_APPROVABLE_SQL, *(await approver(conn, staff)))
+async def seasons_waiting_queue(conn: asyncpg.Connection, reader: Reader) -> dict[str, Any]:
+    """The season changes (ranges, their removals, default seasons) ``reader`` may approve, and the oldest ask."""
+    row = await conn.fetchrow(SEASONS_APPROVABLE_SQL, *(await approver(conn, reader)))
     return {"count": row["count"], "oldest_at": row["oldest_at"]}
 
 
-async def events_waiting_queue(conn: asyncpg.Connection, staff: Staff) -> dict[str, Any]:
-    """The holiday event changes (proposals, removals) ``staff`` may approve, and the oldest ask."""
-    row = await conn.fetchrow(EVENTS_APPROVABLE_SQL, *(await event_args(conn, staff)))
+async def events_waiting_queue(conn: asyncpg.Connection, reader: Reader) -> dict[str, Any]:
+    """The holiday event changes (proposals, removals) ``reader`` may approve, and the oldest ask."""
+    row = await conn.fetchrow(EVENTS_APPROVABLE_SQL, *(await event_args(conn, reader)))
     return {"count": row["count"], "oldest_at": row["oldest_at"]}
 
 
-async def by_calendar(conn: asyncpg.Connection, staff: Staff) -> dict[str, int]:
-    """Calendar id -> the waiting changes of it ``staff`` may approve ({} without ``season.approve``)."""
-    if not staff.can("season.approve"):
+async def by_calendar(conn: asyncpg.Connection, reader: Reader) -> dict[str, int]:
+    """Calendar id -> the waiting changes of it ``reader`` may approve ({} without ``season.approve``)."""
+    if not reader.can("season.approve"):
         return {}
-    return {r["id"]: r["n"] for r in await conn.fetch(CALENDARS_APPROVABLE_SQL, *(await approver(conn, staff)))}
+    return {r["id"]: r["n"] for r in await conn.fetch(CALENDARS_APPROVABLE_SQL, *(await approver(conn, reader)))}

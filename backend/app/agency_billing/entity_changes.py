@@ -24,7 +24,8 @@ from typing import Any
 import asyncpg
 
 from app import audit
-from app.auth import self_approval
+from app.auth import owner_reader, self_approval
+from app.auth.owner_reader import Reader
 from app.auth.staff import Staff
 from app.errors import Conflict, Forbidden, Invalid, NotFound
 
@@ -223,15 +224,15 @@ async def pending_for(conn: asyncpg.Connection, entity_ids: list[str]) -> dict[s
     return {r["billing_entity_id"]: _plain(r) for r in rows}
 
 
-async def queue(conn: asyncpg.Connection, staff: Staff) -> dict[str, Any]:
-    """AA-1158 My work: the pending changes ``staff`` may decide now (not requested by them, unless the business owner
+async def queue(conn: asyncpg.Connection, reader: Reader) -> dict[str, Any]:
+    """AA-1158 My work: the pending changes ``reader`` may decide now (not requested by them, unless the business owner
     may self-approve) and the oldest."""
     args: list[Any] = []
     where = "c.status = 'pending'"
-    if not staff.can("billing_config.approve"):
+    if not reader.can("billing_config.approve"):
         where += " AND false"
-    elif not await self_approval.may_self_approve(conn, staff):
-        args.append(staff.cis_user_id)
+    elif not await owner_reader.may_approve_own(conn, reader):
+        args.append(owner_reader.key(reader))
         where += " AND c.requested_by <> $1"
     row = await conn.fetchrow(
         f"SELECT count(*)::int AS count, min(c.requested_at) AS oldest_at"  # noqa: S608

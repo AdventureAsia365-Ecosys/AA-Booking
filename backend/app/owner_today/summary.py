@@ -7,7 +7,8 @@ only ``{contract, viewer: null, as_of}``: the page then draws the ordinary Today
 - ``funnel``, ``sellable``, ``pilots``: the business parts (:mod:`.business`), each null without its capability.
 
 Money this month is drawn by the page from ``GET /booking/finance/profit/cases`` (the Costs & profit page's own read,
-with the costed-only flag) and is not repeated here. Read-only, no cache: loaded on open and on Refresh.
+with the costed-only flag) and is not repeated here. A preview reads
+every part as the business owner would (:func:`.access.reader`). Read-only, no cache: loaded on open and on Refresh.
 """
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ CONTRACT = "owner_today.v1"
 
 async def summary(conn: asyncpg.Connection, staff: Staff, *, preview: bool = False) -> dict[str, Any]:
     at = await open_items.clock(conn)
-    who = await access.viewer(conn, staff, preview=preview)
+    who, reader = await access.reader(conn, staff, preview=preview)
     out: dict[str, Any] = {"contract": CONTRACT, "viewer": who, "as_of": open_items.as_of(at)}
     if who is None:
         return out
@@ -33,8 +34,8 @@ async def summary(conn: asyncpg.Connection, staff: Staff, *, preview: bool = Fal
     return {
         **out,
         "month": {"from": first.isoformat(), "to": last.isoformat()},
-        "decide": await decide.band(conn, staff),
-        "funnel": await business.funnel(conn, staff, at.today),
-        "sellable": await business.sellable(conn, staff),
-        "pilots": await business.pilots(conn, staff),
+        "decide": await decide.band(conn, reader),
+        "funnel": await business.funnel(conn, reader, at.today),
+        "sellable": await business.sellable(conn, reader),
+        "pilots": await business.pilots(conn, reader),
     }

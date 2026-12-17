@@ -66,15 +66,22 @@ export type DrawerTab = "components" | "versions";
 export interface TourDrawer {
   tourKey: string;
   tab: DrawerTab;
+  /** AA-1394: the price version open on the Versions tab (`&version=<id>`), absent for the list of versions. */
+  version?: string;
 }
 
 /** AA-1258 (S300 audit J-05): the tour drawer lives in the URL, `?tour=<tour key>&tab=components|versions`, so a reload,
  *  the back button or a shared link opens the same tour on the same tab. The older `?versions=<tour key>` (the trip
- *  plan's commercial drawer before AA-1258, bookmarks) still opens the Versions tab. An unknown tab is Hotels &
+ *  plan's commercial drawer before AA-1258, bookmarks) still opens the Versions tab. AA-1394: `&version=<id>` opens
+ *  that version (the business owner's Today links a waiting version to its diff). An unknown tab is Hotels &
  *  services. */
 export function drawerFromQuery(get: (key: string) => string): TourDrawer | null {
   const tour = get("tour");
-  if (tour) return { tourKey: tour, tab: get("tab") === "versions" ? "versions" : "components" };
+  if (tour) {
+    const tab = get("tab") === "versions" ? "versions" : "components";
+    const version = tab === "versions" ? get("version") : "";
+    return version ? { tourKey: tour, tab, version } : { tourKey: tour, tab };
+  }
   const legacy = get("versions");
   return legacy ? { tourKey: legacy, tab: "versions" } : null;
 }
@@ -82,7 +89,7 @@ export function drawerFromQuery(get: (key: string) => string): TourDrawer | null
 /** AA-1258: the URL query changes that open `open` (or close the drawer when null); the old `versions` key is always
  *  dropped, so the URL carries one form only. */
 export function drawerQuery(open: TourDrawer | null): Record<string, string | null> {
-  return { tour: open?.tourKey ?? null, tab: open?.tab ?? null, versions: null };
+  return { tour: open?.tourKey ?? null, tab: open?.tab ?? null, version: open?.version ?? null, versions: null };
 }
 
 /** AA-1258: the Price setup link that opens a tour's drawer on a tab. */

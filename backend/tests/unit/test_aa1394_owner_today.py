@@ -4,6 +4,7 @@ sellable tours by country and the pilot agencies. Real lists: tests/integration/
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
@@ -11,10 +12,11 @@ from typing import Any
 import pytest
 
 from app import my_work, pilot
-from app.auth import custom_roles, self_approval
+from app.auth import custom_roles, owner_reader, self_approval
 from app.auth.staff import Staff
 from app.b2b import agency_pricing, assortment
-from app.owner_today import access, business, decide, prices, rows, summary
+from app.catalog import price_versions as versions
+from app.owner_today import access, business, decide, price_versions, prices, rows, summary
 from tests.unit.fakes import ScriptedConn
 
 OWNER = Staff("bo-1", None, "Business owner", "admin", True, "admin", cognito_sub="sub-bo")
@@ -98,6 +100,7 @@ def test_a_row_has_every_field() -> None:
         "detail",
         "amount",
         "change",
+        "price_change",
         "version",
         "text",
         "since",
@@ -132,6 +135,7 @@ async def test_the_band_order_and_counts_come_from_the_my_work_tiles(monkeypatch
     conn = ScriptedConn()
     got = await decide.band(conn, OWNER)
     assert [q["key"] for q in got] == [
+        "price_versions_to_approve",
         "supplier_bills_to_pay",
         "supplier_bills_to_approve",
         "supplier_bank_to_approve",
@@ -139,10 +143,11 @@ async def test_the_band_order_and_counts_come_from_the_my_work_tiles(monkeypatch
         "agency_prices_to_approve",
         "billing_changes_to_approve",
     ]
-    assert got[0]["href"] == "/billing?bill_status=approved&approvable=me"
-    assert got[2]["href"] == "/suppliers?bank=pending&approvable=me"
-    assert got[3]["href"] == "/agency-billing?tab=settings&clauses=to_approve"  # the drafts she may approve
-    assert got[4]["count"] == 2
+    assert got[0]["href"] == "/pricing/workbench?pending_versions=me"
+    assert got[1]["href"] == "/billing?bill_status=approved&approvable=me"
+    assert got[3]["href"] == "/suppliers?bank=pending&approvable=me"
+    assert got[4]["href"] == "/agency-billing?tab=settings&clauses=to_approve"  # the drafts she may approve
+    assert got[5]["count"] == 2
     # finance holds only the billing-change approval of these: no payout, bill, bank, terms or price queue
     assert [q["key"] for q in await decide.band(conn, FINANCE)] == ["billing_changes_to_approve"]
     assert await decide.band(conn, SALES) == []
@@ -294,3 +299,111 @@ async def test_pilots_unknown_when_the_view_cannot_be_read(monkeypatch: pytest.M
     monkeypatch.setattr(pilot, "pilot_tenants", unknown)
     assert await business.pilots(ScriptedConn(), OWNER) == {"available": False, "agencies": []}
     assert await business.pilots(ScriptedConn(), SALES) is None  # no agency_billing.read
+
+
+# ── tour price versions in the band, and the preview as the business owner ──
+
+KEY = "3f1c0a2e-0000-4000-8000-000000000001"
+HERS = owner_reader.OwnerReader("bo-1", frozenset(p for p in LEAD.permissions))
+
+
+def _diff_row(kind: str, old: str | None, new: str) -> dict[str, Any]:
+    return {"kind": kind, "old_amount": old, "new_amount": new, "currency": "USD"}
+
+
+def test_the_change_of_a_version_comes_from_its_frozen_diff() -> None:
+    many = {
+        "rows": [_diff_row("added", None, "10"), _diff_row("changed", "10", "12"), _diff_row("changed", "11", "12")],
+        "summary": {"added": 1, "up": 2, "down": 0, "removed": 0},
+    }
+    got = price_versions.change_of(many)
+    assert (got["added"], got["up"], got["down"], got["removed"]) == (1, 2, 0, 0)
+    assert got["before"] is None and got["after"] is None  # several prices: the counts only
+    one = {
+        "rows": [_diff_row("changed", "900.00", "950.00"), _diff_row("unchanged", "5", "5")],
+        "summary": {"added": 0, "up": 1, "down": 0, "removed": 0},
+    }
+    got = price_versions.change_of(json.dumps(one))  # jsonb as text
+    assert (got["before"], got["after"], got["currency"]) == ("900.00", "950.00", "USD")
+    gone = {**one, "summary": {**one["summary"], "removed": 1}}
+    assert price_versions.change_of(gone)["after"] is None
+    # under 0.05 % the diff's own up / down are 0 (its percentage is rounded): the amounts still moved
+    small = {
+        "rows": [_diff_row("changed", "2450.00", "2451.00"), _diff_row("changed", "2301.00", "2300.00")],
+        "summary": {"added": 0, "up": 0, "down": 0, "removed": 0},
+    }
+    got = price_versions.change_of(small)
+    assert (got["up"], got["down"], got["before"]) == (1, 1, None)
+    got = price_versions.change_of({**small, "rows": small["rows"][:1]})
+    assert (got["up"], got["down"], got["before"], got["after"]) == (1, 0, "2450.00", "2451.00")
+    for unreadable in (None, {"rows": [], "migrated": True}):
+        assert price_versions.change_of(unreadable)["up"] is None  # never a made-up 0
+
+
+def _version_row() -> dict[str, Any]:
+    return {
+        "id": "v-1",
+        "source_id": KEY,
+        "version_no": 3,
+        "travel_from": date(2027, 4, 1),
+        "travel_to": date(2027, 11, 1),
+        "diff": None,
+        "submitted_at": datetime(2026, 12, 16, tzinfo=UTC),
+    }
+
+
+@pytest.mark.asyncio
+async def test_a_price_version_row_names_the_tour_and_opens_its_diff() -> None:
+    conn = (
+        ScriptedConn()
+        .on("FROM booking.price_list_versions v JOIN", [_version_row()])
+        .on("FROM catalog.v_tour", [{"source_id": KEY, "title": "Lantern Coast Walk"}])
+    )
+    [got] = await price_versions.items(conn, HERS, 5)
+    assert got["label"] == "Lantern Coast Walk" and got["version"] == 3 and got["kind"] == "price_version"
+    assert got["price_change"]["travel_to"] == "2027-10-31"  # inclusive, as the page shows it
+    assert got["href"] == f"/pricing/workbench?tour={KEY}&tab=versions&version=v-1"
+    # a tour that left the catalog: the first block of its key, never the UUID
+    conn = ScriptedConn().on("FROM booking.price_list_versions v JOIN", [_version_row()]).on("FROM catalog.v_tour", [])
+    assert (await price_versions.items(conn, HERS, 5))[0]["label"] == "Tour 3f1c0a2e"
+    assert await price_versions.items(ScriptedConn(), SALES_NO_PRICES, 5) == []
+
+
+SALES_NO_PRICES = owner_reader.OwnerReader("x", frozenset({"price_version.approve"}))
+
+
+@pytest.mark.asyncio
+async def test_the_preview_reads_as_her_within_his_rights(monkeypatch: pytest.MonkeyPatch) -> None:
+    _markers(monkeypatch, owner={"bo-1"}, lead={"sub-tl"})
+    conn = ScriptedConn().on("WHERE g.is_business_owner", {"booking_role_code": "finance", "cis_user_id": "bo-1"})
+    who, reader = await access.reader(conn, LEAD, preview=True)
+    assert who == "preview" and owner_reader.key(reader) == "bo-1"
+    assert reader.can("billing_config.approve") and not reader.can("payout.write")  # her role, not his
+    assert not owner_reader.OwnerReader("bo-1", frozenset()).can("payout.write")
+    assert await access.reader(conn, OWNER, preview=True) == ("business_owner", OWNER)
+    assert await access.reader(conn, SALES, preview=True) == (None, SALES)  # no marker: his own queues
+    nobody = ScriptedConn().on("WHERE g.is_business_owner", None)
+    _, reader = await access.reader(nobody, LEAD, preview=True)
+    assert owner_reader.key(reader) == owner_reader.NEVER_SIGNED_IN
+
+
+@pytest.mark.asyncio
+async def test_a_write_path_refuses_the_reader() -> None:
+    for name in ("cis_user_id", "cognito_sub", "email", "role"):
+        assert not hasattr(HERS, name)
+    with pytest.raises(AttributeError):
+        await self_approval.check(ScriptedConn(), HERS, ["tl-1"], message="no")
+    with pytest.raises(AttributeError):
+        await versions._checker(ScriptedConn(), {"created_by": "tl-1"}, HERS, approve=True)
+
+
+def test_preview_links_open_everything_waiting() -> None:
+    assert owner_reader.page_filter(LEAD, {"pending_versions": "me"}) == {"pending_versions": "me"}
+    assert owner_reader.page_filter(HERS, {"pending_versions": "me"}) == {"pending_versions": "all"}
+    assert owner_reader.page_filter(HERS, {"bill_status": "received", "approvable": "me"}) == {
+        "bill_status": "received"
+    }
+    assert owner_reader.page_filter(HERS, {"review": "me"}) == {}
+    bank = {"bank": "pending", "approvable": "me"}
+    assert owner_reader.page_filter(HERS, bank) == bank  # the page has no wider view for bank accounts
+    assert decide._clauses_href(LEAD) == decide.CLAUSES_HREF and decide._clauses_href(HERS) == decide.CLAUSES_ALL_HREF

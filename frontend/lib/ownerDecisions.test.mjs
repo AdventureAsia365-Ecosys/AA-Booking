@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-const { QUEUE_TITLES, drawerOf, waitedDays, moreInQueue, waitingTotal, wantsOwnerPreview } = await import(
+const { QUEUE_TITLES, priceChangeWords, drawerOf, waitedDays, moreInQueue, waitingTotal, wantsOwnerPreview } = await import(
   new URL("./ownerDecisions.ts", import.meta.url).href
 );
 
@@ -12,16 +12,27 @@ test("every decision kind opens a drawer, never a row action", () => {
   assert.equal(drawerOf("bill_approve"), "bill");
   assert.equal(drawerOf("bank"), "bank");
   assert.equal(drawerOf("terms_clause"), "clause");
+  assert.equal(drawerOf("price_version"), "page"); // its diff must be on screen: the version's own page
   for (const k of ["tier_discount", "rate_card", "assortment"]) assert.equal(drawerOf(k), "price");
 });
 
-test("each queue of the API has a title, the four kinds the business owner decides first", () => {
-  assert.deepEqual(Object.keys(QUEUE_TITLES).slice(0, 3), [
+test("each queue of the API has a title, in the API's order, tour prices first", () => {
+  assert.deepEqual(Object.keys(QUEUE_TITLES).slice(0, 4), [
+    "price_versions_to_approve",
     "supplier_bills_to_pay",
     "supplier_bills_to_approve",
     "supplier_bank_to_approve",
   ]);
   assert.ok(QUEUE_TITLES.terms_clauses_to_approve && QUEUE_TITLES.agency_prices_to_approve);
+});
+
+test("a price version is worded from its diff, never as zero when the diff is unreadable", () => {
+  const c = (added, up, down, removed) => ({ added, up, down, removed });
+  assert.equal(priceChangeWords(c(1, 2, 0, 0)), "counts");
+  assert.equal(priceChangeWords(c(0, 0, 0, 2)), "removed");
+  assert.equal(priceChangeWords(c(0, 0, 0, 0)), "none");
+  assert.equal(priceChangeWords(c(null, null, null, null)), "unknown");
+  assert.equal(priceChangeWords(null), "unknown");
 });
 
 test("waited days count whole days and never go below zero", () => {

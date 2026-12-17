@@ -15,7 +15,7 @@ from typing import Any
 
 import asyncpg
 
-from app.auth.staff import Staff
+from app.auth.owner_reader import Reader
 from app.b2b import agency_pricing, assortment
 from app.owner_today.rows import item
 
@@ -83,7 +83,7 @@ def _rule(row: dict[str, Any], rows: list[dict[str, Any]]) -> dict[str, Any]:
     )
 
 
-async def pending(conn: asyncpg.Connection, staff: Staff, n: int) -> dict[str, Any]:
+async def pending(conn: asyncpg.Connection, staff: Reader, n: int) -> dict[str, Any]:
     """``{count, oldest_at, items}``: every price row the caller may approve now, the oldest first."""
     today = datetime.now(UTC).date()  # the agency pricing routes' own day (app.routers.agency_pricing._today)
     discounts = await agency_pricing.list_tier_discounts(conn, staff, today=today)
