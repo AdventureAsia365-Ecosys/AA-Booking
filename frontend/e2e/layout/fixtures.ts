@@ -1293,8 +1293,11 @@ const PRICE_VERSIONS: VersionList = {
 // AA-1241 (S310): one version opened in the drawer: two of the matrix rows, the diff frozen at submit (none on a draft)
 // and what it touches; the withdraw preview of a published version.
 function versionDetail(v: PriceVersion): VersionDetail {
-  const items = PRICE_MATRIX.items.slice(0, 2);
   const frozen = v.status !== "draft";
+  // A draft's rows lie inside its travel dates: the editor refuses to propose a row outside them (S314).
+  const items = PRICE_MATRIX.items
+    .slice(0, 2)
+    .map((r, i) => (frozen ? r : { ...r, pax_min: i ? 3 : 2, pax_max: i ? null : 2, valid_from: v.travel_from, valid_to: v.travel_to }));
   return {
     ...v,
     items,

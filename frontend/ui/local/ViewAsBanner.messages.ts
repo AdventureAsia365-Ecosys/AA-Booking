@@ -22,6 +22,8 @@ export const VIEW_AS_MSG = defineMessages(
     errOwner: "Only an owner (CIS → Platform → Staff) can view as another role.",
     errUnknown: "This role cannot be viewed (unknown or archived).",
     startFailed: "The view could not be started",
+    ownerHint: "The business owner is not in this list: that account has the administrator role plus a mark of its own.",
+    ownerHintLink: "See the business owner's Today page",
   },
   {
     bannerTitle: (label: string) => `Đang xem với vai trò ${label}`,
@@ -42,5 +44,7 @@ export const VIEW_AS_MSG = defineMessages(
     errOwner: "Chỉ chủ sở hữu (CIS → Platform → Staff) mới xem được như vai trò khác.",
     errUnknown: "Không xem được vai trò này (không tồn tại hoặc đã lưu trữ).",
     startFailed: "Không bắt đầu được phiên xem",
+    ownerHint: "Chủ doanh nghiệp không có trong danh sách này: tài khoản đó dùng vai trò quản trị, cộng một dấu riêng.",
+    ownerHintLink: "Xem trang Hôm nay của chủ doanh nghiệp",
   },
 );
