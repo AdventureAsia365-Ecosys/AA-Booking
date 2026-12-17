@@ -951,3 +951,16 @@ gains `fee_rule` (nullable: the rule the cancel charged by; the bk-047 guard kee
 policy parameter, version 1 made by the migration and approved by another actor, Pricing > Policy section payments,
 finance group: `b2b_cancel_adjustment_waive_limit_usd` = 0 (USD; an increase up to it is not billed). No personal data.
 The running code reads and writes none of it until the code PR.
+
+### `bk-NEXT_bk` (AA-1430: the real DMC list fields, old DMCs hidden and mapped — needs `bk-008`, `bk-067`)
+
+A **contract** file (MIG-4; the code PR raises readiness to bk-NEXT_bk). `suppliers` gains `countries_served` (ISO-2
+text array, at most 60, gin index for "DMCs serving a country"), `lead_source` + `lead_source_note` (where the contact
+came from), `contact_stage` (how far the talks went), `specialties` (at most 20 short labels), `contact_channel2`
+(`pii:contact`, a second way to reach the contact) and `document_url` (http(s)), all checked for shape by
+`suppliers_list_fields_chk`; the hidden trio `hidden_at` / `hidden_by` / `hidden_reason` (all or none,
+`suppliers_hidden_chk`) and `merged_into` (FK to `suppliers`, ON DELETE RESTRICT; only on a hidden supplier, never
+itself): an old DMC leaves every picker and keeps its tours, bookings, bills and audit rows, never deleted (tech lead
+17/12). `supplier_profile_option` gains the kinds `lead_source` (trade_fair, referral, existing) and `contact_stage`
+(to_contact, contacted, in_talks, contracted, not_pursued), 8 seed rows, labels EN / VI editable by an administrator.
+No new table (no DM-7.1 row); `hidden_reason` and `lead_source_note` are `pii:free_text`.
