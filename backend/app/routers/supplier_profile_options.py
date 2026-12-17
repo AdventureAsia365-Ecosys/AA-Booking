@@ -22,7 +22,7 @@ router = APIRouter(prefix="/booking", tags=["supplier profile choices"])
 Pool = Annotated[asyncpg.Pool, Depends(get_pool)]
 CanRead = Annotated[Staff, Depends(require("supply.read"))]
 CanEdit = Annotated[Staff, Depends(require("staff.admin"))]
-Kind = Literal["contact_role", "terms_basis", "terms_method"]
+Kind = Literal["contact_role", "terms_basis", "terms_method", "lead_source", "contact_stage"]
 Code = Annotated[str, Path(pattern=r"^[a-z][a-z0-9_]{1,39}$")]
 
 

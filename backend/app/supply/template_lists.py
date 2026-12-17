@@ -29,7 +29,9 @@ from app.supply.rate_sheet_cells import PAX_TYPES
 
 BASE_CURRENCY = engine.BASE_CURRENCY
 FX_CURRENCIES_SQL = "SELECT DISTINCT btrim(currency::text) AS code FROM booking.fx_rates ORDER BY 1"
-ACTIVE_SUPPLIERS_SQL = "SELECT code FROM booking.suppliers WHERE status = 'active' ORDER BY code LIMIT $1"
+ACTIVE_SUPPLIERS_SQL = (  # AA-1430: hidden old DMCs are not offered
+    "SELECT code FROM booking.suppliers WHERE status = 'active' AND hidden_at IS NULL ORDER BY code LIMIT $1"
+)
 SUPPLIER_LIST_MAX = 2000  # technical-constant: codes on the Lists sheet (a few hundred suppliers on Dev)
 
 MEAL_PLANS = list(rates.MEAL_PLANS)

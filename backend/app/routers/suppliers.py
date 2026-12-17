@@ -8,7 +8,10 @@ contract, ``app/supply/rate_sheet.py``); AA-1379: ``GET /booking/suppliers/{ref}
 grid, ``app/supply/package_grid_export.py``). Publishing a contract also needs a second person (maker-checker, ADR
 0005 d8): 403 ``maker_checker``. AA-1187: ``GET /booking/supplier-packs/template`` and ``POST
 /booking/supplier-packs`` (one workbook per supplier: the supplier pending, its hotels, room types, services, a draft
-contract with its rates and terms; ``app/suppliers/pack_import.py``), Check (``dry_run``) then Import.
+contract with its rates and terms; ``app/suppliers/pack_import.py``), Check (``dry_run``) then Import. AA-1430: the
+real DMC list fields, ``POST /booking/suppliers/{ref}/hide`` / ``unhide`` (an old supplier leaves every picker, never
+deleted; ``app/suppliers/hiding.py``), ``GET /booking/supplier-lists/template`` and ``POST /booking/supplier-lists``
+(many suppliers in one sheet: a count-only run, then apply the same file; ``app/suppliers/list_import.py``).
 """
 
 from __future__ import annotations
@@ -27,7 +30,7 @@ from app.agency_billing import booking_terms
 from app.auth.staff import Staff, get_pool, require
 from app.errors import Invalid
 from app.routers.trip_cases import Email
-from app.suppliers import pack_import, pack_template, service
+from app.suppliers import hiding, list_import, list_sheet, pack_import, pack_template, service
 from app.supply import contract_terms, package_grid_export, rate_review, rate_sheet, rate_sheet_export, template_lists
 
 router = APIRouter(prefix="/booking", tags=["suppliers"])
@@ -90,11 +93,28 @@ class SupplierFields(BaseModel):
     tax_code: str | None = Field(default=None, max_length=64)
     role_contacts: list[SupplierRoleContact] | None = Field(default=None, max_length=12)
     payment_terms: SupplierPaymentTerms | None = None
+    # AA-1430 (bk-100): the real DMC list fields (app.suppliers.list_fields checks the rest).
+    countries_served: list[Country] | None = Field(default=None, max_length=60)
+    lead_source: OptionCode | None = None
+    lead_source_note: str | None = Field(default=None, max_length=200)
+    contact_stage: OptionCode | None = None
+    specialties: list[Annotated[str, Field(max_length=60)]] | None = Field(default=None, max_length=20)
+    contact_channel2: str | None = Field(default=None, max_length=200)
+    document_url: Website | None = None
 
 
 class NewSupplier(SupplierFields):
     company_name: str = Field(min_length=1, max_length=200)
     categories: list[Category] = Field(min_length=1, max_length=7)
+
+
+class HideBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(min_length=1, max_length=300)
+    merged_into: str | None = Field(
+        default=None, max_length=64, description="the supplier (UUID or code) that replaces this one"
+    )
 
 
 class StatusNote(BaseModel):
@@ -158,6 +178,12 @@ async def list_suppliers(
     ] = None,
     category: Annotated[str | None, Query(max_length=20)] = None,
     country: Annotated[str | None, Query(max_length=2, min_length=2)] = None,
+    hidden: Annotated[
+        Literal["exclude", "include", "only"] | None, Query(description="hidden old suppliers: exclude (default)")
+    ] = None,
+    serves: Annotated[
+        str | None, Query(max_length=2, min_length=2, description="own or served country (ISO-2)")
+    ] = None,
     sort: Annotated[
         str | None, Query(max_length=30, description="company_name | updated_at | created_at, -desc")
     ] = None,
@@ -176,6 +202,8 @@ async def list_suppliers(
             offset=offset,
             approvable_by=staff if approvable == "me" else None,
             approvable_bank=bank == "pending",
+            hidden=hidden,
+            serves=serves,
         )
 
 
@@ -220,6 +248,19 @@ async def activate_supplier(
 ) -> dict[str, Any]:
     async with pool.acquire() as conn, conn.transaction():
         return await service.set_status(conn, staff, supplier_ref, "active", body.reason if body else None)
+
+
+@router.post("/suppliers/{supplier_ref}/hide")
+async def hide_supplier(body: HideBody, supplier_ref: SupplierRef, staff: CanWrite, pool: Pool) -> dict[str, Any]:
+    """AA-1430: take an old supplier out of every picker (its history stays), optionally mapped to its replacement."""
+    async with pool.acquire() as conn, conn.transaction():
+        return await hiding.hide(conn, staff, supplier_ref, reason=body.reason, merged_into=body.merged_into)
+
+
+@router.post("/suppliers/{supplier_ref}/unhide")
+async def unhide_supplier(supplier_ref: SupplierRef, staff: CanWrite, pool: Pool) -> dict[str, Any]:
+    async with pool.acquire() as conn, conn.transaction():
+        return await hiding.unhide(conn, staff, supplier_ref)
 
 
 @router.get("/suppliers/{supplier_ref}/contracts")
@@ -366,3 +407,40 @@ async def import_supplier_pack(
     data = decode_sheet(body.data_base64)
     async with pool.acquire() as conn, conn.transaction():
         return await pack_import.import_pack(conn, staff, data, dry_run=dry_run, filename=body.filename)
+
+
+# ── DMC list (AA-1430): many suppliers in one sheet, a count-only run, then apply ────
+
+
+class SupplierListUpload(RateSheetUpload):
+    expected_sha256: str | None = Field(
+        default=None, pattern=r"^[0-9a-f]{64}$", description="the sha256 the count-only run returned (apply only)"
+    )
+
+
+@router.get("/supplier-lists/template")
+async def supplier_list_template(_: CanRead) -> Response:
+    """The blank DMC list: one header row and one EXAMPLE row."""
+    return Response(
+        content=list_sheet.template(),
+        media_type=XLSX,
+        headers={"Content-Disposition": 'attachment; filename="aa-dmc-list-template.xlsx"'},
+    )
+
+
+@router.post("/supplier-lists")
+async def import_supplier_list(
+    body: SupplierListUpload,
+    staff: CanWrite,
+    pool: Pool,
+    dry_run: Annotated[
+        bool, Query(description="count-only: new / matched / conflicting rows, nothing is written")
+    ] = True,
+) -> dict[str, Any]:
+    """Count-only by default. Apply (``dry_run=false`` with the sha256 of the count-only run) creates the new suppliers
+    pending activation, fills the matched ones and hides the replaced old suppliers, in one transaction."""
+    data = decode_sheet(body.data_base64)
+    async with pool.acquire() as conn, conn.transaction():
+        return await list_import.run(
+            conn, staff, data, dry_run=dry_run, expected_sha256=body.expected_sha256, filename=body.filename
+        )

@@ -178,7 +178,10 @@ async def assign(conn: asyncpg.Connection, staff: Staff, departure_id: str, data
         raise Invalid("staff_not_found", "staff_user_id is not an active staff member")
     if (
         supplier is not None
-        and await conn.fetchval("SELECT status FROM booking.suppliers WHERE id = $1::uuid", supplier) != "active"
+        and await conn.fetchval(  # AA-1430: a hidden old DMC is never picked
+            "SELECT status FROM booking.suppliers WHERE id = $1::uuid AND hidden_at IS NULL", supplier
+        )
+        != "active"
     ):
         raise Invalid("supplier_not_found", "supplier_id is not an active supplier")
     try:

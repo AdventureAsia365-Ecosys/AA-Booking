@@ -6399,6 +6399,35 @@
         "title": "Health",
         "type": "object"
       },
+      "HideBody": {
+        "additionalProperties": false,
+        "properties": {
+          "merged_into": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the supplier (UUID or code) that replaces this one",
+            "title": "Merged Into"
+          },
+          "reason": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "HideBody",
+        "type": "object"
+      },
       "Hold": {
         "additionalProperties": false,
         "properties": {
@@ -9429,7 +9458,9 @@
             "enum": [
               "contact_role",
               "terms_basis",
-              "terms_method"
+              "terms_method",
+              "lead_source",
+              "contact_stage"
             ],
             "title": "Kind",
             "type": "string"
@@ -10078,6 +10109,18 @@
             "title": "Company Name",
             "type": "string"
           },
+          "contact_channel2": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Channel2"
+          },
           "contact_email": {
             "anyOf": [
               {
@@ -10115,6 +10158,18 @@
             ],
             "title": "Contact Phone"
           },
+          "contact_stage": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_]{1,39}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Stage"
+          },
           "contact_title": {
             "anyOf": [
               {
@@ -10126,6 +10181,22 @@
               }
             ],
             "title": "Contact Title"
+          },
+          "countries_served": {
+            "anyOf": [
+              {
+                "items": {
+                  "pattern": "^\\s*([A-Za-z]{2})?\\s*$",
+                  "type": "string"
+                },
+                "maxItems": 60,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Countries Served"
           },
           "country_code": {
             "anyOf": [
@@ -10151,6 +10222,19 @@
             ],
             "title": "Destination Id"
           },
+          "document_url": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "pattern": "^\\s*(https?://\\S+)?\\s*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Url"
+          },
           "internal_notes": {
             "anyOf": [
               {
@@ -10162,6 +10246,30 @@
               }
             ],
             "title": "Internal Notes"
+          },
+          "lead_source": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_]{1,39}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lead Source"
+          },
+          "lead_source_note": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lead Source Note"
           },
           "legal_entity": {
             "anyOf": [
@@ -10223,6 +10331,22 @@
               }
             ],
             "title": "Role Contacts"
+          },
+          "specialties": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 60,
+                  "type": "string"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Specialties"
           },
           "tax_code": {
             "anyOf": [
@@ -15251,6 +15375,18 @@
             ],
             "title": "Company Name"
           },
+          "contact_channel2": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Channel2"
+          },
           "contact_email": {
             "anyOf": [
               {
@@ -15288,6 +15424,18 @@
             ],
             "title": "Contact Phone"
           },
+          "contact_stage": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_]{1,39}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Stage"
+          },
           "contact_title": {
             "anyOf": [
               {
@@ -15299,6 +15447,22 @@
               }
             ],
             "title": "Contact Title"
+          },
+          "countries_served": {
+            "anyOf": [
+              {
+                "items": {
+                  "pattern": "^\\s*([A-Za-z]{2})?\\s*$",
+                  "type": "string"
+                },
+                "maxItems": 60,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Countries Served"
           },
           "country_code": {
             "anyOf": [
@@ -15324,6 +15488,19 @@
             ],
             "title": "Destination Id"
           },
+          "document_url": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "pattern": "^\\s*(https?://\\S+)?\\s*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Url"
+          },
           "internal_notes": {
             "anyOf": [
               {
@@ -15335,6 +15512,30 @@
               }
             ],
             "title": "Internal Notes"
+          },
+          "lead_source": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_]{1,39}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lead Source"
+          },
+          "lead_source_note": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lead Source Note"
           },
           "legal_entity": {
             "anyOf": [
@@ -15396,6 +15597,22 @@
               }
             ],
             "title": "Role Contacts"
+          },
+          "specialties": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 60,
+                  "type": "string"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Specialties"
           },
           "tax_code": {
             "anyOf": [
@@ -15503,6 +15720,47 @@
           }
         },
         "title": "SupplierLinkPatch",
+        "type": "object"
+      },
+      "SupplierListUpload": {
+        "additionalProperties": false,
+        "properties": {
+          "data_base64": {
+            "maxLength": 2796206,
+            "minLength": 4,
+            "title": "Data Base64",
+            "type": "string"
+          },
+          "expected_sha256": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the sha256 the count-only run returned (apply only)",
+            "title": "Expected Sha256"
+          },
+          "filename": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filename"
+          }
+        },
+        "required": [
+          "data_base64"
+        ],
+        "title": "SupplierListUpload",
         "type": "object"
       },
       "SupplierPaymentTerms": {
@@ -39309,6 +39567,94 @@
         ]
       }
     },
+    "/booking/supplier-lists": {
+      "post": {
+        "description": "Count-only by default. Apply (``dry_run=false`` with the sha256 of the count-only run) creates the new suppliers\npending activation, fills the matched ones and hides the replaced old suppliers, in one transaction.",
+        "operationId": "import_supplier_list_booking_supplier_lists_post",
+        "parameters": [
+          {
+            "description": "count-only: new / matched / conflicting rows, nothing is written",
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "default": true,
+              "description": "count-only: new / matched / conflicting rows, nothing is written",
+              "title": "Dry Run",
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplierListUpload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Import Supplier List Booking Supplier Lists Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Import Supplier List",
+        "tags": [
+          "suppliers"
+        ]
+      }
+    },
+    "/booking/supplier-lists/template": {
+      "get": {
+        "description": "The blank DMC list: one header row and one EXAMPLE row.",
+        "operationId": "supplier_list_template_booking_supplier_lists_template_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Supplier List Template",
+        "tags": [
+          "suppliers"
+        ]
+      }
+    },
     "/booking/supplier-orders": {
       "get": {
         "operationId": "list_orders_booking_supplier_orders_get",
@@ -39988,7 +40334,9 @@
               "enum": [
                 "contact_role",
                 "terms_basis",
-                "terms_method"
+                "terms_method",
+                "lead_source",
+                "contact_stage"
               ],
               "title": "Kind",
               "type": "string"
@@ -40163,6 +40511,49 @@
                 }
               ],
               "title": "Country"
+            }
+          },
+          {
+            "description": "hidden old suppliers: exclude (default)",
+            "in": "query",
+            "name": "hidden",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "exclude",
+                    "include",
+                    "only"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "hidden old suppliers: exclude (default)",
+              "title": "Hidden"
+            }
+          },
+          {
+            "description": "own or served country (ISO-2)",
+            "in": "query",
+            "name": "serves",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 2,
+                  "minLength": 2,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "own or served country (ISO-2)",
+              "title": "Serves"
             }
           },
           {
@@ -40952,6 +41343,70 @@
         ]
       }
     },
+    "/booking/suppliers/{supplier_ref}/hide": {
+      "post": {
+        "description": "AA-1430: take an old supplier out of every picker (its history stays), optionally mapped to its replacement.",
+        "operationId": "hide_supplier_booking_suppliers__supplier_ref__hide_post",
+        "parameters": [
+          {
+            "description": "Supplier UUID or code (SUP-000123)",
+            "in": "path",
+            "name": "supplier_ref",
+            "required": true,
+            "schema": {
+              "description": "Supplier UUID or code (SUP-000123)",
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Supplier Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HideBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Hide Supplier Booking Suppliers  Supplier Ref  Hide Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Hide Supplier",
+        "tags": [
+          "suppliers"
+        ]
+      }
+    },
     "/booking/suppliers/{supplier_ref}/package-grid": {
       "get": {
         "description": "AA-1379: the DMC's package grid (one tour per row, prefilled with the DMC's tours, a net per group size, the\nsingle supplement and child net, a currency list). Filled, it is imported like any rate sheet (``POST\n/booking/suppliers/{ref}/rate-sheets``, DRY RUN first); importing it again replaces its draft.",
@@ -41212,6 +41667,59 @@
           }
         ],
         "summary": "Import Rate Sheet",
+        "tags": [
+          "suppliers"
+        ]
+      }
+    },
+    "/booking/suppliers/{supplier_ref}/unhide": {
+      "post": {
+        "operationId": "unhide_supplier_booking_suppliers__supplier_ref__unhide_post",
+        "parameters": [
+          {
+            "description": "Supplier UUID or code (SUP-000123)",
+            "in": "path",
+            "name": "supplier_ref",
+            "required": true,
+            "schema": {
+              "description": "Supplier UUID or code (SUP-000123)",
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Supplier Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Unhide Supplier Booking Suppliers  Supplier Ref  Unhide Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Unhide Supplier",
         "tags": [
           "suppliers"
         ]

@@ -128,8 +128,9 @@ SELECT p.id::text AS id, p.supplier_id::text AS supplier_id, upper(s.code) AS su
        p.trip_style, p.child_age_max, p.infant_age_max, p.no_hotel_nights, p.sellable
 FROM booking.trip_plans p LEFT JOIN booking.suppliers s ON s.id = p.supplier_id WHERE p.id = ANY($1::uuid[])
 """
-SUPPLIERS_SQL = (
-    "SELECT upper(code) AS code, id::text AS id, status FROM booking.suppliers WHERE upper(code) = ANY($1::text[])"
+SUPPLIERS_SQL = (  # AA-1430: a hidden old DMC is never picked
+    "SELECT upper(code) AS code, id::text AS id, CASE WHEN hidden_at IS NULL THEN status ELSE 'hidden' END AS status"
+    " FROM booking.suppliers WHERE upper(code) = ANY($1::text[])"
 )
 ROOMS_SQL = """
 SELECT upper(h.code) AS hotel_code, lower(regexp_replace(btrim(t.name), '\\s+', ' ', 'g')) AS room_type,
