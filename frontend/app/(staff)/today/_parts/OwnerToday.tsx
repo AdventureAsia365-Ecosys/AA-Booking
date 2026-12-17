@@ -24,7 +24,7 @@ function PreviewNote() {
   return (
     <div role="note" data-testid="owner-preview-note" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning-border bg-warning-soft px-4 py-2.5 text-type-small">
       <span>
-        <strong>{tr("Preview of the business owner's Today")}</strong> · {tr("You see what she sees. Your own approvals still follow your own rights.")}
+        <strong>{tr("Preview of the business owner's Today")}</strong> · {tr("These are the business owner's queues, your own changes included. Read only: you approve on the item's own page, with your own rights, so a list you open can show a different number.")}
       </span>
       <Link href="/today" className="font-semibold text-accent-deep hover:underline">
         {tr("Back to my Today")}
@@ -67,7 +67,7 @@ export function OwnerToday({
   return (
     <>
       {d.viewer === "preview" && <PreviewNote />}
-      <OwnerDecisions queues={d.decide ?? []} now={Date.parse(d.as_of) || 0} />
+      <OwnerDecisions queues={d.decide ?? []} now={Date.parse(d.as_of) || 0} preview={d.viewer === "preview"} />
       {inbox ? <TodayInbox q={work} exclude={decisionKeys(d)} /> : null}
       <OwnerMoney invoices={invoices.tile} invoicesHref={invoices.href} />
       <BusinessParts d={d} />

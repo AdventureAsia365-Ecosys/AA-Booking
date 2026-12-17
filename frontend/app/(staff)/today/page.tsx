@@ -16,6 +16,7 @@
 // marker, read server side) or the tech lead's preview (`?view=owner`). For her the page is OwnerToday ("Only you
 // decide" first, then her other queues, money this month, funnel, sellable tours, pilot agencies). Nothing is drawn
 // under the header until that answer is in (one small read), so the band never pushes the list down.
+// In the preview both reads (the band and the list under it) are the business owner's queues, his own work included.
 // AA-1392: "Your job here" in the header opens the role guide (root docs/guides/roles-who-does-what.md, or its .vi.md
 // copy in a Vietnamese UI) in the CIS docs reader at the signed-in person's section (lib/roleGuide.ts: the business
 // owner from the owner read, else staff.admin, else trip_case.write, else the roles nobody holds today). It appears
@@ -62,11 +63,13 @@ function useTodayReads(permissions: readonly string[], preview: boolean) {
   const owner = useQuery({
     queryKey: ["owner-today", preview],
     queryFn: () => ownerTodayApi.get(preview),
+    refetchOnMount: "always", // back from a price version just approved on its page: never the count of before
     retry: retryUnlessClientError,
   });
   const work = useQuery({
-    queryKey: ["my-work", "today"],
-    queryFn: () => myWorkApi.today(TODAY_ITEMS),
+    queryKey: ["my-work", "today", preview],
+    queryFn: () => myWorkApi.today(TODAY_ITEMS, preview),
+    refetchOnMount: "always",
     enabled: inbox,
     retry: retryUnlessClientError,
   });

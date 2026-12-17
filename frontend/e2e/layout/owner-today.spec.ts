@@ -20,11 +20,11 @@ function fakeAccessToken(): string {
   return `${b64({ alg: "none", typ: "JWT" })}.${b64({ token_use: "access", client_id: "layout-mock", sub: "u-layout", exp: 4102444800 })}.layout-mock`;
 }
 
-type Seen = { errors: string[]; ownerQueries: string[]; posts: string[] };
+type Seen = { errors: string[]; ownerQueries: string[]; workQueries: string[]; posts: string[] };
 
 /** `asOwner`: the signed-in person is the business owner (her own session, not the preview). */
 async function prepare(page: Page, baseURL: string, { asOwner = false } = {}): Promise<Seen> {
-  const seen: Seen = { errors: [], ownerQueries: [], posts: [] };
+  const seen: Seen = { errors: [], ownerQueries: [], workQueries: [], posts: [] };
   const origin = new URL(baseURL).origin;
   await page.clock.setFixedTime(new Date(CLOCK));
   await page.context().addCookies([{ name: "bk_access", value: fakeAccessToken(), url: origin }]);
@@ -43,6 +43,7 @@ async function prepare(page: Page, baseURL: string, { asOwner = false } = {}): P
       return route.fulfill({ status: 200, json: {} });
     }
     if (p === "today/owner") seen.ownerQueries.push(url.search);
+    if (p === "my-work/summary") seen.workQueries.push(url.search);
     if (asOwner && p === "today/owner") return route.fulfill({ status: 200, json: { ...OWNER_TODAY, viewer: "business_owner" } });
     if (asOwner && p === "staff/me/self-approval") {
       return route.fulfill({ status: 200, json: { is_business_owner: true, approve: true, payout: true } });
@@ -84,9 +85,18 @@ for (const scheme of ["light", "dark"] as const) {
       const bandTop = (await band(page).boundingBox())!.y;
       const needsTop = (await page.getByTestId("today-needs").boundingBox())!.y;
       expect(bandTop).toBeLessThan(needsTop);
-      // 2 payouts + 1 bank change + 1 clause + 7 prices + 1 billing change (the empty bill queue is left out)
-      await expect(band(page)).toContainText("12 waiting");
+      // 2 tour price versions + 2 payouts + 1 bank change + 1 clause + 7 prices + 1 billing change (the empty bill queue is left out)
+      await expect(band(page)).toContainText("14 waiting");
       await expect(page.getByTestId("owner-queue-supplier_bills_to_approve")).toHaveCount(0);
+      // tour prices come first, by tour title, with the version, its dates and what changes; not repeated in her list
+      await expect(band(page).locator("[data-testid^=owner-queue-]").first()).toHaveAttribute("data-testid", "owner-queue-price_versions_to_approve");
+      const price = decisionRow(page, "price_version:pv-3");
+      await expect(price).toContainText("Version 3, travel 1 Apr 2027 to 31 Oct 2027");
+      await expect(price).toContainText("1 new, 2 up, 0 down");
+      await expect(decisionRow(page, "price_version:pv-5")).toContainText(/900\.00 USD\s*→\s*950\.00 USD/);
+      await expect(price).toHaveAttribute("href", "/pricing/workbench?tour=tour-1&tab=versions&version=pv-3");
+      await expect(page.getByTestId("owner-queue-price_versions_to_approve").getByRole("link", { name: /^Open all 2/ })).toHaveAttribute("href", "/pricing/workbench?pending_versions=me");
+      await expect(page.getByTestId("today-needs")).not.toContainText("Price versions to approve");
       // a payout row: who, the amount in USD from the bill's rate, how long it waited
       const pay = decisionRow(page, "bill_pay:SB-0912");
       await expect(pay).toContainText("Riverside Lodge Company");
@@ -147,6 +157,12 @@ for (const scheme of ["light", "dark"] as const) {
       const seen = await prepare(page, baseURL!, { asOwner: true });
       await page.goto("/today", { waitUntil: "domcontentloaded" });
       await expect(decisionRow(page, "bill_pay:SB-0912")).toBeVisible();
+      // the version's dates and change wrap, never cut
+      for (const text of ["Version 3, travel 1 Apr 2027 to 31 Oct 2027", "1 new, 2 up, 0 down"]) {
+        const line = decisionRow(page, "price_version:pv-3").getByText(text);
+        await expect(line).toBeVisible();
+        expect(await line.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+      }
       await expect(page.getByTestId("owner-pilots")).toBeVisible();
       await noSidewaysScroll(page);
       await page.screenshot({ path: path.join(OUT, `owner-today-390-${scheme}.png`), fullPage: true });
@@ -246,6 +262,51 @@ test("the tech lead's preview: /today?view=owner asks for the preview and says s
   await page.getByTestId("owner-preview-note").getByRole("link", { name: "Back to my Today" }).click();
   await expect(page.getByTestId("today-needs")).toBeVisible();
   await expect(band(page)).toHaveCount(0);
+  expect(seen.errors).toEqual([]);
+});
+
+test("a tour price row opens its version with the diff, where it is approved", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const seen = await prepare(page, baseURL!, { asOwner: true });
+  await page.goto("/today", { waitUntil: "domcontentloaded" });
+  await decisionRow(page, "price_version:pv-3").click();
+  await expect(page).toHaveURL(/\/pricing\/workbench\?tour=tour-1&tab=versions&version=pv-3$/);
+  await expect(page.getByTestId("version-diff")).toBeVisible();
+  await expect(page.getByTestId("version-pending")).toContainText("v3");
+  expect(seen.posts).toEqual([]); // the click approved nothing
+  await page.waitForTimeout(400); // the drawer's slide-in
+  await page.screenshot({ path: path.join(OUT, "owner-today-price-version-1440.png") });
+  await page.getByTestId("version-pending").getByRole("button", { name: "Approve" }).click();
+  await page.getByTestId("version-pending-confirm").getByRole("button", { name: "Approve" }).click();
+  await expect.poll(() => seen.posts).toContain("catalog/price-versions/pv-3/approve");
+  expect(seen.errors).toEqual([]);
+});
+
+test("the preview reads her queues and approves nothing", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const seen = await prepare(page, baseURL!);
+  await page.goto("/today?view=owner", { waitUntil: "domcontentloaded" });
+  await expect(page.getByTestId("owner-preview-note")).toContainText("your own changes included");
+  await expect(page.getByTestId("today-needs")).toBeVisible();
+  expect(seen.workQueries.length).toBeGreaterThan(0);
+  expect(seen.workQueries.filter((q) => q.includes("items=")).every((q) => q.includes("preview=true"))).toBe(true); // the list under the band too
+  for (const id of ["bill_pay:SB-0912", "bank:SUP-0042", "terms_clause:price_error", PRICE_ROW.id]) {
+    await decisionRow(page, id).click();
+    const drawer = page.getByTestId("owner-decision-preview");
+    await expect(drawer).toContainText("Preview only.");
+    await expect(drawer.getByRole("button", { name: /Approve|Reject|payout/i })).toHaveCount(0);
+    await expect(drawer.getByRole("link", { name: "Open the full page" })).toBeVisible();
+    if (id.startsWith("bill_pay")) {
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: path.join(OUT, "owner-today-preview-1440.png") });
+    }
+    await drawer.getByRole("button", { name: "Close" }).last().click();
+    await expect(drawer).toHaveCount(0);
+  }
+  // the list the preview opens shows every waiting version, not only the viewer's queue
+  await page.goto("/pricing/workbench?pending_versions=all", { waitUntil: "domcontentloaded" });
+  await expect(page.getByTestId("pending-versions")).toContainText("Price versions waiting for approval: 2");
+  expect(seen.posts).toEqual([]);
   expect(seen.errors).toEqual([]);
 });
 

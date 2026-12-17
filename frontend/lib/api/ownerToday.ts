@@ -11,6 +11,7 @@ import type { IsoDate, IsoDateTime } from "./types";
 export type OwnerViewer = "business_owner" | "preview";
 
 export type DecisionKind =
+  | "price_version"
   | "bill_pay"
   | "bill_approve"
   | "bank"
@@ -19,12 +20,28 @@ export type DecisionKind =
   | "rate_card"
   | "assortment";
 
+/** A tour price version in numbers, from the diff frozen when it was submitted. */
+export interface PriceChange {
+  travel_from: IsoDate;
+  /** Inclusive. */
+  travel_to: IsoDate;
+  /** Prices per kind of change; null when the version has no readable diff. */
+  added: number | null;
+  up: number | null;
+  down: number | null;
+  removed: number | null;
+  /** Only when exactly one price changes: the price in force (null for a new price) and the new one. */
+  before: string | null;
+  after: string | null;
+  currency: string | null;
+}
+
 /** One decision: amount, how long it has waited and the change. The drawer approves it, never the row. */
 export interface Decision {
   /** `<kind>:<ref>`, unique on the page. */
   id: string;
   kind: DecisionKind;
-  /** What the drawer opens: a bill code, a supplier code, a clause code or a price row id. */
+  /** What the drawer opens: a bill code, a supplier code, a clause code, a price row or price version id. */
   ref: string;
   label: string;
   href: string;
@@ -33,7 +50,9 @@ export interface Decision {
   amount: { value: string; currency: string; usd: string | null } | null;
   /** In words: a bank by name and last 4 digits, a discount as a percentage, a clause by heading and version. */
   change: { before: string | null; after: string | null } | null;
-  /** A terms clause: the version the approver read, and its text. */
+  /** A tour price version only. */
+  price_change?: PriceChange | null;
+  /** A terms clause: the version the approver read, and its text. A tour price version: its number. */
   version: number | null;
   text: string | null;
   since: IsoDateTime | null;
@@ -41,6 +60,7 @@ export interface Decision {
 }
 
 export type DecisionQueueKey =
+  | "price_versions_to_approve"
   | "supplier_bills_to_pay"
   | "supplier_bills_to_approve"
   | "supplier_bank_to_approve"

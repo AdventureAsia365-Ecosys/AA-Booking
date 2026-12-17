@@ -5,6 +5,7 @@
 
 /** The queue keys of GET /booking/today/owner `decide`, in the API's order (lib/api/ownerToday.ts). */
 export const QUEUE_TITLES: Record<string, string> = {
+  price_versions_to_approve: "Tour prices to approve",
   supplier_bills_to_pay: "Supplier payouts to make",
   supplier_bills_to_approve: "Supplier bills to approve",
   supplier_bank_to_approve: "Supplier bank-detail changes",
@@ -13,13 +14,15 @@ export const QUEUE_TITLES: Record<string, string> = {
   billing_changes_to_approve: "Billing-detail changes to approve",
 };
 
-/** The drawer a decision opens: the bill (approve or pay), the supplier's bank accounts, or the price / clause card. */
-export type DrawerKind = "bill" | "bank" | "price" | "clause";
+/** What a decision opens: the bill (approve or pay), the supplier's bank accounts, the price / clause card, or (a tour
+ *  price version) its own page, because the approval needs the diff on screen. */
+export type DrawerKind = "bill" | "bank" | "price" | "clause" | "page";
 
 export function drawerOf(kind: string): DrawerKind {
   if (kind === "bill_pay" || kind === "bill_approve") return "bill";
   if (kind === "bank") return "bank";
   if (kind === "terms_clause") return "clause";
+  if (kind === "price_version") return "page";
   return "price";
 }
 
@@ -54,4 +57,14 @@ export const CLAUSES_TO_APPROVE = "to_approve";
  *  by someone else (she never approves her own edit), so the filtered list total equals the queue's "Open all N". */
 export function clausesToApprove<T extends { status: string; updated_by: string }>(items: readonly T[], me: string): T[] {
   return items.filter((c) => c.status === "draft" && c.updated_by !== me);
+}
+
+/** AA-1394: how the band words a price version's diff: "unknown" (no readable diff), "none" (no price changes), "counts"
+ *  (new, up, down), or "removed" (the same and the prices that go away). */
+export function priceChangeWords(
+  c: { added: number | null; up: number | null; down: number | null; removed: number | null } | null | undefined,
+): "unknown" | "none" | "counts" | "removed" {
+  if (!c || c.added === null || c.up === null || c.down === null) return "unknown";
+  if (c.removed) return "removed";
+  return c.added + c.up + c.down === 0 ? "none" : "counts";
 }

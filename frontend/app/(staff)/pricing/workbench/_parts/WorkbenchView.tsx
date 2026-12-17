@@ -424,7 +424,7 @@ function Workbench() {
         <KpiTile label={t("kpiRates")} value={summary?.by_next_step.load_rates} hintTone="warning" />
         <KpiTile label={t("kpiProvisional")} value={summary?.provisional} hint={t("kpiProvisionalHint")} />
       </div>
-      <PendingVersions onOpen={(tourKey) => openTour(tourKey, "versions")} />
+      <PendingVersions onOpen={(tourKey) => openTour(tourKey, "versions")} titleOf={(key) => tourTitle(key, items)} />
       {data && data.rules.length === 0 && (
         <div className="rounded-lg border border-danger-border bg-danger-soft px-4 py-3 text-[13px] text-body" role="status">
           {t("noRule")}{" "}
@@ -544,9 +544,10 @@ function Workbench() {
       )}
       {drawer && drawer.tab === "versions" && (
         <VersionsDrawer
-          key={drawer.tourKey}
+          key={`${drawer.tourKey}:${drawer.version ?? ""}`}
           sourceId={drawer.tourKey}
           title={tourTitle(drawer.tourKey, items)}
+          version={drawer.version}
           onClose={closeTour}
           onTab={(tab) => openTour(drawer.tourKey, tab)}
         />
@@ -564,25 +565,37 @@ function tourTitle(tourKey: string, items: readonly { tour_key: string; title: s
 
 /** AA-1190: `?pending_versions=me` (the My work tile "Price versions to approve"): the pending versions the viewer may
  *  approve (GET /booking/catalog/price-versions?status=pending&approvable=me, the tile's own count), oldest first; a
- *  row opens that tour's Versions tab, where the diff is approved. */
-function PendingVersions({ onOpen }: { onOpen: (tourKey: string) => void }) {
+ *  row opens that tour's Versions tab, where the diff is approved. AA-1394: `=all` (the preview of the business owner's
+ *  Today) lists every pending version, the viewer's own included; a row names the tour by its title, never its key. */
+function PendingVersions({ onOpen, titleOf }: { onOpen: (tourKey: string) => void; titleOf: (tourKey: string) => string | null }) {
   const { get, set } = useUrlFilters();
-  const shown = get("pending_versions") === "me";
-  return shown ? <PendingVersionsList onOpen={onOpen} onClose={() => set("pending_versions", null)} /> : null;
+  const scope = get("pending_versions");
+  if (scope !== "me" && scope !== "all") return null;
+  return <PendingVersionsList key={scope} all={scope === "all"} titleOf={titleOf} onOpen={onOpen} onClose={() => set("pending_versions", null)} />;
 }
 
-function PendingVersionsList({ onOpen, onClose }: { onOpen: (tourKey: string) => void; onClose: () => void }) {
+function PendingVersionsList({
+  all,
+  titleOf,
+  onOpen,
+  onClose,
+}: {
+  all: boolean;
+  titleOf: (tourKey: string) => string | null;
+  onOpen: (tourKey: string) => void;
+  onClose: () => void;
+}) {
   const t = useT(M);
   const tr = useT(R);
-  const q = useQuery({ queryKey: ["price-versions", "pending", "me"], queryFn: () => priceVersionsApi.pending("me") });
+  const q = useQuery({ queryKey: ["price-versions", "pending", all ? "all" : "me"], queryFn: () => priceVersionsApi.pending(all ? undefined : "me") });
   const items = q.data?.items ?? [];
   const canApprove = useCan("price_version.approve"); // AA-1400: the review sheet (approve clean ones in one action)
   const [sheet, setSheet] = useState(false);
   return (
     <Section
       testId="pending-versions"
-      title={q.data ? t("pendingTitle", items.length) : t("pendingTitleLoading")}
-      description={t("pendingDescription")}
+      title={all ? t("pendingAllTitle", q.data ? items.length : "…") : q.data ? t("pendingTitle", items.length) : t("pendingTitleLoading")}
+      description={t(all ? "pendingAllDescription" : "pendingDescription")}
       actions={
         <span className="flex flex-wrap gap-2">
           {canApprove && <Button size="sm" variant="secondary" onClick={() => setSheet(true)} testId="review-sheet-open">{tr("open")}</Button>}
@@ -607,7 +620,7 @@ function PendingVersionsList({ onOpen, onClose }: { onOpen: (tourKey: string) =>
                 <span className="flex w-full flex-wrap items-center justify-between gap-2 px-5 py-3 text-left hover:bg-bg">
                   <span className="flex min-w-0 flex-col gap-0.5">
                     <span className="break-words text-[13px] font-semibold text-ink">
-                      {v.source_id} · v{v.version_no} · {v.label}
+                      {tourName({ title: titleOf(v.source_id), tour_key: v.source_id }, t("unnamedTour"))} · v{v.version_no} · {v.label}
                     </span>
                     <span className="text-xs text-muted">{t("pendingBy", v.created_by?.name ?? v.created_by?.id ?? "")}</span>
                   </span>
