@@ -28,6 +28,7 @@ import { SupplierProfileChoices } from "./SupplierProfileChoices";
 import { ExpiringContracts } from "./ExpiringContracts";
 import { SupplierAnswersPending } from "./SupplierAnswersPending";
 import { SupplierPackDrawer } from "./SupplierPackDrawer";
+import { DmcListDrawer } from "./DmcListDrawer";
 import { QuickAddDmcButton } from "./QuickAddDmcDrawer";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
@@ -260,6 +261,7 @@ function ListActions({ canWrite }: { canWrite: boolean }) {
   const canEditChoices = useCan("staff.admin");
   const [choicesOpen, setChoicesOpen] = useState(false);
   const [packOpen, setPackOpen] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
   return (
     <>
       {canEditChoices && (
@@ -274,6 +276,11 @@ function ListActions({ canWrite }: { canWrite: boolean }) {
         </Button>
       )}
       {canWrite && (
+        <Button variant="secondary" onClick={() => setListOpen(true)}>
+          <FileSpreadsheet size={15} /> {t("Import DMC list")}
+        </Button>
+      )}
+      {canWrite && (
         <Link
           href="/suppliers/new"
           className="inline-flex items-center gap-1.5 rounded-full border border-accent bg-accent px-4 py-2 text-[13px] font-semibold uppercase tracking-[0.04em] text-on-accent hover:bg-accent-deep"
@@ -283,6 +290,7 @@ function ListActions({ canWrite }: { canWrite: boolean }) {
       )}
       {canEditChoices && <SupplierProfileChoices open={choicesOpen} onClose={() => setChoicesOpen(false)} />}
       {packOpen && <SupplierPackDrawer onClose={() => setPackOpen(false)} />}
+      {listOpen && <DmcListDrawer onClose={() => setListOpen(false)} />}
     </>
   );
 }

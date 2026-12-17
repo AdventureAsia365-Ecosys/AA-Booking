@@ -19,14 +19,23 @@ export type SupplierFormField =
   | "destination_id"
   | "country_code"
   | "region"
-  | "postal_code";
+  | "postal_code"
+  | "countries_served"
+  | "lead_source"
+  | "lead_source_note"
+  | "contact_stage"
+  | "specialties"
+  | "contact_channel2"
+  | "document_url";
 
-export type SupplierFormSection = "basic" | "contact" | "legal" | "location";
+export type SupplierFormSection = "basic" | "contact" | "dmc" | "legal" | "location";
 
 /** The form's sections in page order, with the fields each holds. */
 export const SUPPLIER_FORM_SECTIONS: readonly { key: SupplierFormSection; fields: readonly SupplierFormField[] }[] = [
   { key: "basic", fields: ["company_name", "categories", "website", "internal_notes"] },
   { key: "contact", fields: ["contact_name", "contact_title", "contact_email", "contact_phone"] },
+  // AA-1430 (bk-100): the real DMC list fields.
+  { key: "dmc", fields: ["countries_served", "lead_source", "lead_source_note", "contact_stage", "specialties", "contact_channel2", "document_url"] },
   { key: "legal", fields: ["legal_entity", "tax_code", "role_contacts"] },
   { key: "location", fields: ["address", "destination_id", "country_code", "region", "postal_code"] },
 ];

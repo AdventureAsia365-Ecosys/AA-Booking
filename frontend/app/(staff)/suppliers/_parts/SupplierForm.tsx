@@ -24,6 +24,7 @@ import { QueryError } from "@/app/(staff)/cases/_parts/QueryError";
 import { inputCls } from "@/app/(staff)/_parts/FormField";
 import { DestinationPicker, type PickedPlace } from "./DestinationPicker";
 import { useLegalTermsFields } from "./SupplierLegalTerms";
+import { useDmcListFields } from "./SupplierListFields";
 import { CATEGORY_LABEL, supplierError, supplierHref } from "./shared";
 import { SUPPLIER_FORM_SECTIONS, changedFields, sectionsWithErrors, supplierFormErrors, type SupplierFormField, type SupplierFormSection } from "@/lib/supplierForm";
 import { useT } from "@/ui/core/useI18n";
@@ -84,6 +85,7 @@ export function SupplierForm({ supplier }: { supplier?: SupplierDetail }) {
   const [placeId, setPlaceId] = useState<string | null>(supplier?.destination_id ?? null);
   const [tried, setTried] = useState(false);
   const legalTerms = useLegalTermsFields(supplier); // AA-1158 part 2: legal entity, tax code, payment terms, contacts
+  const dmcList = useDmcListFields(supplier); // AA-1430: countries served, contact source and stage, specialties
   const set = (k: keyof Text) => (v: string) => setText((t) => ({ ...t, [k]: v }));
   const errors = supplierFormErrors({ ...text, categories });
   const invalid = Object.keys(errors).length > 0;
@@ -113,6 +115,7 @@ export function SupplierForm({ supplier }: { supplier?: SupplierDetail }) {
       destination_id: placeId,
       country_code: clean(text.country_code),
       ...legalTerms.body(),
+      ...dmcList.body(),
     };
   };
   // The body as loaded (first render): an edit lists the fields that differ from it before Save.
@@ -158,6 +161,7 @@ export function SupplierForm({ supplier }: { supplier?: SupplierDetail }) {
   const sectionLabel: Record<SupplierFormSection, string> = {
     basic: tr("Basic information"),
     contact: tr("Contact details"),
+    dmc: tr("DMC list"),
     legal: tr("Legal and payment"),
     location: tr("Location"),
   };
@@ -178,6 +182,13 @@ export function SupplierForm({ supplier }: { supplier?: SupplierDetail }) {
     country_code: tr("Country"),
     region: tr("State / province"),
     postal_code: tr("Postal code"),
+    countries_served: tr("Countries served"),
+    lead_source: tr("Contact source"),
+    lead_source_note: tr("Source note"),
+    contact_stage: tr("Contact stage"),
+    specialties: tr("Specialties"),
+    contact_channel2: tr("Second channel"),
+    document_url: tr("Document link"),
   };
   const errorSections = sectionsWithErrors(errors);
   const attention = Object.keys(errors).length;
@@ -273,6 +284,8 @@ export function SupplierForm({ supplier }: { supplier?: SupplierDetail }) {
         </Section>
 
         </div>
+
+        <div id={anchor("dmc")} className="scroll-mt-4">{dmcList.section}</div>
 
         <div id={anchor("legal")} className="scroll-mt-4">{legalTerms.section}</div>
 

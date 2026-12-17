@@ -41,7 +41,8 @@ Client = tuple[httpx.AsyncClient, LocalCis, LocalM2M, Database]
 HEAD = ("Supplier code", "Company name", "Country", "Countries served", "Source", "Stage", "Contact email", "Replaces")
 
 
-def _upload(rows: list[tuple[Any, ...]], **extra: Any) -> dict[str, Any]:
+def _upload(rows: list[tuple[Any, ...]]) -> dict[str, Any]:
+    """One file per call (openpyxl stamps the save time: two builds of the same rows differ in bytes)."""
     wb = Workbook()
     ws = wb.active
     ws.title = "DMC list"
@@ -50,7 +51,7 @@ def _upload(rows: list[tuple[Any, ...]], **extra: Any) -> dict[str, Any]:
         ws.append(list(row))
     buf = io.BytesIO()
     wb.save(buf)
-    return {"data_base64": base64.b64encode(buf.getvalue()).decode(), "filename": "dmc-list.xlsx", **extra}
+    return {"data_base64": base64.b64encode(buf.getvalue()).decode(), "filename": "dmc-list.xlsx"}
 
 
 async def _create(c: httpx.AsyncClient, headers: dict[str, str], name: str, **fields: Any) -> dict[str, Any]:
@@ -92,20 +93,21 @@ async def test_count_only_then_apply_hides_the_replaced_supplier(
         (None, "Lane Juniper Hills Travel", "VN", "KH", "existing", None, "desk@juniper.example"),
         (None, "Lane Nowhere Co", "QQ"),
     ]
+    upload = _upload(rows)
     supplier_count = "SELECT count(*) FROM booking.suppliers"
     audit_count = "SELECT count(*) FROM booking.audit_logs"
     before = (await admin.fetchval(supplier_count), await admin.fetchval(audit_count))
-    counted = await _ok(await c.post("/supplier-lists", json=_upload(rows), headers=maker))
+    counted = await _ok(await c.post("/supplier-lists", json=upload, headers=maker))
     assert (await admin.fetchval(supplier_count), await admin.fetchval(audit_count)) == before
     assert counted["dry_run"] is True
     assert counted["counts"] == {"new": 1, "matched": 1, "unchanged": 0, "conflicting": 0, "invalid": 1, "rows": 3,
                                  "skipped": 0, "to_hide": 1}  # fmt: skip
-    refused = await c.post("/supplier-lists?dry_run=false", json=_upload(rows), headers=maker)
+    refused = await c.post("/supplier-lists?dry_run=false", json=upload, headers=maker)
     assert refused.status_code == 409 and refused.json()["detail"] == "supplier_list_changed"
-    assert (await c.post("/supplier-lists", json=_upload(rows), headers=reader)).status_code == 403
+    assert (await c.post("/supplier-lists", json=upload, headers=reader)).status_code == 403
 
     applied = await _ok(
-        await c.post("/supplier-lists?dry_run=false", json=_upload(rows, expected_sha256=counted["sha256"]),
+        await c.post("/supplier-lists?dry_run=false", json={**upload, "expected_sha256": counted["sha256"]},
                      headers=maker)
     )  # fmt: skip
     assert applied["counts"] == counted["counts"]
@@ -134,7 +136,7 @@ async def test_count_only_then_apply_hides_the_replaced_supplier(
     await admin.execute("UPDATE booking.suppliers SET status = 'active' WHERE id = $1::uuid", old["id"])
     picked = await admin.fetch(template_lists.ACTIVE_SUPPLIERS_SQL, 5000)
     assert old["code"] not in {r["code"] for r in picked}
-    again = await _ok(await c.post("/supplier-lists", json=_upload(rows), headers=maker))
+    again = await _ok(await c.post("/supplier-lists", json=upload, headers=maker))
     assert again["counts"]["new"] == 0 and again["counts"]["to_hide"] == 0
 
 

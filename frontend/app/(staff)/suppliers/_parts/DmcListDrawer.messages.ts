@@ -1,0 +1,67 @@
+// app/(staff)/suppliers/_parts/DmcListDrawer.messages.ts
+// AA-1430: the English and Vietnamese text of DmcListDrawer.tsx (kit core/i18n.ts). The keys are the English text;
+// the phrasebook registers the Vietnamese side for text kept in module-level tables (ui/local/phrasebook.ts): the row
+// results.
+import { defineMessages } from "@/ui/core/i18n";
+import { phrasebook } from "@/ui/local/phrasebook";
+
+export const MSG = phrasebook(
+  defineMessages(
+  {
+    "Pick the filled DMC list first.": "Pick the filled DMC list first.",
+    "A DMC list is at most 2 MB.": "A DMC list is at most 2 MB.",
+    "The file could not be read.": "The file could not be read.",
+    "DMC list applied: {0} new, {1} updated, {2} old suppliers hidden.": (...a: unknown[]) => `DMC list applied: ${a[0]} new, ${a[1]} updated, ${a[2]} old suppliers hidden.`,
+    "The template could not be downloaded.": "The template could not be downloaded.",
+    "Row": "Row",
+    "Supplier": "Supplier",
+    "adds {0}": (...a: unknown[]) => `adds ${a[0]}`,
+    "replaces {0}": (...a: unknown[]) => `replaces ${a[0]}`,
+    "Result": "Result",
+    "Import DMC list": "Import DMC list",
+    "Cancel": "Cancel",
+    "Count": "Count",
+    "Working…": "Working…",
+    "Apply": "Apply",
+    "One row per supplier. Count first: nothing is saved, and every row shows whether it is new, adds to a supplier, conflicts with one or is invalid. Apply then creates the new suppliers pending activation, fills the empty fields of the matched ones and hides the old suppliers a row replaces. Hidden suppliers keep their history and are never deleted. Conflicting and invalid rows are skipped.": "One row per supplier. Count first: nothing is saved, and every row shows whether it is new, adds to a supplier, conflicts with one or is invalid. Apply then creates the new suppliers pending activation, fills the empty fields of the matched ones and hides the old suppliers a row replaces. Hidden suppliers keep their history and are never deleted. Conflicting and invalid rows are skipped.",
+    "Download the blank DMC list": "Download the blank DMC list",
+    "Filled DMC list (.xlsx)": "Filled DMC list (.xlsx)",
+    "Old suppliers to hide: {0}": (...a: unknown[]) => `Old suppliers to hide: ${a[0]}`,
+    "Columns not read:": "Columns not read:",
+    "What apply does": "What apply does",
+    "New": "New",
+    "Adds to a supplier": "Adds to a supplier",
+    "Already there": "Already there",
+    "Conflict": "Conflict",
+    "Invalid": "Invalid",
+  },
+  {
+    "Pick the filled DMC list first.": "Hãy chọn danh sách DMC đã điền trước.",
+    "A DMC list is at most 2 MB.": "Danh sách DMC tối đa 2 MB.",
+    "The file could not be read.": "Không đọc được tệp.",
+    "DMC list applied: {0} new, {1} updated, {2} old suppliers hidden.": (...a: unknown[]) => `Đã áp dụng danh sách DMC: ${a[0]} mới, ${a[1]} cập nhật, ${a[2]} nhà cung cấp cũ được ẩn.`,
+    "The template could not be downloaded.": "Không tải xuống được mẫu.",
+    "Row": "Dòng",
+    "Supplier": "Nhà cung cấp",
+    "adds {0}": (...a: unknown[]) => `bổ sung ${a[0]}`,
+    "replaces {0}": (...a: unknown[]) => `thay thế ${a[0]}`,
+    "Result": "Kết quả",
+    "Import DMC list": "Nhập danh sách DMC",
+    "Cancel": "Huỷ",
+    "Count": "Đếm",
+    "Working…": "Đang xử lý…",
+    "Apply": "Áp dụng",
+    "One row per supplier. Count first: nothing is saved, and every row shows whether it is new, adds to a supplier, conflicts with one or is invalid. Apply then creates the new suppliers pending activation, fills the empty fields of the matched ones and hides the old suppliers a row replaces. Hidden suppliers keep their history and are never deleted. Conflicting and invalid rows are skipped.": "Mỗi dòng là một nhà cung cấp. Hãy đếm trước: không có gì được lưu, và mỗi dòng cho biết là mới, bổ sung cho một nhà cung cấp, mâu thuẫn với một nhà cung cấp hay không hợp lệ. Áp dụng sẽ tạo các nhà cung cấp mới ở trạng thái chờ kích hoạt, điền các trường còn trống của nhà cung cấp khớp và ẩn các nhà cung cấp cũ mà một dòng thay thế. Nhà cung cấp bị ẩn giữ nguyên lịch sử và không bao giờ bị xoá. Các dòng mâu thuẫn và không hợp lệ được bỏ qua.",
+    "Download the blank DMC list": "Tải danh sách DMC trống",
+    "Filled DMC list (.xlsx)": "Danh sách DMC đã điền (.xlsx)",
+    "Old suppliers to hide: {0}": (...a: unknown[]) => `Nhà cung cấp cũ sẽ ẩn: ${a[0]}`,
+    "Columns not read:": "Cột không đọc:",
+    "What apply does": "Việc áp dụng sẽ làm",
+    "New": "Mới",
+    "Adds to a supplier": "Bổ sung cho nhà cung cấp",
+    "Already there": "Đã có",
+    "Conflict": "Mâu thuẫn",
+    "Invalid": "Không hợp lệ",
+  },
+  ),
+);

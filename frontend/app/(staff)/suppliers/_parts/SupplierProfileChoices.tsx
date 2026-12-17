@@ -28,12 +28,14 @@ const PACK_ONLY =
   "Payment terms are set on each supplier contract. This list only feeds the supplier pack template and import: a basis the import cannot turn into contract terms asks for the Terms sheet, and a method is not stored.";
 const KINDS: {
   kind: ProfileOptionKind;
-  title: "Contact roles" | "Payment bases" | "Payment methods";
+  title: "Contact roles" | "Payment bases" | "Payment methods" | "Contact sources" | "Contact stages";
   note?: typeof PACK_ONLY;
 }[] = [
   { kind: "contact_role", title: "Contact roles" },
   { kind: "terms_basis", title: "Payment bases", note: PACK_ONLY },
   { kind: "terms_method", title: "Payment methods", note: PACK_ONLY },
+  { kind: "lead_source", title: "Contact sources" },
+  { kind: "contact_stage", title: "Contact stages" },
 ];
 
 export function SupplierProfileChoices({ open, onClose }: { open: boolean; onClose: () => void }) {

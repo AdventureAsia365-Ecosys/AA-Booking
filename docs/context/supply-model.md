@@ -299,3 +299,20 @@ download the blank pack, Check, Import, a results table), `supply.write`.
   `SYNTHETIC` is not a marker: the Dev E2E maker's real rows start with it.
 - E2E sessions: the pack route is not on the E2E write allow-list (403 `e2e_read_only`); the live import is a
   person's step.
+
+## The real DMC list (AA-1430, bk-100; tech lead 17/12: old DMCs hidden, never deleted)
+
+- **Fields** (`app/suppliers/list_fields.py`): `countries_served` (ISO-2 list; the supplier's own country stays
+  `country_code`), `lead_source` + `lead_source_note`, `contact_stage` (codes of `supplier_profile_option` kinds
+  `lead_source` / `contact_stage`, administrator data), `specialties`, `contact_channel2`, `document_url`. Edited with the
+  other supplier fields (`PATCH /booking/suppliers/{ref}`); an edit while the supplier is not live makes the editor a
+  maker (bk-064).
+- **Hidden** (`app/suppliers/hiding.py`): `POST /booking/suppliers/{ref}/hide {reason, merged_into?}` and `/unhide`
+  (`supply.write`, one audit row each). A hidden supplier keeps its status and history and leaves every picker
+  (`list_fields.PICKABLE`; the supplier list unless `hidden=include|only`). `merged_into` is the supplier of the new list
+  that replaces it; no chains.
+- **List import** (`app/suppliers/list_sheet.py`, `list_import.py`): `GET /booking/supplier-lists/template` and
+  `POST /booking/supplier-lists` (`supply.write`, the .xlsx as base64; count-only unless `dry_run=false` with the
+  count-only run's `expected_sha256`). Rows sort into new / matched / unchanged / conflicting / invalid; apply creates
+  the new suppliers pending, fills the matched ones, hides the suppliers a row's Replaces column names, in one
+  transaction, plus one `supplier_list.imported` audit row. Row cap: the pricing policy `rate_sheet_max_rows`.
