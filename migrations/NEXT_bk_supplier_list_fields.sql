@@ -107,23 +107,23 @@ ALTER TABLE booking.suppliers ADD CONSTRAINT suppliers_hidden_chk CHECK (
 CREATE INDEX IF NOT EXISTS suppliers_countries_served_idx ON booking.suppliers USING gin (countries_served);
 
 COMMENT ON COLUMN booking.suppliers.countries_served IS
-    'bk-NEXT_bk (AA-1430): ISO-2 codes of the countries the supplier sells (a DMC often serves several); its own country is country_code. conf:commercial.';
+    'conf:commercial; bk-NEXT_bk (AA-1430): ISO-2 codes of the countries the supplier sells; a DMC often serves several; its own country is country_code.';
 COMMENT ON COLUMN booking.suppliers.lead_source IS
-    'bk-NEXT_bk (AA-1430): where the contact came from, a code of booking.supplier_profile_option kind lead_source; null = not recorded. conf:commercial.';
+    'conf:commercial; bk-NEXT_bk (AA-1430): where the contact came from, a code of booking.supplier_profile_option kind lead_source; null = not recorded.';
 COMMENT ON COLUMN booking.suppliers.lead_source_note IS
-    'bk-NEXT_bk (AA-1430): a note on the source (the fair, the stand, who referred). pii:free_text.';
+    'pii:free_text; bk-NEXT_bk (AA-1430): a note on the source: the fair, the stand, who referred.';
 COMMENT ON COLUMN booking.suppliers.contact_stage IS
-    'bk-NEXT_bk (AA-1430): how far the talks went, a code of booking.supplier_profile_option kind contact_stage; null = not recorded. conf:commercial.';
+    'conf:commercial; bk-NEXT_bk (AA-1430): how far the talks went, a code of booking.supplier_profile_option kind contact_stage; null = not recorded.';
 COMMENT ON COLUMN booking.suppliers.specialties IS
-    'bk-NEXT_bk (AA-1430): short labels of what the supplier is good at (at most 20). conf:commercial.';
+    'conf:commercial; bk-NEXT_bk (AA-1430): short labels of what the supplier is good at, at most 20.';
 COMMENT ON COLUMN booking.suppliers.contact_channel2 IS
-    'bk-NEXT_bk (AA-1430): a second way to reach the main contact (messaging app and handle). pii:contact.';
+    'pii:contact; bk-NEXT_bk (AA-1430): a second way to reach the main contact, a messaging app and handle.';
 COMMENT ON COLUMN booking.suppliers.document_url IS
-    'bk-NEXT_bk (AA-1430): a link to the supplier''s documents (company profile, brochure). conf:commercial.';
+    'conf:commercial; bk-NEXT_bk (AA-1430): a link to the supplier''s documents, company profile or brochure.';
 COMMENT ON COLUMN booking.suppliers.hidden_at IS
     'bk-NEXT_bk (AA-1430): set when an old supplier is hidden: it leaves every picker, its tours, bookings, bills and audit history stay. Never deleted (tech lead 17/12).';
 COMMENT ON COLUMN booking.suppliers.hidden_reason IS
-    'bk-NEXT_bk (AA-1430): why the supplier was hidden. pii:free_text.';
+    'pii:free_text; bk-NEXT_bk (AA-1430): why the supplier was hidden.';
 COMMENT ON COLUMN booking.suppliers.merged_into IS
     'bk-NEXT_bk (AA-1430): the supplier of the new list that replaces this hidden one (old name -> new); only on a hidden supplier, never itself.';
 
