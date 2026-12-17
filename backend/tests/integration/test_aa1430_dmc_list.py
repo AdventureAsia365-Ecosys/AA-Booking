@@ -1,0 +1,172 @@
+"""AA-1430 end to end on a real PostgreSQL (role ``booking``), the Done-when of the real DMC list:
+
+- the supplier form takes the new fields (codes checked against the profile choices, served countries against the
+  Booking country list);
+- the DMC list import: the count-only run writes nothing and sorts the rows (new / matched / conflicting); apply needs
+  the count-only sha256, creates the new supplier pending, fills the matched one, hides the replaced old supplier and
+  maps it to its replacement; nothing is deleted;
+- hidden suppliers leave the list and the template picker unless asked, keep their history, and come back on unhide;
+  no chain of replacements; the write routes refuse a reader.
+
+Reuses the AA-973 fixtures (``admin``, ``client``). Every supplier name is invented."""
+
+from __future__ import annotations
+
+import base64
+import io
+from typing import Any
+
+import asyncpg
+import httpx
+import pytest
+from openpyxl import Workbook
+
+from app.db import Database
+from app.supply import template_lists
+from tests.integration.test_bk020_b2b import (  # noqa: F401 — fixtures admin, client are used by name
+    MAKER,
+    SALES,
+    _ok,
+    _staff,
+    admin,
+    client,
+)
+from tests.staff_tokens import LocalCis, LocalM2M
+
+FIXTURES = (admin, client)
+
+pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
+
+Client = tuple[httpx.AsyncClient, LocalCis, LocalM2M, Database]
+HEAD = ("Supplier code", "Company name", "Country", "Countries served", "Source", "Stage", "Contact email", "Replaces")
+
+
+def _upload(rows: list[tuple[Any, ...]], **extra: Any) -> dict[str, Any]:
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "DMC list"
+    ws.append(list(HEAD))
+    for row in rows:
+        ws.append(list(row))
+    buf = io.BytesIO()
+    wb.save(buf)
+    return {"data_base64": base64.b64encode(buf.getvalue()).decode(), "filename": "dmc-list.xlsx", **extra}
+
+
+async def _create(c: httpx.AsyncClient, headers: dict[str, str], name: str, **fields: Any) -> dict[str, Any]:
+    body = {"company_name": name, "categories": ["dmc"], "country_code": "VN", **fields}
+    return await _ok(await c.post("/suppliers", json=body, headers=headers), 201)
+
+
+async def test_supplier_form_takes_the_list_fields(client: Client) -> None:
+    c, cis, _, _ = client
+    maker = _staff(cis, MAKER)
+    made = await _create(
+        c, maker, "Lane Mistral Coast DMC", countries_served=["vn", "LA"], lead_source="trade_fair",
+        contact_stage="in_talks", specialties=["Cycling"], contact_channel2="Chat app: @mistral",
+        document_url="https://example.org/mistral.pdf",
+    )  # fmt: skip
+    assert (made["countries_served"], made["lead_source"], made["contact_stage"]) == (
+        ["VN", "LA"], "trade_fair", "in_talks")  # fmt: skip
+    assert made["hidden_at"] is None and made["merged_into"] is None
+    bad = await c.patch(f"/suppliers/{made['code']}", json={"lead_source": "billboard"}, headers=maker)
+    assert bad.status_code == 422 and bad.json()["detail"] == "invalid_lead_source"
+    bad = await c.patch(f"/suppliers/{made['code']}", json={"countries_served": ["QQ"]}, headers=maker)
+    assert bad.status_code == 422 and bad.json()["detail"] == "unknown_country"
+    choices = await _ok(await c.get("/supplier-profile-options", headers=maker))
+    assert {o["code"] for o in choices["kinds"]["contact_stage"]} >= {"to_contact", "contracted", "not_pursued"}
+
+
+async def test_count_only_then_apply_hides_the_replaced_supplier(
+    client: Client,
+    admin: asyncpg.Connection,  # noqa: F811
+) -> None:
+    c, cis, _, _ = client
+    maker, reader = _staff(cis, MAKER), _staff(cis, SALES)
+    known = await _create(c, maker, "Lane Juniper Hills Travel")
+    old = await _create(c, maker, "Lane Juniper Old Co")
+    template = await c.get("/supplier-lists/template", headers=maker)
+    assert template.status_code == 200 and template.content[:2] == b"PK"
+    rows = [
+        (None, "Lane Lantern Trails", "VN", "VN, LA", "Trade fair", "to_contact", "desk@lantern.example", old["code"]),
+        (None, "Lane Juniper Hills Travel", "VN", "KH", "existing", None, "desk@juniper.example"),
+        (None, "Lane Nowhere Co", "QQ"),
+    ]
+    supplier_count = "SELECT count(*) FROM booking.suppliers"
+    audit_count = "SELECT count(*) FROM booking.audit_logs"
+    before = (await admin.fetchval(supplier_count), await admin.fetchval(audit_count))
+    counted = await _ok(await c.post("/supplier-lists", json=_upload(rows), headers=maker))
+    assert (await admin.fetchval(supplier_count), await admin.fetchval(audit_count)) == before
+    assert counted["dry_run"] is True
+    assert counted["counts"] == {"new": 1, "matched": 1, "unchanged": 0, "conflicting": 0, "invalid": 1, "rows": 3,
+                                 "skipped": 0, "to_hide": 1}  # fmt: skip
+    refused = await c.post("/supplier-lists?dry_run=false", json=_upload(rows), headers=maker)
+    assert refused.status_code == 409 and refused.json()["detail"] == "supplier_list_changed"
+    assert (await c.post("/supplier-lists", json=_upload(rows), headers=reader)).status_code == 403
+
+    applied = await _ok(
+        await c.post("/supplier-lists?dry_run=false", json=_upload(rows, expected_sha256=counted["sha256"]),
+                     headers=maker)
+    )  # fmt: skip
+    assert applied["counts"] == counted["counts"]
+    new = await admin.fetchrow(
+        "SELECT id::text AS id, code, status, countries_served, lead_source, contact_stage, categories"
+        " FROM booking.suppliers WHERE company_name = 'Lane Lantern Trails'"
+    )
+    assert (new["status"], list(new["countries_served"]), new["lead_source"], new["contact_stage"]) == (
+        "pending", ["VN", "LA"], "trade_fair", "to_contact")  # fmt: skip
+    assert list(new["categories"]) == ["dmc"]
+    filled = await _ok(await c.get(f"/suppliers/{known['code']}", headers=maker))
+    assert (filled["contact_email"], filled["countries_served"], filled["lead_source"]) == (
+        "desk@juniper.example", ["KH"], "existing")  # fmt: skip
+    hidden = await _ok(await c.get(f"/suppliers/{old['code']}", headers=maker))
+    assert hidden["hidden_at"] is not None and hidden["merged_into"] == new["id"]
+    assert hidden["merged_into_code"] == new["code"] and "DMC list import" in hidden["hidden_reason"]
+    assert await admin.fetchval("SELECT count(*) FROM booking.audit_logs WHERE action = 'supplier_list.imported'") >= 1
+
+    # Hidden suppliers leave the list and the template picker unless asked; the same file again changes nothing.
+    listed = await _ok(await c.get("/suppliers?q=Lane%20Juniper&limit=100", headers=maker))
+    assert [s["code"] for s in listed["items"]] == [known["code"]]
+    only = await _ok(await c.get("/suppliers?q=Lane%20Juniper&hidden=only", headers=maker))
+    assert [s["code"] for s in only["items"]] == [old["code"]]
+    serves = await _ok(await c.get("/suppliers?serves=la&q=Lane%20Lantern", headers=maker))
+    assert [s["code"] for s in serves["items"]] == [new["code"]]
+    await admin.execute("UPDATE booking.suppliers SET status = 'active' WHERE id = $1::uuid", old["id"])
+    picked = await admin.fetch(template_lists.ACTIVE_SUPPLIERS_SQL, 5000)
+    assert old["code"] not in {r["code"] for r in picked}
+    again = await _ok(await c.post("/supplier-lists", json=_upload(rows), headers=maker))
+    assert again["counts"]["new"] == 0 and again["counts"]["to_hide"] == 0
+
+
+async def test_hide_rules_and_unhide(client: Client, admin: asyncpg.Connection) -> None:  # noqa: F811
+    c, cis, _, _ = client
+    maker, reader = _staff(cis, MAKER), _staff(cis, SALES)
+    first = await _create(c, maker, "Lane Coral Bay Tours")
+    second = await _create(c, maker, "Lane Coral Reef DMC")
+    assert (await c.post(f"/suppliers/{first['code']}/hide", json={"reason": "old"}, headers=reader)).status_code == 403
+    assert (await c.post(f"/suppliers/{first['code']}/unhide", headers=reader)).status_code == 403
+    self_merge = await c.post(
+        f"/suppliers/{first['code']}/hide", json={"reason": "old", "merged_into": first["code"]}, headers=maker
+    )
+    assert self_merge.status_code == 422 and self_merge.json()["detail"] == "merge_into_self"
+    done = await _ok(
+        await c.post(f"/suppliers/{first['code']}/hide", json={"reason": "old list", "merged_into": second["code"]},
+                     headers=maker)
+    )  # fmt: skip
+    assert done["merged_into_code"] == second["code"]
+    chain = await c.post(f"/suppliers/{second['code']}/hide", json={"reason": "old"}, headers=maker)
+    assert chain.status_code == 409 and chain.json()["detail"] == "supplier_is_merge_target"
+    third = await _create(c, maker, "Lane Coral Point Co")
+    to_hidden = await c.post(
+        f"/suppliers/{third['code']}/hide", json={"reason": "old", "merged_into": first["code"]}, headers=maker
+    )
+    assert to_hidden.status_code == 409 and to_hidden.json()["detail"] == "merge_target_hidden"
+    back = await _ok(await c.post(f"/suppliers/{first['code']}/unhide", headers=maker))
+    assert back["hidden_at"] is None and back["merged_into"] is None
+    actions = await admin.fetch(
+        "SELECT action FROM booking.audit_logs WHERE entity_id = $1::uuid AND action LIKE 'supplier.%hidden'"
+        " ORDER BY created_at",
+        first["id"],
+    )
+    assert [r["action"] for r in actions] == ["supplier.hidden", "supplier.unhidden"]
+    assert await admin.fetchval("SELECT count(*) FROM booking.suppliers WHERE id = $1::uuid", first["id"]) == 1
