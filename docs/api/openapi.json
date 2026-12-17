@@ -32307,6 +32307,18 @@
               "title": "Items",
               "type": "integer"
             }
+          },
+          {
+            "description": "the tech lead's preview of the business owner's Today: her queues instead of yours",
+            "in": "query",
+            "name": "preview",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "the tech lead's preview of the business owner's Today: her queues instead of yours",
+              "title": "Preview",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {

@@ -7,6 +7,10 @@
 - The funnel's booked number equals the trip case list for its ``source`` / ``from`` / ``to`` filter; the sellable
   tours by country equal the price workbench's own filter.
 
+- The tech lead's preview reads every queue as the business owner would (S314): his own pending price version, bill,
+  bank account, terms draft and tier discount are there, band and list under it equal hers, nothing is written, and
+  approving his own version is still 403 ``maker_checker``.
+
 All names, subs and codes are invented."""
 
 from __future__ import annotations
@@ -30,7 +34,7 @@ from tests.staff_tokens import LocalCis
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
 OWNER_SUB, LEAD_SUB = (f"c1394000-0000-4000-8000-00000000000{n}" for n in (1, 2))
-OWNER = f"cog:{OWNER_SUB}"
+OWNER, LEAD = f"cog:{OWNER_SUB}", f"cog:{LEAD_SUB}"
 MAKER = "it-1394-maker"
 TOTP = ["pwd", "otp", "mfa"]
 
@@ -255,3 +259,153 @@ async def test_served_numbers_equal_the_workbench_served_filter(http: tuple[http
             )
         )
         assert len(got["items"]) == country["served"], country["country"]
+
+
+# ── tour price versions, and the preview as the business owner (S314 live demo) ──
+
+TOUR = "1394a000-0000-4000-8000-00000000000a"
+TOUR_TITLE = "Invented Lantern Ridge"
+
+
+async def _purge_versions(admin: asyncpg.Connection) -> None:
+    async with admin.transaction():
+        await admin.execute("SET LOCAL ROLE bk_owner")
+        plans = "SELECT id FROM booking.trip_plans WHERE source_id = $1"
+        versions = f"SELECT id FROM booking.price_list_versions WHERE trip_plan_id IN ({plans})"  # noqa: S608
+        for table in ("price_list_version_rows", "price_list_versions"):
+            await admin.execute(f"ALTER TABLE booking.{table} DISABLE TRIGGER USER")
+        await admin.execute(f"DELETE FROM booking.trip_plan_prices WHERE trip_plan_id IN ({plans})", TOUR)  # noqa: S608
+        await admin.execute(f"DELETE FROM booking.price_list_version_rows WHERE version_id IN ({versions})", TOUR)  # noqa: S608
+        await admin.execute(f"DELETE FROM booking.price_list_versions WHERE trip_plan_id IN ({plans})", TOUR)  # noqa: S608
+        for table in ("price_list_version_rows", "price_list_versions"):
+            await admin.execute(f"ALTER TABLE booking.{table} ENABLE TRIGGER USER")
+        await admin.execute("DELETE FROM booking.trip_plans WHERE source_id = $1", TOUR)
+        await admin.execute("DELETE FROM booking.partner_tier_discounts WHERE created_by = $1", LEAD)
+    await admin.execute("DELETE FROM catalog.v_tour WHERE source_id = $1", TOUR)
+
+
+async def _pending_version(c: httpx.AsyncClient, headers: dict[str, str]) -> dict[str, Any]:
+    """A first price of the tour, drafted and submitted by the caller over the API."""
+    year = date.today().year + 2
+    window = {"travel_from": f"{year}-04-01", "travel_to": f"{year}-10-31"}
+    made = await c.post(
+        f"/catalog/trip-plans/{TOUR}/price-versions", json={"copy_from": "none", **window}, headers=headers
+    )
+    assert made.status_code == 201, made.text
+    row = {
+        "channel": "b2b",
+        "valid_from": window["travel_from"],
+        "valid_to": window["travel_to"],
+        "pax_min": 2,
+        "pax_max": 2,
+        "currency": "USD",
+        "amount": "950.00",
+    }
+    path = f"/catalog/price-versions/{made.json()['id']}"
+    await _ok(await c.put(path, json={**window, "label": "First prices", "items": [row]}, headers=headers))
+    return await _ok(await c.post(f"{path}/submit", json={"reason": "First price of the tour"}, headers=headers))
+
+
+async def _work_of_the_lead(admin: asyncpg.Connection) -> None:
+    """One waiting item of each other queue, made by the tech lead."""
+    sup = await ops.supply(admin, "Heron")
+    await ops.bill(admin, sup["supplier"], by=LEAD, amount="310.00", number="HE-1", tag="1394-lead")
+    await admin.execute(
+        "INSERT INTO booking.supplier_bank_account (supplier_id, bank_name, bank_country, currency, account_last4,"
+        " ciphertext, wrapped_key, kms_key_id, reason, entered_by)"
+        " VALUES ($1::uuid, 'Invented Bank', 'VN', 'VND', '4321', $2, $3, 'arn:test:key/it-1394', 'New account', $4)",
+        sup["supplier"],
+        b"\x01" * 48,
+        b"\x02" * 184,
+        LEAD,
+    )
+    tier = await admin.fetchval("SELECT code FROM booking.partner_tiers ORDER BY code LIMIT 1")
+    await admin.execute(
+        "INSERT INTO booking.partner_tier_discounts (tier_code, discount_pct, valid_from, created_by)"
+        " VALUES ($1, 0.04, current_date + 700, $2)",
+        tier,
+        LEAD,
+    )
+
+
+async def test_the_leads_own_work_waits_in_her_band_and_in_his_preview(
+    http: tuple[httpx.AsyncClient, LocalCis], admin: asyncpg.Connection
+) -> None:
+    c, cis = http
+    hers, his = _admin(cis, OWNER_SUB), _admin(cis, LEAD_SUB)
+    await _purge_versions(admin)
+    try:
+        await admin.execute(
+            "INSERT INTO catalog.v_tour (source_id, title, country, duration_days) VALUES ($1, $2, 'Vietnam', 3)",
+            TOUR,
+            TOUR_TITLE,
+        )
+        await admin.execute("INSERT INTO booking.trip_plans (source_id, sellable) VALUES ($1, false)", TOUR)
+        await _ok(await c.get("/my-work/summary", headers=hers))  # her first sign-in: her staff row
+        version = await _pending_version(c, his)
+        await _work_of_the_lead(admin)
+
+        # her band: the version first, by tour title, equal to the tile and to the list it opens
+        band = {q["key"]: q for q in (await _ok(await c.get("/today/owner", headers=hers)))["decide"]}
+        queue = band["price_versions_to_approve"]
+        assert next(iter(band)) == "price_versions_to_approve"
+        assert queue["href"] == "/pricing/workbench?pending_versions=me"
+        pending = {"status": "pending", "approvable": "me"}
+        listed = await _ok(await c.get("/catalog/price-versions", params=pending, headers=hers))
+        assert queue["count"] == len(listed["items"]) >= 1
+        [row] = [i for i in queue["items"] if i["ref"] == version["id"]]
+        assert row["label"] == TOUR_TITLE and row["version"] == version["version_no"]
+        assert row["href"] == f"/pricing/workbench?tour={TOUR}&tab=versions&version={version['id']}"
+        change = row["price_change"]
+        assert (change["added"], change["up"], change["down"], change["removed"]) == (1, 0, 0, 0)
+        assert (change["before"], change["after"], change["currency"]) == (None, "950.00", "USD")
+        assert change["travel_to"] == version["travel_to"]
+
+        # his preview: every queue of the band, count and rows, is hers
+        audit_count = "SELECT count(*) FROM booking.audit_logs"
+        audit_rows = await admin.fetchval(audit_count)
+        lead = await _ok(await c.get("/today/owner", params={"preview": "true"}, headers=his))
+        assert lead["viewer"] == "preview"
+        preview = {q["key"]: q for q in lead["decide"]}
+        assert list(preview) == list(band)
+        for key, q in band.items():
+            assert preview[key]["count"] == q["count"], key
+            assert [i["id"] for i in preview[key]["items"]] == [i["id"] for i in q["items"]], key
+        for key in (
+            "price_versions_to_approve",
+            "supplier_bills_to_approve",
+            "supplier_bank_to_approve",
+            "agency_prices_to_approve",
+        ):
+            assert preview[key]["count"] >= 1, key
+        assert preview["price_versions_to_approve"]["href"] == "/pricing/workbench?pending_versions=all"
+
+        # the ordinary list under the band: her tiles; without the preview his own (his work left out)
+        def counts(body: dict[str, Any]) -> dict[str, Any]:
+            return {t["key"]: (t["available"], t["count"]) for t in body["tiles"]}
+
+        own = counts(await _ok(await c.get("/my-work/summary", headers=his)))
+        under = counts(await _ok(await c.get("/my-work/summary", params={"preview": "true"}, headers=his)))
+        assert await admin.fetchval(audit_count) == audit_rows  # read only: no audit row, his or hers
+        assert under == counts(await _ok(await c.get("/my-work/summary", headers=hers)))
+        assert own["price_versions_to_approve"][1] == under["price_versions_to_approve"][1] - 1
+        assert own["supplier_bills_to_approve"][1] == under["supplier_bills_to_approve"][1] - 1
+        # nobody else gets her queues by asking
+        sales = {
+            "Authorization": "Bearer "
+            + cis.workforce.token(["booking-sales"], sub="c1394000-0000-4000-8000-0000000000ff")
+        }
+        plain = counts(await _ok(await c.get("/my-work/summary", headers=sales)))
+        assert counts(await _ok(await c.get("/my-work/summary", params={"preview": "true"}, headers=sales))) == plain
+
+        # no new right: approving his own version is refused, preview or not
+        sha = {"diff_sha256": version["diff_sha256"]}
+        path = f"/catalog/price-versions/{version['id']}/approve"
+        for params in ({}, {"preview": "true"}):
+            own_approve = await c.post(path, json=sha, params=params, headers=his)
+            assert own_approve.status_code == 403 and own_approve.json()["detail"] == "maker_checker"
+        status = "SELECT status FROM booking.price_list_versions WHERE id = $1::uuid"
+        assert await admin.fetchval(status, version["id"]) == "pending"
+    finally:
+        await ops.purge_ops(admin)
+        await _purge_versions(admin)
