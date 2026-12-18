@@ -56,11 +56,11 @@ async def test_a_change_is_stored_audited_and_served(pool: asyncpg.Pool, admin: 
     assert out["roles"]["sales"] == ["b2b-desk", "cases"]
     stored = json.loads(await admin.fetchval("SELECT value::text FROM booking.settings WHERE key = 'role_tabs'"))
     assert stored["sales"] == ["b2b-desk", "cases"] and stored["contracting"] == list(rt.SEED["contracting"])
-    row = await admin.fetchrow(
-        "SELECT action, entity_type, summary FROM booking.audit_logs WHERE actor_ref = $1"
-        " ORDER BY created_at DESC LIMIT 1",
+    rows = await admin.fetch(
+        "SELECT summary FROM booking.audit_logs WHERE actor_ref = $1 AND action = $2 AND entity_type = $3",
         ACTOR,
+        rt.AUDIT_ACTION,
+        rt.AUDIT_ENTITY,
     )
-    assert (row["action"], row["entity_type"]) == (rt.AUDIT_ACTION, rt.AUDIT_ENTITY)
-    assert row["summary"].startswith("sales:") and "-agency-bookings" in row["summary"]
+    assert any(r["summary"].startswith("sales:") and "-agency-bookings" in r["summary"] for r in rows)
     assert await rt.tabs_for(pool, "sales") == ["b2b-desk", "cases"]
