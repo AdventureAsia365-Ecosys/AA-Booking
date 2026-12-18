@@ -2,9 +2,10 @@
 // app/(staff)/suppliers/_parts/DmcListDrawer.tsx — AA-1430: "Import DMC list" on the supplier list. Many suppliers in
 // one sheet (one row each, the current template only). "Count" runs the import without writing anything and shows,
 // row by row, whether it is new, adds to a supplier, may duplicate one, conflicts or is invalid; the rows left out
-// download as a CSV error report. "Apply" (after a count of the same file; supply.write) first opens the confirmation
-// dialog (DmcListConfirm: old -> new per supplier, per-field boxes, Update all, Skip; possible duplicates linked or
-// created) and then writes everything in one transaction, one import batch that "Undo this batch" reverts
+// download as a CSV error report. "Apply" (after a count of the same file; supply.write) always opens the confirmation
+// dialog first (DmcListConfirm: new suppliers, old -> new per supplier with per-field boxes, Update all, Skip, the
+// suppliers hidden or re-pointed, possible duplicates linked or created; each decision says what was shown, so apply
+// refuses a row that changed since the count) and then writes everything in one transaction, one import batch that "Undo this batch" reverts
 // (DmcListBatches). Bank columns are never read. A reader (supply.read) may count.
 
 import { useState } from "react";
@@ -217,8 +218,7 @@ function useDmcListRun(file: File | null) {
     },
   });
   const apply = () => {
-    if (counted && rowsToConfirm(counted.rows).length) setConfirming(true);
-    else if (counted) send.mutate([]);
+    if (counted) setConfirming(true); // always confirm what apply will do (review 18/12)
   };
   const reset = () => {
     setCounted(null);

@@ -328,8 +328,12 @@ download the blank pack, Check, Import, a results table), `supply.write`.
     a bad e-mail, phone or country: skipped with the reason; the drawer downloads them as a CSV error report). A
     matched row's `diff` lists each differing field, old -> new (`fill`, `add`, `replace`); a blank cell is never a
     change. Apply takes per-row `decisions`: `update` = `all`, the chosen fields, or `skip`; without one only `fill` /
-    `add` fields are written (a stored value is replaced only when chosen). The drawer shows this as a confirmation
-    dialog (old -> new per supplier, field boxes, Update all, Skip, possible duplicates linked or created).
+    `add` fields are written (a stored value is replaced only when chosen). The drawer always shows a confirmation
+    dialog first (new rows, old -> new per supplier, field boxes, Update all, Skip, hides and re-points, possible
+    duplicates linked or created) and sends each row's `expect`; apply re-sorts on suppliers locked `FOR UPDATE` and
+    refuses a row that changed since the count (409 `supplier_list_changed_since_count`). Placeholder tax codes are
+    never keys; bank values in free-text cells are dropped like bank columns; a hidden supplier without a replacement
+    is a candidate that linking shows again.
   - Apply creates the new suppliers pending, writes the chosen fields, hides the suppliers a row's Replaces column
     names, in one transaction and one **import batch** (`supplier_import_batches`: who, when, sha256, counts;
     `supplier_import_changes`: one row per supplier write with before / after), plus one `supplier_list.imported` audit

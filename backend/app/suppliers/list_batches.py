@@ -7,21 +7,27 @@ and :mod:`app.suppliers.hiding` write them).
 
 **Undo this batch** (``POST /booking/supplier-lists/batches/{id}/undo``, ``supply.write``), in one transaction:
 
-1. refused (409 ``import_batch_changed_since``, the supplier codes named) when a supplier the batch touched was changed
-   again after it (its ``updated_at`` is later than the batch: the apply's writes share the batch's transaction time),
-   and 409 ``import_batch_undone`` when it ran already;
-2. the suppliers the batch hid are shown again (or get their earlier hidden reason and replacement back);
+1. every supplier the batch touched is locked ``FOR UPDATE`` (id order); refused (409 ``import_batch_changed_since``,
+   the supplier codes named) when one was changed again after it: its ``updated_at`` or its latest ``supplier.*``
+   audit row is later than the batch (the apply's writes share the batch's transaction time); 409
+   ``import_batch_undone`` when it ran already;
+2. the suppliers the batch hid are shown again;
 3. the suppliers it re-pointed point again to the supplier they pointed to;
-4. the updated fields get their stored values back;
-5. the suppliers it created are hidden (never deleted: their code and history stay; they are pending, so nothing uses
+4. the suppliers it showed again (a row linked to a hidden supplier), and replaced suppliers that were hidden before,
+   get their earlier hidden reason and replacement back;
+5. the updated fields get their stored values back;
+6. the suppliers it created are hidden (never deleted: their code and history stay; they are pending, so nothing uses
    them);
-6. the batch is marked undone (``undone_by`` / ``undone_at``) and one ``supplier_list.undone`` audit row is written.
+7. the batch is marked undone (``undone_by`` / ``undone_at``) and one ``supplier_list.undone`` audit row is written.
+
+The change rows are kept in memory during the apply and written with the batch at its end (:meth:`Recorder.save`), so
+the batch's counts are what apply really wrote.
 """
 
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import asyncpg
@@ -48,41 +54,40 @@ def _batch(row: Any) -> dict[str, Any]:
 
 @dataclass
 class Recorder:
-    """The open batch of one apply: numbers its change rows in write order."""
+    """The change rows of one apply, in write order; :meth:`save` writes the batch and them at the end."""
 
     conn: asyncpg.Connection
-    batch_id: str
-    seq: int = 0
+    batch_id: str | None = None
+    rows: list[tuple[str, int | None, str, dict[str, Any] | None, dict[str, Any]]] = field(default_factory=list)
 
     async def add(
         self, supplier_id: str, row: int | None, kind: str, before: dict[str, Any] | None, after: dict[str, Any]
     ) -> None:
-        self.seq += 1
-        await self.conn.execute(
-            "INSERT INTO booking.supplier_import_changes (batch_id, seq, supplier_id, sheet_row, kind, before, after)"
-            " VALUES ($1::uuid, $2, $3::uuid, $4, $5, $6::jsonb, $7::jsonb)",
-            self.batch_id,
-            self.seq,
-            supplier_id,
-            row,
-            kind,
-            _json(before),
-            _json(after),
+        self.rows.append((supplier_id, row, kind, before, after))
+
+    async def save(self, staff: Staff, sha256: str, filename: str | None, counts: dict[str, Any]) -> str:
+        self.batch_id = await self.conn.fetchval(
+            "INSERT INTO booking.supplier_import_batches (file_sha256, filename, counts, created_by)"
+            " VALUES ($1, $2, $3::jsonb, $4) RETURNING id::text",
+            sha256,
+            (filename or "").strip()[:200] or None,
+            _json(counts),
+            staff.cis_user_id,
         )
-
-
-async def open_batch(
-    conn: asyncpg.Connection, staff: Staff, sha256: str, filename: str | None, counts: dict[str, Any]
-) -> Recorder:
-    batch_id = await conn.fetchval(
-        "INSERT INTO booking.supplier_import_batches (file_sha256, filename, counts, created_by)"
-        " VALUES ($1, $2, $3::jsonb, $4) RETURNING id::text",
-        sha256,
-        (filename or "").strip()[:200] or None,
-        _json(counts),
-        staff.cis_user_id,
-    )
-    return Recorder(conn, batch_id)
+        for seq, (supplier_id, row, kind, before, after) in enumerate(self.rows, start=1):
+            await self.conn.execute(
+                "INSERT INTO booking.supplier_import_changes"
+                " (batch_id, seq, supplier_id, sheet_row, kind, before, after)"
+                " VALUES ($1::uuid, $2, $3::uuid, $4, $5, $6::jsonb, $7::jsonb)",
+                self.batch_id,
+                seq,
+                supplier_id,
+                row,
+                kind,
+                _json(before),
+                _json(after),
+            )
+        return self.batch_id
 
 
 async def recent(conn: asyncpg.Connection) -> list[dict[str, Any]]:
@@ -98,13 +103,21 @@ def _decode(value: Any) -> dict[str, Any] | None:
     return json.loads(value) if isinstance(value, str) else value
 
 
+CHANGED_SINCE = """
+SELECT string_agg(s.code, ', ' ORDER BY s.code) FROM booking.suppliers s
+ WHERE s.id = ANY($1::uuid[])
+   AND (s.updated_at > $2
+        OR EXISTS (SELECT 1 FROM booking.audit_logs l
+                    WHERE l.entity_type = 'supplier' AND l.entity_id = s.id AND l.action LIKE 'supplier.%'
+                      AND l.created_at > $2))
+"""
+
+
 async def _changed_since(conn: asyncpg.Connection, batch: Any, supplier_ids: list[str]) -> None:
-    codes = await conn.fetchval(
-        "SELECT string_agg(code, ', ' ORDER BY code) FROM booking.suppliers"
-        " WHERE id = ANY($1::uuid[]) AND updated_at > $2",
-        supplier_ids,
-        batch["created_at"],
+    await conn.execute(
+        "SELECT 1 FROM booking.suppliers WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE", supplier_ids
     )
+    codes = await conn.fetchval(CHANGED_SINCE, supplier_ids, batch["created_at"])
     if codes:
         raise Conflict(
             "import_batch_changed_since",
@@ -142,9 +155,13 @@ async def undo(conn: asyncpg.Connection, staff: Staff, batch_id: str) -> dict[st
     by_kind: dict[str, list[Any]] = {}
     for change in changes:
         by_kind.setdefault(change["kind"], []).append(change)
-    for change in by_kind.get("hidden", []):
+    hidden = by_kind.get("hidden", [])
+    was_visible = [c for c in hidden if (_decode(c["before"]) or {}).get("hidden_at") is None]
+    for change in was_visible:  # first: the suppliers it hid point nowhere again
         await _restore_hidden(conn, staff, change)
     for change in by_kind.get("repointed", []):
+        await _restore_hidden(conn, staff, change)
+    for change in (c for c in hidden if c not in was_visible):  # then nothing points to them any more
         await _restore_hidden(conn, staff, change)
     for change in by_kind.get("updated", []):
         await service.update_supplier(conn, staff, change["supplier_id"], _decode(change["before"]) or {})

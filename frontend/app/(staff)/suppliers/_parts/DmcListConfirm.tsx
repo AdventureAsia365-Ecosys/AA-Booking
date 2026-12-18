@@ -1,8 +1,9 @@
 "use client";
-// app/(staff)/suppliers/_parts/DmcListConfirm.tsx — AA-1430 (tech lead 18/12): the confirmation dialog before a DMC list
-// is applied. Each matched supplier shows its old -> new table with a checkbox per field, "Update all" and "Skip"; a
-// stored value is replaced only when its box is ticked. Each possible duplicate asks: decide later (skipped), create a
-// new supplier, or the same as one of the candidates. Nothing is merged on its own. Choices: lib/dmcList.ts.
+// app/(staff)/suppliers/_parts/DmcListConfirm.tsx — AA-1430 (tech lead 18/12): the confirmation dialog, always shown
+// before a DMC list is applied. It lists the new suppliers, each matched supplier with its old -> new table (a checkbox
+// per field, "Update all", "Skip"; a stored value is replaced only when its box is ticked), the suppliers each row hides
+// or re-points, and each possible duplicate (decide later = skipped, create new, or the same as a candidate; a hidden
+// one is shown again). Nothing is merged on its own. Choices: lib/dmcList.ts.
 
 import type { Dispatch, SetStateAction } from "react";
 import type { ListDiff, ListRow } from "@/lib/api/supplierList";
@@ -43,6 +44,34 @@ type SetChoices = Dispatch<SetStateAction<Choices>>;
 
 function update(set: SetChoices, row: number, patch: Partial<RowChoice>) {
   set((prev) => ({ ...prev, [row]: { ...prev[row], ...patch } }));
+}
+
+function HidesLine({ row }: { row: ListRow }) {
+  const t = useT(MSG);
+  if (!row.replaces.length && !row.repoints.length) return null;
+  return (
+    <span className="break-words text-xs text-muted">
+      {[row.replaces.length ? t("hides {0}", row.replaces.join(", ")) : null, row.repoints.length ? t("re-points {0}", row.repoints.join(", ")) : null]
+        .filter(Boolean)
+        .join(" · ")}
+    </span>
+  );
+}
+
+function NewBlock({ rows }: { rows: ListRow[] }) {
+  const t = useT(MSG);
+  if (!rows.length) return null;
+  return (
+    <section className="flex min-w-0 flex-col gap-1 rounded-md border border-line p-3" data-testid="dmc-confirm-new">
+      <span className="text-type-small font-medium text-ink">{t("New suppliers (created pending activation): {0}", rows.length)}</span>
+      {rows.map((r) => (
+        <span key={r.row} className="flex min-w-0 flex-col">
+          <span className="break-words text-type-small text-body">{t("Row {0}: {1}", r.row, r.company_name ?? "—")}</span>
+          <HidesLine row={r} />
+        </span>
+      ))}
+    </section>
+  );
 }
 
 function MatchedBlock({ row, choice, setChoices }: { row: ListRow; choice: RowChoice; setChoices: SetChoices }) {
@@ -93,6 +122,7 @@ function MatchedBlock({ row, choice, setChoices }: { row: ListRow; choice: RowCh
           </Button>
         </span>
       </div>
+      <HidesLine row={row} />
       {choice.skip ? <Pill tone="neutral">{t("Skipped: this supplier stays as it is")}</Pill> : null}
       <LightTable rows={row.diff} columns={columns} rowKey={(d) => d.field} label={t("Changes of row {0}", row.row)} />
     </section>
@@ -114,7 +144,7 @@ function DuplicateBlock({ row, choice, setChoices }: { row: ListRow; choice: Row
         <Radio
           key={c.code}
           name={name}
-          label={t("Same as {0} {1} ({2} % alike)", c.code, c.company_name, c.similarity)}
+          label={c.hidden ? t("Same as {0} {1} (hidden: it is shown again)", c.code, c.company_name) : t("Same as {0} {1} ({2} % alike)", c.code, c.company_name, c.similarity)}
           checked={choice.match === c.code}
           onChange={() => pick(c.code)}
         />
@@ -163,12 +193,14 @@ export function DmcListConfirm({
         <p className="text-type-small text-muted">
           {t("Tick the fields to update. A stored value is replaced only when its box is ticked; a blank cell never clears one. A possible duplicate is never merged on its own: choose a supplier or create a new one.")}
         </p>
+        {!rows.length && <p className="text-type-small text-body">{t("Nothing to change: apply records an empty import.")}</p>}
+        <NewBlock rows={rows.filter((r) => r.status === "new")} />
         {rows.map((r) =>
           r.status === "possible_duplicate" ? (
             <DuplicateBlock key={r.row} row={r} choice={choices[r.row]} setChoices={setChoices} />
-          ) : (
+          ) : r.status === "matched" ? (
             <MatchedBlock key={r.row} row={r} choice={choices[r.row]} setChoices={setChoices} />
-          ),
+          ) : null,
         )}
       </div>
     </Modal>

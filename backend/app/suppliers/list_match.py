@@ -2,7 +2,8 @@
 
 The keys, in order (the first that hits decides):
 
-1. the tax / business registration code (letters and digits only, case ignored);
+1. the tax / business registration code (letters and digits only, case ignored); a placeholder ("N/A", "0", "-", a
+   code without a digit or shorter than :data:`TAX_KEY_MIN`) is never a key;
 2. the domain of the contact e-mail, unless it is on the pricing policy ``supplier_free_mail_domains`` (gmail.com and
    the like are shared by unrelated companies);
 3. the cleaned company name (:func:`clean_name`: no accents, case or punctuation, without legal and trade words such
@@ -37,6 +38,7 @@ LEGAL_WORDS = frozenset(
 )
 MAX_CANDIDATES = 5  # technical-constant: how many possible duplicates a row lists (display size)
 NOT_ALNUM = re.compile(r"[^A-Za-z0-9]+")
+TAX_KEY_MIN = 5  # technical-constant: the shortest registration code read as one (shape, not a policy)
 
 
 @dataclass(frozen=True)
@@ -67,7 +69,10 @@ def clean_name(name: Any) -> str:
 
 
 def tax_key(code: Any) -> str:
-    return NOT_ALNUM.sub("", str(code or "")).upper()
+    """The comparable code, or "" for a placeholder (no digit, too short, all zeros)."""
+    key = NOT_ALNUM.sub("", str(code or "")).upper()
+    real = len(key) >= TAX_KEY_MIN and any(c.isdigit() for c in key) and key.strip("0") != ""
+    return key if real else ""
 
 
 def mail_domain(email: Any) -> str | None:

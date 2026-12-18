@@ -11,6 +11,8 @@ downloads the current template and copies the rows into it.
 Bank details are never imported (tech lead 18/12): a column whose header reads like a bank account or a payment
 instruction (bank, IBAN, SWIFT, account number, beneficiary, ...) is never read; a row with a value in one gets a note
 to enter it on the supplier's bank-detail approval screen (the pending / approval / 24 h lock flow stays the only way).
+A free-text cell (Notes, Second channel, Source note, Contact name / title, Legal entity) that holds an IBAN, or a bank
+word with an account number or a SWIFT code, is dropped the same way: never stored, diffed, audited or reported.
 
 Columns: Supplier code (an existing ``SUP-`` code: the row adds to that supplier), Company name (required), Country
 (ISO-2 or name: the supplier's own country; required), Countries served (``,`` ``;`` or ``/`` between them),
@@ -84,6 +86,20 @@ EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 PHONE = re.compile(r"^\+?[0-9 ().\-/]+$")
 PHONE_DIGITS = (6, 20)  # technical-constant: the shape of a phone number (digits), not a policy
 BANK_NOTE = "Bank details ignored: enter them through the supplier bank-detail approval screen"
+FREE_TEXT = ("internal_notes", "contact_channel2", "lead_source_note", "contact_name", "contact_title", "legal_entity")
+IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]){11,30}\b")
+BANK_WORD = re.compile(
+    r"\b(iban|swift|bic|bank|account (no|number)|acct|a/c|beneficiary|stk|so tai khoan|số tài khoản)\b", re.I
+)
+ACCOUNT_NO = re.compile(r"\d(?:[ .-]?\d){5,}")  # six digits or more, single separators allowed
+SWIFT = re.compile(r"\b[A-Z]{4}[A-Z]{2}[A-Z0-9]{2}(?:[A-Z0-9]{3})?\b")
+
+
+def looks_like_bank(text: str) -> bool:
+    """An IBAN anywhere, or a bank word next to an account number or a SWIFT / BIC code."""
+    return bool(IBAN.search(text) or (BANK_WORD.search(text) and (ACCOUNT_NO.search(text) or SWIFT.search(text))))
+
+
 LIST_COLUMNS = ("countries_served", "categories", "specialties")
 LIST_SEP = re.compile(r"[,;/]")
 REPLACES_SEP = re.compile(r";")  # clean_cell folds line breaks into spaces
@@ -160,9 +176,11 @@ def _row(number: int, raw: tuple[Any, ...], columns: dict[int, str], bank: list[
             row.values[name] = _items(value, LIST_SEP)
         elif name == "replaces":
             row.values[name] = _items(value, REPLACES_SEP)
+        elif name in FREE_TEXT and value is not None and looks_like_bank(value):
+            row.bank_ignored = True  # dropped: never stored, diffed, audited or reported
         elif value is not None:
             row.values[name] = value
-    row.bank_ignored = any(i < len(raw) and raw[i] is not None and str(raw[i]).strip() for i in bank)
+    row.bank_ignored |= any(i < len(raw) and raw[i] is not None and str(raw[i]).strip() for i in bank)
     _check_shape(row)
     return row
 

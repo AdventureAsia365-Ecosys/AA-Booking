@@ -30,6 +30,8 @@ export interface ListCandidate {
   country_code: string | null;
   similarity: number;
   by: string;
+  /** A hidden supplier without a replacement: linking the row shows it again. */
+  hidden: boolean;
 }
 
 export interface ListRow {
@@ -46,6 +48,11 @@ export interface ListRow {
   problems: string[];
   notes: string[];
   replaces: string[];
+  /** Suppliers hidden earlier that point to a replaced one: apply points them to the row's supplier. */
+  repoints: string[];
+  /** The status as counted, before any decision (what the confirmation shows). */
+  bucket: ListRowStatus;
+  unhide: boolean;
   action: string;
   written: string[];
 }
@@ -54,6 +61,7 @@ export interface ListApplied {
   created: number;
   updated: number;
   hidden: number;
+  shown_again: number;
   repointed: number;
   skipped_by_choice: number;
 }
@@ -75,6 +83,8 @@ export interface ListDecision {
   row: number;
   match?: string;
   update?: "all" | "skip" | string[];
+  /** What the confirmation showed; apply refuses (409, count again) when the row changed since. */
+  expect: { bucket: ListRowStatus; diff: string[]; hides: string[] };
 }
 
 export interface ListBatch {

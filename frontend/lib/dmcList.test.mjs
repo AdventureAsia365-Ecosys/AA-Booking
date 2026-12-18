@@ -5,35 +5,46 @@ import { test } from "node:test";
 
 import { csvSafe, decisionsFrom, initialChoices, reportLines, rowsToConfirm } from "./dmcList.ts";
 
-const base = { company_name: "Lantern Trails", country_code: "VN", supplier_code: null, matched_by: null, changes: [], diff: [], candidates: [], resolution: null, problems: [], notes: [], replaces: [], action: "none", written: [] };
+const base = { company_name: "Lantern Trails", country_code: "VN", supplier_code: null, matched_by: null, changes: [], diff: [], candidates: [], resolution: null, problems: [], notes: [], replaces: [], repoints: [], unhide: false, action: "none", written: [] };
 const matched = {
   ...base,
   row: 2,
   status: "matched",
+  bucket: "matched",
   supplier_code: "SUP-000001",
   diff: [
     { field: "contact_email", old: "a@x.example", new: "b@x.example", kind: "replace" },
     { field: "website", old: null, new: "https://x.example", kind: "fill" },
   ],
 };
-const dup = { ...base, row: 3, status: "possible_duplicate", candidates: [{ code: "SUP-000009", company_name: "Lantern Trail", country_code: "VN", similarity: 91, by: "similar_name" }] };
-const bad = { ...base, row: 4, status: "invalid", company_name: "=HYPERLINK()", problems: ["Contact email: x is not an e-mail address"] };
-const fresh = { ...base, row: 5, status: "new" };
+const dup = { ...base, row: 3, status: "possible_duplicate", bucket: "possible_duplicate", candidates: [{ code: "SUP-000009", company_name: "Lantern Trail", country_code: "VN", similarity: 91, by: "similar_name", hidden: false }] };
+const bad = { ...base, row: 4, status: "invalid", bucket: "invalid", company_name: "=HYPERLINK()", problems: ["Contact email: x is not an e-mail address"] };
+const fresh = { ...base, row: 5, status: "new", bucket: "new", replaces: ["SUP-000004"] };
+const shownMatched = { bucket: "matched", diff: ["contact_email:replace", "website:fill"], hides: [] };
+const shownDup = { bucket: "possible_duplicate", diff: [], hides: [] };
 
 test("a matched supplier starts with fill / add fields ticked and replace fields unticked", () => {
   const choices = initialChoices([matched, dup, bad, fresh]);
-  assert.deepEqual(Object.keys(choices), ["2", "3"]);
+  assert.deepEqual(Object.keys(choices), ["2", "3", "5"]);
   assert.deepEqual(choices[2], { skip: false, fields: ["website"], match: "" });
-  assert.deepEqual(rowsToConfirm([matched, dup, bad, fresh]).map((r) => r.row), [2, 3]);
+  // the dialog always lists new rows (with what they hide), matched rows and possible duplicates
+  assert.deepEqual(rowsToConfirm([matched, dup, bad, fresh]).map((r) => r.row), [2, 3, 5]);
 });
 
-test("decisions: chosen fields only, all, skip; a possible duplicate without an answer is left out", () => {
-  const rows = [matched, dup];
-  assert.deepEqual(decisionsFrom(rows, initialChoices(rows)), [{ row: 2, update: ["website"] }]);
+test("decisions: one per row, the explicit fields shown (never all alone), each with what was shown", () => {
+  const rows = [matched, dup, bad, fresh];
+  assert.deepEqual(decisionsFrom(rows, initialChoices(rows)), [
+    { row: 2, update: ["website"], expect: shownMatched },
+    { row: 3, expect: shownDup },
+    { row: 4, expect: { bucket: "invalid", diff: [], hides: [] } },
+    { row: 5, expect: { bucket: "new", diff: [], hides: ["SUP-000004"] } },
+  ]);
   const all = { 2: { skip: false, fields: ["website", "contact_email"], match: "" }, 3: { skip: false, fields: [], match: "new" } };
-  assert.deepEqual(decisionsFrom(rows, all), [{ row: 2, update: "all" }, { row: 3, match: "new" }]);
+  const [d2, d3] = decisionsFrom([matched, dup], all);
+  assert.deepEqual(d2, { row: 2, update: ["contact_email", "website"], expect: shownMatched });
+  assert.deepEqual(d3, { row: 3, match: "new", update: [], expect: shownDup });
   const skip = { 2: { skip: true, fields: ["website"], match: "" }, 3: { skip: false, fields: [], match: "SUP-000009" } };
-  assert.deepEqual(decisionsFrom(rows, skip), [{ row: 2, update: "skip" }, { row: 3, match: "SUP-000009" }]);
+  assert.deepEqual(decisionsFrom([matched, dup], skip).map((d) => [d.update, d.match]), [["skip", undefined], [[], "SUP-000009"]]);
 });
 
 test("the error report lists the rows left out and never lets a cell read as a formula", () => {

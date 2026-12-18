@@ -28,6 +28,12 @@ The count-only run writes nothing and returns the file's sha256; apply needs it 
 with ``supply.read`` (pricing, sales, finance) may count. Apply runs in the caller's transaction as one import batch
 (:mod:`app.suppliers.list_batches`: who, when, sha256, counts, one change row per supplier write with before / after),
 which "Undo this batch" reverts. One refused row rolls the whole import back with its row number.
+
+Consent (review 18/12): the drawer sends one decision per row with what it showed (``expect``: the bucket, the diff
+fields with their kind, the suppliers to hide or re-point) and the explicit field list. Apply re-sorts the file on
+suppliers locked ``FOR UPDATE`` and refuses (409 ``supplier_list_changed_since_count``: count again) a row whose bucket,
+diff or hides differ from what was shown. A hidden supplier without a replacement that a row matches exactly is
+offered as a candidate: linking the row shows it again (one ``hidden`` change row, undone like the others).
 """
 
 from __future__ import annotations
@@ -83,6 +89,22 @@ class Result:
     repoints: list[dict[str, Any]] = field(default_factory=list)  # hidden suppliers pointing to a replaced one
     writes: dict[str, Any] = field(default_factory=dict)  # apply: the fields this row writes
     action: str = "none"  # apply: create | update | skip | none
+    unhide: bool = False  # linked to a hidden supplier without a replacement: apply shows it again
+
+    @property
+    def bucket(self) -> str:
+        """The status as counted before any decision (a resolved possible duplicate stays one)."""
+        resolvable = self.status in ("new", "matched", "unchanged", "possible_duplicate")
+        return "possible_duplicate" if self.candidates and resolvable else self.status
+
+    def shown(self) -> dict[str, Any]:
+        """What the confirmation dialog shows for the row (compared with the decision's ``expect`` at apply)."""
+        diff = sorted(f"{d['field']}:{d['kind']}" for d in self.diff) if self.bucket == "matched" else []
+        return {
+            "bucket": self.bucket,
+            "diff": diff,
+            "hides": sorted(s["code"] for s in [*self.replaces, *self.repoints]),
+        }
 
     @property
     def changes(self) -> dict[str, Any]:
@@ -103,6 +125,9 @@ class Result:
             "problems": self.problems + self.conflicts,
             "notes": self.notes,
             "replaces": [s["code"] for s in self.replaces],
+            "repoints": [s["code"] for s in self.repoints],
+            "bucket": self.bucket,
+            "unhide": self.unhide,
             "action": self.action,
             "written": sorted(self.writes),
         }
@@ -112,7 +137,9 @@ def _key(text: Any) -> str:
     return " ".join(str(text or "").split()).lower()
 
 
-async def context(conn: asyncpg.Connection) -> Context:
+async def context(conn: asyncpg.Connection, *, lock: bool = False) -> Context:
+    """The choices, countries and suppliers; ``lock`` (apply): every supplier row is locked ``FOR UPDATE`` in id order,
+    so the values compared, the diff and every change row's ``before`` come from rows nobody else can change."""
     options: dict[str, dict[str, str]] = {kind: {} for kind in OPTION_FIELDS.values()}
     for r in await conn.fetch(
         "SELECT kind, code, label_en FROM booking.supplier_profile_option WHERE active AND kind = ANY($1::text[])",
@@ -122,7 +149,8 @@ async def context(conn: asyncpg.Connection) -> Context:
     countries: dict[str, str] = {}
     for r in await conn.fetch("SELECT iso2::text AS iso2, name FROM booking.countries WHERE active"):
         countries.update({r["iso2"]: r["iso2"], _key(r["name"]): r["iso2"]})
-    rows = await conn.fetch(f"SELECT {service.SUPPLIER_COLUMNS} FROM {service.SUPPLIER_FROM}")  # noqa: S608 — constants
+    sql = f"SELECT {service.SUPPLIER_COLUMNS} FROM {service.SUPPLIER_FROM} ORDER BY s.id"  # noqa: S608 — constants
+    rows = await conn.fetch(sql + (" FOR UPDATE OF s" if lock else ""))
     return Context(options, countries, [service._row(r) for r in rows], await list_match.settings(conn))
 
 
@@ -156,29 +184,35 @@ def _payload(ctx: Context, values: dict[str, Any], result: Result) -> dict[str, 
         return payload
 
 
-def _follow(ctx: Context, supplier: dict[str, Any], result: Result | None) -> dict[str, Any] | None:
+def _candidate(supplier: dict[str, Any], score: int, by: str) -> dict[str, Any]:
+    return {"code": supplier["code"], "company_name": supplier["company_name"],
+            "country_code": supplier["country_code"], "similarity": score, "by": by,
+            "hidden": supplier["hidden_at"] is not None}  # fmt: skip
+
+
+def _follow(ctx: Context, supplier: dict[str, Any], result: Result | None, by: str = "code") -> dict[str, Any] | None:
+    """A hidden supplier leads to its replacement; one without a replacement becomes a candidate to show again."""
     if supplier["hidden_at"] is None:
         return supplier
     target = ctx.by_id.get(supplier["merged_into"] or "")
-    if result is not None:
-        if target is None:
-            result.conflicts.append(f"matches the hidden supplier {supplier['code']}, which names no replacement")
-        else:
-            result.notes.append(f"{supplier['code']} {supplier['company_name']} is replaced by {target['code']}")
+    if result is not None and target is None:
+        result.candidates.append(_candidate(supplier, 100, by))
+        result.notes.append(
+            f"matches the hidden supplier {supplier['code']}: link the row to show it again, or create a new supplier"
+        )
+    elif result is not None:
+        result.notes.append(f"{supplier['code']} {supplier['company_name']} is replaced by {target['code']}")
     return target
 
 
 def _candidates(ctx: Context, result: Result, found: list[tuple[dict[str, Any], int]], by: str) -> None:
     seen: set[str] = set()
     for supplier, score in found:
-        target = _follow(ctx, supplier, None)
+        target = _follow(ctx, supplier, None) or (supplier if supplier["merged_into"] is None else None)
         if target is None or target["id"] in seen:
             continue
         seen.add(target["id"])
-        result.candidates.append(
-            {"code": target["code"], "company_name": target["company_name"],
-             "country_code": target["country_code"], "similarity": score, "by": by}
-        )  # fmt: skip
+        result.candidates.append(_candidate(target, score, by))
 
 
 def _by_code(ctx: Context, code: str, result: Result) -> dict[str, Any] | None:
@@ -197,13 +231,13 @@ def _match(ctx: Context, values: dict[str, Any], result: Result) -> dict[str, An
     by, hits = list_match.exact(ctx.index, result.payload, ctx.settings)
     if len(hits) == 1:
         result.matched_by = by
-        return _follow(ctx, hits[0], result)
+        return _follow(ctx, hits[0], result, by or "name")
     if hits:
         scored = [(s, list_match.score(ctx.index, result.payload, s)) for s in hits]
         _candidates(ctx, result, scored, by or "name")
     else:
         _candidates(ctx, result, list_match.near(ctx.index, result.payload, ctx.settings), "similar_name")
-    if len(result.candidates) == 1 and by is not None:  # several hits that all lead to one supplier
+    if len(result.candidates) == 1 and by is not None and not result.candidates[0]["hidden"]:  # all lead to one
         only = result.candidates[0]["code"]
         result.matched_by, result.candidates = by, []
         return next(s for s in ctx.suppliers if s["code"] == only)
@@ -224,6 +258,7 @@ def _resolve(ctx: Context, result: Result, decision: dict[str, Any]) -> None:
     result.resolution = str(match).upper()
     result.matched_by = "linked"
     result.supplier = next(s for s in ctx.suppliers if s["code"] == result.resolution)
+    result.unhide = result.supplier["hidden_at"] is not None
 
 
 def _same(stored: Any, given: Any) -> bool:
@@ -280,7 +315,7 @@ def _status(result: Result, seen: dict[str, int]) -> str:
         return "possible_duplicate"
     if result.supplier is None:
         return "new"
-    return "matched" if result.diff or result.replaces else "unchanged"
+    return "matched" if result.diff or result.replaces or result.unhide else "unchanged"
 
 
 def _claims(results: list[Result]) -> dict[str, list[int]]:
@@ -370,8 +405,25 @@ def _chosen(result: Result, update: Any) -> dict[str, Any]:
     return kept
 
 
+def _check_shown(results: list[Result], decisions: dict[int, dict[str, Any]]) -> None:
+    """409 when a decision says what the dialog showed and the row now differs (consent drift); once one decision
+    carries ``expect``, every row needs one."""
+    if not any(d.get("expect") for d in decisions.values()):
+        return
+    for r in results:
+        expect = decisions.get(r.row, {}).get("expect")
+        shown = r.shown()
+        counted = expect and {k: sorted(expect.get(k) or []) if k != "bucket" else expect.get(k) for k in shown}
+        if counted != shown:
+            raise Conflict(
+                "supplier_list_changed_since_count",
+                f"row {r.row} changed since the count (now {shown['bucket']}): count again and confirm",
+            )
+
+
 def plan(results: list[Result], decisions: dict[int, dict[str, Any]]) -> None:
     """What apply writes per row: a new supplier, the chosen fields of a matched one, or nothing (skip)."""
+    _check_shown(results, decisions)
     for r in results:
         update = decisions.get(r.row, {}).get("update")
         if r.status == "new":
@@ -380,7 +432,7 @@ def plan(results: list[Result], decisions: dict[int, dict[str, Any]]) -> None:
             r.action = "skip"
         elif r.status == "matched":
             r.writes = _chosen(r, update)
-            r.action = "update" if r.writes or r.replaces else "none"
+            r.action = "update" if r.writes or r.replaces or r.repoints or r.unhide else "none"
 
 
 async def _hide(
@@ -399,7 +451,10 @@ async def _apply_row(conn: asyncpg.Connection, staff: Staff, rec: list_batches.R
         created = await service.create_supplier(conn, staff, {"categories": ["dmc"], **r.payload})
         r.supplier = {"id": created["id"], "code": created["code"]}
         await rec.add(created["id"], r.row, "created", None, {"code": created["code"], **r.payload})
-    elif r.writes:
+    if r.unhide and r.supplier is not None:  # first: a replacement must be visible
+        await hiding.unhide(conn, staff, r.supplier["id"])
+        await rec.add(r.supplier["id"], r.row, "hidden", {k: r.supplier.get(k) for k in HIDE_KEYS}, {"hidden_at": None})
+    if r.action == "update" and r.writes:
         current = r.supplier
         assert current is not None  # noqa: S101 — matched rows only
         updated = await service.update_supplier(conn, staff, current["id"], r.writes)
@@ -434,13 +489,15 @@ def _counts(sheet: list_sheet.Sheet, results: list[Result]) -> dict[str, int]:
     return counts
 
 
-def _applied(results: list[Result]) -> dict[str, int]:
-    acting = [r for r in results if r.action in ("create", "update")]
+def _applied(results: list[Result], rec: list_batches.Recorder) -> dict[str, int]:
+    """What apply really wrote, from the batch's change rows (an update that changed nothing is not counted)."""
+    kinds = [(kind, after) for _, _, kind, _, after in rec.rows]
     return {
-        "created": sum(1 for r in acting if r.action == "create"),
-        "updated": sum(1 for r in acting if r.writes),
-        "hidden": sum(len(r.replaces) for r in acting),
-        "repointed": sum(len(r.repoints) for r in acting),
+        "created": sum(1 for kind, _ in kinds if kind == "created"),
+        "updated": sum(1 for kind, _ in kinds if kind == "updated"),
+        "hidden": sum(1 for kind, after in kinds if kind == "hidden" and after != {"hidden_at": None}),
+        "shown_again": sum(1 for kind, after in kinds if kind == "hidden" and after == {"hidden_at": None}),
+        "repointed": sum(1 for kind, _ in kinds if kind == "repointed"),
         "skipped_by_choice": sum(1 for r in results if r.action == "skip"),
     }
 
@@ -474,15 +531,16 @@ async def run(
     if not sheet.rows:
         raise Invalid("supplier_list_empty", "the sheet has no supplier rows")
     by_row = decisions_by_row(decisions)
-    results = classify(await context(conn), sheet, by_row)
+    results = classify(await context(conn, lock=not dry_run), sheet, by_row)
     plan(results, by_row)
     counts = _counts(sheet, results)
     batch = None
     if not dry_run:
-        counts["applied"] = _applied(results)  # type: ignore[assignment]
-        rec = await list_batches.open_batch(conn, staff, sha256, filename, counts)
+        rec = list_batches.Recorder(conn)
         await apply(conn, staff, results, rec)
-        batch = {"id": rec.batch_id, "changes": rec.seq}
+        counts["applied"] = _applied(results, rec)  # type: ignore[assignment]
+        await rec.save(staff, sha256, filename, counts)
+        batch = {"id": rec.batch_id, "changes": len(rec.rows)}
         await audit.record(
             conn,
             actor_type="staff",

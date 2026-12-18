@@ -338,6 +338,21 @@ async def test_undo_hides_created_suppliers_and_shows_the_replaced_again(
     assert gone["hidden_at"] is not None and "Undone" in gone["hidden_reason"]  # hidden, never deleted
     assert await admin.fetchval("SELECT count(*) FROM booking.suppliers WHERE id = $1::uuid", created["id"]) == 1
 
+    # Re-import after the undo: the hidden supplier is offered to link and show again, not a dead end.
+    again = _upload([(None, "Lane Heronsgate Voyages", "VN", None, None, None, None, None)], FULL)
+    counted = await _ok(await c.post("/supplier-lists", json=again, headers=maker))
+    [r] = counted["rows"]
+    assert r["status"] == "possible_duplicate" and r["candidates"][0]["code"] == created["code"]
+    assert r["candidates"][0]["hidden"] is True
+    expect = {"bucket": "possible_duplicate", "diff": [], "hides": []}
+    linked = await _apply(c, maker, again, decisions=[{"row": 2, "match": created["code"], "update": [],
+                                                       "expect": expect}])  # fmt: skip
+    assert linked["counts"]["applied"] == {"created": 0, "updated": 0, "hidden": 0, "shown_again": 1, "repointed": 0,
+                                           "skipped_by_choice": 0}  # fmt: skip
+    assert (await _ok(await c.get(f"/suppliers/{created['code']}", headers=maker)))["hidden_at"] is None
+    await _ok(await c.post(f"/supplier-lists/batches/{linked['batch']['id']}/undo", headers=maker))
+    assert (await _ok(await c.get(f"/suppliers/{created['code']}", headers=maker)))["hidden_at"] is not None
+
 
 async def test_a_possible_duplicate_is_never_merged_on_its_own(
     client: Client,
@@ -386,3 +401,52 @@ async def test_bank_columns_are_ignored_and_an_older_template_is_refused(
         headers=maker,
     )
     assert missing.status_code == 422 and missing.json()["detail"] == "supplier_list_template"
+
+
+async def test_apply_refuses_a_row_changed_since_the_count_and_undo_sees_a_later_audit_row(
+    client: Client,
+    admin: asyncpg.Connection,  # noqa: F811
+) -> None:
+    c, cis, _, _ = client
+    maker = _staff(cis, MAKER)
+    known = await _create(c, maker, "Lane Plover Sands Journeys", contact_email="ops@plover.example")
+    upload = _upload([(known["code"], known["company_name"], "VN", None, None, "https://plover.example", None, None)],
+                     FULL)  # fmt: skip
+    counted = await _ok(await c.post("/supplier-lists", json=upload, headers=maker))
+    expect = {"bucket": "matched", "diff": ["website:fill"], "hides": []}
+    assert counted["rows"][0]["bucket"] == "matched" and counted["rows"][0]["diff"][0]["kind"] == "fill"
+    await _ok(
+        await c.patch(f"/suppliers/{known['code']}", json={"website": "https://old.plover.example"}, headers=maker)
+    )  # fmt: skip  — the fill is now a replace
+    body = {**upload, "expected_sha256": counted["sha256"],
+            "decisions": [{"row": 2, "update": ["website"], "expect": expect}]}  # fmt: skip
+    drift = await c.post("/supplier-lists?dry_run=false", json=body, headers=maker)
+    assert drift.status_code == 409 and drift.json()["detail"] == "supplier_list_changed_since_count"
+    stored = await _ok(await c.get(f"/suppliers/{known['code']}", headers=maker))
+    assert stored["website"] == "https://old.plover.example"  # nothing written
+
+    recount = await _ok(await c.post("/supplier-lists", json=upload, headers=maker))
+    expect = {"bucket": "matched", "diff": ["website:replace"], "hides": []}
+    body = {**upload, "expected_sha256": recount["sha256"],
+            "decisions": [{"row": 2, "update": ["website"], "expect": expect}]}  # fmt: skip
+    applied = await _ok(await c.post("/supplier-lists?dry_run=false", json=body, headers=maker))
+    assert applied["counts"]["applied"]["updated"] == 1
+    # A later supplier.* audit row (a change that left updated_at alone) also blocks the undo.
+    await admin.execute(
+        "INSERT INTO booking.audit_logs (actor_type, actor_ref, action, entity_type, entity_id, created_at)"
+        " VALUES ('staff', 'it-1430', 'supplier.bank_requested', 'supplier', $1::uuid, now() + interval '1 second')",
+        known["id"],
+    )
+    late = await c.post(f"/supplier-lists/batches/{applied['batch']['id']}/undo", headers=maker)
+    assert late.status_code == 409 and late.json()["detail"] == "import_batch_changed_since"
+
+
+async def test_bad_filename_and_too_many_update_fields_are_refused(client: Client) -> None:
+    c, cis, _, _ = client
+    maker = _staff(cis, MAKER)
+    upload = _upload([(None, "Lane Snipe Creek Co", "VN")])
+    assert (
+        await c.post("/supplier-lists", json={**upload, "filename": "bad\x00.xlsx"}, headers=maker)
+    ).status_code == 422
+    many = {**upload, "decisions": [{"row": 2, "update": ["website"] * 41}]}
+    assert (await c.post("/supplier-lists", json=many, headers=maker)).status_code == 422

@@ -15726,6 +15726,17 @@
         "additionalProperties": false,
         "description": "The person's answer for one row: ``match`` for a possible duplicate (``new`` or a candidate's supplier code),\n``update`` for a matched supplier (``all``, the fields to write, or ``skip``).",
         "properties": {
+          "expect": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SupplierListExpect"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "what the confirmation showed for the row; apply refuses (409) when it changed"
+          },
           "match": {
             "anyOf": [
               {
@@ -15759,6 +15770,7 @@
                   "maxLength": 40,
                   "type": "string"
                 },
+                "maxItems": 40,
                 "type": "array"
               },
               {
@@ -15773,6 +15785,47 @@
           "row"
         ],
         "title": "SupplierListDecision",
+        "type": "object"
+      },
+      "SupplierListExpect": {
+        "additionalProperties": false,
+        "description": "What the confirmation dialog showed for one row (the bucket, the diff as field:kind, the codes to hide).",
+        "properties": {
+          "bucket": {
+            "enum": [
+              "new",
+              "matched",
+              "unchanged",
+              "possible_duplicate",
+              "conflicting",
+              "invalid"
+            ],
+            "title": "Bucket",
+            "type": "string"
+          },
+          "diff": {
+            "items": {
+              "maxLength": 60,
+              "type": "string"
+            },
+            "maxItems": 40,
+            "title": "Diff",
+            "type": "array"
+          },
+          "hides": {
+            "items": {
+              "maxLength": 64,
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Hides",
+            "type": "array"
+          }
+        },
+        "required": [
+          "bucket"
+        ],
+        "title": "SupplierListExpect",
         "type": "object"
       },
       "SupplierListUpload": {
@@ -15817,6 +15870,7 @@
             "anyOf": [
               {
                 "maxLength": 200,
+                "pattern": "^[^\\x00-\\x1f\\x7f]*$",
                 "type": "string"
               },
               {

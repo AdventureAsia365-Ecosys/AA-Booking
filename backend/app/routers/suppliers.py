@@ -415,6 +415,16 @@ async def import_supplier_pack(
 # ── DMC list (AA-1430): many suppliers in one sheet, a count-only run, then apply ────
 
 
+class SupplierListExpect(BaseModel):
+    """What the confirmation dialog showed for one row (the bucket, the diff as field:kind, the codes to hide)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    bucket: Literal["new", "matched", "unchanged", "possible_duplicate", "conflicting", "invalid"]
+    diff: list[Annotated[str, Field(max_length=60)]] = Field(default_factory=list, max_length=40)
+    hides: list[Annotated[str, Field(max_length=64)]] = Field(default_factory=list, max_length=200)
+
+
 class SupplierListDecision(BaseModel):
     """The person's answer for one row: ``match`` for a possible duplicate (``new`` or a candidate's supplier code),
     ``update`` for a matched supplier (``all``, the fields to write, or ``skip``)."""
@@ -423,12 +433,18 @@ class SupplierListDecision(BaseModel):
 
     row: int = Field(ge=2, description="the sheet row (row 1 holds the headers)")
     match: str | None = Field(default=None, max_length=64, pattern=r"^(new|[A-Za-z0-9-]{1,64})$")
-    update: Literal["all", "skip"] | list[Annotated[str, Field(max_length=40)]] | None = Field(
+    update: (
+        Literal["all", "skip"] | Annotated[list[Annotated[str, Field(max_length=40)]], Field(max_length=40)] | None
+    ) = Field(
         default=None, description="all, skip or the diff fields to write; none = only fill empty fields and add items"
+    )
+    expect: SupplierListExpect | None = Field(
+        default=None, description="what the confirmation showed for the row; apply refuses (409) when it changed"
     )
 
 
 class SupplierListUpload(RateSheetUpload):
+    filename: str | None = Field(default=None, max_length=200, pattern=r"^[^\x00-\x1f\x7f]*$")
     expected_sha256: str | None = Field(
         default=None, pattern=r"^[0-9a-f]{64}$", description="the sha256 the count-only run returned (apply only)"
     )
