@@ -53,6 +53,9 @@ export interface StaffMe extends StaffProfile {
   view_as?: StaffViewAs | null;
   /** AA-1157: every write is refused (a view, or a Preview session). */
   read_only?: boolean;
+  /** AA-1432: the staff admin tabs this role sees (lib/rbac.ts TAB_IDS), set by an administrator; null = every tab its
+   *  capabilities open (admin, a role not narrowed). */
+  tabs?: string[] | null;
 }
 
 /** The page's view of the owner's view (never the session id: only the BFF holds it, in an httpOnly cookie). */

@@ -14,7 +14,7 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/api/client";
 import type { StaffProfile } from "@/lib/api/types";
-import { ROLE_LABEL, STAFF_ROLES, cisRoleLabel, isStaffRole, roleName, type StaffRole } from "@/lib/rbac";
+import { ROLE_LABEL, STANDARD_ROLES, cisRoleLabel, isStaffRole, roleName, type StaffRole } from "@/lib/rbac";
 import { Radio, ConfirmDialog, FormDrawer, useStaff, useToast } from "@/ui";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
@@ -23,11 +23,19 @@ import { MSG } from "./useStaffActions.messages";
 /** What each Booking role can do, for the role picker (backend PERMISSIONS in app/auth/staff.py). */
 export const ROLE_HELP: Record<StaffRole, string> = {
   admin: "Everything, including staff, customers' block / archive and the audit log.",
-  sales: "Trip cases, proposals and customers.",
+  sales: "The B2B desk: agency bookings, supplier requests, trip cases and proposals. No supplier bills.",
   contracting: "Suppliers, contracts, rates, prices, stop-sales and supplier bookings; activates suppliers and publishes contracts made by someone else.",
   content_creator: "Dashboard and the CIS catalog, read-only; content itself is written in CIS.",
   finance: "Agency invoices and payments; reads supplier bills, prices, supply, operations and trip cases. Supplier payouts stay with an admin. Given on the CIS Staff page.",
 };
+
+/** AA-1432 (owner meeting 17/12/2026): the role picker offers the standard roles only, plus the person's current role
+ *  when it is an older built-in one (so the drawer still shows what they hold). */
+export function roleChoices(current: string): StaffRole[] {
+  const choices: StaffRole[] = [...STANDARD_ROLES];
+  if (isStaffRole(current) && !choices.includes(current)) choices.push(current);
+  return choices;
+}
 
 export function staffErrorText(err: unknown): string {
   if (err instanceof ApiError) {
@@ -167,7 +175,7 @@ function RoleDrawer({
       </p>
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-1 text-[13px] font-medium text-ink">{t("Booking role")}</legend>
-        {STAFF_ROLES.map((r) => {
+        {roleChoices(staff.role).map((r) => {
           const disabled = self && r !== "admin";
           return (
             <label

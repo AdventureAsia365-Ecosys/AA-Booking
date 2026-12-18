@@ -714,8 +714,9 @@ def test_routes_refuse_roles_without_the_permission(monkeypatch: pytest.MonkeyPa
 
 
 def test_routes_give_a_cost_reader_no_profit_figures() -> None:
-    """Through the routes (real services, scripted DB): a cost reader without profit.read (contracting) reads the departure costs and the departure list
-    without revenue, profit or margin; an admin gets them. AA-1432: the B2B desk (sales) reads no departure costs."""
+    """Through the routes (real services, scripted DB): a cost reader without profit.read (contracting) reads the
+    departure costs and the departure list without revenue, profit or margin; an admin gets them. AA-1432: the B2B desk
+    (sales) reads no departure costs."""
     from fastapi.testclient import TestClient
 
     from app.auth.staff import current_staff, get_pool

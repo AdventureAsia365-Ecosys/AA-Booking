@@ -11,9 +11,14 @@
 export const STAFF_ROLES = ["admin", "sales", "contracting", "content_creator", "finance"] as const;
 export type StaffRole = (typeof STAFF_ROLES)[number];
 
+// AA-1432 (owner meeting 17/12/2026): the standard roles a person is given. content_creator and finance stay for the
+// company sign-in groups that still name them; the pickers offer the standard roles only.
+export const STANDARD_ROLES = ["admin", "sales", "contracting"] as const;
+
 export const ROLE_LABEL: Record<StaffRole, string> = {
   admin: "Admin",
-  sales: "Sales",
+  // AA-1432: the built-in sales role is the standard role "B2B desk" (it reads no supplier bills).
+  sales: "B2B desk",
   // AA-1150 (lean staff roles): the built-in contracting role is shown as "Product & operations".
   contracting: "Product & operations",
   content_creator: "Content creator",
@@ -171,10 +176,71 @@ export function pageRule(pathname: string): PageRule | null {
   return PAGE_RULES.find((r) => matches(r.pattern, pathname)) ?? null;
 }
 
+// AA-1432 (owner meeting 17/12/2026): the tabs of the staff admin, in sidebar order (ui/local/nav.tsx). A tab id is the
+// page path without its leading slash; backend app/role_tabs.py TABS holds the same list (lib/roleTabs.test.mjs keeps
+// the three equal). An administrator sets which tabs a role sees (Admin > Roles > Tabs per role); GET
+// /booking/staff/me `tabs` is that list for the signed-in role, or null (admin, a role not narrowed: every tab its
+// capabilities open).
+export const TAB_IDS = [
+  "agency-billing",
+  "b2b-desk",
+  "agency-bookings",
+  "cases",
+  "proposals",
+  "billing",
+  "finance",
+  "departures",
+  "trip-checks",
+  "suppliers",
+  "hotels",
+  "services",
+  "stop-sales",
+  "add-ons",
+  "pricing/calculator",
+  "pricing/rules",
+  "pricing/agency-tiers",
+  "pricing/workbench",
+  "pricing/policy",
+  "pricing/seasons",
+  "pricing/holiday-events",
+  "catalog/trip-plans",
+  "catalog/destinations",
+  "catalog/countries",
+  "staff",
+  "roles",
+  "audit-log",
+] as const;
+export type TabId = (typeof TAB_IDS)[number];
+
+/** The tabs a role sees: null = no narrowing (every page its capabilities open). */
+export type Tabs = readonly string[] | null | undefined;
+
+/** The tab a path belongs to (the longest tab id that prefixes its segments), or null for a page outside the tabs
+ * (Today, Notifications, Settings) and for one's own profile (/staff/:id), which everyone signed in sees. */
+export function tabOf(pathname: string): TabId | null {
+  const seg = (pathname.replace(/\/+$/, "") || "/").split("/").filter(Boolean);
+  if (seg[0] === "staff" && seg.length > 1) return null;
+  let best: TabId | null = null;
+  for (const id of TAB_IDS) {
+    const parts = id.split("/");
+    if (parts.length <= seg.length && parts.every((p, i) => p === seg[i]) && (!best || id.length > best.length)) best = id;
+  }
+  return best;
+}
+
+/** Does the role's tab list show `pathname`? A page outside the tabs always shows; null tabs narrow nothing. */
+export function tabShown(tabs: Tabs, pathname: string): boolean {
+  if (!Array.isArray(tabs)) return true;
+  const tab = tabOf(pathname);
+  return tab === null || tabs.includes(tab);
+}
+
 /** May a staff member with these capabilities (GET /booking/staff/me `permissions`) open `pathname`? Unknown paths are
- * denied (allow-list, as in CIS AA-252). */
-export function canSeePage(permissions: readonly string[] | null | undefined, pathname: string): boolean {
+ * denied (allow-list, as in CIS AA-252). AA-1432: and the role's tab list (`tabs`) must show it; the tabs only narrow,
+ * they never open a page the capabilities do not. */
+export function canSeePage(permissions: readonly string[] | null | undefined, pathname: string, tabs?: Tabs): boolean {
   if (!Array.isArray(permissions)) return false;
   const rule = pageRule(pathname);
-  return !!rule && (rule.perms.length === 0 || rule.perms.some((p) => permissions.includes(p)));
+  if (!rule || !(rule.perms.length === 0 || rule.perms.some((p) => permissions.includes(p)))) return false;
+  return tabShown(tabs, pathname);
 }

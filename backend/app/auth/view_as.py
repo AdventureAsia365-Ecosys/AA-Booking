@@ -71,7 +71,7 @@ UNAVAILABLE = "view_as_unavailable"
 # The built-in role names, as the staff admin shows them (frontend lib/rbac.ts ROLE_LABEL; a unit test pins the two).
 BUILTIN_LABELS = {
     "admin": "Admin",
-    "sales": "Sales",
+    "sales": "B2B desk",  # AA-1432: the standard role name of the built-in sales role
     "contracting": "Product & operations",
     "content_creator": "Content creator",
     "finance": "Finance",

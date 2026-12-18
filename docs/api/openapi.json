@@ -14433,6 +14433,29 @@
         "title": "RolePatch",
         "type": "object"
       },
+      "RoleTabsIn": {
+        "additionalProperties": false,
+        "properties": {
+          "roles": {
+            "additionalProperties": {
+              "items": {
+                "maxLength": 80,
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "maxProperties": 2,
+            "minProperties": 1,
+            "title": "Roles",
+            "type": "object"
+          }
+        },
+        "required": [
+          "roles"
+        ],
+        "title": "RoleTabsIn",
+        "type": "object"
+      },
       "Room": {
         "additionalProperties": false,
         "properties": {
@@ -36350,6 +36373,80 @@
         "summary": "Get Run",
         "tags": [
           "retention"
+        ]
+      }
+    },
+    "/booking/role-tabs": {
+      "get": {
+        "operationId": "get_role_tabs_booking_role_tabs_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Role Tabs Booking Role Tabs Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Tabs per role: the staff admin tabs each standard role sees (admin)",
+        "tags": [
+          "staff"
+        ]
+      },
+      "put": {
+        "operationId": "put_role_tabs_booking_role_tabs_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleTabsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Put Role Tabs Booking Role Tabs Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Tabs per role: set the tabs of a standard role (admin, audited, at once)",
+        "tags": [
+          "staff"
         ]
       }
     },

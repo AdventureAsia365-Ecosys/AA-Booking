@@ -48,7 +48,7 @@ const BEFORE = {
   "/add-ons": ALL, // AA-1151: new page, every role reads add-ons (addon.read)
   "/catalog/trip-plans/:id/commercial": [A, C],
   "/catalog/*": ALL,
-  "/billing": [A, S, C, F],
+  "/billing": [A, C, F], // AA-1432: the B2B desk (sales) reads no supplier bills
   "/agency-billing": [A, F],
   "/agency-billing/*": [A, F],
   "/trip-checks": [A, S, C, F],
