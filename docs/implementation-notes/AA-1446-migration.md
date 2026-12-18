@@ -1,7 +1,7 @@
 # AA-1446 — migration: settings for price version spans and end reminders
 
 The migration-only PR of AA-1446 (MIG-4; the code PR carries the full note, `AA-1446.md`). File
-`migrations/NEXT_bk_price_version_spans.sql` (numbered at ship; the code names it bk-102).
+`migrations/102_price_version_spans.sql` (numbered at ship; the code names it bk-102).
 
 ## Decisions
 
@@ -14,7 +14,7 @@ The migration-only PR of AA-1446 (MIG-4; the code PR carries the full note, `AA-
 
 ## Changed
 
-- `migrations/NEXT_bk_price_version_spans.sql` (contract: config rows and a replaced CHECK on an existing table).
+- `migrations/102_price_version_spans.sql` (contract: config rows and a replaced CHECK on an existing table).
 
 ## Tradeoffs
 
