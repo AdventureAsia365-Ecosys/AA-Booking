@@ -2711,6 +2711,8 @@ export function answer(method: string, path: string, query: URLSearchParams): Fi
   if (at(0) === "catalog" && at(1) === "trip-plans" && at(3) === "season-calendar") return ok(PLAN_CALENDAR);
   // AA-1190 / AA-1394: the pending versions; `approvable=me` leaves the viewer's own out
   if (p === "catalog/price-versions") return ok({ items: PRICE_VERSIONS.items.filter((v) => v.status === "pending" && (query.get("approvable") !== "me" || v.created_by.id !== STAFF_ME.cis_user_id)) });
+  // AA-1446: published versions ending within the reminder steps (Pricing > Workbench, "Ending soon").
+  if (p === "catalog/price-versions/ending") return ok({ steps: [60, 30, 7], today: "2026-10-20", items: [] });
   if (at(0) === "catalog" && at(1) === "price-versions" && at(3) === "withdraw-preview") return ok(WITHDRAW_PREVIEW);
   if (at(0) === "catalog" && at(1) === "price-versions" && seg.length === 3) {
     const v = PRICE_VERSIONS.items.find((x) => x.id === at(2));
