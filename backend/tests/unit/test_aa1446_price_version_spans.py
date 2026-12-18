@@ -139,6 +139,30 @@ def test_repeat_for_next_year_moves_every_range_and_keeps_the_rest() -> None:
     assert all(r["amount"] == "1200.00" for r in moved)
 
 
+@pytest.mark.parametrize(
+    ("first", "end", "years"),
+    [
+        (date(2027, 1, 1), date(2028, 1, 1), 1),  # one year (half-open end)
+        (date(2027, 4, 1), date(2027, 10, 1), 1),  # one season
+        (date(2026, 11, 1), date(2028, 11, 1), 2),  # two years: the copy starts the day the source ends
+        (date(2027, 1, 1), date(2028, 2, 1), 2),  # thirteen months: one year on would overlap the source
+        (date(2028, 2, 29), date(2029, 2, 28), 1),  # 29 February counts as 28 February
+    ],
+)
+def test_repeat_moves_by_the_whole_years_the_version_spans(first: date, end: date, years: int) -> None:
+    assert price_version_spans.repeat_years(first, end) == years
+    assert price_version_spans.add_years(first, years) >= end  # never overlaps the source
+
+
+def test_repeat_of_a_two_year_version_moves_every_range_two_years() -> None:
+    rows = [_row(date(2026, 11, 1), date(2027, 10, 31)), _row(date(2027, 11, 1), date(2028, 10, 31))]
+    moved = price_version_spans.next_year(rows, 2)
+    assert [(r["valid_from"], r["valid_to"]) for r in moved] == [
+        (date(2028, 11, 1), date(2029, 10, 31)),
+        (date(2029, 11, 1), date(2030, 10, 31)),
+    ]
+
+
 # ── Reminder steps ───────────────────────────────────────────────────────────
 
 
@@ -238,5 +262,43 @@ def test_the_e_mail_names_the_version_in_english_and_vietnamese_and_no_price() -
     assert "1200" not in msg.text
 
 
-def test_the_reminder_goes_to_the_roles_that_make_price_versions() -> None:
-    assert price_version_expiry_mail.roles() == ["admin", "contracting"]
+@pytest.mark.asyncio
+async def test_the_reminder_roles_are_the_setting_seeded_to_the_roles_that_make_price_versions() -> None:
+    assert await price_version_expiry_mail.roles(ScriptedConn(), LAST) == ["admin", "contracting"]
+    changed = ScriptedConn().on(
+        POLICY_FRAGMENT, lambda *_: policy_rows(price_version_reminder_mail_roles='["contracting", "sales"]')
+    )
+    assert await price_version_expiry_mail.roles(changed, LAST) == ["contracting", "sales"]
+    spec = policy_params.PARAMS[policy_params_price_versions.REMINDER_MAIL_ROLES]
+    assert (spec.type, spec.section, spec.group) == ("codes", "prices", "pricing")
+
+
+@pytest.mark.asyncio
+async def test_the_e_mail_goes_to_the_roles_of_the_setting_and_an_empty_list_sends_none(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app import mail_roles  # noqa: PLC0415 — only this test stubs it
+    from app.supply import contract_expiry_mail  # noqa: PLC0415
+
+    asked: list[tuple[list[str], str]] = []
+
+    async def recipients(_conn: Any, roles: list[str], capability: str) -> list[Any]:
+        asked.append((roles, capability))
+        return []
+
+    async def boxes(_pool: Any) -> None:
+        return None
+
+    monkeypatch.setattr(contract_expiry_mail, "recipients", recipients)
+    monkeypatch.setattr(mail_roles, "load", boxes)
+
+    async def send(_message: Any) -> str:
+        return "msg-1"
+
+    mail = price_version_expiry_mail.Mailer(send, "dev", "https://b.test")
+    conn = ScriptedConn().on(POLICY_FRAGMENT, lambda *_: policy_rows(price_version_reminder_mail_roles='["sales"]'))
+    out = await price_version_expiry_mail.run(conn, mail, today=LAST)  # type: ignore[arg-type]
+    assert out["outcome"] == "no_recipients" and asked == [(["sales"], "price_version.write")]
+    off = ScriptedConn().on(POLICY_FRAGMENT, lambda *_: policy_rows(price_version_reminder_mail_roles="[]"))
+    out = await price_version_expiry_mail.run(off, mail, today=LAST)  # type: ignore[arg-type]
+    assert out["outcome"] == "off" and len(asked) == 1

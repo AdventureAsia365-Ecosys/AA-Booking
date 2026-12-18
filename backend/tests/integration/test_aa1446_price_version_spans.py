@@ -169,14 +169,16 @@ async def test_two_year_version_ranges_overlap_gaps_and_repeat(admin: asyncpg.Co
             sent = await price_versions.submit(conn, _staff(MAKER), vid, "Invented two-year supplier prices")
             published = await price_versions.approve(conn, _staff(CHECKER, "admin"), vid, sent["diff_sha256"])
         assert published["status"] == "published"
-        # Repeat for next year: a draft of the same tour, every range one year on, ready to edit.
+        # Repeat of a two-year version: a draft of the same tour, every range moved on by the two whole years the
+        # version spans, so it starts the day after the source ends and never re-prices the source's second year.
         async with pool.acquire() as conn, conn.transaction():
             nxt = await price_version_repeat.repeat_next_year(conn, _staff(MAKER), vid)
-        assert (nxt["status"], nxt["replaces_id"], nxt["tariff_year"]) == ("draft", vid, published["tariff_year"] + 1)
-        assert (nxt["travel_from"], nxt["travel_to"]) == (date(Y + 1, 11, 1), date(Y + 3, 10, 31))
+        assert (nxt["status"], nxt["replaces_id"], nxt["tariff_year"]) == ("draft", vid, published["tariff_year"] + 2)
+        assert (nxt["travel_from"], nxt["travel_to"]) == (last + timedelta(days=1), date(Y + 4, 10, 31))
+        assert nxt["travel_from"] > published["travel_to"]  # no overlap with the source
         assert [(r["valid_from"], r["valid_to"], r["amount"]) for r in nxt["items"]] == [
-            (date(Y + 1, 11, 1), date(Y + 2, 10, 31), "900.00"),
-            (date(Y + 2, 11, 1), date(Y + 3, 10, 31), "950.00"),
+            (date(Y + 2, 11, 1), date(Y + 3, 10, 31), "900.00"),
+            (date(Y + 3, 11, 1), date(Y + 4, 10, 31), "950.00"),
         ]
         assert await admin.fetchval(
             "SELECT count(*) FROM booking.audit_logs WHERE action = 'price_version.repeated' AND entity_id = $1::uuid",
@@ -275,6 +277,8 @@ async def test_each_reminder_step_is_announced_and_mailed_once(admin: asyncpg.Co
             assert [i["id"] for i in (await price_version_expiry.ending(conn, today=last - timedelta(days=5)))["items"]]
         async with pool.acquire() as conn, conn.transaction():
             nxt = await price_version_repeat.repeat_next_year(conn, _staff(MAKER), draft["id"])
+            # A one-year version repeats one year on, back to back with the source.
+            assert (nxt["travel_from"], nxt["travel_to"]) == (date(Y + 1, 1, 1), date(Y + 1, 12, 31))
             sent = await price_versions.submit(conn, _staff(MAKER), nxt["id"], "Invented next-year prices")
             await price_versions.approve(conn, _staff(CHECKER, "admin"), nxt["id"], sent["diff_sha256"])
         async with pool.acquire() as conn:
