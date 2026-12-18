@@ -27499,6 +27499,35 @@
         ]
       }
     },
+    "/booking/catalog/price-versions/ending": {
+      "get": {
+        "description": "AA-1446: the published versions whose last travel day falls within the earliest reminder step and that no later\npublished version of the tour follows, soonest first. Registered before the version id route.",
+        "operationId": "ending_versions_booking_catalog_price_versions_ending_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Ending Versions Booking Catalog Price Versions Ending Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Ending Versions",
+        "tags": [
+          "price-versions"
+        ]
+      }
+    },
     "/booking/catalog/price-versions/review-sheet": {
       "get": {
         "description": "Every pending version with its frozen diff and impact, and whether it may be approved from the sheet (with the\nreasons when not). Registered before the version id route.",
@@ -27812,6 +27841,59 @@
           }
         ],
         "summary": "Reject Version",
+        "tags": [
+          "price-versions"
+        ]
+      }
+    },
+    "/booking/catalog/price-versions/{version_id}/repeat": {
+      "post": {
+        "description": "AA-1446 \"Repeat for next year\": a new draft of the same tour, every range one calendar year on, ready to edit.",
+        "operationId": "repeat_version_booking_catalog_price_versions__version_id__repeat_post",
+        "parameters": [
+          {
+            "description": "price list version id",
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "description": "price list version id",
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Repeat Version Booking Catalog Price Versions  Version Id  Repeat Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Repeat Version",
         "tags": [
           "price-versions"
         ]

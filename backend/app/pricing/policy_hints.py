@@ -33,6 +33,8 @@ CROSS_BOUNDS: dict[str, tuple[str, str]] = {
     "retention_job_failed_days": ("gte", "retention_job_succeeded_days"),
     "operable_exception_default_days": ("lte", "operable_exception_max_days"),  # AA-1149
     "operable_exception_max_days": ("gte", "operable_exception_default_days"),
+    "price_version_max_years": ("gte", "price_range_max_years"),  # AA-1446
+    "price_range_max_years": ("lte", "price_version_max_years"),
 }
 
 # English ``Param.pending`` text -> its Vietnamese text.

@@ -361,8 +361,7 @@ async def create_draft(conn: asyncpg.Connection, staff: Staff, source_id: str, b
         }
     facts = _window(body, policy.tariff_year_start)
     window = (facts["travel_from"], facts["travel_to"])
-    limits = await price_version_spans.load(conn, day)  # AA-1446: the longest version (Pricing > Policy)
-    price_version_spans.check_version(window[0], window[1] - ONE_DAY, limits)
+    await price_version_spans.check(conn, day, window[0], window[1] - ONE_DAY)  # AA-1446: Pricing > Policy limits
     source = body.get("copy_from") or "in_force"
     replaces: str | None = None
     if source == "in_force":
@@ -405,44 +404,6 @@ async def create_draft(conn: asyncpg.Connection, staff: Staff, source_id: str, b
     if clipped:
         await _write_rows(conn, vid, plan["id"], [_as_input(r) for r in _merge_pieces(clipped)], None, day)
     await _audit(conn, staff, "price_version.created", vid, source_id, {"copy_from": source, **facts})
-    return await get_version(conn, staff, vid)
-
-
-async def repeat_next_year(conn: asyncpg.Connection, staff: Staff, version_id: str) -> dict[str, Any]:
-    """AA-1446 "Repeat for next year": a new draft of the same tour whose travel dates and every hand range (month or
-    season rows) are those of ``version_id`` one calendar year on, amounts as stored, ready to edit; it replaces
-    ``version_id`` and goes through the usual submit and approval. Any version of the tour may be repeated (a
-    published one most often); the new window must fit the longest version in force."""
-    _can_write(staff)
-    other = await _version(conn, version_id, lock=True)
-    day = today()
-    limits = await price_version_spans.load(conn, day)
-    first = price_version_spans.add_years(other["travel_from"], 1)
-    end = price_version_spans.add_years(other["travel_to"], 1)  # half-open
-    price_version_spans.check_version(first, end - ONE_DAY, limits)
-    hand = [row_out(r) for r in await conn.fetch(ROWS_SQL, other["id"]) if not r["computed"] or r["overridden"]]
-    moved = price_version_spans.next_year(hand)
-    label = (_text(other["label"], "label", LABEL_MAX) or "Prices")[: LABEL_MAX - len(" (next year)")] + " (next year)"
-    vid = await conn.fetchval(
-        """
-        INSERT INTO booking.price_list_versions (trip_plan_id, version_no, label, tariff_year, travel_from, travel_to,
-            replaces_id, source, created_by)
-        VALUES ($1::uuid, (SELECT coalesce(max(version_no), 0) + 1 FROM booking.price_list_versions
-                           WHERE trip_plan_id = $1::uuid), $2, $3, $4, $5, $6::uuid, 'staff', $7)
-        RETURNING id::text
-        """,
-        other["trip_plan_id"],
-        label,
-        int(other["tariff_year"]) + 1,
-        first,
-        end,
-        other["id"],
-        staff.cis_user_id,
-    )
-    if moved:
-        await _write_rows(conn, vid, other["trip_plan_id"], [_as_input(r) for r in moved], None, day)
-    facts = {"from_version": other["id"], "travel_from": first, "travel_to": end - ONE_DAY, "rows": len(moved)}
-    await _audit(conn, staff, "price_version.repeated", vid, other["source_id"], facts)
     return await get_version(conn, staff, vid)
 
 
@@ -528,9 +489,7 @@ async def save_draft(conn: asyncpg.Connection, staff: Staff, version_id: str, bo
         if item["valid_from"] < facts["travel_from"] or item["valid_to"] >= facts["travel_to"]:
             raise Invalid("row_outside_window", f"row {n}: its dates must lie inside the version's travel dates", row=n)
     # AA-1446: the longest version and the longest typed range in force (Pricing > Policy).
-    limits = await price_version_spans.load(conn, day)
-    price_version_spans.check_version(facts["travel_from"], facts["travel_to"] - ONE_DAY, limits)
-    price_version_spans.check_rows(items, limits)
+    await price_version_spans.check(conn, day, facts["travel_from"], facts["travel_to"] - ONE_DAY, items)
     final = await _write_rows(conn, version_id, row["trip_plan_id"], items, body.get("below_floor_reason"), day)
     await conn.execute(
         "UPDATE booking.price_list_versions SET label = $2, tariff_year = $3, travel_from = $4, travel_to = $5,"
@@ -578,9 +537,8 @@ async def submit(conn: asyncpg.Connection, staff: Staff, version_id: str, reason
     if not row["rows"]:
         raise Invalid("no_rows", "a price version needs at least one price row")
     # AA-1446: a draft made before a change of the limits (or copied, or imported) is checked again when submitted.
-    limits = await price_version_spans.load(conn, today())
-    price_version_spans.check_version(row["travel_from"], row["travel_to"] - ONE_DAY, limits)
-    price_version_spans.check_rows([row_out(r) for r in await conn.fetch(ROWS_SQL, version_id)], limits)
+    typed = [row_out(r) for r in await conn.fetch(ROWS_SQL, version_id)]
+    await price_version_spans.check(conn, today(), row["travel_from"], row["travel_to"] - ONE_DAY, typed)
     clash = await conn.fetchval(
         "SELECT version_no FROM booking.price_list_versions WHERE trip_plan_id = $1::uuid AND status = 'pending'"
         " AND travel_from < $3 AND $2 < travel_to AND id <> $4::uuid",

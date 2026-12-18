@@ -65,6 +65,18 @@ async def load(conn: asyncpg.Connection | asyncpg.Pool, day: date) -> Limits:
         raise Unavailable("policy_unavailable", str(exc)) from None
 
 
+async def check(
+    conn: asyncpg.Connection, day: date, first: date, last: date, rows: Sequence[Mapping[str, Any]] | None = None
+) -> Limits:
+    """The limits in force on ``day``: refuse travel dates ``first`` .. ``last`` over the longest version and, with
+    ``rows``, a typed row over the longest range (400); 503 without a value in force."""
+    limits = await load(conn, day)
+    check_version(first, last, limits)
+    if rows is not None:
+        check_rows(rows, limits)
+    return limits
+
+
 def add_years(day: date, years: int) -> date:
     try:
         return day.replace(year=day.year + years)

@@ -80,8 +80,7 @@ APPROVE_PERMISSION = {
     ADMIN: "pricing_policy.approve_admin",
 }
 
-# The page sections, in page order (the staff page groups the parameters by them; labels live in the page's
-# messages, EN and VI).
+# The page sections, in page order (the staff page groups by them; labels live in the page's messages, EN and VI).
 SECTIONS = (
     "quotes",
     "prices",

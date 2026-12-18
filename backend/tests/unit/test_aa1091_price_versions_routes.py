@@ -227,7 +227,7 @@ def test_malformed_requests_are_422(
 def test_aa1446_repeat_and_ending_routes_need_their_permissions(as_staff: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     """AA-1446: "Repeat for next year" is a write (price_version.write: admin, contracting), the ending list a read
     (pricing.read); each refused role is 403 before the service runs; "ending" is not read as a version id."""
-    from app.catalog import price_version_expiry  # noqa: PLC0415 — only this test stubs it
+    from app.catalog import price_version_expiry, price_version_repeat  # noqa: PLC0415 — only this test stubs them
 
     seen: list[tuple[str, tuple[Any, ...]]] = []
 
@@ -239,7 +239,7 @@ def test_aa1446_repeat_and_ending_routes_need_their_permissions(as_staff: Any, m
         seen.append(("ending", ()))
         return {"items": []}
 
-    monkeypatch.setattr(price_versions, "repeat_next_year", repeat)
+    monkeypatch.setattr(price_version_repeat, "repeat_next_year", repeat)
     monkeypatch.setattr(price_version_expiry, "ending", ending)
     maker, sales, content = as_staff(MAKER), as_staff(SALES), as_staff(CONTENT)
     assert maker.post(f"{PV}/repeat", json={}).status_code == 201

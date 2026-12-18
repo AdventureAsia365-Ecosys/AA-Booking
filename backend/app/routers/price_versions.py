@@ -34,7 +34,7 @@ from fastapi import APIRouter, Depends, Path, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.auth.staff import Staff, get_pool, require
-from app.catalog import price_version_batch, price_version_expiry, price_versions
+from app.catalog import price_version_batch, price_version_expiry, price_version_repeat, price_versions
 from app.pricing import seasons_admin
 from app.routers.catalog import PriceRowIn, SourceId
 
@@ -253,7 +253,7 @@ async def submit_version(
 async def repeat_version(version_id: VersionId, staff: CanWriteVersions, pool: Pool) -> dict[str, Any]:
     """AA-1446 "Repeat for next year": a new draft of the same tour, every range one calendar year on, ready to edit."""
     async with pool.acquire() as conn, conn.transaction():
-        return await price_versions.repeat_next_year(conn, staff, str(version_id))
+        return await price_version_repeat.repeat_next_year(conn, staff, str(version_id))
 
 
 @router.get("/booking/catalog/price-versions/{version_id}/import-file-drafts")

@@ -20,7 +20,7 @@ import asyncpg
 import pytest
 
 from app import mailer
-from app.catalog import price_version_expiry, price_versions, trip_plan_sync
+from app.catalog import price_version_expiry, price_version_repeat, price_versions, trip_plan_sync
 from app.errors import Invalid
 from app.jobs.queue import Job
 from app.pricing import seasons_admin
@@ -171,7 +171,7 @@ async def test_two_year_version_ranges_overlap_gaps_and_repeat(admin: asyncpg.Co
         assert published["status"] == "published"
         # Repeat for next year: a draft of the same tour, every range one year on, ready to edit.
         async with pool.acquire() as conn, conn.transaction():
-            nxt = await price_versions.repeat_next_year(conn, _staff(MAKER), vid)
+            nxt = await price_version_repeat.repeat_next_year(conn, _staff(MAKER), vid)
         assert (nxt["status"], nxt["replaces_id"], nxt["tariff_year"]) == ("draft", vid, published["tariff_year"] + 1)
         assert (nxt["travel_from"], nxt["travel_to"]) == (date(Y + 1, 11, 1), date(Y + 3, 10, 31))
         assert [(r["valid_from"], r["valid_to"], r["amount"]) for r in nxt["items"]] == [
@@ -274,7 +274,7 @@ async def test_each_reminder_step_is_announced_and_mailed_once(admin: asyncpg.Co
         async with pool.acquire() as conn:
             assert [i["id"] for i in (await price_version_expiry.ending(conn, today=last - timedelta(days=5)))["items"]]
         async with pool.acquire() as conn, conn.transaction():
-            nxt = await price_versions.repeat_next_year(conn, _staff(MAKER), draft["id"])
+            nxt = await price_version_repeat.repeat_next_year(conn, _staff(MAKER), draft["id"])
             sent = await price_versions.submit(conn, _staff(MAKER), nxt["id"], "Invented next-year prices")
             await price_versions.approve(conn, _staff(CHECKER, "admin"), nxt["id"], sent["diff_sha256"])
         async with pool.acquire() as conn:

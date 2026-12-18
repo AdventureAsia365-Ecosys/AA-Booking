@@ -234,9 +234,11 @@ function GapWarning({ detail }: { detail: VersionDetail }) {
   );
 }
 
-/** AA-1446: a draft of the next year from this version (every range one calendar year on), opened at once. */
+/** AA-1446: a draft of the next year from this version (every range one calendar year on), opened at once. Shown to
+ *  the people who make versions, on any version that is not a draft. */
 function RepeatNextYear({ detail, onOpen }: { detail: VersionDetail; onOpen: (id: string) => void }) {
   const t = useT(V);
+  const canWrite = useCan("price_version.write");
   const toast = useToast();
   const qc = useQueryClient();
   const repeat = useMutation({
@@ -248,6 +250,7 @@ function RepeatNextYear({ detail, onOpen }: { detail: VersionDetail; onOpen: (id
     },
     onError: (err) => toast.error(errorText(err, t("failed"))),
   });
+  if (!canWrite || detail.status === "draft") return null;
   return (
     <Button size="sm" variant="secondary" className="self-start" disabled={repeat.isPending} testId="version-repeat" onClick={() => repeat.mutate()}>
       {t("repeatNextYear")}
@@ -294,7 +297,7 @@ function VersionPanel({ id, onBack, onOpen }: { id: string; onBack: () => void; 
           {/* Above both branches, so the per-draft results of "Submit all drafts of this import file" stay shown after
               the opened draft turns pending (AA-1400). */}
           <ImportFileSubmit detail={d} />
-          {canWrite && d.status !== "draft" && <RepeatNextYear detail={d} onOpen={onOpen} />}
+          <RepeatNextYear detail={d} onOpen={onOpen} />
           <GapWarning detail={d} />
           {d.status === "draft" && d.created_by.id === me && canWrite ? (
             <>
