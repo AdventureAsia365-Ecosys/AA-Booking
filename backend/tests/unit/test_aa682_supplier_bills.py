@@ -183,8 +183,7 @@ def bill_body(**over: Any) -> dict[str, Any]:
 
 
 def test_permissions_follow_the_design() -> None:
-    # AA-1150 L7a; AA-1432: the standard role "B2B desk" (sales) reads no supplier bills.
-    assert PERMISSIONS["bill.read"] == frozenset({"admin", "contracting", "finance"})
+    assert PERMISSIONS["bill.read"] == frozenset({"admin", "contracting", "finance"})  # AA-1150 L7a; AA-1432: no sales
     assert PERMISSIONS["bill.write"] == PERMISSIONS["bill.approve"] == frozenset({"admin", "contracting"})
     assert PERMISSIONS["payout.write"] == frozenset({"admin"})
     assert not {"bill.read", "bill.write", "bill.approve", "payout.write"} & PREVIEW_PERMISSIONS

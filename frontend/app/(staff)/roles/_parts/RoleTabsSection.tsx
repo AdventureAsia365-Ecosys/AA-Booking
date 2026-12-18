@@ -10,7 +10,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { ApiError } from "@/lib/api/client";
 import { EDITED_ROLES, roleTabsApi, type EditedRole, type RoleTabs } from "@/lib/api/roleTabs";
-import type { BuiltInRole } from "@/lib/api/staffRoles";
+import type { BuiltInRole, StaffRoles } from "@/lib/api/staffRoles";
 import { TAB_IDS, canSeePage, roleName } from "@/lib/rbac";
 import { Button, Checkbox, DataTable, Pill, Section, useToast } from "@/ui";
 import { sameTabs, setTab, shownCount } from "@/ui/booking/roleTabs";
@@ -34,49 +34,33 @@ function tabRows(): TabRow[] {
 
 type Draft = Record<EditedRole, string[]>;
 
-export function RoleTabsSection({ builtin, loading }: { builtin: BuiltInRole[]; loading: boolean }) {
+export function RoleTabsSection({ data, loading }: { data: StaffRoles | undefined; loading: boolean }) {
   const t = useT(MSG);
-  const tx = useTx();
   const q = useQuery({ queryKey: ["role-tabs"], queryFn: () => roleTabsApi.get() });
   const saved = q.data;
   const [draft, setDraft] = useState<Draft | null>(null);
-  const current: Draft | null = draft ?? (saved ? saved.roles : null);
-  const caps = useMemo(() => new Map(builtin.map((r) => [r.code, r.capabilities])), [builtin]);
-  const opens = (role: string, tab: string) => canSeePage(caps.get(role) ?? [], `/${tab}`);
-  const dirty = !!draft && !!saved && EDITED_ROLES.some((r) => !sameTabs(draft[r], saved.roles[r]));
+  const current: Draft | null = draft ?? saved?.roles ?? null;
+  const opens = useOpens(data?.builtin);
   const save = useSave(() => setDraft(null));
   const columns = useColumns(current, opens, (role, tab, on) => {
-    if (!current) return;
-    setDraft({ ...current, [role]: setTab(TAB_IDS, current[role], tab, on) });
+    if (current) setDraft({ ...current, [role]: setTab(TAB_IDS, current[role], tab, on) });
   }, save.isPending);
-  const actions = (
-    <div className="flex gap-2">
-      <Button variant="ghost" disabled={!dirty || save.isPending} onClick={() => setDraft(null)}>
-        {t("Undo changes")}
-      </Button>
-      <Button variant="primary" disabled={!dirty || save.isPending} onClick={() => current && save.mutate(current)}>
-        {t("Save tabs")}
-      </Button>
-    </div>
-  );
   return (
     <Section
       title={t("Tabs per role")}
       description={t(
         "Each person holds one standard role and sees only the tabs ticked for it; other tabs are not shown and their links are refused. Admin sees every tab. Locked boxes are pages the role's permissions do not open.",
       )}
-      actions={actions}
+      actions={
+        <SaveActions
+          dirty={isDirty(draft, saved)}
+          busy={save.isPending}
+          onUndo={() => setDraft(null)}
+          onSave={() => current && save.mutate(current)}
+        />
+      }
     >
-      <div data-testid="role-tabs-summary" className="mb-2 flex flex-wrap gap-2 text-sm text-body">
-        {current
-          ? EDITED_ROLES.map((r) => (
-              <Pill key={r} tone="neutral">
-                {t("{0}: {1} tabs", tx(roleName(r)), shownCount(current[r], (tab) => opens(r, tab)))}
-              </Pill>
-            ))
-          : null}
-        {saved && !saved.configured ? <Pill tone="warning">{t("Default tabs (not saved yet)")}</Pill> : null}
-      </div>
+      <Summary current={current} saved={saved} opens={opens} />
       <DataTable<TabRow>
         searchable={false}
         tableId="role-tabs"
@@ -84,15 +68,65 @@ export function RoleTabsSection({ builtin, loading }: { builtin: BuiltInRole[]; 
         columns={columns}
         getRowId={(r) => r.id}
         loading={loading || q.isLoading}
-        error={q.error ? (q.error instanceof Error ? q.error.message : String(q.error)) : null}
+        error={errorText(q.error)}
       />
     </Section>
   );
 }
 
+type Opens = (role: string, tab: string) => boolean;
+
+/** Do a role's capabilities (the built-in matrix the Roles API lists) open the tab's page? */
+function useOpens(builtin: BuiltInRole[] | undefined): Opens {
+  const caps = useMemo(() => new Map((builtin ?? []).map((r) => [r.code, r.capabilities])), [builtin]);
+  return (role, tab) => canSeePage(caps.get(role) ?? [], `/${tab}`);
+}
+
+function isDirty(draft: Draft | null, saved: RoleTabs | undefined): boolean {
+  return !!draft && !!saved && EDITED_ROLES.some((r) => !sameTabs(draft[r], saved.roles[r]));
+}
+
+function errorText(e: unknown): string | null {
+  if (!e) return null;
+  return e instanceof Error ? e.message : String(e);
+}
+
+function SaveActions(props: { dirty: boolean; busy: boolean; onUndo: () => void; onSave: () => void }) {
+  const t = useT(MSG);
+  const off = !props.dirty || props.busy;
+  return (
+    <div className="flex gap-2">
+      <Button variant="ghost" disabled={off} onClick={props.onUndo}>
+        {t("Undo changes")}
+      </Button>
+      <Button variant="primary" disabled={off} onClick={props.onSave}>
+        {t("Save tabs")}
+      </Button>
+    </div>
+  );
+}
+
+/** How many tabs each edited role really sees, and a note while the row is not stored yet. */
+function Summary({ current, saved, opens }: { current: Draft | null; saved: RoleTabs | undefined; opens: Opens }) {
+  const t = useT(MSG);
+  const tx = useTx();
+  return (
+    <div data-testid="role-tabs-summary" className="mb-2 flex flex-wrap gap-2 text-sm text-body">
+      {EDITED_ROLES.map((r) =>
+        current ? (
+          <Pill key={r} tone="neutral">
+            {t("{0}: {1} tabs", tx(roleName(r)), shownCount(current[r], (tab) => opens(r, tab)))}
+          </Pill>
+        ) : null,
+      )}
+      {saved?.configured === false ? <Pill tone="warning">{t("Default tabs (not saved yet)")}</Pill> : null}
+    </div>
+  );
+}
+
 function useColumns(
   current: Draft | null,
-  opens: (role: string, tab: string) => boolean,
+  opens: Opens,
   onToggle: (role: EditedRole, tab: string, on: boolean) => void,
   busy: boolean,
 ): ColumnDef<TabRow, unknown>[] {

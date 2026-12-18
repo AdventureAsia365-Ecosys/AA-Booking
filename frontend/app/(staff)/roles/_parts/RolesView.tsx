@@ -71,7 +71,7 @@ function RolesBody() {
   return (
     <>
       <OwnerViewAs data={data} />
-      <RoleTabsSection builtin={data?.builtin ?? []} loading={q.isLoading} />
+      <RoleTabsSection data={data} loading={q.isLoading} />
       <CustomRolesSection
         roles={data?.custom ?? []}
         canEdit={canEdit}
