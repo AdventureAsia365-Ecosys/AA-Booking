@@ -25,21 +25,31 @@
 --        merged_into       uuid  the supplier of the new list that replaces a hidden one (FK, never itself); only
 --                          on a hidden supplier.
 --   2. booking.supplier_profile_option: kinds lead_source and contact_stage (CHECK replaced) and their 8 seed rows.
---   3. Register bk-100.
+--   3. booking.v_supply_suppliers (bk-073, contract supply.supplier.v1, read by the CIS content workspace) appends
+--      two columns: hidden (boolean) and merged_into (uuid), so the CIS supplier picker can leave hidden suppliers out
+--      and follow an old name to its replacement. The seven columns of bk-073 stay first and unchanged (append-only);
+--      SELECT stays with booking and cis_app, and cis_app still reads nothing behind the view.
+--   4. Register bk-100.
 --
--- Class: contract (root ADR 0017 d3): it alters an existing table, replaces a CHECK and inserts config rows. MIG-4:
+-- Class: contract (root ADR 0017 d3): it alters an existing table, replaces a CHECK, inserts config rows and changes
+-- a cross-owner contract view. MIG-4:
 -- shipped alone in a migration-only PR, applied on Dev by Infra Migration Apply once every job table is idle (root ADR
--- 0017a), then the AA-1430 code PR raises readiness to bk-100. The running code reads and writes none of it.
+-- 0017a), then the AA-1430 code PR raises readiness to bk-100. The running code reads and writes none of it; the CIS
+-- reader selects its columns by name, so the two appended view columns change nothing for it until CIS reads them.
 -- DM-6.1: contact_channel2 pii:contact; hidden_reason and lead_source_note pii:free_text; the rest conf:commercial.
 -- DM-7.1: no new table (supplier rows are kept as long as the supplier, as before).
--- Locks: ACCESS EXCLUSIVE on suppliers (about 70 rows) and supplier_profile_option (15 rows) for the length of this
--- file; lock_timeout 5s.
+-- Locks: ACCESS EXCLUSIVE on suppliers (about 70 rows), supplier_profile_option (15 rows) and v_supply_suppliers for
+-- the length of this file; lock_timeout 5s.
 -- Re-runnable (the Integration Tests replay every file): ADD COLUMN IF NOT EXISTS, DROP CONSTRAINT IF EXISTS + ADD,
--- CREATE INDEX IF NOT EXISTS, ON CONFLICT DO NOTHING.
+-- CREATE INDEX IF NOT EXISTS, ON CONFLICT DO NOTHING, CREATE OR REPLACE VIEW with the same columns. A re-run of bk-073
+-- after this file would drop the two view columns, which PostgreSQL refuses: DB Migrate never re-runs a registered
+-- file, and the test re-runs drop the view right before bk-073 (tests/integration/conftest.py
+-- run_073_dropping_later_view), then this file appends the columns again.
 -- Number: bk-100 (bk-099 is the last on main). If it moves, tools/github/mig_number.py renumbers the file name, this
 -- header, the seed actor, the registration and the tests that name it (git grep '100_' and 'bk-100').
 -- Rollback (DB Migrate run-script as bk_owner, after the code is reverted): DROP the new suppliers columns, CHECKs and
--- index; DELETE the seed:bk-100 option rows; the bk-067 kind CHECK; DELETE the bk-100 row of
+-- index; DELETE the seed:bk-100 option rows; the bk-067 kind CHECK; the view: DROP VIEW booking.v_supply_suppliers,
+-- then the bk-073 view text and its two SELECT grants (CREATE OR REPLACE cannot drop columns); DELETE the bk-100 row of
 -- shared.schema_versions.
 
 BEGIN;
@@ -55,6 +65,9 @@ BEGIN
     END IF;
     IF to_regclass('booking.supplier_profile_option') IS NULL THEN
         RAISE EXCEPTION 'bk-100: needs bk-067 (supplier profile options) first';
+    END IF;
+    IF to_regclass('booking.v_supply_suppliers') IS NULL THEN
+        RAISE EXCEPTION 'bk-100: needs bk-073 (booking.v_supply_suppliers for CIS) first';
     END IF;
     IF EXISTS (SELECT 1 FROM shared.schema_versions
                 WHERE version = 'bk-100' AND description NOT LIKE 'AA-1430:%') THEN
@@ -154,6 +167,31 @@ VALUES
      'seed:bk-100', 'seed:bk-100')
 ON CONFLICT DO NOTHING;
 
+-- ── 3. Hidden suppliers in the supplier list for CIS (supply.supplier.v1, columns appended) ──────────────────────
+
+CREATE OR REPLACE VIEW booking.v_supply_suppliers WITH (security_barrier = true) AS
+SELECT s.id,
+       s.code,
+       s.company_name,
+       s.categories,
+       s.country_code::text AS country_code,
+       s.status,
+       s.updated_at,
+       s.hidden_at IS NOT NULL AS hidden,
+       s.merged_into
+  FROM booking.suppliers s;
+
+COMMENT ON VIEW booking.v_supply_suppliers IS
+    'bk-073 (AA-1148), contract supply.supplier.v1: the identity of every AA supplier (id, code, company name, '
+    'categories, country, status, updated_at) for the CIS content workspace, which stores the id as a soft key '
+    '(raw_tours.supplier_id); bk-100 (AA-1430) appended hidden (an old supplier out of every picker, its links stay) '
+    'and merged_into (the supplier that replaces a hidden one). Never a contact, note, legal / tax / payment detail, '
+    'bank account or price. SELECT to cis_app. Columns append-only.';
+
+REVOKE INSERT, UPDATE, DELETE ON booking.v_supply_suppliers FROM booking;
+GRANT SELECT ON booking.v_supply_suppliers TO booking;
+GRANT SELECT ON booking.v_supply_suppliers TO cis_app;
+
 -- ── Grants ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 -- The table grants of bk-008 (suppliers: SELECT, INSERT, UPDATE) cover the new columns; supplier_profile_option keeps
@@ -181,11 +219,22 @@ BEGIN
        OR has_table_privilege('booking', 'booking.supplier_profile_option', 'DELETE') THEN
         RAISE EXCEPTION 'bk-100: role booking writes the new supplier columns and never deletes a supplier or a choice';
     END IF;
+    IF (SELECT array_agg(column_name::text ORDER BY ordinal_position) FROM information_schema.columns
+         WHERE table_schema = 'booking' AND table_name = 'v_supply_suppliers')
+       IS DISTINCT FROM ARRAY['id', 'code', 'company_name', 'categories', 'country_code', 'status', 'updated_at',
+                              'hidden', 'merged_into'] THEN
+        RAISE EXCEPTION 'bk-100: booking.v_supply_suppliers is not the seven bk-073 columns plus hidden, merged_into';
+    END IF;
+    IF NOT has_table_privilege('cis_app', 'booking.v_supply_suppliers', 'SELECT')
+       OR has_table_privilege('cis_app', 'booking.v_supply_suppliers', 'UPDATE')
+       OR has_table_privilege('cis_app', 'booking.suppliers', 'SELECT') THEN
+        RAISE EXCEPTION 'bk-100: cis_app reads booking.v_supply_suppliers, never writes it and never reads behind it';
+    END IF;
 END
 $$;
 
 INSERT INTO shared.schema_versions (version, applied_at, description)
-VALUES ('bk-100', now(), 'AA-1430: supplier countries_served, lead_source (+ note), contact_stage, specialties, contact_channel2, document_url, hidden_at/by/reason, merged_into, profile option kinds lead_source and contact_stage')
+VALUES ('bk-100', now(), 'AA-1430: supplier countries_served, lead_source (+ note), contact_stage, specialties, contact_channel2, document_url, hidden_at/by/reason, merged_into, profile option kinds lead_source and contact_stage, v_supply_suppliers columns hidden and merged_into')
 ON CONFLICT (version) DO NOTHING;
 
 COMMIT;

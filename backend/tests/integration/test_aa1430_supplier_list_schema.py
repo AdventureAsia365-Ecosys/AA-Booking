@@ -1,7 +1,8 @@
 """The real DMC list fields of a supplier (bk-100, AA-1430) on a real PostgreSQL: registration and re-run no-op,
 the new choice kinds and their seeds, the shapes of the new columns (countries, codes, lists, link), the hidden trio
-(all or none) and the merge link (only on a hidden supplier, never itself, never to a missing supplier). The running
-code reads and writes none of it until the code PR."""
+(all or none) and the merge link (only on a hidden supplier, never itself, never to a missing supplier), and the two
+columns appended to the CIS supplier list (hidden, merged_into). The running code reads and writes none of it until
+the code PR."""
 
 from __future__ import annotations
 
@@ -131,3 +132,38 @@ async def test_role_booking_writes_the_new_columns_and_never_deletes(admin: asyn
     for column in ("countries_served", "lead_source", "contact_stage", "hidden_at", "merged_into"):
         assert await admin.fetchval("SELECT has_column_privilege('booking', 'booking.suppliers', $1, 'UPDATE')", column)
     assert not await admin.fetchval("SELECT has_table_privilege('booking', 'booking.suppliers', 'DELETE')")
+
+
+async def test_the_cis_supplier_list_shows_hidden_and_the_replacement(admin: asyncpg.Connection) -> None:
+    cols = await admin.fetch(
+        "SELECT column_name FROM information_schema.columns WHERE table_schema = 'booking'"
+        " AND table_name = 'v_supply_suppliers' ORDER BY ordinal_position"
+    )
+    assert [r["column_name"] for r in cols] == [
+        *("id", "code", "company_name", "categories", "country_code", "status", "updated_at"),  # bk-073, unchanged
+        *("hidden", "merged_into"),
+    ]
+    old = await _supplier(admin, "Lane Test Old Copper Trails")
+    new = await _supplier(admin, "Lane Test New Copper Trails")
+    try:
+        await admin.execute(
+            "UPDATE booking.suppliers SET hidden_at = now(), hidden_by = 'test:aa1430', hidden_reason = 'old list',"
+            " merged_into = $2::uuid WHERE id = $1::uuid",
+            old,
+            new,
+        )
+        await admin.execute("SET ROLE cis_app")
+        try:
+            rows = await admin.fetch(
+                "SELECT id::text AS id, hidden, merged_into::text AS merged_into FROM booking.v_supply_suppliers"
+                " WHERE id = ANY($1::uuid[])",
+                [old, new],
+            )
+            with pytest.raises(asyncpg.InsufficientPrivilegeError):
+                await admin.fetch("SELECT hidden_reason FROM booking.suppliers LIMIT 1")
+        finally:
+            await admin.execute("RESET ROLE")
+        assert {r["id"]: (r["hidden"], r["merged_into"]) for r in rows} == {old: (True, new), new: (False, None)}
+    finally:
+        await admin.execute("UPDATE booking.suppliers SET merged_into = NULL WHERE id = $1::uuid", old)
+        await admin.execute("DELETE FROM booking.suppliers WHERE id = ANY($1::uuid[])", [old, new])
