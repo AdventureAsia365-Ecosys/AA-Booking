@@ -131,7 +131,8 @@ async def run_watch(conn: asyncpg.Connection, *, today: date, dry_run: bool = Fa
             title=f"Prices of {name} (version {r['version_no']}) end on {last}"[:200],
             message=(
                 f"{r['days_left']} days left. Make the next price version (Repeat for next year copies these ranges)"
-                " and have it approved before then; after the end agencies wait for new prices."
+                " and have it approved before then; after the end agencies cannot quote the tour until new prices are"
+                " approved (it is marked as waiting for new prices)."
             ),
             entity_type="price_list_version",
             entity_id=r["id"],

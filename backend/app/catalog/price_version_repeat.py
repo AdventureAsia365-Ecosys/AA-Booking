@@ -54,6 +54,12 @@ async def repeat_next_year(conn: asyncpg.Connection, staff: Staff, version_id: s
     )
     if moved:
         await pv._write_rows(conn, vid, other["trip_plan_id"], [pv._as_input(r) for r in moved], None, day)
-    facts = {"from_version": other["id"], "years": years, "travel_from": first, "travel_to": end - pv.ONE_DAY, "rows": len(moved)}
+    facts = {
+        "from_version": other["id"],
+        "years": years,
+        "travel_from": first,
+        "travel_to": end - pv.ONE_DAY,
+        "rows": len(moved),
+    }
     await pv._audit(conn, staff, "price_version.repeated", vid, other["source_id"], facts)
     return await pv.get_version(conn, staff, vid)

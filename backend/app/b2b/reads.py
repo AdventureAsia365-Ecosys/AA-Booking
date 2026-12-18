@@ -21,6 +21,9 @@
   caches products resyncs in full after the ``GET /assortment`` answer changes).
   Since AA-1356 (bk-080, Jira PR-33 rule R1: AA tours are private, FIT) ``has_fixed_departures`` is false on every
   product while the pricing policy switch ``b2b_fixed_departures_offered`` is off (:func:`app.b2b.departures.offered`).
+  Since 1.23 (AA-1446) a sellable plan priced from its own price versions whose last published price has ended, with
+  no later version pricing it yet, stays listed with ``awaiting_prices: true`` (the agency sees the tour waiting for
+  new prices, not gone); ``updated_at`` moves to the day after that price ended, so a delta sync sees it.
 - **FX rates**: the approved ``booking.fx_rates`` row in force on the asked date for every currency (plain rate, no
   buffer): the R17 "Booking's approved rates" source.
 - **Price parity** (ADR 0005a decision 1, warn never block): the plan's public "from" price per person. Since AA-1029
@@ -64,7 +67,8 @@ PARITY_BASIS = "per_person_2pax_low_season"
 # (status) and, since AA-986 L5, the catalog row of the tour (catalog.v_tour.updated_at follows the Master row, CIS
 # 273), so a tour that comes back into the catalog (restored) is listed again by a delta sync, and (AA-1189 D3) the
 # plan's price versions being published, withdrawn or superseded (a plan without components is offered whole while
-# a published version prices it). With updated_since,
+# a published version prices it) and (AA-1446) the day after the plan's last version price ended, once it has (the
+# product turns awaiting_prices that day with no row changing; $4 = today, UTC). With updated_since,
 # plans that stopped being sellable are listed too (sellable = false, no components), so a delta sync sees them go.
 LIVE_PRODUCTS_SQL = """
 SELECT p.id::text AS trip_plan_id, p.source_system, p.source_id, p.sellable,
@@ -78,7 +82,11 @@ SELECT p.id::text AS trip_plan_id, p.source_system, p.source_id, p.sellable,
            LEFT JOIN booking.services s ON s.id = c.service_id
            WHERE c.trip_plan_id = p.id), (
            SELECT greatest(max(v.approved_at), max(v.withdrawn_at), max(v.superseded_at))
-           FROM booking.price_list_versions v WHERE v.trip_plan_id = p.id)) AS updated_at,
+           FROM booking.price_list_versions v WHERE v.trip_plan_id = p.id), (
+           SELECT (max(r.valid_to) + 1)::timestamp AT TIME ZONE 'UTC'
+           FROM booking.trip_plan_prices r WHERE r.trip_plan_id = p.id AND r.channel = 'b2b'
+             AND r.version_id IS NOT NULL
+           HAVING max(r.valid_to) < $4::date)) AS updated_at,
        false AS withdrawn, NULL::text AS withdrawn_reason, p.child_age_max, p.infant_age_max
 FROM booking.trip_plans p
 JOIN LATERAL (SELECT t.updated_at FROM catalog.v_tour t
@@ -191,18 +199,20 @@ async def list_products(
     partner_id: str | None = None,
 ) -> dict[str, Any]:
     after = _decode_cursor(cursor)
+    day = today()
     if updated_since is not None and updated_since.tzinfo is None:
         updated_since = updated_since.replace(tzinfo=UTC)
     async with pool.acquire() as conn:
         try:
             withdrawn = updated_since is not None and await liveness.view_ready(conn, liveness.RETIRED_VIEW)
-            rows = await conn.fetch(products_sql(withdrawn), after, updated_since, limit)
+            rows = await conn.fetch(products_sql(withdrawn), after, updated_since, limit, day)
         except CATALOG_ERRORS:
             raise B2BError("unavailable", "the catalog is not readable right now", retry_after_s=60) from None
         next_cursor = _encode_cursor(rows[-1]["source_id"]) if len(rows) == limit else None
         rows = await _assorted(conn, rows, partner_id, delta=updated_since is not None)
         parts = await components_by_plan(conn, [r["trip_plan_id"] for r in rows if r["sellable"]])
-        await _add_hand_priced(conn, parts)
+        hand = await _add_hand_priced(conn, parts)
+        awaiting = await hand_price.awaiting_prices(conn, hand, day)
         defaults = await default_age_bands(conn)
         departures_offered = await departures.offered(conn, datetime.now(UTC).date()) if rows else False
     items = [
@@ -218,20 +228,29 @@ async def list_products(
             "age_bands": None
             if r.get("withdrawn")
             else age_bands(r.get("child_age_max"), r.get("infant_age_max"), defaults),
+            "awaiting_prices": r["trip_plan_id"] in awaiting and bool(r["sellable"]),
         }
         for r in rows
     ]
     return {"items": items, "next_cursor": next_cursor}
 
 
-async def _add_hand_priced(conn: asyncpg.Connection, parts: dict[str, list[dict[str, Any]]]) -> None:
+async def _add_hand_priced(conn: asyncpg.Connection, parts: dict[str, list[dict[str, Any]]]) -> dict[str, bool]:
     """AA-1189 D3 (S300 live proof): a sellable plan without components that is priced from a published price version
     (:func:`app.b2b.hand_price.hand_plans`) is quoted as a whole (``tp:<plan>``), so it lists that one component.
-    Without it the product had no component and no agency client could ask for its quote."""
+    Without it the product had no component and no agency client could ask for its quote. AA-1446: it stays listed
+    after its last version ended (``awaiting_prices``). Returns the hand-priced plans (``{plan id: sellable}``)."""
     empty = [pid for pid, found in parts.items() if not found]
-    for pid, sellable in (await hand_price.hand_plans(conn, empty)).items():
+    hand = await hand_price.hand_plans(conn, empty)
+    for pid, sellable in hand.items():
         if sellable:
             parts[pid] = [plan_component(pid)]
+    return hand
+
+
+def today() -> date:
+    """Today in UTC (the products feed's day; a test moves it)."""
+    return datetime.now(UTC).date()
 
 
 async def _assorted(

@@ -177,6 +177,9 @@ class Product(Strict):
     withdrawn_reason: str | None = Field(default=None, max_length=64)
     # 1.7 (AA-1075): how AA splits travellers by age for this plan (null on a withdrawn row).
     age_bands: AgeBands | None = None
+    # 1.23 (AA-1446): a plan priced from its own price versions whose last published price ended and no later version
+    # prices yet: the tour waits for new prices (its quote answers 409 price_not_published until then).
+    awaiting_prices: bool = False
 
 
 class AssortmentCountry(Strict):

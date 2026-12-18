@@ -13,6 +13,7 @@ Names and amounts are invented."""
 
 from __future__ import annotations
 
+from datetime import date
 from decimal import Decimal as D
 from typing import Any
 
@@ -21,6 +22,7 @@ import httpx
 import pytest
 import pytest_asyncio
 
+from app.b2b import reads
 from tests.integration.conftest import make_sellable
 from tests.integration.price_versions_helper import purge_price_versions
 from tests.integration.test_bk019_b2b import (  # noqa: F401 — fixtures used by name
@@ -132,6 +134,19 @@ async def test_a_hand_priced_tour_is_quoted_from_its_published_version(
     page = await _ok(await c.get("/b2b/v1/products", headers=_m2m(m2m)))
     [product] = [i for i in page["items"] if i["tour"]["source_id"] == HAND_SOURCE]
     assert [x["component_id"] for x in product["components"]] == [f"tp:{plan_id}"]
+    assert product["awaiting_prices"] is False
+
+    # AA-1446 (contract 1.23): after the version's last day the tour stays listed, waiting for new prices, and a
+    # delta sync sees it from the day after the last price (updated_at).
+    with pytest.MonkeyPatch.context() as later:
+        later.setattr(reads, "today", lambda: date(2027, 4, 2))
+        since = "2027-03-31T12:00:00Z"
+        ended = await _ok(await c.get("/b2b/v1/products", params={"updated_since": since}, headers=_m2m(m2m)))
+    [waiting] = [i for i in ended["items"] if i["tour"]["source_id"] == HAND_SOURCE]
+    assert waiting["awaiting_prices"] is True and [x["component_id"] for x in waiting["components"]] == [
+        f"tp:{plan_id}"
+    ]
+    assert waiting["updated_at"].startswith("2027-04-01T00:00:00")
 
     quote = await _ok(await _quote(c, m2m, [line]), 201)
     [priced] = quote["lines"]

@@ -11997,6 +11997,11 @@
               }
             ]
           },
+          "awaiting_prices": {
+            "default": false,
+            "title": "Awaiting Prices",
+            "type": "boolean"
+          },
           "components": {
             "items": {
               "$ref": "#/components/schemas/Component"

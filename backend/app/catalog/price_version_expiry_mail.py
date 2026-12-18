@@ -85,7 +85,8 @@ def render(row: Any, *, to: str, environment: str, admin_url: str) -> mailer.Mes
             lead = f"Một phiên bản giá tour đã xuất bản sẽ hết hạn sau {days}, và chưa có phiên bản nào nối tiếp."
             ask = (
                 "Hãy làm phiên bản giá tiếp theo (Lặp cho năm sau sao chép các khoảng ngày này) và cho duyệt trước "
-                "ngày đó; sau ngày kết thúc, đại lý thấy tour đang chờ giá mới."
+                "ngày đó; sau ngày kết thúc, đại lý không báo giá được tour cho tới khi giá mới được duyệt (tour được "
+                "đánh dấu đang chờ giá mới)."
             )
             labels = ("Tour", "Phiên bản", "Ngày đi cuối", "Còn lại")
             open_label = "Mở phiên bản"
@@ -93,7 +94,8 @@ def render(row: Any, *, to: str, environment: str, admin_url: str) -> mailer.Mes
             lead = f"A published tour price version ends in {days}, and no version follows it yet."
             ask = (
                 "Make the next price version (Repeat for next year copies these ranges) and have it approved before "
-                "then; after the end, agencies see the tour waiting for new prices."
+                "then; after the end, agencies cannot quote the tour until new prices are approved (it is marked as "
+                "waiting for new prices)."
             )
             labels = ("Tour", "Version", "Last travel day", "Days left")
             open_label = "Open the version"

@@ -4,9 +4,11 @@ business owner's pricing request of 18/12/2026).
 A tour's price version (:mod:`app.catalog.price_versions`) may cover up to two years of travel, each date range typed
 in it (a price row, a season range of a calendar) at most one year, and the pricing staff are reminded before a
 version runs out. Tech lead 18/12: the three numbers are settings an administrator changes on Pricing > Policy (the
-Booking settings registry: versioned, maker-checker, audited), never constants in code. bk-102 seeds 2 years, 1
-year, the steps 7, 30 and 60 days and the roles mailed (admin and contracting, the roles that make price versions); the tables keep only a technical bound against broken data (a season range at
-most ten years, bk-102). Read by :mod:`app.catalog.price_version_spans`.
+Booking settings registry: versioned, maker-checker, audited), never constants in code; so is who gets the end
+e-mail (review S315). bk-102 seeds 2 years, 1 year, the steps 7, 30 and 60 days and the roles mailed (admin and
+contracting, the roles that make price versions); the tables keep only a technical bound against broken data (a
+season range at most ten years, bk-102). Read by :mod:`app.catalog.price_version_spans` and (the roles)
+:mod:`app.catalog.price_version_expiry_mail`.
 
 :mod:`app.pricing.policy_params` builds a :class:`~app.pricing.policy_params.Param` from each spec here (plain data,
 so this module imports nothing from it but the cross checks).
