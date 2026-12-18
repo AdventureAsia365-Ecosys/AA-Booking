@@ -10,7 +10,9 @@ from typing import Any
 import pytest
 from openpyxl import Workbook, load_workbook
 
-from app.errors import Invalid
+from app.auth.staff import Staff
+from app.errors import Invalid, ServiceError
+from app.suppliers import hiding
 from app.suppliers import list_fields as lf
 from app.suppliers import list_import as li
 from app.suppliers import list_sheet as ls
@@ -274,3 +276,145 @@ def test_counts_cover_every_status() -> None:
     counts = li._counts(sheet, li.classify(ctx, sheet))
     assert counts == {"new": 1, "matched": 0, "unchanged": 1, "conflicting": 0, "invalid": 1, "rows": 3,
                       "skipped": 0, "to_hide": 0}  # fmt: skip
+
+
+# ── hiding and the import run, with the database calls faked ─────────────────
+
+STAFF = Staff("u-5", None, "Contracts", "contracting", True, "reviewer")
+
+
+class FakeConn:
+    """Answers the two direct queries of :mod:`app.suppliers.hiding` and records the writes."""
+
+    def __init__(self, pointing: str | None = None) -> None:
+        self.pointing = pointing
+        self.executed: list[tuple[str, tuple[Any, ...]]] = []
+
+    async def fetchval(self, sql: str, *args: Any) -> Any:
+        return self.pointing
+
+    async def execute(self, sql: str, *args: Any) -> str:
+        self.executed.append((sql, args))
+        return "UPDATE 1"
+
+
+def _fake_suppliers(monkeypatch: pytest.MonkeyPatch, *rows: dict[str, Any]) -> list[dict[str, Any]]:
+    by_ref = {r["code"]: r for r in rows} | {r["id"]: r for r in rows}
+    audits: list[dict[str, Any]] = []
+
+    async def resolve(conn: Any, ref: str, *, lock: bool = False) -> dict[str, Any]:
+        return {"hidden_reason": None, **by_ref[ref]}
+
+    async def record(conn: Any, **kw: Any) -> None:
+        audits.append(kw)
+
+    monkeypatch.setattr(hiding.service, "resolve_supplier", resolve)
+    monkeypatch.setattr(hiding.audit, "record", record)
+    return audits
+
+
+@pytest.mark.asyncio
+async def test_hide_writes_once_and_refuses_bad_targets(monkeypatch: pytest.MonkeyPatch) -> None:
+    old, new = _supplier("SUP-000020", "Old Lagoon Co"), _supplier("SUP-000021", "New Lagoon Co")
+    gone = _supplier("SUP-000022", "Gone Lagoon Co", hidden_at="t")
+    audits = _fake_suppliers(monkeypatch, old, new, gone)
+    conn = FakeConn()
+    out = await hiding.hide(conn, STAFF, "SUP-000020", reason="  old   list ", merged_into="SUP-000021")
+    assert out["changed"] == ["hidden"] and conn.executed[0][1][2:] == ("old list", new["id"])
+    assert audits[0]["action"] == "supplier.hidden" and "replaced by SUP-000021" in audits[0]["summary"]
+    for kwargs, code in (
+        ({"reason": " "}, "hide_reason_required"),
+        ({"reason": "x" * 301}, "hide_reason_too_long"),
+        ({"reason": "old", "merged_into": "SUP-000020"}, "merge_into_self"),
+        ({"reason": "old", "merged_into": "SUP-000022"}, "merge_target_hidden"),
+    ):
+        with pytest.raises(ServiceError) as err:
+            await hiding.hide(conn, STAFF, "SUP-000020", **kwargs)
+        assert err.value.code == code
+    with pytest.raises(ServiceError) as err:
+        await hiding.hide(FakeConn(pointing="SUP-000030"), STAFF, "SUP-000021", reason="old")
+    assert err.value.code == "supplier_is_merge_target"
+
+
+@pytest.mark.asyncio
+async def test_hide_again_with_the_same_values_and_unhide(monkeypatch: pytest.MonkeyPatch) -> None:
+    hidden = _supplier("SUP-000023", "Quiet Cove Co", hidden_at="t", hidden_reason="old")
+    shown = _supplier("SUP-000024", "Loud Cove Co")
+    audits = _fake_suppliers(monkeypatch, hidden, shown)
+    conn = FakeConn()
+    assert (await hiding.hide(conn, STAFF, "SUP-000023", reason="old"))["changed"] == []
+    assert (await hiding.unhide(conn, STAFF, "SUP-000024"))["changed"] == []
+    assert (await hiding.unhide(conn, STAFF, "SUP-000023"))["changed"] == ["hidden"]
+    assert [a["action"] for a in audits] == ["supplier.unhidden"] and len(conn.executed) == 1
+
+
+@pytest.mark.asyncio
+async def test_run_counts_only_then_applies_the_same_file(monkeypatch: pytest.MonkeyPatch) -> None:
+    ctx = _ctx(_supplier("SUP-000001", "Riverbend Journeys"), _supplier("SUP-000002", "Old Riverbend Co"))
+    calls: list[tuple[str, Any]] = []
+
+    async def max_rows(conn: Any) -> int:
+        return 100
+
+    async def context(conn: Any) -> li.Context:
+        return ctx
+
+    async def create(conn: Any, staff: Any, payload: dict[str, Any]) -> dict[str, Any]:
+        calls.append(("create", payload["company_name"], payload["categories"]))
+        return {"id": "id-new", "code": "SUP-000099"}
+
+    async def update(conn: Any, staff: Any, ref: str, changes: dict[str, Any]) -> dict[str, Any]:
+        calls.append(("update", ref, sorted(changes)))
+        return {}
+
+    async def hide(conn: Any, staff: Any, ref: str, *, reason: str, merged_into: str) -> dict[str, Any]:
+        calls.append(("hide", ref, merged_into))
+        return {}
+
+    async def record(conn: Any, **kw: Any) -> None:
+        calls.append(("audit", kw["action"], kw["after"]["counts"]["new"]))
+
+    monkeypatch.setattr(li.rate_sheet, "max_rows", max_rows)
+    monkeypatch.setattr(li, "context", context)
+    monkeypatch.setattr(li.service, "create_supplier", create)
+    monkeypatch.setattr(li.service, "update_supplier", update)
+    monkeypatch.setattr(li.hiding, "hide", hide)
+    monkeypatch.setattr(li.audit, "record", record)
+    data = _book([(None, "Fresh Lagoon Co", "VN", None, None, None, None, "SUP-000002"), (None, "Riverbend Journeys",
+                  "VN", "LA")])  # fmt: skip
+    counted = await li.run(None, STAFF, data, dry_run=True)  # type: ignore[arg-type]
+    assert counted["counts"]["new"] == 1 and counted["counts"]["to_hide"] == 1 and calls == []
+    with pytest.raises(ServiceError) as err:
+        await li.run(None, STAFF, data, dry_run=False, expected_sha256="0" * 64)  # type: ignore[arg-type]
+    assert err.value.code == "supplier_list_changed"
+    await li.run(None, STAFF, data, dry_run=False, expected_sha256=counted["sha256"])  # type: ignore[arg-type]
+    assert calls == [
+        ("create", "Fresh Lagoon Co", ["dmc"]),
+        ("hide", "id-SUP-000002", "id-new"),
+        ("update", "id-SUP-000001", ["countries_served"]),
+        ("audit", "supplier_list.imported", 1),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_refused_row_names_its_row_and_an_empty_sheet_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def max_rows(conn: Any) -> int:
+        return 100
+
+    async def context(conn: Any) -> li.Context:
+        return _ctx()
+
+    async def create(conn: Any, staff: Any, payload: dict[str, Any]) -> dict[str, Any]:
+        raise Invalid("destination_country_mismatch", "the place is elsewhere")
+
+    monkeypatch.setattr(li.rate_sheet, "max_rows", max_rows)
+    monkeypatch.setattr(li, "context", context)
+    monkeypatch.setattr(li.service, "create_supplier", create)
+    data = _book([(None, "Fresh Lagoon Co", "VN")])
+    counted = await li.run(None, STAFF, data, dry_run=True)  # type: ignore[arg-type]
+    with pytest.raises(Invalid) as err:
+        await li.run(None, STAFF, data, dry_run=False, expected_sha256=counted["sha256"])  # type: ignore[arg-type]
+    assert err.value.message.startswith("row 2: ")
+    with pytest.raises(Invalid) as err:
+        await li.run(None, STAFF, ls.template(), dry_run=True)  # type: ignore[arg-type]
+    assert err.value.code == "supplier_list_empty"
