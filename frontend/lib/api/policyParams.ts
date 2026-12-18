@@ -20,6 +20,9 @@ import { bkGet, bkSend } from "./client";
 import type { IsoDate, IsoDateTime } from "./types";
 
 const enc = encodeURIComponent;
+/** The list types written as comma-separated text; FREE_LISTS are taken as typed (the API checks each item). */
+const TEXT_LISTS: ReadonlySet<string> = new Set(["month_days", "codes", "domains"]);
+const FREE_LISTS: ReadonlySet<string> = new Set(["codes", "domains"]);
 
 export type ParamType =
   | "integer"
@@ -28,6 +31,7 @@ export type ParamType =
   | "month_day"
   | "month_days"
   | "codes"
+  | "domains" // AA-1430 (bk-100): domain names (the free-mail domains of the DMC list match)
   | "code" // AA-1153 (bk-069): one code from choices (the default board of a hotel night)
   | "currency_map"
   | "integers"
@@ -173,7 +177,7 @@ export function formatValue(
 ): string {
   if (value === null || value === undefined) return "—";
   if (type === "boolean") return value ? words.yes : words.no;
-  if (type === "month_days" || type === "codes") {
+  if (TEXT_LISTS.has(type)) {
     const list = value as string[];
     return list.length ? list.join(", ") : words.none;
   }
@@ -191,7 +195,7 @@ export function formatValue(
 export function valueToText(value: ParamValue | null | undefined, type: ParamType): string {
   if (value === null || value === undefined) return "";
   if (type === "pax_bands") return bandsToText(value as PaxBand[]);
-  if (type === "month_days" || type === "codes" || type === "integers") return (value as (string | number)[]).join(", ");
+  if (TEXT_LISTS.has(type) || type === "integers") return (value as (string | number)[]).join(", ");
   if (type === "currency_map" || type === "amount_map") return Object.entries(value as Record<string, string>).map(([k, v]) => `${k}=${v}`).join(", ");
   return String(value);
 }
@@ -205,7 +209,7 @@ export function textToValue(text: string, type: ParamType): ParamValue | null {
   if (type === "pax_bands") return textToBands(t);
   const parts = t ? t.split(",").map((p) => p.trim()).filter(Boolean) : [];
   if (type === "month_days") return parts.every((p) => /^\d{2}-\d{2}$/.test(p)) ? parts : null;
-  if (type === "codes") return parts;
+  if (FREE_LISTS.has(type)) return parts;
   if (type === "code") return t || null;
   if (type === "integers") return parts.length && parts.every((p) => /^\d+$/.test(p)) ? parts.map(Number) : null;
   if (type === "amount_map" || type === "currency_map") return textToMap(parts, type);

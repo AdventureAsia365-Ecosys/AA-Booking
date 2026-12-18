@@ -11,7 +11,10 @@ grid, ``app/supply/package_grid_export.py``). Publishing a contract also needs a
 contract with its rates and terms; ``app/suppliers/pack_import.py``), Check (``dry_run``) then Import. AA-1430: the
 real DMC list fields, ``POST /booking/suppliers/{ref}/hide`` / ``unhide`` (an old supplier leaves every picker, never
 deleted; ``app/suppliers/hiding.py``), ``GET /booking/supplier-lists/template`` and ``POST /booking/supplier-lists``
-(many suppliers in one sheet: a count-only run, then apply the same file; ``app/suppliers/list_import.py``).
+(many suppliers in one sheet: a count-only run, then apply the same file; ``app/suppliers/list_import.py``). The
+count-only run needs ``supply.read`` (pricing, sales and finance may count); apply needs ``supply.write`` (operations
+and admin; 403 ``forbidden``). Every apply is one import batch: ``GET /booking/supplier-lists/batches`` lists them,
+``POST /booking/supplier-lists/batches/{id}/undo`` reverts one (``app/suppliers/list_batches.py``).
 """
 
 from __future__ import annotations
@@ -30,7 +33,7 @@ from app.agency_billing import booking_terms
 from app.auth.staff import Staff, get_pool, require
 from app.errors import Invalid
 from app.routers.trip_cases import Email
-from app.suppliers import hiding, list_import, list_sheet, pack_import, pack_template, service
+from app.suppliers import hiding, list_batches, list_import, list_sheet, pack_import, pack_template, service
 from app.supply import contract_terms, package_grid_export, rate_review, rate_sheet, rate_sheet_export, template_lists
 
 router = APIRouter(prefix="/booking", tags=["suppliers"])
@@ -412,15 +415,31 @@ async def import_supplier_pack(
 # ── DMC list (AA-1430): many suppliers in one sheet, a count-only run, then apply ────
 
 
+class SupplierListDecision(BaseModel):
+    """The person's answer for one row: ``match`` for a possible duplicate (``new`` or a candidate's supplier code),
+    ``update`` for a matched supplier (``all``, the fields to write, or ``skip``)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    row: int = Field(ge=2, description="the sheet row (row 1 holds the headers)")
+    match: str | None = Field(default=None, max_length=64, pattern=r"^(new|[A-Za-z0-9-]{1,64})$")
+    update: Literal["all", "skip"] | list[Annotated[str, Field(max_length=40)]] | None = Field(
+        default=None, description="all, skip or the diff fields to write; none = only fill empty fields and add items"
+    )
+
+
 class SupplierListUpload(RateSheetUpload):
     expected_sha256: str | None = Field(
         default=None, pattern=r"^[0-9a-f]{64}$", description="the sha256 the count-only run returned (apply only)"
+    )
+    decisions: list[SupplierListDecision] | None = Field(
+        default=None, max_length=5000, description="per-row answers (possible duplicates, matched suppliers)"
     )
 
 
 @router.get("/supplier-lists/template")
 async def supplier_list_template(_: CanRead) -> Response:
-    """The blank DMC list: one header row and one EXAMPLE row."""
+    """The blank DMC list: one header row, one EXAMPLE row and the hidden template version."""
     return Response(
         content=list_sheet.template(),
         media_type=XLSX,
@@ -431,16 +450,41 @@ async def supplier_list_template(_: CanRead) -> Response:
 @router.post("/supplier-lists")
 async def import_supplier_list(
     body: SupplierListUpload,
-    staff: CanWrite,
+    staff: CanRead,
     pool: Pool,
     dry_run: Annotated[
-        bool, Query(description="count-only: new / matched / conflicting rows, nothing is written")
+        bool, Query(description="count-only: new / matched / possible duplicate / conflicting rows, nothing is written")
     ] = True,
 ) -> dict[str, Any]:
-    """Count-only by default. Apply (``dry_run=false`` with the sha256 of the count-only run) creates the new suppliers
-    pending activation, fills the matched ones and hides the replaced old suppliers, in one transaction."""
+    """Count-only by default (``supply.read``). Apply (``dry_run=false`` with the sha256 of the count-only run;
+    ``supply.write``) creates the new suppliers pending activation, writes the chosen fields of the matched ones and
+    hides the replaced old suppliers, in one transaction and one import batch."""
     data = decode_sheet(body.data_base64)
+    decisions = [d.model_dump() for d in body.decisions or []]
     async with pool.acquire() as conn, conn.transaction():
         return await list_import.run(
-            conn, staff, data, dry_run=dry_run, expected_sha256=body.expected_sha256, filename=body.filename
+            conn,
+            staff,
+            data,
+            dry_run=dry_run,
+            expected_sha256=body.expected_sha256,
+            filename=body.filename,
+            decisions=decisions,
         )
+
+
+@router.get("/supplier-lists/batches")
+async def supplier_list_batches(_: CanRead, pool: Pool) -> dict[str, Any]:
+    """The latest DMC list imports, newest first (who, when, file, counts, undone)."""
+    async with pool.acquire() as conn:
+        return {"items": await list_batches.recent(conn)}
+
+
+@router.post("/supplier-lists/batches/{batch_id}/undo")
+async def undo_supplier_list_batch(
+    batch_id: Annotated[UUID, Path(description="the import batch id")], staff: CanWrite, pool: Pool
+) -> dict[str, Any]:
+    """Revert one import: field changes back, hidden suppliers shown again, created suppliers hidden (never deleted);
+    409 when a supplier changed after it or it was undone already."""
+    async with pool.acquire() as conn, conn.transaction():
+        return await list_batches.undo(conn, staff, str(batch_id))

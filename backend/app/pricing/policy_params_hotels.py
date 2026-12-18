@@ -14,7 +14,10 @@ Section "hotels" of Pricing > Policy, approved by the pricing group. :mod:`app.p
 - AA-1153 part 2 (bk-072, B8 / T10): the release days an allotment term gets when it names none, read by
   :mod:`app.supply.restrictions` (the term form) and :mod:`app.supply.rate_sheet_inventory` (the Inventory sheet);
   the most rows of one rate-sheet workbook, read by :mod:`app.supply.rate_sheet` (import) and
-  :mod:`app.supply.rate_sheet_export` (export: a bigger contract is refused, so an exported sheet always imports back).
+  :mod:`app.supply.rate_sheet_export` (export: a bigger contract is refused, so an exported sheet always imports back);
+- AA-1430 (bk-100, tech lead 18/12): the two duplicate-supplier settings of the DMC list import, read by
+  :mod:`app.suppliers.list_match`: the name similarity that makes a row a possible duplicate, and the free-mail domains
+  an e-mail never matches on.
 """
 
 from __future__ import annotations
@@ -31,6 +34,8 @@ JUMP_WARN_PCT = "rate_sheet_jump_warn_pct"
 DEFAULT_BOARD = "hotel_default_board"
 RELEASE_DAYS_DEFAULT = "allotment_release_days_default"
 SHEET_MAX_ROWS = "rate_sheet_max_rows"
+SUPPLIER_NAME_MATCH_PCT = "supplier_name_match_pct"  # AA-1430 (bk-100)
+SUPPLIER_FREE_MAIL = "supplier_free_mail_domains"  # AA-1430 (bk-100)
 BOARDS = ("RO", "BB", "HB", "FB", "AI")  # = app.supply.rates.MEAL_PLANS (a unit test keeps them equal)
 MATCH_KEYS = (MATCH_BLOCK_PCT, MATCH_BLOCK_M, MATCH_WARN_PCT, MATCH_WARN_M)
 
@@ -157,5 +162,31 @@ SPECS: tuple[dict[str, Any], ...] = (
         "section": "hotels",
         "minimum": Decimal("100"),
         "maximum": Decimal("5000"),
+    },
+    {
+        "key": SUPPLIER_NAME_MATCH_PCT,
+        "type": "integer",
+        "unit": "%",
+        "question": "AA-1430",
+        "group": "pricing",
+        "label": "DMC list: name similarity of a possible duplicate (%)",
+        "help": "A DMC list row whose cleaned name is at least this similar to a supplier of the same country is a "
+        "possible duplicate: the person links it to the supplier or creates a new one; never merged on its own.",
+        "used_by": "app.suppliers.list_match",
+        "section": "hotels",
+        "minimum": Decimal("50"),
+        "maximum": Decimal("100"),
+    },
+    {
+        "key": SUPPLIER_FREE_MAIL,
+        "type": "domains",
+        "unit": None,
+        "question": "AA-1430",
+        "group": "pricing",
+        "label": "DMC list: shared e-mail domains (never a match)",
+        "help": "E-mail domains many companies use (gmail.com, ...): a contact e-mail on one of them never matches a "
+        "DMC list row to a supplier.",
+        "used_by": "app.suppliers.list_match",
+        "section": "hotels",
     },
 )

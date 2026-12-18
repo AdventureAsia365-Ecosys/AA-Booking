@@ -1,6 +1,8 @@
 """AA-1430 without a database: the DMC list fields (shapes, filters), the DMC list workbook (template, parser, upload
-safety) and the count-only sorting of its rows (new / matched / unchanged / conflicting / invalid, hidden suppliers
-followed to their replacement, Replaces). Invented supplier names only."""
+safety, template version, bank columns, row shapes), the duplicate keys (tax code, e-mail domain, cleaned name,
+similar names as possible duplicates), the count-only sorting of its rows (new / matched / unchanged / possible
+duplicate / conflicting / invalid, field diffs, hidden suppliers followed to their replacement, Replaces), the per-row
+decisions of apply and the apply right. Invented supplier names only."""
 
 from __future__ import annotations
 
@@ -15,18 +17,28 @@ from app.errors import Invalid, ServiceError
 from app.suppliers import hiding
 from app.suppliers import list_fields as lf
 from app.suppliers import list_import as li
+from app.suppliers import list_match as lm
 from app.suppliers import list_sheet as ls
 
 HEAD = ("Supplier code", "Company name", "Country", "Countries served", "Source", "Stage", "Contact email", "Replaces")
 
 
-def _book(rows: list[tuple[Any, ...]], head: tuple[str, ...] = HEAD, title: str = "DMC list") -> bytes:
+def _book(
+    rows: list[tuple[Any, ...]],
+    head: tuple[str, ...] = HEAD,
+    title: str = "DMC list",
+    version: int | None = ls.TEMPLATE_VERSION,
+) -> bytes:
     wb = Workbook()
     ws = wb.active
     ws.title = title
     ws.append(list(head))
     for row in rows:
         ws.append(list(row))
+    if version is not None:
+        mark = wb.create_sheet(ls.TEMPLATE_SHEET)
+        mark.append([ls.TEMPLATE_MARK, version])
+        mark.sheet_state = "hidden"
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
@@ -42,6 +54,7 @@ def _supplier(code: str, name: str, country: str | None = "VN", **kw: Any) -> di
         "countries_served": [],
         "specialties": [],
         "contact_email": None,
+        "tax_code": None,
         "lead_source": None,
         "contact_stage": None,
         "hidden_at": None,
@@ -56,11 +69,13 @@ def _ctx(*suppliers: dict[str, Any]) -> li.Context:
         "contact_stage": {"to_contact": "to_contact", "to contact": "to_contact"},
     }
     countries = {"VN": "VN", "viet nam": "VN", "LA": "LA", "laos": "LA", "KH": "KH", "cambodia": "KH"}
-    return li.Context(options, countries, list(suppliers))
+    return li.Context(options, countries, list(suppliers), lm.Settings(85, frozenset({"gmail.com", "yahoo.com"})))
 
 
-def _sort(ctx: li.Context, rows: list[tuple[Any, ...]]) -> list[dict[str, Any]]:
-    return [r.out() for r in li.classify(ctx, ls.parse(_book(rows), 100))]
+def _sort(
+    ctx: li.Context, rows: list[tuple[Any, ...]], head: tuple[str, ...] = HEAD, decisions: dict[int, Any] | None = None
+) -> list[dict[str, Any]]:
+    return [r.out() for r in li.classify(ctx, ls.parse(_book(rows, head), 100), decisions)]
 
 
 # ── list_fields ──────────────────────────────────────────────────────────────
@@ -179,9 +194,9 @@ def test_parse_reads_headers_by_name_and_splits_lists() -> None:
 def test_parse_refuses_a_sheet_without_names_and_too_many_rows() -> None:
     with pytest.raises(Invalid) as err:
         ls.parse(_book([("x",)], head=("Country",)), 10)
-    assert err.value.code == "supplier_list_no_name_column"
+    assert err.value.code == "supplier_list_template" and "Company name" in err.value.message
     with pytest.raises(Invalid) as err:
-        ls.parse(_book([(None, f"Co {i}") for i in range(4)]), 3)
+        ls.parse(_book([(None, f"Co {i}", "VN") for i in range(4)]), 3)
     assert err.value.code == "supplier_list_too_many_rows"
     with pytest.raises(Invalid):
         ls.parse(b"not a workbook", 10)
@@ -220,7 +235,8 @@ def test_new_matched_unchanged_conflicting_and_invalid_rows() -> None:
     assert [r["status"] for r in rows] == ["new", "matched", "unchanged", "conflicting", "invalid", "invalid"]
     assert rows[0]["country_code"] == "VN"
     assert rows[1]["supplier_code"] == "SUP-000001" and rows[1]["changes"] == ["countries_served"]
-    assert any("differs" in p for p in rows[3]["problems"])
+    assert rows[1]["matched_by"] == "email_domain"
+    assert rows[3]["problems"] == ["the same supplier as row 3"]
     assert "Atlantis" in rows[4]["problems"][0]
 
 
@@ -230,11 +246,17 @@ def test_the_same_supplier_twice_is_a_conflict() -> None:
     assert "row 2" in rows[1]["problems"][0]
 
 
-def test_a_name_shared_by_two_suppliers_needs_a_code_or_country() -> None:
-    ctx = _ctx(_supplier("SUP-000003", "Harbor Lights", "VN"), _supplier("SUP-000004", "Harbor Lights", "LA"))
-    rows = _sort(ctx, [(None, "Harbor Lights"), (None, "Harbor Lights", "LA"), ("SUP-000099", "Harbor Lights")])
-    assert [r["status"] for r in rows] == ["conflicting", "unchanged", "invalid"]
-    assert rows[1]["supplier_code"] == "SUP-000004"
+def test_a_name_shared_by_two_suppliers_is_a_possible_duplicate() -> None:
+    ctx = _ctx(
+        _supplier("SUP-000003", "Harbor Lights", "VN"),
+        _supplier("SUP-000004", "Harbor Lights", "LA"),
+        _supplier("SUP-000005", "Harbor Lights Co., Ltd", None),
+    )
+    rows = _sort(ctx, [(None, "Harbor Lights", "VN"), ("SUP-000004", "Harbor Lights", "LA"), ("SUP-000099", "X", "VN")])
+    assert [r["status"] for r in rows] == ["possible_duplicate", "unchanged", "invalid"]
+    assert {c["code"] for c in rows[0]["candidates"]} == {"SUP-000003", "SUP-000005"}
+    assert rows[0]["supplier_code"] is None  # never merged on its own
+    assert rows[1]["supplier_code"] == "SUP-000004" and rows[1]["matched_by"] == "code"
 
 
 def test_a_hidden_supplier_is_followed_to_its_replacement() -> None:
@@ -257,11 +279,11 @@ def test_replaces_names_old_suppliers_by_code_or_exact_name() -> None:
     rows = _sort(
         ctx,
         [
-            ("SUP-000010", "Saffron Road DMC", None, None, None, None, None, "old saffron co; SUP-000011; SUP-000013"),
+            ("SUP-000010", "Saffron Road DMC", "VN", None, None, None, None, "old saffron co; SUP-000011; SUP-000013"),
             (None, "Fresh Co", "VN", None, None, None, None, "SUP-000014"),
             (None, "Third Co", "VN", None, None, None, None, "Nobody Co"),
             (None, "Fourth Co", "VN", None, None, None, None, "SUP-000012"),
-            ("SUP-000010", "Saffron Road DMC", None, None, None, None, None, "SUP-000010"),
+            ("SUP-000010", "Saffron Road DMC", "VN", None, None, None, None, "SUP-000010"),
         ],
     )
     assert rows[0]["status"] == "matched" and rows[0]["replaces"] == ["SUP-000013"]
@@ -279,8 +301,8 @@ def test_replaces_across_rows_is_checked_before_apply() -> None:
     rows = _sort(
         _ctx(a, b, c, d, e, pointer),
         [
-            ("SUP-000031", "Cedar 1 Co", None, None, None, None, None, "SUP-000032"),  # A replaces B
-            ("SUP-000033", "Cedar 3 Co", None, None, None, None, None, "SUP-000031"),  # C replaces A: a chain
+            ("SUP-000031", "Cedar 1 Co", "VN", None, None, None, None, "SUP-000032"),  # A replaces B
+            ("SUP-000033", "Cedar 3 Co", "VN", None, None, None, None, "SUP-000031"),  # C replaces A: a chain
             (None, "Birch One Co", "VN", None, None, None, None, "SUP-000034"),  # two rows replace D
             (None, "Birch Two Co", "VN", None, None, None, None, "SUP-000034"),
             (None, "Birch Three Co", "VN", None, None, None, None, "SUP-000035"),  # E, which a hidden one points to
@@ -291,7 +313,7 @@ def test_replaces_across_rows_is_checked_before_apply() -> None:
     assert rows[2]["problems"] == ["Replaces: SUP-000034 is also replaced by row 5"]
     assert rows[4]["replaces"] == ["SUP-000035"] and "SUP-000036 pointed to SUP-000035" in rows[4]["notes"][0]
     ctx = _ctx(a, b)
-    sheet = ls.parse(_book([("SUP-000031", "Cedar 1 Co", None, None, None, None, None, "SUP-000032; SUP-000032")]), 10)
+    sheet = ls.parse(_book([("SUP-000031", "Cedar 1 Co", "VN", None, None, None, None, "SUP-000032; SUP-000032")]), 10)
     assert li._counts(sheet, li.classify(ctx, sheet))["to_hide"] == 1  # the same name twice in one cell
 
 
@@ -299,13 +321,33 @@ def test_counts_cover_every_status() -> None:
     ctx = _ctx(_supplier("SUP-000001", "Riverbend Journeys"))
     sheet = ls.parse(_book([(None, "New Co", "VN"), (None, "Riverbend Journeys", "VN"), (None, None, "VN")]), 10)
     counts = li._counts(sheet, li.classify(ctx, sheet))
-    assert counts == {"new": 1, "matched": 0, "unchanged": 1, "conflicting": 0, "invalid": 1, "rows": 3,
-                      "skipped": 0, "to_hide": 0}  # fmt: skip
+    assert counts == {"new": 1, "matched": 0, "unchanged": 1, "possible_duplicate": 0, "conflicting": 0,
+                      "invalid": 1, "rows": 3, "skipped": 0, "to_hide": 0, "bank_ignored": 0}  # fmt: skip
 
 
 # ── hiding and the import run, with the database calls faked ─────────────────
 
 STAFF = Staff("u-5", None, "Contracts", "contracting", True, "reviewer")
+SALES = Staff("u-6", None, "Sales", "sales", True, "reviewer")
+
+
+class FakeRecorder:
+    def __init__(self) -> None:
+        self.batch_id, self.seq, self.rows = "batch-1", 0, []
+
+    async def add(self, supplier_id: str, row: Any, kind: str, before: Any, after: Any) -> None:
+        self.seq += 1
+        self.rows.append((supplier_id, kind, before, after))
+
+
+def _fake_batch(monkeypatch: pytest.MonkeyPatch) -> FakeRecorder:
+    rec = FakeRecorder()
+
+    async def open_batch(conn: Any, staff: Any, sha256: str, filename: Any, counts: Any) -> FakeRecorder:
+        return rec
+
+    monkeypatch.setattr(li.list_batches, "open_batch", open_batch)
+    return rec
 
 
 class FakeConn:
@@ -391,7 +433,7 @@ async def test_run_counts_only_then_applies_the_same_file(monkeypatch: pytest.Mo
 
     async def update(conn: Any, staff: Any, ref: str, changes: dict[str, Any]) -> dict[str, Any]:
         calls.append(("update", ref, sorted(changes)))
-        return {}
+        return {**changes, "changed": sorted(changes)}
 
     async def hide(conn: Any, staff: Any, ref: str, *, reason: str, merged_into: str) -> dict[str, Any]:
         calls.append(("hide", ref, merged_into))
@@ -400,6 +442,7 @@ async def test_run_counts_only_then_applies_the_same_file(monkeypatch: pytest.Mo
     async def record(conn: Any, **kw: Any) -> None:
         calls.append(("audit", kw["action"], kw["after"]["counts"]["new"]))
 
+    rec = _fake_batch(monkeypatch)
     monkeypatch.setattr(li.rate_sheet, "max_rows", max_rows)
     monkeypatch.setattr(li, "context", context)
     monkeypatch.setattr(li.service, "create_supplier", create)
@@ -421,6 +464,13 @@ async def test_run_counts_only_then_applies_the_same_file(monkeypatch: pytest.Mo
         ("update", "id-SUP-000001", ["countries_served"]),
         ("audit", "supplier_list.imported", 1),
     ]
+    assert [(r[0], r[1]) for r in rec.rows] == [
+        ("id-new", "created"),
+        ("id-SUP-000003", "repointed"),
+        ("id-SUP-000002", "hidden"),
+        ("id-SUP-000001", "updated"),
+    ]
+    assert rec.rows[3][2:] == ({"countries_served": []}, {"countries_served": ["LA"]})
 
 
 @pytest.mark.asyncio
@@ -437,6 +487,7 @@ async def test_a_refused_row_names_its_row_and_an_empty_sheet_is_refused(monkeyp
     monkeypatch.setattr(li.rate_sheet, "max_rows", max_rows)
     monkeypatch.setattr(li, "context", context)
     monkeypatch.setattr(li.service, "create_supplier", create)
+    _fake_batch(monkeypatch)
     data = _book([(None, "Fresh Lagoon Co", "VN")])
     counted = await li.run(None, STAFF, data, dry_run=True)  # type: ignore[arg-type]
     with pytest.raises(Invalid) as err:
@@ -445,3 +496,164 @@ async def test_a_refused_row_names_its_row_and_an_empty_sheet_is_refused(monkeyp
     with pytest.raises(Invalid) as err:
         await li.run(None, STAFF, ls.template(), dry_run=True)  # type: ignore[arg-type]
     assert err.value.code == "supplier_list_empty"
+
+
+# ── tech lead 18/12: duplicate keys, diffs, decisions, template, bank columns, row shapes, the apply right ─────────
+
+FULL = ("Supplier code", "Company name", "Country", "Contact email", "Contact phone", "Tax code", "Website")
+
+
+def test_clean_name_strips_accents_case_and_legal_words() -> None:
+    assert lm.clean_name("Công ty TNHH Đèn Lồng Travel Co., Ltd") == "den long"
+    assert lm.clean_name("LANTERN TRAILS JSC") == lm.clean_name("Lantern-Trails Tours") == "lantern trails"
+    assert lm.clean_name("Travel Co Ltd") == "travel co ltd"  # only such words: kept
+    assert lm.tax_key(" 0312-345.678 ") == "0312345678"
+    assert lm.mail_domain("Sales@Lantern.Example ") == "lantern.example" and lm.mail_domain("no-at") is None
+
+
+def test_the_keys_in_order_tax_code_then_mail_domain_then_name() -> None:
+    by_tax = _supplier("SUP-000041", "Totally Other Name", tax_code="0312345678")
+    by_mail = _supplier("SUP-000042", "Another Name", contact_email="ops@lantern.example")
+    by_name = _supplier("SUP-000043", "Lantern Trails Co., Ltd")
+    free = _supplier("SUP-000044", "Gmail User Co", contact_email="someone@gmail.com")
+    rows = _sort(
+        _ctx(by_tax, by_mail, by_name, free),
+        [
+            (None, "Lantern Trails", "VN", "sales@lantern.example", None, "0312-345-678"),
+            (None, "Lantern Trails", "VN", "sales@lantern.example"),
+            (None, "Lantern Trails JSC", "VN", "x@gmail.com"),
+        ],
+        head=FULL,
+    )
+    assert [(r["supplier_code"], r["matched_by"]) for r in rows] == [
+        ("SUP-000041", "tax_code"), ("SUP-000042", "email_domain"), ("SUP-000043", "name")]  # fmt: skip
+    assert all(r["status"] != "possible_duplicate" for r in rows)
+
+
+def test_a_similar_name_is_a_possible_duplicate_the_person_resolves() -> None:
+    known = _supplier("SUP-000051", "Lantern Trail Adventures")
+    hidden = _supplier("SUP-000052", "Lantern Trail Adventure", hidden_at="t")
+    rows = [(None, "Lantern Trails Adventure Co", "VN")]
+    [row] = _sort(_ctx(known, hidden), rows, head=FULL)
+    assert row["status"] == "possible_duplicate" and row["supplier_code"] is None
+    assert [c["code"] for c in row["candidates"]] == ["SUP-000051"]  # hidden ones are never offered
+    assert row["candidates"][0]["similarity"] >= 85 and row["candidates"][0]["by"] == "similar_name"
+    [linked] = _sort(_ctx(known, hidden), rows, head=FULL, decisions={2: {"match": "sup-000051"}})
+    assert (linked["status"], linked["supplier_code"], linked["matched_by"]) == ("unchanged", "SUP-000051", "linked")
+    [created] = _sort(_ctx(known, hidden), rows, head=FULL, decisions={2: {"match": "new"}})
+    assert created["status"] == "new" and created["resolution"] == "new"
+    with pytest.raises(Invalid) as err:
+        _sort(_ctx(known, hidden), rows, head=FULL, decisions={2: {"match": "SUP-000052"}})
+    assert err.value.code == "supplier_list_bad_decision"
+    with pytest.raises(Invalid):
+        _sort(_ctx(known), rows, head=FULL, decisions={9: {"match": "new"}})
+    assert _sort(_ctx(_supplier("SUP-000053", "Lantern Trail Adventures", "LA")), rows, head=FULL)[0]["status"] == "new"
+
+
+def test_the_diff_lists_old_and_new_and_a_blank_never_overwrites() -> None:
+    stored = _supplier("SUP-000061", "Riverbend Journeys", contact_email="ops@riverbend.example", website=None,
+                       contact_phone="+84 28 0000 0000")  # fmt: skip
+    rows = _sort(
+        _ctx(stored),
+        [
+            (
+                "SUP-000061",
+                "Riverbend Journeys",
+                "VN",
+                "sales@riverbend.example",
+                None,
+                None,
+                "https://riverbend.example",
+            )
+        ],
+        head=FULL,
+    )
+    assert rows[0]["status"] == "matched"
+    assert rows[0]["diff"] == [
+        {"field": "contact_email", "old": "ops@riverbend.example", "new": "sales@riverbend.example", "kind": "replace"},
+        {"field": "website", "old": None, "new": "https://riverbend.example", "kind": "fill"},
+    ]
+    assert "contact_phone" not in rows[0]["changes"]  # the blank phone cell keeps the stored phone
+
+
+def _planned(update: Any) -> li.Result:
+    stored = _supplier("SUP-000061", "Riverbend Journeys", contact_email="ops@riverbend.example", website=None)
+    ctx = _ctx(stored)
+    sheet = ls.parse(_book([("SUP-000061", "Riverbend Journeys", "VN", "new@riverbend.example", None, None,
+                             "https://riverbend.example")], FULL), 10)  # fmt: skip
+    results = li.classify(ctx, sheet)
+    li.plan(results, {2: {"row": 2, "update": update}} if update is not None else {})
+    return results[0]
+
+
+def test_apply_writes_all_the_chosen_fields_only_or_skips() -> None:
+    assert _planned("all").writes == {"contact_email": "new@riverbend.example", "website": "https://riverbend.example"}
+    assert _planned(["contact_email"]).writes == {"contact_email": "new@riverbend.example"}
+    skipped = _planned("skip")
+    assert skipped.action == "skip" and skipped.writes == {}
+    default = _planned(None)  # no choice: fill empty fields only, never replace a stored value
+    assert default.writes == {"website": "https://riverbend.example"} and "contact_email" in default.notes[-1]
+    with pytest.raises(Invalid) as err:
+        _planned(["tax_code"])
+    assert err.value.code == "supplier_list_bad_decision"
+
+
+def test_bank_columns_are_never_read_and_the_row_says_where_to_enter_them() -> None:
+    head = (*HEAD, "Bank account number", "SWIFT", "Payment instructions")
+    data = _book([(None, "Lantern Trails", "VN", None, None, None, None, None, "123-456", "ABCDVNVX", "wire it")], head)
+    sheet = ls.parse(data, 10)
+    [row] = sheet.rows
+    assert sheet.bank_headers == ["Bank account number", "SWIFT", "Payment instructions"]
+    assert row.bank_ignored and "123-456" not in str(row.values) and "ABCDVNVX" not in str(row.values)
+    [out] = [r.out() for r in li.classify(_ctx(), sheet)]
+    assert out["status"] == "new" and ls.BANK_NOTE in out["notes"]
+    assert li._counts(sheet, li.classify(_ctx(), sheet))["bank_ignored"] == 1
+
+
+def test_an_older_template_or_a_missing_column_is_refused_before_counting() -> None:
+    for version, says in ((None, "no template version"), (1, "template version 1")):
+        with pytest.raises(Invalid) as err:
+            ls.parse(_book([(None, "Lantern Trails", "VN")], version=version), 10)
+        assert err.value.code == "supplier_list_template" and says in err.value.message
+    with pytest.raises(Invalid) as err:
+        ls.parse(_book([(None, "Lantern Trails")], head=("Supplier code", "Company name")), 10)
+    assert "missing column(s): Country" in err.value.message
+    marks = load_workbook(io.BytesIO(ls.template()))[ls.TEMPLATE_SHEET]
+    assert marks.sheet_state == "hidden" and marks["B1"].value == ls.TEMPLATE_VERSION
+
+
+def test_bad_email_phone_country_and_missing_country_are_invalid_with_a_reason() -> None:
+    rows = _sort(
+        _ctx(),
+        [
+            (None, "Mail Co", "VN", "not-an-address"),
+            (None, "Phone Co", "VN", None, "call me"),
+            (None, "Short Phone Co", "VN", None, "12-34"),
+            (None, "Nowhere Co", "QQ"),
+            (None, "No Country Co", None),
+            (None, "Good Co", "VN", "a@good.example", "+84 (28) 3822-0000"),
+        ],
+        head=FULL,
+    )
+    assert [r["status"] for r in rows] == ["invalid"] * 5 + ["new"]
+    assert rows[0]["problems"] == ["Contact email: not-an-address is not an e-mail address"]
+    assert rows[1]["problems"] == ["Contact phone: call me is not a phone number"]
+    assert rows[2]["problems"] == ["Contact phone: 12-34 is not a phone number"]
+    assert "QQ" in rows[3]["problems"][0] and rows[4]["problems"] == ["Country is required"]
+
+
+@pytest.mark.asyncio
+async def test_only_operations_and_admin_apply_a_reader_may_count(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def max_rows(conn: Any) -> int:
+        return 100
+
+    async def context(conn: Any) -> li.Context:
+        return _ctx()
+
+    monkeypatch.setattr(li.rate_sheet, "max_rows", max_rows)
+    monkeypatch.setattr(li, "context", context)
+    data = _book([(None, "Fresh Lagoon Co", "VN")])
+    counted = await li.run(None, SALES, data, dry_run=True)  # type: ignore[arg-type]
+    with pytest.raises(ServiceError) as err:
+        await li.run(None, SALES, data, dry_run=False, expected_sha256=counted["sha256"])  # type: ignore[arg-type]
+    assert err.value.code == "forbidden" and err.value.status_code == 403

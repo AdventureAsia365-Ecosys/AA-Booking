@@ -15722,6 +15722,59 @@
         "title": "SupplierLinkPatch",
         "type": "object"
       },
+      "SupplierListDecision": {
+        "additionalProperties": false,
+        "description": "The person's answer for one row: ``match`` for a possible duplicate (``new`` or a candidate's supplier code),\n``update`` for a matched supplier (``all``, the fields to write, or ``skip``).",
+        "properties": {
+          "match": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "pattern": "^(new|[A-Za-z0-9-]{1,64})$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Match"
+          },
+          "row": {
+            "description": "the sheet row (row 1 holds the headers)",
+            "minimum": 2.0,
+            "title": "Row",
+            "type": "integer"
+          },
+          "update": {
+            "anyOf": [
+              {
+                "enum": [
+                  "all",
+                  "skip"
+                ],
+                "type": "string"
+              },
+              {
+                "items": {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "all, skip or the diff fields to write; none = only fill empty fields and add items",
+            "title": "Update"
+          }
+        },
+        "required": [
+          "row"
+        ],
+        "title": "SupplierListDecision",
+        "type": "object"
+      },
       "SupplierListUpload": {
         "additionalProperties": false,
         "properties": {
@@ -15730,6 +15783,22 @@
             "minLength": 4,
             "title": "Data Base64",
             "type": "string"
+          },
+          "decisions": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SupplierListDecision"
+                },
+                "maxItems": 5000,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "per-row answers (possible duplicates, matched suppliers)",
+            "title": "Decisions"
           },
           "expected_sha256": {
             "anyOf": [
@@ -39569,17 +39638,17 @@
     },
     "/booking/supplier-lists": {
       "post": {
-        "description": "Count-only by default. Apply (``dry_run=false`` with the sha256 of the count-only run) creates the new suppliers\npending activation, fills the matched ones and hides the replaced old suppliers, in one transaction.",
+        "description": "Count-only by default (``supply.read``). Apply (``dry_run=false`` with the sha256 of the count-only run;\n``supply.write``) creates the new suppliers pending activation, writes the chosen fields of the matched ones and\nhides the replaced old suppliers, in one transaction and one import batch.",
         "operationId": "import_supplier_list_booking_supplier_lists_post",
         "parameters": [
           {
-            "description": "count-only: new / matched / conflicting rows, nothing is written",
+            "description": "count-only: new / matched / possible duplicate / conflicting rows, nothing is written",
             "in": "query",
             "name": "dry_run",
             "required": false,
             "schema": {
               "default": true,
-              "description": "count-only: new / matched / conflicting rows, nothing is written",
+              "description": "count-only: new / matched / possible duplicate / conflicting rows, nothing is written",
               "title": "Dry Run",
               "type": "boolean"
             }
@@ -39630,9 +39699,91 @@
         ]
       }
     },
+    "/booking/supplier-lists/batches": {
+      "get": {
+        "description": "The latest DMC list imports, newest first (who, when, file, counts, undone).",
+        "operationId": "supplier_list_batches_booking_supplier_lists_batches_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Supplier List Batches Booking Supplier Lists Batches Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Supplier List Batches",
+        "tags": [
+          "suppliers"
+        ]
+      }
+    },
+    "/booking/supplier-lists/batches/{batch_id}/undo": {
+      "post": {
+        "description": "Revert one import: field changes back, hidden suppliers shown again, created suppliers hidden (never deleted);\n409 when a supplier changed after it or it was undone already.",
+        "operationId": "undo_supplier_list_batch_booking_supplier_lists_batches__batch_id__undo_post",
+        "parameters": [
+          {
+            "description": "the import batch id",
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "description": "the import batch id",
+              "format": "uuid",
+              "title": "Batch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Undo Supplier List Batch Booking Supplier Lists Batches  Batch Id  Undo Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Undo Supplier List Batch",
+        "tags": [
+          "suppliers"
+        ]
+      }
+    },
     "/booking/supplier-lists/template": {
       "get": {
-        "description": "The blank DMC list: one header row and one EXAMPLE row.",
+        "description": "The blank DMC list: one header row, one EXAMPLE row and the hidden template version.",
         "operationId": "supplier_list_template_booking_supplier_lists_template_get",
         "responses": {
           "200": {

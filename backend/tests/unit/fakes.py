@@ -122,6 +122,9 @@ POLICY_SEED: dict[str, str] = {
     # AA-1363 (bk-094): the pre-travel gates.
     "supplier_reconfirm_days": "7",
     "open_lines_alert_days": "14",
+    # AA-1430 (bk-100): the DMC list duplicate settings as seeded.
+    "supplier_name_match_pct": "85",
+    "supplier_free_mail_domains": '["gmail.com", "hotmail.com", "outlook.com", "yahoo.com"]',
 }
 # AA-1356: the parameters retired by PR-33 R1 (and S305: the final quote's free-cancel threshold, seeded by bk-083).
 # Their rows stay in booking.pricing_policy; tests script them to show the code ignores them.

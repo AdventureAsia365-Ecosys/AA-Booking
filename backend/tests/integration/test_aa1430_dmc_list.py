@@ -6,7 +6,11 @@
   the count-only sha256, creates the new supplier pending, fills the matched one, hides the replaced old supplier and
   maps it to its replacement; nothing is deleted;
 - hidden suppliers leave the list and the template picker unless asked, keep their history, and come back on unhide;
-  no chain of replacements; the write routes refuse a reader.
+  no chain of replacements; the write routes refuse a reader;
+- tech lead 18/12: a possible duplicate is never merged on its own; a blank cell never overwrites; the per-field choice
+  writes only the chosen fields; bank columns are never imported; every apply is one batch and "Undo this batch"
+  restores the fields, shows the hidden suppliers again and hides the created ones (refused once a supplier changed
+  after it); the same file twice changes nothing; an older template is refused; only operations and admin apply.
 
 Reuses the AA-973 fixtures (``admin``, ``client``). Every supplier name is invented."""
 
@@ -23,6 +27,7 @@ from openpyxl import Workbook
 
 from app.b2b import departure_ops
 from app.db import Database
+from app.suppliers import list_sheet
 from app.supply import template_lists
 from tests.integration.test_bk020_b2b import (  # noqa: F401 — fixtures admin, client are used by name
     MAKER,
@@ -42,14 +47,20 @@ Client = tuple[httpx.AsyncClient, LocalCis, LocalM2M, Database]
 HEAD = ("Supplier code", "Company name", "Country", "Countries served", "Source", "Stage", "Contact email", "Replaces")
 
 
-def _upload(rows: list[tuple[Any, ...]]) -> dict[str, Any]:
+def _upload(
+    rows: list[tuple[Any, ...]], head: tuple[str, ...] = HEAD, version: int | None = list_sheet.TEMPLATE_VERSION
+) -> dict[str, Any]:
     """One file per call (openpyxl stamps the save time: two builds of the same rows differ in bytes)."""
     wb = Workbook()
     ws = wb.active
     ws.title = "DMC list"
-    ws.append(list(HEAD))
+    ws.append(list(head))
     for row in rows:
         ws.append(list(row))
+    if version is not None:
+        mark = wb.create_sheet(list_sheet.TEMPLATE_SHEET)
+        mark.append([list_sheet.TEMPLATE_MARK, version])
+        mark.sheet_state = "hidden"
     buf = io.BytesIO()
     wb.save(buf)
     return {"data_base64": base64.b64encode(buf.getvalue()).decode(), "filename": "dmc-list.xlsx"}
@@ -101,17 +112,22 @@ async def test_count_only_then_apply_hides_the_replaced_supplier(
     counted = await _ok(await c.post("/supplier-lists", json=upload, headers=maker))
     assert (await admin.fetchval(supplier_count), await admin.fetchval(audit_count)) == before
     assert counted["dry_run"] is True
-    assert counted["counts"] == {"new": 1, "matched": 1, "unchanged": 0, "conflicting": 0, "invalid": 1, "rows": 3,
-                                 "skipped": 0, "to_hide": 1}  # fmt: skip
+    assert counted["counts"] == {"new": 1, "matched": 1, "unchanged": 0, "possible_duplicate": 0, "conflicting": 0,
+                                 "invalid": 1, "rows": 3, "skipped": 0, "to_hide": 1, "bank_ignored": 0}  # fmt: skip
     refused = await c.post("/supplier-lists?dry_run=false", json=upload, headers=maker)
     assert refused.status_code == 409 and refused.json()["detail"] == "supplier_list_changed"
-    assert (await c.post("/supplier-lists", json=upload, headers=reader)).status_code == 403
+    read = await _ok(await c.post("/supplier-lists", json=upload, headers=reader))  # a reader may count
+    no_apply = await c.post(
+        "/supplier-lists?dry_run=false", json={**upload, "expected_sha256": read["sha256"]}, headers=reader
+    )
+    assert no_apply.status_code == 403 and no_apply.json()["detail"] == "forbidden"
 
     applied = await _ok(
         await c.post("/supplier-lists?dry_run=false", json={**upload, "expected_sha256": counted["sha256"]},
                      headers=maker)
     )  # fmt: skip
-    assert applied["counts"] == counted["counts"]
+    assert {k: v for k, v in applied["counts"].items() if k != "applied"} == counted["counts"]
+    assert applied["counts"]["applied"]["created"] == 1 and applied["batch"]["changes"] == 3
     new = await admin.fetchrow(
         "SELECT id::text AS id, code, status, countries_served, lead_source, contact_stage, categories"
         " FROM booking.suppliers WHERE company_name = 'Lane Lantern Trails'"
@@ -138,7 +154,12 @@ async def test_count_only_then_apply_hides_the_replaced_supplier(
     picked = await admin.fetch(template_lists.ACTIVE_SUPPLIERS_SQL, 5000)
     assert old["code"] not in {r["code"] for r in picked}
     again = await _ok(await c.post("/supplier-lists", json=upload, headers=maker))
-    assert again["counts"]["new"] == 0 and again["counts"]["to_hide"] == 0
+    assert again["counts"]["new"] == 0 and again["counts"]["to_hide"] == 0 and again["counts"]["matched"] == 0
+    twice = await _ok(
+        await c.post("/supplier-lists?dry_run=false", json={**upload, "expected_sha256": again["sha256"]},
+                     headers=maker)
+    )  # fmt: skip
+    assert twice["batch"]["changes"] == 0 and twice["counts"]["applied"]["updated"] == 0  # same file: 0 changes
 
 
 async def test_hide_rules_and_unhide(client: Client, admin: asyncpg.Connection) -> None:  # noqa: F811
@@ -205,8 +226,8 @@ async def test_count_only_sees_chains_and_apply_re_points_stored_links(
                      headers=maker)
     )  # fmt: skip
     rows = [
-        (a["code"], a["company_name"], None, None, None, None, None, b["code"]),  # A replaces B
-        (cc["code"], cc["company_name"], None, None, None, None, None, a["code"]),  # C replaces A: a chain
+        (a["code"], a["company_name"], "VN", None, None, None, None, b["code"]),  # A replaces B
+        (cc["code"], cc["company_name"], "VN", None, None, None, None, a["code"]),  # C replaces A: a chain
         (None, "Lane Maple Harbour DMC", "VN", None, None, None, None, e["code"]),  # E, which a hidden one points to
     ]
     upload = _upload(rows)
@@ -217,7 +238,7 @@ async def test_count_only_sees_chains_and_apply_re_points_stored_links(
         await c.post("/supplier-lists?dry_run=false", json={**upload, "expected_sha256": counted["sha256"]},
                      headers=maker)
     )  # fmt: skip
-    assert applied["counts"] == counted["counts"]
+    assert {k: v for k, v in applied["counts"].items() if k != "applied"} == counted["counts"]
     harbour = await admin.fetchval(
         "SELECT id::text FROM booking.suppliers WHERE company_name = 'Lane Maple Harbour DMC'"
     )
@@ -233,3 +254,135 @@ async def test_count_only_sees_chains_and_apply_re_points_stored_links(
     assert links[b["code"]][:2] == (True, a["id"])
     assert links[e["code"]][:2] == (True, harbour)
     assert links[pointer["code"]] == (True, harbour, "older list")  # re-pointed, its reason kept
+
+
+FULL = ("Supplier code", "Company name", "Country", "Contact email", "Contact phone", "Website", "Tax code", "Replaces")
+
+
+async def _apply(c: httpx.AsyncClient, headers: dict[str, str], upload: dict[str, Any], **extra: Any) -> dict[str, Any]:
+    counted = await _ok(await c.post("/supplier-lists", json={**upload, **extra}, headers=headers))
+    body = {**upload, **extra, "expected_sha256": counted["sha256"]}
+    return await _ok(await c.post("/supplier-lists?dry_run=false", json=body, headers=headers))
+
+
+async def test_per_field_choice_blank_never_overwrites_and_undo_restores(
+    client: Client,
+    admin: asyncpg.Connection,  # noqa: F811
+) -> None:
+    c, cis, _, _ = client
+    maker = _staff(cis, MAKER)
+    known = await _create(
+        c, maker, "Lane Kestrel Ridge Expeditions", contact_email="ops@kestrel.example",
+        contact_phone="+84 28 1111 2222", website="https://kestrel.example",
+    )  # fmt: skip
+    row = (known["code"], known["company_name"], "VN", "sales@kestrel.example", None, "https://kestrel.example/new",
+           "0399-111-222", None)  # fmt: skip
+    upload = _upload([row], FULL)
+    counted = await _ok(await c.post("/supplier-lists", json=upload, headers=maker))
+    [r] = counted["rows"]
+    assert r["status"] == "matched"
+    assert {d["field"]: (d["old"], d["new"], d["kind"]) for d in r["diff"]} == {
+        "contact_email": ("ops@kestrel.example", "sales@kestrel.example", "replace"),
+        "website": ("https://kestrel.example", "https://kestrel.example/new", "replace"),
+        "tax_code": (None, "0399-111-222", "fill"),
+    }
+    choice = {"decisions": [{"row": 2, "update": ["contact_email", "tax_code"]}]}
+    applied = await _apply(c, maker, upload, **choice)
+    stored = await _ok(await c.get(f"/suppliers/{known['code']}", headers=maker))
+    assert (stored["contact_email"], stored["tax_code"]) == ("sales@kestrel.example", "0399-111-222")
+    assert stored["website"] == "https://kestrel.example"  # not chosen: unchanged
+    assert stored["contact_phone"] == "+84 28 1111 2222"  # blank cell: never overwritten
+    change = await admin.fetchrow(
+        "SELECT kind, before, after FROM booking.supplier_import_changes WHERE batch_id = $1::uuid",
+        applied["batch"]["id"],
+    )
+    assert change["kind"] == "updated" and '"ops@kestrel.example"' in change["before"]
+    batches = await _ok(await c.get("/supplier-lists/batches", headers=_staff(cis, SALES)))
+    assert batches["items"][0]["id"] == applied["batch"]["id"] and batches["items"][0]["changes"] == 1
+
+    assert (await c.post(f"/supplier-lists/batches/{applied['batch']['id']}/undo", headers=_staff(cis, SALES))
+            ).status_code == 403  # fmt: skip
+    undone = await _ok(await c.post(f"/supplier-lists/batches/{applied['batch']['id']}/undo", headers=maker))
+    assert undone["undone_at"] is not None
+    back = await _ok(await c.get(f"/suppliers/{known['code']}", headers=maker))
+    assert (back["contact_email"], back["tax_code"], back["website"]) == (
+        "ops@kestrel.example", None, "https://kestrel.example")  # fmt: skip
+    again = await c.post(f"/supplier-lists/batches/{applied['batch']['id']}/undo", headers=maker)
+    assert again.status_code == 409 and again.json()["detail"] == "import_batch_undone"
+
+    # Changed again after the batch: undo refused.
+    second = await _apply(c, maker, _upload([row], FULL), decisions=[{"row": 2, "update": "all"}])
+    await _ok(await c.patch(f"/suppliers/{known['code']}", json={"contact_title": "Director"}, headers=maker))
+    late = await c.post(f"/supplier-lists/batches/{second['batch']['id']}/undo", headers=maker)
+    assert late.status_code == 409 and late.json()["detail"] == "import_batch_changed_since"
+    assert known["code"] in late.json()["message"]
+
+
+async def test_undo_hides_created_suppliers_and_shows_the_replaced_again(
+    client: Client,
+    admin: asyncpg.Connection,  # noqa: F811
+) -> None:
+    c, cis, _, _ = client
+    maker = _staff(cis, MAKER)
+    old = await _create(c, maker, "Lane Osprey Point Old Co")
+    applied = await _apply(c, maker, _upload([(None, "Lane Heronsgate Voyages", "VN", None, None, None, None,
+                                               old["code"])], FULL))  # fmt: skip
+    created = await admin.fetchrow(
+        "SELECT id::text AS id, code FROM booking.suppliers WHERE company_name = 'Lane Heronsgate Voyages'"
+    )
+    assert (await _ok(await c.get(f"/suppliers/{old['code']}", headers=maker)))["merged_into"] == created["id"]
+    await _ok(await c.post(f"/supplier-lists/batches/{applied['batch']['id']}/undo", headers=maker))
+    shown = await _ok(await c.get(f"/suppliers/{old['code']}", headers=maker))
+    assert shown["hidden_at"] is None and shown["merged_into"] is None
+    gone = await _ok(await c.get(f"/suppliers/{created['code']}", headers=maker))
+    assert gone["hidden_at"] is not None and "Undone" in gone["hidden_reason"]  # hidden, never deleted
+    assert await admin.fetchval("SELECT count(*) FROM booking.suppliers WHERE id = $1::uuid", created["id"]) == 1
+
+
+async def test_a_possible_duplicate_is_never_merged_on_its_own(
+    client: Client,
+    admin: asyncpg.Connection,  # noqa: F811
+) -> None:
+    c, cis, _, _ = client
+    maker = _staff(cis, MAKER)
+    known = await _create(c, maker, "Lane Saltmarsh Trail Adventures", contact_phone="+84 28 3333 4444")
+    upload = _upload([(None, "Lane Saltmarsh Trails Adventure Co", "VN", None, "+84 28 9999 0000")], FULL)
+    counted = await _ok(await c.post("/supplier-lists", json=upload, headers=maker))
+    [r] = counted["rows"]
+    assert r["status"] == "possible_duplicate" and known["code"] in [x["code"] for x in r["candidates"]]
+    count = "SELECT count(*) FROM booking.suppliers WHERE company_name LIKE 'Lane Saltmarsh%'"
+    before = await admin.fetchval(count)
+    skipped = await _apply(c, maker, upload)
+    assert skipped["batch"]["changes"] == 0 and await admin.fetchval(count) == before
+    assert (await _ok(await c.get(f"/suppliers/{known['code']}", headers=maker)))["contact_phone"] == "+84 28 3333 4444"
+    linked = await _apply(c, maker, upload, decisions=[{"row": 2, "match": known["code"]}])
+    assert linked["rows"][0]["status"] == "matched" and await admin.fetchval(count) == before
+    created = await _apply(c, maker, upload, decisions=[{"row": 2, "match": "new"}])
+    assert created["counts"]["applied"]["created"] == 1 and await admin.fetchval(count) == before + 1
+
+
+async def test_bank_columns_are_ignored_and_an_older_template_is_refused(
+    client: Client,
+    admin: asyncpg.Connection,  # noqa: F811
+) -> None:
+    c, cis, _, _ = client
+    maker = _staff(cis, MAKER)
+    head = (*FULL, "Bank account number", "Payment instructions")
+    upload = _upload([(None, "Lane Bittern Marsh DMC", "VN", None, None, None, None, None, "0123456789", "wire")], head)
+    applied = await _apply(c, maker, upload)
+    assert applied["bank_headers"] == ["Bank account number", "Payment instructions"]
+    assert list_sheet.BANK_NOTE in applied["rows"][0]["notes"] and applied["counts"]["bank_ignored"] == 1
+    sid = await admin.fetchval("SELECT id FROM booking.suppliers WHERE company_name = 'Lane Bittern Marsh DMC'")
+    assert await admin.fetchval("SELECT count(*) FROM booking.supplier_bank_account WHERE supplier_id = $1", sid) == 0
+    assert "0123456789" not in str(applied)
+
+    for version in (None, 1):
+        old = await c.post("/supplier-lists", json=_upload([(None, "Lane Old Form Co", "VN")], version=version),
+                           headers=maker)  # fmt: skip
+        assert old.status_code == 422 and old.json()["detail"] == "supplier_list_template"
+    missing = await c.post(
+        "/supplier-lists",
+        json=_upload([(None, "Lane No Country Co")], ("Supplier code", "Company name")),
+        headers=maker,
+    )
+    assert missing.status_code == 422 and missing.json()["detail"] == "supplier_list_template"

@@ -275,11 +275,10 @@ function ListActions({ canWrite }: { canWrite: boolean }) {
           <FileSpreadsheet size={15} /> {t("Import supplier pack")}
         </Button>
       )}
-      {canWrite && (
-        <Button variant="secondary" onClick={() => setListOpen(true)}>
-          <FileSpreadsheet size={15} /> {t("Import DMC list")}
-        </Button>
-      )}
+      {/* AA-1430: a reader may count a DMC list (supply.read); only supply.write applies it. */}
+      <Button variant="secondary" onClick={() => setListOpen(true)}>
+        <FileSpreadsheet size={15} /> {t("Import DMC list")}
+      </Button>
       {canWrite && (
         <Link
           href="/suppliers/new"
@@ -290,7 +289,7 @@ function ListActions({ canWrite }: { canWrite: boolean }) {
       )}
       {canEditChoices && <SupplierProfileChoices open={choicesOpen} onClose={() => setChoicesOpen(false)} />}
       {packOpen && <SupplierPackDrawer onClose={() => setPackOpen(false)} />}
-      {listOpen && <DmcListDrawer onClose={() => setListOpen(false)} />}
+      {listOpen && <DmcListDrawer canApply={canWrite} onClose={() => setListOpen(false)} />}
     </>
   );
 }

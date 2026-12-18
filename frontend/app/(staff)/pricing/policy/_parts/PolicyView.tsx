@@ -76,7 +76,7 @@ const RELATED: { key: MessageKey; href: string }[] = [
   { key: "relTerms", href: "/agency-billing?tab=settings" },
 ];
 
-const LIST_TYPES: ReadonlySet<PolicyParam["type"]> = new Set(["month_days", "codes", "currency_map", "integers", "amount_map"]);
+const LIST_TYPES: ReadonlySet<PolicyParam["type"]> = new Set(["month_days", "codes", "domains", "currency_map", "integers", "amount_map"]);
 
 type StepKind = "approve" | "reject" | "submit" | "withdraw" | "discard";
 type StepFn = (kind: StepKind, param: PolicyParam, version: ParamVersion, reason?: string) => Promise<unknown>;
