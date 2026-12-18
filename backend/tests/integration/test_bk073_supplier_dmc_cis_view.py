@@ -1,6 +1,7 @@
 """bk-073 (AA-1148, the CIS content workspace links a tour to an AA supplier) on a real PostgreSQL: a contract file (no
 migrate directive), registered and re-runnable; the category dmc is accepted, at most seven categories and nothing
-unknown; cis_app reads booking.v_supply_suppliers (supply.supplier.v1: exactly the seven identity columns) and nothing
+unknown; cis_app reads booking.v_supply_suppliers (supply.supplier.v1: the seven identity columns first,
+append-only; bk-100 appends hidden and merged_into) and nothing
 behind it; the guard refuses a runner other than bk_owner.
 
 Logged in as the non-superuser aa_cis_admin (member of bk_owner and cis_app, tests/integration/bootstrap_roles.py), as
@@ -15,7 +16,7 @@ import asyncpg
 import pytest
 import pytest_asyncio
 
-from tests.integration.conftest import as_booking_owner
+from tests.integration.conftest import apply_migrations, as_booking_owner, run_073_dropping_later_view
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
@@ -65,7 +66,9 @@ async def test_file_is_a_contract_file() -> None:
 
 async def test_registered_and_rerunnable(admin: asyncpg.Connection) -> None:
     async with as_booking_owner(admin):
-        await admin.execute(BK073.read_text(encoding="utf-8"))  # a second run is a no-op
+        # bk-100 appended two view columns: the re-run drops the view first, the later files put them back below
+        await run_073_dropping_later_view(admin, BK073.read_text(encoding="utf-8"))
+    await apply_migrations(admin, only=range(74, 1000))
     assert await admin.fetchval("SELECT count(*) FROM shared.schema_versions WHERE version = 'bk-073'") == 1
 
 
@@ -86,7 +89,7 @@ async def test_cis_app_reads_the_identity_columns_only(app_conn: asyncpg.Connect
         "SELECT column_name FROM information_schema.columns WHERE table_schema = 'booking'"
         " AND table_name = 'v_supply_suppliers' ORDER BY ordinal_position"
     )
-    assert [r["column_name"] for r in cols] == CONTRACT_COLUMNS
+    assert [r["column_name"] for r in cols][: len(CONTRACT_COLUMNS)] == CONTRACT_COLUMNS  # append-only
     assert await admin.fetchval("SELECT has_table_privilege('cis_app', 'booking.v_supply_suppliers', 'SELECT')")
     for privilege in ("INSERT", "UPDATE", "DELETE", "TRUNCATE"):
         assert not await admin.fetchval(

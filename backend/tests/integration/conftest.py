@@ -176,6 +176,26 @@ async def run_068_dropping_later_view(conn: asyncpg.Connection, sql: str) -> Non
     await conn.execute(sql)
 
 
+# AA-1430: bk-100 appended hidden and merged_into to booking.v_supply_suppliers (bk-073, contract
+# supply.supplier.v1), so a re-run of bk-073 after bk-100 would fail ("cannot drop columns from view"), as for bk-068
+# above. Only the re-runs here drop the view right before bk-073: bk-073 recreates it with its grants and comment, and
+# bk-100, later in the same pass, appends the columns again. A later file that appends a column adds it to
+# LATER_073_VIEW_COLUMNS.
+LATER_073_VIEW_COLUMNS = ("hidden", "merged_into")
+LATER_073_VIEW_HAS_COLUMNS = """
+SELECT EXISTS (SELECT 1 FROM pg_attribute
+                WHERE attrelid = to_regclass('booking.v_supply_suppliers') AND attname = ANY ($1::text[])
+                  AND NOT attisdropped) AS later
+"""
+
+
+async def run_073_dropping_later_view(conn: asyncpg.Connection, sql: str) -> None:
+    """Run the bk-073 text after dropping booking.v_supply_suppliers if a later file appended columns to it."""
+    if await conn.fetchval(LATER_073_VIEW_HAS_COLUMNS, list(LATER_073_VIEW_COLUMNS)):
+        await conn.execute("DROP VIEW booking.v_supply_suppliers")
+    await conn.execute(sql)
+
+
 # AA-1046: bk-076 (destructive) dropped the B2C objects files bk-001..bk-036 create or alter (customers and their
 # identities, OTPs and sessions, media_files, the customer invoices and payments, v_ops_inquiry_inbox,
 # trip_cases.customer_id). A RE-RUN after the drop (the idempotency checks of this suite) starts at bk-037: DB Migrate
@@ -238,6 +258,8 @@ async def apply_migrations(
                 await run_062_keeping_later_caps(conn, path.read_text(encoding="utf-8"))
             elif path.name.startswith("068_"):
                 await run_068_dropping_later_view(conn, path.read_text(encoding="utf-8"))
+            elif path.name.startswith("073_"):
+                await run_073_dropping_later_view(conn, path.read_text(encoding="utf-8"))
             else:
                 await conn.execute(path.read_text(encoding="utf-8"))
             if path.name.startswith("051_") and not keep_s278_seed:
