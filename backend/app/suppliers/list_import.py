@@ -7,12 +7,16 @@
   has) and the row only adds to it: it fills empty fields and adds served countries, categories and specialties;
   or the row replaces old suppliers. ``unchanged``: matched with nothing to add.
 - ``conflicting``: the row disagrees with the stored supplier on a filled field, matches several suppliers, repeats
-  another row, or matches a hidden supplier that names no replacement. Apply skips it; the list shows why.
+  another row, or matches a hidden supplier that names no replacement; or its Replaces column names a supplier that
+  another row of the file matches (a chain inside one file) or that another row also replaces. Apply skips it; the
+  list shows why.
 - ``invalid``: a problem in the row itself (no name, unknown country, source, stage or replaced supplier). Skipped.
 
 A hidden supplier with a replacement (``merged_into``) is matched through to its replacement (old name -> new). The
 Replaces column hides the named old suppliers and maps them to the row's supplier (:mod:`app.suppliers.hiding`): never
-deleted. The count-only run writes nothing and returns the file's sha256; apply needs that sha256 back
+deleted. Suppliers hidden earlier that point to a replaced one are re-pointed to the row's supplier first (the hiding
+rules allow no chain), and the row's notes name them. The checks across rows run in the count-only run, so apply meets
+no chain it did not count. The count-only run writes nothing and returns the file's sha256; apply needs that sha256 back
 (``expected_sha256``, 409 ``supplier_list_changed`` otherwise), so what is applied is what was counted. Apply runs in
 the caller's transaction: one refused row (a 4xx of the supplier service) rolls the whole import back. Each supplier
 write keeps its own audit row; the import adds one ``supplier_list.imported`` row with the counts.
@@ -60,6 +64,7 @@ class Result:
     conflicts: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
     replaces: list[dict[str, Any]] = field(default_factory=list)
+    repoints: list[dict[str, Any]] = field(default_factory=list)  # hidden suppliers pointing to a replaced one
 
     def out(self) -> dict[str, Any]:
         return {
@@ -181,6 +186,8 @@ def _replaces(ctx: Context, refs: list[str], result: Result) -> None:
             result.problems.append(f"Replaces: {ref} is the row's own supplier")
         elif found[0]["hidden_at"] is not None and found[0]["merged_into"] not in (None, target_id):
             result.conflicts.append(f"Replaces: {found[0]['code']} is already mapped to another supplier")
+        elif found[0] in result.replaces:
+            continue
         elif not (found[0]["hidden_at"] is not None and target_id and found[0]["merged_into"] == target_id):
             result.replaces.append(found[0])
 
@@ -203,6 +210,41 @@ def _status(result: Result, seen: dict[str, int]) -> str:
     return "matched" if result.changes or result.replaces else "unchanged"
 
 
+def _across_rows(ctx: Context, results: list[Result]) -> None:
+    """The Replaces checks between rows and with the stored merge links, so apply meets no chain the count missed.
+
+    A replaced supplier that another row matches (a chain inside the file) or that two rows replace makes the replacing
+    rows conflicting. Hidden suppliers that already point to a replaced one are re-pointed to the row's supplier.
+    """
+    targets = {r.supplier["id"]: r.row for r in results if r.supplier and r.status != "invalid"}
+    claims: dict[str, list[int]] = {}
+    for r in results:
+        if r.status in ("new", "matched"):
+            for old in r.replaces:
+                claims.setdefault(old["id"], []).append(r.row)
+    pointing: dict[str, list[dict[str, Any]]] = {}
+    for s in ctx.suppliers:
+        if s["hidden_at"] is not None and s["merged_into"]:
+            pointing.setdefault(s["merged_into"], []).append(s)
+    for r in results:
+        if r.status not in ("new", "matched"):
+            continue
+        for old in r.replaces:
+            if old["id"] in targets:
+                r.conflicts.append(f"Replaces: {old['code']} is the supplier of row {targets[old['id']]}")
+            others = [n for n in claims[old["id"]] if n != r.row]
+            if others:
+                rows = ", ".join(str(n) for n in others)
+                r.conflicts.append(f"Replaces: {old['code']} is also replaced by row {rows}")
+        if r.conflicts:
+            r.status = "conflicting"
+            continue
+        for old in r.replaces:
+            for hidden in pointing.get(old["id"], []):
+                r.repoints.append(hidden)
+                r.notes.append(f"{hidden['code']} pointed to {old['code']}: it will point to the row's supplier")
+
+
 def classify(ctx: Context, sheet: list_sheet.Sheet) -> list[Result]:
     results: list[Result] = []
     seen: dict[str, int] = {}
@@ -216,6 +258,7 @@ def classify(ctx: Context, sheet: list_sheet.Sheet) -> list[Result]:
             _replaces(ctx, row.values.get("replaces") or [], result)
         result.status = _status(result, seen)
         results.append(result)
+    _across_rows(ctx, results)
     return results
 
 
@@ -226,6 +269,9 @@ async def _apply_row(conn: asyncpg.Connection, staff: Staff, result: Result) -> 
     elif result.changes:
         await service.update_supplier(conn, staff, result.supplier["id"], result.changes)  # type: ignore[index]
     assert result.supplier is not None  # noqa: S101 — new or matched rows only
+    for hidden in result.repoints:  # first: a supplier others point to is not hidden (no chains)
+        reason = hidden.get("hidden_reason") or f"Replaced by {result.supplier['code']} (DMC list import)"
+        await hiding.hide(conn, staff, hidden["id"], reason=reason, merged_into=result.supplier["id"])
     for old in result.replaces:
         reason = f"Replaced by {result.supplier['code']} (DMC list import)"
         await hiding.hide(conn, staff, old["id"], reason=reason, merged_into=result.supplier["id"])

@@ -315,4 +315,7 @@ download the blank pack, Check, Import, a results table), `supply.write`.
   `POST /booking/supplier-lists` (`supply.write`, the .xlsx as base64; count-only unless `dry_run=false` with the
   count-only run's `expected_sha256`). Rows sort into new / matched / unchanged / conflicting / invalid; apply creates
   the new suppliers pending, fills the matched ones, hides the suppliers a row's Replaces column names, in one
-  transaction, plus one `supplier_list.imported` audit row. Row cap: the pricing policy `rate_sheet_max_rows`.
+  transaction, plus one `supplier_list.imported` audit row. The count-only run checks Replaces across rows (a chain
+  inside the file or two rows replacing one supplier is a conflict; suppliers hidden earlier that point to a replaced
+  one are re-pointed to the row's supplier), so apply does what was counted. The CIS supplier list
+  (`v_supply_suppliers`) carries `hidden` and `merged_into` from bk-100. Row cap: the pricing policy `rate_sheet_max_rows`.

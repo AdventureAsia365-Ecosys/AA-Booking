@@ -171,3 +171,47 @@ async def test_hide_rules_and_unhide(client: Client, admin: asyncpg.Connection) 
     )
     assert sorted(r["action"] for r in actions) == ["supplier.hidden", "supplier.unhidden"]
     assert await admin.fetchval("SELECT count(*) FROM booking.suppliers WHERE id = $1::uuid", first["id"]) == 1
+
+
+async def test_count_only_sees_chains_and_apply_re_points_stored_links(
+    client: Client,
+    admin: asyncpg.Connection,  # noqa: F811
+) -> None:
+    """What the count-only run lets through, apply does: no chain is left for the hiding rules to refuse."""
+    c, cis, _, _ = client
+    maker = _staff(cis, MAKER)
+    a, b, cc = [await _create(c, maker, f"Lane Maple {n} Travel") for n in ("North", "South", "East")]
+    e, pointer = await _create(c, maker, "Lane Maple West Co"), await _create(c, maker, "Lane Maple Old West Co")
+    await _ok(
+        await c.post(f"/suppliers/{pointer['code']}/hide", json={"reason": "older list", "merged_into": e["code"]},
+                     headers=maker)
+    )  # fmt: skip
+    rows = [
+        (a["code"], a["company_name"], None, None, None, None, None, b["code"]),  # A replaces B
+        (cc["code"], cc["company_name"], None, None, None, None, None, a["code"]),  # C replaces A: a chain
+        (None, "Lane Maple Harbour DMC", "VN", None, None, None, None, e["code"]),  # E, which a hidden one points to
+    ]
+    upload = _upload(rows)
+    counted = await _ok(await c.post("/supplier-lists", json=upload, headers=maker))
+    assert [r["status"] for r in counted["rows"]] == ["matched", "conflicting", "new"]
+    assert counted["counts"]["to_hide"] == 2 and pointer["code"] in counted["rows"][2]["notes"][0]
+    applied = await _ok(
+        await c.post("/supplier-lists?dry_run=false", json={**upload, "expected_sha256": counted["sha256"]},
+                     headers=maker)
+    )  # fmt: skip
+    assert applied["counts"] == counted["counts"]
+    harbour = await admin.fetchval(
+        "SELECT id::text FROM booking.suppliers WHERE company_name = 'Lane Maple Harbour DMC'"
+    )
+    links = {
+        r["code"]: (r["hidden"], r["merged_into"], r["hidden_reason"])
+        for r in await admin.fetch(
+            "SELECT code, hidden_at IS NOT NULL AS hidden, merged_into::text AS merged_into, hidden_reason"
+            " FROM booking.suppliers WHERE id = ANY($1::uuid[])",
+            [a["id"], b["id"], cc["id"], e["id"], pointer["id"]],
+        )
+    }
+    assert links[a["code"]][:2] == (False, None) and links[cc["code"]][:2] == (False, None)
+    assert links[b["code"]][:2] == (True, a["id"])
+    assert links[e["code"]][:2] == (True, harbour)
+    assert links[pointer["code"]] == (True, harbour, "older list")  # re-pointed, its reason kept

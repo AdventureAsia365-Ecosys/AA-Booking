@@ -252,22 +252,47 @@ def test_replaces_names_old_suppliers_by_code_or_exact_name() -> None:
     done = _supplier("SUP-000011", "Already Mapped Co", hidden_at="t", merged_into=new["id"])
     elsewhere = _supplier("SUP-000012", "Mapped Elsewhere Co", hidden_at="t", merged_into="id-other")
     old = _supplier("SUP-000013", "Old Saffron Co")
-    ctx = _ctx(new, done, elsewhere, old)
+    older = _supplier("SUP-000014", "Older Saffron Co")
+    ctx = _ctx(new, done, elsewhere, old, older)
     rows = _sort(
         ctx,
         [
-            ("SUP-000010", "Saffron Road DMC", None, None, None, None, None, "old saffron co; SUP-000011"),
-            (None, "Fresh Co", "VN", None, None, None, None, "SUP-000013"),
+            ("SUP-000010", "Saffron Road DMC", None, None, None, None, None, "old saffron co; SUP-000011; SUP-000013"),
+            (None, "Fresh Co", "VN", None, None, None, None, "SUP-000014"),
             (None, "Third Co", "VN", None, None, None, None, "Nobody Co"),
             (None, "Fourth Co", "VN", None, None, None, None, "SUP-000012"),
             ("SUP-000010", "Saffron Road DMC", None, None, None, None, None, "SUP-000010"),
         ],
     )
     assert rows[0]["status"] == "matched" and rows[0]["replaces"] == ["SUP-000013"]
-    assert rows[1]["status"] == "new" and rows[1]["replaces"] == ["SUP-000013"]
+    assert rows[1]["status"] == "new" and rows[1]["replaces"] == ["SUP-000014"]
     assert rows[2]["status"] == "invalid"
     assert rows[3]["status"] == "conflicting"
     assert rows[4]["status"] == "invalid"
+
+
+def test_replaces_across_rows_is_checked_before_apply() -> None:
+    """A chain inside the file and two rows replacing one supplier are conflicts; a stored merge link is re-pointed."""
+    a, b, c = (_supplier(f"SUP-00003{n}", f"Cedar {n} Co") for n in (1, 2, 3))
+    d, e = _supplier("SUP-000034", "Cedar 4 Co"), _supplier("SUP-000035", "Cedar 5 Co")
+    pointer = _supplier("SUP-000036", "Cedar 6 Co", hidden_at="t", merged_into=e["id"])
+    rows = _sort(
+        _ctx(a, b, c, d, e, pointer),
+        [
+            ("SUP-000031", "Cedar 1 Co", None, None, None, None, None, "SUP-000032"),  # A replaces B
+            ("SUP-000033", "Cedar 3 Co", None, None, None, None, None, "SUP-000031"),  # C replaces A: a chain
+            (None, "Birch One Co", "VN", None, None, None, None, "SUP-000034"),  # two rows replace D
+            (None, "Birch Two Co", "VN", None, None, None, None, "SUP-000034"),
+            (None, "Birch Three Co", "VN", None, None, None, None, "SUP-000035"),  # E, which a hidden one points to
+        ],
+    )
+    assert [r["status"] for r in rows] == ["matched", "conflicting", "conflicting", "conflicting", "new"]
+    assert rows[1]["problems"] == ["Replaces: SUP-000031 is the supplier of row 2"]
+    assert rows[2]["problems"] == ["Replaces: SUP-000034 is also replaced by row 5"]
+    assert rows[4]["replaces"] == ["SUP-000035"] and "SUP-000036 pointed to SUP-000035" in rows[4]["notes"][0]
+    ctx = _ctx(a, b)
+    sheet = ls.parse(_book([("SUP-000031", "Cedar 1 Co", None, None, None, None, None, "SUP-000032; SUP-000032")]), 10)
+    assert li._counts(sheet, li.classify(ctx, sheet))["to_hide"] == 1  # the same name twice in one cell
 
 
 def test_counts_cover_every_status() -> None:
@@ -350,7 +375,8 @@ async def test_hide_again_with_the_same_values_and_unhide(monkeypatch: pytest.Mo
 
 @pytest.mark.asyncio
 async def test_run_counts_only_then_applies_the_same_file(monkeypatch: pytest.MonkeyPatch) -> None:
-    ctx = _ctx(_supplier("SUP-000001", "Riverbend Journeys"), _supplier("SUP-000002", "Old Riverbend Co"))
+    pointer = _supplier("SUP-000003", "Older Riverbend Co", hidden_at="t", merged_into="id-SUP-000002")
+    ctx = _ctx(_supplier("SUP-000001", "Riverbend Journeys"), _supplier("SUP-000002", "Old Riverbend Co"), pointer)
     calls: list[tuple[str, Any]] = []
 
     async def max_rows(conn: Any) -> int:
@@ -390,6 +416,7 @@ async def test_run_counts_only_then_applies_the_same_file(monkeypatch: pytest.Mo
     await li.run(None, STAFF, data, dry_run=False, expected_sha256=counted["sha256"])  # type: ignore[arg-type]
     assert calls == [
         ("create", "Fresh Lagoon Co", ["dmc"]),
+        ("hide", "id-SUP-000003", "id-new"),  # re-pointed first: no chain
         ("hide", "id-SUP-000002", "id-new"),
         ("update", "id-SUP-000001", ["countries_served"]),
         ("audit", "supplier_list.imported", 1),
