@@ -9,6 +9,7 @@ import asyncpg
 from fastapi import APIRouter, Depends, Path, Query
 from pydantic import BaseModel, ConfigDict, Field
 
+from app import role_tabs
 from app.auth import admin, self_approval
 from app.auth.staff import Staff, current_staff, get_pool, require
 
@@ -38,12 +39,14 @@ class Preferences(BaseModel):
 
 
 @router.get("/staff/me")
-async def me(staff: Me) -> dict[str, Any]:
+async def me(staff: Me, pool: Pool) -> dict[str, Any]:
     # preview_viewer (AA-911 D-1): this session came from the Preview-only client and is read-only.
     # role_label (AA-1155 T5): the custom role's label for a booking-custom holder (null for a built-in role, which the
     # staff admin names itself); the pages follow ``permissions``, never the role name (root spec R4.5).
     # view_as / read_only (AA-1157): the owner's read-only view as a lower role (role, label and permissions are then
     # the target's); read_only is true in a view and in a Preview session.
+    # tabs (AA-1432): the staff admin tabs this role sees (Admin > Roles > Tabs per role), null = every tab its
+    # capabilities open (admin, a role not in the matrix). In a view as a lower role it is the target role's list.
     return {
         **staff.public(),
         "permissions": staff.permissions,
@@ -51,6 +54,7 @@ async def me(staff: Me) -> dict[str, Any]:
         "role_label": staff.role_label,
         "view_as": staff.view_as.public() if staff.view_as is not None else None,
         "read_only": staff.preview or staff.view_as is not None,
+        "tabs": await role_tabs.tabs_for(pool, staff.role),
     }
 
 

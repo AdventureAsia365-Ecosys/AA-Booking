@@ -115,6 +115,7 @@ REQUIRED_SCHEMA_VERSIONS: tuple[str, ...] = (
     "bk-098",  # AA-1416: supplier_cancel_requests + b2b_cancel_fee_rule (agency cancel passes the DMC fees on); MIG-4
     "bk-099",  # AA-1426: b2b_cancel_adjustments, b2b_cancellations.fee_rule, its invoice line link, waive limit; MIG-4
     "bk-100",  # AA-1430: supplier DMC list fields, hidden + merged_into, two profile option kinds; MIG-4
+    "bk-101",  # AA-1432: settings row role_tabs (staff admin tabs per standard role), the app may update it; MIG-4
 )
 REQUIRED_SCHEMA_VERSION = max(REQUIRED_SCHEMA_VERSIONS)
 

@@ -113,6 +113,9 @@ from app.auth.identity_verifier import AuthUnavailable, InvalidToken, Principal
 log = logging.getLogger(__name__)
 
 STAFF_ROLES = ("admin", "sales", "contracting", "content_creator", "finance")  # finance: AA-1035, bk-038
+# AA-1432 (owner meeting 17/12/2026): the standard roles a person is given: Admin, "B2B desk" (sales) and "Product &
+# operations" (contracting). content_creator and finance stay for the WORKFORCE groups that still name them.
+STANDARD_ROLES = ("admin", "sales", "contracting")
 # BRIDGE: CIS role (bridge token cis_role) → Booking role on first provisioning (ERD v2 identity note).
 ROLE_FROM_CIS = {"admin": "admin", "reviewer": "sales", "content": "content_creator"}
 AUTO_ACTIVE_CIS_ROLES = frozenset({"admin"})
@@ -234,10 +237,12 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "billing.read": frozenset({"admin", "sales", "finance"}),
     "billing.write": frozenset({"admin", "sales", "finance"}),
     "payment.verify": frozenset({"admin"}),
-    # Supplier bills and payouts (bk-030, AA-682 S4, design §5): every operational role reads them; contracting (who
-    # books suppliers) and admin enter and approve bills, never their own (maker-checker); only an admin records a
+    # Supplier bills and payouts (bk-030, AA-682 S4, design §5): contracting (who books suppliers), finance and admin
+    # read them; contracting and admin enter and approve bills, never their own (maker-checker); only an admin records a
     # payout, never on a bill they entered. Not in preview sessions (payout references are bank references).
-    "bill.read": frozenset({"admin", "sales", "contracting", "finance"}),
+    # AA-1432 (owner meeting 17/12/2026): the standard role "B2B desk" (sales) sees no supplier bill money, as the
+    # retired custom role of AA-1393 did, so sales no longer reads bills (nor the masked bank list, which needs it).
+    "bill.read": frozenset({"admin", "contracting", "finance"}),
     "bill.write": frozenset({"admin", "contracting"}),
     "bill.approve": frozenset({"admin", "contracting"}),
     "payout.write": frozenset({"admin"}),
