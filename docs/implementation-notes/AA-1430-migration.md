@@ -1,4 +1,4 @@
-# AA-1430: migration bk-NEXT_bk (the real DMC list fields, old DMCs hidden)
+# AA-1430: migration bk-100 (the real DMC list fields, old DMCs hidden)
 
 Migration-only PR of the MIG-4 chain (lane l2, S315). The code PR's note is `AA-1430.md`.
 
@@ -19,7 +19,7 @@ Migration-only PR of the MIG-4 chain (lane l2, S315). The code PR's note is `AA-
 
 ## Changed
 
-- `migrations/NEXT_bk_supplier_list_fields.sql` (contract class, no `-- migrate:` line; numbered at ship),
+- `migrations/100_supplier_list_fields.sql` (contract class, no `-- migrate:` line),
   `backend/tests/integration/test_aa1430_supplier_list_schema.py`, `docs/context/migrations.md`.
 
 ## Tradeoffs
@@ -32,5 +32,5 @@ Migration-only PR of the MIG-4 chain (lane l2, S315). The code PR's note is `AA-
 ## Should know
 
 - Apply before the AA-1430 code PR deploys (readiness raise in `app/db.py`).
-- The local Integration Tests read the number from the file name (`int(path.name[:3])`): run them after the ship
-  renumber, or on a scratch copy numbered by `tools/github/mig_number.py --apply --offline`.
+- Number bk-100 is a guess (the Booking migration guard and the integration conftest read the number from the file
+  name, so a NEXT placeholder file fails pre-push): `tools/github/mig_number.py` renumbers it at ship if taken.

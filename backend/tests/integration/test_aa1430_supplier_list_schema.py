@@ -1,4 +1,4 @@
-"""The real DMC list fields of a supplier (bk-NEXT_bk, AA-1430) on a real PostgreSQL: registration and re-run no-op,
+"""The real DMC list fields of a supplier (bk-100, AA-1430) on a real PostgreSQL: registration and re-run no-op,
 the new choice kinds and their seeds, the shapes of the new columns (countries, codes, lists, link), the hidden trio
 (all or none) and the merge link (only on a hidden supplier, never itself, never to a missing supplier). The running
 code reads and writes none of it until the code PR."""
@@ -14,9 +14,9 @@ import pytest_asyncio
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
-MIGRATION = Path(__file__).resolve().parents[3] / "migrations" / "NEXT_bk_supplier_list_fields.sql"
+MIGRATION = Path(__file__).resolve().parents[3] / "migrations" / "100_supplier_list_fields.sql"
 SEEDS = (
-    "SELECT kind, code FROM booking.supplier_profile_option WHERE created_by = 'seed:bk-NEXT_bk' ORDER BY kind, code"
+    "SELECT kind, code FROM booking.supplier_profile_option WHERE created_by = 'seed:bk-100' ORDER BY kind, code"
 )
 
 
@@ -45,12 +45,12 @@ async def test_registered_once_and_rerun_is_a_no_op(admin: asyncpg.Connection) -
     finally:
         await admin.execute("RESET ROLE")
     assert [tuple(r) for r in await admin.fetch(SEEDS)] == before
-    assert await admin.fetchval("SELECT count(*) FROM shared.schema_versions WHERE version = 'bk-NEXT_bk'") == 1
+    assert await admin.fetchval("SELECT count(*) FROM shared.schema_versions WHERE version = 'bk-100'") == 1
 
 
 async def test_contract_file_without_a_directive() -> None:
     text = MIGRATION.read_text(encoding="utf-8")
-    assert text.startswith("-- Migration bk-NEXT_bk")
+    assert text.startswith("-- Migration bk-100")
     assert "-- migrate:" not in text
 
 

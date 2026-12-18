@@ -952,9 +952,9 @@ policy parameter, version 1 made by the migration and approved by another actor,
 finance group: `b2b_cancel_adjustment_waive_limit_usd` = 0 (USD; an increase up to it is not billed). No personal data.
 The running code reads and writes none of it until the code PR.
 
-### `bk-NEXT_bk` (AA-1430: the real DMC list fields, old DMCs hidden and mapped — needs `bk-008`, `bk-067`)
+### `bk-100` (AA-1430: the real DMC list fields, old DMCs hidden and mapped — needs `bk-008`, `bk-067`)
 
-A **contract** file (MIG-4; the code PR raises readiness to bk-NEXT_bk). `suppliers` gains `countries_served` (ISO-2
+A **contract** file (MIG-4; the code PR raises readiness to bk-100). `suppliers` gains `countries_served` (ISO-2
 text array, at most 60, gin index for "DMCs serving a country"), `lead_source` + `lead_source_note` (where the contact
 came from), `contact_stage` (how far the talks went), `specialties` (at most 20 short labels), `contact_channel2`
 (`pii:contact`, a second way to reach the contact) and `document_url` (http(s)), all checked for shape by

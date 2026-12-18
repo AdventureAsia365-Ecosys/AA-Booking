@@ -1,8 +1,8 @@
--- Migration bk-NEXT_bk: AA-1430 — the real DMC list: supplier fields for the trade-fair list, old DMCs hidden (never
+-- Migration bk-100: AA-1430 — the real DMC list: supplier fields for the trade-fair list, old DMCs hidden (never
 -- deleted) and mapped to the supplier that replaces them.
 --
 -- Owner: AA-Booking (key bk-NNN). AA-CIS-Infra Migration Sync copies it byte for byte to
--- db/migrations/booking/NEXT_bk_supplier_list_fields.sql and Migration Apply applies it on Dev as bk_owner once every
+-- db/migrations/booking/100_supplier_list_fields.sql and Migration Apply applies it on Dev as bk_owner once every
 -- job table is idle (root ADR 0017a). Never run it from a laptop.
 --
 -- Why: the business owner loads the real DMC list (the 2026 trade-fair sheets). The supplier record has no place for
@@ -25,20 +25,21 @@
 --        merged_into       uuid  the supplier of the new list that replaces a hidden one (FK, never itself); only
 --                          on a hidden supplier.
 --   2. booking.supplier_profile_option: kinds lead_source and contact_stage (CHECK replaced) and their 8 seed rows.
---   3. Register bk-NEXT_bk.
+--   3. Register bk-100.
 --
 -- Class: contract (root ADR 0017 d3): it alters an existing table, replaces a CHECK and inserts config rows. MIG-4:
 -- shipped alone in a migration-only PR, applied on Dev by Infra Migration Apply once every job table is idle (root ADR
--- 0017a), then the AA-1430 code PR raises readiness to bk-NEXT_bk. The running code reads and writes none of it.
+-- 0017a), then the AA-1430 code PR raises readiness to bk-100. The running code reads and writes none of it.
 -- DM-6.1: contact_channel2 pii:contact; hidden_reason and lead_source_note pii:free_text; the rest conf:commercial.
 -- DM-7.1: no new table (supplier rows are kept as long as the supplier, as before).
 -- Locks: ACCESS EXCLUSIVE on suppliers (about 70 rows) and supplier_profile_option (15 rows) for the length of this
 -- file; lock_timeout 5s.
 -- Re-runnable (the Integration Tests replay every file): ADD COLUMN IF NOT EXISTS, DROP CONSTRAINT IF EXISTS + ADD,
 -- CREATE INDEX IF NOT EXISTS, ON CONFLICT DO NOTHING.
--- Number: placeholder NEXT_bk, numbered at ship (tools/github/mig_number.py).
+-- Number: bk-100 (bk-099 is the last on main). If it moves, tools/github/mig_number.py renumbers the file name, this
+-- header, the seed actor, the registration and the tests that name it (git grep '100_' and 'bk-100').
 -- Rollback (DB Migrate run-script as bk_owner, after the code is reverted): DROP the new suppliers columns, CHECKs and
--- index; DELETE the seed:bk-NEXT_bk option rows; the bk-067 kind CHECK; DELETE the bk-NEXT_bk row of
+-- index; DELETE the seed:bk-100 option rows; the bk-067 kind CHECK; DELETE the bk-100 row of
 -- shared.schema_versions.
 
 BEGIN;
@@ -49,15 +50,15 @@ SET LOCAL statement_timeout = '1min';
 DO $$
 BEGIN
     IF current_user <> 'bk_owner' THEN
-        RAISE EXCEPTION 'bk-NEXT_bk: expected to run as bk_owner (live owner of schema booking), running as %',
+        RAISE EXCEPTION 'bk-100: expected to run as bk_owner (live owner of schema booking), running as %',
             current_user;
     END IF;
     IF to_regclass('booking.supplier_profile_option') IS NULL THEN
-        RAISE EXCEPTION 'bk-NEXT_bk: needs bk-067 (supplier profile options) first';
+        RAISE EXCEPTION 'bk-100: needs bk-067 (supplier profile options) first';
     END IF;
     IF EXISTS (SELECT 1 FROM shared.schema_versions
-                WHERE version = 'bk-NEXT_bk' AND description NOT LIKE 'AA-1430:%') THEN
-        RAISE EXCEPTION 'bk-NEXT_bk: the key bk-NEXT_bk is already held by another migration (not AA-1430): renumber one';
+                WHERE version = 'bk-100' AND description NOT LIKE 'AA-1430:%') THEN
+        RAISE EXCEPTION 'bk-100: the key bk-100 is already held by another migration (not AA-1430): renumber one';
     END IF;
 END $$;
 
@@ -107,25 +108,25 @@ ALTER TABLE booking.suppliers ADD CONSTRAINT suppliers_hidden_chk CHECK (
 CREATE INDEX IF NOT EXISTS suppliers_countries_served_idx ON booking.suppliers USING gin (countries_served);
 
 COMMENT ON COLUMN booking.suppliers.countries_served IS
-    'conf:commercial; bk-NEXT_bk (AA-1430): ISO-2 codes of the countries the supplier sells; a DMC often serves several; its own country is country_code.';
+    'conf:commercial; bk-100 (AA-1430): ISO-2 codes of the countries the supplier sells; a DMC often serves several; its own country is country_code.';
 COMMENT ON COLUMN booking.suppliers.lead_source IS
-    'conf:commercial; bk-NEXT_bk (AA-1430): where the contact came from, a code of booking.supplier_profile_option kind lead_source; null = not recorded.';
+    'conf:commercial; bk-100 (AA-1430): where the contact came from, a code of booking.supplier_profile_option kind lead_source; null = not recorded.';
 COMMENT ON COLUMN booking.suppliers.lead_source_note IS
-    'pii:free_text; bk-NEXT_bk (AA-1430): a note on the source: the fair, the stand, who referred.';
+    'pii:free_text; bk-100 (AA-1430): a note on the source: the fair, the stand, who referred.';
 COMMENT ON COLUMN booking.suppliers.contact_stage IS
-    'conf:commercial; bk-NEXT_bk (AA-1430): how far the talks went, a code of booking.supplier_profile_option kind contact_stage; null = not recorded.';
+    'conf:commercial; bk-100 (AA-1430): how far the talks went, a code of booking.supplier_profile_option kind contact_stage; null = not recorded.';
 COMMENT ON COLUMN booking.suppliers.specialties IS
-    'conf:commercial; bk-NEXT_bk (AA-1430): short labels of what the supplier is good at, at most 20.';
+    'conf:commercial; bk-100 (AA-1430): short labels of what the supplier is good at, at most 20.';
 COMMENT ON COLUMN booking.suppliers.contact_channel2 IS
-    'pii:contact; bk-NEXT_bk (AA-1430): a second way to reach the main contact, a messaging app and handle.';
+    'pii:contact; bk-100 (AA-1430): a second way to reach the main contact, a messaging app and handle.';
 COMMENT ON COLUMN booking.suppliers.document_url IS
-    'conf:commercial; bk-NEXT_bk (AA-1430): a link to the supplier''s documents, company profile or brochure.';
+    'conf:commercial; bk-100 (AA-1430): a link to the supplier''s documents, company profile or brochure.';
 COMMENT ON COLUMN booking.suppliers.hidden_at IS
-    'bk-NEXT_bk (AA-1430): set when an old supplier is hidden: it leaves every picker, its tours, bookings, bills and audit history stay. Never deleted (tech lead 17/12).';
+    'bk-100 (AA-1430): set when an old supplier is hidden: it leaves every picker, its tours, bookings, bills and audit history stay. Never deleted (tech lead 17/12).';
 COMMENT ON COLUMN booking.suppliers.hidden_reason IS
-    'pii:free_text; bk-NEXT_bk (AA-1430): why the supplier was hidden.';
+    'pii:free_text; bk-100 (AA-1430): why the supplier was hidden.';
 COMMENT ON COLUMN booking.suppliers.merged_into IS
-    'bk-NEXT_bk (AA-1430): the supplier of the new list that replaces this hidden one (old name -> new); only on a hidden supplier, never itself.';
+    'bk-100 (AA-1430): the supplier of the new list that replaces this hidden one (old name -> new); only on a hidden supplier, never itself.';
 
 -- ── 2. The new choices, as data an administrator edits ───────────────────────────────────────────────────────────
 
@@ -136,21 +137,21 @@ ALTER TABLE booking.supplier_profile_option ADD CONSTRAINT supplier_profile_opti
 INSERT INTO booking.supplier_profile_option (id, kind, code, label_en, label_vi, position, created_by, updated_by)
 VALUES
     ('00000000-0000-4000-8000-0000b1430101', 'lead_source', 'trade_fair', 'Trade fair', 'Hội chợ', 10,
-     'seed:bk-NEXT_bk', 'seed:bk-NEXT_bk'),
+     'seed:bk-100', 'seed:bk-100'),
     ('00000000-0000-4000-8000-0000b1430102', 'lead_source', 'referral', 'Referral', 'Giới thiệu', 20,
-     'seed:bk-NEXT_bk', 'seed:bk-NEXT_bk'),
+     'seed:bk-100', 'seed:bk-100'),
     ('00000000-0000-4000-8000-0000b1430103', 'lead_source', 'existing', 'Existing partner', 'Đối tác cũ', 30,
-     'seed:bk-NEXT_bk', 'seed:bk-NEXT_bk'),
+     'seed:bk-100', 'seed:bk-100'),
     ('00000000-0000-4000-8000-0000b1430111', 'contact_stage', 'to_contact', 'To contact', 'Cần liên hệ', 10,
-     'seed:bk-NEXT_bk', 'seed:bk-NEXT_bk'),
+     'seed:bk-100', 'seed:bk-100'),
     ('00000000-0000-4000-8000-0000b1430112', 'contact_stage', 'contacted', 'Contacted', 'Đã liên hệ', 20,
-     'seed:bk-NEXT_bk', 'seed:bk-NEXT_bk'),
+     'seed:bk-100', 'seed:bk-100'),
     ('00000000-0000-4000-8000-0000b1430113', 'contact_stage', 'in_talks', 'In talks', 'Đang trao đổi', 30,
-     'seed:bk-NEXT_bk', 'seed:bk-NEXT_bk'),
+     'seed:bk-100', 'seed:bk-100'),
     ('00000000-0000-4000-8000-0000b1430114', 'contact_stage', 'contracted', 'Contract signed', 'Đã ký hợp đồng', 40,
-     'seed:bk-NEXT_bk', 'seed:bk-NEXT_bk'),
+     'seed:bk-100', 'seed:bk-100'),
     ('00000000-0000-4000-8000-0000b1430115', 'contact_stage', 'not_pursued', 'Not pursued', 'Không theo đuổi', 50,
-     'seed:bk-NEXT_bk', 'seed:bk-NEXT_bk')
+     'seed:bk-100', 'seed:bk-100')
 ON CONFLICT DO NOTHING;
 
 -- ── Grants ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -168,23 +169,23 @@ BEGIN
      WHERE c.conrelid = 'booking.suppliers'::regclass AND c.convalidated
        AND c.conname IN ('suppliers_list_fields_chk', 'suppliers_hidden_chk', 'suppliers_merged_into_fk');
     IF n <> 3 THEN
-        RAISE EXCEPTION 'bk-NEXT_bk: % of the 3 new supplier constraints exist and are validated', n;
+        RAISE EXCEPTION 'bk-100: % of the 3 new supplier constraints exist and are validated', n;
     END IF;
-    SELECT count(*) INTO n FROM booking.supplier_profile_option WHERE created_by = 'seed:bk-NEXT_bk';
+    SELECT count(*) INTO n FROM booking.supplier_profile_option WHERE created_by = 'seed:bk-100';
     IF n <> 8 THEN
-        RAISE EXCEPTION 'bk-NEXT_bk: % of the 8 seeded supplier profile options exist', n;
+        RAISE EXCEPTION 'bk-100: % of the 8 seeded supplier profile options exist', n;
     END IF;
     IF NOT has_column_privilege('booking', 'booking.suppliers', 'hidden_at', 'UPDATE')
        OR NOT has_column_privilege('booking', 'booking.suppliers', 'countries_served', 'INSERT')
        OR has_table_privilege('booking', 'booking.suppliers', 'DELETE')
        OR has_table_privilege('booking', 'booking.supplier_profile_option', 'DELETE') THEN
-        RAISE EXCEPTION 'bk-NEXT_bk: role booking writes the new supplier columns and never deletes a supplier or a choice';
+        RAISE EXCEPTION 'bk-100: role booking writes the new supplier columns and never deletes a supplier or a choice';
     END IF;
 END
 $$;
 
 INSERT INTO shared.schema_versions (version, applied_at, description)
-VALUES ('bk-NEXT_bk', now(), 'AA-1430: supplier countries_served, lead_source (+ note), contact_stage, specialties, contact_channel2, document_url, hidden_at/by/reason, merged_into; profile option kinds lead_source and contact_stage')
+VALUES ('bk-100', now(), 'AA-1430: supplier countries_served, lead_source (+ note), contact_stage, specialties, contact_channel2, document_url, hidden_at/by/reason, merged_into; profile option kinds lead_source and contact_stage')
 ON CONFLICT (version) DO NOTHING;
 
 COMMIT;
