@@ -7,9 +7,11 @@ day and reminder step), sent by the daily job ``bk_price_version_expiry_watch`` 
   (``data.mail``, the same shape and loop as the supplier contract expiry e-mail,
   :func:`app.supply.contract_expiry_mail.mail_item`), whose ``reminder_key`` is unique per version, last day and step:
   a second run sends nothing, each step is mailed once.
-- **Who gets it**: resolved at send time: the active Booking staff whose built-in role makes price versions
-  (``price_version.write`` in :data:`app.auth.staff.PERMISSIONS`), or a custom role cloned from one of them that still
-  holds ``price_version.write``. Each person gets their own message; a person without an address is skipped.
+- **Who gets it**: resolved at send time: the active Booking staff whose role is one of the pricing policy value
+  ``price_version_reminder_mail_roles`` (Pricing > Policy, seeded admin and contracting, the built-in roles holding
+  ``price_version.write``), or a custom role cloned from one of them that still holds ``price_version.write``. Each
+  person gets their own message; a person without an address is skipped. An empty list sends nothing (``off``); no
+  value in force = ``PolicyUnavailable`` (the job retries), never a list in code.
 - **Not configured** (no ``SES_FROM_ADDRESS``): skipped with the reason, nothing written, so the announcements are
   mailed once mail is configured. A throttled or failed send leaves ``done`` false and the job retries.
 - **Body**: English, then Vietnamese. Business facts only (tour, version, last travel day, days left, the link to
@@ -27,7 +29,8 @@ from urllib.parse import urlencode
 import asyncpg
 
 from app import mail_roles, mailer
-from app.auth.staff import PERMISSIONS
+from app.pricing import policy_values
+from app.pricing.policy_params_price_versions import REMINDER_MAIL_ROLES
 from app.supply import contract_expiry_mail
 from app.supply.contract_expiry_mail import Mailer as Mailer  # re-exported: the job builds it from the settings
 from app.supply.contract_expiry_mail import MailFailed, Record
@@ -57,9 +60,10 @@ def page(source_id: str, version_id: str) -> str:
     return "/pricing/workbench?" + urlencode({"tour": source_id, "tab": "versions", "version": version_id})
 
 
-def roles() -> list[str]:
-    """The built-in roles that make price versions (the code's capability table, never a stored list)."""
-    return sorted(PERMISSIONS[CAPABILITY])
+async def roles(conn: asyncpg.Connection, today: date) -> list[str]:
+    """The staff roles mailed: the policy value ``price_version_reminder_mail_roles`` in force on ``today``
+    (``PolicyUnavailable`` without one)."""
+    return list((await policy_values.require(conn, today, REMINDER_MAIL_ROLES)).get(REMINDER_MAIL_ROLES))
 
 
 def _days(n: int, vi: bool = False) -> str:
@@ -115,10 +119,12 @@ async def run(pool: asyncpg.Pool, mail: Mailer, *, today: date, dry_run: bool = 
         return {"outcome": "skipped", "reason": mail.skip_reason}
     mail.boxes = await mail_roles.load(pool)
     async with pool.acquire() as conn:
+        mailed = await roles(conn, today)
         pending = await conn.fetch(PENDING_SQL, today, NOTIFICATION_TYPE)
-        people = await contract_expiry_mail.recipients(conn, roles(), CAPABILITY)
+        people = await contract_expiry_mail.recipients(conn, mailed, CAPABILITY) if mailed else []
     counts: dict[str, Any] = {
         "outcome": "done",
+        "roles": mailed,
         "announcements": len(pending),
         "recipients": len(people),
         "announcements_done": 0,
@@ -126,6 +132,8 @@ async def run(pool: asyncpg.Pool, mail: Mailer, *, today: date, dry_run: bool = 
         "refused": 0,
         "failed": 0,
     }
+    if not mailed:
+        return {**counts, "outcome": "off", "reason": f"{REMINDER_MAIL_ROLES} is empty"}
     if not people:
         # Nobody to mail yet: nothing is recorded, so the announcements are mailed once someone holds the role.
         return {**counts, "outcome": "no_recipients"}

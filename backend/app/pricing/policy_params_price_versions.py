@@ -5,7 +5,7 @@ A tour's price version (:mod:`app.catalog.price_versions`) may cover up to two y
 in it (a price row, a season range of a calendar) at most one year, and the pricing staff are reminded before a
 version runs out. Tech lead 18/12: the three numbers are settings an administrator changes on Pricing > Policy (the
 Booking settings registry: versioned, maker-checker, audited), never constants in code. bk-102 seeds 2 years, 1
-year and the steps 7, 30 and 60 days; the tables keep only a technical bound against broken data (a season range at
+year, the steps 7, 30 and 60 days and the roles mailed (admin and contracting, the roles that make price versions); the tables keep only a technical bound against broken data (a season range at
 most ten years, bk-102). Read by :mod:`app.catalog.price_version_spans`.
 
 :mod:`app.pricing.policy_params` builds a :class:`~app.pricing.policy_params.Param` from each spec here (plain data,
@@ -18,11 +18,14 @@ from decimal import Decimal
 from typing import Any
 
 from app.pricing import policy_cross_checks as cross
+from app.pricing.policy_params_ops import STAFF_ROLE_CHOICES
 
 VERSION_MAX_YEARS = "price_version_max_years"
 RANGE_MAX_YEARS = "price_range_max_years"
 REMINDER_STEPS = "price_version_reminder_days"
 KEYS = (VERSION_MAX_YEARS, RANGE_MAX_YEARS, REMINDER_STEPS)
+# Read by the end e-mail only (app.catalog.price_version_expiry_mail), not by the span checks.
+REMINDER_MAIL_ROLES = "price_version_reminder_mail_roles"
 
 SPECS: tuple[dict[str, Any], ...] = (
     {
@@ -67,5 +70,18 @@ SPECS: tuple[dict[str, Any], ...] = (
         "section": "prices",
         "minimum": Decimal("1"),
         "maximum": Decimal("365"),
+    },
+    {
+        "key": REMINDER_MAIL_ROLES,
+        "type": "codes",
+        "unit": None,
+        "question": "PR-33",
+        "group": "pricing",
+        "label": "Price version end e-mail: staff roles",
+        "help": "The active Booking staff of these roles, and of custom roles cloned from them that can still make "
+        "price versions, get the price version end e-mail at each reminder step; empty = no e-mail.",
+        "used_by": "app.catalog.price_version_expiry_mail",
+        "section": "prices",
+        "choices": STAFF_ROLE_CHOICES,
     },
 )

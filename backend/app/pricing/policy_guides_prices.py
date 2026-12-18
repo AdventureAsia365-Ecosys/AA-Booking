@@ -112,8 +112,9 @@ PRICES_GUIDES: dict[str, dict[str, dict[str, str]]] = {
         (
             "The days before a published price version ends that the pricing staff are reminded, when no later "
             "published version of the tour starts right after it. Each step shows the version on Today (Price "
-            "versions ending) and sends one e-mail to the staff who make price versions, once per step. After the "
-            "end date agencies see that new prices are coming instead of a price.",
+            "versions ending) and sends one e-mail to the staff roles of the price version end e-mail setting, once "
+            "per step. After the end date the agency product feed marks the tour as waiting for new prices; a quote "
+            "already sent keeps its price until the quote expires.",
             "More steps or earlier steps: the staff hear about a version running out more often or sooner, more "
             "time to agree new prices with the supplier, more reminders in the inbox.",
             "Fewer steps or later steps: fewer reminders; a version may run out before the new prices are made "
@@ -126,8 +127,9 @@ PRICES_GUIDES: dict[str, dict[str, dict[str, str]]] = {
         (
             "Số ngày trước khi một phiên bản giá đã xuất bản hết hạn mà nhân viên giá được nhắc, khi không có phiên "
             "bản xuất bản nào sau đó của tour bắt đầu ngay tiếp theo. Mỗi mốc hiện phiên bản ở Hôm nay (Phiên bản "
-            "giá sắp hết hạn) và gửi một e-mail cho nhân viên làm phiên bản giá, mỗi mốc một lần. Sau ngày kết thúc, "
-            "đại lý thấy giá mới đang được chuẩn bị thay cho giá.",
+            "giá sắp hết hạn) và gửi một e-mail cho các vai trò nhân viên của thiết lập e-mail hết hạn phiên bản giá, "
+            "mỗi mốc một lần. Sau ngày kết thúc, danh sách sản phẩm gửi đại lý đánh dấu tour đang chờ giá mới; báo "
+            "giá đã gửi giữ giá của nó tới khi báo giá hết hạn.",
             "Nhiều mốc hơn hoặc mốc sớm hơn: nhân viên được báo thường hơn hoặc sớm hơn, có thêm thời gian thoả "
             "thuận giá mới với nhà cung cấp, hộp thư có nhiều nhắc nhở hơn.",
             "Ít mốc hơn hoặc mốc muộn hơn: ít nhắc nhở hơn; một phiên bản có thể hết hạn trước khi giá mới được làm "
@@ -136,6 +138,33 @@ PRICES_GUIDES: dict[str, dict[str, dict[str, str]]] = {
             "lần chạy hằng ngày kế tiếp; mốc đã gửi không bao giờ gửi lại.",
             "Giá trị ban đầu 7, 30 và 60 ngày: hai tháng, một tháng và một tuần trước khi hết hạn, theo yêu cầu của "
             "chủ doanh nghiệp.",
+        ),
+    ),
+    "price_version_reminder_mail_roles": _g(
+        (
+            "Which Booking staff roles get the e-mail at each reminder step before a published price version ends: "
+            "every active member of these roles with an e-mail address gets one e-mail per version and step. A "
+            "custom role counts as the built-in role it was cloned from while it is not archived and can still make "
+            "price versions. Today's list on Price setup and the Today row are not changed by it.",
+            "Adding a role: more people are told, also those who only read prices and cannot make the next version.",
+            "Removing a role: fewer people are told; an empty list sends no e-mail (the Today row and the list on "
+            "Price setup stay).",
+            "Add sales or finance when they quote or plan with the tour prices; remove admin when the tech lead does "
+            "not make price versions and the e-mail is noise.",
+            "Starting value: admin and contracting, the roles that make price versions.",
+        ),
+        (
+            "Những vai trò nhân viên Booking nào nhận e-mail ở mỗi mốc nhắc trước khi một phiên bản giá đã xuất bản "
+            "hết hạn: mọi thành viên đang hoạt động của các vai trò này có địa chỉ e-mail nhận một e-mail cho mỗi "
+            "phiên bản và mốc. Một vai trò tuỳ chỉnh được tính như vai trò dựng sẵn mà nó được sao chép từ đó, khi "
+            "chưa lưu trữ và còn quyền làm phiên bản giá. Danh sách ở Thiết lập giá và dòng ở Hôm nay không đổi theo "
+            "thiết lập này.",
+            "Thêm một vai trò: nhiều người được báo hơn, kể cả người chỉ xem giá và không làm được phiên bản sau.",
+            "Bỏ một vai trò: ít người được báo hơn; danh sách trống thì không gửi e-mail (dòng ở Hôm nay và danh "
+            "sách ở Thiết lập giá vẫn còn).",
+            "Thêm sales hoặc finance khi họ báo giá hoặc lên kế hoạch theo giá tour; bỏ admin khi tech lead không "
+            "làm phiên bản giá và e-mail làm phiền.",
+            "Giá trị ban đầu: admin và contracting, các vai trò làm phiên bản giá.",
         ),
     ),
 }

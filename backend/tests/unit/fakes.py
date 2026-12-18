@@ -129,6 +129,7 @@ POLICY_SEED: dict[str, str] = {
     "price_version_max_years": "2",
     "price_range_max_years": "1",
     "price_version_reminder_days": "[7, 30, 60]",
+    "price_version_reminder_mail_roles": '["admin", "contracting"]',
 }
 # AA-1356: the parameters retired by PR-33 R1 (and S305: the final quote's free-cancel threshold, seeded by bk-083).
 # Their rows stay in booking.pricing_policy; tests script them to show the code ignores them.
