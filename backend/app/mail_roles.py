@@ -50,6 +50,7 @@ KIND_ROLES = {
     "bk_supplier_request_mail": SUPPLIER,  # app/b2b/supplier_request_mail.py (request, reminders, withdrawn)
     "bk_supplier_order_send": SUPPLIER,  # app/finance/supplier_orders.py (purchase order)
     "bk_contract_expiry_watch": TECHNICAL,  # app/supply/contract_expiry_mail.py (staff e-mail)
+    "bk_price_version_expiry_watch": TECHNICAL,  # app/catalog/price_version_expiry_mail.py (staff e-mail, AA-1446)
 }
 
 # security-invariant: one plain address (no display name, no list, no header injection)

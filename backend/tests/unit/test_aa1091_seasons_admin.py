@@ -398,7 +398,10 @@ def _range(**over: Any) -> dict[str, Any]:
         ),
         ({"date_to": None}, "invalid_dates"),
         ({"date_to": date(2031, 6, 30)}, "invalid_dates"),
-        ({"date_from": date(2031, 1, 1), "date_to": date(2032, 1, 2)}, "invalid_dates"),  # more than a year
+        (
+            {"date_from": date(2031, 1, 1), "date_to": date(2032, 1, 2)},
+            "range_too_long",
+        ),  # AA-1446: over the range setting
         ({"note": ""}, "note_required"),
         ({"note": "x" * 301}, "note_too_long"),
     ],

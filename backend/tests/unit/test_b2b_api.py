@@ -446,8 +446,8 @@ def test_products_offer_a_hand_priced_plan_whole() -> None:
         {"component_id": f"tp:{hand}", "kind": "trip_plan", "day_no": None, "destination_id": None}
     ]
     assert got["src-bare"] == []
-    [args] = conn.sql("v.status IN ('published', 'superseded')")
-    assert sorted(args[0]) == sorted([hand, bare])  # only the plans without components are asked
+    asked = conn.sql("FROM booking.trip_plans p WHERE p.id = ANY($1::uuid[])")
+    assert [sorted(a[0]) for a in asked] == [sorted([hand, bare])]  # only the plans without components are asked
 
 
 @pytest.mark.parametrize(

@@ -67,6 +67,7 @@ import { OPERABLE_META, OperableCell } from "./OperableCell";
 import { useTx } from "@/ui/local/useTx";
 import { M, type MessageKey } from "./messages";
 import { PendingVersions } from "./PendingVersions";
+import { EndingVersions } from "./EndingVersions";
 
 const RECOMPUTE_MAX = 50;
 const UNRATED_SHOWN = 3;
@@ -421,6 +422,8 @@ function Workbench() {
         <KpiTile label={t("kpiProvisional")} value={summary?.provisional} hint={t("kpiProvisionalHint")} />
       </div>
       <PendingVersions onOpen={(tourKey) => openTour(tourKey, "versions")} titleOf={(key) => tourTitle(key, items)} />
+      {/* AA-1446: the versions ending soon (?ending_versions=all, the Today row "Price versions ending"). */}
+      <EndingVersions onOpen={(tourKey, version) => setMany({ ...drawerQuery({ tourKey, tab: "versions", version }), ...keepPage })} />
       {data && data.rules.length === 0 && (
         <div className="rounded-lg border border-danger-border bg-danger-soft px-4 py-3 text-[13px] text-body" role="status">
           {t("noRule")}{" "}

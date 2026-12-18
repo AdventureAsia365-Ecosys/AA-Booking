@@ -46,7 +46,14 @@ import asyncpg
 from app import audit
 from app.auth import people, self_approval
 from app.auth.staff import Staff
-from app.catalog import cost_sheet, price_version_queue, trip_plan_prices, version_diff, version_matrix
+from app.catalog import (
+    cost_sheet,
+    price_version_queue,
+    price_version_spans,
+    trip_plan_prices,
+    version_diff,
+    version_matrix,
+)
 from app.catalog.version_diff import diff_rows, impact  # noqa: F401 — re-exported (tests read them from this module)
 from app.errors import Conflict, Forbidden, Invalid, NotFound, Unavailable
 from app.pricing import engine, policy_values, repository, seasons
@@ -245,11 +252,14 @@ async def get_version(conn: asyncpg.Connection, staff: Staff, version_id: str) -
     _can_read(staff)
     row = await _version(conn, version_id)
     extra = await conn.fetchrow("SELECT diff, impact FROM booking.price_list_versions WHERE id = $1::uuid", version_id)
+    items = [row_out(r) for r in await conn.fetch(ROWS_SQL, version_id)]
     return {
         **(await versions_out(conn, [row]))[0],
-        "items": [row_out(r) for r in await conn.fetch(ROWS_SQL, version_id)],
+        "items": items,
         "diff": _json(extra["diff"]),
         "impact": _json(extra["impact"]),
+        # AA-1446: the travel dates a series of rows leaves unpriced (a warning, never a refusal).
+        "gaps": price_version_spans.gaps(items, row["travel_from"], row["travel_to"] - ONE_DAY) if items else [],
     }
 
 
@@ -351,6 +361,7 @@ async def create_draft(conn: asyncpg.Connection, staff: Staff, source_id: str, b
         }
     facts = _window(body, policy.tariff_year_start)
     window = (facts["travel_from"], facts["travel_to"])
+    await price_version_spans.check(conn, day, window[0], window[1] - ONE_DAY)  # AA-1446: Pricing > Policy limits
     source = body.get("copy_from") or "in_force"
     replaces: str | None = None
     if source == "in_force":
@@ -477,6 +488,8 @@ async def save_draft(conn: asyncpg.Connection, staff: Staff, version_id: str, bo
     for n, item in enumerate(items, start=1):
         if item["valid_from"] < facts["travel_from"] or item["valid_to"] >= facts["travel_to"]:
             raise Invalid("row_outside_window", f"row {n}: its dates must lie inside the version's travel dates", row=n)
+    # AA-1446: the longest version and the longest typed range in force (Pricing > Policy).
+    await price_version_spans.check(conn, day, facts["travel_from"], facts["travel_to"] - ONE_DAY, items)
     final = await _write_rows(conn, version_id, row["trip_plan_id"], items, body.get("below_floor_reason"), day)
     await conn.execute(
         "UPDATE booking.price_list_versions SET label = $2, tariff_year = $3, travel_from = $4, travel_to = $5,"
@@ -523,6 +536,9 @@ async def submit(conn: asyncpg.Connection, staff: Staff, version_id: str, reason
         raise Invalid("reason_required", "give the reason for this price change (at most 300 characters)")
     if not row["rows"]:
         raise Invalid("no_rows", "a price version needs at least one price row")
+    # AA-1446: a draft made before a change of the limits (or copied, or imported) is checked again when submitted.
+    typed = [row_out(r) for r in await conn.fetch(ROWS_SQL, version_id)]
+    await price_version_spans.check(conn, today(), row["travel_from"], row["travel_to"] - ONE_DAY, typed)
     clash = await conn.fetchval(
         "SELECT version_no FROM booking.price_list_versions WHERE trip_plan_id = $1::uuid AND status = 'pending'"
         " AND travel_from < $3 AND $2 < travel_to AND id <> $4::uuid",

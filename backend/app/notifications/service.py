@@ -90,21 +90,35 @@ MONEY_FAMILY = (
     "|(^|_)net(_|$))"
 )
 
+# AA-1446: work families that are not money but are meant for one group of staff only: a row shows to the staff who
+# hold the capability (the price version end reminders, to the staff who make price versions; the Today tile and the
+# e-mail follow the same capability). Bound in the feed queries with the money families ($2).
+ROLE_FAMILY_CAPABILITY: dict[str, str] = {
+    "price_version": "price_version.write",  # price_version.ending (app.catalog.price_version_expiry)
+}
+assert all(re.fullmatch(r"[a-z_]+", f) for f in ROLE_FAMILY_CAPABILITY)  # noqa: S101 — inlined into VISIBLE below
+_ROLE_FAMILIES = ", ".join(f"'{family}'" for family in sorted(ROLE_FAMILY_CAPABILITY))
+
 VISIBLE = (
     "n.recipient_type = 'staff' AND ((n.recipient_ref IS NULL AND n.recipient_id IS NULL) OR n.recipient_ref = $1)"
-    f" AND (split_part(n.type, '.', 1) = ANY($2::text[]) OR split_part(n.type, '.', 1) !~ '{MONEY_FAMILY}')"
+    f" AND (split_part(n.type, '.', 1) = ANY($2::text[]) OR (split_part(n.type, '.', 1) !~ '{MONEY_FAMILY}'"
+    f" AND split_part(n.type, '.', 1) <> ALL(ARRAY[{_ROLE_FAMILIES}]::text[])))"
 )
 IS_READ = "EXISTS (SELECT 1 FROM booking.notification_reads r WHERE r.notification_id = n.id AND r.cis_user_id = $1)"
 
 
 def money_families(staff: Staff) -> list[str]:
-    """The money type families this staff member may read in the feed (``$2`` of :data:`VISIBLE`)."""
-    return sorted(family for family, capability in FAMILY_CAPABILITY.items() if staff.can(capability))
+    """The gated type families this staff member may read in the feed (``$2`` of :data:`VISIBLE`): the money
+    families and (AA-1446) the role families of :data:`ROLE_FAMILY_CAPABILITY`."""
+    gated = {**FAMILY_CAPABILITY, **ROLE_FAMILY_CAPABILITY}
+    return sorted(family for family, capability in gated.items() if staff.can(capability))
 
 
 def can_see_type(staff: Staff, type_: str) -> bool:
     """:data:`VISIBLE`'s type rule in Python (tests and any caller that filters rows it already holds)."""
     family = type_.split(".", 1)[0]
+    if family in ROLE_FAMILY_CAPABILITY:
+        return staff.can(ROLE_FAMILY_CAPABILITY[family])
     if re.search(MONEY_FAMILY, family) is None:
         return True
     capability = FAMILY_CAPABILITY.get(family)

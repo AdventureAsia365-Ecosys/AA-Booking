@@ -45,7 +45,7 @@ Client = tuple[httpx.AsyncClient, LocalCis]
 WORK_TILES = ("my_open_cases", "trip_checks_overdue", "trip_checks_unassigned", "b2b_on_request",
               "supplier_bills_overdue",
               "supplier_bills_due_soon", "agency_invoices_overdue",
-              "contracts_ending_soon")  # fmt: skip  # AA-1177
+              "contracts_ending_soon", "price_versions_ending")  # fmt: skip  # AA-1177, AA-1446
 APPROVE_TILES = (
     "supplier_bills_to_approve",
     "supplier_bills_to_pay",
@@ -300,6 +300,10 @@ async def _list_total(c: httpx.AsyncClient, headers: dict[str, str], key: str, t
         assert f == {"contracts": "ending"}
         body = await _ok(await c.get("/contracts/expiring", headers=headers))
         return len(body["items"])
+    if key == "price_versions_ending":  # AA-1446: Price setup's "Price versions ending" list
+        assert f == {"ending_versions": "all"}
+        body = await _ok(await c.get("/catalog/price-versions/ending", headers=headers))
+        return len(body["items"])
     if key == "agency_payments_to_approve":
         assert f == {"tab": "payments", "approvable": "me"}
         params = {"state": "recorded", "approvable": "me", "limit": 1}
@@ -360,6 +364,7 @@ async def test_tiles_follow_capabilities_and_equal_their_lists(client: Client, a
         "supplier_bills_overdue",
         "supplier_bills_due_soon",
         "contracts_ending_soon",  # AA-1177
+        "price_versions_ending",  # AA-1446
         "supplier_bills_to_approve",
         "stop_sales_to_review",
         "suppliers_to_activate",

@@ -192,6 +192,33 @@ forms' services.
   the maker for a draft or pending one, a second person for a published one, reason; `GET …/withdraw-preview` shows
   which version prices each date after it and which dates become unquotable). A DB guard keeps facts fixed once out
   of draft and moves states only along d2; role `booking` has no DELETE. Every step is audited (`price_version.*`).
+- **Spans, repeat, gaps and end reminders** (AA-1446, bk-102; the business owner's pricing request of 18/12/2026;
+  `app/catalog/price_version_spans.py`, `app/catalog/price_version_expiry.py`, `…_expiry_mail.py`). Four pricing policy
+  values (Pricing > Policy, section prices, seeded by bk-102; tech lead 18/12: settings, never constants):
+  `price_version_max_years` (2: a version's travel dates, checked when a draft is made, saved and submitted, 400
+  `version_too_long`), `price_range_max_years` (1: each typed range, a version's price row that the cost sheet did not
+  compute and a season range of a calendar, 400 `range_too_long`; the `season_ranges_dates_chk` bound is a ten-year
+  technical bound since bk-102), `price_version_reminder_days` (7, 30, 60) and `price_version_reminder_mail_roles`
+  (admin, contracting: who gets the end e-mail). A year is a calendar year (29 February
+  counts as 28 February). Ranges of one series never overlap (`overlapping_prices`, unchanged); a **gap** (travel dates
+  of the version a series of rows, channel + currency + pax band, does not price) is returned as `gaps` on `GET
+  …/price-versions/{id}`, a warning only. **Repeat for next year** (`POST …/price-versions/{id}/repeat`,
+  `price_version.write`): a new draft of the same tour whose window and hand ranges are those of the version moved on
+  by the whole calendar years its window spans (one for a version of up to a year, two for a two-year version, so the
+  copy never overlaps the source; moved rows checked against the longest range when made; moved as half-open spans, so back-to-back ranges stay back to back), amounts as stored,
+  `replaces_id` the version; then the usual submit and approval (a mid-version price change is always a new version).
+  **Reminders**: a published version whose last travel day is within the earliest step and that no other published
+  version of the tour follows is listed by `GET /booking/catalog/price-versions/ending` (Price setup
+  `?ending_versions=all`, the Booking-only My work tile `price_versions_ending`, `price_version.write`, on Today); the
+  daily job `bk_price_version_expiry_watch` writes one staff notification `price_version.ending` per version, last
+  day and step reached (`reminder_key` `ending:<last day>:<step>`: each step once; in the bell only for staff holding
+  `price_version.write`, `notifications.ROLE_FAMILY_CAPABILITY`) and mails it once to the active staff of the roles
+  in `price_version_reminder_mail_roles` (custom roles cloned from them that still hold `price_version.write`), with
+  the contract expiry e-mail's record and loop (`contract_expiry_mail.mail_item`). **After the end** (contract
+  `booking.b2b.v1` 1.23): a sellable plan priced from its versions whose last published b2b price ended and that no
+  later version prices stays in `GET /b2b/v1/products` with `awaiting_prices: true` and its `tp:` component
+  (`updated_at` = the day after the last price, for delta syncs); its quote stays 409 `price_not_published` until the
+  next version is approved; a sent quote keeps its frozen price until its `valid_until`.
 - **Overlap rule**: among published versions covering a date (and selling on the quote day), non-provisional wins,
   then the latest approval, then the highest number. `superseded` = versions that beat it (without an end to their
   sale window) cover its whole window; recomputed on every publish and withdrawal (`refresh_states`), so withdrawing

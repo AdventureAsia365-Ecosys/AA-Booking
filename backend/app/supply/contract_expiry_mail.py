@@ -226,12 +226,14 @@ def render(row: Any, *, to: str, environment: str, admin_url: str) -> mailer.Mes
 # ── The run ──────────────────────────────────────────────────────────────────
 
 
-async def recipients(conn: asyncpg.Connection, roles: list[str]) -> list[Recipient]:
-    """The active staff of ``roles`` (built-in, or a custom role cloned from one; see the module docstring) with an
-    address, one per address (first key wins)."""
+async def recipients(conn: asyncpg.Connection, roles: list[str], capability: str = READ_CAPABILITY) -> list[Recipient]:
+    """The active staff of ``roles`` (built-in, or a custom role cloned from one that still holds ``capability``; see
+    the module docstring) with an address, one per address (first key wins). Only a custom role is checked against
+    ``capability``: a built-in role in ``roles`` is mailed whatever its capabilities. AA-1446: the price version
+    reminders pass their own capability."""
     seen: set[str] = set()
     out: list[Recipient] = []
-    for r in await conn.fetch(RECIPIENTS_SQL, list(roles), READ_CAPABILITY):
+    for r in await conn.fetch(RECIPIENTS_SQL, list(roles), capability):
         key = r["email"].lower()
         if key not in seen:
             seen.add(key)
@@ -239,11 +241,18 @@ async def recipients(conn: asyncpg.Connection, roles: list[str]) -> list[Recipie
     return out
 
 
-async def _send_one(mail: Mailer, row: Any, person: Recipient, record: Record, counts: dict[str, Any]) -> bool:
-    """Send to one person and note the outcome on ``record``; False = a retry may still deliver it."""
+Render = Callable[..., mailer.Message]
+
+
+async def _send_one(
+    mail: Mailer, row: Any, person: Recipient, record: Record, counts: dict[str, Any], build: Render = render
+) -> bool:
+    """Send to one person and note the outcome on ``record``; False = a retry may still deliver it. ``build`` renders
+    the message (AA-1446: the price version reminders reuse this loop with their own)."""
     assert mail.send is not None  # noqa: S101 — checked by the caller (skip_reason)
-    message = render(row, to=person.email, environment=mail.environment, admin_url=mail.admin_url)
+    message = build(row, to=person.email, environment=mail.environment, admin_url=mail.admin_url)
     message = mail_roles.route(message, ROLE, mail.boxes, environment=mail.environment)
+    ident = row.get("contract_id") or row.get("notification_id")
     try:
         await mail.send(message)
     except mailer.MailError as exc:
@@ -252,10 +261,10 @@ async def _send_one(mail: Mailer, row: Any, person: Recipient, record: Record, c
         if exc.permanent:
             record.refused.append(person.ref)
             counts["refused"] += 1
-            log.warning("contract expiry mail refused contract=%s code=%s", row["contract_id"], exc.code)
+            log.warning("expiry mail refused item=%s code=%s", ident, exc.code)
             return True
         counts["failed"] += 1
-        log.warning("contract expiry mail failed contract=%s code=%s", row["contract_id"], exc.code)
+        log.warning("expiry mail failed item=%s code=%s", ident, exc.code)
         return False
     record.sent.append(person.ref)
     counts["sent"] += 1
@@ -267,9 +276,9 @@ async def _record(pool: asyncpg.Pool, row: Any, record: Record) -> None:
         await conn.execute(RECORD_SQL, row["notification_id"], record.dump(datetime.now(UTC)))
 
 
-async def _mail_contract(
-    pool: asyncpg.Pool, mail: Mailer, row: Any, people: list[Recipient], counts: dict[str, Any]
-) -> None:
+async def mail_item(
+    pool: asyncpg.Pool, mail: Mailer, row: Any, people: list[Recipient], counts: dict[str, Any], build: Render = render
+) -> bool:
     """S291: the record is written after every message SES accepted or refused for good, not once per contract, so
     a run that stops part way (a sending pause, a crash, a deploy) resends nothing already sent: the next run mails
     only the people not handled yet."""
@@ -277,13 +286,13 @@ async def _mail_contract(
     todo = [p for p in people if p.ref not in record.handled()]
     delivered = True
     for person in todo:
-        if await _send_one(mail, row, person, record, counts):
+        if await _send_one(mail, row, person, record, counts, build):
             await _record(pool, row, record)
         else:
             delivered = False
     record.done = delivered
     await _record(pool, row, record)
-    counts["contracts_done"] += int(record.done)
+    return record.done
 
 
 async def run(
@@ -317,7 +326,7 @@ async def run(
         todo = sum(len([p for p in people if p.ref not in Record.load(r["mail"]).handled()]) for r in pending)
         return {**counts, "outcome": "dry_run", "would_send": todo}
     for row in pending:
-        await _mail_contract(pool, mail, row, people, counts)
+        counts["contracts_done"] += int(await mail_item(pool, mail, row, people, counts))
     return counts
 
 

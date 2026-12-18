@@ -8,6 +8,9 @@ reject|withdraw``, ``GET …/{id}/withdraw-preview``. The review sheet (``app/ca
 ``GET /booking/catalog/price-versions/review-sheet`` and ``POST …/approve-batch`` (``price_version.approve``; each
 version its own approval and audit row, never the maker's own); every draft of one workbook file:
 ``GET …/{id}/import-file-drafts`` and ``POST …/{id}/submit-import-file`` (``price_version.write``, one reason).
+AA-1446: ``POST …/{id}/repeat`` makes a draft of the next year from a version (``price_version.write``);
+``GET /booking/catalog/price-versions/ending`` lists the published versions ending within the reminder steps
+(``pricing.read``; the My work tile ``price_versions_ending``, ``app/catalog/price_version_expiry.py``).
 The plan's season calendar: ``GET /booking/catalog/trip-plans/{source_id}/season-calendar`` (``pricing.read``),
 ``PUT`` asks for a change with a reason (``season.write``), ``POST …/season-calendar/approve|reject|withdraw`` (a
 second person with ``season.approve``; the requester withdraws).
@@ -31,7 +34,7 @@ from fastapi import APIRouter, Depends, Path, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.auth.staff import Staff, get_pool, require
-from app.catalog import price_version_batch, price_versions
+from app.catalog import price_version_batch, price_version_expiry, price_version_repeat, price_versions
 from app.pricing import seasons_admin
 from app.routers.catalog import PriceRowIn, SourceId
 
@@ -217,6 +220,14 @@ async def approve_batch(body: ApproveBatchBody, staff: CanApproveVersions, pool:
         return await price_version_batch.approve_batch(conn, staff, items)
 
 
+@router.get("/booking/catalog/price-versions/ending")
+async def ending_versions(staff: CanReadPrices, pool: Pool) -> dict[str, Any]:
+    """AA-1446: the published versions whose last travel day falls within the earliest reminder step and that no later
+    published version of the tour follows, soonest first. Registered before the version id route."""
+    async with pool.acquire() as conn:
+        return await price_version_expiry.ending(conn)
+
+
 @router.get("/booking/catalog/price-versions/{version_id}")
 async def get_version(version_id: VersionId, staff: CanReadPrices, pool: Pool) -> dict[str, Any]:
     async with pool.acquire() as conn:
@@ -236,6 +247,13 @@ async def submit_version(
 ) -> dict[str, Any]:
     async with pool.acquire() as conn, conn.transaction():
         return await price_versions.submit(conn, staff, str(version_id), body.reason)
+
+
+@router.post("/booking/catalog/price-versions/{version_id}/repeat", status_code=201)
+async def repeat_version(version_id: VersionId, staff: CanWriteVersions, pool: Pool) -> dict[str, Any]:
+    """AA-1446 "Repeat for next year": a new draft of the same tour, every range one calendar year on, ready to edit."""
+    async with pool.acquire() as conn, conn.transaction():
+        return await price_version_repeat.repeat_next_year(conn, staff, str(version_id))
 
 
 @router.get("/booking/catalog/price-versions/{version_id}/import-file-drafts")

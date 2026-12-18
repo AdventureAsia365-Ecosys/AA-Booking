@@ -157,6 +157,28 @@ async def hand_plans(conn: asyncpg.Connection, plan_ids: Iterable[str]) -> dict[
     return {r["plan_id"]: bool(r["sellable"]) for r in await conn.fetch(PLANS_SQL, ids)}
 
 
+# AA-1446: the plans among a list that a published (or superseded) version still prices on or after a day (a b2b row of
+# the effective matrix ending that day or later); a hand-priced plan outside it waits for new prices.
+STILL_PRICED_SQL = """
+SELECT DISTINCT r.trip_plan_id::text AS plan_id
+FROM booking.trip_plan_prices r JOIN booking.price_list_versions v ON v.id = r.version_id
+WHERE r.trip_plan_id = ANY($1::uuid[]) AND r.channel = 'b2b' AND r.valid_to >= $2
+  AND v.status IN ('published', 'superseded')
+"""
+
+
+async def awaiting_prices(conn: asyncpg.Connection, plans: dict[str, bool], day: date) -> set[str]:
+    """AA-1446: the sellable hand-priced plans of ``plans`` (:func:`hand_plans`) whose published prices have all ended
+    before ``day`` and that no later published version prices yet: the agency sees the tour waiting for new prices
+    (contract 1.23 ``Product.awaiting_prices``) instead of losing it; its quote stays 409 ``price_not_published``
+    until the next version is approved, and a quote already made keeps its price until its own ``valid_until``."""
+    ids = sorted(pid for pid, sellable in plans.items() if sellable)
+    if not ids:
+        return set()
+    priced = {r["plan_id"] for r in await conn.fetch(STILL_PRICED_SQL, ids, day)}
+    return set(ids) - priced
+
+
 def require_sellable(asks: Sequence[tuple[LineAsk, str]], plans: dict[str, bool]) -> None:
     """422 ``invalid`` "unknown or unsellable trip plan" for the first line of a hand-priced plan that is not for sale:
     the same refusal :func:`app.b2b.components.price_lines` gives a component plan."""

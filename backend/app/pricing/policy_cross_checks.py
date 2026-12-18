@@ -69,3 +69,17 @@ def operable_max_covers_default(value: Any, current: Mapping[str, Any]) -> str |
     if isinstance(default, int) and value < default:
         return f"must not be shorter than operable_exception_default_days ({default})"
     return None
+
+
+def version_covers_range(value: Any, current: Mapping[str, Any]) -> str | None:
+    longest = current.get("price_range_max_years")
+    if isinstance(longest, int) and value < longest:
+        return f"must not be shorter than price_range_max_years ({longest})"
+    return None
+
+
+def range_within_version(value: Any, current: Mapping[str, Any]) -> str | None:
+    longest = current.get("price_version_max_years")
+    if isinstance(longest, int) and value > longest:
+        return f"must not be longer than price_version_max_years ({longest})"
+    return None

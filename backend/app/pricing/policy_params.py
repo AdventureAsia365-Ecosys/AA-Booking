@@ -48,6 +48,7 @@ from app.pricing import (
     policy_params_agency_billing,  # AA-1361 (bk-084): per-booking agency invoices (joins the bk-081 line below)
     policy_params_hotels,
     policy_params_ops,
+    policy_params_price_versions,  # AA-1446 (bk-102): price version spans and end reminders
     policy_params_security,
     policy_params_supplier_requests,
 )
@@ -79,8 +80,7 @@ APPROVE_PERMISSION = {
     ADMIN: "pricing_policy.approve_admin",
 }
 
-# The page sections, in page order (the staff page groups the parameters by them; labels live in the page's
-# messages, EN and VI).
+# The page sections, in page order (the staff page groups by them; labels live in the page's messages, EN and VI).
 SECTIONS = (
     "quotes",
     "prices",
@@ -671,6 +671,7 @@ PARAMS: dict[str, Param] = {
         *(Param(**spec) for spec in (*policy_params_security.SPECS, *policy_params_ops.SPECS, *pax_bands.SPECS)),
         *(Param(**spec) for spec in policy_params_hotels.SPECS),  # AA-1153 (bk-069): hotel contracting
         *(Param(**spec) for spec in (*policy_params_supplier_requests.SPECS, *policy_params_agency_billing.SPECS)),
+        *(Param(**spec) for spec in policy_params_price_versions.SPECS),  # AA-1446 (bk-102)
     )
 }
 

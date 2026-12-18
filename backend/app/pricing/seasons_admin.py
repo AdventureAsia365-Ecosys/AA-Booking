@@ -40,7 +40,7 @@ Inputs and outputs use inclusive end dates; the tables keep half-open ranges (d1
 from __future__ import annotations
 
 import json
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import asyncpg
@@ -48,6 +48,7 @@ import asyncpg
 from app import audit
 from app.auth import people, self_approval
 from app.auth.staff import Staff
+from app.catalog import price_version_spans
 from app.errors import Conflict, Forbidden, Invalid, NotFound
 from app.pricing import season_approvals, season_sync, seasons
 
@@ -397,8 +398,10 @@ async def propose_range(conn: asyncpg.Connection, staff: Staff, calendar_id: str
             raise Invalid("invalid_dates", "give the first and the last date of the range")
         dates = (first, last + ONE_DAY)
         before = after = 0
-        if (dates[1] - first).days > 366:  # noqa: PLR2004 — the table CHECK's bound
-            raise Invalid("invalid_dates", "a range is at most one year; add another range for the next year")
+        # AA-1446: the longest typed range is the policy value price_range_max_years (Pricing > Policy); the table
+        # keeps only a technical bound (bk-102).
+        limits = await price_version_spans.load(conn, datetime.now(UTC).date())
+        price_version_spans.check_range(first, last, limits)
         if kind == "season":
             await _no_overlap(conn, calendar_id, seasons.Span(first, dates[1], code), None)
     ident = await conn.fetchval(

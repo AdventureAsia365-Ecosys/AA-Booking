@@ -25,6 +25,7 @@ due date among them (``earliest_due``), and the query string of the list page th
     season_changes_to_approve   season.approve          approve   /pricing/seasons?approvable=me
     holiday_events_to_approve   season.approve          approve   /pricing/holiday-events?approvable=me
     contracts_ending_soon       supply.write            work      /suppliers?contracts=ending (the expiring list)
+    price_versions_ending       price_version.write     work      /pricing/workbench?ending_versions=all (AA-1446)
     owner_self_approvals        audit.read              work      /audit-log?owner_self_approved=true&from=<month start>
     rule_decisions              audit.read              work      /audit-log?auto_decided=true&from=<ICT day>&ops_days=…
     cancellations_contract_mismatch audit.read          work      /audit-log?action=b2b_cancellation.contract_mismatch…
@@ -36,6 +37,11 @@ due_today, due_at, counts_toward_total and, with ``?items=N``, the first named i
 AA-1177: ``contracts_ending_soon`` counts the published supplier contracts of every kind that end within the policy
 value ``contract_expiry_alert_days`` (``app.supply.contract_expiry``, the list the Suppliers page shows with that
 filter), for the people who renew them (``supply.write``: admin, contracting); ``days`` is that window.
+
+AA-1446: ``price_versions_ending`` counts the published price versions whose last travel day falls within the earliest
+step of the policy value ``price_version_reminder_days`` and that no later published version of the tour follows
+(``app.catalog.price_version_expiry``, the list Price setup shows with that filter), for the people who make price
+versions (``price_version.write``); ``days`` is that window. Booking-only (``app.workqueue.LOCAL_ONLY``).
 
 AA-1405: ``rule_decisions`` (a watch row, like ``owner_self_approvals``) counts the decisions a listed rule made on its
 own since the window start (``after.auto_rule``, :mod:`app.rule_decisions`; window = the policy value
@@ -101,7 +107,7 @@ from app.auth import owner_reader
 from app.auth.owner_reader import Reader
 from app.auth.staff import Staff
 from app.b2b import cancel_mismatch, desk
-from app.catalog import cost_sheet, price_version_queue, price_workbench
+from app.catalog import cost_sheet, price_version_expiry, price_version_queue, price_workbench
 from app.errors import Forbidden, Unavailable
 from app.ops import bill_approvals, bill_filters, supplier_bills, trip_checks
 from app.pricing import season_approvals
@@ -223,6 +229,10 @@ async def _contracts_ending_soon(conn: asyncpg.Connection, _: Reader) -> dict[st
     return await contract_expiry.queue_count(conn)
 
 
+async def _price_versions_ending(conn: asyncpg.Connection, _: Reader) -> dict[str, Any]:
+    return await price_version_expiry.queue_count(conn)
+
+
 async def _stop_sales_to_review(conn: asyncpg.Connection, staff: Reader) -> dict[str, Any]:
     return await restrictions.review_queue(conn, reviewable_by=owner_reader.key(staff))
 
@@ -269,6 +279,7 @@ TILES: tuple[Tile, ...] = (
     Tile("supplier_bills_due_soon", "bill.read", WORK, _bills_due_soon, {"bill_status": "open", "bill_due": "soon"}),
     Tile("agency_invoices_overdue", "agency_billing.read", WORK, _agency_invoices_overdue, {"status": "overdue"}),
     Tile("contracts_ending_soon", "supply.write", WORK, _contracts_ending_soon, {"contracts": "ending"}),
+    Tile("price_versions_ending", "price_version.write", WORK, _price_versions_ending, {"ending_versions": "all"}),
     Tile(
         "supplier_bills_to_approve",
         "bill.approve",

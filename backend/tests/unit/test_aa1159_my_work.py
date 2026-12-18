@@ -22,7 +22,7 @@ from app.agency_billing import invoices as agency_invoices
 from app.agency_billing import payments as agency_payments
 from app.auth.staff import PERMISSIONS, Staff, current_staff, get_pool
 from app.b2b import cancel_mismatch, desk
-from app.catalog import price_version_queue, price_workbench
+from app.catalog import price_version_expiry, price_version_queue, price_workbench
 from app.errors import Unavailable
 from app.main import create_app
 from app.ops import bill_filters, supplier_bills, trip_checks
@@ -93,6 +93,7 @@ def test_open_case_statuses_leave_out_only_the_closed_ones() -> None:
                 "supplier_bills_due_soon",
                 "agency_invoices_overdue",
                 "contracts_ending_soon",  # AA-1177
+                "price_versions_ending",  # AA-1446
                 "supplier_bills_to_approve",
                 "supplier_bills_to_pay",
                 "agency_payments_to_approve",
@@ -118,6 +119,7 @@ def test_open_case_statuses_leave_out_only_the_closed_ones() -> None:
                 "supplier_bills_overdue",
                 "supplier_bills_due_soon",
                 "contracts_ending_soon",  # AA-1177
+                "price_versions_ending",  # AA-1446
                 "supplier_bills_to_approve",
                 "stop_sales_to_review",
                 "suppliers_to_activate",
@@ -242,6 +244,12 @@ def stubbed(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, dict[str, Any]]]
         "queue_count",
         _queue({"count": 2, "earliest_due": date(2026, 12, 20), "days": 60}, calls, "contracts_ending"),
     )
+    # AA-1446: the published price versions ending within the earliest reminder step (days = that step).
+    monkeypatch.setattr(
+        price_version_expiry,
+        "queue_count",
+        _queue({"count": 1, "earliest_due": date(2027, 1, 10), "days": 60}, calls, "versions_ending"),
+    )
     # AA-1190: price versions, add-ons, season and holiday changes waiting for a second person.
     monkeypatch.setattr(
         price_version_queue, "approval_queue", _queue({"count": 10, "oldest_at": stamp}, calls, "price_versions")
@@ -340,6 +348,17 @@ def test_summary_answers_each_tile_with_its_filter(make_client, stubbed) -> None
         "count": 2,
         "oldest_at": None,
         "earliest_due": "2026-12-20",
+        "days": 60,
+    }
+    assert _v1(tiles["price_versions_ending"]) | {"capability": None} == {  # AA-1446
+        "key": "price_versions_ending",
+        "capability": None,
+        "group": "work",
+        "filter": {"ending_versions": "all"},
+        "available": True,
+        "count": 1,
+        "oldest_at": None,
+        "earliest_due": "2027-01-10",
         "days": 60,
     }
     assert tiles["owner_self_approvals"]["filter"] == {"owner_self_approved": "true", "from": "2026-11-01"}

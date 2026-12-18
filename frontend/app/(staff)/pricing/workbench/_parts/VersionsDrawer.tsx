@@ -13,6 +13,9 @@
 // version waits in the kit PendingBand on top of its diff (Approve / Approve (self) / Reject / Withdraw, reasons up to
 // the API's 300 characters; every travel date passed: Reject only), and the list shows the tour's pending versions in
 // a band whose rows open them. A published version is withdrawn through a drawer that shows the outcome first.
+// AA-1446: "Repeat for next year" on any version that is not a draft makes a new draft with every range one year on
+// (ready to edit, then the usual submit and approval); the travel dates a series of rows leaves unpriced show as a
+// warning (the API's `gaps`), never a refusal. The longest version and range are Pricing > Policy values (API 400).
 
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -211,7 +214,51 @@ function RowsView({ detail }: { detail: VersionDetail }) {
   );
 }
 
-function VersionPanel({ id, onBack }: { id: string; onBack: () => void }) {
+/** AA-1446: the travel dates a series of rows (channel, currency, pax band) leaves unpriced; a warning only. */
+function GapWarning({ detail }: { detail: VersionDetail }) {
+  const t = useT(V);
+  const { formatDay } = useBookingFormat();
+  const gaps = detail.gaps ?? [];
+  if (gaps.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-1 rounded-md border border-warning/40 bg-warning/5 px-3 py-2" role="status" data-testid="version-gaps">
+      <span className="text-type-small font-semibold text-ink">{t("gapsTitle", gaps.length)}</span>
+      <ul className="flex flex-col gap-0.5">
+        {gaps.map((g) => (
+          <li key={`${g.channel}-${g.currency}-${g.pax_min}-${g.from}`} className="break-words text-xs text-body">
+            {g.channel} · {g.currency} · {paxBandLabel(g.pax_min, g.pax_max)}: {formatDay(g.from)} – {formatDay(g.to)}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** AA-1446: a draft of the next year from this version (every range one calendar year on), opened at once. Shown to
+ *  the people who make versions, on any version that is not a draft. */
+function RepeatNextYear({ detail, onOpen }: { detail: VersionDetail; onOpen: (id: string) => void }) {
+  const t = useT(V);
+  const canWrite = useCan("price_version.write");
+  const toast = useToast();
+  const qc = useQueryClient();
+  const repeat = useMutation({
+    mutationFn: () => priceVersionsApi.repeat(detail.id),
+    onSuccess: (v) => {
+      qc.invalidateQueries({ queryKey: ["price-versions"] });
+      toast.success(t("repeated", v.version_no) as string);
+      onOpen(v.id);
+    },
+    onError: (err) => toast.error(errorText(err, t("failed"))),
+  });
+  if (!canWrite || detail.status === "draft") return null;
+  return (
+    <Button size="sm" variant="secondary" className="self-start" disabled={repeat.isPending} testId="version-repeat" onClick={() => repeat.mutate()}>
+      {t("repeatNextYear")}
+    </Button>
+  );
+}
+
+function VersionPanel({ id, onBack, onOpen }: { id: string; onBack: () => void; onOpen: (id: string) => void }) {
   const t = useT(V);
   const { formatDay } = useBookingFormat();
   const who = useWho();
@@ -250,6 +297,8 @@ function VersionPanel({ id, onBack }: { id: string; onBack: () => void }) {
           {/* Above both branches, so the per-draft results of "Submit all drafts of this import file" stay shown after
               the opened draft turns pending (AA-1400). */}
           <ImportFileSubmit detail={d} />
+          <RepeatNextYear detail={d} onOpen={onOpen} />
+          <GapWarning detail={d} />
           {d.status === "draft" && d.created_by.id === me && canWrite ? (
             <>
               <DraftBand detail={d} onDone={onBack} />
@@ -449,7 +498,7 @@ export function VersionsDrawer({
       <div className="flex min-w-0 flex-col gap-4" data-testid="versions-drawer">
         <PlanTabs active="versions" onTab={onTab} />
         {selected ? (
-          <VersionPanel id={selected} onBack={() => setSelected(null)} />
+          <VersionPanel key={selected} id={selected} onBack={() => setSelected(null)} onOpen={setSelected} />
         ) : (
           <>
             <p className="text-[13px] text-body">{t("intro")}</p>

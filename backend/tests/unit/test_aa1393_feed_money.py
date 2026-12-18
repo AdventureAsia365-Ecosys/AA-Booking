@@ -122,3 +122,20 @@ async def test_feed_count_and_mark_read_bind_the_families() -> None:
     await notifications.mark_read(marking, DESK, ids=None, all_=True)
     for args in marking.sql("INSERT INTO booking.notification_reads"):
         assert args[1] == notifications.money_families(DESK)
+
+
+def test_aa1446_the_price_version_reminders_show_only_to_the_staff_who_make_price_versions() -> None:
+    """Not money, but meant for the pricing staff: the desk, sales, finance and content never see them in the bell."""
+    type_ = "price_version.ending"
+    assert not _is_money(type_)
+    for role in ("admin", "contracting"):
+        assert notifications.can_see_type(_staff(role), type_), role
+        assert "price_version" in notifications.money_families(_staff(role)), role
+    for role in ("sales", "finance", "content_creator"):
+        assert not _staff(role).can("price_version.write"), role
+        assert not notifications.can_see_type(_staff(role), type_), role
+    assert not notifications.can_see_type(DESK, type_)
+    assert "price_version" not in notifications.money_families(DESK)
+    assert "<> ALL(ARRAY['price_version']::text[])" in notifications.VISIBLE
+    for family, capability in notifications.ROLE_FAMILY_CAPABILITY.items():
+        assert capability in PERMISSIONS and not _is_money(f"{family}.x"), family

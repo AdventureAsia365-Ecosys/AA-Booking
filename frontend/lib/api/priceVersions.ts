@@ -16,6 +16,9 @@
 //   GET  /booking/catalog/price-versions/review-sheet                  AA-1400: every pending version, its frozen diff,
 //                                                                       eligible + reasons (price_version.approve)
 //   POST /booking/catalog/price-versions/approve-batch                 approve the clean ones in one action
+//   POST /booking/catalog/price-versions/{id}/repeat                   AA-1446: a draft of the next year (every range + 1 year)
+//   GET  /booking/catalog/price-versions/ending                        AA-1446: published versions ending within the
+//                                                                       reminder steps that no later version follows
 //   GET  /booking/catalog/price-versions/{id}/import-file-drafts       the caller's open drafts of that workbook file
 //   POST /booking/catalog/price-versions/{id}/submit-import-file       submit them all with one reason
 //   GET|POST /booking/pricing/season-calendars, GET …/{id}?year=, POST …/{id}/ranges, …/{id}/default[/approve|reject]
@@ -112,6 +115,31 @@ export interface VersionDetail extends PriceVersion {
   items: (PriceRow & { valid_to: IsoDate })[];
   diff: VersionDiff | null;
   impact: VersionImpact | null;
+  /** AA-1446: travel dates of the version a series of rows (channel, currency, pax band) leaves unpriced: a warning. */
+  gaps?: VersionGap[];
+}
+
+export interface VersionGap {
+  channel: string;
+  currency: string;
+  pax_min: number;
+  pax_max: number | null;
+  from: IsoDate;
+  to: IsoDate;
+}
+
+/** AA-1446: a published version ending within the reminder steps (Pricing > Policy) with no version after it. */
+export interface EndingVersion {
+  id: string;
+  source_id: string;
+  version_no: number;
+  label: string;
+  travel_from: IsoDate;
+  last_day: IsoDate;
+  days_left: number;
+  step: number | null;
+  title: string | null;
+  page: string;
 }
 
 /** AA-1400: one pending version on the review sheet. `eligible` and `reasons` come from the server (it re-checks
@@ -208,6 +236,8 @@ export const priceVersionsApi = {
   reviewSheet: () => bkGet<ReviewSheet>("catalog/price-versions/review-sheet"),
   approveBatch: (items: { id: string; diff_sha256: string }[]) =>
     bkSend<BatchResult>("catalog/price-versions/approve-batch", { body: { items } }),
+  repeat: (id: string) => bkSend<VersionDetail>(`catalog/price-versions/${enc(id)}/repeat`, { body: {} }),
+  ending: () => bkGet<{ steps: number[]; today: IsoDate; items: EndingVersion[] }>("catalog/price-versions/ending"),
   importFileDrafts: (id: string) => bkGet<{ items: PriceVersion[] }>(`catalog/price-versions/${enc(id)}/import-file-drafts`),
   submitImportFile: (id: string, reason: string) =>
     bkSend<{ submitted: number; items: BatchRowResult[] }>(`catalog/price-versions/${enc(id)}/submit-import-file`, {
