@@ -974,3 +974,14 @@ domains shared by many companies, never an e-mail match key). The CIS supplier l
 `v_supply_suppliers` (bk-073, contract `supply.supplier.v1`) appends `hidden` and `merged_into` after its seven columns
 (append-only; SELECT to `cis_app` kept), so the CIS picker can leave hidden suppliers out; a test re-run of bk-073 drops
 the view first (`run_073_dropping_later_view`, the bk-068 pattern).
+
+### `bk-101` (AA-1432: staff admin tabs per standard role — needs `bk-093`)
+
+A **contract** file (MIG-4; the code PR raises readiness to it). One `booking.settings` row, key `role_tabs`: role
+code -> the tab ids (staff admin paths without the leading slash) that role sees, seeded for `sales` (shown as "B2B
+desk": B2B desk, agency bookings, trip cases, proposals, departures, trip checks, pricing calculator, trip plans) and
+`contracting` ("Product & operations": supply, add-ons, supplier bills, costs & profit, departures, trip checks, every
+pricing page, the catalog). Admin sees every tab and is never in the row; a role not in the row follows its
+capabilities only. CHECK `settings_role_tabs_shape_chk`: an object whose keys are non-admin built-in role codes and
+whose values are arrays of tab-id strings. The bk-093 trigger `settings_update_guard` now lets role `booking` change
+the `role_tabs` row as well as `workqueue` (never a key, never another row). No new table, no personal data.
