@@ -122,7 +122,7 @@ END
 $$;
 
 INSERT INTO shared.schema_versions (version, applied_at, description)
-VALUES ('bk-NEXT_bk', now(), 'AA-1446: parameters price_version_max_years, price_range_max_years and price_version_reminder_days; season_ranges_dates_chk bound made technical (ten years)')
+VALUES ('bk-NEXT_bk', now(), 'AA-1446: parameters price_version_max_years, price_range_max_years and price_version_reminder_days, season_ranges_dates_chk bound made technical (ten years)')
 ON CONFLICT (version) DO NOTHING;
 
 COMMIT;
