@@ -153,8 +153,7 @@ def test_returning_user_without_changes_is_read_back_and_not_audited() -> None:
         "addon.read",  # AA-1151
         "b2b_desk.book",
         "b2b_desk.read",
-        "b2b_desk.write",
-        "bill.read",
+        "b2b_desk.write",  # AA-1432: no bill.read (the B2B desk reads no supplier bills)
         "billing.read",
         "billing.write",
         "catalog.read",
