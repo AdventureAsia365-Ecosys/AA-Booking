@@ -1,5 +1,5 @@
 -- Migration bk-NEXT_bk: AA-1446 — tour price versions up to two years, each typed range at most one year, and
--- reminders before a version ends: the three settings, and the season range table bound made technical.
+-- reminders before a version ends: the four settings, and the season range table bound made technical.
 --
 -- Owner: AA-Booking (key bk-NNN). AA-CIS-Infra Migration Sync copies it byte for byte to
 -- db/migrations/booking/ and Migration Apply applies it on Dev as bk_owner once every job table is idle (root ADR
@@ -13,11 +13,13 @@
 -- table CHECK (bk-055: date_to - date_from <= 366), which would overrule a longer setting.
 --
 -- What:
---   1. booking.pricing_policy version 1 of three parameters (section prices, approved by the pricing group), made by
+--   1. booking.pricing_policy version 1 of four parameters (section prices, approved by the pricing group), made by
 --      the migration ('seed:bk-NEXT_bk'), submitted and approved by another actor (the bk-050 pattern):
 --        price_version_max_years      2          the longest travel window of a price version, in years (1-5)
 --        price_range_max_years        1          the longest typed range (a version's price row, a season range)
 --        price_version_reminder_days  [7,30,60]  days before a version's last travel day it is reminded, once each
+--        price_version_reminder_mail_roles  ["admin","contracting"]  the staff roles mailed at each step (the
+--                                     built-in roles that make price versions; a business option list, review S315)
 --      ON CONFLICT DO NOTHING: a key that already has a version 1 keeps it (the self-check then says so).
 --   2. booking.season_ranges CHECK season_ranges_dates_chk: the fixed-date bound becomes technical, at most 3660 days
 --      (ten years, above the largest value the code accepts for price_range_max_years); everything else unchanged.
@@ -26,7 +28,7 @@
 --
 -- Class: contract (root ADR 0017 d3: config rows and a replaced CHECK on an existing table).
 -- MIG-4: shipped alone in a migration-only PR, applied on Dev, then the AA-1446 code PR raises readiness to it. The
--- running code reads none of the three keys (policy_values ignores a key it does not list) and still refuses a
+-- running code reads none of the four keys (policy_values ignores a key it does not list) and still refuses a
 -- season range over one year itself.
 -- DM-6.1: no personal data (numbers). DM-7.1: no new table.
 -- Locks: ACCESS EXCLUSIVE, briefly, on booking.season_ranges (a few rows; the CHECK validates them); lock_timeout 5s.
@@ -72,6 +74,10 @@ VALUES
     ('00000000-0000-4000-8000-0000b1446030', 'price_version_reminder_days', 1, '[7, 30, 60]'::jsonb, 'days',
      DATE '2026-01-01',
      'AA-1446 (business owner 18/12): remind the pricing staff 60, 30 and 7 days before a price version ends.',
+     'seed:bk-NEXT_bk'),
+    ('00000000-0000-4000-8000-0000b1446040', 'price_version_reminder_mail_roles', 1, '["admin", "contracting"]'::jsonb,
+     NULL, DATE '2026-01-01',
+     'AA-1446: the staff roles mailed before a price version ends, seeded to the roles that make price versions.',
      'seed:bk-NEXT_bk')
 ON CONFLICT DO NOTHING;
 
@@ -108,9 +114,10 @@ BEGIN
       FROM booking.pricing_policy p
       JOIN booking.pricing_policy_events a ON a.policy_id = p.id AND a.event = 'approved'
      WHERE p.version_no = 1
-       AND p.param_key IN ('price_version_max_years', 'price_range_max_years', 'price_version_reminder_days');
-    IF n <> 3 THEN
-        RAISE EXCEPTION 'bk-NEXT_bk: % of the 3 seeded parameters have an approved version 1', n
+       AND p.param_key IN ('price_version_max_years', 'price_range_max_years', 'price_version_reminder_days',
+                           'price_version_reminder_mail_roles');
+    IF n <> 4 THEN
+        RAISE EXCEPTION 'bk-NEXT_bk: % of the 4 seeded parameters have an approved version 1', n
             USING HINT = 'The key already had a version 1 made by someone else; the seed must not overwrite it.';
     END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_constraint c
@@ -122,7 +129,7 @@ END
 $$;
 
 INSERT INTO shared.schema_versions (version, applied_at, description)
-VALUES ('bk-NEXT_bk', now(), 'AA-1446: parameters price_version_max_years, price_range_max_years and price_version_reminder_days, season_ranges_dates_chk bound made technical (ten years)')
+VALUES ('bk-NEXT_bk', now(), 'AA-1446: parameters price_version_max_years, price_range_max_years, price_version_reminder_days and price_version_reminder_mail_roles, season_ranges_dates_chk bound made technical (ten years)')
 ON CONFLICT (version) DO NOTHING;
 
 COMMIT;
