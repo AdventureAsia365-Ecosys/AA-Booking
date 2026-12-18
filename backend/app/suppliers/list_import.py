@@ -210,6 +210,32 @@ def _status(result: Result, seen: dict[str, int]) -> str:
     return "matched" if result.changes or result.replaces else "unchanged"
 
 
+def _claims(results: list[Result]) -> dict[str, list[int]]:
+    claims: dict[str, list[int]] = {}
+    for r in results:
+        if r.status in ("new", "matched"):
+            for old in r.replaces:
+                claims.setdefault(old["id"], []).append(r.row)
+    return claims
+
+
+def _pointing(ctx: Context) -> dict[str, list[dict[str, Any]]]:
+    pointing: dict[str, list[dict[str, Any]]] = {}
+    for s in ctx.suppliers:
+        if s["hidden_at"] is not None and s["merged_into"]:
+            pointing.setdefault(s["merged_into"], []).append(s)
+    return pointing
+
+
+def _replace_conflicts(result: Result, targets: dict[str, int], claims: dict[str, list[int]]) -> None:
+    for old in result.replaces:
+        if old["id"] in targets:
+            result.conflicts.append(f"Replaces: {old['code']} is the supplier of row {targets[old['id']]}")
+        others = ", ".join(str(n) for n in claims[old["id"]] if n != result.row)
+        if others:
+            result.conflicts.append(f"Replaces: {old['code']} is also replaced by row {others}")
+
+
 def _across_rows(ctx: Context, results: list[Result]) -> None:
     """The Replaces checks between rows and with the stored merge links, so apply meets no chain the count missed.
 
@@ -217,25 +243,9 @@ def _across_rows(ctx: Context, results: list[Result]) -> None:
     rows conflicting. Hidden suppliers that already point to a replaced one are re-pointed to the row's supplier.
     """
     targets = {r.supplier["id"]: r.row for r in results if r.supplier and r.status != "invalid"}
-    claims: dict[str, list[int]] = {}
-    for r in results:
-        if r.status in ("new", "matched"):
-            for old in r.replaces:
-                claims.setdefault(old["id"], []).append(r.row)
-    pointing: dict[str, list[dict[str, Any]]] = {}
-    for s in ctx.suppliers:
-        if s["hidden_at"] is not None and s["merged_into"]:
-            pointing.setdefault(s["merged_into"], []).append(s)
-    for r in results:
-        if r.status not in ("new", "matched"):
-            continue
-        for old in r.replaces:
-            if old["id"] in targets:
-                r.conflicts.append(f"Replaces: {old['code']} is the supplier of row {targets[old['id']]}")
-            others = [n for n in claims[old["id"]] if n != r.row]
-            if others:
-                rows = ", ".join(str(n) for n in others)
-                r.conflicts.append(f"Replaces: {old['code']} is also replaced by row {rows}")
+    claims, pointing = _claims(results), _pointing(ctx)
+    for r in (r for r in results if r.status in ("new", "matched")):
+        _replace_conflicts(r, targets, claims)
         if r.conflicts:
             r.status = "conflicting"
             continue
