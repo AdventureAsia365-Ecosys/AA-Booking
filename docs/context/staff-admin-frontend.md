@@ -37,6 +37,16 @@
   proves every built-in role opens the same pages as the old role lists, with the backend matrix in
   `lib/rbac.permissions.fixture.json` (kept equal to `app/auth/staff.py` by `tests/unit/test_aa1155_frontend_fixture.py`).
   A sign-in refused with `custom_role_unavailable` lands on `/login?reason=custom_role_unavailable`.
+- **Tabs per role (AA-1432, owner meeting 17/12/2026).** Each person holds one standard role (Admin, "B2B desk" =
+  sales, "Product & operations" = contracting; `lib/rbac.ts` `STANDARD_ROLES`, the only roles the Staff role picker
+  offers) and sees only the tabs an administrator ticked for it on Admin > Roles > Tabs per role (`RoleTabsSection`,
+  `GET/PUT /booking/role-tabs`, settings row `role_tabs`, bk-101). `GET /booking/staff/me` `tabs` is that list, or null
+  for admin and for a role not narrowed; `canSeePage(permissions, path, tabs)` applies it everywhere (sidebar, bottom
+  nav, palette, dashboard), and a hidden tab typed in shows the "no access" state. The tabs only narrow: a ticked tab
+  the capabilities do not open stays hidden (the editor shows it locked). A tab id is the page path without its slash
+  (`lib/rbac.ts` `TAB_IDS` = backend `app/role_tabs.py` `TABS` = the sidebar entries, `lib/roleTabs.test.mjs`); Today,
+  Notifications, Settings and one's own profile are not tabs. "New role" is gone (custom roles are archived, never
+  deleted).
 - **One name per page (AA-1328, S300 UI audit J-15..J-17, M5).** The sidebar groups are Overview, B2B, Sales,
   Operations, Supply, Pricing (calculator, rules & FX, agency tiers, price setup, policy, seasons, holiday events),
   Catalog (from CIS), Admin; a nav entry's label is its page's h1 and its breadcrumb (`ui/local/nav.tsx` `pageTitle`),

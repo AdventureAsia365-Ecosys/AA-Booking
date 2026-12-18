@@ -3,9 +3,9 @@ role (Sales without ``bill.read``) never reaches supplier bill money.
 
 - The staff notification feed: the shared-queue rows ``supplier_bill.approved`` / ``.due`` /
   ``.early_payout_requested`` (bill code, amount, currency, supplier name) are not in the desk's feed, not in its bell
-  count and not marked read by its mark-all; a bill reader (built-in Sales) sees and counts them, and the same for a
-  supplier cost / net rate family. A money family the map does not know shows to nobody (default deny). The desk keeps
-  its own work rows (and a family with "net" inside a word).
+  count and not marked read by its mark-all; a bill reader (built-in Product & operations) sees and counts them, and the
+  same for a supplier cost / net rate family. A money family the map does not know shows to nobody (default deny). The
+  desk keeps its own work rows (and a family with "net" inside a word).
 - Every supplier bill read is 403 for the desk: the bill list, one bill, the KPIs, a payout, the case cost vs billed
   panel, the departure costs and the download of a bill document or a payout bank slip.
 
@@ -106,7 +106,7 @@ def _desk(cis: LocalCis) -> dict[str, str]:
 
 
 def _reader(cis: LocalCis) -> dict[str, str]:
-    return {"Authorization": "Bearer " + cis.workforce.token(["booking-sales"], sub=READER_SUB)}
+    return {"Authorization": "Bearer " + cis.workforce.token(["booking-contracting"], sub=READER_SUB)}
 
 
 def _admin(cis: LocalCis) -> dict[str, str]:
