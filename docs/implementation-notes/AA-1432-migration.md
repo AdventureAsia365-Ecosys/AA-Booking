@@ -21,6 +21,8 @@ Migration-only PR of the MIG-4 chain (lane l4, S315). The code PR's note is `AA-
 
 - `migrations/101_role_tabs_settings.sql` (contract class, no `-- migrate:` line).
 - `backend/tests/integration/test_aa1432_role_tabs_schema.py`, `docs/context/migrations.md`.
+- `backend/tests/integration/test_bk005_w1.py`: the settings list now holds the `role_tabs` row (it lists every row),
+  in this PR so main stays green between the migration and the code PR.
 
 ## Tradeoffs
 
