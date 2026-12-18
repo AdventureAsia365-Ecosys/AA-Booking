@@ -32,6 +32,7 @@ import { ExpiringContracts } from "./ExpiringContracts";
 import { SupplierBookingsTab } from "./SupplierBookingsTab";
 import { SupplierBankTab } from "./SupplierBankTab";
 import { LegalTermsFacts } from "./SupplierLegalTerms";
+import { DmcListFacts, HideButton } from "./SupplierListFields";
 import { SupplierBillsList } from "@/app/(staff)/billing/_parts/SupplierBills";
 import { supplierTabAllowed } from "@/lib/supplierTabs";
 import { CATEGORY_LABEL, ContractPhaseBadge, SupplierStatusBadge, locationText, supplierError, supplierHref } from "./shared";
@@ -108,6 +109,7 @@ export function SupplierDetailView({ refParam }: { refParam: string }) {
                 <Pencil size={14} /> {t("Edit profile")}
               </Button>
               <StatusButton s={s} actions={actions} />
+              <HideButton s={s} />
             </>
           )
         }
@@ -213,6 +215,7 @@ function Profile({ s }: { s: SupplierDetail }) {
         </Section>
       </div>
       <div className="flex min-w-0 flex-col gap-5">
+        <DmcListFacts s={s} />
         <LegalTermsFacts s={s} />
         <Section title={t("Contact details")}>
           <FactGrid>

@@ -18,6 +18,8 @@ of the first release. The supplier form loads them from ``GET /booking/supplier-
   (:mod:`app.suppliers.pack_import`): the import accepts an active basis, writes the ones
   :func:`app.supply.contract_terms.from_profile` maps on the draft contract, and its template lists that
   intersection; a method is not stored. Their labels still name the former profile values.
+- **AA-1430 (bk-100)**: ``lead_source`` (where the contact came from) and ``contact_stage`` (how far the talks went),
+  the real DMC list fields of :mod:`app.suppliers.list_fields`, checked the same way.
 """
 
 from __future__ import annotations
@@ -30,8 +32,9 @@ import asyncpg
 from app import audit
 from app.auth.staff import Staff
 from app.errors import Conflict, Forbidden, Invalid, NotFound
+from app.suppliers import list_fields
 
-KINDS = ("contact_role", "terms_basis", "terms_method")
+KINDS = ("contact_role", "terms_basis", "terms_method", "lead_source", "contact_stage")  # last two: AA-1430, bk-100
 CODE_RE = re.compile(r"^[a-z][a-z0-9_]{1,39}$")
 LABEL_MAX = 80  # technical-constant: the bk-067 CHECK bound (supplier_profile_option_text_chk)
 EDITABLE = ("label_en", "label_vi", "position", "active")
@@ -70,7 +73,7 @@ def _held(current: dict[str, Any] | None) -> dict[str, set[str]]:
     if isinstance(terms, dict):
         held["terms_basis"] = {terms.get("basis")} - {None}
         held["terms_method"] = {terms.get("method")} - {None}
-    return held
+    return {**held, **list_fields.held_codes(current)}
 
 
 async def check_profile(
@@ -92,10 +95,17 @@ async def check_profile(
     if values.get("payment_terms"):
         wanted["terms_basis"] = {values["payment_terms"]["basis"]}
         wanted["terms_method"] = {values["payment_terms"]["method"]} - {None}
+    wanted.update(list_fields.wanted_codes(values))
+    await list_fields.check(conn, values, current)  # AA-1430: the served countries
     if not any(wanted.values()):
         return
     allowed, held = await active_codes(conn), _held(current)
-    errors = {"contact_role": "invalid_role_contact", "terms_basis": "invalid_payment_terms"}
+    errors = {
+        "contact_role": "invalid_role_contact",
+        "terms_basis": "invalid_payment_terms",
+        "lead_source": "invalid_lead_source",
+        "contact_stage": "invalid_contact_stage",
+    }
     for kind in KINDS:
         unknown = sorted(wanted[kind] - allowed.get(kind, set()) - held[kind])
         if unknown:

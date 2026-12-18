@@ -25,7 +25,7 @@ function todayUtc(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-const LISTS: ReadonlySet<PolicyParam["type"]> = new Set(["month_days", "codes", "integers"]);
+const LISTS: ReadonlySet<PolicyParam["type"]> = new Set(["month_days", "codes", "domains", "integers"]);
 
 /** The field hint: the shape of the value, then the allowed range with its unit, then the cross bound. */
 function valueHint(t: T, p: PolicyParam, cross: string | null): string | undefined {

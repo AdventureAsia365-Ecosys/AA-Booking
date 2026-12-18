@@ -41,7 +41,8 @@ const MEDIA_MAX_BODY_BYTES = 4_400_000;
 // AA-1029: a supplier rate sheet (POST suppliers/<ref>/rate-sheets, the .xlsx as base64 JSON, at most 2 MB of file).
 // AA-1091: the price setup workbook (POST catalog/price-import, the .xlsx as base64 JSON, at most 2 MB of file).
 // AA-1187: the supplier pack (POST supplier-packs, the .xlsx as base64 JSON, at most 2 MB of file).
-const MEDIA_UPLOAD_PATH = /^((hotels|services)\/[^/]+\/media|ops-files|suppliers\/[^/]+\/rate-sheets|catalog\/price-import|supplier-packs)$/;
+// AA-1430: the DMC list (POST supplier-lists, the .xlsx as base64 JSON, at most 2 MB of file).
+const MEDIA_UPLOAD_PATH = /^((hotels|services)\/[^/]+\/media|ops-files|suppliers\/[^/]+\/rate-sheets|catalog\/price-import|supplier-packs|supplier-lists)$/;
 // AA-1030 G3: content-disposition carries the server's file name of a download (the agency tariff CSV).
 const PASS_HEADERS = ["content-type", "cache-control", "retry-after", "content-disposition"];
 

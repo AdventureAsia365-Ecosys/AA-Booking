@@ -565,7 +565,11 @@ async def check_commercial(
     exist and be active (an unchanged one may have been deactivated); AA-1158 Q9: false -> true ``sellable`` needs an
     approved price (:func:`price_ready`, 409 ``no_approved_price``)."""
     if new["supplier_id"] is not None and (before is None or before["supplier_id"] != new["supplier_id"]):
-        status = await conn.fetchval("SELECT status FROM booking.suppliers WHERE id = $1::uuid", new["supplier_id"])
+        status = await conn.fetchval(  # AA-1430: a hidden old DMC is never picked
+            "SELECT CASE WHEN hidden_at IS NOT NULL THEN 'hidden' ELSE status END FROM booking.suppliers"
+            " WHERE id = $1::uuid",
+            new["supplier_id"],
+        )
         if status is None:
             raise Invalid("supplier_not_found", "the supplier does not exist")
         if status != "active":

@@ -98,7 +98,7 @@ export function LegalTermsFacts({ s }: { s: SupplierDetail }) {
 }
 
 /** The `<option>`s of one kind: the active choices, plus `value` when it is a retired one this supplier holds. */
-function OptionItems({ kind, value }: { kind: ProfileOptionKind; value: string }) {
+export function OptionItems({ kind, value }: { kind: ProfileOptionKind; value: string }) {
   const t = useT(MSG);
   const lang = useLang();
   const { options, loading } = useProfileOptions();

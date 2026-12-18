@@ -299,3 +299,49 @@ download the blank pack, Check, Import, a results table), `supply.write`.
   `SYNTHETIC` is not a marker: the Dev E2E maker's real rows start with it.
 - E2E sessions: the pack route is not on the E2E write allow-list (403 `e2e_read_only`); the live import is a
   person's step.
+
+## The real DMC list (AA-1430, bk-100; tech lead 17/12: old DMCs hidden, never deleted)
+
+- **Fields** (`app/suppliers/list_fields.py`): `countries_served` (ISO-2 list; the supplier's own country stays
+  `country_code`), `lead_source` + `lead_source_note`, `contact_stage` (codes of `supplier_profile_option` kinds
+  `lead_source` / `contact_stage`, administrator data), `specialties`, `contact_channel2`, `document_url`. Edited with the
+  other supplier fields (`PATCH /booking/suppliers/{ref}`); an edit while the supplier is not live makes the editor a
+  maker (bk-064).
+- **Hidden** (`app/suppliers/hiding.py`): `POST /booking/suppliers/{ref}/hide {reason, merged_into?}` and `/unhide`
+  (`supply.write`, one audit row each). A hidden supplier keeps its status and history and leaves every picker
+  (`list_fields.PICKABLE`; the supplier list unless `hidden=include|only`). `merged_into` is the supplier of the new list
+  that replaces it; no chains.
+- **List import** (`app/suppliers/list_sheet.py`, `list_match.py`, `list_import.py`, `list_batches.py`; tech lead
+  17/12 and 18/12): `GET /booking/supplier-lists/template` and `POST /booking/supplier-lists` (the .xlsx as base64;
+  count-only unless `dry_run=false` with the count-only run's `expected_sha256`). The count-only run needs
+  `supply.read` (pricing, sales, finance may count); apply needs `supply.write` (operations = contracting, and admin;
+  403 `forbidden`). Only the current template is read: its hidden sheet `Template` carries the version; another
+  version or a missing required column (Company name, Country) is refused before any row is read (422
+  `supplier_list_template`, the columns named). Bank and payment-instruction columns are never read; the row says to
+  enter them on the bank-detail approval screen (the pending / approval / 24 h lock flow stays the only path).
+  - Duplicate keys, in order: Supplier code, tax / business registration code, contact e-mail domain (not on the
+    policy `supplier_free_mail_domains`), cleaned name (accents, case, punctuation, Co. / Ltd / JSC / Travel / Tours
+    dropped) + country. One supplier on a key = `matched`; several, or only names at least `supplier_name_match_pct`
+    similar = `possible_duplicate` with candidates the person resolves (`match`: `new` or a candidate's code); never
+    merged on its own. Both thresholds are Pricing > Policy parameters (section hotels), never code constants.
+  - Rows sort into new / matched / unchanged / possible_duplicate / conflicting / invalid (a required field missing,
+    a bad e-mail, phone or country: skipped with the reason; the drawer downloads them as a CSV error report). A
+    matched row's `diff` lists each differing field, old -> new (`fill`, `add`, `replace`); a blank cell is never a
+    change. Apply takes per-row `decisions`: `update` = `all`, the chosen fields, or `skip`; without one only `fill` /
+    `add` fields are written (a stored value is replaced only when chosen). The drawer always shows a confirmation
+    dialog first (new rows, old -> new per supplier, field boxes, Update all, Skip, hides and re-points, possible
+    duplicates linked or created) and sends each row's `expect`; apply re-sorts on suppliers locked `FOR UPDATE` and
+    refuses a row that changed since the count (409 `supplier_list_changed_since_count`). Placeholder tax codes are
+    never keys; bank values in free-text cells are dropped like bank columns; a hidden supplier without a replacement
+    is a candidate that linking shows again.
+  - Apply creates the new suppliers pending, writes the chosen fields, hides the suppliers a row's Replaces column
+    names, in one transaction and one **import batch** (`supplier_import_batches`: who, when, sha256, counts;
+    `supplier_import_changes`: one row per supplier write with before / after), plus one `supplier_list.imported` audit
+    row. `GET /booking/supplier-lists/batches` lists them; `POST /booking/supplier-lists/batches/{id}/undo`
+    (`supply.write`) reverts the field changes, shows the hidden suppliers again, re-points the re-pointed ones back and
+    hides (never deletes) the created ones; refused (409 `import_batch_changed_since`) once a supplier it touched
+    changed after it. The same file applied twice changes nothing.
+  - The count-only run checks Replaces across rows (a chain inside the file or two rows replacing one supplier is a
+    conflict; suppliers hidden earlier that point to a replaced one are re-pointed to the row's supplier), so apply
+    does what was counted. The CIS supplier list (`v_supply_suppliers`) carries `hidden` and `merged_into` from bk-100.
+    Row cap: the pricing policy `rate_sheet_max_rows`.

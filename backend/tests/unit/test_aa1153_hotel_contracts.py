@@ -302,7 +302,8 @@ def test_a_season_row_becomes_one_rate_per_range_and_children_are_read() -> None
 
 
 def test_the_hotel_parameters_are_registered_with_their_guides_and_seed() -> None:
-    keys = {s["key"] for s in policy_params_hotels.SPECS}
+    supplier_keys = {policy_params_hotels.SUPPLIER_NAME_MATCH_PCT, policy_params_hotels.SUPPLIER_FREE_MAIL}  # AA-1430
+    keys = {s["key"] for s in policy_params_hotels.SPECS} - supplier_keys
     assert keys == {*policy_params_hotels.MATCH_KEYS, policy_params_hotels.FACTS_RECONFIRM_DAYS,
                     policy_params_hotels.JUMP_WARN_PCT, policy_params_hotels.DEFAULT_BOARD,
                     policy_params_hotels.RELEASE_DAYS_DEFAULT, policy_params_hotels.SHEET_MAX_ROWS}  # fmt: skip
@@ -320,6 +321,16 @@ def test_the_hotel_parameters_are_registered_with_their_guides_and_seed() -> Non
         assert policy_guides.guide(key) is not None and key in POLICY_SEED
         policy_params.normalise(key, int(POLICY_SEED[key]))  # the seeded value is inside the range
     assert "hotels" in policy_params.SECTIONS
+    for key in supplier_keys:  # AA-1430 (bk-100): the DMC list match settings, same section and group
+        param = policy_params.PARAMS[key]
+        assert (param.section, param.group, param.used_by) == ("hotels", "pricing", "app.suppliers.list_match")
+        assert policy_guides.guide(key) is not None and key in POLICY_SEED
+        policy_params.normalise(key, json.loads(POLICY_SEED[key]))
+    assert policy_params.normalise(policy_params_hotels.SUPPLIER_FREE_MAIL, [" @Gmail.com", "qq.com", ""]) == [
+        "gmail.com", "qq.com"]  # fmt: skip
+    for bad in (["not a domain"], "gmail.com", [1]):
+        with pytest.raises(policy_params.PolicyValueError):
+            policy_params.normalise(policy_params_hotels.SUPPLIER_FREE_MAIL, bad)
 
 
 # ── Review fixes: child basis, one DMC per room, the policy board, bounded sheets ───────────────────────────────

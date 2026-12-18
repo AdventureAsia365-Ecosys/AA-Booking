@@ -8,8 +8,8 @@ Suppliers
     of its makers (403 ``maker_checker`` + bk-064 CHECK): its creator and everyone who changed its data while it was not
     live (``writers``: pending or inactive, kept by the bk-064 trigger), except the business owner, flagged
     ``owner_self_approved`` (:mod:`app.auth.self_approval`). Deactivating a pending supplier rejects it.
-    ``destination_id`` is a CIS place checked against ``catalog.v_destination`` (``app.catalog``); when it maps to an
-    ISO country the supplier's ``country_code`` must agree (it is filled in when empty).
+    ``destination_id``: a CIS place (``app.catalog``); its ISO country must equal ``country_code`` (filled when empty).
+    AA-1430: the DMC list fields and the hidden state (:mod:`app.suppliers.list_fields`, :mod:`app.suppliers.hiding`).
 
 Contracts
     Terms of one supplier for a period: validity, the supplier currency, payment terms, cancellation policy.
@@ -18,8 +18,7 @@ Contracts
     publish her own draft, flagged) → ``expired``. New terms are a new contract (ADR 0005 d2). The DB enforces the
     same rules (bk-008 CHECK, lock trigger). A publish activates and links its new DMC packages (AA-1360, AA-1380).
 
-``phase`` (computed, UTC day): draft | upcoming | in_force | ended | expired. Every write adds one audit row.
-"""
+``phase`` (UTC day): draft | upcoming | in_force | ended | expired. Every write adds one audit row."""
 
 from __future__ import annotations
 
@@ -33,7 +32,7 @@ from app import audit, catalog, paging
 from app.auth import owner_reader, self_approval
 from app.auth.staff import Staff
 from app.errors import Conflict, Forbidden, Invalid, NotFound
-from app.suppliers import bank_accounts, pack_activation, profile, profile_options, readiness
+from app.suppliers import bank_accounts, list_fields, pack_activation, profile, profile_options, readiness
 
 CATEGORIES = ("hotel", "transport", "guide", "entrance", "activity", "meal", "dmc")  # dmc: bk-073, AA-1148
 STATUSES = ("pending", "active", "inactive")
@@ -49,17 +48,10 @@ TEXT_FIELDS = (
     "region",
     "postal_code",
 )
-EDITABLE = ("company_name", "categories", *TEXT_FIELDS, "destination_id", "country_code", *profile.FIELDS)
+EDITABLE = ("company_name", "categories", *TEXT_FIELDS, "destination_id", "country_code", *list_fields.EXTRA)
 
-CONTRACT_EDITABLE = (
-    "title",
-    "reference",
-    "valid_from",
-    "valid_to",
-    "currency",
-    "payment_terms",
-    "cancellation_policy",
-    "notes",
+CONTRACT_EDITABLE = tuple(
+    "title reference valid_from valid_to currency payment_terms cancellation_policy notes".split()
 )
 CONTRACT_REQUIRED = ("title", "valid_from", "currency")
 CONTRACT_STATUS_TARGETS = ("published", "expired")
@@ -85,7 +77,7 @@ SUPPLIER_COLUMNS = f"""
     s.country_code::text AS country_code, co.name AS country_name, s.status,
     s.created_by, s.updated_by, s.created_at, s.updated_at,
     s.activated_by, s.activated_at, s.owner_self_approved, s.writers,
-    s.legal_entity, s.tax_code, s.role_contacts, s.payment_terms,
+    s.legal_entity, s.tax_code, s.role_contacts, s.payment_terms, {list_fields.COLUMNS},
     (SELECT count(*) FROM booking.supplier_contracts k WHERE k.supplier_id = s.id AND {IN_FORCE})
         AS contracts_in_force
 """  # noqa: S608 — constants only
@@ -171,7 +163,7 @@ def normalize(data: dict[str, Any]) -> dict[str, Any]:
         out["country_code"] = (clean_text(out["country_code"]) or "").upper() or None
     if "destination_id" in out and out["destination_id"] is not None:
         out["destination_id"] = str(out["destination_id"])
-    return profile.normalize(out)  # AA-1158 part 2: legal entity, tax code, contacts by role, payment terms
+    return list_fields.normalize(profile.normalize(out))  # AA-1158 part 2 profile; AA-1430 DMC list fields
 
 
 async def check_place(conn: asyncpg.Connection, merged: dict[str, Any], changed: set[str]) -> dict[str, Any]:
@@ -226,6 +218,8 @@ async def list_suppliers(
     offset: int = 0,
     approvable_by: Staff | None = None,
     approvable_bank: bool = False,
+    hidden: str | None = None,
+    serves: str | None = None,
 ) -> dict[str, Any]:
     """``approvable_by`` (``approvable=me``): pending suppliers that person may activate now (made by someone else,
     or by them when they may self-approve; empty without ``supplier.activate``). With ``approvable_bank``
@@ -243,6 +237,7 @@ async def list_suppliers(
         add("s.status = {p}", status)
     if approvable_by is not None:
         await _approvable(conn, approvable_by, where, add, bank=approvable_bank)
+    list_fields.filters(add, where, hidden=hidden, serves=serves)  # AA-1430: hidden DMCs left out unless asked
     if category:
         if category not in CATEGORIES:
             raise Invalid("unknown_category", f"category must be one of {', '.join(CATEGORIES)}")

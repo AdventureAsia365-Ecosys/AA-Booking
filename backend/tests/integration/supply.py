@@ -24,6 +24,10 @@ async def purge_supply(conn: asyncpg.Connection) -> None:
             await conn.execute("UPDATE booking.supplier_bookings SET voucher_file_id = NULL")
             await conn.execute("DELETE FROM booking.ops_files")
             await conn.execute("DELETE FROM booking.supplier_bookings")
+        # bk-100 (AA-1430): DMC list import changes point at suppliers (the app never deletes them).
+        if await conn.fetchval("SELECT to_regclass('booking.supplier_import_changes') IS NOT NULL"):
+            await conn.execute("DELETE FROM booking.supplier_import_changes")
+            await conn.execute("DELETE FROM booking.supplier_import_batches")
         # bk-060 (AA-1145): restrictions (stop-sales are never deleted by the app) and contract terms (draft only).
         # bk-068 (AA-1151): add-on offers point at services (never deleted by the app) and their places at offers.
         extra = [

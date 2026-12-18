@@ -59,7 +59,8 @@ JOIN booking.hotels h0 ON h0.id = r0.hotel_id
 JOIN booking.hotels h2 ON h2.destination_id = h0.destination_id AND h2.id <> h0.id AND h2.status = 'active'
      AND h2.star_rating IS NOT DISTINCT FROM h0.star_rating
 JOIN booking.hotel_room_types rt ON rt.hotel_id = h2.id AND rt.status = 'active'
-JOIN booking.suppliers s2 ON s2.id = h2.supplier_id AND s2.status = 'active' AND s2.id <> $2::uuid
+JOIN booking.suppliers s2 ON s2.id = h2.supplier_id AND s2.status = 'active'
+     AND s2.hidden_at IS NULL AND s2.id <> $2::uuid
 WHERE r0.id = $1::uuid AND h0.destination_id IS NOT NULL
 ORDER BY h2.name, rt.name
 LIMIT $3
@@ -70,7 +71,8 @@ SELECT 'sv:' || sv.id::text AS component_id, NULL::text AS room_type_id, sv.id::
 FROM booking.services s0
 JOIN booking.services sv ON sv.service_type = s0.service_type AND sv.destination_id = s0.destination_id
      AND sv.id <> s0.id AND sv.status = 'active'
-JOIN booking.suppliers s2 ON s2.id = sv.supplier_id AND s2.status = 'active' AND s2.id <> $2::uuid
+JOIN booking.suppliers s2 ON s2.id = sv.supplier_id AND s2.status = 'active'
+     AND s2.hidden_at IS NULL AND s2.id <> $2::uuid
 WHERE s0.id = $1::uuid AND s0.destination_id IS NOT NULL
 ORDER BY sv.title
 LIMIT $3

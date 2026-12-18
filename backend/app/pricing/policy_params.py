@@ -13,7 +13,7 @@ Value shapes, as stored in ``pricing_policy.value`` (jsonb) and as the staff API
 - ``decimal``: a JSON string of a decimal number (``"5"`` = 5 %), never a float;
 - ``boolean``: ``true`` / ``false``;
 - ``month_day``: ``"MM-DD"`` (``"11-01"``); ``month_days``: a sorted list of those;
-- ``codes``: a sorted list of codes from ``choices`` (``["fx", "tax"]``);
+- ``codes``: a sorted list of codes from ``choices`` (``["fx", "tax"]``); ``domains``: a sorted list of domain names;
 - ``code``: one code from ``choices`` (``"BB"``; AA-1153 the default board of a hotel night);
 - ``currency_map``: ``{"<ISO country>" | "*": "<ISO currency>"}`` with a ``"*"`` (every other country) entry;
 - ``integers``: a sorted list of distinct whole numbers, each inside the range (``[1, 7, 14]``);
@@ -53,7 +53,7 @@ from app.pricing import (
 )
 from app.pricing import policy_cross_checks as cross
 from app.pricing.policy_shapes import PolicyValueError as PolicyValueError
-from app.pricing.policy_shapes import currency_map
+from app.pricing.policy_shapes import code_list, currency_map, domain_list
 
 INTEGER = "integer"
 DECIMAL = "decimal"
@@ -61,12 +61,14 @@ BOOLEAN = "boolean"
 MONTH_DAY = "month_day"
 MONTH_DAYS = "month_days"
 CODES = "codes"
+DOMAINS = "domains"  # AA-1430 (bk-100): the free-mail domains of the DMC list match
 CODE = "code"  # AA-1153 (bk-069): one code from choices
 CURRENCY_MAP = "currency_map"
 INTEGERS = "integers"
 AMOUNT_MAP = "amount_map"
 PAX_BANDS = pax_bands.TYPE
-TYPES = (INTEGER, DECIMAL, BOOLEAN, MONTH_DAY, MONTH_DAYS, CODES, CODE, CURRENCY_MAP, INTEGERS, AMOUNT_MAP, PAX_BANDS)
+TYPES = (INTEGER, DECIMAL, BOOLEAN, MONTH_DAY, MONTH_DAYS, CODES, DOMAINS, CODE, CURRENCY_MAP, INTEGERS, AMOUNT_MAP,
+         PAX_BANDS)  # fmt: skip
 
 PRICING = "pricing"
 FINANCE = "finance"
@@ -734,12 +736,9 @@ def normalise(key: str, value: Any, current: Mapping[str, Any] | None = None) ->
             raise PolicyValueError(f"{key}: a list of at most {MAX_LIST} month-days is required")
         out = sorted({_month_day(v, key) for v in value})
     elif param.type == CODES:
-        if not isinstance(value, list) or any(not isinstance(v, str) for v in value):
-            raise PolicyValueError(f"{key}: a list of codes is required")
-        unknown = sorted(set(value) - set(param.choices))
-        if unknown:
-            raise PolicyValueError(f"{key}: unknown code(s) {', '.join(unknown)} (allowed: {', '.join(param.choices)})")
-        out = sorted(set(value))
+        out = code_list(value, key, param.choices)
+    elif param.type == DOMAINS:
+        out = domain_list(value, key)
     elif param.type == CODE:
         if not isinstance(value, str) or value not in param.choices:
             raise PolicyValueError(f"{key}: one of {', '.join(param.choices)} is required")

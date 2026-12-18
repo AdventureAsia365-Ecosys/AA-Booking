@@ -8,6 +8,7 @@
 //   GET   /booking/suppliers/{id|SUP-code}                                        detail       (supply.read)
 //   PATCH /booking/suppliers/{id|SUP-code}                                        edit         (supply.write)
 //   POST  /booking/suppliers/{ref}/deactivate | activate  {reason?}               409 supplier_has_contracts
+//   POST  /booking/suppliers/{ref}/hide {reason, merged_into?} | unhide              AA-1430: old DMCs, never deleted
 //   GET   /booking/suppliers/{ref}/contracts                                      contracts    (supply.read)
 //   POST  /booking/suppliers/{ref}/contracts                                      new draft    (supply.write)
 //   PATCH /booking/contracts/{id}   terms of a draft, or {status: published|expired} on its own
@@ -78,6 +79,20 @@ export interface Supplier {
   tax_code?: string | null;
   role_contacts?: RoleContact[];
   payment_terms?: PaymentTerms | null;
+  /** AA-1430 (bk-100): the real DMC list fields; lead_source / contact_stage are admin-edited codes. */
+  countries_served?: string[];
+  lead_source?: string | null;
+  lead_source_note?: string | null;
+  contact_stage?: string | null;
+  specialties?: string[];
+  contact_channel2?: string | null;
+  document_url?: string | null;
+  /** AA-1430: a hidden old supplier leaves every picker and keeps its history; merged_into = its replacement. */
+  hidden_at?: IsoDateTime | null;
+  hidden_by?: string | null;
+  hidden_reason?: string | null;
+  merged_into?: string | null;
+  merged_into_code?: string | null;
   created_at: IsoDateTime;
   updated_at: IsoDateTime;
 }
@@ -101,7 +116,7 @@ export interface PaymentTerms {
 export const DEPOSIT_BASIS = "deposit_balance";
 
 /** AA-1158 part 2 (review S289): the choices of the supplier profile, edited by an administrator. */
-export type ProfileOptionKind = "contact_role" | "terms_basis" | "terms_method";
+export type ProfileOptionKind = "contact_role" | "terms_basis" | "terms_method" | "lead_source" | "contact_stage";
 export interface ProfileOption {
   id: string;
   kind: ProfileOptionKind;
@@ -183,6 +198,13 @@ export interface SupplierBody {
   tax_code?: string | null;
   role_contacts?: RoleContact[];
   payment_terms?: PaymentTerms | null;
+  countries_served?: string[];
+  lead_source?: string | null;
+  lead_source_note?: string | null;
+  contact_stage?: string | null;
+  specialties?: string[];
+  contact_channel2?: string | null;
+  document_url?: string | null;
 }
 
 export type ContractStatus = "draft" | "published" | "expired";
@@ -547,6 +569,9 @@ export type SupplierListQuery = {
   offset?: number;
   approvable?: "me";
   bank?: "pending";
+  /** AA-1430: hidden old suppliers are left out unless asked. */
+  hidden?: "exclude" | "include" | "only";
+  serves?: string;
 };
 
 export const suppliersApi = {
@@ -566,6 +591,9 @@ export const suppliersApi = {
   deactivate: (ref: string, reason?: string) =>
     bkSend<Changed<Supplier>>(`suppliers/${enc(ref)}/deactivate`, { body: { reason: reason || undefined } }),
   activate: (ref: string) => bkSend<Changed<Supplier>>(`suppliers/${enc(ref)}/activate`, { body: {} }),
+  hide: (ref: string, reason: string, mergedInto?: string) =>
+    bkSend<Changed<Supplier>>(`suppliers/${enc(ref)}/hide`, { body: { reason, merged_into: mergedInto || undefined } }),
+  unhide: (ref: string) => bkSend<Changed<Supplier>>(`suppliers/${enc(ref)}/unhide`, { body: {} }),
   contracts: (ref: string) =>
     bkGet<{ items: SupplierContract[]; aa_default_payment?: AaDefaultPayment | null }>(`suppliers/${enc(ref)}/contracts`),
   createContract: (ref: string, body: ContractBody) => bkSend<SupplierContract>(`suppliers/${enc(ref)}/contracts`, { body }),

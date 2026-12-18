@@ -190,4 +190,52 @@ HOTELS_GUIDES: dict[str, dict[str, dict[str, str]]] = {
             "Giá trị ban đầu 2000 dòng.",
         ),
     ),
+    "supplier_name_match_pct": _g(
+        (
+            "How alike a DMC list row's company name must be to a supplier of the same country before the import "
+            "calls it a possible duplicate. Names are compared cleaned: no accents, case or punctuation, without "
+            "words like Co., Ltd, JSC, Travel or Tours. The person then links the row to that supplier or creates a "
+            "new one; the import never merges on its own.",
+            "Fewer possible duplicates are shown: a DMC already on file under a slightly different name may be "
+            "created twice.",
+            "More rows stop as possible duplicates: the person resolves more of them by hand before applying.",
+            "Lower it when the same DMCs come back as new under spelling variants; raise it when unrelated names stop "
+            "as possible duplicates.",
+            "Starting value 85 %.",
+        ),
+        (
+            "Mức giống nhau tối thiểu giữa tên công ty của một dòng trong danh sách DMC và một nhà cung cấp cùng quốc "
+            "gia để việc nhập coi là có thể trùng. Tên được so sau khi làm sạch: bỏ dấu, chữ hoa thường, dấu câu và "
+            "các từ như Co., Ltd, JSC, Travel, Tours. Người nhập chọn gắn dòng đó vào nhà cung cấp hay tạo mới; việc "
+            "nhập không bao giờ tự gộp.",
+            "Ít dòng có thể trùng hơn: một DMC đã có dưới tên hơi khác có thể bị tạo hai lần.",
+            "Nhiều dòng dừng lại vì có thể trùng hơn: người nhập phải xử lý tay nhiều hơn trước khi áp dụng.",
+            "Giảm khi cùng các DMC quay lại thành mới vì cách viết khác; tăng khi các tên không liên quan bị dừng vì "
+            "có thể trùng.",
+            "Giá trị ban đầu 85 %.",
+        ),
+    ),
+    "supplier_free_mail_domains": _g(
+        (
+            "E-mail domains that many unrelated companies share (gmail.com, yahoo.com, ...). The DMC list import "
+            "matches a row to a supplier by the domain of its contact e-mail only when the domain is not on this "
+            "list.",
+            "A domain taken off the list starts matching: two DMCs that both use it could be taken for one company.",
+            "A company domain added to the list stops matching: rows of that DMC then match by tax code or name only.",
+            "Add the public mail services the DMCs of a new market use; never add a company's own domain.",
+            "Starting value: 27 common public mail domains.",
+        ),
+        (
+            "Các tên miền e-mail mà nhiều công ty không liên quan cùng dùng (gmail.com, yahoo.com, ...). Việc nhập "
+            "danh sách DMC chỉ khớp một dòng với nhà cung cấp theo tên miền e-mail liên hệ khi tên miền không có "
+            "trong danh sách này.",
+            "Bỏ một tên miền khỏi danh sách thì nó bắt đầu được dùng để khớp: hai DMC cùng dùng có thể bị coi là một "
+            "công ty.",
+            "Thêm tên miền của một công ty vào danh sách thì nó không còn khớp: các dòng của DMC đó chỉ khớp theo mã "
+            "số thuế hay tên.",
+            "Thêm các dịch vụ mail công cộng mà DMC của thị trường mới dùng; không bao giờ thêm tên miền riêng của "
+            "một công ty.",
+            "Giá trị ban đầu: 27 tên miền mail công cộng phổ biến.",
+        ),
+    ),
 }

@@ -28,6 +28,7 @@ import { SupplierProfileChoices } from "./SupplierProfileChoices";
 import { ExpiringContracts } from "./ExpiringContracts";
 import { SupplierAnswersPending } from "./SupplierAnswersPending";
 import { SupplierPackDrawer } from "./SupplierPackDrawer";
+import { DmcListDrawer } from "./DmcListDrawer";
 import { QuickAddDmcButton } from "./QuickAddDmcDrawer";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
@@ -260,6 +261,7 @@ function ListActions({ canWrite }: { canWrite: boolean }) {
   const canEditChoices = useCan("staff.admin");
   const [choicesOpen, setChoicesOpen] = useState(false);
   const [packOpen, setPackOpen] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
   return (
     <>
       {canEditChoices && (
@@ -273,6 +275,10 @@ function ListActions({ canWrite }: { canWrite: boolean }) {
           <FileSpreadsheet size={15} /> {t("Import supplier pack")}
         </Button>
       )}
+      {/* AA-1430: a reader may count a DMC list (supply.read); only supply.write applies it. */}
+      <Button variant="secondary" onClick={() => setListOpen(true)}>
+        <FileSpreadsheet size={15} /> {t("Import DMC list")}
+      </Button>
       {canWrite && (
         <Link
           href="/suppliers/new"
@@ -283,6 +289,7 @@ function ListActions({ canWrite }: { canWrite: boolean }) {
       )}
       {canEditChoices && <SupplierProfileChoices open={choicesOpen} onClose={() => setChoicesOpen(false)} />}
       {packOpen && <SupplierPackDrawer onClose={() => setPackOpen(false)} />}
+      {listOpen && <DmcListDrawer canApply={canWrite} onClose={() => setListOpen(false)} />}
     </>
   );
 }
