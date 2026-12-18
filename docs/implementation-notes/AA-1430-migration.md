@@ -4,7 +4,7 @@ Migration-only PR of the MIG-4 chain (lane l2, S315). The code PR's note is `AA-
 
 ## Decisions
 
-- **Columns on `booking.suppliers`, no new table**: countries served, lead source (+ note), contact stage, specialties,
+- **Columns on `booking.suppliers`**: countries served, lead source (+ note), contact stage, specialties,
   a second contact channel and a document link. `contact_title` already existed (bk-008), so the scope's "contact title"
   needs no column.
 - **The codes are data** (`booking.supplier_profile_option`, the bk-067 rule of review S289): two new kinds
@@ -19,8 +19,18 @@ Migration-only PR of the MIG-4 chain (lane l2, S315). The code PR's note is `AA-
   and unchanged (append-only), so the CIS reader, which selects its columns by name, keeps working. Hidden suppliers
   stay in the view on purpose: the 853 CIS tours already linked to one still resolve their name; the CIS picker filters
   on `hidden` and follows `merged_into` (CIS follow-up).
-- **No new threshold**: the import's row cap reuses the pricing policy `rate_sheet_max_rows` (code PR), as the supplier
-  pack does, so this file seeds no parameter.
+- **No new row cap**: the import's row cap reuses the pricing policy `rate_sheet_max_rows` (code PR), as the supplier
+  pack does.
+- **Import batches (tech lead 18/12, second pass)**: every apply of a DMC list is one `supplier_import_batches` row
+  (who, when, file sha256, counts) and one `supplier_import_changes` row per supplier change with the stored values
+  before and after, so "Undo this batch" reverts field by field, unhides what it hid and hides what it created. Role
+  `booking` inserts and reads both; a batch only gains its undo mark (`UPDATE (undone_by, undone_at)`); nothing is
+  deleted (FKs ON DELETE RESTRICT). Separate rows rather than `audit_logs`: the undo reads the batch's changes by key,
+  and `audit_logs` rows can be erased (`audit_logs_erase_guard`), which would break an undo.
+- **Two match settings, never code constants** (settings-lint, tech lead rule S279): `supplier_name_match_pct` (85 %)
+  and `supplier_free_mail_domains` (27 shared mail domains), Pricing > Policy section hotels (supplier contracting),
+  pricing group, seeded version 1 approved by another actor (the bk-072 pattern; event ids end in 1 / 2, so the two
+  policy ids end in 10 / 20).
 
 ## Changed
 
@@ -31,6 +41,9 @@ Migration-only PR of the MIG-4 chain (lane l2, S315). The code PR's note is `AA-
   re-runs bk-073 through it and checks the seven contract columns as a prefix.
 
 ## Tradeoffs
+
+- The change rows copy supplier contact values (`before` / `after`, `pii:contact`); an erasure of a supplier contact
+  must also clear them (no erasure path for supplier contacts exists today; follow-up with the DM-7.1 row).
 
 - `countries_served` is a text array, not a join table: about 70 suppliers, read with the supplier, filtered with a
   gin index. A join table would add a DM-7.1 row and a write path for little gain.

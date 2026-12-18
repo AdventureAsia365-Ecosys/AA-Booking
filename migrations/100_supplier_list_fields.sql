@@ -29,17 +29,30 @@
 --      two columns: hidden (boolean) and merged_into (uuid), so the CIS supplier picker can leave hidden suppliers out
 --      and follow an old name to its replacement. The seven columns of bk-073 stay first and unchanged (append-only);
 --      SELECT stays with booking and cis_app, and cis_app still reads nothing behind the view.
---   4. Register bk-100.
+--   4. The DMC list import batches (tech lead 18/12): booking.supplier_import_batches (one row per apply: who, when,
+--      the file's sha256 and name, the counts; undone_by / undone_at once "Undo this batch" ran) and
+--      booking.supplier_import_changes (one row per supplier change of a batch: created, updated, hidden or
+--      re-pointed, with the stored values before and after), so the batch can be undone field by field. Never deleted.
+--   5. Two Pricing > Policy parameters, section hotels (supplier contracting), approved by the pricing group: version 1
+--      made by the migration ('seed:bk-100'), submitted and approved by another actor:
+--        supplier_name_match_pct     85      (%) a DMC list row whose cleaned name is at least this similar to a
+--                                            supplier of the same country is a possible duplicate the person
+--                                            resolves (link or create new); never merged on its own;
+--        supplier_free_mail_domains  [...]   e-mail domains shared by many companies (gmail.com, ...): a contact
+--                                            e-mail on one of them never matches two suppliers as one company.
+--   6. Register bk-100.
 --
--- Class: contract (root ADR 0017 d3): it alters an existing table, replaces a CHECK, inserts config rows and changes
--- a cross-owner contract view. MIG-4:
+-- Class: contract (root ADR 0017 d3): it alters an existing table, replaces a CHECK, inserts config rows, changes a
+-- cross-owner contract view and adds two new tables. MIG-4:
 -- shipped alone in a migration-only PR, applied on Dev by Infra Migration Apply once every job table is idle (root ADR
 -- 0017a), then the AA-1430 code PR raises readiness to bk-100. The running code reads and writes none of it; the CIS
 -- reader selects its columns by name, so the two appended view columns change nothing for it until CIS reads them.
 -- DM-6.1: contact_channel2 pii:contact; hidden_reason and lead_source_note pii:free_text; the rest conf:commercial.
--- DM-7.1: no new table (supplier rows are kept as long as the supplier, as before).
+-- The import change rows hold supplier values (before / after: pii:contact, pii:name); the batch filename is
+-- pii:free_text. DM-7.1: the two import tables are kept as long as the suppliers they changed (their retention row in
+-- the root data standards, follow-up of the code PR); supplier rows as before.
 -- Locks: ACCESS EXCLUSIVE on suppliers (about 70 rows), supplier_profile_option (15 rows) and v_supply_suppliers for
--- the length of this file; lock_timeout 5s.
+-- the length of this file, plus the policy INSERTs; the import tables are new; lock_timeout 5s.
 -- Re-runnable (the Integration Tests replay every file): ADD COLUMN IF NOT EXISTS, DROP CONSTRAINT IF EXISTS + ADD,
 -- CREATE INDEX IF NOT EXISTS, ON CONFLICT DO NOTHING, CREATE OR REPLACE VIEW with the same columns. A re-run of bk-073
 -- after this file would drop the two view columns, which PostgreSQL refuses: DB Migrate never re-runs a registered
@@ -47,10 +60,11 @@
 -- run_073_dropping_later_view), then this file appends the columns again.
 -- Number: bk-100 (bk-099 is the last on main). If it moves, tools/github/mig_number.py renumbers the file name, this
 -- header, the seed actor, the registration and the tests that name it (git grep '100_' and 'bk-100').
--- Rollback (DB Migrate run-script as bk_owner, after the code is reverted): DROP the new suppliers columns, CHECKs and
--- index; DELETE the seed:bk-100 option rows; the bk-067 kind CHECK; the view: DROP VIEW booking.v_supply_suppliers,
--- then the bk-073 view text and its two SELECT grants (CREATE OR REPLACE cannot drop columns); DELETE the bk-100 row of
--- shared.schema_versions.
+-- Rollback (DB Migrate run-script as bk_owner, after the code is reverted): DROP TABLE
+-- booking.supplier_import_changes, booking.supplier_import_batches; DELETE the seed:bk-100 policy events and versions;
+-- DROP the new suppliers columns, CHECKs and index; DELETE the seed:bk-100 option rows; the bk-067 kind CHECK; the
+-- view: DROP VIEW booking.v_supply_suppliers, then the bk-073 view text and its two SELECT grants (CREATE OR REPLACE
+-- cannot drop columns); DELETE the bk-100 row of shared.schema_versions.
 
 BEGIN;
 
@@ -65,6 +79,9 @@ BEGIN
     END IF;
     IF to_regclass('booking.supplier_profile_option') IS NULL THEN
         RAISE EXCEPTION 'bk-100: needs bk-067 (supplier profile options) first';
+    END IF;
+    IF to_regclass('booking.pricing_policy') IS NULL THEN
+        RAISE EXCEPTION 'bk-100: needs the pricing policy (bk-050) first';
     END IF;
     IF to_regclass('booking.v_supply_suppliers') IS NULL THEN
         RAISE EXCEPTION 'bk-100: needs bk-073 (booking.v_supply_suppliers for CIS) first';
@@ -192,10 +209,102 @@ REVOKE INSERT, UPDATE, DELETE ON booking.v_supply_suppliers FROM booking;
 GRANT SELECT ON booking.v_supply_suppliers TO booking;
 GRANT SELECT ON booking.v_supply_suppliers TO cis_app;
 
+-- ── 4. The DMC list import batches (undo field by field) ─────────────────────────────────────────────────────────
+
+CREATE TABLE IF NOT EXISTS booking.supplier_import_batches (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    file_sha256 TEXT NOT NULL,
+    filename    TEXT,
+    counts      JSONB NOT NULL,
+    created_by  TEXT NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    undone_by   TEXT,
+    undone_at   TIMESTAMPTZ,
+    CONSTRAINT supplier_import_batches_sha_chk CHECK (file_sha256 ~ '^[0-9a-f]{64}$'),
+    CONSTRAINT supplier_import_batches_text_chk CHECK (
+        (filename IS NULL OR char_length(btrim(filename)) BETWEEN 1 AND 200)
+        AND char_length(btrim(created_by)) BETWEEN 1 AND 128
+        AND (undone_by IS NULL OR char_length(btrim(undone_by)) BETWEEN 1 AND 128)),
+    CONSTRAINT supplier_import_batches_counts_chk CHECK (
+        jsonb_typeof(counts) = 'object' AND length(counts::text) <= 2000),
+    CONSTRAINT supplier_import_batches_undone_chk CHECK ((undone_at IS NULL) = (undone_by IS NULL))
+);
+
+CREATE INDEX IF NOT EXISTS supplier_import_batches_created_idx ON booking.supplier_import_batches (created_at DESC);
+
+CREATE TABLE IF NOT EXISTS booking.supplier_import_changes (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    batch_id    UUID NOT NULL REFERENCES booking.supplier_import_batches (id) ON DELETE RESTRICT,
+    seq         INTEGER NOT NULL,
+    supplier_id UUID NOT NULL REFERENCES booking.suppliers (id) ON DELETE RESTRICT,
+    sheet_row   INTEGER,
+    kind        TEXT NOT NULL,
+    before      JSONB,
+    after       JSONB NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT supplier_import_changes_seq_uq UNIQUE (batch_id, seq),
+    CONSTRAINT supplier_import_changes_kind_chk CHECK (kind IN ('created', 'updated', 'hidden', 'repointed')),
+    CONSTRAINT supplier_import_changes_shape_chk CHECK (
+        seq >= 1
+        AND (sheet_row IS NULL OR sheet_row >= 2)
+        AND jsonb_typeof(after) = 'object'
+        AND (before IS NULL OR jsonb_typeof(before) = 'object')
+        AND (kind = 'created') = (before IS NULL))
+);
+
+CREATE INDEX IF NOT EXISTS supplier_import_changes_supplier_idx ON booking.supplier_import_changes (supplier_id);
+
+COMMENT ON TABLE booking.supplier_import_batches IS
+    'bk-100 (AA-1430, tech lead 18/12): one row per apply of a DMC list: who, when, the file sha256 and name, the counts; undone_by / undone_at once Undo this batch ran. Kept as long as the suppliers it changed; never deleted.';
+COMMENT ON COLUMN booking.supplier_import_batches.filename IS
+    'pii:free_text; bk-100 (AA-1430): the uploaded file name as given.';
+COMMENT ON COLUMN booking.supplier_import_batches.counts IS
+    'conf:commercial; bk-100 (AA-1430): the row counts of the run (new, matched, unchanged, possible duplicates, conflicting, invalid, hidden) and what apply did.';
+COMMENT ON TABLE booking.supplier_import_changes IS
+    'bk-100 (AA-1430): one row per supplier change of a DMC list import batch (created, updated, hidden, re-pointed) with the stored values before and after, so the batch can be undone field by field. Never deleted.';
+COMMENT ON COLUMN booking.supplier_import_changes.before IS
+    'pii:contact (also pii:name); bk-100 (AA-1430): the changed supplier columns as stored before the import (null for a created supplier).';
+COMMENT ON COLUMN booking.supplier_import_changes.after IS
+    'pii:contact (also pii:name); bk-100 (AA-1430): the changed supplier columns as the import wrote them.';
+
+-- ── 5. The match settings of the DMC list import, version 1 ──────────────────────────────────────────────────────
+
+INSERT INTO booking.pricing_policy (id, param_key, version_no, value, unit, effective_from, reason, created_by)
+VALUES
+    ('00000000-0000-4000-8000-0000b1430210', 'supplier_name_match_pct', 1, '85'::jsonb, '%', DATE '2026-01-01',
+     'AA-1430 (tech lead 18/12): a DMC list row this similar to a supplier name of the same country is a possible duplicate the person resolves.',
+     'seed:bk-100'),
+    ('00000000-0000-4000-8000-0000b1430220', 'supplier_free_mail_domains', 1,
+     '["126.com", "163.com", "aol.com", "daum.net", "gmail.com", "gmx.com", "gmx.de", "googlemail.com", "hotmail.com", "icloud.com", "live.com", "mail.com", "mail.ru", "me.com", "msn.com", "naver.com", "outlook.com", "proton.me", "protonmail.com", "qq.com", "yahoo.co.uk", "yahoo.com", "yahoo.com.vn", "yandex.com", "yandex.ru", "ymail.com", "zoho.com"]'::jsonb,
+     NULL, DATE '2026-01-01',
+     'AA-1430 (tech lead 18/12): e-mail domains many companies share; a contact e-mail on one never matches a DMC list row to a supplier.',
+     'seed:bk-100')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO booking.pricing_policy_events (id, policy_id, maker, event, actor)
+SELECT (substr(p.id::text, 1, 35) || '1')::uuid, p.id, p.created_by, 'submitted', p.created_by
+FROM booking.pricing_policy p
+WHERE p.created_by = 'seed:bk-100' AND p.version_no = 1
+ON CONFLICT DO NOTHING;
+
+INSERT INTO booking.pricing_policy_events (id, policy_id, maker, event, actor)
+SELECT (substr(p.id::text, 1, 35) || '2')::uuid, p.id, p.created_by, 'approved',
+       'tech lead 18/12 (DMC list duplicate detection: seeded default, editable on Pricing > Policy)'
+FROM booking.pricing_policy p
+WHERE p.created_by = 'seed:bk-100' AND p.version_no = 1
+ON CONFLICT DO NOTHING;
+
 -- ── Grants ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 -- The table grants of bk-008 (suppliers: SELECT, INSERT, UPDATE) cover the new columns; supplier_profile_option keeps
--- its bk-067 grants (no DELETE, code and kind never updated).
+-- its bk-067 grants (no DELETE, code and kind never updated). The import tables: insert and read; a batch only gains
+-- its undo mark; never deleted.
+
+REVOKE ALL ON booking.supplier_import_batches FROM booking;
+GRANT SELECT, INSERT ON booking.supplier_import_batches TO booking;
+GRANT UPDATE (undone_by, undone_at) ON booking.supplier_import_batches TO booking;
+REVOKE ALL ON booking.supplier_import_changes FROM booking;
+GRANT SELECT, INSERT ON booking.supplier_import_changes TO booking;
 
 -- ── Self-check ───────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -225,6 +334,22 @@ BEGIN
                               'hidden', 'merged_into'] THEN
         RAISE EXCEPTION 'bk-100: booking.v_supply_suppliers is not the seven bk-073 columns plus hidden, merged_into';
     END IF;
+    SELECT count(DISTINCT p.param_key) INTO n
+      FROM booking.pricing_policy p
+      JOIN booking.pricing_policy_events a ON a.policy_id = p.id AND a.event = 'approved'
+     WHERE p.version_no = 1 AND p.param_key IN ('supplier_name_match_pct', 'supplier_free_mail_domains');
+    IF n <> 2 THEN
+        RAISE EXCEPTION 'bk-100: % of the 2 seeded parameters have an approved version 1', n
+            USING HINT = 'The key already had a version 1 made by someone else; the seed must not overwrite it.';
+    END IF;
+    IF NOT has_table_privilege('booking', 'booking.supplier_import_changes', 'INSERT')
+       OR has_table_privilege('booking', 'booking.supplier_import_changes', 'UPDATE')
+       OR has_table_privilege('booking', 'booking.supplier_import_changes', 'DELETE')
+       OR has_table_privilege('booking', 'booking.supplier_import_batches', 'DELETE')
+       OR has_column_privilege('booking', 'booking.supplier_import_batches', 'counts', 'UPDATE')
+       OR NOT has_column_privilege('booking', 'booking.supplier_import_batches', 'undone_at', 'UPDATE') THEN
+        RAISE EXCEPTION 'bk-100: role booking inserts import batches and changes, marks a batch undone, never deletes';
+    END IF;
     IF NOT has_table_privilege('cis_app', 'booking.v_supply_suppliers', 'SELECT')
        OR has_table_privilege('cis_app', 'booking.v_supply_suppliers', 'UPDATE')
        OR has_table_privilege('cis_app', 'booking.suppliers', 'SELECT') THEN
@@ -234,7 +359,7 @@ END
 $$;
 
 INSERT INTO shared.schema_versions (version, applied_at, description)
-VALUES ('bk-100', now(), 'AA-1430: supplier countries_served, lead_source (+ note), contact_stage, specialties, contact_channel2, document_url, hidden_at/by/reason, merged_into, profile option kinds lead_source and contact_stage, v_supply_suppliers columns hidden and merged_into')
+VALUES ('bk-100', now(), 'AA-1430: supplier countries_served, lead_source (+ note), contact_stage, specialties, contact_channel2, document_url, hidden_at/by/reason, merged_into, profile option kinds lead_source and contact_stage, v_supply_suppliers columns hidden and merged_into, supplier_import_batches and supplier_import_changes, parameters supplier_name_match_pct and supplier_free_mail_domains')
 ON CONFLICT (version) DO NOTHING;
 
 COMMIT;

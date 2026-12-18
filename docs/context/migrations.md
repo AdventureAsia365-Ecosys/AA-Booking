@@ -963,7 +963,14 @@ came from), `contact_stage` (how far the talks went), `specialties` (at most 20 
 itself): an old DMC leaves every picker and keeps its tours, bookings, bills and audit rows, never deleted (tech lead
 17/12). `supplier_profile_option` gains the kinds `lead_source` (trade_fair, referral, existing) and `contact_stage`
 (to_contact, contacted, in_talks, contracted, not_pursued), 8 seed rows, labels EN / VI editable by an administrator.
-No new table (no DM-7.1 row); `hidden_reason` and `lead_source_note` are `pii:free_text`. The CIS supplier list
+`hidden_reason` and `lead_source_note` are `pii:free_text`. Two new tables for the DMC list import (tech lead
+18/12): `supplier_import_batches` (one row per apply: the file sha256 and name, the counts, who and when; `undone_by` /
+`undone_at` set once by "Undo this batch") and `supplier_import_changes` (one row per supplier change of a batch:
+`created` / `updated` / `hidden` / `repointed`, `before` and `after` JSONB, `pii:contact`), role `booking` inserts and
+reads, never deletes (DM-7.1 row in the root data standards: kept as long as the suppliers). Two Pricing > Policy
+parameters, section hotels, pricing group, version 1 made by the migration and approved by another actor:
+`supplier_name_match_pct` = 85 (%, the name similarity of a possible duplicate) and `supplier_free_mail_domains` (27
+domains shared by many companies, never an e-mail match key). The CIS supplier list
 `v_supply_suppliers` (bk-073, contract `supply.supplier.v1`) appends `hidden` and `merged_into` after its seven columns
 (append-only; SELECT to `cis_app` kept), so the CIS picker can leave hidden suppliers out; a test re-run of bk-073 drops
 the view first (`run_073_dropping_later_view`, the bk-068 pattern).

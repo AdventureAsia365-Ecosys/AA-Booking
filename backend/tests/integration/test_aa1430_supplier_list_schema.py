@@ -167,3 +167,72 @@ async def test_the_cis_supplier_list_shows_hidden_and_the_replacement(admin: asy
     finally:
         await admin.execute("UPDATE booking.suppliers SET merged_into = NULL WHERE id = $1::uuid", old)
         await admin.execute("DELETE FROM booking.suppliers WHERE id = ANY($1::uuid[])", [old, new])
+
+
+async def test_the_import_batch_tables_keep_every_change_and_delete_nothing(admin: asyncpg.Connection) -> None:
+    sid = await _supplier(admin, "Lane Test Saltmarsh DMC")
+    batch = None
+    try:
+        batch = await admin.fetchval(
+            "INSERT INTO booking.supplier_import_batches (file_sha256, filename, counts, created_by)"
+            " VALUES ($1, 'dmc-list.xlsx', '{\"new\": 1}', 'test:aa1430') RETURNING id::text",
+            "a" * 64,
+        )
+        for bad_sha in ("short", "A" * 64):
+            with pytest.raises(asyncpg.CheckViolationError):
+                await admin.execute(
+                    "INSERT INTO booking.supplier_import_batches (file_sha256, counts, created_by)"
+                    " VALUES ($1, '{}', 'test:aa1430')",
+                    bad_sha,
+                )
+        with pytest.raises(asyncpg.CheckViolationError):
+            await admin.execute(
+                "UPDATE booking.supplier_import_batches SET undone_at = now() WHERE id = $1::uuid", batch
+            )
+        insert = (
+            "INSERT INTO booking.supplier_import_changes (batch_id, seq, supplier_id, sheet_row, kind, before, after)"
+            " VALUES ($1::uuid, $2, $3::uuid, 2, $4, $5::jsonb, '{\"x\": 1}')"
+        )
+        await admin.execute(insert, batch, 1, sid, "created", None)
+        await admin.execute(insert, batch, 2, sid, "updated", '{"x": null}')
+        with pytest.raises(asyncpg.CheckViolationError):  # a created row has no before, an update has one
+            await admin.execute(insert, batch, 3, sid, "updated", None)
+        with pytest.raises(asyncpg.CheckViolationError):
+            await admin.execute(insert, batch, 3, sid, "deleted", '{"x": null}')
+        with pytest.raises(asyncpg.UniqueViolationError):
+            await admin.execute(insert, batch, 2, sid, "hidden", '{"x": null}')
+        with pytest.raises(asyncpg.ForeignKeyViolationError):
+            await admin.execute("DELETE FROM booking.suppliers WHERE id = $1::uuid", sid)
+    finally:
+        if batch:
+            await admin.execute("DELETE FROM booking.supplier_import_changes WHERE batch_id = $1::uuid", batch)
+            await admin.execute("DELETE FROM booking.supplier_import_batches WHERE id = $1::uuid", batch)
+        await admin.execute("DELETE FROM booking.suppliers WHERE id = $1::uuid", sid)
+
+
+async def test_role_booking_inserts_import_rows_and_only_marks_a_batch_undone(admin: asyncpg.Connection) -> None:
+    for table in ("supplier_import_batches", "supplier_import_changes"):
+        assert await admin.fetchval("SELECT has_table_privilege('booking', $1, 'INSERT')", f"booking.{table}")
+        assert not await admin.fetchval("SELECT has_table_privilege('booking', $1, 'DELETE')", f"booking.{table}")
+    assert not await admin.fetchval(
+        "SELECT has_table_privilege('booking', 'booking.supplier_import_changes', 'UPDATE')"
+    )
+    for column, allowed in (("undone_at", True), ("undone_by", True), ("counts", False), ("file_sha256", False)):
+        assert (
+            await admin.fetchval(
+                "SELECT has_column_privilege('booking', 'booking.supplier_import_batches', $1, 'UPDATE')", column
+            )
+            is allowed
+        )
+
+
+async def test_the_two_match_settings_have_an_approved_version_1(admin: asyncpg.Connection) -> None:
+    rows = await admin.fetch(
+        "SELECT p.param_key, p.value::text AS value FROM booking.pricing_policy p"
+        " JOIN booking.pricing_policy_events a ON a.policy_id = p.id AND a.event = 'approved'"
+        " WHERE p.created_by = 'seed:bk-100' ORDER BY p.param_key"
+    )
+    values = {r["param_key"]: r["value"] for r in rows}
+    assert set(values) == {"supplier_free_mail_domains", "supplier_name_match_pct"}
+    assert values["supplier_name_match_pct"] == "85"
+    assert '"gmail.com"' in values["supplier_free_mail_domains"]
