@@ -29,6 +29,8 @@ from tests.integration.test_bk020_b2b import _clean as clean_bookings
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
+FINANCE = "it-1362-finance"  # bill.read, for the billable list the B2B desk no longer reads (AA-1432)
+
 
 async def _accept_if_on_request(c: Any, cis: Any, booking: dict[str, Any]) -> None:
     for line in booking["lines"]:
@@ -79,12 +81,19 @@ async def test_generate_books_the_hand_priced_tour_with_its_operating_dmc(
         await _ok(await c.post(f"/supplier-bookings/{sb['id']}/request", headers=sales))
         await _ok(await c.post(f"/supplier-bookings/{sb['id']}/confirm", json={"confirmation_ref": "LOTUS-62-B"},
                                headers=sales))  # fmt: skip
-        billable = await _ok(
-            await c.get("/supplier-bills/billable", params={"supplier_id": env["dmc"], "case": case_id}, headers=sales)
+        # AA-1432: the B2B desk reads no supplier bills; finance (bill.read) checks the billable list.
+        await admin.execute(
+            "INSERT INTO booking.staff_users (cis_user_id, role, active, name) VALUES ($1, 'finance', true, $1)"
+            " ON CONFLICT (cis_user_id) DO UPDATE SET role = 'finance', active = true",
+            FINANCE,
         )
+        params = {"supplier_id": env["dmc"], "case": case_id}
+        assert (await c.get("/supplier-bills/billable", params=params, headers=sales)).status_code == 403
+        billable = await _ok(await c.get("/supplier-bills/billable", params=params, headers=_staff(cis, FINANCE)))
         assert [i["id"] for i in billable["items"]] == [sb["id"]]
     finally:
         await clean_bookings(admin)  # the booking, its supplier booking and trip case go before the fixtures' purge
+        await admin.execute("DELETE FROM booking.staff_users WHERE cis_user_id = $1", FINANCE)
 
 
 async def test_the_desk_finds_a_request_by_its_code(
