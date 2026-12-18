@@ -9,7 +9,7 @@ export const MSG = phrasebook(
   defineMessages(
     {
       Admin: "Admin",
-      Sales: "Sales",
+      "B2B desk": "B2B desk",
       "Product & operations": "Product & operations",
       "Content creator": "Content creator",
       Finance: "Finance",
@@ -24,7 +24,7 @@ export const MSG = phrasebook(
     },
     {
       Admin: "Quản trị",
-      Sales: "Bán hàng",
+      "B2B desk": "Bàn B2B",
       "Product & operations": "Sản phẩm & điều hành",
       "Content creator": "Người tạo nội dung",
       Finance: "Tài chính",

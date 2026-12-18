@@ -5,6 +5,9 @@
 // or archives / restores it; the API audits every change before and after. Approve-class capabilities are shown but
 // never offered (built-in roles only; the API answers 400 if one is sent). Who holds a custom role is set on the CIS
 // Staff page; its holders get the role through the booking-custom group.
+// AA-1432 (owner meeting 17/12/2026): each person holds one standard role (Admin, B2B desk, Product & operations), so
+// "New role" is gone; existing custom roles stay listed to archive (never deleted). "Tabs per role" sets which tabs of
+// the staff admin each standard role sees (RoleTabsSection).
 
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -32,6 +35,7 @@ import {
 import { cloneOf, groupCapabilities, sameSet, suggestCode, toggle } from "@/ui/booking/staffRoles";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
+import { RoleTabsSection } from "./RoleTabsSection";
 import { MSG } from "./RolesView.messages";
 import { ViewAsStart } from "./ViewAsStart";
 
@@ -67,12 +71,12 @@ function RolesBody() {
   return (
     <>
       <OwnerViewAs data={data} />
+      <RoleTabsSection data={data} loading={q.isLoading} />
       <CustomRolesSection
         roles={data?.custom ?? []}
         canEdit={canEdit}
         loading={q.isLoading}
         error={q.error ? errorText(q.error) : null}
-        onNew={() => setEditing({ mode: "new" })}
         onEdit={(role) => setEditing({ mode: "edit", role })}
         onArchive={setArchiving}
       />
@@ -95,7 +99,6 @@ function CustomRolesSection(props: {
   canEdit: boolean;
   loading: boolean;
   error: string | null;
-  onNew: () => void;
   onEdit: (role: CustomRole) => void;
   onArchive: (role: CustomRole) => void;
 }) {
@@ -103,15 +106,10 @@ function CustomRolesSection(props: {
   const { canEdit } = props;
   const columns = useCustomColumns(canEdit, props.onEdit, props.onArchive);
   const description = canEdit
-    ? t("You are an owner: you can create and change custom roles. Every change is in the audit log.")
-    : t("Only an owner (CIS → Platform → Staff) creates or changes custom roles.");
-  const newButton = (
-    <Button variant="primary" onClick={props.onNew}>
-      {t("New role")}
-    </Button>
-  );
+    ? t("Custom roles are retired: each person holds one standard role. Archive a custom role once nobody holds it (it is kept, never deleted). Every change is in the audit log.")
+    : t("Custom roles are retired: each person holds one standard role. Only an owner (CIS → Platform → Staff) archives a custom role.");
   return (
-    <Section title={t("Custom roles")} description={description} actions={canEdit ? newButton : undefined}>
+    <Section title={t("Custom roles")} description={description}>
       <DataTable<CustomRole>
         searchable={false}
         tableId="staff-roles-custom"
@@ -120,8 +118,7 @@ function CustomRolesSection(props: {
         getRowId={(r) => r.code}
         loading={props.loading}
         error={props.error}
-        emptyTitle={t("No custom roles yet")}
-        emptyDescription={canEdit ? t("Start one from a built-in role with New role.") : undefined}
+        emptyTitle={t("No custom roles")}
       />
     </Section>
   );

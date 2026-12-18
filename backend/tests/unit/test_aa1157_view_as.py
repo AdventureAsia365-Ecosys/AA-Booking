@@ -94,7 +94,7 @@ def test_me_in_a_view_is_the_target_role_narrowed_and_read_only() -> None:
     body = r.json()
     assert body["role"] == "sales" and body["read_only"] is True
     assert set(body["permissions"]) == role_permissions("sales") & role_permissions("admin")
-    assert body["view_as"]["viewer_role"] == "admin" and body["view_as"]["target_label"] == "Sales"
+    assert body["view_as"]["viewer_role"] == "admin" and body["view_as"]["target_label"] == "B2B desk"
     assert "session_id" not in body["view_as"] and SESSION not in r.text  # only the BFF holds the session id
     assert "staff.admin" not in body["permissions"]
 

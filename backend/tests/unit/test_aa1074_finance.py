@@ -713,9 +713,10 @@ def test_routes_refuse_roles_without_the_permission(monkeypatch: pytest.MonkeyPa
     assert c.get(f"/booking/departures/{DEP}/costs").status_code == 403
 
 
-def test_routes_give_sales_no_profit_figures() -> None:
-    """Through the routes (real services, scripted DB): a sales user reads the departure costs and the departure list
-    without revenue, profit or margin; an admin gets them."""
+def test_routes_give_a_cost_reader_no_profit_figures() -> None:
+    """Through the routes (real services, scripted DB): a cost reader without profit.read (contracting) reads the
+    departure costs and the departure list without revenue, profit or margin; an admin gets them. AA-1432: the B2B desk
+    (sales) reads no departure costs."""
     from fastapi.testclient import TestClient
 
     from app.auth.staff import current_staff, get_pool
@@ -727,13 +728,14 @@ def test_routes_give_sales_no_profit_figures() -> None:
         app.dependency_overrides[get_pool] = lambda: pool
         return TestClient(app)
 
-    view = client(SALES, departure_view_conn()).get(f"/booking/departures/{DEP}/costs")
+    assert client(SALES, departure_view_conn()).get(f"/booking/departures/{DEP}/costs").status_code == 403
+    view = client(OPS, departure_view_conn()).get(f"/booking/departures/{DEP}/costs")
     assert view.status_code == 200
     body = view.json()
     assert {k: body["cases"][0][k] for k in costs.CASE_PROFIT_FIELDS} == dict.fromkeys(costs.CASE_PROFIT_FIELDS)
     assert {k: body["totals_usd"][k] for k in costs.TOTAL_PROFIT_FIELDS} == dict.fromkeys(costs.TOTAL_PROFIT_FIELDS)
     assert body["totals_usd"]["cost"] == "1000"
-    listing = client(SALES, listing_conn()).get("/booking/finance/departures")
+    listing = client(OPS, listing_conn()).get("/booking/finance/departures")
     assert listing.status_code == 200
     assert {k: listing.json()["items"][0][k] for k in costs.LIST_PROFIT_FIELDS} == dict.fromkeys(
         costs.LIST_PROFIT_FIELDS

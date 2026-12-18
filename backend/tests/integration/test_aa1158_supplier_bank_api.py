@@ -516,7 +516,7 @@ async def test_the_b2b_desk_role_never_reads_the_bank_list(
     http: tuple[httpx.AsyncClient, LocalCis, FakeKms], admin: asyncpg.Connection
 ) -> None:
     """AA-1393 (bk-092): Sales without bill.read (the "B2B desk" custom role) reads the supplier but not even the masked
-    bank list (bank, last 4, call-back note); the built-in Sales role still reads it."""
+    bank list (bank, last 4, call-back note); a bill reader (built-in Product & operations, AA-1432) still reads it."""
     c, cis, _ = http
     desk_sub, sales_sub = "d1158000-0000-4000-8000-0000000000b2", "d1158000-0000-4000-8000-0000000000c5"
     await admin.execute(
@@ -526,7 +526,7 @@ async def test_the_b2b_desk_role_never_reads_the_bank_list(
     sid = (await ops.supply(admin, "it-1158p2 Desk"))["supplier"]
     await _ok(await c.post(f"/suppliers/{sid}/bank-accounts", json=ACCOUNT, headers=admin_of(cis, LEAD_SUB)), 201)
     desk = {"Authorization": "Bearer " + cis.workforce.token(["cis-custom", "booking-custom"], sub=desk_sub)}
-    sales = {"Authorization": "Bearer " + cis.workforce.token(["booking-sales"], sub=sales_sub)}
+    sales = {"Authorization": "Bearer " + cis.workforce.token(["booking-contracting"], sub=sales_sub)}
 
     await _ok(await c.get(f"/suppliers/{sid}", headers=desk))  # supply.read: the supplier itself
     _refused(await c.get(f"/suppliers/{sid}/bank-accounts", headers=desk), 403, "forbidden")
@@ -539,8 +539,8 @@ async def test_the_b2b_desk_role_never_sees_bank_activity_on_the_supplier(
 ) -> None:
     """AA-1393: the supplier page's recent activity holds the bank account rows (bank, last 4, status, who approved or
     viewed); the "B2B desk" role reads the supplier without them (the newest 20 are counted after the filter), the
-    approver and a bill reader (built-in Sales) see them. The admin audit log applies the same rule: a custom role
-    with ``audit.read`` but no bill or bank capability reads the supplier's log without the bank rows."""
+    approver and a bill reader (built-in Product & operations) see them. The admin audit log applies the same rule: a
+    custom role with ``audit.read`` but no bill or bank capability reads the supplier's log without the bank rows."""
     c, cis, _ = http
     desk_sub, sales_sub = "d1158000-0000-4000-8000-0000000000b3", "d1158000-0000-4000-8000-0000000000c6"
     auditor_sub = "d1158000-0000-4000-8000-0000000000a7"
@@ -570,7 +570,7 @@ async def test_the_b2b_desk_role_never_sees_bank_activity_on_the_supplier(
     await _ok(await c.post(f"/supplier-bank-accounts/{entered['id']}/reveal", headers=finance(cis)))
     await _ok(await c.patch(f"/suppliers/{sid}", json={"internal_notes": "Pays within 30 days"}, headers=lead))
     desk = {"Authorization": "Bearer " + cis.workforce.token(["cis-custom", "booking-custom"], sub=desk_sub)}
-    sales = {"Authorization": "Bearer " + cis.workforce.token(["booking-sales"], sub=sales_sub)}
+    sales = {"Authorization": "Bearer " + cis.workforce.token(["booking-contracting"], sub=sales_sub)}
 
     def bank_rows(detail: dict[str, Any]) -> list[str]:
         actions = (a["action"] for a in detail["recent_activity"])

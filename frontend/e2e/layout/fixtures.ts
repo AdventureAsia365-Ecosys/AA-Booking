@@ -48,6 +48,8 @@ import type {
   SupplyOption,
 } from "../../lib/api/supply";
 import type { CancellationPolicyRow, FxRateRow, PolicyList, PricingRuleRow } from "../../lib/api/pricingPolicy";
+import type { RoleTabs } from "../../lib/api/roleTabs";
+import { TAB_IDS } from "../../lib/rbac";
 import type { AssortmentPreview, AssortmentRule, Listed, PartnerTariff, PartnerTerms, RateCardRow, TierDiscountRow, TierList } from "../../lib/api/agencyPricing";
 import type { PriceReadiness, ReadinessItem, ReadinessStatus } from "../../lib/api/priceReadiness";
 import type { ParamVersion, PolicyListing, PolicyParam } from "../../lib/api/policyParams";
@@ -342,6 +344,20 @@ const STAFF_ROLE_CAPS = STAFF_ME.permissions;
 const APPROVE_CLASS = (c: string) =>
   /\.approve(_[a-z0-9_]+)?$/.test(c) ||
   ["supplier.activate", "contract.publish", "stop_sale.approve", "payout.write", "payment.verify", "billing_config.write", "staff.admin"].includes(c);
+// AA-1432: the tabs each standard role sees (GET /booking/role-tabs), as an admin opens the Roles page: both roles
+// listed, a B2B desk list and a Product & operations list narrower than their capabilities.
+const ROLE_TABS: RoleTabs = {
+  tabs: [...TAB_IDS],
+  roles: {
+    sales: ["b2b-desk", "agency-bookings", "cases", "proposals", "departures", "trip-checks"],
+    contracting: ["suppliers", "hotels", "services", "stop-sales", "add-ons", "pricing/workbench", "pricing/seasons",
+      "catalog/trip-plans", "departures"],
+  },
+  listed: ["sales", "contracting"],
+  configured: true,
+  updated_at: CLOCK,
+};
+
 function staffRoles(): StaffRoles {
   const assignable = STAFF_ROLE_CAPS.filter((c) => !APPROVE_CLASS(c));
   const custom = (code: string, label: string, caps: string[], archived: boolean, holders: number) => ({
@@ -2614,6 +2630,7 @@ export function answer(method: string, path: string, query: URLSearchParams): Fi
   if (p === "countries") return ok({ items: [{ iso2: "VN", name: "Vietnam" }, { iso2: "KH", name: "Cambodia" }, { iso2: "LA", name: "Laos" }, { iso2: "TH", name: "Thailand" }] });
   if (p === "audit-logs") return ok(auditLogs());
   if (p === "staff-roles") return ok(staffRoles());
+  if (p === "role-tabs") return ok(ROLE_TABS); // AA-1432
 
   if (p === "trip-cases/summary") return ok(TRIP_CASE_SUMMARY);
   if (p === "trip-cases") {

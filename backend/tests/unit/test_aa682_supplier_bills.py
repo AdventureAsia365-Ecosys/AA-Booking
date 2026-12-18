@@ -183,7 +183,7 @@ def bill_body(**over: Any) -> dict[str, Any]:
 
 
 def test_permissions_follow_the_design() -> None:
-    assert PERMISSIONS["bill.read"] == frozenset({"admin", "sales", "contracting", "finance"})  # AA-1150 L7a
+    assert PERMISSIONS["bill.read"] == frozenset({"admin", "contracting", "finance"})  # AA-1150 L7a; AA-1432: no sales
     assert PERMISSIONS["bill.write"] == PERMISSIONS["bill.approve"] == frozenset({"admin", "contracting"})
     assert PERMISSIONS["payout.write"] == frozenset({"admin"})
     assert not {"bill.read", "bill.write", "bill.approve", "payout.write"} & PREVIEW_PERMISSIONS
@@ -1107,7 +1107,7 @@ def test_routes_pass_bodies_and_status_codes(monkeypatch: pytest.MonkeyPatch) ->
 
 def test_routes_refuse_roles_without_the_permission(monkeypatch: pytest.MonkeyPatch) -> None:
     c, _ = route_client(SALES, monkeypatch)
-    assert c.get("/booking/supplier-bills").status_code == 200
+    assert c.get("/booking/supplier-bills").status_code == 403  # AA-1432: the B2B desk reads no supplier bills
     assert c.post(f"/booking/supplier-bills/{BILL_ID}/approve").status_code == 403
     c, _ = route_client(CONTRACTING, monkeypatch)
     pay = {"amount": "10.00", "method": "cash", "paid_on": TODAY.isoformat()}

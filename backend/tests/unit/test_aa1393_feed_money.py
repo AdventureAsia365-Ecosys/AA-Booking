@@ -90,7 +90,7 @@ def test_a_cost_or_net_family_reads_with_the_bills(type_: str) -> None:
     """A future cost / net rate row (what AA pays a supplier) is money: the desk never sees it, a bill reader does."""
     assert _is_money(type_)
     assert not notifications.can_see_type(DESK, type_)
-    assert notifications.can_see_type(_staff("sales"), type_)
+    assert notifications.can_see_type(_staff("contracting"), type_)
 
 
 def test_an_unmapped_cost_margin_or_net_family_shows_to_nobody() -> None:
@@ -107,7 +107,7 @@ def test_net_counts_only_as_a_whole_word_of_the_family() -> None:
 
 def test_the_families_reach_every_feed_query() -> None:
     assert "supplier_bill" not in notifications.money_families(DESK)
-    assert "supplier_bill" in notifications.money_families(_staff("sales"))
+    assert "supplier_bill" in notifications.money_families(_staff("contracting"))
     assert "$2::text[]" in notifications.VISIBLE
 
 

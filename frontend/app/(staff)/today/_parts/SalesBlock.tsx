@@ -52,7 +52,8 @@ const casesHref = (statuses: readonly string[]) => `/cases?status=${encodeURICom
 
 /** The sales block: the case lists for whoever reads trip cases, the catalog card (CIS) for the others. */
 export function SalesBlock() {
-  const canCases = canSeePage(useStaff().permissions, "/cases");
+  const { permissions, tabs } = useStaff();
+  const canCases = canSeePage(permissions, "/cases", tabs);
   return canCases ? <SalesOverview /> : <CatalogDashboard />;
 }
 

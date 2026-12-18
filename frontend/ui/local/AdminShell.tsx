@@ -45,8 +45,9 @@ function ShellBody({ children }: { children: React.ReactNode }) {
   const t = useT(MSG);
   const pathname = usePathname();
   // AA-1155 T7: the page rules follow the profile's capabilities (root spec R4.5), never the role name.
-  const { permissions } = useStaff();
-  const allowed = canSeePage(permissions, pathname);
+  // AA-1432: and the role's tab list (an administrator sets it): a hidden tab typed in shows "no access".
+  const { permissions, tabs } = useStaff();
+  const allowed = canSeePage(permissions, pathname, tabs);
 
   return (
     <ShellFrame

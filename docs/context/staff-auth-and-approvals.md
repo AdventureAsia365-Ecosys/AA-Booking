@@ -72,10 +72,12 @@
   **Seeded custom roles**: `custom_product_ops_accounting` "Product, ops & accounting" (bk-062, based on contracting)
   and `custom_b2b_desk` "B2B desk" (bk-092, AA-1393, based on sales): exactly Sales minus `bill.read`, so the content
   staff member works the B2B desk, trip cases, customers and supplier requests and never sees supplier bills, payouts
-  or supplier bank accounts. The CIS preset "Content + B2B desk" (CIS 532) grants it.
+  or supplier bank accounts. The CIS preset "Content + B2B desk" (CIS 532) grants it. AA-1432 (owner meeting
+  17/12/2026): custom roles are retired; the built-in Sales role is now the standard role "B2B desk" and lost
+  `bill.read` itself, so it equals the custom one, which an owner archives once nobody holds it (never deleted).
   **Supplier bank account list**: even the masked list (bank, last 4, call-back note) needs `supply.read` and one of
   `bill.read` / `supplier_bank.read|write|approve` (`app.suppliers.bank_accounts.LIST_NEEDS_ANY`, AA-1393); every
-  built-in supply reader holds `bill.read`, so only such custom roles (and Preview sessions) are refused, and the
+  built-in supply reader but sales holds `bill.read` (AA-1432), so sales, such custom roles and Preview sessions are refused, and the
   supplier page hides the Bills and Bank accounts tabs from them (`frontend/lib/supplierTabs.ts`). The same rule
   (`bank_accounts.hidden_audit_families`) leaves the `supplier_bank_account.*` audit rows (bank, last 4, status, who
   approved or viewed) out of the supplier's recent activity (`GET /suppliers/{ref}`, before the 20-row limit) and out
@@ -238,7 +240,7 @@
   no customer money; the case detail hides its `money` badge without `billing.read`); verifying a payment
   `payment.verify` = admin and never the person who recorded it (403 `maker_checker`); voiding a verified payment needs
   `payment.verify` too. None of the three is in the preview cap (critic note 8: bill-to snapshots, payment refs).
-  Supplier bills (AA-682 S4, bk-030): `bill.read` = admin, sales, contracting, finance; `bill.write` / `bill.approve` = admin,
+  Supplier bills (AA-682 S4, bk-030): `bill.read` = admin, contracting, finance (sales lost it, AA-1432); `bill.write` / `bill.approve` = admin,
   contracting (never approving a bill they entered or whose amounts / lines they last changed, `facts_edited_by`: 403
   `maker_checker`); `payout.write` = admin (never on a bill they entered or last changed). The case cost vs billed panel also needs `pricing.read`. None of them is in the preview cap.
   Supplier bank accounts (AA-1158 part 2, bk-067): `supplier_bank.write` = admin, contracting, finance (entry, pending);

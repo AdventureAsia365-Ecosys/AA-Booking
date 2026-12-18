@@ -290,7 +290,7 @@ async def test_done_when_sequence(client: Client, admin: asyncpg.Connection, wor
         409,
         "document_locked",
     )
-    download = await _ok(await c.get(f"/ops-files/{slip['id']}/download", headers=_as(cis, SALES)))
+    download = await _ok(await c.get(f"/ops-files/{slip['id']}/download", headers=_as(cis, CHECKER)))
     assert download["expires_in"] == 300
 
     # Cancel refused with payouts; void steps back.
@@ -418,6 +418,8 @@ async def test_lines_permissions_lists_and_summary(
         await c.post("/supplier-bills", json=_bill_body(world), headers=_as(cis, SALES, "bill-sales")), 403, "forbidden"
     )
     _err(await c.get("/supplier-bills", headers=creator), 403, "forbidden")
+    _err(await c.get("/supplier-bills", headers=sales), 403, "forbidden")  # AA-1432: the B2B desk reads no bills
+    reader = _as(cis, CHECKER)  # a bill reader that did not enter the bills below
     # A line that names a booking that is not confirmed (or of another supplier) is refused by the database rule.
     pending = await admin.fetchval(
         "INSERT INTO booking.supplier_bookings (trip_case_id, supplier_id, item_description) VALUES ($1::uuid,"
@@ -440,15 +442,15 @@ async def test_lines_permissions_lists_and_summary(
         )
     )
     assert patched["changed"] == ["lines"] and patched["line_count"] == 1
-    # Lists, filters and KPIs (sales reads).
-    listed = await _ok(await c.get("/supplier-bills", params={"supplier_id": world["sup"]["supplier"]}, headers=sales))
+    # Lists, filters and KPIs (a contracting reader; AA-1432: no longer sales).
+    listed = await _ok(await c.get("/supplier-bills", params={"supplier_id": world["sup"]["supplier"]}, headers=reader))
     assert listed["total"] == 1 and listed["items"][0]["code"] == bill["code"]
-    assert (await _ok(await c.get("/supplier-bills", params={"case": world["case"]["code"]}, headers=sales)))[
+    assert (await _ok(await c.get("/supplier-bills", params={"case": world["case"]["code"]}, headers=reader)))[
         "total"
     ] == 1
-    assert (await _ok(await c.get("/supplier-bills", params={"status": "paid"}, headers=sales)))["total"] == 0
-    assert (await _ok(await c.get("/supplier-bills", params={"q": "stmt-9"}, headers=sales)))["total"] == 1
-    summary = await _ok(await c.get("/supplier-bills/summary", headers=sales))
+    assert (await _ok(await c.get("/supplier-bills", params={"status": "paid"}, headers=reader)))["total"] == 0
+    assert (await _ok(await c.get("/supplier-bills", params={"q": "stmt-9"}, headers=reader)))["total"] == 1
+    summary = await _ok(await c.get("/supplier-bills/summary", headers=reader))
     assert summary["to_approve"] == {"count": 1, "by_currency": [{"currency": "USD", "amount": "80.00"}]}
     assert summary["bills"]["received"] == 1
     _err(await c.post(f"/supplier-bills/{bill['id']}/approve", headers=sales), 403, "forbidden")

@@ -39,7 +39,7 @@ import {
   Sun,
   Wrench,
 } from "lucide-react";
-import { canSeePage } from "@/lib/rbac";
+import { canSeePage, type Tabs } from "@/lib/rbac";
 import { hrefPath, navActive, type NavMatch } from "./navMatch";
 import "./nav.messages";
 
@@ -190,21 +190,25 @@ export { hrefPath, navActive } from "./navMatch";
 
 type Permissions = readonly string[] | null | undefined;
 
-export function isVisible(entry: NavEntry, permissions: Permissions): boolean {
-  return entry.shipped && canSeePage(permissions, hrefPath(entry.href));
+export function isVisible(entry: NavEntry, permissions: Permissions, tabs?: Tabs): boolean {
+  return entry.shipped && canSeePage(permissions, hrefPath(entry.href), tabs);
 }
 
 /** Nav groups filtered for the profile's capabilities (empty groups dropped). AA-1394: `businessOwner` also leaves out
- *  the engineering entries (the sidebar of the business owner; the command palette keeps every page she may open). */
-export function visibleGroups(permissions: Permissions, opts: { businessOwner?: boolean } = {}): NavGroup[] {
-  const shown = (i: NavEntry) => isVisible(i, permissions) && !(opts.businessOwner && i.engineering);
+ *  the engineering entries (the sidebar of the business owner; the command palette keeps every page she may open).
+ *  AA-1432: `tabs` (GET /booking/staff/me) leaves out the tabs the role does not see; null narrows nothing. */
+export function visibleGroups(
+  permissions: Permissions,
+  opts: { businessOwner?: boolean; tabs?: Tabs } = {},
+): NavGroup[] {
+  const shown = (i: NavEntry) => isVisible(i, permissions, opts.tabs) && !(opts.businessOwner && i.engineering);
   return NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter(shown) })).filter((g) => g.items.length > 0);
 }
 
 /** Flat list of visible entries plus Notifications and Settings (command palette). */
-export function allEntries(permissions: Permissions): NavEntry[] {
-  return [...visibleGroups(permissions).flatMap((g) => g.items), NOTIFICATIONS_ENTRY, SETTINGS_ENTRY].filter((e) =>
-    canSeePage(permissions, hrefPath(e.href)),
+export function allEntries(permissions: Permissions, tabs?: Tabs): NavEntry[] {
+  return [...visibleGroups(permissions, { tabs }).flatMap((g) => g.items), NOTIFICATIONS_ENTRY, SETTINGS_ENTRY].filter(
+    (e) => canSeePage(permissions, hrefPath(e.href), tabs),
   );
 }
 

@@ -134,9 +134,7 @@ def test_open_case_statuses_leave_out_only_the_closed_ones() -> None:
                 "trip_checks_overdue",
                 "trip_checks_unassigned",
                 "b2b_on_request",
-                "supplier_bills_overdue",
-                "supplier_bills_due_soon",
-            ],
+            ],  # AA-1432: the B2B desk (sales) reads no supplier bills
         ),
         (
             FINANCE,
@@ -412,7 +410,7 @@ def test_a_role_with_no_tile_capability_is_refused(make_client, stubbed) -> None
 def test_only_the_callers_tiles_are_counted(make_client, stubbed) -> None:
     body = make_client(SALES).get("/booking/my-work/summary").json()
     assert [t["key"] for t in body["tiles"]] == _keys(SALES)
-    assert {name for name, _ in stubbed} == {"cases", "checks", "desk", "bills"}
+    assert {name for name, _ in stubbed} == {"cases", "checks", "desk"}  # AA-1432: no supplier bills
 
 
 # ── Price setup progress (AA-1190) ───────────────────────────────────────────
@@ -540,7 +538,7 @@ def test_a_tile_that_cannot_be_read_says_so_and_the_others_load(make_client, stu
         raise Unavailable("policy_unavailable", "no value in force")
 
     monkeypatch.setattr(bill_filters, "due_soon_days", _no_policy)
-    body = make_client(SALES).get("/booking/my-work/summary").json()
+    body = make_client(FINANCE).get("/booking/my-work/summary").json()
     tiles = {t["key"]: t for t in body["tiles"]}
     assert tiles["supplier_bills_due_soon"]["available"] is False and tiles["supplier_bills_due_soon"]["count"] is None
     assert tiles["supplier_bills_overdue"]["available"] is True and tiles["supplier_bills_overdue"]["count"] == 3

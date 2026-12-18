@@ -1,7 +1,10 @@
 """AA-1393 (bk-092): the Booking custom role "B2B desk" is exactly the built-in Sales role minus ``bill.read`` (no
 supplier bills, payouts or bank names), never the approve class, and every capability is one a custom role may hold;
 it is refused the supplier bank account list (even masked) that ``supply.read`` alone used to open. Reads the
-migration file; no database."""
+migration file; no database.
+
+AA-1432 (owner meeting 17/12/2026): the custom role is retired and the built-in Sales role, shown as "B2B desk", lost
+``bill.read`` itself, so the seeded custom role now equals Sales and both are refused the bank list."""
 
 from __future__ import annotations
 
@@ -33,8 +36,8 @@ def _sales() -> set[str]:
 
 
 def test_the_b2b_desk_is_sales_without_supplier_bills() -> None:
-    assert _seeded() == _sales() - {"bill.read"}
-    assert "bill.read" in _sales()  # the reason for the role: Sales sees supplier bills and payouts
+    assert _seeded() == _sales()  # AA-1432: Sales (shown as "B2B desk") no longer holds bill.read either
+    assert "bill.read" not in _sales()
 
 
 def test_the_b2b_desk_never_reaches_money_outside_its_trip_cases() -> None:
@@ -71,9 +74,16 @@ def test_the_b2b_desk_is_refused_the_bank_list_before_any_read() -> None:
         asyncio.run(bank_accounts.list_for(_NoReads(), desk, "SUP-000001"))  # type: ignore[arg-type]
 
 
-@pytest.mark.parametrize("role", sorted(PERMISSIONS["supply.read"]))
-def test_every_built_in_supply_reader_keeps_the_bank_list(role: str) -> None:
+@pytest.mark.parametrize("role", sorted(PERMISSIONS["supply.read"] & PERMISSIONS["bill.read"]))
+def test_every_built_in_supply_and_bill_reader_keeps_the_bank_list(role: str) -> None:
     assert bank_accounts.can_list(_staff(role))
+
+
+def test_the_built_in_b2b_desk_is_refused_the_bank_list_too() -> None:
+    """AA-1432: the standard role that replaces the custom one keeps its guarantee."""
+    sales = _staff("sales")
+    assert sales.can("supply.read") and not bank_accounts.can_list(sales)
+    assert bank_accounts.hidden_audit_families(sales) == ("supplier_bank_account",)
 
 
 def test_a_bank_capability_alone_keeps_the_masked_list() -> None:
@@ -87,7 +97,7 @@ def test_the_bank_activity_hides_with_the_bank_list() -> None:
     desk = _staff("custom_b2b_desk", frozenset(_seeded()))
     assert bank_accounts.hidden_audit_families(desk) == (bank_accounts.AUDIT_FAMILY,) == ("supplier_bank_account",)
     assert bank_accounts.hidden_audit_families(None) == ("supplier_bank_account",)
-    for role in sorted(PERMISSIONS["supply.read"]):
+    for role in sorted(PERMISSIONS["supply.read"] & PERMISSIONS["bill.read"]):
         assert bank_accounts.hidden_audit_families(_staff(role)) == (), role
 
 
