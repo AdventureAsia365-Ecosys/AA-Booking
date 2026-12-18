@@ -951,3 +951,26 @@ gains `fee_rule` (nullable: the rule the cancel charged by; the bk-047 guard kee
 policy parameter, version 1 made by the migration and approved by another actor, Pricing > Policy section payments,
 finance group: `b2b_cancel_adjustment_waive_limit_usd` = 0 (USD; an increase up to it is not billed). No personal data.
 The running code reads and writes none of it until the code PR.
+
+### `bk-100` (AA-1430: the real DMC list fields, old DMCs hidden and mapped — needs `bk-008`, `bk-067`, `bk-073`)
+
+A **contract** file (MIG-4; the code PR raises readiness to bk-100). `suppliers` gains `countries_served` (ISO-2
+text array, at most 60, gin index for "DMCs serving a country"), `lead_source` + `lead_source_note` (where the contact
+came from), `contact_stage` (how far the talks went), `specialties` (at most 20 short labels), `contact_channel2`
+(`pii:contact`, a second way to reach the contact) and `document_url` (http(s)), all checked for shape by
+`suppliers_list_fields_chk`; the hidden trio `hidden_at` / `hidden_by` / `hidden_reason` (all or none,
+`suppliers_hidden_chk`) and `merged_into` (FK to `suppliers`, ON DELETE RESTRICT; only on a hidden supplier, never
+itself): an old DMC leaves every picker and keeps its tours, bookings, bills and audit rows, never deleted (tech lead
+17/12). `supplier_profile_option` gains the kinds `lead_source` (trade_fair, referral, existing) and `contact_stage`
+(to_contact, contacted, in_talks, contracted, not_pursued), 8 seed rows, labels EN / VI editable by an administrator.
+`hidden_reason` and `lead_source_note` are `pii:free_text`. Two new tables for the DMC list import (tech lead
+18/12): `supplier_import_batches` (one row per apply: the file sha256 and name, the counts, who and when; `undone_by` /
+`undone_at` set once by "Undo this batch") and `supplier_import_changes` (one row per supplier change of a batch:
+`created` / `updated` / `hidden` / `repointed`, `before` and `after` JSONB, `pii:contact`), role `booking` inserts and
+reads, never deletes (DM-7.1 row in the root data standards: kept as long as the suppliers). Two Pricing > Policy
+parameters, section hotels, pricing group, version 1 made by the migration and approved by another actor:
+`supplier_name_match_pct` = 85 (%, the name similarity of a possible duplicate) and `supplier_free_mail_domains` (27
+domains shared by many companies, never an e-mail match key). The CIS supplier list
+`v_supply_suppliers` (bk-073, contract `supply.supplier.v1`) appends `hidden` and `merged_into` after its seven columns
+(append-only; SELECT to `cis_app` kept), so the CIS picker can leave hidden suppliers out; a test re-run of bk-073 drops
+the view first (`run_073_dropping_later_view`, the bk-068 pattern).
