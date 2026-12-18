@@ -15,9 +15,7 @@ import pytest_asyncio
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
 MIGRATION = Path(__file__).resolve().parents[3] / "migrations" / "100_supplier_list_fields.sql"
-SEEDS = (
-    "SELECT kind, code FROM booking.supplier_profile_option WHERE created_by = 'seed:bk-100' ORDER BY kind, code"
-)
+SEEDS = "SELECT kind, code FROM booking.supplier_profile_option WHERE created_by = 'seed:bk-100' ORDER BY kind, code"
 
 
 @pytest_asyncio.fixture
