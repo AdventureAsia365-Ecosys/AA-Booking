@@ -167,7 +167,7 @@ SPECS: tuple[dict[str, Any], ...] = (
         "key": SUPPLIER_NAME_MATCH_PCT,
         "type": "integer",
         "unit": "%",
-        "question": "AA-1430",
+        "question": "S315",
         "group": "pricing",
         "label": "DMC list: name similarity of a possible duplicate (%)",
         "help": "A DMC list row whose cleaned name is at least this similar to a supplier of the same country is a "
@@ -181,7 +181,7 @@ SPECS: tuple[dict[str, Any], ...] = (
         "key": SUPPLIER_FREE_MAIL,
         "type": "domains",
         "unit": None,
-        "question": "AA-1430",
+        "question": "S315",
         "group": "pricing",
         "label": "DMC list: shared e-mail domains (never a match)",
         "help": "E-mail domains many companies use (gmail.com, ...): a contact e-mail on one of them never matches a "
