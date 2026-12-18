@@ -91,7 +91,8 @@ QUEUES: dict[str, tuple[str, bool]] = {
 
 # My work tiles that stay Booking-only: never served to a peer app's Today (not in the root registry).
 # AA-1405 v1: the "Decided by rules" watch row is for Booking's own Today only.
-LOCAL_ONLY = frozenset({"rule_decisions"})
+# AA-1446: the price versions ending soon are Booking's own pricing work (not in the root registry v1).
+LOCAL_ONLY = frozenset({"rule_decisions", "price_versions_ending"})
 
 ROW_SQL = (
     f"SELECT {staff_auth.STAFF_COLUMNS} FROM booking.staff_users "  # noqa: S608 — constants only

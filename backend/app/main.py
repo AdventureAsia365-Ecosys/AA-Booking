@@ -45,7 +45,7 @@ from app.auth.identity_verifier import MultiIssuerVerifier
 from app.b2b import departure_watch, supplier_request_mail, tenant_erase, tenant_pull
 from app.b2b import expiry as b2b_expiry
 from app.b2b.errors import B2BError, b2b_error_handler, validation_error_handler
-from app.catalog import cost_sheet, trip_plan_sync
+from app.catalog import cost_sheet, price_version_expiry, trip_plan_sync
 from app.catalog import lifecycle as tour_lifecycle
 from app.db import Database
 from app.errors import ServiceError, service_error_handler
@@ -183,6 +183,8 @@ def create_app(
                 # AA-1151 (bk-068): the daily "contract expiring" announcement for every supplier contract;
                 # AA-1177 (bk-074): and its e-mail to the staff roles of contract_expiry_mail_roles.
                 contract_expiry.KIND: contract_expiry.build_handler(settings),
+                # AA-1446 (bk-102): the daily "price version ending" reminders, one per step, and their e-mail.
+                price_version_expiry.KIND: price_version_expiry.build_handler(settings),
                 # AA-993 G4 proof: the Dev-only test kind, only with JOB_TEST_KINDS (empty otherwise).
                 **noop_sleep.build_handlers(settings.job_test_kinds),
             }
@@ -212,6 +214,8 @@ def create_app(
                     departure_watch.DepartureDailySchedule(),
                     # AA-1151: daily, the supplier contracts ending within contract_expiry_alert_days.
                     contract_expiry.ExpiryDailySchedule(),
+                    # AA-1446: daily, the price versions ending within price_version_reminder_days.
+                    price_version_expiry.ExpiryDailySchedule(),
                     # AA-682 S2 (bk-027): daily case lifecycle + operations reminders.
                     ops_lifecycle.OpsDailySchedule(),
                     # AA-1363: daily, the open lines of the trips starting within open_lines_alert_days.

@@ -115,6 +115,18 @@ export const MY_WORK_TILES: readonly MyWorkTileSpec[] = [
     empty: "No contract ends soon",
   },
   {
+    // AA-1446: published price versions ending within the earliest step of Pricing > Policy price_version_reminder_days
+    // that no later version of the tour follows (Price setup ?ending_versions=all).
+    key: "price_versions_ending",
+    capability: "price_version.write",
+    group: "work",
+    path: "/pricing/workbench",
+    label: "Price versions ending",
+    aria: "Price versions ending: open the price versions that end soon with no version after them",
+    empty: "No price version ends soon",
+    itemType: "Price version ending",
+  },
+  {
     key: "supplier_bills_to_approve",
     capability: "bill.approve",
     group: "approve",

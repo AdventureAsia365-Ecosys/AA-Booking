@@ -125,6 +125,10 @@ POLICY_SEED: dict[str, str] = {
     # AA-1430 (bk-100): the DMC list duplicate settings as seeded.
     "supplier_name_match_pct": "85",
     "supplier_free_mail_domains": '["gmail.com", "hotmail.com", "outlook.com", "yahoo.com"]',
+    # AA-1446 (bk-102): price version spans and end reminders as seeded.
+    "price_version_max_years": "2",
+    "price_range_max_years": "1",
+    "price_version_reminder_days": "[7, 30, 60]",
 }
 # AA-1356: the parameters retired by PR-33 R1 (and S305: the final quote's free-cancel threshold, seeded by bk-083).
 # Their rows stay in booking.pricing_policy; tests script them to show the code ignores them.

@@ -1,0 +1,71 @@
+"""The price version span and expiry reminder parameters of the pricing policy registry (AA-1446, bk-102; the
+business owner's pricing request of 18/12/2026).
+
+A tour's price version (:mod:`app.catalog.price_versions`) may cover up to two years of travel, each date range typed
+in it (a price row, a season range of a calendar) at most one year, and the pricing staff are reminded before a
+version runs out. Tech lead 18/12: the three numbers are settings an administrator changes on Pricing > Policy (the
+Booking settings registry: versioned, maker-checker, audited), never constants in code. bk-102 seeds 2 years, 1
+year and the steps 7, 30 and 60 days; the tables keep only a technical bound against broken data (a season range at
+most ten years, bk-102). Read by :mod:`app.catalog.price_version_spans`.
+
+:mod:`app.pricing.policy_params` builds a :class:`~app.pricing.policy_params.Param` from each spec here (plain data,
+so this module imports nothing from it but the cross checks).
+"""
+
+from __future__ import annotations
+
+from decimal import Decimal
+from typing import Any
+
+from app.pricing import policy_cross_checks as cross
+
+VERSION_MAX_YEARS = "price_version_max_years"
+RANGE_MAX_YEARS = "price_range_max_years"
+REMINDER_STEPS = "price_version_reminder_days"
+KEYS = (VERSION_MAX_YEARS, RANGE_MAX_YEARS, REMINDER_STEPS)
+
+SPECS: tuple[dict[str, Any], ...] = (
+    {
+        "key": VERSION_MAX_YEARS,
+        "type": "integer",
+        "unit": "years",
+        "question": "PR-33",
+        "group": "pricing",
+        "label": "Longest price version",
+        "help": "How many years of travel dates one price version of a tour may cover; a longer version is refused.",
+        "used_by": "app.catalog.price_version_spans",
+        "section": "prices",
+        "minimum": Decimal("1"),
+        "maximum": Decimal("5"),
+        "cross_check": cross.version_covers_range,
+    },
+    {
+        "key": RANGE_MAX_YEARS,
+        "type": "integer",
+        "unit": "years",
+        "question": "PR-33",
+        "group": "pricing",
+        "label": "Longest date range",
+        "help": "How many years one date range typed in may cover: a price row of a version, a season range of a "
+        "calendar; a longer range is refused (add another range for the next year).",
+        "used_by": "app.catalog.price_version_spans",
+        "section": "prices",
+        "minimum": Decimal("1"),
+        "maximum": Decimal("5"),
+        "cross_check": cross.range_within_version,
+    },
+    {
+        "key": REMINDER_STEPS,
+        "type": "integers",
+        "unit": "days",
+        "question": "PR-33",
+        "group": "pricing",
+        "label": "Price version end reminders",
+        "help": "Days before a published price version ends (with no later version after it) that the pricing staff "
+        "are reminded on Today and by one e-mail, once per step.",
+        "used_by": "app.catalog.price_version_spans",
+        "section": "prices",
+        "minimum": Decimal("1"),
+        "maximum": Decimal("365"),
+    },
+)

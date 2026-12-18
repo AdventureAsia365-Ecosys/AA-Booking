@@ -16,6 +16,10 @@ export const M = defineMessages(
     pendingEmpty: "No price version waits for your approval.",
     pendingAllEmpty: "No price version waits for approval.",
     pendingClose: "Close this list",
+    endingTitle: (n: number | string) => `Price versions ending (${n})`,
+    endingDescription: "Published versions that end within the reminder days of Pricing > Policy, with no version after them. Open one and use Repeat for next year.",
+    endingEmpty: "No price version ends soon.",
+    endingLine: (day: string, days: number) => `last travel day ${day} · ${days} day${days === 1 ? "" : "s"} left`,
     pendingBy: (who: string) => `Submitted by ${who}`,
     description:
       "Everything a tour needs before an agency can buy it, in one place: hotels and services per day, supplier rates, an exchange rate, a pricing rule, the sellable switch and departures. Pick a step to see the tours that wait for it; “Can operate” says whether agencies can buy the tour today.",
@@ -276,6 +280,10 @@ export const M = defineMessages(
     pendingEmpty: "Không có phiên bản giá nào chờ bạn duyệt.",
     pendingAllEmpty: "Không có phiên bản giá nào đang chờ duyệt.",
     pendingClose: "Đóng danh sách này",
+    endingTitle: (n: number | string) => `Phiên bản giá sắp hết hạn (${n})`,
+    endingDescription: "Các phiên bản đã xuất bản hết hạn trong số ngày nhắc ở Pricing > Policy mà chưa có phiên bản nối tiếp. Mở một phiên bản và dùng Lặp cho năm sau.",
+    endingEmpty: "Không có phiên bản giá nào sắp hết hạn.",
+    endingLine: (day: string, days: number) => `ngày đi cuối ${day} · còn ${days} ngày`,
     pendingBy: (who: string) => `Người nộp: ${who}`,
     description:
       "Mọi thứ một tour cần trước khi đại lý mua được, ở một chỗ: khách sạn và dịch vụ theo ngày, giá nhà cung cấp, tỷ giá, quy tắc giá, công tắc mở bán và ngày khởi hành. Chọn một bước để xem các tour đang chờ bước đó; “Vận hành được” cho biết hôm nay đại lý mua được tour hay không.",

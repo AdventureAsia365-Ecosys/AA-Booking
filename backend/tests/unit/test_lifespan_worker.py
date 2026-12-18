@@ -94,6 +94,7 @@ def test_worker_runs_for_the_app_lifetime_when_enabled() -> None:
         "bk_departure_watch",  # AA-1073: guarantee at the minimum, at risk on the decision date
         "bk_allotment_release",  # AA-1073: agency allotments back to sale on their release date
         "bk_contract_expiry_watch",  # AA-1151: supplier contracts ending within the warning window
+        "bk_price_version_expiry_watch",  # AA-1446
         "bk_supplier_request_mail",  # AA-1357: the supplier request e-mail and its reminders
         "bk_supplier_request_tick",  # AA-1357: reminders and overdue notices while a request is due
     }
@@ -116,6 +117,7 @@ def test_worker_runs_for_the_app_lifetime_when_enabled() -> None:
         "RecomputeSchedule",  # AA-1074: departure shared costs, one run per sold-seats watermark
         "DepartureDailySchedule",  # AA-1073: the departure watch and the allotment release, once a day
         "ExpiryDailySchedule",  # AA-1151: the supplier contract expiry announcement, once a day
+        "ExpiryDailySchedule",  # AA-1446: the price version end reminders, once a day
         "OpsDailySchedule",
         "OpenLinesDailySchedule",  # AA-1363: the open lines of the trips starting soon, once a day
         "OutboxSequencer",

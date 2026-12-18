@@ -116,6 +116,7 @@ def test_every_mail_kind_has_a_role() -> None:
         "bk_supplier_request_mail": "supplier",
         "bk_supplier_order_send": "supplier",
         "bk_contract_expiry_watch": "technical",
+        "bk_price_version_expiry_watch": "technical",  # AA-1446
     }
 
 

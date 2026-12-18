@@ -1,5 +1,6 @@
 """The operator's guide of the traveller bands of the computed price matrix (AA-1175, bk-066; AA-1356 relabel:
-"Per-person price for N travellers (private tour)"; :mod:`app.pricing.pax_bands`), in the shape of
+"Per-person price for N travellers (private tour)"; :mod:`app.pricing.pax_bands`) and of the price version spans and
+end reminders (AA-1446, :mod:`app.pricing.policy_params_price_versions`), in the shape of
 :mod:`app.pricing.policy_guides` (split out of it: file size limit). Text only."""
 
 from __future__ import annotations
@@ -53,6 +54,88 @@ PRICES_GUIDES: dict[str, dict[str, dict[str, str]]] = {
             "điều kiện: số khách nào cũng được báo giá.",
             "Giá trị ban đầu 1, 2, 3, 4, 5-7, 8-10, 11+ khách: các bậc 2, 4, 5-7 và 8-10 của chủ doanh nghiệp, thêm "
             "bậc 3 riêng và bậc trên cùng để mở từ 11.",
+        ),
+    ),
+    "price_version_max_years": _g(
+        (
+            "How many years of travel dates one price version of a tour may cover. Suppliers often give prices for "
+            "two years at once, as cycles that repeat by month or season; one version then holds them all, each date "
+            "range inside it kept to the longest date range. A version whose travel dates run longer is refused "
+            "when it is saved or submitted.",
+            "Longer: one version can hold more years of prices, and fewer versions need making and approving; a "
+            "price that was typed long ago stays in force longer before anyone looks at it again.",
+            "Shorter: versions cover fewer years, so prices are made and approved again more often; a supplier "
+            "price list for two years must then be split over several versions.",
+            "Change it when the suppliers' price lists change length. It applies to versions saved or submitted "
+            "after the change; published versions keep their dates. It cannot be shorter than the longest date range.",
+            "Starting value 2 years: the business owner asked that one tour price version covers up to two years.",
+        ),
+        (
+            "Một phiên bản giá của tour được phủ tối đa bao nhiêu năm ngày đi. Nhà cung cấp thường đưa giá cho hai "
+            "năm một lần, theo chu kỳ lặp lại theo tháng hoặc mùa; khi đó một phiên bản chứa hết, mỗi khoảng ngày "
+            "bên trong không dài quá khoảng ngày dài nhất. Phiên bản có ngày đi dài hơn bị từ chối khi lưu hoặc gửi "
+            "duyệt.",
+            "Dài hơn: một phiên bản chứa được nhiều năm giá hơn, ít phiên bản phải tạo và duyệt hơn; một giá nhập từ "
+            "lâu còn hiệu lực lâu hơn trước khi có người xem lại.",
+            "Ngắn hơn: phiên bản phủ ít năm hơn, nên giá được làm và duyệt lại thường hơn; bảng giá hai năm của nhà "
+            "cung cấp phải chia ra nhiều phiên bản.",
+            "Đổi khi độ dài bảng giá của nhà cung cấp thay đổi. Áp dụng cho phiên bản lưu hoặc gửi duyệt sau khi đổi; "
+            "phiên bản đã xuất bản giữ nguyên ngày. Không được ngắn hơn khoảng ngày dài nhất.",
+            "Giá trị ban đầu 2 năm: chủ doanh nghiệp yêu cầu một phiên bản giá tour phủ được tới hai năm.",
+        ),
+    ),
+    "price_range_max_years": _g(
+        (
+            "How many years one date range typed in may cover: a price row of a price version, or a season range "
+            "of a season calendar. Prices that repeat each year are entered as one range per year (Repeat for next "
+            "year copies them), so a price never runs on unchecked into the next year by mistake.",
+            "Longer: one row or season range may cover more than a year, fewer rows to type; a yearly price change "
+            "is then easy to miss, because one row already covers the next year.",
+            "Shorter: every range is cut at the year, so each year's prices are typed and checked on their own.",
+            "Change it only if the suppliers price longer periods with one price. It applies to rows and season "
+            "ranges saved after the change; it cannot be longer than the longest price version.",
+            "Starting value 1 year: the business owner's rule that each date range typed in stays at most one year.",
+        ),
+        (
+            "Một khoảng ngày nhập tay được dài tối đa bao nhiêu năm: một dòng giá của phiên bản giá, hoặc một khoảng "
+            "mùa của lịch mùa. Giá lặp lại mỗi năm được nhập một khoảng cho mỗi năm (Lặp cho năm sau sao chép "
+            "chúng), nên một giá không vô tình kéo sang năm sau mà không ai kiểm.",
+            "Dài hơn: một dòng hoặc một khoảng mùa phủ được hơn một năm, ít dòng phải nhập hơn; việc đổi giá hằng năm "
+            "dễ bị sót, vì một dòng đã phủ cả năm sau.",
+            "Ngắn hơn: mọi khoảng bị cắt theo năm, nên giá mỗi năm được nhập và kiểm riêng.",
+            "Chỉ đổi khi nhà cung cấp tính một giá cho khoảng dài hơn. Áp dụng cho dòng và khoảng mùa lưu sau khi "
+            "đổi; không được dài hơn phiên bản giá dài nhất.",
+            "Giá trị ban đầu 1 năm: quy tắc của chủ doanh nghiệp là mỗi khoảng ngày nhập tay tối đa một năm.",
+        ),
+    ),
+    "price_version_reminder_days": _g(
+        (
+            "The days before a published price version ends that the pricing staff are reminded, when no later "
+            "published version of the tour starts right after it. Each step shows the version on Today (Price "
+            "versions ending) and sends one e-mail to the staff who make price versions, once per step. After the "
+            "end date agencies see that new prices are coming instead of a price.",
+            "More steps or earlier steps: the staff hear about a version running out more often or sooner, more "
+            "time to agree new prices with the supplier, more reminders in the inbox.",
+            "Fewer steps or later steps: fewer reminders; a version may run out before the new prices are made "
+            "and approved.",
+            "Change it when new prices regularly arrive too late, or when the reminders come so early nobody acts "
+            "on them. A new step applies from the next daily run; a step already sent is never sent again.",
+            "Starting value 7, 30 and 60 days: two months, one month and one week before the end, as the business "
+            "owner asked.",
+        ),
+        (
+            "Số ngày trước khi một phiên bản giá đã xuất bản hết hạn mà nhân viên giá được nhắc, khi không có phiên "
+            "bản xuất bản nào sau đó của tour bắt đầu ngay tiếp theo. Mỗi mốc hiện phiên bản ở Hôm nay (Phiên bản "
+            "giá sắp hết hạn) và gửi một e-mail cho nhân viên làm phiên bản giá, mỗi mốc một lần. Sau ngày kết thúc, "
+            "đại lý thấy giá mới đang được chuẩn bị thay cho giá.",
+            "Nhiều mốc hơn hoặc mốc sớm hơn: nhân viên được báo thường hơn hoặc sớm hơn, có thêm thời gian thoả "
+            "thuận giá mới với nhà cung cấp, hộp thư có nhiều nhắc nhở hơn.",
+            "Ít mốc hơn hoặc mốc muộn hơn: ít nhắc nhở hơn; một phiên bản có thể hết hạn trước khi giá mới được làm "
+            "và duyệt.",
+            "Đổi khi giá mới thường đến quá muộn, hoặc khi nhắc nhở đến sớm tới mức không ai làm. Mốc mới áp dụng từ "
+            "lần chạy hằng ngày kế tiếp; mốc đã gửi không bao giờ gửi lại.",
+            "Giá trị ban đầu 7, 30 và 60 ngày: hai tháng, một tháng và một tuần trước khi hết hạn, theo yêu cầu của "
+            "chủ doanh nghiệp.",
         ),
     ),
 }

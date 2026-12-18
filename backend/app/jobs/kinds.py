@@ -88,6 +88,9 @@ EXPECTED_SECONDS: dict[str, int] = {
     # AA-1151 (bk-068): once a day, the published supplier contracts ending within the warning window (one query, a
     # notification per contract not yet announced); not exempt (seconds).
     "bk_contract_expiry_watch": 120,
+    # AA-1446 (bk-102): once a day, the published price versions ending within the reminder steps (one query, a
+    # notification per version and step not yet announced, then its e-mail); not exempt (seconds).
+    "bk_price_version_expiry_watch": 120,
     # AA-1357 (bk-081): one supplier request e-mail (one SES call), and the reminder run queued while a request is
     # due (at most 200 reminders and 200 overdue notices, one transaction); not exempt (seconds).
     "bk_supplier_request_mail": 120,

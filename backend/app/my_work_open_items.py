@@ -26,7 +26,7 @@ Due rules, per tile (one place, :data:`OVERDUE_TILES` / :func:`_due`):
 - ``supplier_bills_due_soon``: ``late`` = 0 (an overdue bill is the overdue tile), ``due_today`` = the bills of the
   tile due today or earlier (the list's own ``due_before`` filter).
 - ``contracts_ending_soon``: ``late`` = 0 (an ended contract is not listed), ``due_today`` = the contracts ending today
-  (the expiring list itself).
+  (the expiring list itself); ``price_versions_ending`` (AA-1446) the same over the price versions ending list.
 - every other tile: no due date (``null``).
 """
 
@@ -44,12 +44,14 @@ from app.agency_billing import invoices as agency_invoices
 from app.auth import owner_reader
 from app.auth.owner_reader import Reader
 from app.b2b import desk, desk_filters
+from app.catalog import price_version_expiry
 from app.ops import bill_filters, lifecycle, supplier_bills, trip_checks
 from app.supply import contract_expiry
 from app.trip_cases import service as trip_cases
 
 CONTRACT = "open_items.v1"
 APP = "booking"
+ENDING_VERSIONS = "price_versions_ending"  # AA-1446: the My work tile of the price versions ending soon
 MAX_ITEMS = 5  # technical-constant: open_items.v1 caps items[] at 5 per queue (root ADR 0025 decision 2 rule 2)
 
 LATE, DUE_TODAY, DECIDE, DO, WATCH = "late", "due_today", "decide", "do", "watch"
@@ -111,12 +113,22 @@ async def _contracts_ending_today(conn: asyncpg.Connection, at: Clock, tile: dic
     return {"late": 0, "due_today": sum(1 for r in listed["items"] if r["valid_to"] <= at.today), "due_at": first}
 
 
+async def _price_versions_ending_today(conn: asyncpg.Connection, at: Clock, tile: dict[str, Any]) -> dict[str, Any]:
+    """AA-1446: like the contracts, ``late`` = 0 (an ended version is not listed), ``due_today`` = the versions whose
+    last travel day is today."""
+    first = tile.get("earliest_due")
+    if first is None or first > at.today:
+        return {"late": 0, "due_today": 0, "due_at": first}
+    listed = await price_version_expiry.ending(conn, today=at.today)
+    return {"late": 0, "due_today": sum(1 for r in listed["items"] if r["last_day"] <= at.today), "due_at": first}
+
+
 async def _due(conn: asyncpg.Connection, key: str, tile: dict[str, Any], at: Clock) -> dict[str, Any]:
     """``late`` / ``due_today`` / ``due_at`` of one available tile (``null`` counts: no due date)."""
     count = int(tile.get("count") or 0)
     if key in OVERDUE_TILES:
         return {"late": count, "due_today": 0, "due_at": tile.get("earliest_due")}
-    if count == 0 and key in ("b2b_on_request", "supplier_bills_due_soon", "contracts_ending_soon"):
+    if count == 0 and key in ("b2b_on_request", "supplier_bills_due_soon", "contracts_ending_soon", ENDING_VERSIONS):
         return {"late": 0, "due_today": 0, "due_at": None}
     if key == "b2b_on_request":
         return await _on_request_due(conn, at)
@@ -124,6 +136,8 @@ async def _due(conn: asyncpg.Connection, key: str, tile: dict[str, Any], at: Clo
         return await _bills_due_today(conn, at, tile)
     if key == "contracts_ending_soon":
         return await _contracts_ending_today(conn, at, tile)
+    if key == ENDING_VERSIONS:
+        return await _price_versions_ending_today(conn, at, tile)
     return {"late": None, "due_today": None, "due_at": None}
 
 
@@ -267,12 +281,29 @@ async def _invoice_items(conn: asyncpg.Connection, _s: Reader, _f: dict[str, Any
     ]
 
 
+async def _ending_version_items(conn: asyncpg.Connection, _s: Reader, _f: dict[str, Any], n: int) -> list[dict]:
+    """AA-1446: the versions ending soonest, by tour title (the tour key when the catalog has none), each opening the
+    version on Price setup."""
+    listed = await price_version_expiry.ending(conn)
+    return [
+        _item(
+            f"price_version:{r['id']}",
+            f"{r['title'] or r['source_id']} · v{r['version_no']}",
+            r["page"],
+            reason=r["label"],
+            due=r["last_day"],
+        )
+        for r in listed["items"][:n]
+    ]
+
+
 ITEMS: dict[str, ItemsFn] = {
     "my_open_cases": _case_items,
     "trip_checks_overdue": _check_items(owner_reader.key),
     "trip_checks_unassigned": _check_items(lambda _s: "none"),
     "b2b_on_request": _on_request_items,
     "agency_invoices_overdue": _invoice_items,
+    ENDING_VERSIONS: _ending_version_items,  # AA-1446
 }
 
 
