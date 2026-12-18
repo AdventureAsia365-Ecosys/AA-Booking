@@ -23,6 +23,7 @@ import asyncpg
 from app import audit
 from app.auth.staff import Staff
 from app.errors import Conflict, Invalid, NotFound
+from app.suppliers.list_fields import PICKABLE
 
 ROLES = ("guide", "tour_leader", "driver")
 ROLE_LABEL = {"guide": "Guide", "tour_leader": "Tour leader", "driver": "Driver"}
@@ -45,12 +46,13 @@ OPS_SQL = (
 )
 OPS_LOCK_SQL = OPS_SQL + " FOR UPDATE"
 STAFF_OPTIONS_SQL = "SELECT cis_user_id AS id, name FROM booking.staff_users WHERE active ORDER BY name NULLS LAST, 1"
-# Suppliers that provide guides or drivers (categories of bk-008: guide, transport).
-SUPPLIER_OPTIONS_SQL = """
-SELECT id::text AS id, code, company_name AS name FROM booking.suppliers
-WHERE status = 'active' AND categories && ARRAY['guide', 'transport']::text[]
-ORDER BY company_name, id
-"""
+# Suppliers that provide guides or drivers (categories of bk-008: guide, transport); a hidden old supplier is never
+# offered (AA-1430), the same rule assign() applies on write.
+SUPPLIER_OPTIONS_SQL = (
+    "SELECT s.id::text AS id, s.code, s.company_name AS name FROM booking.suppliers s"  # noqa: S608 — module constants
+    f" WHERE {PICKABLE} AND s.categories && ARRAY['guide', 'transport']::text[]"
+    " ORDER BY s.company_name, s.id"
+)
 
 
 def _uuid(value: str | None) -> str | None:

@@ -21,6 +21,7 @@ import httpx
 import pytest
 from openpyxl import Workbook
 
+from app.b2b import departure_ops
 from app.db import Database
 from app.supply import template_lists
 from tests.integration.test_bk020_b2b import (  # noqa: F401 — fixtures admin, client are used by name
@@ -171,6 +172,23 @@ async def test_hide_rules_and_unhide(client: Client, admin: asyncpg.Connection) 
     )
     assert sorted(r["action"] for r in actions) == ["supplier.hidden", "supplier.unhidden"]
     assert await admin.fetchval("SELECT count(*) FROM booking.suppliers WHERE id = $1::uuid", first["id"]) == 1
+
+
+async def test_hidden_guide_leaves_the_departure_picker(client: Client, admin: asyncpg.Connection) -> None:  # noqa: F811
+    """The departure guide/driver picker offers what assign() accepts: a hidden supplier is in neither."""
+    c, cis, _, _ = client
+    maker = _staff(cis, MAKER)
+    guide = await _create(c, maker, "Lane Willow Guides", categories=["guide"])
+    await admin.execute("UPDATE booking.suppliers SET status = 'active' WHERE id = $1::uuid", guide["id"])
+
+    async def offered() -> set[str]:
+        return {r["code"] for r in await admin.fetch(departure_ops.SUPPLIER_OPTIONS_SQL)}
+
+    assert guide["code"] in await offered()
+    await _ok(await c.post(f"/suppliers/{guide['code']}/hide", json={"reason": "old list"}, headers=maker))
+    assert guide["code"] not in await offered()
+    await _ok(await c.post(f"/suppliers/{guide['code']}/unhide", headers=maker))
+    assert guide["code"] in await offered()
 
 
 async def test_count_only_sees_chains_and_apply_re_points_stored_links(
