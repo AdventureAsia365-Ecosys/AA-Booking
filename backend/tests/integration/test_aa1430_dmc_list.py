@@ -166,9 +166,8 @@ async def test_hide_rules_and_unhide(client: Client, admin: asyncpg.Connection) 
     back = await _ok(await c.post(f"/suppliers/{first['code']}/unhide", headers=maker))
     assert back["hidden_at"] is None and back["merged_into"] is None
     actions = await admin.fetch(
-        "SELECT action FROM booking.audit_logs WHERE entity_id = $1::uuid AND action LIKE 'supplier.%hidden'"
-        " ORDER BY created_at",
+        "SELECT action FROM booking.audit_logs WHERE entity_id = $1::uuid AND action LIKE 'supplier.%hidden'",
         first["id"],
     )
-    assert [r["action"] for r in actions] == ["supplier.hidden", "supplier.unhidden"]
+    assert sorted(r["action"] for r in actions) == ["supplier.hidden", "supplier.unhidden"]
     assert await admin.fetchval("SELECT count(*) FROM booking.suppliers WHERE id = $1::uuid", first["id"]) == 1

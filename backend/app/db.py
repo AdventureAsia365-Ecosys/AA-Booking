@@ -114,7 +114,7 @@ REQUIRED_SCHEMA_VERSIONS: tuple[str, ...] = (
     "bk-097",  # AA-1405: rule_decisions_window_days, audit_logs auto_rule index + CHECK (AA-1412 window too); MIG-4
     "bk-098",  # AA-1416: supplier_cancel_requests + b2b_cancel_fee_rule (agency cancel passes the DMC fees on); MIG-4
     "bk-099",  # AA-1426: b2b_cancel_adjustments, b2b_cancellations.fee_rule, its invoice line link, waive limit; MIG-4
-    "bk-100",  # AA-1430: supplier DMC list fields, hidden / merged_into, option kinds lead_source + contact_stage; MIG-4
+    "bk-100",  # AA-1430: supplier DMC list fields, hidden + merged_into, two profile option kinds; MIG-4
 )
 REQUIRED_SCHEMA_VERSION = max(REQUIRED_SCHEMA_VERSIONS)
 

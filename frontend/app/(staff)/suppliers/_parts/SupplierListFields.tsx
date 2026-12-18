@@ -68,60 +68,77 @@ export function DmcListFacts({ s }: { s: SupplierDetail }) {
   );
 }
 
+type DmcDraft = Record<"served" | "source" | "sourceNote" | "stage" | "specialties" | "channel2" | "docUrl", string>;
+
+const text = (v: string | null | undefined) => v ?? "";
+const joined = (v: string[] | undefined) => (v ?? []).join(", ");
+const orNull = (v: string) => v.trim() || null;
+
+function initialDraft(s?: SupplierDetail): DmcDraft {
+  const src: Partial<SupplierDetail> = s ?? {};
+  return {
+    served: joined(src.countries_served),
+    source: text(src.lead_source),
+    sourceNote: text(src.lead_source_note),
+    stage: text(src.contact_stage),
+    specialties: joined(src.specialties),
+    channel2: text(src.contact_channel2),
+    docUrl: text(src.document_url),
+  };
+}
+
+function draftBody(d: DmcDraft): SupplierBody {
+  return {
+    countries_served: splitList(d.served, true),
+    lead_source: orNull(d.source),
+    lead_source_note: orNull(d.sourceNote),
+    contact_stage: orNull(d.stage),
+    specialties: splitList(d.specialties),
+    contact_channel2: orNull(d.channel2),
+    document_url: orNull(d.docUrl),
+  };
+}
+
 /** The form part: state, the section to render and the body fields to send. */
 export function useDmcListFields(s?: SupplierDetail): { section: React.ReactNode; body: () => SupplierBody } {
   const t = useT(MSG);
-  const [served, setServed] = useState((s?.countries_served ?? []).join(", "));
-  const [source, setSource] = useState(s?.lead_source ?? "");
-  const [sourceNote, setSourceNote] = useState(s?.lead_source_note ?? "");
-  const [stage, setStage] = useState(s?.contact_stage ?? "");
-  const [specialties, setSpecialties] = useState((s?.specialties ?? []).join(", "));
-  const [channel2, setChannel2] = useState(s?.contact_channel2 ?? "");
-  const [docUrl, setDocUrl] = useState(s?.document_url ?? "");
+  const [d, setD] = useState<DmcDraft>(() => initialDraft(s));
+  const set = (k: keyof DmcDraft) => (e: { target: { value: string } }) => setD((cur) => ({ ...cur, [k]: e.target.value }));
 
   const section = (
     <Section title={t("DMC list")} description={t("Where the contact came from, how far the talks went and what the DMC sells.")}>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={t("Countries served")} hint={t("ISO codes, comma between them (e.g. VN, LA, KH)")}>
-          <Input className={inputCls} maxLength={400} value={served} onChange={(e) => setServed(e.target.value)} />
+          <Input className={inputCls} maxLength={400} value={d.served} onChange={set("served")} />
         </Field>
         <Field label={t("Specialties")} hint={t("Comma between them")}>
-          <Input className={inputCls} maxLength={1300} value={specialties} onChange={(e) => setSpecialties(e.target.value)} />
+          <Input className={inputCls} maxLength={1300} value={d.specialties} onChange={set("specialties")} />
         </Field>
         <Field label={t("Contact source")}>
-          <Select className={inputCls} value={source} onChange={(e) => setSource(e.target.value)}>
+          <Select className={inputCls} value={d.source} onChange={set("source")}>
             <option value="">{t("Not recorded")}</option>
-            <OptionItems kind="lead_source" value={source} />
+            <OptionItems kind="lead_source" value={d.source} />
           </Select>
         </Field>
         <Field label={t("Source note")}>
-          <Input className={inputCls} maxLength={200} value={sourceNote} onChange={(e) => setSourceNote(e.target.value)} placeholder={t("e.g. the fair and the stand")} />
+          <Input className={inputCls} maxLength={200} value={d.sourceNote} onChange={set("sourceNote")} placeholder={t("e.g. the fair and the stand")} />
         </Field>
         <Field label={t("Contact stage")}>
-          <Select className={inputCls} value={stage} onChange={(e) => setStage(e.target.value)}>
+          <Select className={inputCls} value={d.stage} onChange={set("stage")}>
             <option value="">{t("Not recorded")}</option>
-            <OptionItems kind="contact_stage" value={stage} />
+            <OptionItems kind="contact_stage" value={d.stage} />
           </Select>
         </Field>
         <Field label={t("Second channel")}>
-          <Input className={inputCls} maxLength={200} value={channel2} onChange={(e) => setChannel2(e.target.value)} placeholder={t("e.g. a messaging app and its handle")} />
+          <Input className={inputCls} maxLength={200} value={d.channel2} onChange={set("channel2")} placeholder={t("e.g. a messaging app and its handle")} />
         </Field>
         <Field label={t("Document link")} className="sm:col-span-2">
-          <Input className={inputCls} type="url" maxLength={2000} value={docUrl} onChange={(e) => setDocUrl(e.target.value)} placeholder="https://" />
+          <Input className={inputCls} type="url" maxLength={2000} value={d.docUrl} onChange={set("docUrl")} placeholder="https://" />
         </Field>
       </div>
     </Section>
   );
-  const body = (): SupplierBody => ({
-    countries_served: splitList(served, true),
-    lead_source: source || null,
-    lead_source_note: sourceNote.trim() || null,
-    contact_stage: stage || null,
-    specialties: splitList(specialties),
-    contact_channel2: channel2.trim() || null,
-    document_url: docUrl.trim() || null,
-  });
-  return { section, body };
+  return { section, body: () => draftBody(d) };
 }
 
 /** Hide an old supplier (with the reason and, optionally, the code of the supplier that replaces it) or show it again. */
