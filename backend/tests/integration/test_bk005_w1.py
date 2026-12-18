@@ -615,6 +615,40 @@ async def test_http_w1_routes_and_roles(migrated_booking_dsn: str, admin: asyncp
         "b2b_infant_age_max": 1,
         # bk-093 (AA-1389): the cross-app counts switch and limits (its own admin route; listed here like every row)
         "workqueue": {"serve_enabled": True, "serve_per_minute": 30, "serve_per_client_per_minute": 300},
+        # bk-101 (AA-1432): the staff admin tabs per standard role (its own admin route; listed here like every row)
+        "role_tabs": {
+            "sales": [
+                "b2b-desk",
+                "agency-bookings",
+                "cases",
+                "proposals",
+                "departures",
+                "trip-checks",
+                "pricing/calculator",
+                "catalog/trip-plans",
+            ],
+            "contracting": [
+                "billing",
+                "finance",
+                "departures",
+                "trip-checks",
+                "suppliers",
+                "hotels",
+                "services",
+                "stop-sales",
+                "add-ons",
+                "pricing/calculator",
+                "pricing/rules",
+                "pricing/agency-tiers",
+                "pricing/workbench",
+                "pricing/policy",
+                "pricing/seasons",
+                "pricing/holiday-events",
+                "catalog/trip-plans",
+                "catalog/destinations",
+                "catalog/countries",
+            ],
+        },
     }
     assert {"iso2": "VN", "name": "Vietnam"} in countries.json()["items"]
     assert audit_denied.status_code == 403 and audit_ok.status_code == 200 and audit_ok.json()["items"]
