@@ -263,9 +263,9 @@ COMMENT ON COLUMN booking.supplier_import_batches.counts IS
 COMMENT ON TABLE booking.supplier_import_changes IS
     'bk-100 (AA-1430): one row per supplier change of a DMC list import batch (created, updated, hidden, re-pointed) with the stored values before and after, so the batch can be undone field by field. Never deleted.';
 COMMENT ON COLUMN booking.supplier_import_changes.before IS
-    'pii:contact (also pii:name); bk-100 (AA-1430): the changed supplier columns as stored before the import (null for a created supplier).';
+    'pii:contact; also pii:name; bk-100 (AA-1430): the changed supplier columns as stored before the import (null for a created supplier).';
 COMMENT ON COLUMN booking.supplier_import_changes.after IS
-    'pii:contact (also pii:name); bk-100 (AA-1430): the changed supplier columns as the import wrote them.';
+    'pii:contact; also pii:name; bk-100 (AA-1430): the changed supplier columns as the import wrote them.';
 
 -- ── 5. The match settings of the DMC list import, version 1 ──────────────────────────────────────────────────────
 
