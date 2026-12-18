@@ -228,8 +228,9 @@ def render(row: Any, *, to: str, environment: str, admin_url: str) -> mailer.Mes
 
 async def recipients(conn: asyncpg.Connection, roles: list[str], capability: str = READ_CAPABILITY) -> list[Recipient]:
     """The active staff of ``roles`` (built-in, or a custom role cloned from one that still holds ``capability``; see
-    the module docstring) with an address, one per address (first key wins). AA-1446: the price version reminders
-    pass their own capability."""
+    the module docstring) with an address, one per address (first key wins). Only a custom role is checked against
+    ``capability``: a built-in role in ``roles`` is mailed whatever its capabilities. AA-1446: the price version
+    reminders pass their own capability."""
     seen: set[str] = set()
     out: list[Recipient] = []
     for r in await conn.fetch(RECIPIENTS_SQL, list(roles), capability):

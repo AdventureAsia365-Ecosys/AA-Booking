@@ -347,6 +347,23 @@ async def test_a_custom_role_is_mailed_as_its_base_role_while_it_can_read_suppli
         await _custom_roles(admin, create=False)
 
 
+async def test_a_listed_built_in_role_is_mailed_whatever_its_capabilities(
+    admin: asyncpg.Connection, pool: asyncpg.Pool
+) -> None:
+    """AA-1446 second re-review: with the price version capability, a built-in role in the list (sales, which cannot
+    make price versions) is still mailed; only a custom role is checked against the capability, so neither the
+    custom role cloned from sales nor the one cloned from contracting without price_version.write is mailed."""
+    await _custom_roles(admin, create=True)
+    try:
+        async with pool.acquire() as conn:  # role booking, like the job
+            makers = await contract_expiry_mail.recipients(conn, ["admin", "contracting"], "price_version.write")
+            sales_only = await contract_expiry_mail.recipients(conn, ["sales"], "price_version.write")
+        assert [p.ref for p in makers] == [ADMIN, MAKER]
+        assert [p.ref for p in sales_only] == [SALES]
+    finally:
+        await _custom_roles(admin, create=False)
+
+
 async def test_a_run_that_stops_part_way_resends_only_what_was_not_sent(
     admin: asyncpg.Connection, pool: asyncpg.Pool
 ) -> None:

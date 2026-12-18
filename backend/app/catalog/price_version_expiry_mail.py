@@ -9,7 +9,12 @@ day and reminder step), sent by the daily job ``bk_price_version_expiry_watch`` 
   a second run sends nothing, each step is mailed once.
 - **Who gets it**: resolved at send time: the active Booking staff whose role is one of the pricing policy value
   ``price_version_reminder_mail_roles`` (Pricing > Policy, seeded admin and contracting, the built-in roles holding
-  ``price_version.write``), or a custom role cloned from one of them that still holds ``price_version.write``. Each
+  ``price_version.write``), or a custom role cloned from one of them that still holds ``price_version.write``. A
+  built-in role in the list is mailed whatever its capabilities: the value is the business owner's choice of who is
+  told (the policy guide names adding sales or finance, who read prices but do not make versions), it changes only
+  through the maker-checker approval of Pricing > Policy, and the e-mail holds no price (tour, version, last travel
+  day). Only a custom role is checked against ``price_version.write``, so a custom role cloned from sales is mailed
+  only when it was given that capability. The bell and the Today tile stay with ``price_version.write``. Each
   person gets their own message; a person without an address is skipped. An empty list sends nothing (``off``); no
   value in force = ``PolicyUnavailable`` (the job retries), never a list in code.
 - **Not configured** (no ``SES_FROM_ADDRESS``): skipped with the reason, nothing written, so the announcements are
@@ -62,7 +67,7 @@ def page(source_id: str, version_id: str) -> str:
 
 async def roles(conn: asyncpg.Connection, today: date) -> list[str]:
     """The staff roles mailed: the policy value ``price_version_reminder_mail_roles`` in force on ``today``
-    (``PolicyUnavailable`` without one)."""
+    (``PolicyUnavailable`` without one). A built-in role here is mailed whatever its capabilities (module docstring)."""
     return list((await policy_values.require(conn, today, REMINDER_MAIL_ROLES)).get(REMINDER_MAIL_ROLES))
 
 
