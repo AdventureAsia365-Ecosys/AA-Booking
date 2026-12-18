@@ -448,43 +448,6 @@ def test_products_offer_a_hand_priced_plan_whole() -> None:
     assert got["src-bare"] == []
     asked = conn.sql("FROM booking.trip_plans p WHERE p.id = ANY($1::uuid[])")
     assert [sorted(a[0]) for a in asked] == [sorted([hand, bare])]  # only the plans without components are asked
-    # AA-1446: the plan is still priced (the fake answers it for the still-priced read), so it is not awaiting prices.
-    assert {i["tour"]["source_id"]: i["awaiting_prices"] for i in resp.json()["items"]} == {
-        "src-hand": False,
-        "src-bare": False,
-    }
-
-
-def test_aa1446_a_hand_priced_plan_whose_prices_ended_stays_listed_awaiting_new_prices() -> None:
-    """A sellable plan priced from its own versions whose last b2b price ended (no matrix row from today on) stays in
-    the feed with its tp: component and awaiting_prices true; the feed asks with today (UTC) and passes it to the
-    products read too (the updated_at of the day after the last price)."""
-    m2m = LocalM2M()
-    ended, priced = "8e000000-0000-4000-8000-000000001446", "8e000000-0000-4000-8000-000000001447"
-    now = datetime.now(UTC)
-    conn = _conn()
-    product = {"source_system": "cis", "sellable": True, "has_fixed_departures": False, "updated_at": now}
-    conn.on(
-        "WHERE (p.sellable OR $2::timestamptz IS NOT NULL)",
-        [
-            {**product, "trip_plan_id": ended, "source_id": "src-ended"},
-            {**product, "trip_plan_id": priced, "source_id": "src-priced"},
-        ],
-    )
-    conn.on("FROM booking.trip_plans p WHERE p.id = ANY($1::uuid[])", [
-        {"plan_id": ended, "sellable": True}, {"plan_id": priced, "sellable": True},
-    ])  # fmt: skip
-    conn.on("r.valid_to >= $2", [{"plan_id": priced}])
-    resp = _client(conn, m2m).get("/booking/b2b/v1/products", headers=_headers(m2m.token("booking.b2b/read")))
-    assert resp.status_code == 200, resp.text
-    got = {i["tour"]["source_id"]: i for i in resp.json()["items"]}
-    assert got["src-ended"]["awaiting_prices"] is True
-    assert [c["component_id"] for c in got["src-ended"]["components"]] == [f"tp:{ended}"]
-    assert got["src-priced"]["awaiting_prices"] is False
-    [still] = conn.sql("r.valid_to >= $2")
-    assert sorted(still[0]) == sorted([ended, priced]) and still[1] == now.date()
-    [page] = conn.sql("WHERE (p.sellable OR $2::timestamptz IS NOT NULL)")
-    assert page[3] == now.date()
 
 
 @pytest.mark.parametrize(

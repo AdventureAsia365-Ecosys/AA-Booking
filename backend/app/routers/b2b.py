@@ -175,11 +175,8 @@ class Product(Strict):
     # AA-986 L5 (root ADR 0015): a delta lists a product whose tour was retired once, withdrawn (no components).
     withdrawn: bool = False
     withdrawn_reason: str | None = Field(default=None, max_length=64)
-    # 1.7 (AA-1075): how AA splits travellers by age for this plan (null on a withdrawn row).
-    age_bands: AgeBands | None = None
-    # 1.23 (AA-1446): a plan priced from its own price versions whose last published price ended and no later version
-    # prices yet: the tour waits for new prices (its quote answers 409 price_not_published until then).
-    awaiting_prices: bool = False
+    age_bands: AgeBands | None = None  # 1.7 (AA-1075): how AA splits travellers by age (null on a withdrawn row)
+    awaiting_prices: bool = False  # 1.23 (AA-1446): its last published price ended, no later version yet
 
 
 class AssortmentCountry(Strict):
