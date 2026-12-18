@@ -106,8 +106,11 @@ def check_range(first: date, last: date, limits: Limits, *, row: int | None = No
 
 
 def check_rows(items: Sequence[Mapping[str, Any]], limits: Limits) -> None:
-    """Every row (``valid_from`` / ``valid_to``, inclusive) within the longest range, numbered from 1."""
+    """Every typed row (``valid_from`` / ``valid_to``, inclusive) within the longest range, numbered from 1. A row the
+    cost sheet computed (``computed`` and not overridden) was not typed in and is not checked."""
     for n, item in enumerate(items, start=1):
+        if item.get("computed") and not item.get("overridden"):
+            continue
         check_range(item["valid_from"], item["valid_to"], limits, row=n)
 
 

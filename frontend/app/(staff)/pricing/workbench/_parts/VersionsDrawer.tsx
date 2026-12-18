@@ -222,7 +222,7 @@ function GapWarning({ detail }: { detail: VersionDetail }) {
   if (gaps.length === 0) return null;
   return (
     <div className="flex flex-col gap-1 rounded-md border border-warning/40 bg-warning/5 px-3 py-2" role="status" data-testid="version-gaps">
-      <span className="text-[13px] font-semibold text-ink">{t("gapsTitle", gaps.length)}</span>
+      <span className="text-type-small font-semibold text-ink">{t("gapsTitle", gaps.length)}</span>
       <ul className="flex flex-col gap-0.5">
         {gaps.map((g) => (
           <li key={`${g.channel}-${g.currency}-${g.pax_min}-${g.from}`} className="break-words text-xs text-body">
