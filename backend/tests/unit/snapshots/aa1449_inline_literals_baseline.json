@@ -1,0 +1,15 @@
+{
+ "_doc": "AA-1449 settings-lint rule 8 baseline: inline durations, duration comparisons and policy-named numeric defaults of app/ on 19/12/2026 (finding -> count), not classified yet. Only shrinks.",
+ "findings": {
+  "agency_billing/drafts.py:timedelta:timedelta(days=32)": 1,
+  "auth/staff.py:timedelta:timedelta(minutes=5)": 1,
+  "b2b/departure_board.py:timedelta:timedelta(days=31)": 2,
+  "b2b/departure_board.py:timedelta:timedelta(days=32)": 1,
+  "jobs/queue.py:default max_attempts:5": 1,
+  "jobs/worker.py:default lease_seconds:300": 1,
+  "jobs/worker.py:default poll_seconds:2.0": 1,
+  "pricing/seasons_admin.py:compare:(last - first).days >= 60": 1,
+  "rate_window.py:default max_keys:10000": 1,
+  "suppliers/pack_sheet.py:default min_row:1": 1
+ }
+}
