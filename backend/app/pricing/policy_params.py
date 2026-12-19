@@ -480,6 +480,17 @@ PARAMS: dict[str, Param] = {
             section="departures",
         ),
         Param(
+            "b2b_show_dmc_name",
+            BOOLEAN,
+            None,
+            "S316",
+            PRICING,
+            "Show the DMC name to agencies",
+            "Whether agencies see the name of the DMC behind each tour price; off: an agency sees an option only.",
+            "app.b2b.dmc_choice",
+            section="prices",
+        ),
+        Param(
             "departure_decision_days_default",
             INTEGER,
             "days",

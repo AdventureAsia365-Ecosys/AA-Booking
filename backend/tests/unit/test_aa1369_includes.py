@@ -298,8 +298,8 @@ async def test_the_tariff_row_carries_what_the_price_includes_and_the_csv_the_sa
     }
     TariffItem.model_validate(tariff.agency_view({**out, "fx": _fx()})["items"][0])
     rows = list(csv.reader(io.StringIO(tariff.to_csv(out))))
-    assert rows[0][-3:] == ["includes", "cis_inclusions", "cis_exclusions"]
-    assert rows[1][-3:] == ["2 nights BB, 1 dinner", "'=2 nights hotel | Dinner on day 2", "Drinks"]
+    assert rows[0][-5:] == ["includes", "cis_inclusions", "cis_exclusions", "dmc_ref", "dmc_name"]
+    assert rows[1][-5:] == ["2 nights BB, 1 dinner", "'=2 nights hotel | Dinner on day 2", "Drinks", "", ""]
 
 
 def _fx() -> dict[str, str]:

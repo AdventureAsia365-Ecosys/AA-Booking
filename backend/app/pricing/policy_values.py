@@ -136,6 +136,11 @@ class Policy:
         return self.flag("b2b_fixed_departures_offered")
 
     @property
+    def b2b_show_dmc_name(self) -> bool:
+        """AA-1447 (bk-NEXT_bk): whether agencies see the DMC's name beside each DMC price offered to them."""
+        return self.flag("b2b_show_dmc_name")
+
+    @property
     def departure_decision_days_default(self) -> int:
         return self.integer("departure_decision_days_default")
 

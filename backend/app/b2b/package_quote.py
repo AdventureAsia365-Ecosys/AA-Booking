@@ -60,6 +60,15 @@ class PackageNets:
     singles: int  # travellers in a single room
 
 
+# AA-1447: the package service of each named DMC for each tour (one per DMC and tour key, bk-082).
+DMC_PACKAGES_SQL = """
+SELECT p.id::text AS plan_id, s.id::text AS service_id, s.supplier_id::text AS supplier_id, s.status
+FROM booking.trip_plans p
+JOIN booking.services s ON s.service_type = 'package' AND s.source_id = p.source_id
+WHERE p.source_system = 'cis' AND p.id = ANY($1::uuid[]) AND s.supplier_id = ANY($2::uuid[])
+"""
+
+
 def _net(rate: Mapping[str, Any] | None) -> Net | None:
     return None if rate is None else (Decimal(str(rate["net_amount"])), str(rate["currency"]).strip())
 
@@ -195,20 +204,49 @@ def _plan_of(ask: LineAsk) -> str | None:
     return ident if prefix == PREFIX_PLAN else None
 
 
+async def _chosen(
+    conn: asyncpg.Connection, asks: list[LineAsk], plan_of: list[str | None], packaged: dict[str, Any]
+) -> dict[int, package_rates.PlanPackage]:
+    """AA-1447: ``{line index: package}`` of the ``tp:`` lines priced by a package, each by the DMC its ask names
+    (``dmc_supplier_id``, an agency's chosen option) else by the tour's chosen DMC. A DMC named on a tour no package
+    prices, or without a package for the tour, is 422 ``invalid`` (the agency path checked it against the agency's
+    options first: never a hidden DMC)."""
+    out: dict[int, package_rates.PlanPackage] = {}
+    wanted: list[tuple[int, str, str]] = []
+    for n, (ask, plan) in enumerate(zip(asks, plan_of, strict=True)):
+        if ask.dmc_supplier_id is not None and plan not in packaged:
+            raise _refuse(ask.line_ref, "this tour is not priced by a DMC package")
+        if plan in packaged:
+            pkg = packaged[plan]
+            if ask.dmc_supplier_id is None or ask.dmc_supplier_id == pkg.supplier_id:
+                out[n] = pkg
+            else:
+                wanted.append((n, plan, ask.dmc_supplier_id))
+    if wanted:
+        rows = await conn.fetch(DMC_PACKAGES_SQL, sorted({p for _, p, _ in wanted}), sorted({d for _, _, d in wanted}))
+        found = {(r["plan_id"], r["supplier_id"]): r for r in rows}
+        for n, plan, dmc in wanted:
+            r = found.get((plan, dmc))
+            if r is None:
+                raise _refuse(asks[n].line_ref, "this DMC has no package for the tour")
+            out[n] = package_rates.PlanPackage(plan, r["service_id"], dmc, r["status"] == "active")
+    return out
+
+
 async def price_lines(
     conn: asyncpg.Connection, asks: list[LineAsk], *, on: date | None = None, **kwargs: Any
 ) -> list[LineCost]:
     """Every quote line's kind and net cost (same order), or B2BError 422: package lines here, the others by
     :func:`app.b2b.components.price_lines` (``kwargs`` passed through). ``on`` = the day of the precedence horizon
-    (today, UTC, by default)."""
+    (today, UTC, by default). AA-1447: a package line is priced by the DMC its ask names (:func:`_chosen`)."""
     plan_of = [_plan_of(ask) for ask in asks]
     plan_ids = sorted({p for p in plan_of if p})
     packaged = await package_rates.priced_by_package(conn, plan_ids, on or cost_sheet.today()) if plan_ids else {}
-    if not packaged:
+    if not packaged and not any(ask.dmc_supplier_id for ask in asks):
         return await components.price_lines(conn, asks, **kwargs)
-    mine = [n for n, p in enumerate(plan_of) if p in packaged]
-    rest = [ask for n, ask in enumerate(asks) if n not in set(mine)]
+    chosen = await _chosen(conn, asks, plan_of, packaged)
+    mine = sorted(chosen)
+    rest = [ask for n, ask in enumerate(asks) if n not in chosen]
     others = iter(await components.price_lines(conn, rest, **kwargs) if rest else [])
-    done = dict(zip(mine, await _package_costs(conn, [(asks[n], packaged[plan_of[n] or ""]) for n in mine]),
-                    strict=True))  # fmt: skip
+    done = dict(zip(mine, await _package_costs(conn, [(asks[n], chosen[n]) for n in mine]), strict=True))
     return [done[n] if n in done else next(others) for n in range(len(asks))]

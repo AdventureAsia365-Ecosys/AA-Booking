@@ -16,7 +16,7 @@ import pytest
 from app.b2b import agency_pricing, assortment, hand_price, includes, quotes, tariff
 from app.b2b.components import MAX_RATE_LOOKUPS, PLAN_COMPONENTS_SQL, LineAsk, LineCost, PartCost, RoomAsk
 from app.b2b.errors import B2BError
-from app.catalog import cost_sheet, liveness
+from app.catalog import cost_sheet, liveness, package_rates
 from app.pricing import engine, repository, seasons
 
 ON = date(2026, 11, 5)
@@ -105,6 +105,8 @@ class Conn:
             return [{"plan_id": p, "sellable": p not in self.unsellable} for p in plans if p in args[0]]
         if sql == hand_price.ROWS_SQL:
             return [r for r in self.hand if r["plan_id"] in args[0]]
+        if sql == package_rates.PLAN_PACKAGES_SQL:  # AA-1447: no tour priced by a DMC package here (no DMC choice)
+            return []
         if sql == assortment.IN_FORCE_SQL:  # AA-1189 D2: no rule (every tour); see test_aa1189_assortment
             return []
         if sql == includes.COMPONENTS_SQL:
@@ -363,7 +365,7 @@ def test_the_csv_has_one_line_per_row_and_neutralises_formulas() -> None:
     assert rows[0] == list(tariff.CSV_COLUMNS)
     assert rows[1] == ["tour-a", "'=HYPERLINK(1)", "Invented Land", "3", "'-Green", "2027-01-01", "2027-03-31", "11",
                        "", "11", "USD", "100.00", "1100.00", "0.0300", "", "", "70.00", "0.00", "", "on_request",
-                       "true", "", "", ""]  # fmt: skip
+                       "true", "", "", "", "", ""]  # fmt: skip
     assert text.endswith("\r\n")
     view = tariff.agency_view(
         {"currency": "USD", "priced_on": ON, "basis": tariff.BASIS, "tier_code": "standard", "fx": {},
@@ -544,8 +546,8 @@ async def test_a_single_room_without_a_rate_empties_only_the_supplement(
     assert item["price"] == {"amount": "200.00", "currency": "USD"} and item["single_supplement_per_person"] is None
     assert out["unpriced"] == []
     lines = list(csv.reader(io.StringIO(tariff.to_csv(out))))
-    assert lines[0][-8:-5] == ["child_price_per_person", "infant_price", "single_supplement_per_person"]
-    assert lines[1][-8:-3] == ["100.00", "0.00", "", "available", "false"]
+    assert lines[0][-10:-7] == ["child_price_per_person", "infant_price", "single_supplement_per_person"]
+    assert lines[1][-10:-5] == ["100.00", "0.00", "", "available", "false"]
 
 
 # ── AA-1188 (1.12, S295 decision D5): twin share, availability per row, season label, coverage ──────────

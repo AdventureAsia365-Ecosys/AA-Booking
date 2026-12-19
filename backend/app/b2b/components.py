@@ -140,6 +140,9 @@ class LineAsk:
     rooms: tuple[RoomAsk, ...] = ()
     meal_plan: str | None = None  # AA-1153 (T9): the board asked for every room night of the line; None = the default
     child_ages: tuple[int, ...] = ()  # AA-1153: the children's ages on the service date (optional, one per child)
+    # AA-1447: the DMC whose package prices a tp: line (an agency's chosen option, app.b2b.dmc_choice); None = the
+    # tour's chosen DMC (the package linked to it)
+    dmc_supplier_id: str | None = None
 
     @property
     def party(self) -> int:

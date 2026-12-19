@@ -18,6 +18,10 @@ AA-1189 D2 (bk-079): ``/booking/pricing/partner-assortment`` (GET list ``?partne
 ``/{id}/approve``) manages the per-agency assortment rules with the same maker-checker (``app.b2b.assortment``), and
 ``GET /booking/pricing/partner-assortment/{partner_id}/preview`` says what the agency sees under the rules in force
 (offered N of M catalog tours, the tours left out and why): the "Commercial" panel of the agency in Booking admin.
+AA-1447 (bk-NEXT_bk): ``GET`` / ``PUT /booking/pricing/tour-dmcs/{source_id}`` reads and sets one tour's choice of
+which DMC prices agencies see (``one``: the chosen DMC, ``all``: every DMC with a ready package) and its chosen DMC;
+``GET /booking/pricing/partner-dmc-display?partner_id=``, ``PUT`` and ``DELETE …/{id}`` manage one agency's override
+(one tour or every tour). Audited, no maker-checker (``app.b2b.dmc_choice``).
 The reads of one agency (the two lists with ``?partner_id=``, the preview, the tariff) answer 404 ``partner_not_found``
 for an id that is no B2B partner (AA-1189, S300), never an empty list.
 """
@@ -34,7 +38,7 @@ from fastapi import APIRouter, Depends, Path, Query, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth.staff import Staff, get_pool, require
-from app.b2b import agency_pricing, assortment, tariff
+from app.b2b import agency_pricing, assortment, dmc_choice, tariff
 from app.b2b.errors import B2BError
 from app.errors import Invalid, NotFound, Unavailable
 
@@ -104,6 +108,27 @@ class AssortmentRuleCreate(BaseModel):
     country_code: str | None = Field(default=None, pattern=r"^[A-Za-z]{2}$")
     source_id: str | None = Field(default=None, min_length=1, max_length=128)
     note: str | None = Field(default=None, max_length=500)
+
+
+class TourDmcSet(BaseModel):
+    """AA-1447: one tour's choice; ``supplier_id`` makes that DMC's ready package the tour's chosen DMC."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    dmc_display: Literal["one", "all"]
+    supplier_id: uuid.UUID | None = None
+
+
+class PartnerDmcSet(BaseModel):
+    """AA-1447: one agency's override for one tour (``source_id``) or every tour (none)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    partner_id: uuid.UUID
+    source_id: str | None = Field(default=None, min_length=1, max_length=128)
+    dmc_display: Literal["one", "all"]
+    supplier_id: uuid.UUID | None = None  # a one-tour row in mode one only: the DMC this agency is shown
+    note: str | None = Field(default=None, max_length=dmc_choice.NOTE_MAX)
 
 
 class PartnerTierPatch(BaseModel):
@@ -230,6 +255,48 @@ async def approve_assortment_rule(row_id: uuid.UUID, staff: CanApprovePricing, p
 async def preview_assortment(partner_id: uuid.UUID, _: CanPrice, pool: Pool) -> dict[str, Any]:
     async with pool.acquire() as conn:
         return await assortment.preview(conn, str(partner_id))
+
+
+# ── Several DMCs per tour (AA-1447) ──────────────────────────────────────────
+
+
+@router.get("/tour-dmcs/{source_id}")
+async def get_tour_dmcs(
+    source_id: Annotated[str, Path(min_length=1, max_length=128)], _: CanPrice, pool: Pool
+) -> dict[str, Any]:
+    """One tour's DMCs (each with a ready package), its chosen DMC, its choice and the agency overrides for it."""
+    async with pool.acquire() as conn:
+        return await dmc_choice.tour_view(conn, source_id, _today())
+
+
+@router.put("/tour-dmcs/{source_id}")
+async def set_tour_dmcs(
+    source_id: Annotated[str, Path(min_length=1, max_length=128)], body: TourDmcSet, staff: CanWritePricing, pool: Pool
+) -> dict[str, Any]:
+    data = {"dmc_display": body.dmc_display, "supplier_id": str(body.supplier_id) if body.supplier_id else None}
+    async with pool.acquire() as conn, conn.transaction():
+        return await dmc_choice.set_tour(conn, staff, source_id, data, _today())
+
+
+@router.get("/partner-dmc-display", responses=PARTNER_NOT_FOUND)
+async def list_partner_dmc_display(partner_id: uuid.UUID, _: CanPrice, pool: Pool) -> dict[str, Any]:
+    async with pool.acquire() as conn:
+        return {"items": await dmc_choice.list_overrides(conn, str(partner_id))}
+
+
+@router.put("/partner-dmc-display")
+async def set_partner_dmc_display(body: PartnerDmcSet, staff: CanWritePricing, pool: Pool) -> dict[str, Any]:
+    data = body.model_dump()
+    data["partner_id"] = str(body.partner_id)
+    data["supplier_id"] = str(body.supplier_id) if body.supplier_id else None
+    async with pool.acquire() as conn, conn.transaction():
+        return await dmc_choice.set_override(conn, staff, data)
+
+
+@router.delete("/partner-dmc-display/{override_id}")
+async def remove_partner_dmc_display(override_id: uuid.UUID, staff: CanWritePricing, pool: Pool) -> dict[str, Any]:
+    async with pool.acquire() as conn, conn.transaction():
+        return await dmc_choice.remove_override(conn, staff, str(override_id))
 
 
 # ── Partners and their tier ──────────────────────────────────────────────────

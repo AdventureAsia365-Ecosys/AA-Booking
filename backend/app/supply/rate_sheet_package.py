@@ -33,8 +33,9 @@ import asyncpg
 
 from app.audit_names import tour_titles
 from app.auth.staff import Staff
-from app.catalog import package_rates
+from app.catalog import cost_sheet, package_rates
 from app.catalog.destinations import CATALOG_ERRORS
+from app.catalog.rate_horizon import rated_items
 
 SHEET = "Package"
 GRID_SHEET = "Package grid"  # AA-1379: one tour per row (app.supply.rate_sheet_grid)
@@ -51,6 +52,9 @@ SELECT upper(p.source_id) AS key, p.id::text AS plan_id, p.source_id,
        (SELECT os.supplier_id::text FROM booking.trip_plan_components c
           JOIN booking.services os ON os.id = c.service_id AND os.service_type = 'package'
          WHERE c.trip_plan_id = p.id ORDER BY c.created_at LIMIT 1) AS linked_supplier_id,
+       (SELECT os.id::text FROM booking.trip_plan_components c
+          JOIN booking.services os ON os.id = c.service_id AND os.service_type = 'package' AND os.status = 'active'
+         WHERE c.trip_plan_id = p.id ORDER BY c.created_at LIMIT 1) AS linked_active_service_id,
        EXISTS (SELECT 1 FROM booking.trip_plan_components c LEFT JOIN booking.services os ON os.id = c.service_id
                WHERE c.trip_plan_id = p.id AND os.service_type IS DISTINCT FROM 'package') AS has_components
 FROM booking.trip_plans p
@@ -69,6 +73,15 @@ def pax_type(text: str) -> str | None:
     return package_rates.SINGLE_SUPPLEMENT if text in SINGLE_LABELS else None
 
 
+async def _ready_links(conn: asyncpg.Connection, rows: list[Any]) -> set[str]:
+    """AA-1447: the linked package services (active) that still have a published adult rate in the horizon."""
+    linked = sorted({s for r in rows if (s := r.get("linked_active_service_id"))})
+    if not linked:
+        return set()
+    spans = await conn.fetch(cost_sheet.SPANS_SQL, [], linked)
+    return set(rated_items(spans, cost_sheet.today()))
+
+
 async def targets(conn: asyncpg.Connection, supplier_id: str, keys: set[str]) -> dict[str, dict[str, Any]]:
     """``{tour key or SKU (upper case): target}`` of the tours the sheet names that are trip plans of the catalog
     (AA-1382: a cell that is no tour key is looked up as a CIS SKU)."""
@@ -80,6 +93,7 @@ async def targets(conn: asyncpg.Connection, supplier_id: str, keys: set[str]) ->
     if skus:
         rows += await conn.fetch(TOURS_SQL, supplier_id, sorted({k.upper() for k in skus.values()}))
     titles = await tour_titles(conn, [r["source_id"] for r in rows])  # savepointed: no catalog = no title
+    kept = await _ready_links(conn, rows)
     for r in rows:
         out[r["key"]] = {
             "service_id": r["service_id"] or package_rates.package_service_id(supplier_id, r["source_id"]),
@@ -91,8 +105,12 @@ async def targets(conn: asyncpg.Connection, supplier_id: str, keys: set[str]) ->
             "package_status": r["service_status"],
             "package_waiting": bool(r.get("waiting")),
             "replaces_components": bool(r.get("has_components")),
+            # AA-1447: a still ready package of another DMC is kept (the tour gets one DMC more, never replaced).
             "replaces_supplier_id": r["linked_supplier_id"]
-            if r["linked_supplier_id"] not in (None, supplier_id)
+            if r["linked_supplier_id"] not in (None, supplier_id) and r.get("linked_active_service_id") not in kept
+            else None,
+            "joins_supplier_id": r["linked_supplier_id"]
+            if r["linked_supplier_id"] not in (None, supplier_id) and r.get("linked_active_service_id") in kept
             else None,
         }
     for sku, key in skus.items():
@@ -145,6 +163,7 @@ def preview(matched: list[dict[str, Any]], new_status: str) -> list[dict[str, An
                     rate.get("package_waiting") or (rate["package_new"] and status != "active")
                 ),
                 "replaces_supplier_id": rate["replaces_supplier_id"],
+                "joins_supplier_id": rate.get("joins_supplier_id"),  # AA-1447: the tour keeps that DMC, gains this one
                 "replaces_components": bool(rate.get("replaces_components")),
                 "rates": 0,
             }
