@@ -25,7 +25,7 @@ import asyncpg
 import pytest
 from fastapi.testclient import TestClient
 
-from app.auth import custom_roles, e2e_staff, role_editor
+from app.auth import custom_roles, e2e_staff_approve, role_editor
 from app.auth.staff import PERMISSIONS, STAFF_ROLES, Staff, current_staff, get_pool, role_permissions
 from app.main import create_app
 from app.settings import Settings
@@ -98,9 +98,10 @@ def test_the_migration_check_is_the_code_approve_class() -> None:
     assert named == set(custom_roles.APPROVE_NAMED)
     assert r"\.approve(_[a-z0-9_]+)?$" in check
     assert custom_roles.APPROVE_SUFFIX.pattern == r"\.approve(_[a-z0-9_]+)?$"
-    # The TEMPORARY E2E module keeps its own copy (it imports nothing of the auth core): the same list.
-    assert e2e_staff._APPROVE_NAMED == custom_roles.APPROVE_NAMED
-    assert e2e_staff._APPROVE_SUFFIX.pattern == custom_roles.APPROVE_SUFFIX.pattern
+    # The TEMPORARY E2E fence keeps its own copy (it imports nothing of the auth core): the same list. S316: the copy
+    # moved to app.auth.e2e_staff_approve (the 800-line limit of e2e_staff.py).
+    assert e2e_staff_approve._APPROVE_NAMED == custom_roles.APPROVE_NAMED
+    assert e2e_staff_approve._APPROVE_SUFFIX.pattern == custom_roles.APPROVE_SUFFIX.pattern
 
 
 def test_the_code_pattern_is_the_migration_pattern() -> None:
