@@ -381,5 +381,9 @@
   submits one import file (POST `…/{id}/submit-import-file`, body exactly `{reason}`) only when the path's version is
   its version of a synthetic plan and every open draft of that file is on a synthetic plan
   (`e2e_staff_pricing.FILE_SYNTHETIC_SQL`). No grant. Checks in `app/auth/e2e_staff_pricing.py`.
+  A10e-11 (AA-1446, the two-year price version live check): the maker (never the checker) makes a draft (POST
+  `/booking/catalog/trip-plans/{source_id}/price-versions`) only on a synthetic plan (the A10e-2 plan rule), body
+  the route's own fields with `copy_from` absent, `none` or `in_force`; and repeats a version (POST
+  `…/price-versions/{id}/repeat`, no body) only when it is its own version of a synthetic plan. No grant.
 - Image scan (AA-879): Trivy in "Docker Build Check" fails on any fixable CRITICAL/HIGH finding (`ignore-unfixed`);
   accepted ones go into `.trivyignore` with a `# reason` line and `exp:YYYY-MM-DD` ≤ 90 days ahead.

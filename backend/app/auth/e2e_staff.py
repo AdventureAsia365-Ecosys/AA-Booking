@@ -72,6 +72,9 @@ agency payment recorded by one finance user and approved by another (maker-check
   ``example.invalid`` e-mail) and one-tour package price (:data:`PACKAGE_PRICE`, in :mod:`app.auth.e2e_staff_supply`).
   A10e-10 (AA-1400): the checker's review-sheet batch approve (the maker's is a probe: 403 maker_checker) and the
   maker's submit of one import file, its own versions of synthetic plans only (:mod:`app.auth.e2e_staff_pricing`).
+  A10e-11 (AA-1446, S316): the maker makes a new draft version of a synthetic plan (:data:`PRICE_VERSION_CREATE`, the
+  plan rule; body the route's own fields, ``copy_from`` only ``none`` / ``in_force``) and "Repeat for next year" of
+  its own version of a synthetic plan (:data:`PRICE_VERSION_REPEAT`, the version rule, no body).
 
 - **Policy decisions and bills (A10e-6, AA-1175 / AA-1158 S290).** The checker approves or rejects only the E2E owner's
   (A10h) group-size band changes; the maker enters a bill only for its synthetic supplier on a synthetic agency's case,
@@ -163,6 +166,9 @@ PRICE_VERSION_REJECT = ("POST", f"{_VERSION}/reject")
 PRICE_VERSION_WITHDRAW = ("POST", f"{_VERSION}/withdraw")
 PRICE_VERSION_APPROVE_BATCH = ("POST", "/booking/catalog/price-versions/approve-batch")  # A10e-10 (+ e2e_staff_pricing)
 PRICE_VERSION_SUBMIT_IMPORT = ("POST", f"{_VERSION}/submit-import-file")  # A10e-10
+# A10e-11 (AA-1446 S316): a new draft of a synthetic plan, and "Repeat for next year" of the maker's own version.
+PRICE_VERSION_CREATE = ("POST", "/booking/catalog/trip-plans/{source_id}/price-versions")
+PRICE_VERSION_REPEAT = ("POST", f"{_VERSION}/repeat")
 # The decisions both pricing identities may send (the service refuses the maker's own: 403 maker_checker).
 PRICE_DECISIONS = (PRICE_VERSION_APPROVE, PRICE_VERSION_REJECT, PRICE_VERSION_WITHDRAW, PRICE_VERSION_APPROVE_BATCH)
 
@@ -230,6 +236,8 @@ BODY_CHECKS: Mapping[tuple[str, str], Callable[[Any], bool]] = MappingProxyType(
         PACKAGE_PRICE: bodies.package_price_body_ok,  # A10e-9
         PRICE_VERSION_APPROVE_BATCH: bodies.batch_body_ok,  # A10e-10
         PRICE_VERSION_SUBMIT_IMPORT: bodies.reason_body_ok,  # A10e-10
+        PRICE_VERSION_CREATE: bodies.draft_create_body_ok,  # A10e-11
+        PRICE_VERSION_REPEAT: bodies.no_body,  # A10e-11
     }
 )
 
@@ -274,9 +282,10 @@ E2E_WRITERS: Mapping[str, E2EWriter] = MappingProxyType(
             "finance_checker", frozenset({"booking-finance"}), frozenset({PAYMENT_APPROVE, PAYMENT_REJECT})
         ),
         # A10e-2 pricing maker (the CIS A10d address with the Pricing team preset): accepts components, imports the
-        # synthetic workbook (draft versions + sellable), relabels / submits / withdraws its drafts, switches sellable
-        # back off at cleanup. Approve / reject are listed only so the live probe reaches the service, which refuses
-        # them 403 maker_checker: VERSION_SYNTHETIC_SQL limits them to versions this maker created.
+        # synthetic workbook (draft versions + sellable), makes or repeats a draft (A10e-11), relabels / submits /
+        # withdraws its drafts, switches sellable back off at cleanup. Approve / reject are listed only so the live
+        # probe reaches the service, which refuses them 403 maker_checker: VERSION_SYNTHETIC_SQL limits them to
+        # versions this maker created.
         E2E_PRICING_MAKER_EMAIL: E2EWriter(
             "pricing_maker",
             frozenset({"cis-customer_success", "booking-contracting"}),
@@ -289,6 +298,8 @@ E2E_WRITERS: Mapping[str, E2EWriter] = MappingProxyType(
                     PRICE_VERSION_SUBMIT,
                     *PRICE_DECISIONS,  # approve / reject / batch: probes of its own versions (A10e-10)
                     PRICE_VERSION_SUBMIT_IMPORT,
+                    PRICE_VERSION_CREATE,  # A10e-11: a draft of a synthetic plan (the 2-year live check)
+                    PRICE_VERSION_REPEAT,  # A10e-11: repeat its own version of a synthetic plan
                     # A10e-3: the synthetic supply (its own supplier; its contract publish is 403 maker_checker).
                     SUPPLIER_CREATE,
                     SUPPLIER_DEACTIVATE,
@@ -464,6 +475,8 @@ SYNTHETIC_SQL: Mapping[str, tuple[str, str]] = MappingProxyType(
         PRICE_VERSION_APPROVE[1]: ("version_id", VERSION_SYNTHETIC_SQL),
         PRICE_VERSION_REJECT[1]: ("version_id", VERSION_SYNTHETIC_SQL),
         PRICE_VERSION_WITHDRAW[1]: ("version_id", VERSION_SYNTHETIC_SQL),
+        PRICE_VERSION_CREATE[1]: ("source_id", PLAN_SYNTHETIC_SQL),  # A10e-11
+        PRICE_VERSION_REPEAT[1]: ("version_id", VERSION_SYNTHETIC_SQL),  # A10e-11: the maker's own version
         SUPPLIER_DEACTIVATE[1]: ("supplier_ref", SUPPLIER_SYNTHETIC_SQL),
         SUPPLIER_ACTIVATE[1]: ("supplier_ref", SUPPLIER_SYNTHETIC_SQL),  # AA-1158: the pricing checker
         RATE_SHEET_IMPORT[1]: ("supplier_ref", SUPPLIER_SYNTHETIC_SQL),
