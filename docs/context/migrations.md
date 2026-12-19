@@ -994,3 +994,13 @@ the tour). `partner_dmc_display`: one agency's override for one tour or every to
 agency and tour, NULLS NOT DISTINCT), its own `dmc_display` and, on a one-tour `one` row, the DMC it is shown
 (`supplier_id`, NULL = the tour's chosen DMC); current state, every change audited by the code; SELECT, INSERT,
 UPDATE, DELETE to `booking`. No personal data.
+
+### `bk-104` (AA-1448: hotels like DMCs — needs `bk-003`, `bk-008`, `bk-019`)
+
+A **contract** file (MIG-4; the code PR raises readiness to it). `trip_plans.hotel_display` (`dmc` | `aa` | `both`,
+default `dmc`: agencies see the tour priced with the DMC's hotels; `aa`: with the hotels AA assigned; `both`: the two
+as price options). `trip_plan_hotel_assignments`: the independent hotel (and its room type) AA assigns to one night of
+a tour (`night_no` = the tour day whose night it is, as `trip_plan_components.day_no`; unique per tour and night);
+current state, the code checks the fit and audits every change, the tour sync drops a row whose night left the
+itinerary. `partner_hotel_display`: one agency's override for one tour or every tour (`trip_plan_id` NULL; unique per
+agency and tour, NULLS NOT DISTINCT). SELECT, INSERT, UPDATE, DELETE to `booking` on both tables. No personal data.
