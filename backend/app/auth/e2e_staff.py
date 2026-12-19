@@ -114,6 +114,7 @@ import asyncpg
 from fastapi import HTTPException
 
 from app.auth import e2e_staff_bodies as bodies
+from app.auth.e2e_staff_approve import approve_class, route_permissions  # A10g; route_permissions also read here
 from app.auth.e2e_staff_bodies import BODY_TOUR_KEYS, SYNTHETIC_SUPPLY_MARK  # also read here by e2e_staff_supply
 
 if TYPE_CHECKING:
@@ -282,10 +283,9 @@ E2E_WRITERS: Mapping[str, E2EWriter] = MappingProxyType(
             "finance_checker", frozenset({"booking-finance"}), frozenset({PAYMENT_APPROVE, PAYMENT_REJECT})
         ),
         # A10e-2 pricing maker (the CIS A10d address with the Pricing team preset): accepts components, imports the
-        # synthetic workbook (draft versions + sellable), makes or repeats a draft (A10e-11), relabels / submits /
-        # withdraws its drafts, switches sellable back off at cleanup. Approve / reject are listed only so the live
-        # probe reaches the service, which refuses them 403 maker_checker: VERSION_SYNTHETIC_SQL limits them to
-        # versions this maker created.
+        # synthetic workbook (draft versions + sellable), relabels / submits / withdraws its drafts, switches sellable
+        # back off at cleanup. Approve / reject are listed only so the live probe reaches the service, which refuses
+        # them 403 maker_checker: VERSION_SYNTHETIC_SQL limits them to versions this maker created.
         E2E_PRICING_MAKER_EMAIL: E2EWriter(
             "pricing_maker",
             frozenset({"cis-customer_success", "booking-contracting"}),
@@ -298,8 +298,8 @@ E2E_WRITERS: Mapping[str, E2EWriter] = MappingProxyType(
                     PRICE_VERSION_SUBMIT,
                     *PRICE_DECISIONS,  # approve / reject / batch: probes of its own versions (A10e-10)
                     PRICE_VERSION_SUBMIT_IMPORT,
-                    PRICE_VERSION_CREATE,  # A10e-11: a draft of a synthetic plan (the 2-year live check)
-                    PRICE_VERSION_REPEAT,  # A10e-11: repeat its own version of a synthetic plan
+                    PRICE_VERSION_CREATE,  # A10e-11: a draft of a synthetic plan
+                    PRICE_VERSION_REPEAT,  # A10e-11: "Repeat for next year" of its own version of a synthetic plan
                     # A10e-3: the synthetic supply (its own supplier; its contract publish is 403 maker_checker).
                     SUPPLIER_CREATE,
                     SUPPLIER_DEACTIVATE,
@@ -546,39 +546,6 @@ SERVICE_PROBES: Mapping[tuple[str, str], tuple[str, Callable[[Any], bool] | None
         SUPPLIER_BANK_DECISION: ("supplier_bank.approve", _review_action),
     }
 )
-# The approve class (root spec D4; the same rule as app.auth.custom_roles.is_approve_class, kept here so this TEMPORARY
-# module imports nothing of the auth core).
-_APPROVE_SUFFIX = re.compile(r"\.approve(_[a-z0-9_]+)?$")
-_APPROVE_NAMED = frozenset(
-    {
-        "supplier.activate",
-        "contract.publish",
-        "stop_sale.approve",
-        "payout.write",
-        "payment.verify",
-        "billing_config.write",
-        "staff.admin",
-        "supplier_bank.read",  # bk-067 (AA-1158 part 2): it decrypts full account numbers
-    }
-)
-
-
-def _approve_class(permission: str) -> bool:
-    return bool(_APPROVE_SUFFIX.search(permission)) or permission in _APPROVE_NAMED
-
-
-def route_permissions(route: Any) -> frozenset[str]:
-    """The permissions the route's gates check (``app.auth.staff.require`` marks each dependency), recursively."""
-    found: set[str] = set()
-    stack = [getattr(route, "dependant", None)]
-    while stack:
-        dependant = stack.pop()
-        for dep in getattr(dependant, "dependencies", ()) or ():
-            permission = getattr(dep.call, "permission", None)
-            if isinstance(permission, str):
-                found.add(permission)
-            stack.append(dep)
-    return frozenset(found)
 
 
 def probe_needs(method: str, route: Any, body: Any = None) -> frozenset[str]:
@@ -587,7 +554,7 @@ def probe_needs(method: str, route: Any, body: Any = None) -> frozenset[str]:
     verb = method.upper()
     if verb in READ_METHODS:
         return frozenset()
-    needs = {p for p in route_permissions(route) if _approve_class(p)}
+    needs = {p for p in route_permissions(route) if approve_class(p)}
     probe = SERVICE_PROBES.get((verb, getattr(route, "path", "") or ""))
     if probe is not None and (probe[1] is None or probe[1](body)):
         needs.add(probe[0])
@@ -600,7 +567,7 @@ def is_probe(writer: E2EWriter, method: str, route: Any) -> bool:
     if not writer.approve_probes or method.upper() in READ_METHODS:
         return False
     path = getattr(route, "path", "") or ""
-    return (method.upper(), path) in SERVICE_PROBES or any(_approve_class(p) for p in route_permissions(route))
+    return (method.upper(), path) in SERVICE_PROBES or any(approve_class(p) for p in route_permissions(route))
 
 
 def check_probe(writer: E2EWriter, method: str, route: Any, body: Any, capabilities: frozenset[str]) -> None:

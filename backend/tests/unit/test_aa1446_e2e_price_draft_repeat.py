@@ -176,3 +176,24 @@ def test_outside_dev_the_maker_cannot_make_or_repeat(monkeypatch: pytest.MonkeyP
             r = c.request(method, path, json=body, headers=auth(_token(cis, MAKER)))
         assert (r.status_code, r.json()["detail"]) == (403, "e2e_not_allowed_here"), path
         assert conn.calls == []
+
+
+@pytest.mark.parametrize(
+    ("permission", "approve"),
+    [
+        ("price_version.approve", True),
+        ("season.approve_removal", True),
+        ("supplier.activate", True),
+        ("supplier_bank.read", True),
+        ("price_version.write", False),
+        ("pricing.read", False),
+        ("approve", False),
+    ],
+)
+def test_the_split_approve_class_is_the_custom_role_rule(permission: str, approve: bool) -> None:
+    # S316: the A10g approve class moved to app.auth.e2e_staff_approve (the 800-line limit of e2e_staff.py).
+    from app.auth import custom_roles, e2e_staff_approve
+
+    assert e2e_staff_approve.approve_class(permission) is approve
+    assert custom_roles.is_approve_class(permission) is approve
+    assert e2e_staff.route_permissions is e2e_staff_approve.route_permissions
