@@ -32,5 +32,5 @@ The migration-only PR of AA-1447 (MIG-4; the code PR carries the full note, `AA-
 
 - Applied on Dev by Infra Migration Apply once every job table is idle; the running code reads none of it.
 - DM-7.1: the retention row of `booking.partner_dmc_display` is in the root PR of the same wave.
-- PostgreSQL tests replay this file; `tests/integration/test_aa1117_partner_restore_drill.py` fails while a table
-  with a partner key is in neither drill list, so it runs on this PR.
+- No test needed: the PostgreSQL tests replay this file, and `tests/integration/test_aa1117_partner_restore_drill.py`
+  already fails while a table with a partner key is in neither drill list (it guards the drill entry).
