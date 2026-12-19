@@ -24,7 +24,7 @@ import { MSG } from "./useStaffActions.messages";
 export const ROLE_HELP: Record<StaffRole, string> = {
   admin: "Everything, including staff, customers' block / archive and the audit log.",
   sales: "The B2B desk: agency bookings, supplier requests, trip cases and proposals. No supplier bills.",
-  contracting: "Suppliers, contracts, rates, prices, stop-sales and supplier bookings; activates suppliers and publishes contracts made by someone else.",
+  contracting: "Suppliers, contracts, rates, prices, stop-sales and supplier bookings: enters them; an admin approves.",
   content_creator: "Dashboard and the CIS catalog, read-only; content itself is written in CIS.",
   finance: "Agency invoices and payments; reads supplier bills, prices, supply, operations and trip cases. Supplier payouts stay with an admin. Given on the CIS Staff page.",
 };
