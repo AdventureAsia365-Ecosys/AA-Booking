@@ -12,7 +12,8 @@ by its DMC package rate quotes and shows as Ready.
   readiness report says priced with nothing missing and the can-operate check is ready (no hotel night rule).
 - A second DMC's draft never moves the tour off the first DMC's published package; an inactive package stays unlinked
   after its publish and a re-import never reactivates it; the generic service editor refuses to rename it; the
-  approver's activation links it and the tour then quotes from the second DMC.
+  approver's activation makes it ready but the tour keeps its chosen DMC (AA-1447) until staff choose the second DMC,
+  and the tour then quotes from it.
 
 Reuses the AA-973 / AA-974 fixtures (``admin``, ``client``, ``plan``, ``rules``). All names are invented."""
 
@@ -28,7 +29,7 @@ import pytest
 import pytest_asyncio
 
 from app.auth.staff import Staff
-from app.catalog import cost_sheet, price_readiness
+from app.catalog import cost_sheet, package_rates, price_readiness
 from app.db import Database
 from app.errors import Invalid
 from app.suppliers import service as suppliers
@@ -174,7 +175,8 @@ async def test_a_tour_priced_by_its_dmc_package_quotes_and_is_ready(
         preview = await rate_sheet.import_sheet(conn, _person(MAKER, "admin"), dmc, data, dry_run=True)
     assert preview["packages"] == [
         {"tour_key": SOURCE_ID, "title": "Hanoi 1D", "package_new": True, "package_status": "active",
-         "activates_on_publish": False, "replaces_supplier_id": None, "replaces_components": True, "rates": 3}
+         "activates_on_publish": False, "replaces_supplier_id": None, "joins_supplier_id": None,
+         "replaces_components": True, "rates": 3}
     ]  # fmt: skip
     assert {r["pax_type"] for r in preview["rates"]} == {None, "single_supplement", "child"}
     assert await admin.fetchval("SELECT count(*) FROM booking.services WHERE supplier_id = $1::uuid", dmc) == 0
@@ -257,7 +259,10 @@ async def test_a_tour_priced_by_its_dmc_package_quotes_and_is_ready(
     assert await _links(admin, plan_id) == [package]
     async with pool.acquire() as conn, conn.transaction():
         again = await rate_sheet.import_sheet(conn, maker, dmc_b, data_b, dry_run=True)
-    assert [(p["package_status"], p["replaces_supplier_id"]) for p in again["packages"]] == [("inactive", dmc)]
+    # AA-1447: the first DMC's package is still ready, so the second one joins the tour instead of replacing it.
+    assert [(p["package_status"], p["replaces_supplier_id"], p["joins_supplier_id"]) for p in again["packages"]] == [
+        ("inactive", None, dmc)
+    ]
     async with pool.acquire() as conn, conn.transaction():
         await rate_sheet.import_sheet(conn, maker, dmc_b, _workbook(adult=810, title="Jade packages 2"), dry_run=False)
     status = "SELECT status FROM booking.services WHERE id = $1::uuid"
@@ -270,9 +275,13 @@ async def test_a_tour_priced_by_its_dmc_package_quotes_and_is_ready(
         noted = await records.update_record(conn, records.SERVICE, checker, package_b, {"internal_notes": "checked"})
     assert noted["changed"] == ["internal_notes"]
 
-    # 8. The approver's activation links the second DMC's published package; the tour quotes from it.
+    # 8. The approver's activation makes the second DMC's package ready, but the tour keeps its chosen DMC (AA-1447:
+    #    the tour now has two DMCs); staff choosing the second DMC moves the tour to it, and it quotes from it.
     async with pool.acquire() as conn, conn.transaction():
         await records.set_status(conn, records.SERVICE, checker, package_b, "active")
+    assert await _links(admin, plan_id) == [package]
+    async with pool.acquire() as conn, conn.transaction():
+        assert await package_rates.choose(conn, checker, package_b) is True
     assert await _links(admin, plan_id) == [package_b]
     moved = await _quote(c, m2m, "PKG-8", plan_id, {"adult": 2})
     assert [(p["supplier_id"], p["net_amount"]) for p in await _parts(admin, moved["quote_id"])] == [

@@ -12,16 +12,20 @@ changes the status of an existing one. A draft never changes how a live tour pri
 component on day 1 (:data:`PACKAGE_DAY`) only when the package is **ready** (:func:`link_ready`: the service is active
 and has a published adult rate from today to the readiness horizon), checked when its contract is published
 (:func:`publish_contract`, from ``app.suppliers.service``) and when the package service is activated
-(``app.supply.records.set_status``). A tour holds at most one package component (a ready package of a new DMC replaces
-the old link, audited). The admin component editor never sets or removes a package, and the generic service editor never
-changes a package's type, unit, tour key or title (``package_managed_by_rate_sheet``).
+(``app.supply.records.set_status``). A tour holds at most one package component: its **chosen DMC** (AA-1447). A
+ready package of a new DMC replaces the old link (audited) only when the linked package is no longer ready (inactive,
+or no published adult rate in the horizon); otherwise the tour has one DMC more, offered to agencies per the tour's
+and the agency's choice (:mod:`app.b2b.dmc_choice`), and staff move the tour to it with :func:`choose`. The admin
+component editor never sets or removes a package, and the generic service editor never changes a package's type,
+unit, tour key or title (``package_managed_by_rate_sheet``).
 
 **One-step approval** (AA-1380, the S304 data-entry plan slice S2): publishing a draft is the one approval of its new
 DMC packages. :func:`publish_contract` runs in the publish's transaction: each package service of the contract that
 still waits for its first approval (``inactive`` and never activated or deactivated since it was created, read from
 its audit rows: an approver's deactivation is never undone) becomes ``active`` (audited ``service.activated``,
 ``with_contract``, ``owner_self_approved`` when the publish was the business owner's self-approval), each ready package
-is linked to its tour, and the linked tours are recomputed at once (at most :data:`MAX_RECOMPUTE`; the nightly
+is linked to its tour (AA-1447: unless the tour keeps another DMC's ready package, see above), and the linked tours are
+recomputed at once (at most :data:`MAX_RECOMPUTE`; the nightly
 ``bk_price_recompute`` job does the rest), so they show as priced right after the publish. The maker-checker rule is
 the contract's (its writers never publish it, 403 ``maker_checker``); activating still needs ``supplier.activate``,
 so a publisher without it leaves the packages waiting (``waiting`` in the answer) for an approver.
@@ -53,6 +57,7 @@ from app.auth import self_approval
 from app.auth.staff import Staff
 from app.catalog import cost_sheet
 from app.catalog.rate_horizon import rated_items
+from app.errors import Invalid
 
 log = logging.getLogger(__name__)
 
@@ -115,6 +120,7 @@ FROM booking.services s
 LEFT JOIN booking.trip_plans p ON p.source_system = 'cis' AND p.source_id = s.source_id
 WHERE s.id = $1::uuid
 """
+ACTIVE_SQL = "SELECT id::text AS id FROM booking.services WHERE id = ANY($1::uuid[]) AND status = 'active'"
 PLAN_LINKS_SQL = """
 SELECT c.id::text AS id, c.service_id::text AS service_id FROM booking.trip_plan_components c
 JOIN booking.services s ON s.id = c.service_id AND s.service_type = 'package'
@@ -319,8 +325,41 @@ async def link_ready(
     spans = await conn.fetch(cost_sheet.SPANS_SQL, [], [service_id])
     if service_id not in rated_items(spans, cost_sheet.today()):
         return False
+    if await _keeps_ready_link(conn, svc["plan_id"], service_id):
+        return False  # AA-1447: the tour now has two DMCs; AA's chosen DMC stays until staff choose another
     return await _link(conn, staff, plan_id=svc["plan_id"], service_id=service_id, supplier_id=svc["supplier_id"],
                        tour_key=svc["source_id"], extra=audit_extra or {})  # fmt: skip
+
+
+async def _keeps_ready_link(conn: asyncpg.Connection, plan_id: str, service_id: str) -> bool:
+    """AA-1447: the tour already links another DMC's package that is still ready (active, a published adult rate in
+    the horizon): a newly ready package never replaces it (the tour's chosen DMC is AA's decision,
+    :func:`choose`)."""
+    linked = [r["service_id"] for r in await conn.fetch(PLAN_LINKS_SQL, plan_id) if r["service_id"] != service_id]
+    if not linked:
+        return False
+    active = {r["id"] for r in await conn.fetch(ACTIVE_SQL, linked)}
+    spans = await conn.fetch(cost_sheet.SPANS_SQL, [], linked)
+    rated = rated_items(spans, cost_sheet.today())
+    return any(s in active and s in rated for s in linked)
+
+
+async def choose(conn: asyncpg.Connection, staff: Staff, service_id: str) -> bool:
+    """AA-1447: make the ready package ``service_id`` the tour's chosen DMC (its price source), replacing the link of
+    any other DMC, audited, and recompute the tour at once. Refused (Invalid ``dmc_not_ready``) unless the package is
+    active, its tour is a trip plan and it has a published adult rate in the horizon. True when the link changed.
+    Call inside a transaction."""
+    svc = await conn.fetchrow(SERVICE_SQL, service_id)
+    if svc is None or not is_package(svc["service_type"]) or svc["plan_id"] is None:
+        raise Invalid("dmc_not_ready", "this DMC has no package for the tour")
+    spans = await conn.fetch(cost_sheet.SPANS_SQL, [], [service_id])
+    if svc["status"] != "active" or service_id not in rated_items(spans, cost_sheet.today()):
+        raise Invalid("dmc_not_ready", "this DMC's package is not active or has no published rate ahead")
+    changed = await _link(conn, staff, plan_id=svc["plan_id"], service_id=service_id, supplier_id=svc["supplier_id"],
+                          tour_key=svc["source_id"], extra={"chosen_by_staff": True})  # fmt: skip
+    if changed:
+        await _recompute(conn, [service_id])
+    return changed
 
 
 async def _link(conn: asyncpg.Connection, staff: Staff, *, plan_id: str, service_id: str, supplier_id: str,

@@ -76,13 +76,13 @@ from app.b2b import (
     desk_bookings,
     desk_counts,
     desk_inbox,
+    dmc_choice,
     manifest,
     price_adjustments,
     quotes,
     supplier_cancels,
     vouchers,
 )
-from app.b2b.components import ask_from_request
 from app.errors import Conflict, NotFound, Unavailable
 from app.ops import lifecycle, pretravel
 from app.pricing import policy_values
@@ -344,15 +344,10 @@ class ApproveIn(BaseModel):
     supplier_override_reason: str | None = Field(default=None, max_length=500)
 
 
-def _ask_lines(lines: list[QuoteLineRequest]) -> list[quotes.AskLine]:
-    return [
-        quotes.AskLine(
-            ask=ask_from_request(line),
-            rooms=[r.model_dump() for r in line.rooms],
-            departure_id=line.departure_id,
-        )
-        for line in lines
-    ]
+async def _ask_lines(pool: asyncpg.Pool, partner_id: uuid.UUID, lines: list[QuoteLineRequest]) -> list[quotes.AskLine]:
+    """AA-1447: a desk tp: line is priced by the agency's DMC option, like its own quote (``dmc_choice.ask_lines``)."""
+    async with pool.acquire() as conn:
+        return (await dmc_choice.ask_lines(conn, str(partner_id), lines, datetime.now(UTC).date()))[0]
 
 
 AGENCIES_SQL = """
@@ -402,7 +397,7 @@ async def post_entry(body: EntryIn, staff: CanBook, pool: Pool, key: IdemKey) ->
         partner_id=str(body.partner_id),
         agency_ref=body.agency_ref,
         currency=body.currency,
-        lines=_ask_lines(body.lines),
+        lines=await _ask_lines(pool, body.partner_id, body.lines),
         idempotency_key=key,
         override_total=body.override_total,
         override_reason=body.override_reason,
@@ -419,7 +414,7 @@ async def post_entry_ask_suppliers(body: AskSuppliersIn, staff: CanBook, pool: P
         partner_id=str(body.partner_id),
         agency_ref=body.agency_ref,
         currency=body.currency,
-        lines=_ask_lines(body.lines),
+        lines=await _ask_lines(pool, body.partner_id, body.lines),
     )
 
 

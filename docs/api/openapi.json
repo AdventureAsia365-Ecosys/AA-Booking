@@ -10915,6 +10915,68 @@
         "title": "PartnerCreate",
         "type": "object"
       },
+      "PartnerDmcSet": {
+        "additionalProperties": false,
+        "description": "AA-1447: one agency's override for one tour (``source_id``) or every tour (none).",
+        "properties": {
+          "dmc_display": {
+            "enum": [
+              "one",
+              "all"
+            ],
+            "title": "Dmc Display",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "partner_id": {
+            "format": "uuid",
+            "title": "Partner Id",
+            "type": "string"
+          },
+          "source_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Id"
+          },
+          "supplier_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Id"
+          }
+        },
+        "required": [
+          "partner_id",
+          "dmc_display"
+        ],
+        "title": "PartnerDmcSet",
+        "type": "object"
+      },
       "PartnerPatch": {
         "additionalProperties": false,
         "properties": {
@@ -11700,6 +11762,28 @@
         "title": "PriceImportUpload",
         "type": "object"
       },
+      "PriceOption": {
+        "additionalProperties": false,
+        "description": "1.24 (AA-1447): one DMC price the agency is offered for a tour (an opaque ref, never the DMC's identity).",
+        "properties": {
+          "default": {
+            "title": "Default",
+            "type": "boolean"
+          },
+          "price_option_ref": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Price Option Ref",
+            "type": "string"
+          }
+        },
+        "required": [
+          "price_option_ref",
+          "default"
+        ],
+        "title": "PriceOption",
+        "type": "object"
+      },
       "PriceParity": {
         "additionalProperties": false,
         "properties": {
@@ -12012,6 +12096,20 @@
           "has_fixed_departures": {
             "title": "Has Fixed Departures",
             "type": "boolean"
+          },
+          "price_options": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PriceOption"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Options"
           },
           "sellable": {
             "title": "Sellable",
@@ -12331,6 +12429,18 @@
             "title": "Line Ref",
             "type": "string"
           },
+          "price_option_ref": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Option Ref"
+          },
           "price_version_id": {
             "anyOf": [
               {
@@ -12463,6 +12573,19 @@
           },
           "pax": {
             "$ref": "#/components/schemas/Pax"
+          },
+          "price_option_ref": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Option Ref"
           },
           "rooms": {
             "items": {
@@ -16253,6 +16376,18 @@
           "price": {
             "$ref": "#/components/schemas/Money"
           },
+          "price_option_ref": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Option Ref"
+          },
           "price_per_person": {
             "$ref": "#/components/schemas/Money"
           },
@@ -17027,6 +17162,37 @@
           }
         },
         "title": "TierPatch",
+        "type": "object"
+      },
+      "TourDmcSet": {
+        "additionalProperties": false,
+        "description": "AA-1447: one tour's choice; ``supplier_id`` makes that DMC's ready package the tour's chosen DMC.",
+        "properties": {
+          "dmc_display": {
+            "enum": [
+              "one",
+              "all"
+            ],
+            "title": "Dmc Display",
+            "type": "string"
+          },
+          "supplier_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Id"
+          }
+        },
+        "required": [
+          "dmc_display"
+        ],
+        "title": "TourDmcSet",
         "type": "object"
       },
       "TourIncludes": {
@@ -34441,6 +34607,155 @@
         ]
       }
     },
+    "/booking/pricing/partner-dmc-display": {
+      "get": {
+        "operationId": "list_partner_dmc_display_booking_pricing_partner_dmc_display_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "partner_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Partner Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response List Partner Dmc Display Booking Pricing Partner Dmc Display Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "partner_not_found: no B2B partner with this id"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Partner Dmc Display",
+        "tags": [
+          "pricing"
+        ]
+      },
+      "put": {
+        "operationId": "set_partner_dmc_display_booking_pricing_partner_dmc_display_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerDmcSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Set Partner Dmc Display Booking Pricing Partner Dmc Display Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Partner Dmc Display",
+        "tags": [
+          "pricing"
+        ]
+      }
+    },
+    "/booking/pricing/partner-dmc-display/{override_id}": {
+      "delete": {
+        "operationId": "remove_partner_dmc_display_booking_pricing_partner_dmc_display__override_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "override_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Override Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Remove Partner Dmc Display Booking Pricing Partner Dmc Display  Override Id  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Remove Partner Dmc Display",
+        "tags": [
+          "pricing"
+        ]
+      }
+    },
     "/booking/pricing/partner-rate-cards": {
       "get": {
         "operationId": "list_rate_cards_booking_pricing_partner_rate_cards_get",
@@ -36208,6 +36523,117 @@
         "summary": "Decide Range",
         "tags": [
           "price-versions"
+        ]
+      }
+    },
+    "/booking/pricing/tour-dmcs/{source_id}": {
+      "get": {
+        "description": "One tour's DMCs (each with a ready package), its chosen DMC, its choice and the agency overrides for it.",
+        "operationId": "get_tour_dmcs_booking_pricing_tour_dmcs__source_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "title": "Source Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Tour Dmcs Booking Pricing Tour Dmcs  Source Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Tour Dmcs",
+        "tags": [
+          "pricing"
+        ]
+      },
+      "put": {
+        "operationId": "set_tour_dmcs_booking_pricing_tour_dmcs__source_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "title": "Source Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TourDmcSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Set Tour Dmcs Booking Pricing Tour Dmcs  Source Id  Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Tour Dmcs",
+        "tags": [
+          "pricing"
         ]
       }
     },

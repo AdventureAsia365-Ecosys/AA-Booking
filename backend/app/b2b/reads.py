@@ -24,6 +24,10 @@
   Since 1.23 (AA-1446) a sellable plan priced from its own price versions whose last published price has ended, with
   no later version pricing it yet, stays listed with ``awaiting_prices: true`` (the agency sees the tour waiting for
   new prices, not gone); ``updated_at`` moves to the day after that price ended, so a delta sync sees it.
+  Since 1.24 (AA-1447) a tour priced by a DMC package lists ``price_options``: only the DMC prices this agency is
+  offered (the tour's chosen DMC, or every DMC of the tour, per the tour's and the agency's choice,
+  :mod:`app.b2b.dmc_choice`), each an opaque ``price_option_ref`` (never the DMC's identity); null on a tour with
+  no DMC choice. A change of the choice moves no ``updated_at``.
 - **FX rates**: the approved ``booking.fx_rates`` row in force on the asked date for every currency (plain rate, no
   buffer): the R17 "Booking's approved rates" source.
 - **Price parity** (ADR 0005a decision 1, warn never block): the plan's public "from" price per person. Since AA-1029
@@ -46,7 +50,7 @@ from typing import Any
 
 import asyncpg
 
-from app.b2b import assortment, departures, hand_price
+from app.b2b import assortment, departures, dmc_choice, hand_price
 from app.b2b.components import components_by_plan, plan_component
 from app.b2b.errors import B2BError
 from app.b2b.quotes import ceil_cents, money
@@ -215,6 +219,7 @@ async def list_products(
         awaiting = await hand_price.awaiting_prices(conn, hand, day)
         defaults = await default_age_bands(conn)
         departures_offered = await departures.offered(conn, datetime.now(UTC).date()) if rows else False
+        dmcs = await _price_options(conn, partner_id, [r["trip_plan_id"] for r in rows if r["sellable"]], day)
     items = [
         {
             "tour": {"source_system": r["source_system"], "source_id": r["source_id"]},
@@ -229,10 +234,24 @@ async def list_products(
             if r.get("withdrawn")
             else age_bands(r.get("child_age_max"), r.get("infant_age_max"), defaults),
             "awaiting_prices": r["trip_plan_id"] in awaiting and bool(r["sellable"]),
+            "price_options": dmcs.get(r["trip_plan_id"]),  # 1.24 (AA-1447): null = the tour has no DMC choice
         }
         for r in rows
     ]
     return {"items": items, "next_cursor": next_cursor}
+
+
+async def _price_options(
+    conn: asyncpg.Connection, partner_id: str | None, plan_ids: list[str], day: date
+) -> dict[str, list[dict[str, Any]]]:
+    """AA-1447 (1.24): ``{plan id: the agency's DMC options}`` of the tours priced by a DMC package; only the DMCs
+    this agency is offered (:mod:`app.b2b.dmc_choice`), opaque refs only."""
+    if partner_id is None or not plan_ids:
+        return {}
+    offered = await dmc_choice.for_partner(conn, partner_id, plan_ids, day)
+    if not offered:
+        return {}
+    return {plan: [dmc_choice.option_out(o) for o in opts] for plan, opts in offered.items()}
 
 
 async def _add_hand_priced(conn: asyncpg.Connection, parts: dict[str, list[dict[str, Any]]]) -> dict[str, bool]:

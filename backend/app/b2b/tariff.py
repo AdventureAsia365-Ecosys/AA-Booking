@@ -105,10 +105,9 @@ from typing import Any
 
 import asyncpg
 
-from app.b2b import assortment, departures, hand_price, includes, quotes
+from app.b2b import assortment, departures, dmc_choice, hand_price, includes, quotes
 from app.b2b.components import (
     MAX_RATE_LOOKUPS,
-    PLAN_COMPONENTS_SQL,
     PREFIX_PLAN,
     LineAsk,
     LineCost,
@@ -118,8 +117,8 @@ from app.b2b.components import (
 )
 from app.b2b.errors import B2BError
 from app.b2b.package_quote import price_lines
-from app.b2b.tariff_rows import ROWS_SQL
-from app.catalog import cost_sheet, liveness
+from app.b2b.tariff_rows import ROWS_SQL, rate_cuts
+from app.catalog import liveness
 from app.catalog.destinations import CATALOG_ERRORS
 from app.pricing import engine, repository, seasons
 from app.pricing import service as pricing_service
@@ -144,6 +143,7 @@ JOIN booking.departure_price_adjustments a ON a.departure_id = d.id
 WHERE d.trip_plan_id = ANY($1::uuid[]) AND d.status <> 'cancelled' AND d.start_date >= $2
   AND a.approved_at IS NOT NULL AND a.ended_at IS NULL
 """
+NO_DMC_OFFERED = "no DMC price is offered to this agency for the tour"  # AA-1447 (staff read only)
 AVAILABLE = "available"
 ON_REQUEST = "on_request"
 
@@ -172,6 +172,7 @@ CSV_COLUMNS: tuple[str, ...] = (
     "includes",  # 1.16 (AA-1369): what the price includes ("4 nights BB, 2 dinners"; empty without components)
     "cis_inclusions",  # 1.16: the CIS inclusions lines, joined with " | "
     "cis_exclusions",  # 1.16: the CIS exclusions lines, joined with " | "
+    "price_option_ref",  # 1.24 (AA-1447): the DMC price option of a tour priced by DMC packages (empty otherwise)
 )
 # Spreadsheet formula injection (OWASP CSV injection): a text cell starting with one of these is prefixed with "'".
 FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
@@ -189,6 +190,7 @@ class Cell:
     end: date
     row_no: int = 0
     singles: bool = False  # AA-1075: every traveller in a single room (the single supplement's line)
+    dmc: dmc_choice.Option | None = None  # AA-1447 (1.24): the DMC price of a tour priced by DMC packages
 
     @property
     def ask(self) -> LineAsk:
@@ -201,6 +203,7 @@ class Cell:
             child=0,
             infant=0,
             rooms=self.rooms,
+            dmc_supplier_id=self.dmc.supplier_id if self.dmc is not None else None,
         )
 
     @property
@@ -224,26 +227,6 @@ def pieces(start: date, end: date, cuts: Iterable[date]) -> list[tuple[date, dat
     bounds = [start, *inner]
     ends = [cut - timedelta(days=1) for cut in inner] + [end]
     return list(zip(bounds, ends, strict=True))
-
-
-async def rate_cuts(conn: asyncpg.Connection, plan_ids: Sequence[str]) -> dict[str, set[date]]:
-    """``{plan id: the start dates where a rate of its components starts or ends}`` in two queries (the plans'
-    components, then the validity spans of every published rate of their items: the cost sheet's own query)."""
-    if not plan_ids:
-        return {}
-    parts: dict[str, list[cost_sheet.Part]] = {}
-    for r in await conn.fetch(PLAN_COMPONENTS_SQL, sorted(set(plan_ids))):
-        part = cost_sheet.Part(int(r["day_no"]), r["room_type_id"], r["service_id"])
-        parts.setdefault(r["trip_plan_id"], []).append(part)
-    rooms = sorted({p.room_type_id for ps in parts.values() for p in ps if p.room_type_id})
-    services = sorted({p.service_id for ps in parts.values() for p in ps if p.service_id})
-    if not rooms and not services:
-        return {}
-    spans = [
-        cost_sheet.Span(r["room_type_id"] or r["service_id"], r["start"], r["stop"])
-        for r in await conn.fetch(cost_sheet.SPANS_SQL, rooms, services)
-    ]
-    return {plan: cost_sheet.rate_cuts(ps, spans) for plan, ps in parts.items()}
 
 
 async def check_currency(conn: asyncpg.Connection, currency: str, on: date) -> None:
@@ -427,7 +410,10 @@ async def build(
     rows = [r for r in rows[:limit] if (state := served.get(r["source_id"])) is not None and state.served]
     offer = await assortment.for_partner(conn, partner_id)  # AA-1189 D2 (1.13): only the tours the agency is offered
     rows = await assortment.keep_offered(conn, offer, rows)
-    cuts = await rate_cuts(conn, [r["plan_id"] for r in rows if r["components"]])
+    # AA-1447 (1.24): a tour priced by DMC packages is priced by the agency's DMC options only, one row set each.
+    dmc_offer = await dmc_choice.offer(conn, partner_id, [r["plan_id"] for r in rows if r["components"]], on)
+    extra = {plan: [o.service_id for o in options] for plan, (_, options) in dmc_offer.items()}
+    cuts = await rate_cuts(conn, [r["plan_id"] for r in rows if r["components"]], extra)
     # AA-1091 (bk-055): a row is also cut where its plan's season calendar changes season; each piece is priced with
     # the season of its first day, the same season function as POST /quotes.
     calendars = await seasons.for_plans(conn, [r["plan_id"] for r in rows])
@@ -446,12 +432,11 @@ async def build(
             continue
         cal = calendars.get(row["plan_id"], seasons.EMPTY)
         row_cuts = {*cuts.get(row["plan_id"], ()), *cal.cuts(start, row["valid_to"] + timedelta(days=1))}
-        for first, last in pieces(start, row["valid_to"], row_cuts):
-            if len(cells) == MAX_CELLS:
-                truncated = True
-                break
-            cell = Cell(no=len(cells) + 1, row=row, party=int(row["pax_min"]), on=first, end=last, row_no=row_no)
-            cells.append(cell)
+        options = list(dmc_offer[row["plan_id"]][1]) if row["plan_id"] in dmc_offer else [None]
+        if not options:  # the DMC AA chose for this agency has no ready package: no price, never another DMC's
+            unpriced.append(_unpriced(row, start, row["valid_to"], NO_DMC_OFFERED))
+            continue
+        truncated = _row_cells(row, row_no, pieces(start, row["valid_to"], row_cuts), options, cells) or truncated
     # AA-1075: the same cells with every traveller in a single room (a refusal there only empties the supplement).
     singles = [replace(cell, no=cell.no + len(cells), singles=True) for cell in cells]
     board = await default_board_b2b(conn, on) if cells else None
@@ -475,6 +460,8 @@ async def build(
         if isinstance(found, str):
             refused.append((cell.row_no, _unpriced(cell.row, cell.on, cell.end, found)))
             continue
+        if cell.dmc is not None:
+            _with_dmc(found, cell.dmc, dmc_offer[cell.row["plan_id"]][0].chosen)
         found["availability"] = AVAILABLE  # AA-1356: never on request because of the band's size
         found["departure_adjusted"] = any(cell.on <= d <= cell.end for d in adjusted.get(cell.row["plan_id"], ()))
         items.append((cell.row_no, found))
@@ -503,6 +490,31 @@ async def build(
         "tours_priced": len({i["tour"]["source_id"] for i in joined}),
         "catalog_tours": await assortment.count_or(conn, offer, catalog_tours) if source_id is None else None,
     }
+
+
+def _row_cells(
+    row: Any,
+    row_no: int,
+    spans: list[tuple[date, date]],
+    options: Sequence[dmc_choice.Option | None],
+    cells: list[Cell],
+) -> bool:
+    """One components row's cells: one set per DMC price option (AA-1447; ``[None]`` = no DMC choice). True when
+    :data:`MAX_CELLS` stopped it (the tariff is truncated)."""
+    for option in options:
+        for first, last in spans:
+            if len(cells) == MAX_CELLS:
+                return True
+            cells.append(Cell(no=len(cells) + 1, row=row, party=int(row["pax_min"]), on=first, end=last, row_no=row_no,
+                              dmc=option))  # fmt: skip
+    return False
+
+
+def _with_dmc(item: dict[str, Any], option: dmc_choice.Option, chosen: str) -> None:
+    """AA-1447 (1.24): the row's price option; the matrix RRP is the chosen DMC's, so another DMC's row shows none."""
+    item["price_option_ref"] = option.ref
+    if option.supplier_id != chosen:
+        item["rrp_per_person"] = None
 
 
 def _price_cell(
@@ -666,6 +678,7 @@ SAME_PRICE = (
     "season",  # 1.12: a calendar season change is its own row even at the same price
     "availability",
     "departure_adjusted",
+    "price_option_ref",  # 1.24 (AA-1447): one row set per DMC price option, never joined across options
 )
 
 
@@ -678,7 +691,7 @@ def _joined(pieces_of: Sequence[tuple[int, dict[str, Any]]], same: Sequence[str]
         if (
             prev is not None
             and prev["valid_to"] + timedelta(days=1) == entry["valid_from"]
-            and all(prev[k] == entry[k] for k in same)
+            and all(prev.get(k) == entry.get(k) for k in same)
         ):
             prev["valid_to"] = entry["valid_to"]
         else:
@@ -719,6 +732,7 @@ def _item(cell: Cell, price: quotes.LinePrice, currency: str, rrp: Decimal | Non
         "rrp_per_person": _money(rrp, rrp_currency),
         "price_version_id": None,  # 1.9 (AA-1189 D3): set on a row of a hand-priced tour (_hand_item)
         "provisional": False,
+        "price_option_ref": None,  # 1.24 (AA-1447): set on a row of a tour priced by DMC packages (_with_dmc)
     }
 
 
@@ -770,6 +784,7 @@ def to_csv(tariff: dict[str, Any]) -> str:
                 item.get("availability"),
                 "true" if item.get("departure_adjusted") else "false",
                 *includes.csv_cells(item.get("includes")),
+                item.get("price_option_ref"),  # 1.24 (AA-1447)
             )
         )
     return out.getvalue()
