@@ -163,7 +163,8 @@ deletes_or_renames() {
 # select_unit_tests <backend dir> [files...] -> test files under tests/unit (relative to backend/), one per line.
 # Changed test files, tests named after a changed module (test_<stem>.py, test_<stem>_*.py), tests importing it,
 # tests naming a changed file (a workflow, a script loaded by path), the migration guard when migrations/ changed,
-# and the OpenAPI export test when any backend/app file changed (a stale docs/api/openapi.json fails CI Unit).
+# and the OpenAPI export test when any backend/app file changed (a stale docs/api/openapi.json fails CI Unit), plus
+# the issue-id guard then (AA-1449: test_no_issue_ids.py scans every app module, so no name or import selects it).
 select_unit_tests() {
   local bdir="$1"; shift
   local f rel stem mod pkg leaf t base
@@ -176,6 +177,9 @@ select_unit_tests() {
       fi
       if [[ "$f" == backend/app/* && -f "$bdir/tests/unit/test_openapi_export.py" ]]; then
         echo "tests/unit/test_openapi_export.py"
+      fi
+      if [[ "$f" == backend/app/*.py && -f "$bdir/tests/unit/test_no_issue_ids.py" ]]; then
+        echo "tests/unit/test_no_issue_ids.py"
       fi
       case "$f" in
         migrations/*) [[ -f "$bdir/tests/unit/test_migration_guard.py" ]] && echo "tests/unit/test_migration_guard.py" ;;
@@ -266,6 +270,10 @@ self_test() {
   check_sel "select: __init__.py is not matched by file name" "" backend/tests/__init__.py
   echo "from tests.migration_guard import check" >"$tmp/tests/unit/test_guard_rules.py"
   check_sel "select: shared test helper (by import and by name)" "tests/unit/test_guard_rules.py tests/unit/test_migration_guard.py" backend/tests/migration_guard.py
+  : >"$tmp/tests/unit/test_no_issue_ids.py"
+  check_sel "select: any app module -> issue-id guard" "tests/unit/test_no_issue_ids.py $OA" backend/app/nothing_here.py
+  check_sel "select: app non-Python file -> no issue-id guard" "$OA" backend/app/static/x.json
+  check_sel "select: test helper -> no issue-id guard" "tests/unit/test_guard_rules.py tests/unit/test_migration_guard.py" backend/tests/migration_guard.py
   rm -rf "$tmp"
 
   # The diff reader on a scratch repo: unquoted non-ASCII and spaced names, a failing diff is reported.
