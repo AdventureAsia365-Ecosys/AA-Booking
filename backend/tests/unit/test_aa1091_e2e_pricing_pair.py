@@ -289,7 +289,6 @@ def test_reads_keep_the_contracting_permissions(email: str) -> None:
 
 
 OTHER_WRITES = [
-    ("POST", f"/booking/catalog/trip-plans/{TOUR}/price-versions", {}),
     ("PUT", f"/booking/catalog/trip-plans/{TOUR}/commercial", {}),
     ("PUT", f"/booking/catalog/trip-plans/{TOUR}/prices", {"items": []}),
     ("POST", f"/booking/catalog/trip-plans/{TOUR}/prices/recompute", None),

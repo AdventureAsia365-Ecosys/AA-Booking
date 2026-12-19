@@ -124,6 +124,10 @@ def test_the_identities_and_their_writes_are_exactly_the_reviewed_ones() -> None
                     # the submit of one import file; tests/unit/test_aa1400_e2e_review_sheet.py.
                     e2e_staff.PRICE_VERSION_APPROVE_BATCH,
                     e2e_staff.PRICE_VERSION_SUBMIT_IMPORT,
+                    # A10e-11 (AA-1446): a draft of a synthetic plan and the repeat of its own version;
+                    # tests/unit/test_aa1446_e2e_price_draft_repeat.py.
+                    e2e_staff.PRICE_VERSION_CREATE,
+                    e2e_staff.PRICE_VERSION_REPEAT,
                     # A10e-3 (AA-1091 S280): the synthetic supply; tests/unit/test_aa1091_e2e_synthetic_supply.py.
                     e2e_staff.SUPPLIER_CREATE,
                     e2e_staff.SUPPLIER_DEACTIVATE,
@@ -216,6 +220,8 @@ def test_the_identities_and_their_writes_are_exactly_the_reviewed_ones() -> None
         e2e_staff.PACKAGE_PRICE,  # A10e-9 (AA-1381 S307)
         e2e_staff.PRICE_VERSION_APPROVE_BATCH,  # A10e-10 (AA-1400)
         e2e_staff.PRICE_VERSION_SUBMIT_IMPORT,  # A10e-10 (AA-1400)
+        e2e_staff.PRICE_VERSION_CREATE,  # A10e-11 (AA-1446)
+        e2e_staff.PRICE_VERSION_REPEAT,  # A10e-11 (AA-1446)
     }
     path_checked = {
         w
