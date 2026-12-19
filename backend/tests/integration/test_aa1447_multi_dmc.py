@@ -9,6 +9,7 @@ published package price, and AA choosing which DMC price an agency sees.
   naming the second DMC is priced by its package; the tariff holds both DMCs' rows.
 - An agency override wins for that agency only: another agency's override changes nothing here; this agency's own
   override "one DMC: the second" shows it the second DMC only (quote and tariff), the first one now hidden.
+- The staff desk prices an entry for that agency the same way (its default, never a hidden DMC's ref).
 - Every change is audited with before / after; removing the override restores the tour's choice.
 
 Reuses the AA-1360 fixtures (two DMCs, a rate sheet package each). All names are invented."""
@@ -97,12 +98,16 @@ async def two_dmcs(
             await admin.execute("UPDATE booking.trip_plans SET dmc_display = 'one' WHERE id = $1::uuid", rules["plan"])
 
 
-async def _quote(c: httpx.AsyncClient, m2m: LocalM2M, ref: str, plan_id: str, dmc_ref: str | None) -> httpx.Response:
+def _line(plan_id: str, dmc_ref: str | None) -> dict[str, Any]:
     line: dict[str, Any] = {"line_ref": "tour", "component_id": f"tp:{plan_id}", "service_date": DAY1,
                             "pax": {"adult": 2}}  # fmt: skip
     if dmc_ref is not None:
         line["price_option_ref"] = dmc_ref
-    body = {"proposal_ref": ref, "proposal_version": 1, "currency": "USD", "lines": [line]}
+    return line
+
+
+async def _quote(c: httpx.AsyncClient, m2m: LocalM2M, ref: str, plan_id: str, dmc_ref: str | None) -> httpx.Response:
+    body = {"proposal_ref": ref, "proposal_version": 1, "currency": "USD", "lines": [_line(plan_id, dmc_ref)]}
     return await c.post("/b2b/v1/quotes", json=body, headers=_m2m(m2m))
 
 
@@ -173,6 +178,19 @@ async def test_aa_chooses_which_dmc_price_each_agency_sees(
     rows = [i for i in tariff["items"] if i["tour"]["source_id"] == SOURCE_ID]
     assert rows and {i["price_option_ref"] for i in rows} == {ref_b}
     assert all(i["rrp_per_person"] is None for i in rows)  # the matrix RRP is the chosen DMC's: never shown here
+    # 5b. The staff desk books for this agency at the agency's own DMC price, never the hidden one's (desk holds,
+    # bookings and invoices reach the agency API too): no ref = the agency's default, the hidden DMC's ref is 422.
+    desk = {"partner_id": two_dmcs["partner"], "currency": "USD"}
+    hidden_desk = await c.post(
+        "/b2b-desk/entries", json={**desk, "agency_ref": "AA1447-D1", "lines": [_line(plan_id, ref_a)]},
+        headers={**_staff(cis, ADMIN), "Idempotency-Key": "aa1447-desk-1"},
+    )  # fmt: skip
+    assert hidden_desk.status_code == 422 and hidden_desk.json()["error"] == "invalid"
+    first_step = {**desk, "agency_ref": "AA1447-D2", "lines": [_line(plan_id, None)]}
+    # the entry's first step (ask its suppliers): the quote the booking is entered from
+    asked = await _ok(await c.post("/b2b-desk/entries/ask-suppliers", json=first_step, headers=_staff(cis, ADMIN)))
+    (desk_part,) = await _parts(admin, asked["quote_id"])
+    assert (desk_part["supplier_id"], desk_part["net_amount"]) == (b, Decimal("1600.00"))
     listed = await _ok(
         await c.get("/pricing/partner-dmc-display", params={"partner_id": two_dmcs["partner"]},
                     headers=_staff(cis, ADMIN))

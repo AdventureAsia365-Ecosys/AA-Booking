@@ -54,6 +54,7 @@ AA-1073 rest (bk-048):
 from __future__ import annotations
 
 import uuid
+from dataclasses import replace
 from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from typing import Annotated, Any, Literal
@@ -76,6 +77,7 @@ from app.b2b import (
     desk_bookings,
     desk_counts,
     desk_inbox,
+    dmc_choice,
     manifest,
     price_adjustments,
     quotes,
@@ -344,10 +346,20 @@ class ApproveIn(BaseModel):
     supplier_override_reason: str | None = Field(default=None, max_length=500)
 
 
-def _ask_lines(lines: list[QuoteLineRequest]) -> list[quotes.AskLine]:
+async def _ask_lines(pool: asyncpg.Pool, partner_id: uuid.UUID, lines: list[QuoteLineRequest]) -> list[quotes.AskLine]:
+    """AA-1447: a desk tp: line of a tour priced by DMC packages is priced like the agency's own quote: by the option
+    the line names (``price_option_ref``, one of that agency's options) else the agency's default, so a DMC AA hides
+    from the agency never prices a hold, booking or invoice the agency API shows it (a hidden or unknown ref is 422)."""
+    async with pool.acquire() as conn:
+        picked = await dmc_choice.pick_for_quote(
+            conn, str(partner_id), [(x.line_ref, x.component_id, x.price_option_ref) for x in lines],
+            datetime.now(UTC).date(),
+        )  # fmt: skip
     return [
         quotes.AskLine(
-            ask=ask_from_request(line),
+            ask=replace(ask_from_request(line), dmc_supplier_id=picked[line.line_ref].supplier_id)
+            if line.line_ref in picked
+            else ask_from_request(line),
             rooms=[r.model_dump() for r in line.rooms],
             departure_id=line.departure_id,
         )
@@ -402,7 +414,7 @@ async def post_entry(body: EntryIn, staff: CanBook, pool: Pool, key: IdemKey) ->
         partner_id=str(body.partner_id),
         agency_ref=body.agency_ref,
         currency=body.currency,
-        lines=_ask_lines(body.lines),
+        lines=await _ask_lines(pool, body.partner_id, body.lines),
         idempotency_key=key,
         override_total=body.override_total,
         override_reason=body.override_reason,
@@ -419,7 +431,7 @@ async def post_entry_ask_suppliers(body: AskSuppliersIn, staff: CanBook, pool: P
         partner_id=str(body.partner_id),
         agency_ref=body.agency_ref,
         currency=body.currency,
-        lines=_ask_lines(body.lines),
+        lines=await _ask_lines(pool, body.partner_id, body.lines),
     )
 
 

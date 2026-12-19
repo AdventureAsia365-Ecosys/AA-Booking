@@ -532,5 +532,8 @@ and tour key, its rates in the DMC's contracts). AA decides which DMC price an a
   if AA turns it on" waits for a decision that relaxes that rule. Every option is priced by the same quote engine, so
   AA's margin rules and the agency's discount apply whichever DMC prices it. An amendment re-prices a tour line with
   the DMC of its original quote line (`b2b_quote_line_parts`).
-- The staff desk (`quotes.quote_in` without a DMC) prices by the tour's chosen DMC.
+- The staff desk (`POST /booking/b2b-desk/entries` and `…/entries/ask-suppliers`) prices a tour line for the chosen
+  agency exactly like that agency's own quote: by the line's `price_option_ref` (one of that agency's options; a
+  hidden or unknown ref is the same 422 `invalid`), else the agency's default. A DMC AA hides from an agency never
+  prices a desk hold, booking or invoice the agency API shows it. Desk assortment refusals stay recorded, not refused.
 
