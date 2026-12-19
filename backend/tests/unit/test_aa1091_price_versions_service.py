@@ -33,6 +33,9 @@ CAL = "aa109100-0000-4000-8000-0000000000d1"
 STAMP = datetime(2031, 2, 1, 9, 0, tzinfo=UTC)
 MAKER = Staff("maker-1091", None, "Invented Maker", "contracting", True, None)
 CHECKER = Staff("checker-1091", None, "Invented Checker", "admin", True, None)
+# AA-1451: only admin approves, so the maker-checker rule is shown on an administrator who made the version himself;
+# the contracting MAKER is refused before it (403 forbidden).
+ADMIN_MAKER = Staff("maker-1091", None, "Invented Maker", "admin", True, None)
 SALES = Staff("sales-1091", None, "Invented Seller", "sales", True, None)
 CONTENT = Staff("content-1091", None, "Invented Writer", "content_creator", True, None)
 
@@ -641,7 +644,8 @@ async def test_approve_publishes_marks_superseded_and_rebuilds_the_matrix(rebuil
 @pytest.mark.parametrize(
     ("who", "row", "sha", "error", "code"),
     [
-        (MAKER, version(status="pending", diff_sha256=SHA), SHA, Forbidden, "maker_checker"),
+        (ADMIN_MAKER, version(status="pending", diff_sha256=SHA), SHA, Forbidden, "maker_checker"),
+        (MAKER, version(status="pending", diff_sha256=SHA), SHA, Forbidden, "forbidden"),  # AA-1451
         (SALES, version(status="pending", diff_sha256=SHA), SHA, Forbidden, "forbidden"),
         (CHECKER, version(status="draft"), SHA, Conflict, "not_pending"),
         (CHECKER, version(status="pending", diff_sha256=SHA), "cd" * 32, Conflict, "diff_changed"),
@@ -665,8 +669,11 @@ async def test_reject_needs_a_second_person_and_a_reason() -> None:
         await pv.reject(db(pending), CHECKER, VID, "")
     assert err.value.code == "reason_required"
     with pytest.raises(Forbidden) as err:
-        await pv.reject(db(pending), MAKER, VID, "Too high")
+        await pv.reject(db(pending), ADMIN_MAKER, VID, "Too high")
     assert err.value.code == "maker_checker"
+    with pytest.raises(Forbidden) as err:
+        await pv.reject(db(pending), MAKER, VID, "Too high")
+    assert err.value.code == "forbidden"  # AA-1451
     with pytest.raises(Conflict):
         await pv.reject(db(version(status="rejected")), CHECKER, VID, "Too high")
     conn = db(pending)
@@ -697,7 +704,7 @@ async def test_withdrawing_a_published_version_lets_the_older_one_price_again(re
     pub = [published(OLDER, 2, *TY, at=1, status="superseded"), published(VID, 3, *window, at=2)]
     row = version(status="published", travel_from=window[0], approved_by=CHECKER.cis_user_id)
     with pytest.raises(Forbidden) as err:
-        await pv.withdraw(db(row, pub=list(pub)), MAKER, VID, "Mistake")
+        await pv.withdraw(db(row, pub=list(pub)), ADMIN_MAKER, VID, "Mistake")
     assert err.value.code == "maker_checker"
 
     preview = await pv.withdraw_preview(db(row, pub=list(pub)), SALES, VID)

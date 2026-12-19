@@ -25,7 +25,9 @@ from app.supply.rates import RateAsk
 from tests.unit.fakes import SEED_ROUNDING, ScriptedConn
 
 SALES = Staff("u-sales", None, "Sales One", "sales", True, "reviewer")
-CONTRACTING = Staff("u-con", None, "Contract One", "contracting", True, "reviewer")
+# AA-1451: only admin holds b2b_desk.approve; Product & operations (contracting) decides nothing.
+APPROVER = Staff("u-con", None, "Approver One", "admin", True, "admin")
+CONTRACTING = Staff("u-con2", None, "Contract One", "contracting", True, "reviewer")
 CONTENT = Staff("u-writer", None, "Writer", "content_creator", True, "content")
 NOW = datetime(2026, 11, 11, 9, 0, tzinfo=UTC)
 CASE = "c1000000-0000-4000-8000-000000001075"
@@ -128,8 +130,9 @@ def test_row_out_hides_the_floor_without_pricing_read_and_never_lets_the_maker_d
     out = desk_bookings.row_out(_row(), CONTENT)
     assert out["floor_total"] is None and out["can_decide"] is False
     assert desk_bookings.row_out(_row(), SALES)["can_decide"] is False  # sales cannot approve, and entered it
-    assert desk_bookings.row_out(_row(), CONTRACTING)["can_decide"] is True
-    assert desk_bookings.row_out(_row(status="lapsed"), CONTRACTING)["can_decide"] is False
+    assert desk_bookings.row_out(_row(), APPROVER)["can_decide"] is True
+    assert desk_bookings.row_out(_row(status="lapsed"), APPROVER)["can_decide"] is False
+    assert desk_bookings.row_out(_row(), CONTRACTING)["can_decide"] is False  # AA-1451
 
 
 @pytest.mark.asyncio
@@ -186,15 +189,15 @@ async def test_the_maker_never_decides_and_a_decided_row_is_final() -> None:
         await desk_bookings.reject(conn, maker, "e1000000-0000-4000-8000-000000000001")
     done = ScriptedConn().on("WHERE d.id = $1::uuid", _row(stored_status="rejected", status="rejected"))
     with pytest.raises(Conflict):
-        await desk_bookings.approve(done, CONTRACTING, "e1000000-0000-4000-8000-000000000001")
+        await desk_bookings.approve(done, APPROVER, "e1000000-0000-4000-8000-000000000001")
     with pytest.raises(NotFound):
-        await desk_bookings.approve(ScriptedConn(), CONTRACTING, "not-a-uuid")
+        await desk_bookings.approve(ScriptedConn(), APPROVER, "not-a-uuid")
 
 
 @pytest.mark.asyncio
 async def test_reject_releases_the_hold() -> None:
     conn = ScriptedConn().on("WHERE d.id = $1::uuid", _row(id="e1000000-0000-4000-8000-000000000001"))
-    await desk_bookings.reject(conn, CONTRACTING, "e1000000-0000-4000-8000-000000000001")
+    await desk_bookings.reject(conn, APPROVER, "e1000000-0000-4000-8000-000000000001")
     assert conn.sql("SET status = 'released'") == [(HOLD,)]
     assert conn.sql("UPDATE booking.b2b_desk_bookings SET status") == [
         ("e1000000-0000-4000-8000-000000000001", "rejected", "u-con")
@@ -205,7 +208,7 @@ async def test_reject_releases_the_hold() -> None:
 async def test_an_expired_hold_lapses_the_row_on_approval() -> None:
     conn = ScriptedConn().on("WHERE d.id = $1::uuid", _row(id="e1000000-0000-4000-8000-000000000001", status="lapsed"))
     with pytest.raises(Gone):
-        await desk_bookings.approve(conn, CONTRACTING, "e1000000-0000-4000-8000-000000000001")
+        await desk_bookings.approve(conn, APPROVER, "e1000000-0000-4000-8000-000000000001")
     assert conn.sql("UPDATE booking.b2b_desk_bookings SET status")[0][1] == "lapsed"
 
 
@@ -342,13 +345,13 @@ async def test_override_request_checks_and_maker_checker() -> None:
         await amendments.approve_override(_override_conn(pending), Staff("u-sales", None, "S", "admin", True, "x"),
                                           "TC-000075", expected_fee_override_pct=D("10"))  # fmt: skip
     conn = _override_conn(pending)
-    await amendments.approve_override(conn, CONTRACTING, "TC-000075", expected_fee_override_pct=D("10.00"))
+    await amendments.approve_override(conn, APPROVER, "TC-000075", expected_fee_override_pct=D("10.00"))
     assert conn.sql("SET override_approved_by = $2") == [("x1", "u-con", D("100.00"), D("900.00"))]
     with pytest.raises(Conflict):
         await amendments.approve_override(
-            _override_conn(_cancellation()), CONTRACTING, "TC-000075", expected_fee_override_pct=D("10")
+            _override_conn(_cancellation()), APPROVER, "TC-000075", expected_fee_override_pct=D("10")
         )
-    out = amendments.cancellation_out(pending, CONTRACTING)
+    out = amendments.cancellation_out(pending, APPROVER)
     assert out["override"]["status"] == "pending" and out["can_approve_override"] is True
     assert out["policy_fee"]["amount"] == "250.00"
 
@@ -366,15 +369,15 @@ async def test_override_cannot_be_swapped_under_the_approver() -> None:
     assert conn.sql("SET fee_override_pct = $2") == []
     conn = _override_conn(pending)
     with pytest.raises(Conflict) as e:  # the approver saw another value
-        await amendments.approve_override(conn, CONTRACTING, "TC-000075", expected_fee_override_pct=D("0"))
+        await amendments.approve_override(conn, APPROVER, "TC-000075", expected_fee_override_pct=D("0"))
     assert e.value.code == "override_changed" and conn.sql("SET override_approved_by = $2") == []
     approved = {**pending, "override_approved_by": "u-con", "override_approved_at": NOW}
     with pytest.raises(Conflict) as e:  # already approved at 20 %: a different value is not "the same approval"
-        await amendments.approve_override(_override_conn(approved), CONTRACTING, "TC-000075",
+        await amendments.approve_override(_override_conn(approved), APPROVER, "TC-000075",
                                           expected_fee_override_pct=D("0"))  # fmt: skip
     assert e.value.code == "override_changed"
     out = await amendments.approve_override(
-        _override_conn(approved), CONTRACTING, "TC-000075", expected_fee_override_pct=D("20")
+        _override_conn(approved), APPROVER, "TC-000075", expected_fee_override_pct=D("20")
     )
     assert out["override"]["status"] == "approved"
 
@@ -517,9 +520,9 @@ async def test_supplier_cancel_fee_needs_pricing_read_a_pair_and_a_cancelled_boo
 @pytest.mark.asyncio
 async def test_age_bands_keep_infants_below_children() -> None:
     with pytest.raises(Invalid):
-        await trip_plans.save_age_bands(ScriptedConn(), CONTRACTING, "BT-1", child_age_max=3, infant_age_max=3)
+        await trip_plans.save_age_bands(ScriptedConn(), APPROVER, "BT-1", child_age_max=3, infant_age_max=3)
     with pytest.raises(NotFound):
-        await trip_plans.save_age_bands(ScriptedConn(), CONTRACTING, "BT-1", child_age_max=11, infant_age_max=1)
+        await trip_plans.save_age_bands(ScriptedConn(), APPROVER, "BT-1", child_age_max=11, infant_age_max=1)
 
 
 def test_voucher_fields_only_while_live() -> None:

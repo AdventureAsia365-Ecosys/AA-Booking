@@ -7,8 +7,9 @@
   gates activating a hotel or a service (``supply.write`` before), and a hotel or service a maker without it creates
   starts ``inactive``. The maker still withdraws its OWN pending price adjustment or allotment with the write right.
 - Only the built-in ``admin`` holds them (AA-1451; ``contracting`` keeps the writes, as the maker). A role that holds
-  every right of contracting except the approval class (the later custom maker role, played here by a test role) is refused 403 ``forbidden`` before
-  anything is read, at the route and again in the service; it keeps its own writes (make a row, withdraw its own).
+  every right of contracting except the approval class (the later custom maker role, played here by a test role) is
+  refused 403 ``forbidden`` before anything is read, at the route and again in the service; it keeps its own writes
+  (make a row, withdraw its own).
 The HTTP flow on PostgreSQL is ``tests/integration/test_aa1155_approve_split.py``.
 """
 

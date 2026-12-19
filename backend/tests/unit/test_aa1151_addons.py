@@ -230,6 +230,6 @@ def test_registries_know_the_new_kind_and_policy_values() -> None:
 def test_role_matrix_for_addons() -> None:
     assert PERMISSIONS["addon.read"] == {"admin", "sales", "contracting", "content_creator", "finance"}
     assert PERMISSIONS["addon.write"] == {"admin", "contracting", "content_creator"}
-    assert PERMISSIONS["addon.approve"] == {"admin", "contracting"}
+    assert PERMISSIONS["addon.approve"] == {"admin"}  # AA-1451: only admin publishes
     assert custom_roles.is_approve_class("addon.approve") and not custom_roles.is_approve_class("addon.write")
     assert "addon.read" in PREVIEW_PERMISSIONS and "addon.write" not in PREVIEW_PERMISSIONS

@@ -30,6 +30,9 @@ CONTRACT = "aa109155-0000-4000-8000-0000000000k1"
 STAMP = datetime(2031, 2, 1, 9, 0, tzinfo=UTC)
 MAKER = Staff("maker-1091", None, "Invented Maker", "contracting", True, None)
 CHECKER = Staff("checker-1091", None, "Invented Checker", "admin", True, None)
+# AA-1451: only admin approves, so the maker-checker rule is shown on an administrator who proposed the change himself;
+# the contracting MAKER is refused before it (403 forbidden, test_contracting_decides_no_season_change).
+ADMIN_MAKER = Staff("maker-1091", None, "Invented Maker", "admin", True, None)
 SALES = Staff("sales-1091", None, "Invented Seller", "sales", True, None)
 CONTENT = Staff("content-1091", None, "Invented Writer", "content_creator", True, None)
 AUDIT = "INSERT INTO booking.audit_logs"
@@ -338,7 +341,7 @@ async def test_decide_the_default_season_by_a_second_person() -> None:
         await sa.decide_default(db(cal=calendar()), CHECKER, CAL, approve=True)
     assert err.value.code == "nothing_pending"
     with pytest.raises(Forbidden) as err:
-        await sa.decide_default(db(cal=waiting), MAKER, CAL, approve=True)
+        await sa.decide_default(db(cal=waiting), ADMIN_MAKER, CAL, approve=True)
     assert err.value.code == "maker_checker"
     with pytest.raises(Forbidden) as err:
         await sa.decide_default(db(cal=waiting), SALES, CAL, approve=True)
@@ -474,7 +477,7 @@ async def test_a_festive_range_names_a_holiday_event_and_no_dates() -> None:
 @pytest.mark.asyncio
 async def test_approving_a_range_is_a_second_persons_and_rechecks_the_overlap() -> None:
     with pytest.raises(Forbidden) as err:
-        await sa.decide_range(db(cal=calendar(), rng=range_row()), MAKER, RANGE, "approve")
+        await sa.decide_range(db(cal=calendar(), rng=range_row()), ADMIN_MAKER, RANGE, "approve")
     assert err.value.code == "maker_checker"
     live = [
         {
@@ -559,7 +562,7 @@ async def test_removing_an_approved_range_is_asked_then_decided() -> None:
         await sa.decide_range(db(cal=calendar(), rng=approved), CHECKER, RANGE, "end_approve")
     assert err.value.code == "nothing_pending"
     with pytest.raises(Forbidden) as err:
-        await sa.decide_range(db(cal=calendar(), rng=ending), MAKER, RANGE, "end_approve")
+        await sa.decide_range(db(cal=calendar(), rng=ending), ADMIN_MAKER, RANGE, "end_approve")
     assert err.value.code == "maker_checker"
     with pytest.raises(Invalid) as err:
         await sa.decide_range(db(cal=calendar(), rng=ending), CHECKER, RANGE, "end_reject")
@@ -657,7 +660,7 @@ async def test_decide_a_holiday_event() -> None:
     with pytest.raises(NotFound):
         await sa.decide_event(bad, CHECKER, "x", "approve")
     with pytest.raises(Forbidden) as err:
-        await sa.decide_event(db(event=event_row()), MAKER, EVENT, "approve")
+        await sa.decide_event(db(event=event_row()), ADMIN_MAKER, EVENT, "approve")
     assert err.value.code == "maker_checker"
     with pytest.raises(Conflict) as err:
         await sa.decide_event(db(event=event_row(status="approved")), CHECKER, EVENT, "approve")
@@ -747,7 +750,7 @@ async def test_decide_the_calendar_change_of_a_plan() -> None:
         await sa.decide_plan_calendar(db(plan=plan_row()), CHECKER, SOURCE, "approve", None)
     assert err.value.code == "nothing_pending"
     with pytest.raises(Forbidden) as err:
-        await sa.decide_plan_calendar(db(plan=waiting), MAKER, SOURCE, "approve", None)
+        await sa.decide_plan_calendar(db(plan=waiting), ADMIN_MAKER, SOURCE, "approve", None)
     assert err.value.code == "maker_checker"
     with pytest.raises(Invalid):
         await sa.decide_plan_calendar(db(plan=waiting), CHECKER, SOURCE, "reject", " ")
@@ -792,3 +795,17 @@ async def test_list_calendars_reports_the_last_sync_and_the_plans_waiting() -> N
         "degraded": True,
     }
     assert (out["plans"], out["plans_without_calendar"]) == (9, 7)
+
+
+@pytest.mark.asyncio
+async def test_contracting_decides_no_season_change() -> None:
+    """AA-1451: Product & operations proposes seasons but decides none of them, even another person's proposal."""
+    waiting = calendar(
+        pending_default_season="high", default_requested_by="someone-else", default_request_reason="Busy"
+    )
+    with pytest.raises(Forbidden) as err:
+        await sa.decide_default(db(cal=waiting), MAKER, CAL, approve=True)
+    assert err.value.code == "forbidden"
+    with pytest.raises(Forbidden) as err:
+        await sa.decide_range(db(cal=calendar(), rng=range_row(created_by="someone-else")), MAKER, RANGE, "approve")
+    assert err.value.code == "forbidden"

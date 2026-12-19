@@ -3,9 +3,10 @@
 - L7a: ``finance`` reads trip cases, prices, supply, operations, supplier bills and the catalog, and its write rights
   are exactly what they were (no payout, tech lead decision Q4).
 - The make / approve split: ``supplier.activate``, ``contract.publish`` and ``stop_sale.approve`` are their own
-  capabilities. Only the built-in ``admin`` holds them (AA-1451; ``contracting`` enters, and the A10e-2 pricing
-  checker holds them per request through its route-scoped grants); a role holding every other right of contracting but not these (the future custom maker
-  role, played here by a test role) is refused 403 before anything is read, and a holder passes the gate.
+  capabilities. Only the built-in ``admin`` holds them (AA-1451; ``contracting`` enters, and the A10e-2 pricing checker
+  holds them per request through its route-scoped grants); a role holding every other right of contracting but not these
+  (the future custom maker role, played here by a test role) is refused 403 before anything is read, and a holder passes
+  the gate.
 The HTTP flow on PostgreSQL is ``tests/integration/test_aa1150_make_approve.py``.
 """
 

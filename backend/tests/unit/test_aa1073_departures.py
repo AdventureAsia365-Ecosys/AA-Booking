@@ -36,8 +36,9 @@ ADMIN = Staff("a-1", None, "Admin", "admin", True, "admin")
 CONTRACTING = Staff("c-1", None, "Contracting", "contracting", True, "reviewer")
 SALES = Staff("u-1", None, "Sales One", "sales", True, "reviewer")
 CREATOR = Staff("w-1", None, "Writer", "content_creator", True, "reviewer")
-# AA-1155 T4.1: approving an allotment and ending another person's or one in force need b2b_desk.approve.
-DESK_CHECKER = Staff("c-1", None, "Contracting One", "contracting", True, "reviewer")
+# AA-1155 T4.1: approving an allotment and ending another person's or one in force need b2b_desk.approve (AA-1451:
+# admin only; same key as CONTRACTING, so a row CONTRACTING made is this checker's own).
+DESK_CHECKER = Staff("c-1", None, "Desk Checker", "admin", True, "admin")
 
 ALLOTMENTS_FRAGMENT = "FROM booking.departure_allotments a WHERE a.departure_id = ANY"
 USAGE_FRAGMENT = "FROM booking.b2b_hold_lines l"
@@ -448,8 +449,11 @@ def test_approve_by_another_person_ends_the_replaced_one() -> None:
 
 def test_approve_refuses_the_maker_and_too_many_seats() -> None:
     with pytest.raises(Forbidden) as exc:
-        run(allotments.approve(approve_conn(allot_row()), CONTRACTING, ALLOT, today=TODAY))
+        run(allotments.approve(approve_conn(allot_row()), DESK_CHECKER, ALLOT, today=TODAY))
     assert exc.value.code == "maker_checker"
+    with pytest.raises(Forbidden) as exc:  # AA-1451: Product & operations approves nothing
+        run(allotments.approve(approve_conn(allot_row(created_by="someone-else")), CONTRACTING, ALLOT, today=TODAY))
+    assert exc.value.code == "forbidden"
     conn = approve_conn(allot_row(seats=6), held=2, sold=1, others=live((OTHER, 3, 0)))
     with pytest.raises(Conflict) as exc:
         run(allotments.approve(conn, ADMIN, ALLOT, today=TODAY))
