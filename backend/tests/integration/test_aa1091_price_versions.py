@@ -194,8 +194,11 @@ async def test_state_machine_and_maker_checker(admin: asyncpg.Connection, pool: 
         assert err.value.code == "pending_exists"
     # The maker never approves; a stale diff is refused; then a second person publishes.
     async with pool.acquire() as conn, conn.transaction():
-        with pytest.raises(Forbidden) as err:
+        with pytest.raises(Forbidden) as err:  # AA-1451: Product & operations approves nothing
             await price_versions.approve(conn, _staff(MAKER), vid, sent["diff_sha256"])
+        assert err.value.code == "forbidden"
+        with pytest.raises(Forbidden) as err:  # the maker made an admin is still refused its own version
+            await price_versions.approve(conn, _staff(MAKER, "admin"), vid, sent["diff_sha256"])
         assert err.value.code == "maker_checker"
         with pytest.raises(Conflict) as err:
             await price_versions.approve(conn, _staff(CHECKER, "admin"), vid, "0" * 64)
@@ -564,8 +567,11 @@ async def test_calendar_no_overlap_holiday_event_and_matrix_seasons(
         with pytest.raises(Conflict) as err:
             await seasons_admin.request_plan_calendar(conn, _staff(CHECKER, "admin"), STAFF_TOUR, None, "Other")
         assert err.value.code == "calendar_change_pending"
-        with pytest.raises(Forbidden) as err:
+        with pytest.raises(Forbidden) as err:  # AA-1451: Product & operations approves nothing
             await seasons_admin.decide_plan_calendar(conn, _staff(MAKER), STAFF_TOUR, "approve", None)
+        assert err.value.code == "forbidden"
+        with pytest.raises(Forbidden) as err:  # the requester made an admin is still refused its own request
+            await seasons_admin.decide_plan_calendar(conn, _staff(MAKER, "admin"), STAFF_TOUR, "approve", None)
         assert err.value.code == "maker_checker"
         with pytest.raises(Invalid):
             await seasons_admin.decide_plan_calendar(conn, _staff(CHECKER, "admin"), STAFF_TOUR, "reject", None)

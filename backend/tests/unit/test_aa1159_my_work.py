@@ -120,14 +120,7 @@ def test_open_case_statuses_leave_out_only_the_closed_ones() -> None:
                 "supplier_bills_due_soon",
                 "contracts_ending_soon",  # AA-1177
                 "price_versions_ending",  # AA-1446
-                "supplier_bills_to_approve",
-                "stop_sales_to_review",
-                "suppliers_to_activate",
-                "price_versions_to_approve",
-                "addons_to_publish",
-                "season_changes_to_approve",
-                "holiday_events_to_approve",
-            ],
+            ],  # AA-1451: Product & operations enters only, so no approval queue
         ),
         (
             SALES,
@@ -500,8 +493,8 @@ def _placeholders_match(conn: ScriptedConn) -> None:
 @pytest.mark.parametrize(
     ("staff", "owner", "expected"),
     [
-        (CONTRACTING, False, ("u-5", False, True)),  # reviews stop-sales, never self-approves
-        (CONTRACTING, True, ("u-5", True, True)),  # the business owner while the switch is on
+        (ADMIN, False, ("a-1", False, True)),  # reviews stop-sales, never self-approves (AA-1451: admin only)
+        (ADMIN, True, ("a-1", True, True)),  # the business owner while the switch is on
         (SALES, False, ("u-1", False, False)),  # no stop_sale.approve: its stop-sale ranges are left out
     ],
 )
@@ -540,16 +533,17 @@ async def test_the_holiday_list_approvable_view(monkeypatch) -> None:
 
     monkeypatch.setattr(season_approvals.owner_reader.self_approval, "may_self_approve", _owner)
     conn = ScriptedConn()
-    await seasons_admin.list_events(conn, CONTRACTING, "vn", 2027, approvable=True)
+    await seasons_admin.list_events(conn, ADMIN, "vn", 2027, approvable=True)
     _placeholders_match(conn)
     listed = [(sql, args) for sql, args in conn.calls if "FROM booking.holiday_events e" in sql]
-    assert len(listed) == 1 and listed[0][1] == ("u-5", False, "VN", 2027)
+    assert len(listed) == 1 and listed[0][1] == ("a-1", False, "VN", 2027)
     assert " ".join(season_approvals.EVENT_APPROVABLE.split()) in listed[0][0]
     # without season.approve the view is empty (no query of the events)
-    assert FINANCE.can("pricing.read") and not FINANCE.can("season.approve")
-    none = ScriptedConn()
-    assert (await seasons_admin.list_events(none, FINANCE, None, None, approvable=True))["items"] == []
-    assert not [sql for sql, _ in none.calls if "FROM booking.holiday_events e" in sql]
+    for reader in (FINANCE, CONTRACTING):  # AA-1451: Product & operations approves no season either
+        assert reader.can("pricing.read") and not reader.can("season.approve")
+        none = ScriptedConn()
+        assert (await seasons_admin.list_events(none, reader, None, None, approvable=True))["items"] == []
+        assert not [sql for sql, _ in none.calls if "FROM booking.holiday_events e" in sql]
 
 
 def test_a_tile_that_cannot_be_read_says_so_and_the_others_load(make_client, stubbed, monkeypatch) -> None:

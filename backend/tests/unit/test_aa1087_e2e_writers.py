@@ -164,6 +164,9 @@ def test_the_identities_and_their_writes_are_exactly_the_reviewed_ones() -> None
                     e2e_staff.PRICE_VERSION_APPROVE_BATCH,  # A10e-10 (AA-1400): the maker's versions only
                     e2e_staff.CONTRACT_STATUS,
                     e2e_staff.SUPPLIER_ACTIVATE,  # AA-1158: the synthetic supplier starts pending
+                    # AA-1451: the maker's synthetic hotels and services start inactive (contracting approves nothing).
+                    e2e_staff.HOTEL_ACTIVATE,
+                    e2e_staff.SERVICE_ACTIVATE,
                     # A10e-6 (S290): the E2E owner's band changes and the maker's synthetic bills only.
                     e2e_staff.POLICY_APPROVE,
                     e2e_staff.POLICY_REJECT,
@@ -185,13 +188,13 @@ def test_the_identities_and_their_writes_are_exactly_the_reviewed_ones() -> None
     # The maker and the checker never share a write (maker-checker by identity).
     assert not (e2e_staff.E2E_WRITERS[MAKER].writes & e2e_staff.E2E_WRITERS[CHECKER].writes)
     # A10e-1 / A10e-5: the only extra permissions any identity ever holds, each on exactly one write whose body is fixed
-    # or checked.
+    # or checked; AA-1451: the pricing checker's decisions, each on a record the path names (checked synthetic).
     assert {email: dict(w.grants) for email, w in e2e_staff.E2E_WRITERS.items()} == {
         STAFF: {e2e_staff.DEPARTURE_CANCEL: frozenset({"trip_plan.write"})},
         MAKER: {},
         CHECKER: {},
         PRICING_MAKER: {e2e_staff.DESK_ENTRY: frozenset({"b2b_desk.book"})},
-        PRICING_CHECKER: {},
+        PRICING_CHECKER: dict(e2e_staff.PRICING_CHECKER_GRANTS),
         CUSTOM_MAKER: {},
     }
     assert dict(e2e_staff.BODY_RULES) == {e2e_staff.DEPARTURE_CANCEL: {"status": "cancelled"}}
@@ -220,9 +223,17 @@ def test_the_identities_and_their_writes_are_exactly_the_reviewed_ones() -> None
         e2e_staff.PRICE_VERSION_CREATE,  # A10e-11 (AA-1446)
         e2e_staff.PRICE_VERSION_REPEAT,  # A10e-11 (AA-1446)
     }
-    for writer in e2e_staff.E2E_WRITERS.values():
+    path_checked = {
+        w
+        for w in e2e_staff.PRICING_CHECKER_GRANTS
+        if w[1] in e2e_staff.SYNTHETIC_SQL or w[1] in e2e_staff.FINANCE_CHECKED
+    }
+    for email, writer in e2e_staff.E2E_WRITERS.items():
         assert set(writer.grants) <= writer.writes
-        assert set(writer.grants) <= set(e2e_staff.BODY_RULES) | set(e2e_staff.BODY_CHECKS)
+        checked = set(e2e_staff.BODY_RULES) | set(e2e_staff.BODY_CHECKS)
+        if email == PRICING_CHECKER:
+            checked |= path_checked
+        assert set(writer.grants) <= checked, email
 
 
 def test_every_allowed_write_is_a_real_route_with_a_synthetic_check() -> None:

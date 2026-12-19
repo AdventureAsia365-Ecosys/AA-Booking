@@ -80,7 +80,7 @@ async def admin(migrated_admin_dsn: str) -> AsyncIterator[asyncpg.Connection]:
     await ops.staff(
         conn,
         (ENTERER, "contracting"),
-        (CHECKER, "contracting"),
+        (CHECKER, "admin"),
         (ADMIN, "admin"),
         (ADMIN_2, "admin"),
         (SALES, "sales"),
@@ -191,7 +191,7 @@ async def test_done_when_sequence(client: Client, admin: asyncpg.Connection, wor
     _err(await c.post("/supplier-bills", json=_bill_body(world), headers=enterer), 422, "idempotency_key_required")
     bill = await _ok(await c.post("/supplier-bills", json=_bill_body(world), headers=_as(cis, ENTERER, "bill-k1")), 201)
     assert bill["status"] == "received" and bill["code"].startswith("BIL-") and bill["replayed"] is False
-    assert len(bill["lines"]) == 2 and bill["approve_blockers"] == ["maker_checker"]
+    assert len(bill["lines"]) == 2 and bill["approve_blockers"] == ["permission", "maker_checker"]
     again = await _ok(await c.post("/supplier-bills", json=_bill_body(world), headers=_as(cis, ENTERER, "bill-k1")))
     assert again["id"] == bill["id"] and again["replayed"] is True
     _err(
@@ -216,9 +216,15 @@ async def test_done_when_sequence(client: Client, admin: asyncpg.Connection, wor
     assert detail["actions"]["approve"] is True and detail["approve_blockers"] == []
 
     # Approve: maker-checker, then lines must add up.
-    _err(await c.post(f"/supplier-bills/{bill['id']}/approve", headers=enterer), 403, "maker_checker")
+    _err(
+        await c.post(f"/supplier-bills/{bill['id']}/approve", headers=enterer), 403, "forbidden"
+    )  # AA-1451: contracting approves nothing
     changed = await _ok(await c.patch(f"/supplier-bills/{bill['id']}", json={"amount": "400.00"}, headers=enterer))
-    assert changed["changed"] == ["amount"] and changed["approve_blockers"] == ["maker_checker", "lines_mismatch"]
+    assert changed["changed"] == ["amount"] and changed["approve_blockers"] == [
+        "permission",
+        "maker_checker",
+        "lines_mismatch",
+    ]
     _err(await c.post(f"/supplier-bills/{bill['id']}/approve", headers=checker), 409, "bill_not_ready")
     await _ok(await c.patch(f"/supplier-bills/{bill['id']}", json={"amount": "380.00"}, headers=enterer))
     approved = await _ok(await c.post(f"/supplier-bills/{bill['id']}/approve", headers=checker))
@@ -237,7 +243,7 @@ async def test_done_when_sequence(client: Client, admin: asyncpg.Connection, wor
     _err(
         await c.post(f"/supplier-bills/{bill['id']}/payouts", json=pay, headers=_as(cis, CHECKER, "po-0")),
         403,
-        "forbidden",
+        "maker_checker",  # AA-1451: CHECKER is an admin now, and its approver never records its payout
     )
     _err(
         await c.post(f"/supplier-bills/{bill['id']}/payouts", json=pay, headers=payer), 422, "idempotency_key_required"
@@ -402,7 +408,9 @@ async def test_maker_checker_follows_the_last_editor(client: Client, world: dict
         )
     )
     assert back["changed"] == ["lines"] and back["facts_edited_by"]["id"] == ENTERER
-    _err(await c.post(f"/supplier-bills/{bill['id']}/approve", headers=_as(cis, ENTERER)), 403, "maker_checker")
+    _err(
+        await c.post(f"/supplier-bills/{bill['id']}/approve", headers=_as(cis, ENTERER)), 403, "forbidden"
+    )  # AA-1451: contracting approves nothing
     approved = await _ok(await c.post(f"/supplier-bills/{bill['id']}/approve", headers=checker))
     assert approved["status"] == "approved" and approved["approved_by"]["id"] == CHECKER
     # An approved bill still offers Edit (its notes only).
@@ -433,7 +441,7 @@ async def test_lines_permissions_lists_and_summary(
     # A statement bill without a case, lines replaced by PATCH.
     stmt = _bill_body(world, bill_number="STMT-9", trip_case=None, amount="80.00", lines=[])
     bill = await _ok(await c.post("/supplier-bills", json=stmt, headers=_as(cis, ENTERER, "bill-stmt")), 201)
-    assert bill["trip_case"] is None and bill["approve_blockers"] == ["maker_checker", "no_lines"]
+    assert bill["trip_case"] is None and bill["approve_blockers"] == ["permission", "maker_checker", "no_lines"]
     patched = await _ok(
         await c.patch(
             f"/supplier-bills/{bill['id']}",

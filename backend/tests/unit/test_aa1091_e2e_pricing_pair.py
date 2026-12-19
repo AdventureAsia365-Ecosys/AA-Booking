@@ -94,8 +94,21 @@ def test_the_pair_shares_only_the_decisions_and_holds_one_grant() -> None:
         e2e_staff.PRICE_VERSION_APPROVE_BATCH,  # A10e-10 (AA-1400): the service refuses the maker's own versions
         e2e_staff.CONTRACT_STATUS,  # A10e-3: the service refuses the draft's maker (403 maker_checker)
     }
-    # A10e-5 (AA-1153 S289): the maker's only grant is b2b_desk.book on its synthetic desk entry; the checker has none.
-    assert dict(maker.grants) == {e2e_staff.DESK_ENTRY: frozenset({"b2b_desk.book"})} and not checker.grants
+    # A10e-5 (AA-1153 S289): the maker's only grant is b2b_desk.book on its synthetic desk entry. AA-1451: contracting
+    # approves nothing, so each checker decision holds exactly its one approval (the publish also activates packages).
+    assert dict(maker.grants) == {e2e_staff.DESK_ENTRY: frozenset({"b2b_desk.book"})}
+    assert dict(checker.grants) == {
+        **{route: frozenset({"price_version.approve"}) for route in e2e_staff.PRICE_DECISIONS},
+        e2e_staff.CONTRACT_STATUS: frozenset({"contract.publish", "supplier.activate"}),
+        e2e_staff.SUPPLIER_ACTIVATE: frozenset({"supplier.activate"}),
+        e2e_staff.HOTEL_ACTIVATE: frozenset({"supplier.activate"}),
+        e2e_staff.SERVICE_ACTIVATE: frozenset({"supplier.activate"}),
+        e2e_staff.POLICY_APPROVE: frozenset({"pricing_policy.approve"}),
+        e2e_staff.POLICY_REJECT: frozenset({"pricing_policy.approve"}),
+        e2e_staff.BILL_APPROVE: frozenset({"bill.approve"}),
+    }
+    assert set(checker.grants) == set(checker.writes)  # every checker write is a decision
+    assert not set(maker.grants) & set(checker.grants)  # the maker never holds an approval
     # AA-1158: the checker (never the maker) activates the maker's synthetic supplier, which starts pending.
     assert e2e_staff.SUPPLIER_ACTIVATE in checker.writes and e2e_staff.SUPPLIER_ACTIVATE not in maker.writes
     assert e2e_staff.SYNTHETIC_SQL[e2e_staff.SUPPLIER_ACTIVATE[1]] == ("supplier_ref", e2e_staff.SUPPLIER_SYNTHETIC_SQL)
@@ -263,13 +276,15 @@ def test_any_other_group_set_is_refused(email: str, groups: list[str]) -> None:
 
 @pytest.mark.parametrize("email", [MAKER, CHECKER])
 def test_reads_keep_the_contracting_permissions(email: str) -> None:
+    """AA-1451: a plain read of either identity holds contracting's rights and no approval (a grant is per write)."""
     cis = LocalCis()
     conn = ScriptedConn().on(IDENTITY_SELECT, _row(email))
     with _client(cis, conn) as c:
         r = c.get("/booking/staff/me", headers=auth(_token(cis, email)))
     assert r.status_code == 200, r.text
     assert r.json()["role"] == "contracting"
-    assert {"price_version.write", "price_version.approve", "trip_plan.write"} <= set(r.json()["permissions"])
+    assert {"price_version.write", "trip_plan.write"} <= set(r.json()["permissions"])
+    assert "price_version.approve" not in r.json()["permissions"]
     assert _guard_calls(conn) == []
 
 

@@ -28,6 +28,7 @@ from app.db import Database
 from tests.integration.conftest import apply_migrations
 from tests.integration.test_bk020_b2b import (  # noqa: F401 — fixtures admin, client, plan are used by name
     ADMIN,
+    CHECKER,
     DAY1,
     DAY1_DATE,
     MAKER,
@@ -140,15 +141,18 @@ async def test_generator_minimum_cutoff_and_allotments(
         admin, "b2b_partners", tenant_id=OTHER_TENANT, agency_name="Copperbay Trips", m2m_client_id=CRM_CLIENT
     )
     allot_url = f"/catalog/departures/{dep1['id']}/allotments"
+    # AA-1451: an admin proposes it, so the own-entry check is still the one that refuses its proposer.
     proposed = await _ok(
-        await c.post(allot_url, json={"partner_id": other, "seats": 3, "release_days_before": 10}, headers=maker), 201
+        await c.post(allot_url, json={"partner_id": other, "seats": 3, "release_days_before": 10}, headers=boss), 201
     )
     assert proposed["state"] == "pending" and proposed["partner"]["agency_name"] == "Copperbay Trips"
     dup = await c.post(allot_url, json={"partner_id": other, "seats": 2, "release_days_before": 10}, headers=sales)
     assert dup.status_code == 409 and "allotment_pending" in dup.text
-    own = await c.post(f"/catalog/allotments/{proposed['id']}/approve", headers=maker)
+    own = await c.post(f"/catalog/allotments/{proposed['id']}/approve", headers=boss)
     assert own.status_code == 403 and "maker_checker" in own.text
-    approved = await _ok(await c.post(f"/catalog/allotments/{proposed['id']}/approve", headers=boss))
+    contracting = await c.post(f"/catalog/allotments/{proposed['id']}/approve", headers=maker)
+    assert contracting.status_code == 403 and contracting.json()["detail"] == "forbidden"  # AA-1451: admin only
+    approved = await _ok(await c.post(f"/catalog/allotments/{proposed['id']}/approve", headers=_staff(cis, CHECKER)))
     assert approved["state"] == "in_force" and approved["used"] == 0
     listing = await _ok(await c.get(allot_url, headers=sales))
     assert listing["departure"]["allotted"] == 3 and listing["departure"]["available"] == 3
@@ -182,7 +186,7 @@ async def test_generator_minimum_cutoff_and_allotments(
     # Ending the allotment gives its seats back to everyone. AA-1155 T4.1: ending one in force is b2b_desk.approve.
     refused = await c.post(f"/catalog/allotments/{proposed['id']}/end", headers=sales)
     assert refused.status_code == 403 and refused.json()["detail"] == "forbidden"
-    ended = await _ok(await c.post(f"/catalog/allotments/{proposed['id']}/end", headers=maker))
+    ended = await _ok(await c.post(f"/catalog/allotments/{proposed['id']}/end", headers=boss))  # AA-1451: an admin
     assert ended["state"] == "ended" and ended["end_reason"] == "withdrawn"
     assert (await _b2b(c, _m2m(m2m)))[DAY1]["available"] == 3  # 6 - its own hold of 3
 

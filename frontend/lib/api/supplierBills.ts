@@ -1,7 +1,7 @@
 // lib/api/supplierBills.ts
 // AA-682 S4 (bk-030) — typed calls for supplier bills and payouts (backend routers/supplier_bills.py,
 // app/ops/supplier_bills.py). Read bill.read (admin, sales, contracting); enter / edit / cancel bill.write and approve
-// bill.approve (admin, contracting; never the person who entered the bill nor the one who last changed its amounts or
+// bill.approve (admin only, AA-1451; never the person who entered the bill nor the one who last changed its amounts or
 // lines, facts_edited_by); payouts payout.write (admin; never on a bill they entered or last changed). Money is a decimal string, never a float.
 //
 //   GET    /booking/supplier-bills?status&supplier_id&case&overdue&due_before&due_soon&approvable&q&limit&offset
@@ -86,7 +86,7 @@ export type ApproveBlocker = "not_received" | "permission" | "maker_checker" | "
 
 export const APPROVE_BLOCKER_LABEL: Record<ApproveBlocker, string> = {
   not_received: "Only a received bill is approved.",
-  permission: "Approving needs the contracting or admin role.",
+  permission: "Approving needs the admin role.",
   maker_checker: "You entered this bill or last changed its amounts or lines: another person approves it.",
   no_lines: "Match the bill to at least one confirmed supplier booking first.",
   lines_mismatch: "The lines do not add up to the bill amount yet.",

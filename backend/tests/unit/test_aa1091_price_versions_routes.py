@@ -19,7 +19,10 @@ from app.pricing import seasons_admin
 from app.settings import Settings
 from tests.unit.fakes import ScriptedConn
 
-MAKER = Staff("maker-1091", None, "Invented Maker", "contracting", True, None)
+# The routes are checked with services stubbed, so this staff holds both the writes and the approvals: since AA-1451
+# only admin approves (Product & operations, PRODUCT below, makes and approves nothing).
+MAKER = Staff("maker-1091", None, "Invented Maker", "admin", True, None)
+PRODUCT = Staff("product-1091", None, "Invented Buyer", "contracting", True, None)
 SALES = Staff("sales-1091", None, "Invented Seller", "sales", True, None)
 CONTENT = Staff("content-1091", None, "Invented Writer", "content_creator", True, None)
 SOURCE = "aa109100-0000-4000-8000-0000000000b1"
@@ -188,7 +191,18 @@ def test_permissions_are_checked_before_the_service(calls: list[Any], as_staff: 
         ("post", EVENTS, EVENT_BODY),
     ):
         assert sales.request(method, url, json=body).status_code == 403, url
-    assert [name for name, *_ in calls] == ["get_version"]
+    # AA-1451: Product & operations makes versions and seasons but approves none of them (the gate, before the service).
+    product = as_staff(PRODUCT)
+    for method, url, body in (
+        ("post", f"{PV}/approve", {"diff_sha256": SHA}),
+        ("post", f"{PV}/reject", {"reason": "No"}),
+        ("post", "/booking/catalog/price-versions/approve-batch", {"items": [{"id": VID, "diff_sha256": SHA}]}),
+        ("get", "/booking/catalog/price-versions/review-sheet", None),
+        ("post", f"{CALS}/{CAL}/default/approve", {}),
+    ):
+        assert product.request(method, url, json=body).status_code == 403, url
+    assert product.post(f"{PV}/submit", json={}).status_code == 200
+    assert [name for name, *_ in calls] == ["get_version", "submit"]
 
 
 @pytest.mark.parametrize(

@@ -31,7 +31,7 @@ VID = "aa109100-0000-4000-8000-0000000000c3"
 OLDER = "aa109100-0000-4000-8000-0000000000c2"
 CAL = "aa109100-0000-4000-8000-0000000000d1"
 STAMP = datetime(2031, 2, 1, 9, 0, tzinfo=UTC)
-MAKER = Staff("maker-1091", None, "Invented Maker", "contracting", True, None)
+MAKER = Staff("maker-1091", None, "Invented Maker", "admin", True, None)  # AA-1451: approvers are admins
 CHECKER = Staff("checker-1091", None, "Invented Checker", "admin", True, None)
 SALES = Staff("sales-1091", None, "Invented Seller", "sales", True, None)
 CONTENT = Staff("content-1091", None, "Invented Writer", "content_creator", True, None)

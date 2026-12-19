@@ -140,7 +140,8 @@ async def test_change_needs_a_second_person_and_never_applies_backwards(
     assert (await policy_values.load(admin, today)).quote_validity_days == 14
 
     own = await client.post(f"/policy/{version['id']}/approve", headers=h[MAKER])
-    assert own.status_code == 403 and own.json()["detail"] == "own_row"
+    # AA-1451: contracting approves no pricing parameter (the approver group check, before its own-row rule).
+    assert own.status_code == 403 and own.json()["detail"] == "approver_group"
     finance = await client.post(f"/policy/{version['id']}/approve", headers=h[FINANCE])
     assert finance.status_code == 403 and finance.json()["detail"] == "approver_group"
     approved = await client.post(f"/policy/{version['id']}/approve", headers=h[CHECKER])
@@ -161,9 +162,10 @@ async def test_change_needs_a_second_person_and_never_applies_backwards(
     assert sorted(r["action"] for r in audit) == ["pricing_policy.approved", "pricing_policy.submitted"]
 
     # Back to the seed value (a new version; the later approval of the same day wins).
-    back = await client.post("/policy", json={**change, "value": 14, "reason": "Back to 14"}, headers=h[CHECKER])
+    # AA-1451: Product & operations proposes, the admin approves.
+    back = await client.post("/policy", json={**change, "value": 14, "reason": "Back to 14"}, headers=h[MAKER])
     assert back.status_code == 201, back.text
-    restored = await client.post(f"/policy/{back.json()['id']}/approve", headers=h[MAKER])
+    restored = await client.post(f"/policy/{back.json()['id']}/approve", headers=h[CHECKER])
     assert restored.status_code == 200, restored.text
     assert (await policy_values.load(admin, today)).quote_validity_days == 14
 

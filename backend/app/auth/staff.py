@@ -40,13 +40,13 @@ prices, supply, operations, supplier bills and the catalog (``trip_case.read``, 
 **Make / approve split (AA-1150).** Three approval capabilities are separate from the write rights that make the work:
 ``supplier.activate`` (activate a supplier), ``contract.publish`` (publish a supplier contract) and
 ``stop_sale.approve`` (review a pending stop-sale, approve or reject the end of one). A role with ``supply.write`` /
-``stop_sale.write`` alone makes the work and a second person approves it. The built-in ``admin`` and ``contracting``
-roles hold all three. AA-1155 T4.1 (root spec R4.3) splits the rest: ``pricing.approve`` (approve / reject a pricing
-rule, FX rate or cancellation policy, approve an agency tier discount or rate card, approve a departure price
-adjustment, reject another person's pending one or withdraw one in force), ``b2b_desk.approve`` the same for an agency
-allotment, and ``supplier.activate`` also for activating a hotel or a service (one a maker without it creates starts
-``inactive``). Each is checked in the service (403 ``forbidden``); the maker still withdraws its own PENDING price
-adjustment or allotment with the write right.
+``stop_sale.write`` alone makes the work and a second person approves it. Only the built-in ``admin`` role holds them
+(AA-1451, :data:`APPROVER_ROLES`; ``contracting`` held them until 19/12/2026 and keeps the write rights). AA-1155 T4.1
+(root spec R4.3) splits the rest: ``pricing.approve`` (approve / reject a pricing rule, FX rate or cancellation policy,
+approve an agency tier discount or rate card, approve a departure price adjustment, reject another person's pending one
+or withdraw one in force), ``b2b_desk.approve`` the same for an agency allotment, and ``supplier.activate`` also for
+activating a hotel or a service (one a maker without it creates starts ``inactive``). Each is checked in the service
+(403 ``forbidden``); the maker still withdraws its own PENDING price adjustment or allotment with the write right.
 
 **Dev-only E2E write identities (AA-1087, root ADR 0006a A10e).** Three more WORKFORCE E2E users may write, each only
 its own allow-listed routes, only on Dev and only on a synthetic agency's record (:mod:`app.auth.e2e_staff`): a staff
@@ -56,7 +56,8 @@ user may also cancel a synthetic departure (body exactly ``{"status": "cancelled
 ``trip_plan.write`` (``Staff.e2e_grants``), which its ``sales`` role lacks. A10e-2 (AA-1091 S279): a pricing maker
 (the CIS A10d address with the "Pricing team" preset, ``cis-customer_success`` + ``booking-contracting``) and a pricing
 checker (``booking-contracting``) run the price steps on synthetic trip plans only; the workbook import checks its
-tours inside the route (``Staff.e2e_writer``).
+tours inside the route (``Staff.e2e_writer``). AA-1451: ``contracting`` approves nothing, so each checker decision
+holds its one approval for that request only (``E2EWriter.grants``), like the A10e-1 cancel.
 
 **Dev-only E2E owner (AA-1176, root ADR 0006a A10h; :func:`app.auth.e2e_owner.check_session`).** The WORKFORCE
 address ``e2e-owner@`` with exactly ``cis-admin`` + ``booking-admin`` is a plain administrator session (not read-only),
@@ -116,6 +117,11 @@ STAFF_ROLES = ("admin", "sales", "contracting", "content_creator", "finance")  #
 # AA-1432 (owner meeting 17/12/2026): the standard roles a person is given: Admin, "B2B desk" (sales) and "Product &
 # operations" (contracting). content_creator and finance stay for the WORKFORCE groups that still name them.
 STANDARD_ROLES = ("admin", "sales", "contracting")
+# AA-1451 (tech lead 18/12/2026): only Admin approves. The ten approvals Product & operations (contracting) held after
+# the AA-1150 / AA-1155 make / approve split (prices, price versions, seasons, pricing policy, suppliers, contracts,
+# stop-sales, add-ons, the B2B desk, supplier bills) belong to this set; contracting keeps every entry right (the
+# matching .write). The business owner holds Admin, so she keeps approving; the two-person rules (AA-1158) stay.
+APPROVER_ROLES: frozenset[str] = frozenset({"admin"})
 # BRIDGE: CIS role (bridge token cis_role) → Booking role on first provisioning (ERD v2 identity note).
 ROLE_FROM_CIS = {"admin": "admin", "reviewer": "sales", "content": "content_creator"}
 AUTO_ACTIVE_CIS_ROLES = frozenset({"admin"})
@@ -158,40 +164,40 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "staff.directory": frozenset({"admin", "sales", "contracting"}),  # StaffPicker (D4)
     # Margins, net costs and FX are commercial data: sales quote, contracting owns rates (ADR 0005 d8).
     "pricing.read": frozenset({"admin", "sales", "contracting", "finance"}),
-    # New pricing rule / FX rows and their approval (maker-checker, bk-007): contracting owns rates, admin backs up.
+    # New pricing rule / FX rows (maker-checker, bk-007): contracting enters rates, admin approves them (AA-1451).
     "pricing.write": frozenset({"admin", "contracting"}),
     # AA-1155 T4.1 (make / approve split, root spec R4.3): the checker side of pricing.write is its own capability.
     # Approving or rejecting a pricing rule, FX rate or cancellation policy, approving an agency tier discount or rate
     # card, approving a departure price adjustment and ending another person's or one in force need pricing.approve;
-    # making a row and withdrawing one's own pending row stay pricing.write. Admin and the built-in contracting hold
-    # both (a custom role never holds an approval).
-    "pricing.approve": frozenset({"admin", "contracting"}),
+    # making a row and withdrawing one's own pending row stay pricing.write. AA-1451: only admin holds the approval
+    # (a custom role never holds an approval).
+    "pricing.approve": APPROVER_ROLES,
     # Supply (bk-008, ADR 0005 d8): contracting owns suppliers and contracts; sales reads them to quote.
     "supply.read": frozenset({"admin", "sales", "contracting", "finance"}),
     "supply.write": frozenset({"admin", "contracting"}),
     # AA-1150 (make / approve split): approving supply is its own capability, never implied by supply.write. Activating
     # a supplier (POST /suppliers/{ref}/activate) and publishing a contract (status published; still never by the
-    # draft's maker, 403 maker_checker) = admin and the built-in contracting ("Product & operations"), which keep both
-    # so the A10e-2 pricing checker and the CIS "Pricing team" preset work as before. A later custom maker role holds
-    # supply.write without them. AA-1155 T4.1: activating a hotel or a service needs supplier.activate as well.
-    "supplier.activate": frozenset({"admin", "contracting"}),
-    "contract.publish": frozenset({"admin", "contracting"}),
+    # draft's maker, 403 maker_checker) = admin only (AA-1451; the built-in contracting, "Product & operations", keeps
+    # supply.write and enters; the A10e-2 pricing checker holds them per route, app.auth.e2e_staff). A custom maker role
+    # holds supply.write without them. AA-1155 T4.1: activating a hotel or a service needs supplier.activate as well.
+    "supplier.activate": APPROVER_ROLES,
+    "contract.publish": APPROVER_ROLES,
     # AA-1145 (bk-060; T13 review 2.4): set, review and end a stop-sale on a supplier contract. Contracting (shown as
     # "Product & operations") and admin; sales never (403). A new stop-sale is in effect at once; its review and the
     # end of an approved one take a second person (403 maker_checker + CHECKs).
     "stop_sale.write": frozenset({"admin", "contracting"}),
     # AA-1150: setting a stop-sale, withdrawing one's own and asking to end one stay stop_sale.write; reviewing a
     # pending stop-sale (approve / reject) and approving or rejecting its end need stop_sale.approve (also on the
-    # stop-sale ranges of season calendars). Admin and contracting hold both.
-    "stop_sale.approve": frozenset({"admin", "contracting"}),
+    # stop-sale ranges of season calendars). Admin and contracting hold the write; only admin approves (AA-1451).
+    "stop_sale.approve": APPROVER_ROLES,
     # AA-1151 (bk-068, PR-29 B1): add-on offers, the optional activities AA sells per place and day. Every staff role
     # reads them (no net is shown); AA content staff (content_creator) and contracting create and edit a draft (rules,
-    # places, display order); publishing is the second person's approval (admin, contracting), never one of the
+    # places, display order); publishing is the second person's approval (admin only, AA-1451), never one of the
     # draft's writers (403 maker_checker + a CHECK), an approve-class name a custom role never holds. The net price and
     # the contract stay supply.write.
     "addon.read": frozenset({"admin", "sales", "contracting", "content_creator", "finance"}),
     "addon.write": frozenset({"admin", "contracting", "content_creator"}),
-    "addon.approve": frozenset({"admin", "contracting"}),
+    "addon.approve": APPROVER_ROLES,
     # CIS catalog reads (content is read-only in Booking, O7): every staff role, content creators included.
     "catalog.read": frozenset({"admin", "sales", "contracting", "content_creator", "finance"}),
     # Commercial row of a catalog tour (sellable, trip style, price hint, notes; bk-009): contracting + admin.
@@ -220,12 +226,12 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "b2b_desk.write": frozenset({"admin", "sales", "contracting"}),
     # AA-1075 (bk-047, root S275 study bk-11 / bk-14): enter a booking for an agency (e-mail / chat), cancel or reduce
     # one for it and ask for a lower cancellation fee = admin, sales (who talk to agencies). A price below the floor
-    # margin and a lower cancellation fee need a second person with b2b_desk.approve = admin, contracting (who own
-    # the pricing), never the one who asked (maker-checker, 403 maker_checker + CHECKs). Not in preview sessions.
+    # margin and a lower cancellation fee need a second person with b2b_desk.approve = admin (AA-1451; contracting
+    # held it before), never the one who asked (maker-checker, 403 maker_checker + CHECKs). Not in preview sessions.
     # AA-1155 T4.1: approving an agency allotment and ending another person's or one in force also need
     # b2b_desk.approve (proposing one and withdrawing one's own pending one stay b2b_desk.write).
     "b2b_desk.book": frozenset({"admin", "sales"}),
-    "b2b_desk.approve": frozenset({"admin", "contracting"}),
+    "b2b_desk.approve": APPROVER_ROLES,
     # Operations (bk-026, AA-682 S1): supplier bookings of a sold trip and their documents. Every operational role
     # books and chases suppliers (no separate ops role yet, design D16); content creators do not.
     "ops.read": frozenset({"admin", "sales", "contracting", "finance"}),
@@ -238,13 +244,14 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "billing.write": frozenset({"admin", "sales", "finance"}),
     "payment.verify": frozenset({"admin"}),
     # Supplier bills and payouts (bk-030, AA-682 S4, design §5): contracting (who books suppliers), finance and admin
-    # read them; contracting and admin enter and approve bills, never their own (maker-checker); only an admin records a
-    # payout, never on a bill they entered. Not in preview sessions (payout references are bank references).
+    # read them; contracting and admin enter bills, admin approves them (AA-1451), never their own (maker-checker);
+    # only an admin records a payout, never on a bill they entered. Not in preview sessions (payout references are
+    # bank references).
     # AA-1432 (owner meeting 17/12/2026): the standard role "B2B desk" (sales) sees no supplier bill money, as the
     # retired custom role of AA-1393 did, so sales no longer reads bills (nor the masked bank list, which needs it).
     "bill.read": frozenset({"admin", "contracting", "finance"}),
     "bill.write": frozenset({"admin", "contracting"}),
-    "bill.approve": frozenset({"admin", "contracting"}),
+    "bill.approve": APPROVER_ROLES,
     "payout.write": frozenset({"admin"}),
     # AA-1158 part 2 (bk-067, tech lead S285 Q10): supplier bank accounts. Entering one (pending) = admin, contracting,
     # finance (and the content + operations custom role, entry only); reading the full details (they are KMS-encrypted,
@@ -273,22 +280,22 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "profit.read": frozenset({"admin", "finance"}),
     # AA-1091 (bk-050, root ADR 0005b d6 / d15, Q5): the pricing policy parameters (quote validity, surcharge rules,
     # auto-publish threshold, deposits, ...). Everyone who prices or bills reads them; contracting and finance propose
-    # a change; the product / pricing lead (contracting, admin) approves the price parameters and finance (admin
+    # a change; the administrator approves the price parameters (AA-1451; contracting before) and finance (admin
     # backs up) the FX, tax, surcharge and payment ones, never the change's maker (403 own_row + a table CHECK).
     "pricing_policy.read": frozenset({"admin", "sales", "contracting", "finance"}),
     "pricing_policy.write": frozenset({"admin", "contracting", "finance"}),
-    "pricing_policy.approve": frozenset({"admin", "contracting"}),
+    "pricing_policy.approve": APPROVER_ROLES,
     "pricing_policy.approve_finance": frozenset({"admin", "finance"}),
     # AA-1096 (bk-056, S279 thresholds program): the data retention windows on Pricing > Policy are a DM-7.5 decision;
     # only the administrator approves them (a finance or contracting maker proposes; never the maker, as above).
     "pricing_policy.approve_admin": frozenset({"admin"}),
     # AA-1091 (bk-054 / bk-055, root ADR 0005b d6): hand prices are price list versions and seasons are calendars. The
-    # customer-service maker (contracting) drafts and submits; the product / pricing lead (contracting, admin) approves,
+    # customer-service maker (contracting) drafts and submits; the administrator (AA-1451; contracting before) approves,
     # rejects or withdraws a published one, never their own version (403 maker_checker + table CHECKs).
     "price_version.write": frozenset({"admin", "contracting"}),
-    "price_version.approve": frozenset({"admin", "contracting"}),
+    "price_version.approve": APPROVER_ROLES,
     "season.write": frozenset({"admin", "contracting"}),
-    "season.approve": frozenset({"admin", "contracting"}),
+    "season.approve": APPROVER_ROLES,
 }
 
 # AA-911 D-1: the most a Preview-client session may do, intersected with its role's permissions. Reads only; the admin

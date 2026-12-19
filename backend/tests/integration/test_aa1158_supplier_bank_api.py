@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import uuid
 from collections.abc import AsyncIterator
 from typing import Any
@@ -577,7 +578,7 @@ async def test_the_b2b_desk_role_never_sees_bank_activity_on_the_supplier(
         return sorted(a for a in actions if a.startswith("supplier_bank_account."))
 
     seen = await _ok(await c.get(f"/suppliers/{sid}", headers=desk))
-    assert bank_rows(seen) == [] and "•••• 1234" not in json.dumps(seen, default=str)
+    assert bank_rows(seen) == [] and "•••• 1234" not in json.dumps(seen, default=str, ensure_ascii=False)
     assert [a["action"] for a in seen["recent_activity"]] == ["supplier.updated"]  # the rest of the activity stays
     for reader in (owner, sales):
         assert bank_rows(await _ok(await c.get(f"/suppliers/{sid}", headers=reader))) == [
@@ -590,7 +591,9 @@ async def test_the_b2b_desk_role_never_sees_bank_activity_on_the_supplier(
     auditor = {"Authorization": "Bearer " + cis.workforce.token(["cis-custom", "booking-custom"], sub=auditor_sub)}
     logged = await _ok(await c.get("/audit-logs", params={"entity_id": sid}, headers=auditor))
     assert [i["action"] for i in logged["items"]] == ["supplier.updated"]
-    assert "1234" not in json.dumps(logged, default=str)
+    # The last 4 on their own: a bare substring test also met the microseconds of a timestamp or a uuid (S316 CI).
+    logged_text = json.dumps(logged, default=str, ensure_ascii=False)
+    assert not re.search(r"(?<![0-9a-fA-F.:-])1234(?![0-9a-fA-F-])", logged_text)
     in_full = await _ok(await c.get("/audit-logs", params={"entity_id": sid}, headers=owner))
     assert sorted(i["action"] for i in in_full["items"]) == [
         "supplier.updated",
