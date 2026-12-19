@@ -20,6 +20,8 @@ The migration-only PR of AA-1447 (MIG-4; the code PR carries the full note, `AA-
 
 - `migrations/NEXT_bk_tour_dmc_display.sql` (contract: a column on an existing table and a new table).
 - `docs/context/migrations.md`: the file's entry.
+- `backend/app/b2b/partner_restore_drill.py`: the new table (it carries `partner_id`) joins the per-agency restore
+  drill footprint (`EXTRA`, no personal data, so not in the erasure census), as bk-098 and bk-099 did.
 
 ## Tradeoffs
 
@@ -30,4 +32,5 @@ The migration-only PR of AA-1447 (MIG-4; the code PR carries the full note, `AA-
 
 - Applied on Dev by Infra Migration Apply once every job table is idle; the running code reads none of it.
 - DM-7.1: the retention row of `booking.partner_dmc_display` is in the root PR of the same wave.
-- No test needed: the code PR's PostgreSQL tests replay this file.
+- PostgreSQL tests replay this file; `tests/integration/test_aa1117_partner_restore_drill.py` fails while a table
+  with a partner key is in neither drill list, so it runs on this PR.
