@@ -995,7 +995,7 @@ agency and tour, NULLS NOT DISTINCT), its own `dmc_display` and, on a one-tour `
 (`supplier_id`, NULL = the tour's chosen DMC); current state, every change audited by the code; SELECT, INSERT,
 UPDATE, DELETE to `booking`. No personal data.
 
-### `bk-NEXT_bk` (AA-1448: hotels like DMCs — needs `bk-003`, `bk-008`, `bk-019`)
+### `bk-104` (AA-1448: hotels like DMCs — needs `bk-003`, `bk-008`, `bk-019`)
 
 A **contract** file (MIG-4; the code PR raises readiness to it). `trip_plans.hotel_display` (`dmc` | `aa` | `both`,
 default `dmc`: agencies see the tour priced with the DMC's hotels; `aa`: with the hotels AA assigned; `both`: the two

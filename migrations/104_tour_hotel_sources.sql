@@ -1,4 +1,4 @@
--- Migration bk-NEXT_bk: AA-1448 — hotels like DMCs: AA can assign an independent hotel to a night of a tour, and AA
+-- Migration bk-104: AA-1448 — hotels like DMCs: AA can assign an independent hotel to a night of a tour, and AA
 -- chooses, per tour and per agency, whether agencies see the DMC's hotel, AA's hotel or both as price options.
 --
 -- Owner: AA-Booking (key bk-NNN). AA-CIS-Infra Migration Sync copies it byte for byte to db/migrations/booking/ and
@@ -21,7 +21,7 @@
 --      night left the itinerary (audited).
 --   3. booking.partner_hotel_display: one agency's override, for one tour (trip_plan_id) or every tour (NULL): its own
 --      hotel_display. A tour row beats the every-tour row, which beats the tour's choice.
---   4. Register bk-NEXT_bk.
+--   4. Register bk-104.
 --
 -- Class: contract (root ADR 0017 d3: a column on an existing table and two new tables). MIG-4: shipped alone in a
 -- migration-only PR, applied on Dev, then the AA-1448 code PR raises readiness to it. The running code selects no new
@@ -33,10 +33,10 @@
 -- PostgreSQL 15; the CHECK validates about a thousand rows); lock_timeout 5s.
 -- Re-runnable (the Integration Tests replay every file): IF NOT EXISTS, DROP CONSTRAINT IF EXISTS + ADD,
 -- ON CONFLICT DO NOTHING.
--- Number: NEXT_bk is the placeholder tools/github/mig_number.py numbers at ship (owner main max + 1).
+-- Number: 104 is the placeholder tools/github/mig_number.py numbers at ship (owner main max + 1).
 -- Undo (a later bk- file, after the code is reverted): DROP TABLE booking.partner_hotel_display,
 -- booking.trip_plan_hotel_assignments, ALTER TABLE booking.trip_plans DROP COLUMN hotel_display, DELETE the
--- bk-NEXT_bk row of shared.schema_versions.
+-- bk-104 row of shared.schema_versions.
 
 BEGIN;
 
@@ -46,12 +46,12 @@ SET LOCAL statement_timeout = '1min';
 DO $$
 BEGIN
     IF current_user <> 'bk_owner' THEN
-        RAISE EXCEPTION 'bk-NEXT_bk: expected to run as bk_owner (live owner of schema booking), running as %',
+        RAISE EXCEPTION 'bk-104: expected to run as bk_owner (live owner of schema booking), running as %',
             current_user;
     END IF;
     IF to_regclass('booking.trip_plans') IS NULL OR to_regclass('booking.b2b_partners') IS NULL
        OR to_regclass('booking.hotels') IS NULL OR to_regclass('booking.hotel_room_types') IS NULL THEN
-        RAISE EXCEPTION 'bk-NEXT_bk: needs bk-003, bk-008 and bk-019 first';
+        RAISE EXCEPTION 'bk-104: needs bk-003, bk-008 and bk-019 first';
     END IF;
 END $$;
 
@@ -62,7 +62,7 @@ ALTER TABLE booking.trip_plans DROP CONSTRAINT IF EXISTS trip_plans_hotel_displa
 ALTER TABLE booking.trip_plans
     ADD CONSTRAINT trip_plans_hotel_display_chk CHECK (hotel_display IN ('dmc', 'aa', 'both'));
 COMMENT ON COLUMN booking.trip_plans.hotel_display IS
-    'conf:commercial; bk-NEXT_bk (AA-1448): dmc = agencies see the tour priced with the DMC''s hotels, aa = with the '
+    'conf:commercial; bk-104 (AA-1448): dmc = agencies see the tour priced with the DMC''s hotels, aa = with the '
     'hotels AA assigned (booking.trip_plan_hotel_assignments), both = the two as price options. An agency override '
     '(booking.partner_hotel_display) beats it.';
 
@@ -88,21 +88,21 @@ CREATE UNIQUE INDEX IF NOT EXISTS trip_plan_hotel_assignments_uq
 CREATE INDEX IF NOT EXISTS trip_plan_hotel_assignments_hotel_idx
     ON booking.trip_plan_hotel_assignments (hotel_id);
 COMMENT ON TABLE booking.trip_plan_hotel_assignments IS
-    'bk-NEXT_bk (AA-1448): the independent hotel AA assigns to one night of a tour instead of the DMC''s hotel, with '
+    'bk-104 (AA-1448): the independent hotel AA assigns to one night of a tour instead of the DMC''s hotel, with '
     'the room type that prices it. Current state (one row per tour and night); the code checks the fit and audits '
     'every change (trip_plan.hotel_assigned / .hotel_unassigned / .hotel_assignment_dropped). Read by '
     'app.catalog.tour_hotels and app.b2b.hotel_choice.';
 COMMENT ON COLUMN booking.trip_plan_hotel_assignments.night_no IS
-    'bk-NEXT_bk: the tour day whose night it is (as trip_plan_components.day_no); in the itinerary while below the '
+    'bk-104: the tour day whose night it is (as trip_plan_components.day_no); in the itinerary while below the '
     'tour''s duration in days.';
 COMMENT ON COLUMN booking.trip_plan_hotel_assignments.hotel_id IS
-    'conf:commercial; bk-NEXT_bk: the hotel AA assigns (never shown to an agency).';
+    'conf:commercial; bk-104: the hotel AA assigns (never shown to an agency).';
 COMMENT ON COLUMN booking.trip_plan_hotel_assignments.room_type_id IS
-    'conf:commercial; bk-NEXT_bk: the room type of that hotel that prices the night.';
+    'conf:commercial; bk-104: the room type of that hotel that prices the night.';
 COMMENT ON COLUMN booking.trip_plan_hotel_assignments.note IS
-    'conf:commercial; bk-NEXT_bk: why the assignment (staff note).';
+    'conf:commercial; bk-104: why the assignment (staff note).';
 COMMENT ON COLUMN booking.trip_plan_hotel_assignments.assigned_by IS
-    'bk-NEXT_bk: staff cis_user_id of the last writer.';
+    'bk-104: staff cis_user_id of the last writer.';
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON booking.trip_plan_hotel_assignments TO booking;
 
@@ -127,14 +127,14 @@ CREATE UNIQUE INDEX IF NOT EXISTS partner_hotel_display_uq
 CREATE INDEX IF NOT EXISTS partner_hotel_display_plan_idx
     ON booking.partner_hotel_display (trip_plan_id) WHERE trip_plan_id IS NOT NULL;
 COMMENT ON TABLE booking.partner_hotel_display IS
-    'bk-NEXT_bk (AA-1448): one B2B partner''s override of which hotels price the tours it sees, for one tour '
+    'bk-104 (AA-1448): one B2B partner''s override of which hotels price the tours it sees, for one tour '
     '(trip_plan_id) or for every tour (NULL). A tour row beats the every-tour row, which beats '
     'booking.trip_plans.hotel_display. Current state (one row per partner and tour); every change is audited '
     '(partner_hotel_display.set / .removed). Read by app.b2b.hotel_choice.';
 COMMENT ON COLUMN booking.partner_hotel_display.hotel_display IS
-    'conf:commercial; bk-NEXT_bk: dmc = the DMC''s hotels, aa = the hotels AA assigned, both = the two as options.';
-COMMENT ON COLUMN booking.partner_hotel_display.note IS 'conf:commercial; bk-NEXT_bk: why the change (staff note).';
-COMMENT ON COLUMN booking.partner_hotel_display.updated_by IS 'bk-NEXT_bk: staff cis_user_id of the last writer.';
+    'conf:commercial; bk-104: dmc = the DMC''s hotels, aa = the hotels AA assigned, both = the two as options.';
+COMMENT ON COLUMN booking.partner_hotel_display.note IS 'conf:commercial; bk-104: why the change (staff note).';
+COMMENT ON COLUMN booking.partner_hotel_display.updated_by IS 'bk-104: staff cis_user_id of the last writer.';
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON booking.partner_hotel_display TO booking;
 
@@ -144,17 +144,17 @@ DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM booking.trip_plans
                WHERE hotel_display IS NULL OR hotel_display NOT IN ('dmc', 'aa', 'both')) THEN
-        RAISE EXCEPTION 'bk-NEXT_bk: a trip plan has no valid hotel_display';
+        RAISE EXCEPTION 'bk-104: a trip plan has no valid hotel_display';
     END IF;
     IF to_regclass('booking.trip_plan_hotel_assignments') IS NULL
        OR to_regclass('booking.partner_hotel_display') IS NULL THEN
-        RAISE EXCEPTION 'bk-NEXT_bk: a new table was not created';
+        RAISE EXCEPTION 'bk-104: a new table was not created';
     END IF;
 END
 $$;
 
 INSERT INTO shared.schema_versions (version, applied_at, description)
-VALUES ('bk-NEXT_bk', now(),
+VALUES ('bk-104', now(),
         'AA-1448: hotels like DMCs (trip_plans.hotel_display, trip_plan_hotel_assignments, partner_hotel_display)')
 ON CONFLICT (version) DO NOTHING;
 

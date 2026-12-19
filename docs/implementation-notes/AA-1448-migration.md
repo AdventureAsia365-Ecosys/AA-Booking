@@ -1,8 +1,8 @@
 # AA-1448 — migration: hotels like DMCs (AA's independent hotels, the tour's choice, agency overrides)
 
 The migration-only PR of AA-1448 (MIG-4; the code PR carries the full note, `AA-1448.md`). File
-`migrations/NEXT_bk_tour_hotel_sources.sql` (numbered at ship by `tools/github/mig_number.py`; the code names it
-`bk-NEXT_bk` until then).
+`migrations/104_tour_hotel_sources.sql` (numbered at ship by `tools/github/mig_number.py`; the code names it
+`bk-104` until then).
 
 ## Decisions
 
@@ -23,7 +23,7 @@ The migration-only PR of AA-1448 (MIG-4; the code PR carries the full note, `AA-
 
 ## Changed
 
-- `migrations/NEXT_bk_tour_hotel_sources.sql` (contract: a column on an existing table and two new tables).
+- `migrations/104_tour_hotel_sources.sql` (contract: a column on an existing table and two new tables).
 - `docs/context/migrations.md`: the file's entry.
 - `backend/app/b2b/partner_restore_drill.py`: `booking.partner_hotel_display` (it carries `partner_id`) joins the
   per-agency restore drill footprint (`EXTRA`, no personal data), as `partner_dmc_display` did.
