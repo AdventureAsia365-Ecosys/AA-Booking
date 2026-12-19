@@ -504,3 +504,32 @@ preview of what the agency sees: offered N of M catalog tours, the tours left ou
 that matches no B2B partner (`?partner=` or `?tenant=`) opens the not-found state, with no panel and no write button,
 and every staff read of one agency (`partner-rate-cards?partner_id=`, `partner-assortment?partner_id=`, the preview,
 the tariff) answers 404 `partner_not_found` for it, never an empty list (S300 audit).
+
+## Several DMCs per tour (AA-1447, bk-NEXT_bk; business owner 18/12/2026)
+
+One tour can be run by several DMCs, each pricing it with its own **package** (AA-1360: one package service per DMC
+and tour key, its rates in the DMC's contracts). AA decides which DMC price an agency sees (`app.b2b.dmc_choice`).
+
+- **Chosen DMC**: the DMC whose package is linked to the tour and prices it (cost sheet, readiness, the matrix RRP).
+  Since AA-1447 a newly ready package of another DMC never replaces a link that is still ready (active, a published
+  adult rate in the horizon): the tour gains one DMC. Staff move the tour to another DMC with `PUT
+  /booking/pricing/tour-dmcs/{source_id}` (`supplier_id`; `package_rates.choose`, audited, recomputed at once). The
+  rate sheet preview says `joins_supplier_id` (kept) or `replaces_supplier_id` (the old link is no longer ready).
+- **The tour's choice** `trip_plans.dmc_display`: `one` (default: the chosen DMC only) or `all` (the chosen DMC
+  first, then every other DMC whose active, not hidden supplier has an active package with a rate in the horizon).
+- **Agency override** `booking.partner_dmc_display` (`GET` / `PUT /booking/pricing/partner-dmc-display`, `DELETE
+  …/{id}`): one tour or every tour (a tour row beats the every-tour row, which beats the tour); a one-tour `one`
+  row may name the DMC that agency sees. A named DMC without a ready package offers that agency nothing for the tour
+  (quote 422, tariff row unpriced), never another DMC. Reads `pricing.read`, writes `pricing.write`; no maker-checker
+  (it changes which DMC is offered, never a price or margin); every change audited before / after
+  (`trip_plan.dmc_display_set`, `partner_dmc_display.set` / `.removed`).
+- **Agency API** (`booking.b2b.v1` 1.24): `GET /products` lists `dmc_options` (the agency's options only, an opaque
+  `dmc_ref`, `default`); `POST /quotes` takes a line's `dmc_ref` (only one of the agency's options; a hidden or
+  unknown ref is the same 422 `invalid`) and prices a line naming none by the default; the answer line names its
+  `dmc_ref`. `GET /tariff` prices one row set per option (`dmc_ref` on each row; the matrix RRP, the chosen DMC's, is
+  shown only on its rows). The DMC's name (`dmc_name`) is filled only while the setting `b2b_show_dmc_name` is on
+  (Pricing > Policy, section prices, seeded off). Every option is priced by the same quote engine, so AA's margin rules
+  and the agency's discount apply whichever DMC prices it. An amendment re-prices a tour line with the DMC of its
+  original quote line (`b2b_quote_line_parts`).
+- The staff desk (`quotes.quote_in` without a DMC) prices by the tour's chosen DMC.
+

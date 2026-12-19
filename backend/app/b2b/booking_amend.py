@@ -89,8 +89,11 @@ WHERE c.channel = 'b2b' AND c.deleted_at IS NULL
 QUOTE_LINES_SQL = """
 SELECT line_no, line_ref, component_id, service_date, nights, pax_adult, pax_child, pax_infant, rooms::text AS rooms,
        departure_id::text AS departure_id, availability, price_note->'board'->>'meal_plan' AS meal_plan,
-       COALESCE((price_note->'child_room'->>'children')::int, 0) AS hotel_children
-FROM booking.b2b_quote_lines WHERE quote_id = $1::uuid ORDER BY line_no
+       COALESCE((price_note->'child_room'->>'children')::int, 0) AS hotel_children,
+       (SELECT p.supplier_id::text FROM booking.b2b_quote_line_parts p
+          JOIN booking.services s ON s.id = p.service_id AND s.service_type = 'package'
+         WHERE p.quote_id = l.quote_id AND p.line_no = l.line_no ORDER BY p.part_no LIMIT 1) AS package_supplier_id
+FROM booking.b2b_quote_lines l WHERE l.quote_id = $1::uuid ORDER BY l.line_no
 """
 AMENDMENT_COLUMNS = """
 a.id::text AS id, a.code, a.status, a.reason_code, a.request_ref, a.old_quote_id::text AS old_quote_id,
@@ -246,6 +249,8 @@ def plan(
             rooms=tuple(RoomAsk(r["occupancy"], int(r.get("count") or 1), r.get("room_type_id")) for r in rooms),
             meal_plan=line["meal_plan"] or None,
             child_ages=ages if (line["pax_child"] if same_party else new_party.children) else (),
+            # AA-1447: a tour line priced by a DMC package stays with that DMC (the agency's pick, not today's default)
+            dmc_supplier_id=line.get("package_supplier_id"),
         )
         asks.append(quotes.AskLine(ask=ask, rooms=rooms, departure_id=None))
     return Plan(shift=shift, old_party=old_party, new_party=new_party, lines=asks)
