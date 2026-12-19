@@ -9,8 +9,8 @@ from typing import Any
 
 import pytest
 
-from app.b2b import dmc_choice, hotel_choice, tariff
-from app.b2b.components import LineAsk
+from app.b2b import booking_amend, dmc_choice, hotel_choice, tariff
+from app.b2b.components import KIND_PLAN, LineAsk, LineCost
 from app.b2b.errors import B2BError
 from app.catalog import tour_hotels as th
 
@@ -147,6 +147,33 @@ def test_the_swap_takes_the_dmc_hotel_part_out_of_the_night() -> None:
 def test_an_amendment_reads_back_the_aa_nights() -> None:
     assert hotel_choice.parse_nights(None) == ()
     assert hotel_choice.parse_nights([f"1:{AA_ROOM}", "4:r-x"]) == ((1, AA_ROOM), (4, "r-x"))
+
+
+def test_the_quote_line_keeps_the_aa_nights_it_was_priced_with() -> None:
+    """The price note stores the AA nights (sorted), so an amendment never depends on today's assignments."""
+    assert hotel_choice.note_nights(()) is None
+    stored = hotel_choice.note_nights(((4, "r-x"), (1, AA_ROOM)))
+    assert stored == [f"1:{AA_ROOM}", "4:r-x"]
+    assert hotel_choice.parse_nights(stored) == ((1, AA_ROOM), (4, "r-x"))
+    assert LineCost(kind=KIND_PLAN, aa_hotels=stored).notes(None) == {"aa_hotels": stored}
+    assert LineCost(kind=KIND_PLAN).notes(None) == {}
+
+
+def test_an_amendment_keeps_the_aa_hotel_of_the_original_quote() -> None:
+    """The amendment reads the AA nights from the original line's price note (not from the assignments as they are
+    today), like the DMC of a package-priced line."""
+    assert "trip_plan_hotel_assignments" not in booking_amend.QUOTE_LINES_SQL
+    assert "price_note->'aa_hotels'" in booking_amend.QUOTE_LINES_SQL
+    line = {"line_no": 1, "line_ref": "tour", "component_id": f"tp:{PLAN}", "service_date": date(2031, 6, 1),
+            "nights": None, "pax_adult": 2, "pax_child": 0, "pax_infant": 0, "rooms": "[]", "departure_id": None,
+            "availability": "on_request", "meal_plan": None, "hotel_children": 0,
+            "aa_hotel_nights": [f"1:{AA_ROOM}"]}  # fmt: skip
+    party = booking_amend.Party(3, 0, 0)
+    wanted = booking_amend.plan([line], old_start=date(2031, 6, 1), new_start=None, party=party)
+    assert wanted.lines[0].ask.hotel_swaps == ((1, AA_ROOM),)
+    plain = booking_amend.plan([{**line, "aa_hotel_nights": []}], old_start=date(2031, 6, 1), new_start=None,
+                               party=party)  # fmt: skip
+    assert plain.lines[0].ask.hotel_swaps == ()
 
 
 def test_a_tariff_row_of_the_aa_hotels_shows_no_rrp() -> None:

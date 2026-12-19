@@ -7,6 +7,7 @@ the DMC's hotel), AA assigning an independent hotel to that night, and AA choosi
 - A valid assignment changes nothing while the tour shows the DMC hotels (default): no option, the DMC hotel prices.
 - "both": two opaque options, the DMC hotels first; the AA option prices night 1 with the AA hotel's room rate (the
   DMC hotel part taken out), the default still with the DMC hotel; no hotel or supplier identity on the agency API.
+- An amendment of the AA option's quote keeps the AA hotel after AA unassigns the night (the line's own record).
 - An agency override "dmc" hides the AA option from that agency only (its ref is 422 ``invalid``).
 - "aa": the tariff rows carry the AA option, with no RRP (the matrix RRP is the DMC hotels').
 - Every change is audited; the trip plan sync drops the assignment once its night leaves the itinerary.
@@ -25,12 +26,13 @@ import httpx
 import pytest
 import pytest_asyncio
 
-from app.b2b import hotel_choice
+from app.b2b import booking_amend, hotel_choice, quotes
 from app.catalog import liveness, trip_plan_sync
 from tests.integration.test_bk020_b2b import (  # noqa: F401 — fixtures used by name
     ADMIN,
     CHECKER,
     DAY1,
+    DAY1_DATE,
     MAKER,
     PUBLISH,
     SALES,
@@ -160,6 +162,36 @@ async def _options(c: httpx.AsyncClient, m2m: LocalM2M) -> list[dict[str, Any]] 
     return item.get("price_options")
 
 
+async def _amended_room(conn_admin: asyncpg.Connection, db: Any, hotels: dict[str, Any], ref: str,
+                        expected: str) -> None:  # fmt: skip
+    """Prices an amendment (party of three) of the latest quote ``ref`` the way app.b2b.booking_amend does, in a
+    rolled-back transaction, and checks night 1's room type."""
+    quote_id = await conn_admin.fetchval(
+        "SELECT id::text FROM booking.b2b_quotes WHERE proposal_ref = $1 ORDER BY created_at DESC LIMIT 1", ref
+    )
+    client_id = await conn_admin.fetchval(
+        "SELECT m2m_client_id FROM booking.b2b_partners WHERE id = $1::uuid", hotels["partner"]
+    )
+    async with (await db.pool()).acquire() as conn:
+        lines = await conn.fetch(booking_amend.QUOTE_LINES_SQL, quote_id)
+        assert [list(r["aa_hotel_nights"]) for r in lines] == [[f"1:{expected}"]]
+        wanted = booking_amend.plan(lines, old_start=DAY1_DATE, new_start=None, party=booking_amend.Party(3, 0, 0))
+        tx = conn.transaction()
+        await tx.start()
+        try:
+            stored = await quotes.quote_in(conn, partner_id=hotels["partner"], client_id=client_id,
+                                           proposal_ref=f"{ref}-AM", proposal_version=1, currency="USD",
+                                           lines=wanted.lines)  # fmt: skip
+            room = await conn.fetchval(
+                "SELECT hotel_room_type_id::text FROM booking.b2b_quote_line_parts"
+                " WHERE quote_id = $1::uuid AND hotel_room_type_id IS NOT NULL ORDER BY part_no LIMIT 1",
+                stored.quote_id,
+            )
+        finally:
+            await tx.rollback()
+    assert room == expected
+
+
 def _refused(response: httpx.Response, error: str) -> None:
     assert response.status_code == 422, response.text
     body = response.json()
@@ -207,6 +239,12 @@ async def test_aa_assigns_an_independent_hotel_and_chooses_what_agencies_see(
     assert (dmc_room, dmc_net) == (hotels["room"], Decimal("1000000"))
     assert (aa_room, aa_net) == (hotels["fits"][1], Decimal("1500000"))
     assert aa_price > dmc_price  # the same margin rules on a dearer hotel night
+
+    # 3b. AA takes the hotel off night 1 after the agency quoted the AA option: an amendment of that quote (a new
+    # party) still prices night 1 at the AA hotel (the quote line's own record), never at the DMC hotel.
+    await _ok(await c.delete(f"{night}/1", headers=staff))
+    await _amended_room(admin, db, hotels, "AA1448-3", aa_room)
+    await _ok(await c.put(f"{night}/1", json=body, headers=staff))
 
     # 4. This agency's override "dmc": the AA option is hidden from it (422 like an unknown ref); not from others.
     mine = {"partner_id": hotels["partner"], "source_id": SOURCE_ID, "hotel_display": "dmc"}

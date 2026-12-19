@@ -123,8 +123,15 @@ def swap_nights(rows: Sequence[Any], ask: Any) -> list[Any]:
     return out
 
 
+def note_nights(swaps: Sequence[tuple[int, str]]) -> list[str] | None:
+    """The quote line's ``price_note.aa_hotels``: ``["<night>:<room type id>", ...]`` of the nights an AA hotel priced
+    (None = none). Stored on the line so an amendment keeps them whatever AA assigns later (never sent to an agency:
+    the agency API reads only the board warnings of a price note)."""
+    return [f"{night}:{room}" for night, room in sorted(swaps)] or None
+
+
 def parse_nights(values: Sequence[str] | None) -> tuple[tuple[int, str], ...]:
-    """``("<night>:<room type id>", ...)`` (the amendment's read of the original line) as ``hotel_swaps``."""
+    """``price_note.aa_hotels`` of the original line (:func:`note_nights`) as ``hotel_swaps`` (the amendment's read)."""
     out = []
     for value in values or ():
         night, _, room_type = value.partition(":")

@@ -180,16 +180,18 @@ class LineCost:
     parts: list[PartCost] = field(default_factory=list)  # AA-1149: the components of a tp: line (bk-065)
     package: Any = None  # AA-1360: app.b2b.package_quote.PackageNets of a tour line its DMC package prices
     party: dict[str, Any] | None = None  # AA-1355 (S308): a supplier minimum above the party (app.b2b.party_note)
+    aa_hotels: list[str] | None = None  # AA-1448: the nights an AA hotel priced ("<night>:<room type id>")
 
     def notes(self, supply_note: Any) -> dict[str, Any]:
         """The price-note parts this cost brings (stop-sale dates, B4 child basis, AA-1153 board and hotel children,
-        AA-1355 a supplier minimum above the party); only the ones it has."""
+        AA-1355 a supplier minimum above the party, AA-1448 the AA hotel nights); only the ones it has."""
         parts = {
             "supply": supply_note,
             "child": self.child,
             "board": self.board,
             "child_room": self.child_room,
             "party": self.party,
+            "aa_hotels": self.aa_hotels,
         }
         return {k: v for k, v in parts.items() if v}
 
@@ -428,7 +430,7 @@ async def price_lines(
                 raise _no_price(ask.line_ref, "the trip plan has no bookable components")
             plan_parts = hotel_choice.swap_nights(parts[ident], ask)
             check_room_types(ask, {r["room_type_id"] for r in plan_parts if r["room_type_id"]})
-            out.append(LineCost(kind=KIND_PLAN))
+            out.append(LineCost(kind=KIND_PLAN, aa_hotels=hotel_choice.note_nights(ask.hotel_swaps)))
             for part_no, part in enumerate(plan_parts, start=1):
                 on = ask.service_date + timedelta(days=int(part["day_no"]) - 1)
                 tag = (part_no, int(part["day_no"]))

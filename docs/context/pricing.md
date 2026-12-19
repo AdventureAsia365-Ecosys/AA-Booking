@@ -567,8 +567,9 @@ chooses what agencies see (`app.b2b.hotel_choice`).
   `hotel_choice.swap_nights`: the night's board kept, the rest of the tour unchanged); the same rate choice, margin
   rules and agency discount apply. **Never the hotel or its supplier** on the agency API (root ADR 0024 d13). A tour
   with no AA night that prices today, or priced by a DMC package, gets no hotel option and prices as before. The
-  tariff row of the AA option shows no RRP (the matrix RRP is the DMC hotels'). An amendment keeps an AA night while
-  AA still assigns that hotel to it (`booking_amend.QUOTE_LINES_SQL` `aa_hotel_nights`).
+  tariff row of the AA option shows no RRP (the matrix RRP is the DMC hotels'). A quote line priced with AA hotels records
+  them (`price_note.aa_hotels`, never sent to an agency); an amendment re-prices those nights at the same AA hotels
+  whatever AA assigns later (the supplier booking stands there), as AA-1447 keeps the DMC of the original quote.
 - **Itinerary**: `bk_trip_plan_sync` drops an assignment whose night left the itinerary (past the last night, or the
   night now sleeps at another destination), audited `trip_plan.hotel_assignment_dropped` (`hotels` in the run's
   result; a catalog error skips the step and the run is `degraded`). The root tour sync check

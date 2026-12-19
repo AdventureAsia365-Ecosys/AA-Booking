@@ -93,11 +93,7 @@ SELECT line_no, line_ref, component_id, service_date, nights, pax_adult, pax_chi
        (SELECT p.supplier_id::text FROM booking.b2b_quote_line_parts p
           JOIN booking.services s ON s.id = p.service_id AND s.service_type = 'package'
          WHERE p.quote_id = l.quote_id AND p.line_no = l.line_no ORDER BY p.part_no LIMIT 1) AS package_supplier_id,
-       (SELECT array_agg(DISTINCT p.day_no::text || ':' || p.hotel_room_type_id::text)
-          FROM booking.b2b_quote_line_parts p
-          JOIN booking.trip_plan_hotel_assignments a ON a.night_no = p.day_no AND a.room_type_id = p.hotel_room_type_id
-         WHERE p.quote_id = l.quote_id AND p.line_no = l.line_no AND l.component_id LIKE 'tp:%'
-           AND a.trip_plan_id::text = substr(l.component_id, 4)) AS aa_hotel_nights
+       ARRAY(SELECT jsonb_array_elements_text(l.price_note->'aa_hotels')) AS aa_hotel_nights
 FROM booking.b2b_quote_lines l WHERE l.quote_id = $1::uuid ORDER BY l.line_no
 """
 AMENDMENT_COLUMNS = """
@@ -256,7 +252,8 @@ def plan(
             child_ages=ages if (line["pax_child"] if same_party else new_party.children) else (),
             # AA-1447: a tour line priced by a DMC package stays with that DMC (the agency's pick, not today's default)
             dmc_supplier_id=line.get("package_supplier_id"),
-            # AA-1448: a night priced by an AA hotel stays with it while AA still assigns that hotel to the night
+            # AA-1448: a night the original quote priced at an AA hotel stays with that hotel (price_note.aa_hotels),
+            # whatever AA assigns today, as the DMC above: the supplier booking stands at that hotel
             hotel_swaps=hotel_choice.parse_nights(line.get("aa_hotel_nights")),
         )
         asks.append(quotes.AskLine(ask=ask, rooms=rooms, departure_id=None))
