@@ -20,12 +20,12 @@ version has no DMC choice (none of this applies; its line names no DMC).
   never a fallback to a DMC AA did not choose for that agency.
 
 **Hidden stays hidden.** Every agency surface asks :func:`for_partner`: ``GET /products`` lists only the agency's
-options (``price_options``), ``POST /quotes`` accepts only one of their ``price_option_ref`` (anything else, a hidden
-DMC's included, is the same 422 ``invalid`` as an unknown ref) and prices a line naming none by the default, and the
-tariff prices each row by the agency's options only. An option's ref is opaque (:func:`option_ref`): the agency API
-never carries the DMC's identity (name, code or id; root ADR 0024 d13 and the contract's field policy), so an option
-is told apart by its price only. The agency price keeps AA's margin rules whichever DMC prices it: the same quote
-engine prices every option.
+options (``price_options``); ``POST /quotes`` and the staff desk's entries for the agency (:func:`ask_lines`) accept
+only one of its ``price_option_ref`` (anything else, a hidden DMC's included, is the same 422 ``invalid`` as an unknown
+ref) and price a line naming none by the default; the tariff prices each row by the agency's options only. An option's
+ref is opaque (:func:`option_ref`): the agency API never carries the DMC's identity (name, code or id; root ADR 0024
+d13 and the contract's field policy), so an option is told apart by its price only. The agency price keeps AA's margin
+rules whichever DMC prices it: the same quote engine prices every option.
 
 **Audit.** Every change of a tour's choice and of an agency override writes ``booking.audit_logs`` with before and
 after (``trip_plan.dmc_display_set``, ``partner_dmc_display.set`` / ``.removed``); a change of the chosen DMC also
@@ -37,7 +37,7 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from typing import Any
 
@@ -45,7 +45,8 @@ import asyncpg
 
 from app import audit
 from app.auth.staff import Staff
-from app.b2b.components import PREFIX_PLAN, parse_component
+from app.b2b import quotes
+from app.b2b.components import PREFIX_PLAN, ask_from_request, parse_component
 from app.b2b.errors import B2BError
 from app.catalog import cost_sheet, package_rates
 from app.catalog.rate_horizon import rated_items
@@ -295,6 +296,32 @@ async def pick_for_quote(
             raise B2BError("invalid", f"line {ref}: price_option_ref is not offered for this line")
         out[ref] = pick
     return out
+
+
+async def ask_lines(
+    conn: asyncpg.Connection, partner_id: str, lines: Sequence[Any], on: date
+) -> tuple[list[quotes.AskLine], dict[str, Option]]:
+    """The quote engine's lines for one agency's ``QuoteLineRequest`` lines, and ``{line_ref: option}``: a tp: line
+    of a tour priced by DMC packages is priced by the option it names, else the agency's default
+    (:func:`pick_for_quote`, its 422s). The agency's own quote and the staff desk's entries for that agency alike, so a
+    DMC hidden from the agency never prices a quote, hold, booking or invoice the agency API shows it."""
+    asked = [(x.line_ref, x.component_id, x.price_option_ref) for x in lines]
+    picked = await pick_for_quote(conn, partner_id, asked, on)
+    out: list[quotes.AskLine] = []
+    for line in lines:
+        ask = ask_from_request(line)
+        if (option := picked.get(line.line_ref)) is not None:
+            ask = replace(ask, dmc_supplier_id=option.supplier_id)
+        out.append(quotes.AskLine(ask=ask, rooms=[r.model_dump() for r in line.rooms], departure_id=line.departure_id))
+    return out, picked
+
+
+def name_options(quote: dict[str, Any], picked: Mapping[str, Option]) -> dict[str, Any]:
+    """The agency's quote answer with each picked line's ``price_option_ref`` (never the DMC's identity)."""
+    for line in quote["lines"]:
+        if (option := picked.get(line["line_ref"])) is not None:
+            line["price_option_ref"] = option.ref
+    return quote
 
 
 # ── Staff: the tour's choice ─────────────────────────────────────────────────

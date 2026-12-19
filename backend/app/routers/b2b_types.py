@@ -21,6 +21,13 @@ class Money(Strict):
     currency: Currency
 
 
+class PriceOption(Strict):
+    """1.24 (AA-1447): one DMC price the agency is offered for a tour (an opaque ref, never the DMC's identity)."""
+
+    price_option_ref: str = Field(min_length=1, max_length=64)
+    default: bool
+
+
 class Travellers(Strict):
     adult: int = Field(ge=0)
     child: int = Field(ge=0)

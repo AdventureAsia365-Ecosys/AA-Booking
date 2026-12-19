@@ -1,5 +1,15 @@
-"""The agency tariff's matrix read (:mod:`app.b2b.tariff`), kept in its own module since S307 so tariff.py stays within
-the code-health file size."""
+"""The agency tariff's matrix read and its rate cuts (:mod:`app.b2b.tariff`), kept in their own module since S307 (the
+cuts since AA-1447) so tariff.py stays within the code-health file size."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from datetime import date
+
+import asyncpg
+
+from app.b2b.components import PLAN_COMPONENTS_SQL
+from app.catalog import cost_sheet, package_rates
 
 # S307 (AA-1209, C4.3 W50 finding 7): one keyed served-tour lookup per sellable plan with a b2b row in force
 # (``tours``), not one per b2b price row and never one for a plan without a price in force; the component count is read
@@ -35,3 +45,28 @@ SELECT r.id::text AS plan_id, r.source_id, r.title, r.country, r.duration_days,
 FROM page r
 ORDER BY r.source_id, r.valid_from, r.valid_to, r.pax_min, r.pax_max
 """
+
+
+async def rate_cuts(
+    conn: asyncpg.Connection, plan_ids: Sequence[str], extra: Mapping[str, Sequence[str]] | None = None
+) -> dict[str, set[date]]:
+    """``{plan id: the start dates where a rate of its components starts or ends}`` in two queries (the plans'
+    components, then the validity spans of every published rate of their items: the cost sheet's own query).
+    AA-1447: ``extra`` = ``{plan id: package service ids}`` of the other DMCs the tariff prices the plan by."""
+    if not plan_ids:
+        return {}
+    parts: dict[str, list[cost_sheet.Part]] = {}
+    for r in await conn.fetch(PLAN_COMPONENTS_SQL, sorted(set(plan_ids))):
+        part = cost_sheet.Part(int(r["day_no"]), r["room_type_id"], r["service_id"])
+        parts.setdefault(r["trip_plan_id"], []).append(part)
+    for plan, services in (extra or {}).items():
+        parts.setdefault(plan, []).extend(cost_sheet.Part(package_rates.PACKAGE_DAY, None, s) for s in services)
+    rooms = sorted({p.room_type_id for ps in parts.values() for p in ps if p.room_type_id})
+    services = sorted({p.service_id for ps in parts.values() for p in ps if p.service_id})
+    if not rooms and not services:
+        return {}
+    spans = [
+        cost_sheet.Span(r["room_type_id"] or r["service_id"], r["start"], r["stop"])
+        for r in await conn.fetch(cost_sheet.SPANS_SQL, rooms, services)
+    ]
+    return {plan: cost_sheet.rate_cuts(ps, spans) for plan, ps in parts.items()}

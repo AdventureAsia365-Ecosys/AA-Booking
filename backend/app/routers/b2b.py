@@ -35,7 +35,6 @@ named ``supplier_net`` (or any net, cost or margin) is ever in a response (``tes
 
 from __future__ import annotations
 
-from dataclasses import replace
 from datetime import UTC, date, datetime
 from typing import Annotated, Literal
 
@@ -61,9 +60,9 @@ from app.b2b import (
 )
 from app.b2b import invoices as agency_invoices
 from app.b2b.access import B2BContext, require_scope
-from app.b2b.components import ask_from_request
 from app.b2b.errors import PREFIX, B2BError
 from app.pricing import policy_values
+from app.routers import b2b_types
 from app.routers.b2b_includes import LineWarning
 from app.routers.b2b_types import Currency, FinalQuote, FinalStatus, Money, PriceHash, Strict, Travellers  # noqa: F401
 from app.routers.b2b_voucher_types import BookingVouchers
@@ -109,9 +108,7 @@ class QuoteLineRequest(Strict):
     # 1.10 (AA-1153): the board of every hotel night, the children's ages (app.b2b.components.ask_from_request)
     meal_plan: Literal["RO", "BB", "HB", "FB", "AI"] | None = None
     child_ages: list[Annotated[int, Field(ge=0, le=17)]] | None = Field(default=None, max_length=60)
-    # 1.24 (AA-1447): the DMC price option the agency picked for a tp: line (one of the product's price_options);
-    # none = the default option
-    price_option_ref: str | None = Field(default=None, min_length=1, max_length=64)
+    price_option_ref: str | None = Field(default=None, min_length=1, max_length=64)  # 1.24 (AA-1447): none = default
 
     @model_validator(mode="after")
     def _ages_match_children(self) -> QuoteLineRequest:
@@ -170,13 +167,6 @@ class AgeBands(Strict):
     infant_age_max: int = Field(ge=0, le=4)
 
 
-class PriceOption(Strict):
-    """1.24 (AA-1447): one DMC price the agency is offered for a tour (an opaque ref, never the DMC's identity)."""
-
-    price_option_ref: str = Field(min_length=1, max_length=64)
-    default: bool
-
-
 class Product(Strict):
     tour: TourKey
     trip_plan_id: str = Field(max_length=64)
@@ -189,7 +179,7 @@ class Product(Strict):
     withdrawn_reason: str | None = Field(default=None, max_length=64)
     age_bands: AgeBands | None = None  # 1.7 (AA-1075): how AA splits travellers by age (null on a withdrawn row)
     awaiting_prices: bool = False  # 1.23 (AA-1446): its last published price ended, no later version yet
-    price_options: list[PriceOption] | None = None  # 1.24 (AA-1447): null = no DMC price choice on this tour
+    price_options: list[b2b_types.PriceOption] | None = None  # 1.24 (AA-1447): null = no DMC price choice on this tour
 
 
 class AssortmentCountry(Strict):
@@ -655,34 +645,18 @@ async def create_quote(body: QuoteRequest, ctx: CanQuote) -> dict:
     # AA-1189 D2: a tp: line outside the agency's assortment is 409 not_offered before anything is priced (the staff
     # desk prices through quotes.quote_in itself: AA's own sale on the agency's behalf is not refused).
     # AA-1356 (PR-33 R1): a line naming a fixed departure is 422 invalid while departures are not offered to agencies.
+    # AA-1447 (1.24): a DMC-package tour line is priced by the agency's picked option, else its default (422 else).
+    today = datetime.now(UTC).date()
     async with ctx.pool.acquire() as conn:
         await assortment.require_offered(conn, ctx.partner_id, [(x.line_ref, x.component_id) for x in body.lines])
-        named = [(x.line_ref, x.departure_id) for x in body.lines]
-        await departures.require_offered(conn, named, datetime.now(UTC).date())
+        await departures.require_offered(conn, [(x.line_ref, x.departure_id) for x in body.lines], today)
         await supplier_requests.require_timings(conn) if body.request_suppliers else None
-        # AA-1447 (1.24): a tp: line of a tour priced by DMC packages is priced by the DMC the agency picked among its
-        # own options, else its default; a hidden or unknown price_option_ref is 422 invalid (never priced).
-        today = datetime.now(UTC).date()
-        picked = await dmc_choice.pick_for_quote(
-            conn, ctx.partner_id, [(x.line_ref, x.component_id, x.price_option_ref) for x in body.lines], today
-        )
-    lines = [
-        quotes.AskLine(
-            ask=replace(ask_from_request(line), dmc_supplier_id=picked[line.line_ref].supplier_id)
-            if line.line_ref in picked
-            else ask_from_request(line),
-            rooms=[r.model_dump() for r in line.rooms],
-            departure_id=line.departure_id,
-        )
-        for line in body.lines
-    ]
+        lines, picked = await dmc_choice.ask_lines(conn, ctx.partner_id, body.lines, today)
     quote = await quotes.create_quote(
         ctx.pool, partner_id=ctx.partner_id, client_id=ctx.caller.client_id, proposal_ref=body.proposal_ref,
         proposal_version=body.proposal_version, currency=body.currency, lines=lines,
     )  # fmt: skip
-    for out in quote["lines"]:
-        if (option := picked.get(out["line_ref"])) is not None:
-            out["price_option_ref"] = option.ref
+    dmc_choice.name_options(quote, picked)
     return await supplier_requests.attach_to_quote(ctx, body.proposal_ref, quote) if body.request_suppliers else quote
 
 

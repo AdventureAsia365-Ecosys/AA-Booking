@@ -54,7 +54,6 @@ AA-1073 rest (bk-048):
 from __future__ import annotations
 
 import uuid
-from dataclasses import replace
 from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from typing import Annotated, Any, Literal
@@ -84,7 +83,6 @@ from app.b2b import (
     supplier_cancels,
     vouchers,
 )
-from app.b2b.components import ask_from_request
 from app.errors import Conflict, NotFound, Unavailable
 from app.ops import lifecycle, pretravel
 from app.pricing import policy_values
@@ -347,24 +345,9 @@ class ApproveIn(BaseModel):
 
 
 async def _ask_lines(pool: asyncpg.Pool, partner_id: uuid.UUID, lines: list[QuoteLineRequest]) -> list[quotes.AskLine]:
-    """AA-1447: a desk tp: line of a tour priced by DMC packages is priced like the agency's own quote: by the option
-    the line names (``price_option_ref``, one of that agency's options) else the agency's default, so a DMC AA hides
-    from the agency never prices a hold, booking or invoice the agency API shows it (a hidden or unknown ref is 422)."""
+    """AA-1447: a desk tp: line is priced by the agency's DMC option, like its own quote (``dmc_choice.ask_lines``)."""
     async with pool.acquire() as conn:
-        picked = await dmc_choice.pick_for_quote(
-            conn, str(partner_id), [(x.line_ref, x.component_id, x.price_option_ref) for x in lines],
-            datetime.now(UTC).date(),
-        )  # fmt: skip
-    return [
-        quotes.AskLine(
-            ask=replace(ask_from_request(line), dmc_supplier_id=picked[line.line_ref].supplier_id)
-            if line.line_ref in picked
-            else ask_from_request(line),
-            rooms=[r.model_dump() for r in line.rooms],
-            departure_id=line.departure_id,
-        )
-        for line in lines
-    ]
+        return (await dmc_choice.ask_lines(conn, str(partner_id), lines, datetime.now(UTC).date()))[0]
 
 
 AGENCIES_SQL = """
