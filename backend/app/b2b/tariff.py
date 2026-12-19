@@ -203,7 +203,8 @@ class Cell:
             child=0,
             infant=0,
             rooms=self.rooms,
-            dmc_supplier_id=self.dmc.supplier_id if self.dmc is not None else None,
+            dmc_supplier_id=self.dmc.supplier_id or None if self.dmc is not None else None,
+            hotel_swaps=self.dmc.hotel_swaps if self.dmc is not None else (),
         )
 
     @property
@@ -412,7 +413,7 @@ async def build(
     rows = await assortment.keep_offered(conn, offer, rows)
     # AA-1447 (1.24): a tour priced by DMC packages is priced by the agency's DMC options only, one row set each.
     dmc_offer = await dmc_choice.offer(conn, partner_id, [r["plan_id"] for r in rows if r["components"]], on)
-    extra = {plan: [o.service_id for o in options] for plan, (_, options) in dmc_offer.items()}
+    extra = {plan: options for plan, (_, options) in dmc_offer.items()}
     cuts = await rate_cuts(conn, [r["plan_id"] for r in rows if r["components"]], extra)
     # AA-1091 (bk-055): a row is also cut where its plan's season calendar changes season; each piece is priced with
     # the season of its first day, the same season function as POST /quotes.
@@ -513,7 +514,7 @@ def _row_cells(
 def _with_dmc(item: dict[str, Any], option: dmc_choice.Option, chosen: str) -> None:
     """AA-1447 (1.24): the row's price option; the matrix RRP is the chosen DMC's, so another DMC's row shows none."""
     item["price_option_ref"] = option.ref
-    if option.supplier_id != chosen:
+    if option.supplier_id != chosen or option.hotel_swaps:  # AA-1448: the matrix RRP is the DMC hotels' too
         item["rrp_per_person"] = None
 
 

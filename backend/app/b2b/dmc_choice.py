@@ -45,7 +45,7 @@ import asyncpg
 
 from app import audit
 from app.auth.staff import Staff
-from app.b2b import quotes
+from app.b2b import hotel_choice, quotes
 from app.b2b.components import PREFIX_PLAN, ask_from_request, parse_component
 from app.b2b.errors import B2BError
 from app.catalog import cost_sheet, package_rates
@@ -145,13 +145,16 @@ class Override:
 
 @dataclass(frozen=True)
 class Option:
-    """One DMC price an agency is offered for a tour; ``default`` prices a quote line that names no DMC."""
+    """One DMC price an agency is offered for a tour; ``default`` prices a quote line that names no DMC. AA-1448: or
+    one hotel source price of a tour priced by components (no supplier; ``hotel_swaps`` = the AA hotel nights, () =
+    the DMC hotels)."""
 
     ref: str
     supplier_id: str
     service_id: str
     name: str
     default: bool
+    hotel_swaps: tuple[tuple[int, str], ...] = ()
 
 
 def option_ref(plan_id: str, supplier_id: str) -> str:
@@ -257,12 +260,18 @@ async def offer(
     conn: asyncpg.Connection, partner_id: str, plan_ids: Sequence[str], on: date
 ) -> dict[str, tuple[TourDmcs, list[Option]]]:
     """``{plan id: (the tour's DMCs, the options one agency is offered)}`` for the given plans priced by a DMC package
-    (a plan missing from the answer has no DMC choice)."""
+    (a plan missing from the answer has no DMC choice). AA-1448: a plan priced by components with AA hotel options
+    (:func:`app.b2b.hotel_choice.offers`) is answered too, with no DMC (``chosen`` empty) and its hotel options."""
     found = await tours(conn, plan_ids, on)
-    if not found:
-        return {}
-    overrides = await overrides_of(conn, partner_id, list(found))
-    return {plan: (tour, resolve(tour, pick_override(plan, overrides))) for plan, tour in found.items()}
+    out: dict[str, tuple[TourDmcs, list[Option]]] = {}
+    if found:
+        overrides = await overrides_of(conn, partner_id, list(found))
+        out = {plan: (tour, resolve(tour, pick_override(plan, overrides))) for plan, tour in found.items()}
+    hotels = await hotel_choice.offers(conn, partner_id, [p for p in plan_ids if p not in found], on)
+    for plan, offered in hotels.items():
+        options = [Option(o.ref, "", "", "", o.default, o.swaps) for o in offered]
+        out[plan] = (TourDmcs(plan, ONE, "", ()), options)
+    return out
 
 
 async def for_partner(
@@ -311,7 +320,7 @@ async def ask_lines(
     for line in lines:
         ask = ask_from_request(line)
         if (option := picked.get(line.line_ref)) is not None:
-            ask = replace(ask, dmc_supplier_id=option.supplier_id)
+            ask = replace(ask, dmc_supplier_id=option.supplier_id or None, hotel_swaps=option.hotel_swaps)
         out.append(quotes.AskLine(ask=ask, rooms=[r.model_dump() for r in line.rooms], departure_id=line.departure_id))
     return out, picked
 

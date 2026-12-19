@@ -109,7 +109,9 @@ async def _clean(conn: asyncpg.Connection) -> None:
         await conn.execute("DELETE FROM booking.departure_fees")
         await conn.execute("DELETE FROM booking.departure_allotments")  # AA-1073 (bk-046), references both
         await conn.execute("DELETE FROM booking.departures")
+        await conn.execute("DELETE FROM booking.partner_hotel_display")  # AA-1448, references partners
         await conn.execute("DELETE FROM booking.b2b_partners")
+    await conn.execute("DELETE FROM booking.trip_plan_hotel_assignments")  # AA-1448, references plans, hotels
     await conn.execute("DELETE FROM booking.trip_plan_components")
     await conn.execute("DELETE FROM booking.trip_plan_billing_terms")  # AA-1075 (bk-047), references trip plans
     await conn.execute("DELETE FROM booking.trip_plans WHERE source_id = $1", SOURCE_ID)

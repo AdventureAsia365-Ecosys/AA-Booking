@@ -10472,6 +10472,40 @@
         "title": "NewTerm",
         "type": "object"
       },
+      "NightHotelSet": {
+        "additionalProperties": false,
+        "description": "AA-1448: the independent hotel of one night and the room type that prices it.",
+        "properties": {
+          "hotel_id": {
+            "format": "uuid",
+            "title": "Hotel Id",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "room_type_id": {
+            "format": "uuid",
+            "title": "Room Type Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "hotel_id",
+          "room_type_id"
+        ],
+        "title": "NightHotelSet",
+        "type": "object"
+      },
       "NoHotelNightsIn": {
         "additionalProperties": false,
         "properties": {
@@ -10975,6 +11009,57 @@
           "dmc_display"
         ],
         "title": "PartnerDmcSet",
+        "type": "object"
+      },
+      "PartnerHotelSet": {
+        "additionalProperties": false,
+        "description": "AA-1448: one agency's override for one tour (``source_id``) or every tour (none).",
+        "properties": {
+          "hotel_display": {
+            "enum": [
+              "dmc",
+              "aa",
+              "both"
+            ],
+            "title": "Hotel Display",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "partner_id": {
+            "format": "uuid",
+            "title": "Partner Id",
+            "type": "string"
+          },
+          "source_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Id"
+          }
+        },
+        "required": [
+          "partner_id",
+          "hotel_display"
+        ],
+        "title": "PartnerHotelSet",
         "type": "object"
       },
       "PartnerPatch": {
@@ -17193,6 +17278,26 @@
           "dmc_display"
         ],
         "title": "TourDmcSet",
+        "type": "object"
+      },
+      "TourHotelDisplaySet": {
+        "additionalProperties": false,
+        "description": "AA-1448: one tour's choice of the hotels agencies see.",
+        "properties": {
+          "hotel_display": {
+            "enum": [
+              "dmc",
+              "aa",
+              "both"
+            ],
+            "title": "Hotel Display",
+            "type": "string"
+          }
+        },
+        "required": [
+          "hotel_display"
+        ],
+        "title": "TourHotelDisplaySet",
         "type": "object"
       },
       "TourIncludes": {
@@ -34756,6 +34861,155 @@
         ]
       }
     },
+    "/booking/pricing/partner-hotel-display": {
+      "get": {
+        "operationId": "list_partner_hotel_display_booking_pricing_partner_hotel_display_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "partner_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Partner Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response List Partner Hotel Display Booking Pricing Partner Hotel Display Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "partner_not_found: no B2B partner with this id"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Partner Hotel Display",
+        "tags": [
+          "pricing"
+        ]
+      },
+      "put": {
+        "operationId": "set_partner_hotel_display_booking_pricing_partner_hotel_display_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerHotelSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Set Partner Hotel Display Booking Pricing Partner Hotel Display Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Partner Hotel Display",
+        "tags": [
+          "pricing"
+        ]
+      }
+    },
+    "/booking/pricing/partner-hotel-display/{override_id}": {
+      "delete": {
+        "operationId": "remove_partner_hotel_display_booking_pricing_partner_hotel_display__override_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "override_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Override Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Remove Partner Hotel Display Booking Pricing Partner Hotel Display  Override Id  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Remove Partner Hotel Display",
+        "tags": [
+          "pricing"
+        ]
+      }
+    },
     "/booking/pricing/partner-rate-cards": {
       "get": {
         "operationId": "list_rate_cards_booking_pricing_partner_rate_cards_get",
@@ -36632,6 +36886,249 @@
           }
         ],
         "summary": "Set Tour Dmcs",
+        "tags": [
+          "pricing"
+        ]
+      }
+    },
+    "/booking/pricing/tour-hotels/{source_id}": {
+      "get": {
+        "operationId": "get_tour_hotels_booking_pricing_tour_hotels__source_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "title": "Source Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Tour Hotels Booking Pricing Tour Hotels  Source Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Tour Hotels",
+        "tags": [
+          "pricing"
+        ]
+      },
+      "put": {
+        "operationId": "set_tour_hotel_display_booking_pricing_tour_hotels__source_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "title": "Source Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TourHotelDisplaySet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Set Tour Hotel Display Booking Pricing Tour Hotels  Source Id  Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Tour Hotel Display",
+        "tags": [
+          "pricing"
+        ]
+      }
+    },
+    "/booking/pricing/tour-hotels/{source_id}/nights/{night_no}": {
+      "delete": {
+        "operationId": "unassign_night_hotel_booking_pricing_tour_hotels__source_id__nights__night_no__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "title": "Source Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "night_no",
+            "required": true,
+            "schema": {
+              "maximum": 365,
+              "minimum": 1,
+              "title": "Night No",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Unassign Night Hotel Booking Pricing Tour Hotels  Source Id  Nights  Night No  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Unassign Night Hotel",
+        "tags": [
+          "pricing"
+        ]
+      },
+      "put": {
+        "description": "422 with the reason when the hotel does not fit the night (``app.catalog.tour_hotels`` module doc).",
+        "operationId": "assign_night_hotel_booking_pricing_tour_hotels__source_id__nights__night_no__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "title": "Source Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "night_no",
+            "required": true,
+            "schema": {
+              "maximum": 365,
+              "minimum": 1,
+              "title": "Night No",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NightHotelSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Assign Night Hotel Booking Pricing Tour Hotels  Source Id  Nights  Night No  Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Assign Night Hotel",
         "tags": [
           "pricing"
         ]

@@ -70,7 +70,7 @@ from typing import Any
 
 import asyncpg
 
-from app.b2b import party_note
+from app.b2b import hotel_choice, party_note
 from app.b2b.errors import B2BError
 from app.b2b.hotel_children import child_bases, extra_children, room_child_costs
 from app.b2b.includes import meal_kind
@@ -143,6 +143,7 @@ class LineAsk:
     # AA-1447: the DMC whose package prices a tp: line (an agency's chosen option, app.b2b.dmc_choice); None = the
     # tour's chosen DMC (the package linked to it)
     dmc_supplier_id: str | None = None
+    hotel_swaps: tuple[tuple[int, str], ...] = ()  # AA-1448: (night, AA room type) replacing the DMC hotel of a tp:
 
     @property
     def party(self) -> int:
@@ -179,16 +180,18 @@ class LineCost:
     parts: list[PartCost] = field(default_factory=list)  # AA-1149: the components of a tp: line (bk-065)
     package: Any = None  # AA-1360: app.b2b.package_quote.PackageNets of a tour line its DMC package prices
     party: dict[str, Any] | None = None  # AA-1355 (S308): a supplier minimum above the party (app.b2b.party_note)
+    aa_hotels: list[str] | None = None  # AA-1448: the nights an AA hotel priced ("<night>:<room type id>")
 
     def notes(self, supply_note: Any) -> dict[str, Any]:
         """The price-note parts this cost brings (stop-sale dates, B4 child basis, AA-1153 board and hotel children,
-        AA-1355 a supplier minimum above the party); only the ones it has."""
+        AA-1355 a supplier minimum above the party, AA-1448 the AA hotel nights); only the ones it has."""
         parts = {
             "supply": supply_note,
             "child": self.child,
             "board": self.board,
             "child_room": self.child_room,
             "party": self.party,
+            "aa_hotels": self.aa_hotels,
         }
         return {k: v for k, v in parts.items() if v}
 
@@ -355,6 +358,7 @@ async def price_lines(
     for rows in parts.values():
         room_ids |= {r["room_type_id"] for r in rows if r["room_type_id"]}
         service_ids |= {r["service_id"] for r in rows if r["service_id"]}
+    room_ids |= {room for ask in asks for _, room in ask.hotel_swaps}
     rooms = {r["id"]: r for r in await conn.fetch(ROOMS_SQL, sorted(room_ids))} if room_ids else {}
     services = {r["id"]: r for r in await conn.fetch(SERVICES_SQL, sorted(service_ids))} if service_ids else {}
 
@@ -424,9 +428,10 @@ async def price_lines(
                 raise _no_price(ask.line_ref, "unknown or unsellable trip plan")
             if not parts[ident]:
                 raise _no_price(ask.line_ref, "the trip plan has no bookable components")
-            check_room_types(ask, {r["room_type_id"] for r in parts[ident] if r["room_type_id"]})
-            out.append(LineCost(kind=KIND_PLAN))
-            for part_no, part in enumerate(parts[ident], start=1):
+            plan_parts = hotel_choice.swap_nights(parts[ident], ask)
+            check_room_types(ask, {r["room_type_id"] for r in plan_parts if r["room_type_id"]})
+            out.append(LineCost(kind=KIND_PLAN, aa_hotels=hotel_choice.note_nights(ask.hotel_swaps)))
+            for part_no, part in enumerate(plan_parts, start=1):
                 on = ask.service_date + timedelta(days=int(part["day_no"]) - 1)
                 tag = (part_no, int(part["day_no"]))
                 if part["room_type_id"]:

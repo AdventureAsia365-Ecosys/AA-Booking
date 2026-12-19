@@ -537,3 +537,42 @@ and tour key, its rates in the DMC's contracts). AA decides which DMC price an a
   hidden or unknown ref is the same 422 `invalid`), else the agency's default. A DMC AA hides from an agency never
   prices a desk hold, booking or invoice the agency API shows it. Desk assortment refusals stay recorded, not refused.
 
+
+## Hotels like DMCs (AA-1448, bk-104; business owner 18/12/2026)
+
+A tour priced by its components names a hotel per night (a hotel room type on `trip_plan_components.day_no` N is the
+night after day N): the **DMC hotel**. AA may assign one **independent hotel** per night instead
+(`booking.trip_plan_hotel_assignments`: the hotel and the room type that prices it; `app.catalog.tour_hotels`), and
+chooses what agencies see (`app.b2b.hotel_choice`).
+
+- **Fit** (`PUT /booking/pricing/tour-hotels/{source_id}/nights/{night_no}`, `pricing.write`; 422 with the reason):
+  the night is in the CIS itinerary (`1 <= night_no < catalog.v_tour.duration_days`, else `night_not_in_itinerary`);
+  the room type is an active room type of that active hotel (`inactive`); the tour's price lists that night's hotel
+  separately, i.e. a hotel component on that night among the components that price it (`hotel_part_not_separate`: a
+  tour priced by a DMC package, by a hand price version, or a night without a hotel component, is refused, never a
+  guessed hotel share); the hotel is at the night's overnight destination (`catalog.v_tour_day_route`,
+  `night_destination_unknown` / `hotel_not_at_night_destination`); its star rating equals the DMC hotel's
+  (`hotel_class_unknown` / `hotel_class_mismatch`, exact: no tolerance); not the DMC hotel itself (`same_hotel`).
+  `DELETE` of the same path removes it. `GET /booking/pricing/tour-hotels/{source_id}` lists each night with the DMC
+  hotel it replaces and whether it prices today (`prices`, `reason`).
+- **The tour's choice** `trip_plans.hotel_display` (`PUT /booking/pricing/tour-hotels/{source_id}`): `dmc` (default:
+  the DMC hotels, as before), `aa` (the AA hotels) or `both` (two options, the DMC hotels first as the default).
+  **Agency override** `booking.partner_hotel_display` (`GET` / `PUT /booking/pricing/partner-hotel-display`,
+  `DELETE …/{id}`): one tour or every tour, a tour row first. No maker-checker; every change audited before / after
+  (`trip_plan.hotel_assigned` / `.hotel_unassigned` / `.hotel_display_set`, `partner_hotel_display.set` / `.removed`).
+- **Agency API**: the hotel options are `price_options` like the DMC options of AA-1447 (an opaque
+  `price_option_ref` and `default`; `dmc_choice.offer` answers both), so `GET /products`, `POST /quotes`, `GET /tariff`
+  and the staff desk use them alike; a hidden or unknown ref is the same 422 `invalid`. The AA option prices each AA
+  night with the AA room type instead of the DMC hotel's room types (`LineAsk.hotel_swaps`,
+  `hotel_choice.swap_nights`: the night's board kept, the rest of the tour unchanged); the same rate choice, margin
+  rules and agency discount apply. **Never the hotel or its supplier** on the agency API (root ADR 0024 d13). A tour
+  with no AA night that prices today, or priced by a DMC package, gets no hotel option and prices as before. The
+  tariff row of the AA option shows no RRP (the matrix RRP is the DMC hotels'). A quote line priced with AA hotels records
+  them (`price_note.aa_hotels`, never sent to an agency); an amendment re-prices those nights at the same AA hotels
+  whatever AA assigns later (the supplier booking stands there), as AA-1447 keeps the DMC of the original quote.
+- **Itinerary**: `bk_trip_plan_sync` drops an assignment whose night left the itinerary (past the last night, or the
+  night now sleeps at another destination), audited `trip_plan.hotel_assignment_dropped` (`hotels` in the run's
+  result; a catalog error skips the step and the run is `degraded`). The root tour sync check
+  `booking_hotel_assignment_off_itinerary` counts what is left.
+- Not built: the staff UI (a "Hotels" panel on the tour and the agency Commercial panel), the cost sheet and matrix
+  RRP on the AA hotels (the tour's matrix stays the DMC hotels').

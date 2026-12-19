@@ -55,7 +55,7 @@ import asyncpg
 
 from app import audit
 from app.auth.staff import Staff
-from app.b2b import confirm_gate, final_quote, quotes, supplier_requests
+from app.b2b import confirm_gate, final_quote, hotel_choice, quotes, supplier_requests
 from app.b2b import supplier_request_hold_end as hold_end
 from app.b2b.components import LineAsk, RoomAsk
 from app.b2b.desk import ops_today
@@ -92,7 +92,8 @@ SELECT line_no, line_ref, component_id, service_date, nights, pax_adult, pax_chi
        COALESCE((price_note->'child_room'->>'children')::int, 0) AS hotel_children,
        (SELECT p.supplier_id::text FROM booking.b2b_quote_line_parts p
           JOIN booking.services s ON s.id = p.service_id AND s.service_type = 'package'
-         WHERE p.quote_id = l.quote_id AND p.line_no = l.line_no ORDER BY p.part_no LIMIT 1) AS package_supplier_id
+         WHERE p.quote_id = l.quote_id AND p.line_no = l.line_no ORDER BY p.part_no LIMIT 1) AS package_supplier_id,
+       ARRAY(SELECT jsonb_array_elements_text(l.price_note->'aa_hotels')) AS aa_hotel_nights
 FROM booking.b2b_quote_lines l WHERE l.quote_id = $1::uuid ORDER BY l.line_no
 """
 AMENDMENT_COLUMNS = """
@@ -251,6 +252,9 @@ def plan(
             child_ages=ages if (line["pax_child"] if same_party else new_party.children) else (),
             # AA-1447: a tour line priced by a DMC package stays with that DMC (the agency's pick, not today's default)
             dmc_supplier_id=line.get("package_supplier_id"),
+            # AA-1448: a night the original quote priced at an AA hotel stays with that hotel (price_note.aa_hotels),
+            # whatever AA assigns today, as the DMC above: the supplier booking stands at that hotel
+            hotel_swaps=hotel_choice.parse_nights(line.get("aa_hotel_nights")),
         )
         asks.append(quotes.AskLine(ask=ask, rooms=rooms, departure_id=None))
     return Plan(shift=shift, old_party=old_party, new_party=new_party, lines=asks)

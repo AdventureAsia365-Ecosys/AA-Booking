@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from datetime import date
+from typing import Any
 
 import asyncpg
 
@@ -48,19 +49,22 @@ ORDER BY r.source_id, r.valid_from, r.valid_to, r.pax_min, r.pax_max
 
 
 async def rate_cuts(
-    conn: asyncpg.Connection, plan_ids: Sequence[str], extra: Mapping[str, Sequence[str]] | None = None
+    conn: asyncpg.Connection, plan_ids: Sequence[str], extra: Mapping[str, Sequence[Any]] | None = None
 ) -> dict[str, set[date]]:
     """``{plan id: the start dates where a rate of its components starts or ends}`` in two queries (the plans'
     components, then the validity spans of every published rate of their items: the cost sheet's own query).
-    AA-1447: ``extra`` = ``{plan id: package service ids}`` of the other DMCs the tariff prices the plan by."""
+    AA-1447: ``extra`` = ``{plan id: price options}`` the tariff prices the plan by: the package services of its DMCs
+    and (AA-1448) the room types of its AA hotel nights."""
     if not plan_ids:
         return {}
     parts: dict[str, list[cost_sheet.Part]] = {}
     for r in await conn.fetch(PLAN_COMPONENTS_SQL, sorted(set(plan_ids))):
         part = cost_sheet.Part(int(r["day_no"]), r["room_type_id"], r["service_id"])
         parts.setdefault(r["trip_plan_id"], []).append(part)
-    for plan, services in (extra or {}).items():
-        parts.setdefault(plan, []).extend(cost_sheet.Part(package_rates.PACKAGE_DAY, None, s) for s in services)
+    for plan, options in (extra or {}).items():
+        mine = parts.setdefault(plan, [])
+        mine.extend(cost_sheet.Part(package_rates.PACKAGE_DAY, None, o.service_id) for o in options if o.service_id)
+        mine.extend(cost_sheet.Part(night, room, None) for o in options for night, room in o.hotel_swaps)
     rooms = sorted({p.room_type_id for ps in parts.values() for p in ps if p.room_type_id})
     services = sorted({p.service_id for ps in parts.values() for p in ps if p.service_id})
     if not rooms and not services:
