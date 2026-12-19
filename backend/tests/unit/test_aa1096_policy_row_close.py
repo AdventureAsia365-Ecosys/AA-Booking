@@ -111,7 +111,8 @@ def test_pending_row_says_who_may_reject_or_withdraw() -> None:
         (ADMIN, "rejected", "why", None, "OK", NotFound, "fx_rate_not_found"),
         (ADMIN, "rejected", "why", _policy_row(approval=uuid.uuid4()), "OK", Conflict, "already_approved"),
         (ADMIN, "rejected", "why", _policy_row(closure=uuid.uuid4()), "OK", Conflict, "already_decided"),
-        (CONTRACTING, "rejected", "why", _policy_row(), "OK", Forbidden, "own_row"),
+        (ADMIN, "rejected", "why", _policy_row(created_by="a-1"), "OK", Forbidden, "own_row"),
+        (CONTRACTING, "rejected", "why", _policy_row(created_by="a-1"), "OK", Forbidden, "forbidden"),  # AA-1451
         (ADMIN, "withdrawn", None, _policy_row(), "OK", Forbidden, "not_maker"),
         (ADMIN, "rejected", "why", _policy_row(), asyncpg.UniqueViolationError("race"), Conflict, "already_decided"),
         (ADMIN, "rejected", "why", _policy_row(), asyncpg.CheckViolationError("trigger"), Conflict, "already_decided"),

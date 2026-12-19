@@ -204,8 +204,6 @@ def test_the_identities_and_their_writes_are_exactly_the_reviewed_ones() -> None
         e2e_staff.SUPPLIER_DEACTIVATE,
         e2e_staff.HOTEL_DEACTIVATE,
         e2e_staff.SERVICE_DEACTIVATE,
-        e2e_staff.HOTEL_ACTIVATE,  # AA-1451
-        e2e_staff.SERVICE_ACTIVATE,  # AA-1451
         e2e_staff.HOTEL_SUPPLIER_LINK,
         e2e_staff.DESK_ENTRY,
         e2e_staff.POLICY_APPROVE,
