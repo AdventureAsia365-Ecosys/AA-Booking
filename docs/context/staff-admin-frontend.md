@@ -314,8 +314,11 @@
   `cis-customer_success` + `booking-contracting`); the checker is `e2e-booking-pricing-checker@`
   (`booking-contracting`). Maker writes: PUT plan components, POST price-import (DRY RUN and import), POST
   price-workbench actions (body exactly `{"action": "make_sellable" | "make_not_sellable", "tour_keys": [...]}`), PUT a
-  price version, POST its submit / withdraw, and approve / reject (which the service refuses, 403 `maker_checker`).
-  Checker writes: approve / reject / withdraw. "Synthetic" is per plan: no agency CIS does not mark synthetic has a
+  price version, POST its submit / withdraw, and approve / reject (refused: since AA-1451 the route gate answers 403
+  `forbidden`, as `contracting` holds no approval; before, the service's 403 `maker_checker`). Checker writes: approve
+  / reject / withdraw, each holding `price_version.approve` for that request only (route-scoped grant, AA-1451; the
+  same for its contract publish = `contract.publish` + `supplier.activate`, its supplier, hotel and service activation
+  = `supplier.activate`; AA-1451 added hotel and service activation, as the maker's new ones now start `inactive`). "Synthetic" is per plan: no agency CIS does not mark synthetic has a
   quote line (`tp:<plan id>`), a hold line, an allotment or a departure fee on it (`PLAN_SYNTHETIC_EXPR`); a price
   version also needs the E2E maker as its creator (`VERSION_SYNTHETIC_SQL`), so the checker decides only the maker's
   versions. The workbook import checks every tour key of the parsed file inside the route (`e2e_staff.check_import`,
@@ -348,8 +351,9 @@
   (POST `/booking/supplier-bills`: bill number starting `SYNTHETIC`, a trip case, no departure, no notes, plain lines)
   only for its synthetic supplier and a trip case of an agency CIS marks synthetic (the bk-045 line trigger holds each
   line to that supplier and case); the checker approves (no body) only a bill the maker entered and last edited, of
-  that supplier, on a synthetic agency's case. No grant: `contracting` holds `bill.write`, `bill.approve` and
-  `pricing_policy.approve`. Checks in `app/auth/e2e_staff_finance.py` (`check_record`).
+  that supplier, on a synthetic agency's case. AA-1451: `contracting` holds `bill.write` but no approval, so the
+  checker's bill approve holds `bill.approve` and its policy decisions `pricing_policy.approve` for that request only
+  (`PRICING_CHECKER_GRANTS` in `app/auth/e2e_staff.py`). Checks in `app/auth/e2e_staff_finance.py` (`check_record`).
   A10e-7 (S305, the full B2B pipeline E2E: supplier answer to final quote): the staff identity and the pricing maker
   record a supplier's answer to a booking request (POST `/booking/b2b-desk/supplier-requests/{ref}/answer`, id or
   `SR-` code; body the route's own fields with a `supplier_ref` starting `SYNTHETIC`, a decline without one) only when

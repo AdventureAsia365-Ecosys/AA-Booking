@@ -31,6 +31,7 @@ from app.db import Database
 from tests.integration.conftest import apply_migrations, as_booking_owner
 from tests.integration.test_bk020_b2b import (  # noqa: F401 — fixtures admin, client, plan are used by name
     ADMIN,
+    CHECKER,
     DAY1,
     DAY1_DATE,
     MAKER,
@@ -176,8 +177,11 @@ async def test_board_ops_and_fees(bk048: None, client: Client, admin: asyncpg.Co
     assert (await c.post(f"/b2b-desk/departure-fees/{fee['id']}/approve", headers=sales)).status_code == 403
     listed = await _ok(await c.get("/b2b-desk/departure-fees?status=pending", headers=boss))
     assert listed["pending"] == 1 and listed["items"][0]["can_decide"] is True
-    approved = await _ok(await c.post(f"/b2b-desk/departure-fees/{fee['id']}/approve", headers=maker))
-    assert approved["status"] == "approved" and approved["decided_by"]["id"] == MAKER
+    # AA-1451: the second person is an admin (Product & operations decides no fee).
+    assert (await c.post(f"/b2b-desk/departure-fees/{fee['id']}/approve", headers=maker)).status_code == 403
+    checker = _staff(cis, CHECKER)
+    approved = await _ok(await c.post(f"/b2b-desk/departure-fees/{fee['id']}/approve", headers=checker))
+    assert approved["status"] == "approved" and approved["decided_by"]["id"] == CHECKER
     assert (await c.post(f"/b2b-desk/departure-fees/{fee['id']}/reject", headers=boss)).status_code == 409
     new = [e for e in await _events(c, m2m) if e["event_id"] not in seen]
     assert [(e["type"], e["fee"]) for e in new] == [
@@ -224,7 +228,9 @@ async def test_price_adjustment_and_early_booking_on_quotes(
     adj = await _ok(await c.post(f"/b2b-desk/departures/{dep['id']}/price-adjustments", json=body, headers=maker), 201)
     assert adj["state"] == "pending"
     own = await c.post(f"/b2b-desk/price-adjustments/{adj['id']}/approve", headers=maker)
-    assert own.status_code == 403 and own.json()["detail"] == "maker_checker"
+    assert (
+        own.status_code == 403 and own.json()["detail"] == "forbidden"
+    )  # AA-1451: contracting approves nothing (permission before own entry)
     assert (await _ok(await c.post(f"/b2b-desk/price-adjustments/{adj['id']}/approve", headers=boss)))["state"] == (
         "in_force"
     )
@@ -240,7 +246,8 @@ async def test_price_adjustment_and_early_booking_on_quotes(
     assert board["departure"]["price"]["adjustment"]["id"] == adj["id"]
 
     # Withdrawn: the next quote is the rule's price again. Then an early-booking rule (30 days: DAY1 is 30 days away).
-    ended = await _ok(await c.post(f"/b2b-desk/price-adjustments/{adj['id']}/end", headers=maker))
+    # AA-1451: ending one in force is an approval, an admin's (not the boss who approved it: any admin may).
+    ended = await _ok(await c.post(f"/b2b-desk/price-adjustments/{adj['id']}/end", headers=_staff(cis, CHECKER)))
     assert ended["end_reason"] == "withdrawn"
     plain = await _ok(await _quote(c, m2m, "PRO-ADJ-2", line), 201)
     assert Decimal(plain["lines"][0]["b2b_price"]["amount"]) == base

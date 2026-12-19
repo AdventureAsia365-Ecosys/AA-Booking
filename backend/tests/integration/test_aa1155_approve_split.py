@@ -27,6 +27,7 @@ from tests.integration.conftest import as_booking_owner
 from tests.integration.test_aa1073_rest import bk048  # noqa: F401 — fixture used by name
 from tests.integration.test_bk020_b2b import (  # noqa: F401 — fixtures admin, client, plan are used by name
     ADMIN,
+    CHECKER,
     DAY1,
     MAKER,
     SALES,
@@ -238,7 +239,7 @@ async def test_a_maker_without_the_approvals_is_refused_and_an_admin_decides(
         assert (await _ok(await c.post(f"/{kind}", json=body, headers=boss), 201))["status"] == "active"
 
 
-async def test_built_in_contracting_still_approves_and_sales_does_not_decide_allotments(
+async def test_built_in_contracting_approves_nothing_and_sales_does_not_decide_allotments(
     client: Client,  # noqa: F811
     admin: asyncpg.Connection,  # noqa: F811
     plan: dict[str, str],  # noqa: F811
@@ -252,17 +253,19 @@ async def test_built_in_contracting_still_approves_and_sales_does_not_decide_all
     # Sales proposed allotments before and still may; deciding them is b2b_desk.approve now.
     _refused(await c.post(f"/catalog/allotments/{allot}/approve", headers=sales))
     _refused(await c.post(f"/catalog/allotments/{allot}/end", headers=sales))
-    for path, body in _decisions(rows):
-        await _ok(await c.post(path, json=body, headers=contracting))
+    for path, body in _decisions(rows):  # AA-1451: Product & operations enters; only admin decides
+        _refused(await c.post(path, json=body, headers=contracting))
+        await _ok(await c.post(path, json=body, headers=_staff(cis, CHECKER)))  # an admin who made none of them
     ended = await _ok(await c.get(f"/catalog/departures/{rows['allotment']['departure_id']}/allotments", headers=sales))
     assert [a["state"] for a in ended["items"]] == ["ended"]
     # Sales still withdraws an allotment it proposed while it is pending (b2b_desk.write, its own row).
     await _propose_and_withdraw(c, sales, rows["allotment"]["departure_id"], plan["partner"])
 
-    # Built-in contracting holds supplier.activate: what it creates starts active.
+    # AA-1451: built-in contracting no longer holds supplier.activate: what it creates starts inactive.
     for kind, body in _records(await _supplier_of(admin, plan["service"]), "1155 contracting"):
-        assert (await _ok(await c.post(f"/{kind}", json=body, headers=contracting), 201))["status"] == "active"
+        assert (await _ok(await c.post(f"/{kind}", json=body, headers=contracting), 201))["status"] == "inactive"
 
     for kind, ref in (("hotels", await _hotel_of(admin, plan["room"])), ("services", plan["service"])):
         await _ok(await c.post(f"/{kind}/{ref}/deactivate", headers=boss))
-        assert (await _ok(await c.post(f"/{kind}/{ref}/activate", headers=contracting)))["status"] == "active"
+        _refused(await c.post(f"/{kind}/{ref}/activate", headers=contracting))
+        assert (await _ok(await c.post(f"/{kind}/{ref}/activate", headers=boss)))["status"] == "active"

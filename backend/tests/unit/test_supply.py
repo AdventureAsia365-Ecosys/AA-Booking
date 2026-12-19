@@ -14,7 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.auth.staff import Staff, current_staff, get_pool
-from app.errors import Conflict, Invalid, NotFound
+from app.errors import Conflict, Forbidden, Invalid, NotFound
 from app.main import create_app
 from app.settings import Settings
 from app.supply import rates, records
@@ -404,7 +404,9 @@ async def test_service_unit_and_type_changes() -> None:
 async def test_set_status_paths() -> None:
     with pytest.raises(Invalid):
         await records.set_status(hotel_conn(), HOTEL, CONTRACTING, HID, "deleted")
-    assert (await records.set_status(hotel_conn(), HOTEL, CONTRACTING, HID, "active"))["changed"] == []
+    assert (await records.set_status(hotel_conn(), HOTEL, ADMIN, HID, "active"))["changed"] == []
+    with pytest.raises(Forbidden):  # AA-1451: activating is an approval, admin only
+        await records.set_status(hotel_conn(), HOTEL, CONTRACTING, HID, "active")
     conn = hotel_conn()
     out = await records.set_status(conn, HOTEL, CONTRACTING, HID, "inactive", " closed ")
     assert (
@@ -413,9 +415,9 @@ async def test_set_status_paths() -> None:
     )
     orphan = hotel_conn(status="inactive", supplier_status="inactive")
     with pytest.raises(Conflict) as exc:
-        await records.set_status(orphan, HOTEL, CONTRACTING, HID, "active")
+        await records.set_status(orphan, HOTEL, ADMIN, HID, "active")
     assert exc.value.code == "supplier_inactive"
-    await records.set_status(hotel_conn(status="inactive"), HOTEL, CONTRACTING, HID, "active")
+    await records.set_status(hotel_conn(status="inactive"), HOTEL, ADMIN, HID, "active")
 
 
 @pytest.mark.asyncio

@@ -81,8 +81,12 @@ def test_the_writes_are_split_between_the_pair_and_held_by_no_one_else() -> None
     for email, writer in e2e_staff.E2E_WRITERS.items():
         if email not in (MAKER, CHECKER):
             assert not (writer.writes & new), email
-    # No route-scoped grant: contracting already holds bill.write, bill.approve and pricing_policy.approve.
-    assert not checker.grants and set(maker.grants) == {e2e_staff.DESK_ENTRY}
+    # AA-1451: contracting holds bill.write but no approval, so each checker decision holds its one approval for that
+    # request only; the maker holds no approval.
+    assert checker.grants_for(*e2e_staff.BILL_APPROVE) == frozenset({"bill.approve"})
+    assert checker.grants_for(*e2e_staff.POLICY_APPROVE) == frozenset({"pricing_policy.approve"})
+    assert checker.grants_for(*e2e_staff.POLICY_REJECT) == frozenset({"pricing_policy.approve"})
+    assert set(maker.grants) == {e2e_staff.DESK_ENTRY}
     assert e2e_staff.FINANCE_CHECKED == {route for _, route in new}
     # The only parameter decided is the group-size bands, and only the A10h owner's changes.
     assert e2e_staff_finance.POLICY_PARAM == pax_bands.KEY

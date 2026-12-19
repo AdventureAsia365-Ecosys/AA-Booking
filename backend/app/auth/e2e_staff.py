@@ -33,25 +33,24 @@ agency payment recorded by one finance user and approved by another (maker-check
   (groups exactly ``cis-customer_success`` + ``booking-contracting``), the checker a Dev-only ``booking-contracting``
   address. Their writes touch trip plans, not agencies, so "synthetic" is per plan (:data:`PLAN_SYNTHETIC_EXPR`): no
   agency that CIS does not mark synthetic has a quote line, a hold line, an allotment or a departure fee on the plan.
-  Price versions are reachable only when the E2E maker created them (:data:`VERSION_SYNTHETIC_SQL`): the maker's own
-  approve or reject is then refused by the service (403 ``maker_checker``), and the checker never decides a real
-  person's version. The workbench action body must be ``make_sellable`` / ``make_not_sellable`` on tour keys
-  (:data:`BODY_CHECKS`, every key checked); the workbook import is checked inside the route, on every tour key of the
-  parsed file, with no Departures row (:func:`check_import`, the guard cannot parse a workbook).
+  Price versions are reachable only when the E2E maker created them (:data:`VERSION_SYNTHETIC_SQL`), so the checker
+  never decides a real person's version. The workbench action body must be ``make_sellable`` / ``make_not_sellable`` on
+  tour keys (:data:`BODY_CHECKS`, every key checked); the workbook import is checked inside the route, on every tour key
+  of the parsed file, with no Departures row (:func:`check_import`, the guard cannot parse a workbook). AA-1451: each
+  checker write holds its approval for that request only (:data:`PRICING_CHECKER_GRANTS`); the maker approves nothing
+  (403).
 
 - **Synthetic supply (A10e-3, AA-1091 S280).** Dev has no supplier rates for the tours the live check prices, so the
   pricing maker also loads a SYNTHETIC supplier through the real supply paths: it creates the supplier (body checked:
   the name starts with :data:`SYNTHETIC_SUPPLY_MARK`, no contact or note field), its hotels, room types and services
   (names marked the same way), imports the rate sheet (a draft contract: the maker is its maker), and deactivates them
-  at cleanup. AA-1158 (R5): the synthetic supplier starts ``pending``; the checker activates it (the second person:
-  the service refuses the maker, 403 ``maker_checker``) before the maker adds hotels, services and rates. The checker
-  publishes the draft (the service refuses the maker: 403 ``maker_checker``) and may expire it. A supply record is
-  synthetic only when its supplier was created by the E2E pricing maker and still carries the mark
-  (:data:`SUPPLIER_SYNTHETIC_SQL` and its hotel / service / contract forms); hotels and services being created are
-  checked by the supplier their body names (:data:`BODY_SUPPLIER`). Paths take a UUID or a code (``SUP-`` / ``HTL-`` /
-  ``SVC-`` + digits). Synthetic activities (A10e-4, AA-1151 S289): the maker also imports its supplier's activities
-  (:data:`ACTIVITY_SHEET_IMPORT`, route check :func:`app.auth.e2e_staff_supply.check_activity_sheet`); the E2E owner
-  (A10h) publishes the offers.
+  at cleanup. The synthetic supplier (AA-1158) and, since AA-1451, its hotels and services start ``pending`` /
+  ``inactive``: the checker activates them, publishes the draft and may expire it. A supply record is synthetic only
+  when its supplier was created by the E2E pricing maker and still carries the mark (:data:`SUPPLIER_SYNTHETIC_SQL` and
+  its hotel / service / contract forms); hotels and services being created are checked by the supplier their body names
+  (:data:`BODY_SUPPLIER`). Paths take a UUID or a code (``SUP-`` / ``HTL-`` / ``SVC-`` + digits). Synthetic activities
+  (A10e-4, AA-1151 S289): the maker also imports its supplier's activities (:data:`ACTIVITY_SHEET_IMPORT`, route check
+  :func:`app.auth.e2e_staff_supply.check_activity_sheet`); the E2E owner (A10h) publishes the offers.
 
 - **Second DMC and a hotel quote (A10e-5, AA-1153 S289).** The maker links its synthetic hotel to a second synthetic
   DMC (:data:`HOTEL_SUPPLIER_LINK`: the hotel from the path and the DMC from the body, both synthetic) and enters a desk
@@ -60,21 +59,13 @@ agency payment recorded by one finance user and approved by another (maker-check
   ``contracting`` role lacks it). Both are checked in :mod:`app.auth.e2e_staff_supply` (:data:`RECORD_CHECKED`); the
   body checks live in :mod:`app.auth.e2e_staff_bodies`.
 
-- **Supplier answers (A10e-7, S305).** The staff identity and the pricing maker record a supplier's answer to a booking
-  request (:data:`SUPPLIER_REQUEST_ANSWER`, ``b2b_desk.write`` of their roles) so the E2E run reaches the final quote
-  without a real DMC: only when the request's supplier is the pricing maker's synthetic supply (created by it, name
-  with the mark) AND its agency is synthetic in CIS (checked in :mod:`app.auth.e2e_staff_supply`); else 403
-  ``e2e_synthetic_only``. The body is the route's own fields with the supplier reference marked (a decline: no
-  reference), else 403 ``e2e_read_only``. The route's own audit row and ``answered_by`` name the identity.
-  A10e-8 (AA-1383, S306): the staff identity also withdraws such a request (:data:`SUPPLIER_REQUEST_WITHDRAW`, the
-  same record check, no body), the rehearsal cleanup's fallback when an ended hold did not close it.
-  A10e-9 (AA-1381, S307): the pricing maker's Quick add DMC (:data:`QUICK_ADD`, a :data:`NEW_RECORD`: marked name,
-  ``example.invalid`` e-mail) and one-tour package price (:data:`PACKAGE_PRICE`, in :mod:`app.auth.e2e_staff_supply`).
-  A10e-10 (AA-1400): the checker's review-sheet batch approve (the maker's is a probe: 403 maker_checker) and the
-  maker's submit of one import file, its own versions of synthetic plans only (:mod:`app.auth.e2e_staff_pricing`).
-  A10e-11 (AA-1446, S316): the maker makes a new draft version of a synthetic plan (:data:`PRICE_VERSION_CREATE`, the
-  plan rule; body the route's own fields, ``copy_from`` only ``none`` / ``in_force``) and "Repeat for next year" of
-  its own version of a synthetic plan (:data:`PRICE_VERSION_REPEAT`, the version rule, no body).
+- **Supplier answers and later steps (A10e-7..10; the full rules: ``docs/context/staff-admin-frontend.md``).** The
+  staff identity and the pricing maker answer (the staff identity also withdraws) a booking request of the maker's
+  synthetic supply on a synthetic agency (:mod:`app.auth.e2e_staff_supply`); the maker's Quick add DMC and one-tour
+  package price (A10e-9); the checker's review-sheet batch approve and the maker's submit of one import file, its own
+  versions of synthetic plans only (A10e-10, :mod:`app.auth.e2e_staff_pricing`); the maker's new draft version of a
+  synthetic plan and "Repeat for next year" of its own version (A10e-11, :data:`PRICE_VERSION_CREATE`,
+  :data:`PRICE_VERSION_REPEAT`).
 
 - **Policy decisions and bills (A10e-6, AA-1175 / AA-1158 S290).** The checker approves or rejects only the E2E owner's
   (A10h) group-size band changes; the maker enters a bill only for its synthetic supplier on a synthetic agency's case,
@@ -243,6 +234,19 @@ BODY_CHECKS: Mapping[tuple[str, str], Callable[[Any], bool]] = MappingProxyType(
 )
 
 
+# AA-1451 (only Admin approves): the checker's writes (A10e-2/3/6) and the approval each holds for that request only.
+PRICING_CHECKER_GRANTS: Mapping[tuple[str, str], frozenset[str]] = MappingProxyType(
+    {
+        **dict.fromkeys(PRICE_DECISIONS, frozenset({"price_version.approve"})),
+        # The contract publish also activates the draft's new DMC packages (AA-1380).
+        CONTRACT_STATUS: frozenset({"contract.publish", "supplier.activate"}),
+        **dict.fromkeys((SUPPLIER_ACTIVATE, HOTEL_ACTIVATE, SERVICE_ACTIVATE), frozenset({"supplier.activate"})),
+        **dict.fromkeys((POLICY_APPROVE, POLICY_REJECT), frozenset({"pricing_policy.approve"})),
+        BILL_APPROVE: frozenset({"bill.approve"}),
+    }
+)
+
+
 @dataclass(frozen=True)
 class E2EWriter:
     """One identity: its exact WORKFORCE groups and the writes (method, route template) it may make."""
@@ -329,16 +333,8 @@ E2E_WRITERS: Mapping[str, E2EWriter] = MappingProxyType(
         E2E_PRICING_CHECKER_EMAIL: E2EWriter(
             "pricing_checker",
             frozenset({"booking-contracting"}),
-            frozenset(
-                {
-                    *PRICE_DECISIONS,
-                    CONTRACT_STATUS,
-                    SUPPLIER_ACTIVATE,
-                    POLICY_APPROVE,
-                    POLICY_REJECT,
-                    BILL_APPROVE,
-                }
-            ),
+            frozenset(PRICING_CHECKER_GRANTS),  # AA-1451: every checker write is a decision with its grant
+            PRICING_CHECKER_GRANTS,
         ),
         # A10g (AA-1155 T5): the custom-role maker. It makes and cleans up its own synthetic supplier; every approve
         # probe (route gates and SERVICE_PROBES) is answered 403 from its capabilities before any read.
@@ -484,6 +480,8 @@ SYNTHETIC_SQL: Mapping[str, tuple[str, str]] = MappingProxyType(
         HOTEL_DEACTIVATE[1]: ("hotel_ref", HOTEL_SYNTHETIC_SQL),
         ROOM_TYPE_CREATE[1]: ("hotel_ref", HOTEL_SYNTHETIC_SQL),
         SERVICE_DEACTIVATE[1]: ("service_ref", SERVICE_SYNTHETIC_SQL),
+        HOTEL_ACTIVATE[1]: ("hotel_ref", HOTEL_SYNTHETIC_SQL),  # AA-1451: the pricing checker
+        SERVICE_ACTIVATE[1]: ("service_ref", SERVICE_SYNTHETIC_SQL),  # AA-1451: the pricing checker
     }
 )
 # Fixed arguments after the record key ($2, ...): the departure rule's creator is the A10e staff identity; a price

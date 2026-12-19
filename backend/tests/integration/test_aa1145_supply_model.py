@@ -159,7 +159,9 @@ async def test_done_when_child_50_pct_tiers_and_stop_sale_on_24_12(
 
     # The maker cannot publish its own terms; a second person does.
     mine = await c.patch(f"/contracts/{k}", json={"status": "published"}, headers=maker)
-    assert mine.status_code == 403 and mine.json()["detail"] == "maker_checker"
+    assert (
+        mine.status_code == 403 and mine.json()["detail"] == "forbidden"
+    )  # AA-1451: contracting approves nothing (permission before own entry)
     await _ok(await c.patch(f"/contracts/{k}", json={"status": "published"}, headers=checker))
     # Published: terms and contract restrictions are fixed (API 409, the DB guard too).
     assert (await c.put(f"/contracts/{k}/terms", json=terms, headers=maker)).status_code == 409
@@ -209,7 +211,7 @@ async def test_done_when_child_50_pct_tiers_and_stop_sale_on_24_12(
 
     # Review: the maker cannot approve its own stop-sale; the checker approves.
     own = await c.post(f"/supply/stop-sales/{ss['id']}/decision", json={"action": "approve"}, headers=maker)
-    assert own.status_code == 403 and own.json()["detail"] == "maker_checker"
+    assert own.status_code == 403 and own.json()["detail"] == "forbidden"  # AA-1451: contracting approves nothing
     approved = await _ok(await c.post(f"/supply/stop-sales/{ss['id']}/decision", json={"action": "approve"},
                                       headers=checker))  # fmt: skip
     assert approved["status"] == "approved" and approved["decided_by"] == CHECKER

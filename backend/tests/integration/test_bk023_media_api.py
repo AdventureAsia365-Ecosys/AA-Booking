@@ -116,7 +116,8 @@ async def admin(migrated_admin_dsn: str) -> AsyncIterator[asyncpg.Connection]:
     await conn.execute(MIGRATION.read_text(encoding="utf-8"))
     await conn.execute("RESET ROLE")
     await _clean(conn)
-    for staff_id, role in ((MAKER, "contracting"), (SALES, "sales")):
+    # AA-1451: the maker is an admin here, so the hotels it creates start active (a contracting entry starts inactive).
+    for staff_id, role in ((MAKER, "admin"), (SALES, "sales")):
         await conn.execute(
             "INSERT INTO booking.staff_users (cis_user_id, role, active, name) VALUES ($1, $2, true, $1)"
             " ON CONFLICT (cis_user_id) DO UPDATE SET role = EXCLUDED.role, active = true",

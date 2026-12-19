@@ -6,9 +6,10 @@
   allotment and ending another person's pending one or one in force (``b2b_desk.write`` before); ``supplier.activate``
   gates activating a hotel or a service (``supply.write`` before), and a hotel or service a maker without it creates
   starts ``inactive``. The maker still withdraws its OWN pending price adjustment or allotment with the write right.
-- Built-in ``admin`` and ``contracting`` hold every one of them. A role that holds every right of contracting except
-  the approval class (the later custom maker role, played here by a test role) is refused 403 ``forbidden`` before
-  anything is read, at the route and again in the service; it keeps its own writes (make a row, withdraw its own).
+- Only the built-in ``admin`` holds them (AA-1451; ``contracting`` keeps the writes, as the maker). A role that holds
+  every right of contracting except the approval class (the later custom maker role, played here by a test role) is
+  refused 403 ``forbidden`` before anything is read, at the route and again in the service; it keeps its own writes
+  (make a row, withdraw its own).
 The HTTP flow on PostgreSQL is ``tests/integration/test_aa1155_approve_split.py``.
 """
 
@@ -61,13 +62,13 @@ def maker_role(monkeypatch: pytest.MonkeyPatch) -> Staff:
 # ── Matrix ───────────────────────────────────────────────────────────────────
 
 
-def test_the_split_approvals_are_admin_and_contracting_only() -> None:
+def test_the_split_approvals_are_admin_only() -> None:
     for perm, write in SPLIT.items():
-        assert PERMISSIONS[perm] == frozenset({"admin", "contracting"}), perm
+        assert PERMISSIONS[perm] == frozenset({"admin"}), perm  # AA-1451
         assert perm not in PREVIEW_PERMISSIONS, perm
         # Each approval sits next to the write that makes the work: holding the approval implies the write today.
         assert PERMISSIONS[perm] <= PERMISSIONS[write], perm
-        for role in set(STAFF_ROLES) - {"admin", "contracting"}:
+        for role in set(STAFF_ROLES) - {"admin"}:
             assert not _role(role).can(perm), (role, perm)
 
 
@@ -76,11 +77,18 @@ def test_the_maker_role_holds_the_writes_and_no_approval(maker_role: Staff) -> N
         assert maker_role.can(write) and not maker_role.can(perm), perm
 
 
-def test_the_pricing_checker_e2e_identity_keeps_the_approvals() -> None:
-    """A10e-2: the pricing checker is booking-contracting, which holds every approval of this split."""
+def test_contracting_makes_but_approves_nothing_of_the_split() -> None:
+    """AA-1451: Product & operations (contracting) holds every write of this split and none of its approvals; the A10e-2
+    pricing checker (booking-contracting) holds an approval only on its own decision writes (route-scoped grants)."""
+    contracting = _role("contracting")
+    for perm, write in SPLIT.items():
+        assert not contracting.can(perm), perm
+        assert contracting.can(write), write
     checker = e2e_staff.E2E_WRITERS[e2e_staff.E2E_PRICING_CHECKER_EMAIL]
     assert checker.groups == frozenset({"booking-contracting"})
-    assert all(_role("contracting").can(perm) for perm in SPLIT)
+    assert set().union(*checker.grants.values()) <= {
+        "price_version.approve", "contract.publish", "supplier.activate", "pricing_policy.approve", "bill.approve",
+    }  # fmt: skip
 
 
 # ── Routes: the gate runs before any read ────────────────────────────────────
@@ -122,7 +130,7 @@ def test_a_maker_without_the_approval_is_403_before_any_read(maker_role: Staff, 
 
 
 @pytest.mark.parametrize("path,body", GATED)
-@pytest.mark.parametrize("role", ["admin", "contracting"])
+@pytest.mark.parametrize("role", ["admin"])
 def test_a_holder_passes_the_gate(role: str, path: str, body: Any) -> None:
     c, _ = _client(_role(role))
     response = c.post(path, json=body)
@@ -133,7 +141,7 @@ def test_a_holder_passes_the_gate(role: str, path: str, body: Any) -> None:
 def test_sales_finance_and_content_are_refused(path: str, body: Any) -> None:
     """Sales held b2b_desk.write (allotment approve and end) before this split; it now proposes and withdraws its own
     pending allotment only (the end route is not in GATED)."""
-    for role in ("sales", "finance", "content_creator"):
+    for role in ("sales", "finance", "content_creator", "contracting"):  # AA-1451: contracting approves nothing
         c, conn = _client(_role(role))
         assert c.post(path, json=body).status_code == 403, role
         assert conn.calls == []
@@ -221,10 +229,10 @@ def test_pricing_row_flags_follow_the_approval(maker_role: Staff) -> None:
     assert policy._common(other, maker_role)["can_approve"] is False
     assert policy.closable(other, maker_role)["can_reject"] is False
     assert policy.closable(_pricing_row(maker_role.cis_user_id), maker_role)["can_withdraw"] is True
-    for role in ("admin", "contracting"):
-        holder = _role(role)
-        assert policy._common(other, holder)["can_approve"] is True
-        assert policy.closable(other, holder)["can_reject"] is True
+    holder = _role("admin")
+    assert policy._common(other, holder)["can_approve"] is True
+    assert policy.closable(other, holder)["can_reject"] is True
+    assert policy._common(other, _role("contracting"))["can_approve"] is False  # AA-1451
 
 
 def test_price_adjustment_flag_follows_the_approval(maker_role: Staff) -> None:
@@ -235,7 +243,8 @@ def test_price_adjustment_flag_follows_the_approval(maker_role: Staff) -> None:
         "ended_at": None, "end_reason": None,
     }  # fmt: skip
     assert price_adjustments.adjustment_out(row, maker_role)["can_approve"] is False
-    assert price_adjustments.adjustment_out(row, _role("contracting"))["can_approve"] is True
+    assert price_adjustments.adjustment_out(row, _role("admin"))["can_approve"] is True
+    assert price_adjustments.adjustment_out(row, _role("contracting"))["can_approve"] is False  # AA-1451
 
 
 # ── Ending a price adjustment / an allotment: the maker withdraws its own pending row ──
@@ -276,8 +285,8 @@ def test_may_end_follows_maker_state_and_approval(maker_role: Staff) -> None:
         assert module.may_end(row(maker_role.cis_user_id), maker_role) is True  # own pending: a withdrawal
         assert module.may_end(row("someone-else"), maker_role) is False  # another person's pending: a rejection
         assert module.may_end(row(maker_role.cis_user_id, approved=True), maker_role) is False  # own, in force
-        for holder in ("admin", "contracting"):
-            assert module.may_end(row("someone-else", approved=True), _role(holder)) is True
+        assert module.may_end(row("someone-else", approved=True), _role("admin")) is True
+        assert module.may_end(row("someone-else", approved=True), _role("contracting")) is False  # AA-1451
     assert allotments.may_end(_allotment(sales.cis_user_id), sales) is True
     assert allotments.may_end(_allotment("someone-else"), sales) is False
     assert price_adjustments.may_end(_adjustment(sales.cis_user_id), sales) is False  # no pricing.write
@@ -312,7 +321,7 @@ async def test_the_maker_cannot_end_another_persons_or_an_approved_row(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("kind", [records.HOTEL, records.SERVICE], ids=["hotel", "service"])
-@pytest.mark.parametrize("role,status", [(MAKER_ROLE, "inactive"), ("contracting", "active"), ("admin", "active")])
+@pytest.mark.parametrize("role,status", [(MAKER_ROLE, "inactive"), ("contracting", "inactive"), ("admin", "active")])
 async def test_a_new_record_starts_inactive_without_supplier_activate(
     maker_role: Staff, kind: records.Kind, role: str, status: str
 ) -> None:

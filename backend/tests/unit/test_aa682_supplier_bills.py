@@ -25,7 +25,7 @@ from app.routers import supplier_bills as router
 from tests.unit.fakes import ScriptedConn
 
 CONTRACTING = Staff("c-1", None, "Contracting One", "contracting", True, "reviewer")
-CHECKER = Staff("c-2", None, "Contracting Two", "contracting", True, "reviewer")
+CHECKER = Staff("c-2", None, "Checker Two", "admin", True, "admin")  # AA-1451: only admin approves bills
 ADMIN = Staff("a-1", None, "Admin", "admin", True, "admin")
 SALES = Staff("s-1", None, "Sales", "sales", True, "reviewer")
 CONTENT = Staff("w-1", None, "Writer", "content_creator", True, "content")
@@ -184,7 +184,7 @@ def bill_body(**over: Any) -> dict[str, Any]:
 
 def test_permissions_follow_the_design() -> None:
     assert PERMISSIONS["bill.read"] == frozenset({"admin", "contracting", "finance"})  # AA-1150 L7a; AA-1432: no sales
-    assert PERMISSIONS["bill.write"] == PERMISSIONS["bill.approve"] == frozenset({"admin", "contracting"})
+    assert PERMISSIONS["bill.write"] == {"admin", "contracting"} and PERMISSIONS["bill.approve"] == {"admin"}
     assert PERMISSIONS["payout.write"] == frozenset({"admin"})
     assert not {"bill.read", "bill.write", "bill.approve", "payout.write"} & PREVIEW_PERMISSIONS
     assert not Staff("a-9", None, "A", "admin", True, "admin", preview=True).can("bill.read")
@@ -223,7 +223,7 @@ def test_actions_and_approve_blockers() -> None:
     assert received["approve_blockers"] == []
     assert received["actions"] == dict(edit=True, attach=True, approve=True, cancel=True, pay=False, **owner_paths)
     mine = bills.bill_out(bill_row(lines_amount="370.00"), CONTRACTING)
-    assert mine["approve_blockers"] == ["maker_checker", "lines_mismatch"] and not mine["actions"]["approve"]
+    assert mine["approve_blockers"] == ["permission", "maker_checker", "lines_mismatch"]  # AA-1451
     assert bills.bill_out(bill_row(line_count=0), SALES)["approve_blockers"] == ["permission", "no_lines"]
     approved = bills.bill_out(bill_row(status="approved", live_payouts=1, balance="280.00"), ADMIN)
     # Edit stays on for an approved bill: the form edits its notes only (review S4).

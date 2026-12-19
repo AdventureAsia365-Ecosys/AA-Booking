@@ -134,7 +134,9 @@ async def test_staff_entry_vouchers_manifest_reduce_and_cancel(
     assert (await c.post(f"/b2b-desk/entries/{floor_case['id']}/approve", headers=sales)).status_code == 403
     own = await c.post(f"/b2b-desk/entries/{floor_case['id']}/approve", headers=boss)
     assert own.status_code == 403 and own.json()["detail"] == "maker_checker"
-    approved = await _ok(await c.post(f"/b2b-desk/entries/{floor_case['id']}/approve", headers=maker))
+    # AA-1451: Product & operations decides no desk entry; the second person is an admin.
+    assert (await c.post(f"/b2b-desk/entries/{floor_case['id']}/approve", headers=maker)).status_code == 403
+    approved = await _ok(await c.post(f"/b2b-desk/entries/{floor_case['id']}/approve", headers=_staff(cis, CHECKER)))
     assert approved["status"] == "booked" and approved["total"] == "1.00"
     listed = await _ok(await c.get("/b2b-desk/entries", headers=sales))
     assert listed["total"] == 2 and listed["awaiting_approval"] == 0
@@ -231,10 +233,10 @@ async def test_staff_entry_vouchers_manifest_reduce_and_cancel(
     other = {"fee_override_pct": "5", "waive_reason": "Changed my mind"}
     for res, code in (
         (await c.post(override, json=other, headers=sales), "override_pending"),
-        (await c.post(approve, json={"fee_override_pct": "5"}, headers=maker), "override_changed"),
+        (await c.post(approve, json={"fee_override_pct": "5"}, headers=_staff(cis, CHECKER)), "override_changed"),
     ):
         assert (res.status_code, res.json()["detail"]) == (409, code), res.text
-    done = await _ok(await c.post(approve, json=seen, headers=maker))
+    done = await _ok(await c.post(approve, json=seen, headers=_staff(cis, CHECKER)))  # AA-1451: an admin approves
     assert done["fee"]["amount"] == "0.00" and done["override"]["status"] == "approved"
     events = await _events(c, m2m)
     assert "booking.cancelled" in [t for t, _ in events]

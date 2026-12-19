@@ -42,7 +42,7 @@ from tests.staff_tokens import CIS_ADMIN_CLIENT, WORKFORCE_ISSUER, LocalCis
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
-ROLES = {MAKER: "contracting", CHECKER: "contracting", ADMIN: "admin", FINANCE: "finance", CREATOR: "content_creator"}
+ROLES = {MAKER: "contracting", CHECKER: "admin", ADMIN: "admin", FINANCE: "finance", CREATOR: "content_creator"}
 Client = tuple[httpx.AsyncClient, LocalCis]
 
 

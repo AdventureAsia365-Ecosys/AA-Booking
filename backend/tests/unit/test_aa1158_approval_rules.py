@@ -286,9 +286,10 @@ def contract(**over: Any) -> dict[str, Any]:
 async def test_no_writer_publishes_and_the_owner_publishes_her_own_flagged() -> None:
     conn = owner_conn()
     assert suppliers.writers(contract(writers=[])) == [CHECKER.cis_user_id, MAKER.cis_user_id]
-    for writer in (MAKER, CHECKER):
-        blocked = await suppliers.publication(conn, writer, contract())
-        assert blocked["blockers"] == ["maker_checker"]
+    blocked = await suppliers.publication(conn, CHECKER, contract())
+    assert blocked["blockers"] == ["maker_checker"]
+    # AA-1451: the contracting maker cannot publish at all (needs contract.publish), before its own-entry rule.
+    assert (await suppliers.publication(conn, MAKER, contract()))["blockers"][0] == "needs_contract_publish"
     assert (await suppliers.publication(conn, LEAD, contract()))["allowed"]
     own = await suppliers.publication(conn, OWNER, contract(writers=[OWNER.cis_user_id]))
     assert own == {"allowed": True, "self_approval": True, "blockers": []}

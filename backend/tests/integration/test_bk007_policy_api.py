@@ -33,7 +33,8 @@ async def admin(migrated_admin_dsn: str) -> AsyncIterator[asyncpg.Connection]:
     await conn.execute(BK007.read_text(encoding="utf-8"))
     await conn.execute("DELETE FROM booking.pricing_rules WHERE valid_from <> $1", SEED_DAY)
     await conn.execute("DELETE FROM booking.fx_rates")
-    for staff_id, role in ((MAKER, "contracting"), (CHECKER, "admin"), (SALES, "sales")):
+    # AA-1451: only admin approves, and the maker approves the checker's rule below, so both are admins.
+    for staff_id, role in ((MAKER, "admin"), (CHECKER, "admin"), (SALES, "sales")):
         await conn.execute(
             "INSERT INTO booking.staff_users (cis_user_id, role, active) VALUES ($1, $2, true)"
             " ON CONFLICT (cis_user_id) DO UPDATE SET role = EXCLUDED.role, active = true",

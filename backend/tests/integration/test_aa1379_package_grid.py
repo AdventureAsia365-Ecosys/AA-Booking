@@ -151,10 +151,10 @@ async def test_a_dmc_package_grid_prices_its_tour_with_one_approval(
             await suppliers.update_contract(
                 conn, _person(MAKER, "contracting"), draft, {"status": "published", "acknowledge_checks": True}
             )
-    assert own.value.code == "maker_checker"
+    assert own.value.code == "forbidden"  # AA-1451: contracting approves nothing (permission before own entry)
     async with pool.acquire() as conn, conn.transaction():
         published = await suppliers.update_contract(
-            conn, _person(CHECKER, "contracting"), draft, {"status": "published", "acknowledge_checks": True}
+            conn, _person(CHECKER, "admin"), draft, {"status": "published", "acknowledge_checks": True}
         )
     assert published["packages"] == {"activated": 1, "linked": 1, "waiting": 0, "recomputed": 1}
     assert await admin.fetchval("SELECT status FROM booking.services WHERE id = $1::uuid", package) == "active"

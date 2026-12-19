@@ -97,7 +97,9 @@ async def test_supplier_crud_rbac_and_place_check(
     assert sup["destination"] == {"id": HANOI, "name": "Hanoi", "country": "Vietnam"}
     # AA-1158 (R5): a new supplier starts pending whoever creates it; a second person activates it.
     assert sup["status"] == "pending" and sup["contract_counts"]["total"] == 0
-    assert sup["actions"]["activate"]["blockers"] == ["maker_checker"]
+    assert sup["actions"]["activate"]["blockers"] == [
+        "needs_supplier_activate"
+    ]  # AA-1451: contracting approves nothing
 
     dup = await c.post("/suppliers", json={**body, "company_name": "hanoi emerald hotel"}, headers=checker)
     assert dup.status_code == 409 and dup.json()["detail"] == "supplier_exists"
@@ -159,7 +161,8 @@ async def test_supplier_crud_rbac_and_place_check(
     assert (await c.get("/suppliers?sort=bogus", headers=sales)).status_code == 422
     summary = (await c.get("/suppliers/summary", headers=sales)).json()
     assert summary["total"] == 3 and summary["pending"] == 3 and summary["active"] == 0 and summary["countries"] == 2
-    assert (await c.get("/suppliers?status=pending&approvable=me", headers=maker)).json()["total"] == 1  # not its own
+    # AA-1451: contracting activates nothing, so its approvable list is empty; an admin sees the ones it did not make.
+    assert (await c.get("/suppliers?status=pending&approvable=me", headers=maker)).json()["total"] == 0
 
     places = await c.get("/catalog/destinations?q=han", headers=sales)
     assert places.status_code == 200
@@ -188,7 +191,9 @@ async def test_contract_lifecycle_and_deactivate_rule(
         await c.post("/suppliers", json={"company_name": "Paro Lodge", "categories": ["hotel"]}, headers=maker)
     ).json()
     own = await c.post(f"/suppliers/{sup['id']}/activate", headers=maker)  # AA-1158: never by its creator
-    assert own.status_code == 403 and own.json()["detail"] == "maker_checker"
+    assert (
+        own.status_code == 403 and own.json()["detail"] == "forbidden"
+    )  # AA-1451: contracting approves nothing (permission before own entry)
     assert (await c.post(f"/suppliers/{sup['id']}/activate", headers=checker)).json()["activated_by"] == CHECKER
     contract = {
         "title": "2026-27 rates",
@@ -218,7 +223,7 @@ async def test_contract_lifecycle_and_deactivate_rule(
     early = await c.patch(f"/contracts/{k['id']}", json={"status": "expired"}, headers=checker)
     assert early.status_code == 409 and early.json()["detail"] == "contract_not_published"
     own = await c.patch(f"/contracts/{k['id']}", json={"status": "published"}, headers=maker)
-    assert own.status_code == 403 and own.json()["detail"] == "maker_checker"
+    assert own.status_code == 403 and own.json()["detail"] == "forbidden"  # AA-1451: contracting approves nothing
     published = await c.patch(f"/contracts/{k['id']}", json={"status": "published"}, headers=checker)
     assert published.status_code == 200, published.text
     assert published.json()["status"] == "published" and published.json()["phase"] == "in_force"
@@ -289,14 +294,14 @@ async def test_no_writer_publishes_after_a_checker_edit(client: tuple[httpx.Asyn
     sup = (
         await c.post("/suppliers", json={"company_name": "Gobi Jeeps", "categories": ["transport"]}, headers=checker)
     ).json()
-    await c.post(f"/suppliers/{sup['id']}/activate", headers=maker)  # AA-1158: the second person
+    await c.post(f"/suppliers/{sup['id']}/activate", headers=third)  # AA-1158: the second person (AA-1451: an admin)
     body = {"title": "Next season", "valid_from": str(datetime.now(UTC).date() + timedelta(days=60)), "currency": "MNT"}
     k = (await c.post(f"/suppliers/{sup['id']}/contracts", json=body, headers=maker)).json()
     fixed = await c.patch(f"/contracts/{k['id']}", json={"payment_terms": "50% on booking"}, headers=checker)
     assert fixed.status_code == 200 and fixed.json()["updated_by"] == CHECKER
-    for writer in (checker, maker):
+    for writer, detail in ((checker, "maker_checker"), (maker, "forbidden")):  # AA-1451: contracting publishes nothing
         refused = await c.patch(f"/contracts/{k['id']}", json={"status": "published"}, headers=writer)
-        assert refused.status_code == 403 and refused.json()["detail"] == "maker_checker", refused.text
+        assert refused.status_code == 403 and refused.json()["detail"] == detail, refused.text
     ok = await c.patch(f"/contracts/{k['id']}", json={"status": "published"}, headers=third)
     assert ok.status_code == 200 and ok.json()["phase"] == "upcoming" and ok.json()["published_by"] == THIRD
     blocked = await c.post(f"/suppliers/{sup['id']}/deactivate", headers=maker)  # an upcoming contract blocks too

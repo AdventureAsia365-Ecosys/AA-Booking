@@ -3,9 +3,10 @@
 - L7a: ``finance`` reads trip cases, prices, supply, operations, supplier bills and the catalog, and its write rights
   are exactly what they were (no payout, tech lead decision Q4).
 - The make / approve split: ``supplier.activate``, ``contract.publish`` and ``stop_sale.approve`` are their own
-  capabilities. Built-in ``admin`` and ``contracting`` hold all three (the A10e-2 pricing checker and the CIS "Pricing
-  team" preset keep working); a role holding every other right of contracting but not these (the future custom maker
-  role, played here by a test role) is refused 403 before anything is read, and a holder passes the gate.
+  capabilities. Only the built-in ``admin`` holds them (AA-1451; ``contracting`` enters, and the A10e-2 pricing checker
+  holds them per request through its route-scoped grants); a role holding every other right of contracting but not these
+  (the future custom maker role, played here by a test role) is refused 403 before anything is read, and a holder passes
+  the gate.
 The HTTP flow on PostgreSQL is ``tests/integration/test_aa1150_make_approve.py``.
 """
 
@@ -86,24 +87,33 @@ def test_finance_gets_the_six_reads_and_no_new_write() -> None:
         assert not fin.can(perm), perm
 
 
-def test_the_approval_capabilities_are_admin_and_contracting_only() -> None:
+def test_the_approval_capabilities_are_admin_only() -> None:
     for perm in APPROVALS:
-        assert PERMISSIONS[perm] == frozenset({"admin", "contracting"}), perm
+        assert PERMISSIONS[perm] == frozenset({"admin"}), perm  # AA-1451
         assert perm not in PREVIEW_PERMISSIONS
     # Each approval sits next to the write that makes the work: holding the approval implies the write today.
     assert PERMISSIONS["supplier.activate"] <= PERMISSIONS["supply.write"]
     assert PERMISSIONS["contract.publish"] <= PERMISSIONS["supply.write"]
     assert PERMISSIONS["stop_sale.approve"] <= PERMISSIONS["stop_sale.write"]
-    for role in set(STAFF_ROLES) - {"admin", "contracting"}:
+    for role in set(STAFF_ROLES) - {"admin"}:
         assert not any(_role(role).can(p) for p in APPROVALS), role
+    # Product & operations still makes the work it no longer approves.
+    assert _role("contracting").can("supply.write") and _role("contracting").can("stop_sale.write")
 
 
 def test_the_pricing_checker_e2e_identity_still_publishes_contracts() -> None:
-    """A10e-2 / A10e-3: the pricing checker (booking-contracting) publishes the maker's synthetic contract."""
+    """A10e-2 / A10e-3: the pricing checker (booking-contracting) publishes the maker's synthetic contract; AA-1451:
+    through the route-scoped grant of that one write, since contracting no longer publishes."""
     checker = e2e_staff.E2E_WRITERS[e2e_staff.E2E_PRICING_CHECKER_EMAIL]
     assert checker.groups == frozenset({"booking-contracting"})
     assert e2e_staff.CONTRACT_STATUS in checker.writes
-    assert _role("contracting").can("contract.publish")
+    assert not _role("contracting").can("contract.publish")
+    granted = Staff(
+        "chk-1", None, "Checker", "contracting", True, None, e2e_grants=checker.grants_for(*e2e_staff.CONTRACT_STATUS)
+    )
+    assert granted.can("contract.publish")
+    assert checker.grants_for(*e2e_staff.SUPPLIER_ACTIVATE) == frozenset({"supplier.activate"})
+    assert checker.grants_for(*e2e_staff.SUPPLIER_CREATE) == frozenset()  # not its write: no grant
 
 
 # ── Routes: the gate runs before any read ────────────────────────────────────
@@ -138,7 +148,7 @@ def test_a_maker_without_the_capability_is_403_before_any_read(
 
 
 @pytest.mark.parametrize("method,path,body", GATED)
-@pytest.mark.parametrize("role", ["admin", "contracting"])
+@pytest.mark.parametrize("role", ["admin"])
 def test_a_holder_passes_the_gate(role: str, method: str, path: str, body: Any) -> None:
     c, _ = _client(_role(role))
     response = c.request(method, path, json=body)
@@ -161,8 +171,8 @@ def test_the_maker_keeps_its_own_writes(maker_role: Staff, method: str, path: st
 
 
 @pytest.mark.parametrize("method,path,body", GATED)
-def test_finance_and_sales_are_refused(method: str, path: str, body: Any) -> None:
-    for role in ("finance", "sales"):
+def test_finance_sales_and_contracting_are_refused(method: str, path: str, body: Any) -> None:
+    for role in ("finance", "sales", "contracting"):  # AA-1451: Product & operations approves nothing
         c, conn = _client(_role(role))
         assert c.request(method, path, json=body).status_code == 403, role
         assert conn.calls == []
@@ -177,8 +187,9 @@ def test_a_stop_sale_range_review_needs_stop_sale_approve(maker_role: Staff) -> 
         seasons_admin._approve_stop(maker_role, stop_range)
     assert exc.value.code == "forbidden"
     seasons_admin._approve_stop(maker_role, season_range)  # a season range keeps season.approve alone
-    for role in ("admin", "contracting"):
-        seasons_admin._approve_stop(_role(role), stop_range)
+    seasons_admin._approve_stop(_role("admin"), stop_range)
+    with pytest.raises(Forbidden):  # AA-1451
+        seasons_admin._approve_stop(_role("contracting"), stop_range)
 
 
 @pytest.mark.asyncio

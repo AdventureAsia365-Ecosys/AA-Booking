@@ -120,7 +120,7 @@ async def test_one_tour_priced_through_the_form_with_one_approval(
             await suppliers.update_contract(conn, _person(MAKER, "contracting"), draft, {"status": "published"})
     async with pool.acquire() as conn, conn.transaction():
         published = await suppliers.update_contract(
-            conn, _person(CHECKER, "contracting"), draft, {"status": "published", "acknowledge_checks": True}
+            conn, _person(CHECKER, "admin"), draft, {"status": "published", "acknowledge_checks": True}
         )
     assert published["packages"]["linked"] == 1
     package = await admin.fetchval(

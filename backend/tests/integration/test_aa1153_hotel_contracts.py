@@ -110,8 +110,10 @@ def _harbour_sheet(*, title: str, hb: tuple[str, str], bb: tuple[str, str], chil
     )
 
 
-async def _harbour_contract(c: httpx.AsyncClient, cis: LocalCis, lodge: dict[str, str]) -> dict[str, Any]:
-    maker = _staff(cis, MAKER)
+async def _harbour_contract(
+    c: httpx.AsyncClient, cis: LocalCis, lodge: dict[str, str], by: str = MAKER
+) -> dict[str, Any]:
+    maker = _staff(cis, by)
     link = {"supplier_id": lodge["b"], "supplier_hotel_code": "HB-LOTUS"}
     linked = await _ok(await c.post(f"/hotels/{lodge['hotel']}/suppliers", json=link, headers=maker), 201)
     assert {x["supplier_id"] for x in linked["items"]} == {lodge["a"], lodge["b"]}
@@ -135,7 +137,8 @@ async def test_done_when_two_dmcs_net_from_commission_hb_quote_and_booking_to_th
 ) -> None:
     c, cis, m2m, _ = client
     maker, checker, sales = _staff(cis, MAKER), _staff(cis, CHECKER), _staff(cis, SALES)
-    contract = await _harbour_contract(c, cis, lodge)
+    # AA-1451: an admin imports the sheet, so the own-entry check is still the one that refuses its maker.
+    contract = await _harbour_contract(c, cis, lodge, by=ADMIN)
     k = contract["id"]
 
     # B7: the commissionable row is stored net, both source numbers kept.
@@ -154,8 +157,10 @@ async def test_done_when_two_dmcs_net_from_commission_hb_quote_and_booking_to_th
     assert review["acknowledge"] is False and review["import"]["file_name"] == "harbour-2027.xlsx"
     assert [(s["name"]) for s in review["seasons"]] == ["All year"]
     assert [(p["age_min"], p["age_max"], p["net_amount"]) for p in review["child_prices"]] == [(6, 11, "15.00")]
-    mine = await c.patch(f"/contracts/{k}", json={"status": "published"}, headers=maker)
+    mine = await c.patch(f"/contracts/{k}", json={"status": "published"}, headers=_staff(cis, ADMIN))
     assert mine.status_code == 403 and mine.json()["detail"] == "maker_checker"
+    contracting = await c.patch(f"/contracts/{k}", json={"status": "published"}, headers=maker)
+    assert contracting.status_code == 403 and contracting.json()["detail"] == "forbidden"  # AA-1451: admin only
     await _ok(await c.patch(f"/contracts/{k}", json={"status": "published"}, headers=checker))
 
     # The quote: 3 nights half board, 2 adults and a 7-year-old in one double room.

@@ -64,8 +64,10 @@ async def assortment_clean(admin: asyncpg.Connection) -> AsyncIterator[None]:  #
             )
 
 
-async def _rule(c: httpx.AsyncClient, cis: LocalCis, body: dict[str, Any], *, approve: bool = True) -> dict[str, Any]:
-    made = await _ok(await c.post(RULES, json=body, headers=_staff(cis, MAKER)), 201)
+async def _rule(
+    c: httpx.AsyncClient, cis: LocalCis, body: dict[str, Any], *, approve: bool = True, by: str = MAKER
+) -> dict[str, Any]:
+    made = await _ok(await c.post(RULES, json=body, headers=_staff(cis, by)), 201)
     assert made["status"] == "pending" and made["can_approve"] is False
     if not approve:
         return made
@@ -135,11 +137,14 @@ async def test_denying_a_country_takes_its_tours_out_of_catalog_tariff_and_quote
 
     # Deny Vietnam: pending changes nothing; the maker cannot approve it; a second person does.
     deny = {"partner_id": partner, "scope": "country", "effect": "deny", "country_code": "vn", "note": "Invented"}
-    pending = await _rule(c, cis, deny, approve=False)
+    # AA-1451: an admin enters this rule, so the own-entry check is still the one that refuses its maker.
+    pending = await _rule(c, cis, deny, approve=False, by=ADMIN)
     assert pending["country_code"] == "VN"
     assert SOURCE_ID in await _keys(c, m2m, TENANT_SILVER)
-    refused = await c.post(f"{RULES}/{pending['id']}/approve", headers=maker)
+    refused = await c.post(f"{RULES}/{pending['id']}/approve", headers=boss)
     assert refused.status_code == 403 and refused.json()["detail"] == "own_row"
+    contracting = await c.post(f"{RULES}/{pending['id']}/approve", headers=maker)
+    assert contracting.status_code == 403 and contracting.json()["detail"] == "forbidden"  # AA-1451: admin only
     approved = await _ok(await c.post(f"{RULES}/{pending['id']}/approve", headers=_staff(cis, CHECKER)))
     assert approved["status"] == "in_force" and approved["approved_by"]["id"] == CHECKER
 

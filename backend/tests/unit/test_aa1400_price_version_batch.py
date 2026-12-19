@@ -227,10 +227,12 @@ def test_batch_body_rejects_an_oversize_list_and_takes_the_bound(calls: list[Any
 
 
 def test_batch_and_sheet_need_price_version_approve(calls: list[Any], as_staff: Any) -> None:
-    for staff in (SALES, CONTRACTING):
+    for staff in (SALES, CONTRACTING, CHECKER):
         c = as_staff(staff)
-        expected = 200 if staff is CONTRACTING else 403  # contracting holds price_version.approve
+        expected = 200 if staff is CHECKER else 403  # AA-1451: only admin holds price_version.approve
         assert c.get(f"{PV}/review-sheet").status_code == expected
+    product = as_staff(CONTRACTING)
+    assert product.post(f"{PV}/approve-batch", json={"items": [{"id": VID, "diff_sha256": SHA}]}).status_code == 403
     sales = as_staff(SALES)
     assert sales.post(f"{PV}/approve-batch", json={"items": [{"id": VID, "diff_sha256": SHA}]}).status_code == 403
     assert sales.get(f"{PV}/{VID}/import-file-drafts").status_code == 403

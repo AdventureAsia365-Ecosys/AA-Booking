@@ -56,7 +56,7 @@ async def admin(migrated_admin_dsn: str) -> AsyncIterator[asyncpg.Connection]:
     conn = await asyncpg.connect(migrated_admin_dsn)
     await _purge(conn)
     await ops.purge_ops(conn)
-    await ops.staff(conn, (MAKER, "contracting"), (CHECKER, "contracting"))
+    await ops.staff(conn, (MAKER, "contracting"), (CHECKER, "admin"))
     try:
         yield conn
     finally:
@@ -151,7 +151,7 @@ async def test_the_review_shows_only_live_dates_and_the_controls_hold(
 
     # Controls: the maker never approves (a past one included); a second person still may decide a past one.
     r = await c.post(f"/supply/stop-sales/{past}/decision", json={"action": "approve"}, headers=_as(cis, MAKER))
-    assert r.status_code == 403 and r.json()["detail"] == "maker_checker", r.text
+    assert r.status_code == 403 and r.json()["detail"] == "forbidden", r.text  # AA-1451: contracting approves nothing
     decided = await _ok(
         await c.post(f"/supply/stop-sales/{past}/decision", json={"action": "approve"}, headers=_as(cis, CHECKER))
     )
@@ -167,7 +167,7 @@ async def test_the_review_shows_only_live_dates_and_the_controls_hold(
     assert withdrawn["status"] == "withdrawn"
     # Ending an approved stop-sale still needs another person than the one who asked.
     r = await c.post(f"/supply/stop-sales/{ended_past}/end", headers=_as(cis, MAKER))
-    assert r.status_code == 403 and r.json()["detail"] == "maker_checker", r.text
+    assert r.status_code == 403 and r.json()["detail"] == "forbidden", r.text  # AA-1451: contracting approves nothing
     await _ok(await c.post(f"/supply/stop-sales/{ended_past}/end", headers=_as(cis, CHECKER)))
 
     assert (await _ids(c, cis, CHECKER, "waiting"))[0] == {live}

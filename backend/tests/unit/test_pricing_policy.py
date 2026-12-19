@@ -142,6 +142,8 @@ def test_create_and_approve_routes_map_to_the_service(monkeypatch: pytest.Monkey
     c = _client(CONTRACTING)
     assert c.post("/booking/pricing/rules", json=RULE_BODY).status_code == 201
     assert c.post("/booking/pricing/fx-rates", json=FX_BODY).status_code == 201
+    assert c.post(f"/booking/pricing/rules/{ROW_ID}/approve").status_code == 403  # AA-1451: contracting enters only
+    c = _client(ADMIN)
     assert c.post(f"/booking/pricing/rules/{ROW_ID}/approve").status_code == 200
     assert c.post(f"/booking/pricing/fx-rates/{ROW_ID}/approve").status_code == 200
     assert c.post("/booking/pricing/rules/not-a-uuid/approve").status_code == 422
