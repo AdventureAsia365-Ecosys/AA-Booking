@@ -107,6 +107,7 @@ EXTRA: dict[str, str] = {
     "booking.outbox": f"partner_id IN ({PARTNER})",
     "booking.partner_assortment_rules": f"partner_id IN ({PARTNER})",
     "booking.partner_dmc_display": f"partner_id IN ({PARTNER})",  # AA-1447 (bk-103)
+    "booking.partner_hotel_display": f"partner_id IN ({PARTNER})",  # AA-1448 (bk-NEXT_bk)
     "booking.partner_price_approvals": (
         f"partner_rate_card_id IN ({RATE_CARDS}) OR partner_assortment_rule_id IN ({ASSORTMENT})"
     ),
