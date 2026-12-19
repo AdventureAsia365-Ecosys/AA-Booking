@@ -1,4 +1,4 @@
-# AA-1447 — migration: several DMCs per tour (the tour's choice, agency overrides, the DMC name setting)
+# AA-1447 — migration: several DMCs per tour (the tour's choice, agency overrides)
 
 The migration-only PR of AA-1447 (MIG-4; the code PR carries the full note, `AA-1447.md`). File
 `migrations/NEXT_bk_tour_dmc_display.sql` (numbered at ship by `tools/github/mig_number.py`; the code names it
@@ -13,12 +13,12 @@ The migration-only PR of AA-1447 (MIG-4; the code PR carries the full note, `AA-
   before / after, which the code writes to `booking.audit_logs`; no maker-checker (the choice changes which DMC is
   offered, never a price or a margin).
 - `supplier_id` only on a one-tour row in mode `one` (CHECK): an agency-wide row cannot name a DMC (DMCs are per tour).
-- Setting `b2b_show_dmc_name` (boolean, seeded false, approved by another actor): the DMC's name reaches agencies only
-  when AA turns it on (Pricing > Policy, section prices).
+- No "show the DMC name to agencies" setting: root ADR 0024 d13 and the `booking.b2b.v1` field policy keep every DMC
+  identity out of the agency API; showing names needs that decision changed first (follow-up for the tech lead).
 
 ## Changed
 
-- `migrations/NEXT_bk_tour_dmc_display.sql` (contract: a column on an existing table, a new table, a config row).
+- `migrations/NEXT_bk_tour_dmc_display.sql` (contract: a column on an existing table and a new table).
 - `docs/context/migrations.md`: the file's entry.
 
 ## Tradeoffs
