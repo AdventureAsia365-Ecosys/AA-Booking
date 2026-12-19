@@ -985,3 +985,13 @@ pricing page, the catalog). Admin sees every tab and is never in the row; a role
 capabilities only. CHECK `settings_role_tabs_shape_chk`: an object whose keys are non-admin built-in role codes and
 whose values are arrays of tab-id strings. The bk-093 trigger `settings_update_guard` now lets role `booking` change
 the `role_tabs` row as well as `workqueue` (never a key, never another row). No new table, no personal data.
+
+### `bk-NEXT_bk` (AA-1447: several DMCs per tour — needs `bk-003`, `bk-019`, `bk-050`, `bk-082`)
+
+A **contract** file (MIG-4; the code PR raises readiness to it). `trip_plans.dmc_display` (`one` | `all`, default
+`one`: agencies see the tour's chosen DMC, the one whose package prices it; `all`: every DMC with a ready package for
+the tour). `partner_dmc_display`: one agency's override for one tour or every tour (`trip_plan_id` NULL; unique per
+agency and tour, NULLS NOT DISTINCT), its own `dmc_display` and, on a one-tour `one` row, the DMC it is shown
+(`supplier_id`, NULL = the tour's chosen DMC); current state, every change audited by the code; SELECT, INSERT,
+UPDATE, DELETE to `booking`. Pricing policy parameter `b2b_show_dmc_name` version 1 = false (section prices, pricing
+group). No personal data.
