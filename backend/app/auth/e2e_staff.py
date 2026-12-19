@@ -37,7 +37,12 @@ agency payment recorded by one finance user and approved by another (maker-check
   approve or reject is then refused by the service (403 ``maker_checker``), and the checker never decides a real
   person's version. The workbench action body must be ``make_sellable`` / ``make_not_sellable`` on tour keys
   (:data:`BODY_CHECKS`, every key checked); the workbook import is checked inside the route, on every tour key of the
-  parsed file, with no Departures row (:func:`check_import`, the guard cannot parse a workbook).
+  parsed file, with no Departures row (:func:`check_import`, the guard cannot parse a workbook). AA-1451 (only Admin
+  approves): the ``contracting`` role holds no approval, so each checker decision carries the one approval it needs
+  for that request only (:data:`PRICING_CHECKER_GRANTS`), after every check above passed; the maker's own approve /
+  reject / publish probes are now refused 403 ``forbidden`` by the route gate or the service, before ``maker_checker``.
+  The maker's synthetic hotels and services now start ``inactive``, so the checker also activates them
+  (:data:`HOTEL_ACTIVATE`, :data:`SERVICE_ACTIVATE`: the maker's synthetic supply only, no body).
 
 - **Synthetic supply (A10e-3, AA-1091 S280).** Dev has no supplier rates for the tours the live check prices, so the
   pricing maker also loads a SYNTHETIC supplier through the real supply paths: it creates the supplier (body checked:
@@ -218,6 +223,8 @@ BODY_CHECKS: Mapping[tuple[str, str], Callable[[Any], bool]] = MappingProxyType(
         SUPPLIER_DEACTIVATE: bodies.no_body,
         HOTEL_DEACTIVATE: bodies.no_body,
         SERVICE_DEACTIVATE: bodies.no_body,
+        HOTEL_ACTIVATE: bodies.no_body,  # AA-1451: the checker
+        SERVICE_ACTIVATE: bodies.no_body,  # AA-1451: the checker
         HOTEL_SUPPLIER_LINK: bodies.link_body_ok,  # A10e-5
         DESK_ENTRY: bodies.desk_entry_body_ok,  # A10e-5
         POLICY_APPROVE: bodies.no_body,  # A10e-6
@@ -230,6 +237,23 @@ BODY_CHECKS: Mapping[tuple[str, str], Callable[[Any], bool]] = MappingProxyType(
         PACKAGE_PRICE: bodies.package_price_body_ok,  # A10e-9
         PRICE_VERSION_APPROVE_BATCH: bodies.batch_body_ok,  # A10e-10
         PRICE_VERSION_SUBMIT_IMPORT: bodies.reason_body_ok,  # A10e-10
+    }
+)
+
+
+# AA-1451 (tech lead 18/12/2026, only Admin approves): the approval each A10e-2 checker decision needs, held by that
+# one request only (E2EWriter.grants). Keys are the checker's own writes (a unit test keeps them equal).
+PRICING_CHECKER_GRANTS: Mapping[tuple[str, str], frozenset[str]] = MappingProxyType(
+    {
+        **{route: frozenset({"price_version.approve"}) for route in PRICE_DECISIONS},
+        # The publish also activates the draft's new DMC packages (AA-1380), which needs supplier.activate.
+        CONTRACT_STATUS: frozenset({"contract.publish", "supplier.activate"}),
+        SUPPLIER_ACTIVATE: frozenset({"supplier.activate"}),
+        HOTEL_ACTIVATE: frozenset({"supplier.activate"}),
+        SERVICE_ACTIVATE: frozenset({"supplier.activate"}),
+        POLICY_APPROVE: frozenset({"pricing_policy.approve"}),
+        POLICY_REJECT: frozenset({"pricing_policy.approve"}),
+        BILL_APPROVE: frozenset({"bill.approve"}),
     }
 )
 
@@ -323,11 +347,18 @@ E2E_WRITERS: Mapping[str, E2EWriter] = MappingProxyType(
                     *PRICE_DECISIONS,
                     CONTRACT_STATUS,
                     SUPPLIER_ACTIVATE,
+                    # AA-1451: the maker's hotels and services start inactive (its contracting role no longer holds
+                    # supplier.activate), so the checker activates them, the maker's synthetic supply only.
+                    HOTEL_ACTIVATE,
+                    SERVICE_ACTIVATE,
                     POLICY_APPROVE,
                     POLICY_REJECT,
                     BILL_APPROVE,
                 }
             ),
+            # AA-1451: the built-in contracting approves nothing any more (only admin does), so each decision holds its
+            # one approval for that request only, after every check passed; the role keeps the reads.
+            PRICING_CHECKER_GRANTS,
         ),
         # A10g (AA-1155 T5): the custom-role maker. It makes and cleans up its own synthetic supplier; every approve
         # probe (route gates and SERVICE_PROBES) is answered 403 from its capabilities before any read.
@@ -471,6 +502,8 @@ SYNTHETIC_SQL: Mapping[str, tuple[str, str]] = MappingProxyType(
         HOTEL_DEACTIVATE[1]: ("hotel_ref", HOTEL_SYNTHETIC_SQL),
         ROOM_TYPE_CREATE[1]: ("hotel_ref", HOTEL_SYNTHETIC_SQL),
         SERVICE_DEACTIVATE[1]: ("service_ref", SERVICE_SYNTHETIC_SQL),
+        HOTEL_ACTIVATE[1]: ("hotel_ref", HOTEL_SYNTHETIC_SQL),  # AA-1451: the pricing checker
+        SERVICE_ACTIVATE[1]: ("service_ref", SERVICE_SYNTHETIC_SQL),  # AA-1451: the pricing checker
     }
 )
 # Fixed arguments after the record key ($2, ...): the departure rule's creator is the A10e staff identity; a price
