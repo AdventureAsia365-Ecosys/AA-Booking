@@ -173,10 +173,13 @@ async def test_the_seeded_bands_price_the_matrix_and_a_change_needs_a_second_per
     # 4. A valid change: pending, never self-approved, approved by a second person, audited; the matrix moves only at
     # the next recompute.
     try:
-        version = await _ok(await c.post("/pricing/policy", json={**base, "value": WIDER}, headers=h[MAKER]), 201)
+        # AA-1451: an admin proposes it, so the own-entry check is still the one that refuses its maker.
+        version = await _ok(await c.post("/pricing/policy", json={**base, "value": WIDER}, headers=h[ADMIN]), 201)
         assert version["status"] == "pending" and version["diff"] == {"from": SEED, "to": WIDER}
-        own = await c.post(f"/pricing/policy/{version['id']}/approve", headers=h[MAKER])
+        own = await c.post(f"/pricing/policy/{version['id']}/approve", headers=h[ADMIN])
         assert own.status_code == 403 and own.json()["detail"] == "own_row"
+        contracting = await c.post(f"/pricing/policy/{version['id']}/approve", headers=h[MAKER])
+        assert contracting.status_code == 403 and contracting.json()["detail"] == "approver_group"  # admin only
         approved = await _ok(await c.post(f"/pricing/policy/{version['id']}/approve", headers=h[CHECKER]))
         assert approved["status"] == "in_force"
         audit = await admin.fetch(

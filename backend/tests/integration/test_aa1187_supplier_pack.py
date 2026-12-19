@@ -128,7 +128,8 @@ async def test_check_then_import_reimport_and_two_person_activation(
     admin: asyncpg.Connection,  # noqa: F811
 ) -> None:
     c, cis, _, _ = client
-    maker, checker = _staff(cis, MAKER), _staff(cis, CHECKER)
+    # AA-1451: an admin imports the pack, so the own-entry check is still the one that refuses its maker.
+    maker, checker, contracting = _staff(cis, ADMIN), _staff(cis, CHECKER), _staff(cis, MAKER)
     template = await c.get("/supplier-packs/template", headers=maker)
     assert template.status_code == 200 and template.content[:2] == b"PK"
     pack = _upload(_pack())
@@ -201,6 +202,8 @@ async def test_check_then_import_reimport_and_two_person_activation(
     # Maker-checker: the maker never activates; the checker sees what goes live with the supplier and activates it.
     mine = await c.post(f"/suppliers/{sup['id']}/activate", headers=maker)
     assert mine.status_code == 403 and mine.json()["detail"] == "maker_checker"
+    refused = await c.post(f"/suppliers/{sup['id']}/activate", headers=contracting)
+    assert refused.status_code == 403 and refused.json()["detail"] == "forbidden"  # AA-1451: admin only
     seen = await _ok(await c.get(f"/suppliers/{sup['id']}", headers=checker))
     assert seen["actions"]["activate"]["with_records"] == {"hotels": 1, "services": 1}
     await _ok(await c.post(f"/suppliers/{sup['id']}/activate", headers=checker))
@@ -382,16 +385,18 @@ async def test_a_pack_into_someone_elses_pending_supplier_makes_its_importer_a_m
     """A pack that changes none of a pending supplier's fields leaves bk-064 writers as they are; its importer still
     made the hotels and services that go live with the supplier: never its activator, and those records go live."""
     c, cis, _, _ = client
-    maker, checker = _staff(cis, MAKER), _staff(cis, CHECKER)
+    # AA-1451: Product & operations entered the supplier and an admin imports the pack, so the importer is an
+    # admin the own-entry check refuses; Product & operations itself activates nothing.
+    maker, checker, contracting = _staff(cis, ADMIN), _staff(cis, CHECKER), _staff(cis, MAKER)
     sup = await _insert(
         admin, "suppliers", company_name="Ember Ridge Travel", categories=["hotel", "transport"], country_code="VN",
-        contact_email="desk@ember-ridge.example", status="pending", created_by=ADMIN,
+        contact_email="desk@ember-ridge.example", status="pending", created_by=MAKER,
     )  # fmt: skip
     code = await admin.fetchval("SELECT code FROM booking.suppliers WHERE id = $1::uuid", sup)
     supplier = {k: v for k, v in SUPPLIER.items() if k != "Payment basis"} | {"Supplier code": code}
     done = await _ok(await c.post("/supplier-packs", json=_upload(_pack(supplier=supplier)), headers=maker))
     assert done["supplier"]["action"] == "unchanged" and done["supplier"]["status"] == "pending"
-    assert await admin.fetchval("SELECT writers FROM booking.suppliers WHERE id = $1::uuid", sup) == [ADMIN]
+    assert await admin.fetchval("SELECT writers FROM booking.suppliers WHERE id = $1::uuid", sup) == [MAKER]
 
     mine = await _ok(await c.get(f"/suppliers/{sup}", headers=maker))
     assert "maker_checker" in mine["actions"]["activate"]["blockers"]
@@ -399,6 +404,8 @@ async def test_a_pack_into_someone_elses_pending_supplier_makes_its_importer_a_m
     assert sup not in {s["id"] for s in listed["items"]}
     refused = await c.post(f"/suppliers/{sup}/activate", headers=maker)
     assert refused.status_code == 403 and refused.json()["detail"] == "maker_checker"
+    entered = await c.post(f"/suppliers/{sup}/activate", headers=contracting)
+    assert entered.status_code == 403 and entered.json()["detail"] == "forbidden"  # AA-1451: admin only
 
     seen = await _ok(await c.get(f"/suppliers/{sup}", headers=checker))
     assert seen["actions"]["activate"]["with_records"] == {"hotels": 1, "services": 1}

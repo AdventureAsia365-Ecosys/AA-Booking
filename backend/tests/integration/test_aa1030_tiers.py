@@ -132,11 +132,14 @@ async def test_two_partners_on_different_tiers_get_different_prices(
     card_body = {"partner_id": ids[TENANT_GOLD], "source_id": SOURCE_ID, "discount_pct": "0.1", "valid_from":
                  TODAY.isoformat(), "valid_to": "2027-12-31", "contract_ref": "Invented contract 12"}  # fmt: skip
     assert (await c.post("/pricing/partner-rate-cards", json=card_body, headers=sales)).status_code == 403
-    card = await _ok(await c.post("/pricing/partner-rate-cards", json=card_body, headers=maker), 201)
+    # AA-1451: an admin enters this card, so the own-entry check is still the one that refuses its maker.
+    card = await _ok(await c.post("/pricing/partner-rate-cards", json=card_body, headers=boss), 201)
     assert card["status"] == "pending" and card["can_approve"] is False
     assert _prices(await _quote(c, m2m, TENANT_GOLD, lines)) == ["68.79", "22.93"]  # pending changes nothing
-    own = await c.post(f"/pricing/partner-rate-cards/{card['id']}/approve", headers=maker)
+    own = await c.post(f"/pricing/partner-rate-cards/{card['id']}/approve", headers=boss)
     assert own.status_code == 403 and own.json()["detail"] == "own_row"
+    contracting = await c.post(f"/pricing/partner-rate-cards/{card['id']}/approve", headers=maker)
+    assert contracting.status_code == 403 and contracting.json()["detail"] == "forbidden"  # AA-1451: admin only
     approved = await _ok(await c.post(f"/pricing/partner-rate-cards/{card['id']}/approve", headers=checker))
     assert approved["status"] == "in_force"
     carded = await _quote(c, m2m, TENANT_GOLD, lines)
