@@ -236,4 +236,6 @@ def draft_create_body_ok(body: Any) -> bool:
     """A JSON object of the create route's fields only; ``copy_from`` absent, ``none`` or ``in_force``."""
     if not isinstance(body, dict) or not set(body) <= _DRAFT_CREATE_FIELDS:
         return False
-    return body.get("copy_from", "in_force") in _DRAFT_COPY_FROM
+    copy_from = body.get("copy_from", "in_force")
+    # A list or object is unhashable: check the type first so the fence refuses with 403, never a 500.
+    return isinstance(copy_from, str) and copy_from in _DRAFT_COPY_FROM

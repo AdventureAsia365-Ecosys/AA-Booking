@@ -79,6 +79,8 @@ def test_only_the_maker_holds_the_two_writes_with_no_grant() -> None:
         ({"copy_from": VERSION}, False),
         ({"copy_from": None}, False),
         ({"copy_from": ""}, False),
+        ({"copy_from": []}, False),
+        ({"copy_from": {}}, False),
         ({"copy_from": "none", "items": []}, False),
         ({"copy_from": "none", "note": "x"}, False),
         (None, False),
