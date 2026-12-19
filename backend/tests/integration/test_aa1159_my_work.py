@@ -93,7 +93,7 @@ async def admin(migrated_admin_dsn: str) -> AsyncIterator[asyncpg.Connection]:
     await ops.staff(
         conn,
         (MAKER, "contracting"),
-        (CHECKER, "contracting"),
+        (CHECKER, "admin"),
         (ADMIN, "admin"),
         (FINANCE, "finance"),
         (CREATOR, "content_creator"),
@@ -365,14 +365,7 @@ async def test_tiles_follow_capabilities_and_equal_their_lists(client: Client, a
         "supplier_bills_due_soon",
         "contracts_ending_soon",  # AA-1177
         "price_versions_ending",  # AA-1446
-        "supplier_bills_to_approve",
-        "stop_sales_to_review",
-        "suppliers_to_activate",
-        "price_versions_to_approve",  # AA-1190
-        "addons_to_publish",
-        "season_changes_to_approve",
-        "holiday_events_to_approve",
-    ]
+    ]  # AA-1451: Product & operations enters only, so no approval queue
 
     # Finance: reads cases, operations and bills; agency billing and its payment approvals; no bill approval.
     tiles = _tiles(await _ok(await c.get("/my-work/summary", headers=_as(cis, FINANCE))))
@@ -401,7 +394,8 @@ async def test_tiles_follow_capabilities_and_equal_their_lists(client: Client, a
     # AA-1318: my open cases is a case writer's tile; ADMIN is assigned to the fixture case (as contracting)
     own = _tiles(await _ok(await c.get("/my-work/summary", headers=_as(cis, ADMIN))))
     assert own["my_open_cases"]["count"] == 1 and own["my_open_cases"]["oldest_at"] is not None
-    assert "my_open_cases" not in mine and "my_open_cases" not in other
+    assert "my_open_cases" not in mine  # AA-1451: CHECKER is an admin now (a case writer), with none of its own
+    assert other["my_open_cases"]["count"] == 0
     # AA-1190: MAKER owns one overdue check (due yesterday); CHECKER owns none; the unowned one is in "no owner"
     assert mine["trip_checks_overdue"]["count"] == 1 and other["trip_checks_overdue"]["count"] == 0
     assert mine["trip_checks_overdue"]["earliest_due"] == (date.today() - timedelta(days=1)).isoformat()
@@ -413,14 +407,14 @@ async def test_tiles_follow_capabilities_and_equal_their_lists(client: Client, a
     assert soon["count"] == 1 and soon["days"] >= 1
     assert soon["earliest_due"] == (date.today() + timedelta(days=1)).isoformat()
     # Maker-checker: MAKER entered the three received bills and can approve none; CHECKER can approve all three.
-    assert mine["supplier_bills_to_approve"]["count"] == 0
+    assert "supplier_bills_to_approve" not in mine  # AA-1451: Product & operations approves no bill
     assert other["supplier_bills_to_approve"]["count"] == 3
     assert _tiles(body)["supplier_bills_to_pay"]["count"] == 1
     everyone = await _ok(await c.get("/supplier-bills", params={"status": "received"}, headers=_as(cis, MAKER)))
     assert everyone["total"] == 3  # the list without the filter still shows every bill
-    # Stop-sales: MAKER may decide only CHECKER's pending one; CHECKER may decide MAKER's pending one and the end
-    # MAKER asked for. Three wait in all.
-    assert mine["stop_sales_to_review"]["count"] == 1 and other["stop_sales_to_review"]["count"] == 2
+    # Stop-sales: MAKER (Product & operations) decides none (AA-1451); CHECKER may decide MAKER's pending one and the
+    # end MAKER asked for, not its own pending one. Three wait in all.
+    assert "stop_sales_to_review" not in mine and other["stop_sales_to_review"]["count"] == 2
     assert other["stop_sales_to_review"]["oldest_at"] is not None
     waiting = await _ok(await c.get("/supply/restrictions", params={"review": "waiting"}, headers=_as(cis, FINANCE)))
     assert waiting["total"] == 3 and {r["supplier_name"] for r in waiting["items"]} == {"it-682 Kestrel"}
@@ -429,9 +423,9 @@ async def test_tiles_follow_capabilities_and_equal_their_lists(client: Client, a
     assert asked["end_requested_by"] == MAKER and asked["created_by_name"]
     # AA-1190: season changes: MAKER may approve only CHECKER's range; CHECKER may approve MAKER's range, stop-sale
     # range and default season. The holiday event is MAKER's: only CHECKER may approve it. The lists hold them all.
-    assert mine["season_changes_to_approve"]["count"] == 1 and other["season_changes_to_approve"]["count"] == 3
+    assert "season_changes_to_approve" not in mine and other["season_changes_to_approve"]["count"] == 3  # AA-1451
     assert other["season_changes_to_approve"]["oldest_at"] is not None
-    assert mine["holiday_events_to_approve"]["count"] == 0 and other["holiday_events_to_approve"]["count"] == 1
+    assert "holiday_events_to_approve" not in mine and other["holiday_events_to_approve"]["count"] == 1
     calendars = (await _ok(await c.get("/pricing/season-calendars", headers=_as(cis, MAKER))))["items"]
     assert sum(i["waiting"] + (1 if i["pending_default_season"] else 0) for i in calendars) == 4
     events = (await _ok(await c.get("/pricing/holiday-events", headers=_as(cis, MAKER))))["items"]

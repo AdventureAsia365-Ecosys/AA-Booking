@@ -143,8 +143,9 @@
   so a maker role can exist without them: `supplier.activate` (`POST /suppliers/{ref}/activate`; since AA-1158 every
   new supplier starts `pending` and its creator never activates it, see "Approval rules"), `contract.publish`
   (a contract's `status=published`) and `stop_sale.approve` (approve / reject a pending stop-sale, approve the end of
-  one, and the same decisions on a season calendar's stop-sale range); all three = admin, contracting (the built-in
-  `contracting` is shown as "Product & operations"), none in the preview cap. **Approve split (AA-1155 T4.1, root spec
+  one, and the same decisions on a season calendar's stop-sale range); all three = admin only since AA-1451 (tech lead
+  18/12/2026: only Admin approves; the built-in `contracting`, shown as "Product & operations", enters and approves
+  nothing), none in the preview cap. **Approve split (AA-1155 T4.1, root spec
   R4.3)**: the approvals the remaining write rights carried are split the same way, each checked in the service before
   anything is read (403 `forbidden`): `pricing.approve` (approve / reject a pricing rule, FX rate or cancellation
   policy, approve an agency tier discount or rate card, approve a departure price adjustment, reject another person's
@@ -152,10 +153,11 @@
   `b2b_desk.approve` the same for an agency allotment (proposing one and withdrawing one's own pending one stay
   `b2b_desk.write`, so sales proposes and no longer decides), and `supplier.activate` also activates a hotel or a
   service (deactivating stays `supply.write`; a hotel or service created by a role without it starts `inactive`, a
-  holder's starts `active`). Each = admin, contracting; a custom role never holds one (root spec D4). The rest of the matrix:
+  holder's starts `active`, so a Product & operations entry now starts `inactive` until an admin activates it). Each =
+  admin only (AA-1451); a custom role never holds one (root spec D4). The rest of the matrix:
   read trip cases = admin, sales, contracting, finance; customers read = admin, sales, contracting; write / assign / versions / customers write = admin,
   sales; staff directory (pickers) = admin, sales, contracting; pricing (margins, net costs, FX: `pricing.read`) =
-  admin, sales, contracting, finance; new pricing rule / FX rows (`pricing.write`) and their approval (`pricing.approve`) = admin, contracting
+  admin, sales, contracting, finance; new pricing rule / FX rows (`pricing.write`) = admin, contracting, their approval (`pricing.approve`) = admin
   (maker-checker: the creator of a row cannot approve it, 403 `own_row`); suppliers and supplier contracts read
   (`supply.read`) = admin, sales, contracting, finance, write (`supply.write`) = admin, contracting (contract publish
   also needs `contract.publish`, and maker-checker: no writer of the draft (AA-1158 `writers`), 403 `maker_checker`; hotels, room types, services, supplier rates and supplier
@@ -176,7 +178,7 @@
   (`app/pricing/policy_guides.py`, AA-1096 l23, the platform-wide shape `{"en"|"vi": {what, raise, lower, when,
   example}}`): a new parameter without a complete EN + VI guide fails `tests/unit/test_aa1096_policy_guides.py`. Read `pricing_policy.read` = admin, sales, contracting, finance (in
   the preview cap); propose `pricing_policy.write` = admin, contracting, finance; approve or reject the price
-  parameters `pricing_policy.approve` = admin, contracting (the product / pricing lead), the FX, tax, surcharge and
+  parameters `pricing_policy.approve` = admin (AA-1451; contracting before), the FX, tax, surcharge and
   payment parameters `pricing_policy.approve_finance` = admin, finance; never the version's maker (403 `own_row` + a
   table CHECK). A change takes effect on its day (today or later, never backwards) and applies to new quotes,
   versions and tariffs only. The B2B quote reads `quote_validity_days` (`valid_until`); the other parameters are
@@ -228,9 +230,9 @@
   **Price list versions and seasons (AA-1091, bk-054 / bk-055, root ADR 0005b d6)**: hand prices are versions, never an
   overwrite (`PUT …/prices` answers 409 `price_versions`). Read with `pricing.read`; draft, save, submit and withdraw
   one's own draft or pending version `price_version.write` = admin, contracting (the customer-service maker);
-  approve, reject, or withdraw a published version `price_version.approve` = admin, contracting (the product / pricing
+  approve, reject, or withdraw a published version `price_version.approve` = admin (AA-1451; before it also contracting, the product / pricing
   lead), never the version's maker (403 `maker_checker` + table CHECKs). Season calendars, ranges and holiday events:
-  propose `season.write`, approve / reject / approve a removal `season.approve` (both admin, contracting), never one's
+  propose `season.write`, approve / reject / approve a removal `season.approve` (write admin, contracting; approve admin, AA-1451), never one's
   own change; the calendar of a trip plan is set with `trip_plan.write`.
   Operations (AA-682 S1, bk-026): supplier bookings and their documents `ops.read` / `ops.write` = admin, sales,
   contracting (`ops.read` also finance since AA-1150; `ops.read` is in the preview cap); confirming or declining a booking of an on-request B2B line also
@@ -240,8 +242,8 @@
   no customer money; the case detail hides its `money` badge without `billing.read`); verifying a payment
   `payment.verify` = admin and never the person who recorded it (403 `maker_checker`); voiding a verified payment needs
   `payment.verify` too. None of the three is in the preview cap (critic note 8: bill-to snapshots, payment refs).
-  Supplier bills (AA-682 S4, bk-030): `bill.read` = admin, contracting, finance (sales lost it, AA-1432); `bill.write` / `bill.approve` = admin,
-  contracting (never approving a bill they entered or whose amounts / lines they last changed, `facts_edited_by`: 403
+  Supplier bills (AA-682 S4, bk-030): `bill.read` = admin, contracting, finance (sales lost it, AA-1432); `bill.write` = admin,
+  contracting, `bill.approve` = admin (AA-1451; never approving a bill they entered or whose amounts / lines they last changed, `facts_edited_by`: 403
   `maker_checker`); `payout.write` = admin (never on a bill they entered or last changed). The case cost vs billed panel also needs `pricing.read`. None of them is in the preview cap.
   Supplier bank accounts (AA-1158 part 2, bk-067): `supplier_bank.write` = admin, contracting, finance (entry, pending);
   `supplier_bank.read` = admin, finance (the full details of a pending or approved row, audited; approve class, so never
@@ -257,7 +259,7 @@
   partner terms clause reaches agencies once approved, never by its last editor (403 `maker_checker`, CHECK).
   Agency booking operations (AA-1075, bk-047): entering a booking for an agency, cancelling or reducing one for it
   and asking for a lower cancellation fee `b2b_desk.book` = admin, sales; a price below the floor margin and a lower
-  cancellation fee are approved with `b2b_desk.approve` = admin, contracting, never by the person who asked (403
+  cancellation fee are approved with `b2b_desk.approve` = admin (AA-1451), never by the person who asked (403
   `maker_checker` + CHECKs). The departure manifest is `ops.read`; a tour's deposit terms are read with
   `agency_billing.read` and written with `billing_config.write`; a supplier's cancellation fee needs `ops.write` +
   `pricing.read`; the age bands of a plan `trip_plan.write`. None of the writes is in the preview cap.

@@ -85,7 +85,7 @@ implementation notes `docs/implementation-notes/AA-1151.md`).
   of `booking.supply_restrictions` of the service (on request by default, `free_sale` up to N, `allotment`,
   `stop_sale`): one model for activities and hotels.
 - **Who (B1)**: `addon.read` every role (no net shown), `addon.write` admin + contracting + content_creator (drafts,
-  places, display order, reopen, retire), `addon.approve` admin + contracting (approve class) publishes a draft, never
+  places, display order, reopen, retire), `addon.approve` admin only since AA-1451 (approve class) publishes a draft, never
   one of its writers (`writers` kept by trigger, `addon_offers_maker_checker_chk`, 403 `maker_checker`), except the
   business owner, flagged `owner_self_approved` (same rule as contracts). Publishing needs an active service and
   supplier, a place and an adult rate in force today or later under a published contract (409 `no_place` /

@@ -146,7 +146,7 @@ async def _publish(db: Database, contract_id: str) -> None:
     pool = await db.pool()
     async with pool.acquire() as conn, conn.transaction():
         await suppliers.update_contract(
-            conn, _person(CHECKER, "contracting"), contract_id, {"status": "published", "acknowledge_checks": True}
+            conn, _person(CHECKER, "admin"), contract_id, {"status": "published", "acknowledge_checks": True}
         )
 
 
@@ -170,7 +170,8 @@ async def test_a_tour_priced_by_its_dmc_package_quotes_and_is_ready(
 
     # 1. The dry run lists the package and writes nothing; the import links it; a second person publishes.
     async with pool.acquire() as conn, conn.transaction():
-        preview = await rate_sheet.import_sheet(conn, _person(MAKER, "contracting"), dmc, data, dry_run=True)
+        # AA-1451: an admin maker, so the package starts active (a contracting import waits for the publish).
+        preview = await rate_sheet.import_sheet(conn, _person(MAKER, "admin"), dmc, data, dry_run=True)
     assert preview["packages"] == [
         {"tour_key": SOURCE_ID, "title": "Hanoi 1D", "package_new": True, "package_status": "active",
          "activates_on_publish": False, "replaces_supplier_id": None, "replaces_components": True, "rates": 3}
@@ -178,7 +179,7 @@ async def test_a_tour_priced_by_its_dmc_package_quotes_and_is_ready(
     assert {r["pax_type"] for r in preview["rates"]} == {None, "single_supplement", "child"}
     assert await admin.fetchval("SELECT count(*) FROM booking.services WHERE supplier_id = $1::uuid", dmc) == 0
     async with pool.acquire() as conn, conn.transaction():
-        done = await rate_sheet.import_sheet(conn, _person(MAKER, "contracting"), dmc, data, dry_run=False)
+        done = await rate_sheet.import_sheet(conn, _person(MAKER, "admin"), dmc, data, dry_run=False)
     assert done["imported"] == 3
     package, title = await admin.fetchrow(
         "SELECT id::text, title FROM booking.services WHERE supplier_id = $1::uuid AND service_type = 'package'", dmc
@@ -237,7 +238,7 @@ async def test_a_tour_priced_by_its_dmc_package_quotes_and_is_ready(
     assert item["operable"]["status"] == "ready"
 
     # 6. A second DMC's draft never moves the tour off the first DMC's published package.
-    maker, checker = _person(MAKER, "contracting"), _person(CHECKER, "contracting")
+    maker, checker = _person(MAKER, "admin"), _person(CHECKER, "admin")  # AA-1451: an admin maker, active packages
     data_b = _workbook(adult=800, title="Jade packages")
     async with pool.acquire() as conn, conn.transaction():
         draft_b = await rate_sheet.import_sheet(conn, maker, dmc_b, data_b, dry_run=False)

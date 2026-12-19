@@ -64,7 +64,7 @@ async def admin(migrated_admin_dsn: str) -> AsyncIterator[asyncpg.Connection]:
     await _clean(conn)
     for staff_id, role in (
         (ADMIN, "admin"),
-        (MAKER, "contracting"),
+        (MAKER, "admin"),  # AA-1451: its imported services start active (a contracting import starts inactive)
         (CHECKER, "admin"),
         (EDITOR, "content_creator"),
         (SALES, "sales"),

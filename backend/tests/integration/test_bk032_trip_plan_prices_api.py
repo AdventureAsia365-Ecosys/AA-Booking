@@ -320,7 +320,9 @@ async def test_price_matrix_by_hand_and_from_price(
     assert (await c.get(url, headers=content)).status_code == 403
     assert (await _publish(c, cis, {"items": rows}, maker=SALES)).status_code == 403
     own = await _publish(c, cis, {"items": rows}, checker=MAKER)
-    assert own.status_code == 403 and own.json()["detail"] == "maker_checker"
+    assert (
+        own.status_code == 403 and own.json()["detail"] == "forbidden"
+    )  # AA-1451: contracting approves nothing (permission before own entry)
 
     # Overlap in one channel and currency is refused, with both rows named.
     overlap = await _publish(c, cis, {"items": [_row(), _row(pax_min=1, pax_max=2, amount="1500")]})
