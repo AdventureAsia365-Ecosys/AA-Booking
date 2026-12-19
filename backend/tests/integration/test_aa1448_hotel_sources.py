@@ -164,11 +164,11 @@ async def _options(c: httpx.AsyncClient, m2m: LocalM2M) -> list[dict[str, Any]] 
 
 async def _amended_room(conn_admin: asyncpg.Connection, db: Any, hotels: dict[str, Any], ref: str,
                         expected: str) -> None:  # fmt: skip
-    """Prices an amendment (party of three) of the latest quote ``ref`` the way app.b2b.booking_amend does, in a
+    """Prices an amendment (party of three) of the quote ``ref`` (quoted once) the way app.b2b.booking_amend does, in a
     rolled-back transaction, and checks night 1's room type."""
-    quote_id = await conn_admin.fetchval(
-        "SELECT id::text FROM booking.b2b_quotes WHERE proposal_ref = $1 ORDER BY created_at DESC LIMIT 1", ref
-    )
+    (quote_id,) = [r["id"] for r in await conn_admin.fetch(
+        "SELECT id::text AS id FROM booking.b2b_quotes WHERE proposal_ref = $1", ref
+    )]  # fmt: skip
     client_id = await conn_admin.fetchval(
         "SELECT m2m_client_id FROM booking.b2b_partners WHERE id = $1::uuid", hotels["partner"]
     )
