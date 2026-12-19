@@ -1,4 +1,4 @@
-"""Several DMCs per tour: which DMC prices an agency sees (AA-1447, bk-NEXT_bk; business owner 18/12/2026).
+"""Several DMCs per tour: which DMC prices an agency sees (AA-1447, bk-103; business owner 18/12/2026).
 
 **The DMCs of a tour.** A DMC prices a whole tour through its **package** (AA-1360, :mod:`app.catalog.package_rates`:
 one package service per DMC and tour key, its net rates in the DMC's supplier contracts). The tour's **chosen DMC** is
@@ -55,7 +55,7 @@ from app.errors import Invalid, NotFound
 ONE = "one"
 ALL = "all"
 MODES = (ONE, ALL)
-NOTE_MAX = 500  # technical-constant: the partner_dmc_display_note_chk bound (bk-NEXT_bk)
+NOTE_MAX = 500  # technical-constant: the partner_dmc_display_note_chk bound (bk-103)
 REF_PREFIX = "opt_"
 
 # Every DMC with an active package for the tours (the chosen one is added from the link even when its supplier is

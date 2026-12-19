@@ -1,4 +1,4 @@
-"""AA-1447 (bk-NEXT_bk) end to end on a real PostgreSQL (role ``booking``): one tour run by two DMCs, each with its own
+"""AA-1447 (bk-103) end to end on a real PostgreSQL (role ``booking``): one tour run by two DMCs, each with its own
 published package price, and AA choosing which DMC price an agency sees.
 
 - The tour keeps its chosen DMC when the second DMC's package becomes ready (no silent switch).

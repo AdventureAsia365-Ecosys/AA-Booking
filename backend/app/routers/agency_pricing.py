@@ -18,7 +18,7 @@ AA-1189 D2 (bk-079): ``/booking/pricing/partner-assortment`` (GET list ``?partne
 ``/{id}/approve``) manages the per-agency assortment rules with the same maker-checker (``app.b2b.assortment``), and
 ``GET /booking/pricing/partner-assortment/{partner_id}/preview`` says what the agency sees under the rules in force
 (offered N of M catalog tours, the tours left out and why): the "Commercial" panel of the agency in Booking admin.
-AA-1447 (bk-NEXT_bk): ``GET`` / ``PUT /booking/pricing/tour-dmcs/{source_id}`` reads and sets one tour's choice of
+AA-1447 (bk-103): ``GET`` / ``PUT /booking/pricing/tour-dmcs/{source_id}`` reads and sets one tour's choice of
 which DMC prices agencies see (``one``: the chosen DMC, ``all``: every DMC with a ready package) and its chosen DMC;
 ``GET /booking/pricing/partner-dmc-display?partner_id=``, ``PUT`` and ``DELETE …/{id}`` manage one agency's override
 (one tour or every tour). Audited, no maker-checker (``app.b2b.dmc_choice``).

@@ -1,4 +1,4 @@
-"""AA-1447 (bk-NEXT_bk): several DMCs per tour; AA chooses per tour and per agency which DMC prices agencies see.
+"""AA-1447 (bk-103): several DMCs per tour; AA chooses per tour and per agency which DMC prices agencies see.
 
 - A tour with two DMCs shows only the chosen one by default; "show all" lists both (the chosen one first, the default).
 - An agency override wins for that agency only: a tour row beats the agency's every-tour row, which beats the tour.

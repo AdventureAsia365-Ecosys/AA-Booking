@@ -505,7 +505,7 @@ that matches no B2B partner (`?partner=` or `?tenant=`) opens the not-found stat
 and every staff read of one agency (`partner-rate-cards?partner_id=`, `partner-assortment?partner_id=`, the preview,
 the tariff) answers 404 `partner_not_found` for it, never an empty list (S300 audit).
 
-## Several DMCs per tour (AA-1447, bk-NEXT_bk; business owner 18/12/2026)
+## Several DMCs per tour (AA-1447, bk-103; business owner 18/12/2026)
 
 One tour can be run by several DMCs, each pricing it with its own **package** (AA-1360: one package service per DMC
 and tour key, its rates in the DMC's contracts). AA decides which DMC price an agency sees (`app.b2b.dmc_choice`).
