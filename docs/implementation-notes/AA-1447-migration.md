@@ -1,8 +1,8 @@
 # AA-1447 — migration: several DMCs per tour (the tour's choice, agency overrides)
 
 The migration-only PR of AA-1447 (MIG-4; the code PR carries the full note, `AA-1447.md`). File
-`migrations/NEXT_bk_tour_dmc_display.sql` (numbered at ship by `tools/github/mig_number.py`; the code names it
-`bk-NEXT_bk` until then).
+`migrations/103_tour_dmc_display.sql` (numbered at ship by `tools/github/mig_number.py`; the code names it
+`bk-103` until then).
 
 ## Decisions
 
@@ -18,7 +18,7 @@ The migration-only PR of AA-1447 (MIG-4; the code PR carries the full note, `AA-
 
 ## Changed
 
-- `migrations/NEXT_bk_tour_dmc_display.sql` (contract: a column on an existing table and a new table).
+- `migrations/103_tour_dmc_display.sql` (contract: a column on an existing table and a new table).
 - `docs/context/migrations.md`: the file's entry.
 - `backend/app/b2b/partner_restore_drill.py`: the new table (it carries `partner_id`) joins the per-agency restore
   drill footprint (`EXTRA`, no personal data, so not in the erasure census), as bk-098 and bk-099 did.

@@ -986,7 +986,7 @@ capabilities only. CHECK `settings_role_tabs_shape_chk`: an object whose keys ar
 whose values are arrays of tab-id strings. The bk-093 trigger `settings_update_guard` now lets role `booking` change
 the `role_tabs` row as well as `workqueue` (never a key, never another row). No new table, no personal data.
 
-### `bk-NEXT_bk` (AA-1447: several DMCs per tour — needs `bk-003`, `bk-019`, `bk-082`)
+### `bk-103` (AA-1447: several DMCs per tour — needs `bk-003`, `bk-019`, `bk-082`)
 
 A **contract** file (MIG-4; the code PR raises readiness to it). `trip_plans.dmc_display` (`one` | `all`, default
 `one`: agencies see the tour's chosen DMC, the one whose package prices it; `all`: every DMC with a ready package for
