@@ -100,7 +100,6 @@ POLICY_SEED: dict[str, str] = {
     # AA-1356 (bk-080) seeds the switch off; the scripted default is on, so the unit tests of the (dormant) departure
     # code keep running. A test of the off state scripts it (tests/unit/test_aa1356_fit_only.py).
     "b2b_fixed_departures_offered": "true",
-    "b2b_show_dmc_name": "false",  # AA-1447 (bk-NEXT_bk)
     # AA-1357 (bk-081): the supplier request timings as seeded.
     "supplier_request_answer_hours": "24",
     "supplier_request_first_reminder_hours": "12",

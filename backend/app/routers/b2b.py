@@ -109,8 +109,9 @@ class QuoteLineRequest(Strict):
     # 1.10 (AA-1153): the board of every hotel night, the children's ages (app.b2b.components.ask_from_request)
     meal_plan: Literal["RO", "BB", "HB", "FB", "AI"] | None = None
     child_ages: list[Annotated[int, Field(ge=0, le=17)]] | None = Field(default=None, max_length=60)
-    # 1.24 (AA-1447): the DMC price the agency picked for a tp: line (one of the product's dmc_options); none = default
-    dmc_ref: str | None = Field(default=None, min_length=1, max_length=64)
+    # 1.24 (AA-1447): the DMC price option the agency picked for a tp: line (one of the product's price_options);
+    # none = the default option
+    price_option_ref: str | None = Field(default=None, min_length=1, max_length=64)
 
     @model_validator(mode="after")
     def _ages_match_children(self) -> QuoteLineRequest:
@@ -169,11 +170,10 @@ class AgeBands(Strict):
     infant_age_max: int = Field(ge=0, le=4)
 
 
-class DmcOption(Strict):
-    """1.24 (AA-1447): one DMC price the agency is offered for a tour (opaque ref; the name only when AA shows it)."""
+class PriceOption(Strict):
+    """1.24 (AA-1447): one DMC price the agency is offered for a tour (an opaque ref, never the DMC's identity)."""
 
-    dmc_ref: str = Field(min_length=1, max_length=64)
-    dmc_name: str | None = Field(default=None, max_length=300)
+    price_option_ref: str = Field(min_length=1, max_length=64)
     default: bool
 
 
@@ -189,7 +189,7 @@ class Product(Strict):
     withdrawn_reason: str | None = Field(default=None, max_length=64)
     age_bands: AgeBands | None = None  # 1.7 (AA-1075): how AA splits travellers by age (null on a withdrawn row)
     awaiting_prices: bool = False  # 1.23 (AA-1446): its last published price ended, no later version yet
-    dmc_options: list[DmcOption] | None = None  # 1.24 (AA-1447): null = no DMC choice on this tour
+    price_options: list[PriceOption] | None = None  # 1.24 (AA-1447): null = no DMC price choice on this tour
 
 
 class AssortmentCountry(Strict):
@@ -237,8 +237,7 @@ class QuoteLine(Strict):
     provisional: bool = False  # 1.9: priced from a provisional version, always on request
     supplier_request: SupplierRequestState | None = None  # 1.15 (AA-1357): null = no supplier asked
     warnings: list[LineWarning] = Field(default_factory=list, max_length=60)  # 1.16 (AA-1369): double_dinner
-    dmc_ref: str | None = Field(default=None, max_length=64)  # 1.24 (AA-1447): the DMC price of a tp: line
-    dmc_name: str | None = Field(default=None, max_length=300)  # 1.24: only while AA shows DMC names
+    price_option_ref: str | None = Field(default=None, max_length=64)  # 1.24 (AA-1447): the option of a tp: line
 
 
 Pct = Annotated[str, Field(pattern=r"^\d+(\.\d{1,2})?$")]
@@ -662,12 +661,11 @@ async def create_quote(body: QuoteRequest, ctx: CanQuote) -> dict:
         await departures.require_offered(conn, named, datetime.now(UTC).date())
         await supplier_requests.require_timings(conn) if body.request_suppliers else None
         # AA-1447 (1.24): a tp: line of a tour priced by DMC packages is priced by the DMC the agency picked among its
-        # own options, else its default; a hidden or unknown dmc_ref is 422 invalid (never priced).
+        # own options, else its default; a hidden or unknown price_option_ref is 422 invalid (never priced).
         today = datetime.now(UTC).date()
         picked = await dmc_choice.pick_for_quote(
-            conn, ctx.partner_id, [(x.line_ref, x.component_id, x.dmc_ref) for x in body.lines], today
+            conn, ctx.partner_id, [(x.line_ref, x.component_id, x.price_option_ref) for x in body.lines], today
         )
-        named = await dmc_choice.show_names(conn, today) if picked else False
     lines = [
         quotes.AskLine(
             ask=replace(ask_from_request(line), dmc_supplier_id=picked[line.line_ref].supplier_id)
@@ -684,7 +682,7 @@ async def create_quote(body: QuoteRequest, ctx: CanQuote) -> dict:
     )  # fmt: skip
     for out in quote["lines"]:
         if (option := picked.get(out["line_ref"])) is not None:
-            out.update(dmc_ref=option.ref, dmc_name=option.name if named else None)
+            out["price_option_ref"] = option.ref
     return await supplier_requests.attach_to_quote(ctx, body.proposal_ref, quote) if body.request_suppliers else quote
 
 

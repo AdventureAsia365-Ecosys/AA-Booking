@@ -365,7 +365,7 @@ def test_the_csv_has_one_line_per_row_and_neutralises_formulas() -> None:
     assert rows[0] == list(tariff.CSV_COLUMNS)
     assert rows[1] == ["tour-a", "'=HYPERLINK(1)", "Invented Land", "3", "'-Green", "2027-01-01", "2027-03-31", "11",
                        "", "11", "USD", "100.00", "1100.00", "0.0300", "", "", "70.00", "0.00", "", "on_request",
-                       "true", "", "", "", "", ""]  # fmt: skip
+                       "true", "", "", "", ""]  # fmt: skip
     assert text.endswith("\r\n")
     view = tariff.agency_view(
         {"currency": "USD", "priced_on": ON, "basis": tariff.BASIS, "tier_code": "standard", "fx": {},
@@ -546,8 +546,8 @@ async def test_a_single_room_without_a_rate_empties_only_the_supplement(
     assert item["price"] == {"amount": "200.00", "currency": "USD"} and item["single_supplement_per_person"] is None
     assert out["unpriced"] == []
     lines = list(csv.reader(io.StringIO(tariff.to_csv(out))))
-    assert lines[0][-10:-7] == ["child_price_per_person", "infant_price", "single_supplement_per_person"]
-    assert lines[1][-10:-5] == ["100.00", "0.00", "", "available", "false"]
+    assert lines[0][-9:-6] == ["child_price_per_person", "infant_price", "single_supplement_per_person"]
+    assert lines[1][-9:-4] == ["100.00", "0.00", "", "available", "false"]
 
 
 # ── AA-1188 (1.12, S295 decision D5): twin share, availability per row, season label, coverage ──────────

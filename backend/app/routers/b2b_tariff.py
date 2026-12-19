@@ -60,10 +60,9 @@ class TariffItem(Strict):
     departure_adjusted: bool = False
     # 1.16 (AA-1369): what the tour's price includes (hotel nights per board, meal services, the CIS lines).
     includes: TourIncludes | None = None
-    # 1.24 (AA-1447): the DMC option of a tour priced by DMC packages (one row set per option the agency is offered);
-    # the name only while AA shows DMC names
-    dmc_ref: str | None = Field(default=None, max_length=64)
-    dmc_name: str | None = Field(default=None, max_length=300)
+    # 1.24 (AA-1447): the DMC price option of a tour priced by DMC packages (one row set per option the agency is
+    # offered); opaque, never the DMC's identity
+    price_option_ref: str | None = Field(default=None, max_length=64)
 
 
 class Tariff(Strict):

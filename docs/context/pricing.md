@@ -523,13 +523,14 @@ and tour key, its rates in the DMC's contracts). AA decides which DMC price an a
   (quote 422, tariff row unpriced), never another DMC. Reads `pricing.read`, writes `pricing.write`; no maker-checker
   (it changes which DMC is offered, never a price or margin); every change audited before / after
   (`trip_plan.dmc_display_set`, `partner_dmc_display.set` / `.removed`).
-- **Agency API** (`booking.b2b.v1` 1.24): `GET /products` lists `dmc_options` (the agency's options only, an opaque
-  `dmc_ref`, `default`); `POST /quotes` takes a line's `dmc_ref` (only one of the agency's options; a hidden or
-  unknown ref is the same 422 `invalid`) and prices a line naming none by the default; the answer line names its
-  `dmc_ref`. `GET /tariff` prices one row set per option (`dmc_ref` on each row; the matrix RRP, the chosen DMC's, is
-  shown only on its rows). The DMC's name (`dmc_name`) is filled only while the setting `b2b_show_dmc_name` is on
-  (Pricing > Policy, section prices, seeded off). Every option is priced by the same quote engine, so AA's margin rules
-  and the agency's discount apply whichever DMC prices it. An amendment re-prices a tour line with the DMC of its
-  original quote line (`b2b_quote_line_parts`).
+- **Agency API** (`booking.b2b.v1` 1.24): `GET /products` lists `price_options` (the agency's options only: an opaque
+  `price_option_ref` and `default`); `POST /quotes` takes a line's `price_option_ref` (only one of the agency's
+  options; a hidden or unknown ref is the same 422 `invalid`) and prices a line naming none by the default; the answer
+  line names its `price_option_ref`. `GET /tariff` prices one row set per option (`price_option_ref` on each row and
+  the last CSV column; the matrix RRP, the chosen DMC's, is shown only on its rows). **Never the DMC's identity**
+  (root ADR 0024 d13, the contract field policy and `test_b2b_data_filter`): the business owner's "show the DMC name
+  if AA turns it on" waits for a decision that relaxes that rule. Every option is priced by the same quote engine, so
+  AA's margin rules and the agency's discount apply whichever DMC prices it. An amendment re-prices a tour line with
+  the DMC of its original quote line (`b2b_quote_line_parts`).
 - The staff desk (`quotes.quote_in` without a DMC) prices by the tour's chosen DMC.
 

@@ -4,7 +4,7 @@
 - An agency override wins for that agency only: a tour row beats the agency's every-tour row, which beats the tour.
 - An override naming a DMC without a ready package offers nothing (never a fallback to a DMC AA did not choose).
 - A quote line may name only one of the agency's own options: a hidden DMC's ref is the same 422 as an unknown one.
-- The DMC's name is shown only while the setting is on; refs are opaque.
+- Refs are opaque: the agency API never carries the DMC's identity.
 - A package line is priced by the DMC its ask names; a newly ready package never replaces a still ready link.
 
 All names are invented."""
@@ -22,7 +22,6 @@ from app.b2b.components import LineAsk
 from app.b2b.dmc_choice import ALL, ONE, Dmc, Override, TourDmcs
 from app.b2b.errors import B2BError
 from app.catalog import package_rates
-from app.pricing import policy_guides, policy_params
 
 PLAN = "00000000-0000-4000-8000-00000000a001"
 OTHER_PLAN = "00000000-0000-4000-8000-00000000a002"
@@ -71,15 +70,14 @@ def test_an_override_naming_a_dmc_without_a_ready_package_offers_nothing() -> No
 
 
 def test_refs_are_opaque_stable_and_per_tour() -> None:
-    ref = dmc_choice.dmc_ref(PLAN, DMC_A)
-    assert ref == dmc_choice.dmc_ref(PLAN, DMC_A) and ref.startswith("dmc_")
-    assert DMC_A not in ref and ref != dmc_choice.dmc_ref(OTHER_PLAN, DMC_A) != dmc_choice.dmc_ref(PLAN, DMC_B)
+    ref = dmc_choice.option_ref(PLAN, DMC_A)
+    assert ref == dmc_choice.option_ref(PLAN, DMC_A) and ref.startswith("opt_")
+    assert DMC_A not in ref and ref != dmc_choice.option_ref(OTHER_PLAN, DMC_A) != dmc_choice.option_ref(PLAN, DMC_B)
 
 
-def test_the_dmc_name_is_shown_only_while_the_setting_is_on() -> None:
+def test_an_option_shows_no_dmc_identity() -> None:
     option = dmc_choice.resolve(_tour(), None)[0]
-    assert dmc_choice.option_out(option, show_name=False) == {"dmc_ref": option.ref, "dmc_name": None, "default": True}
-    assert dmc_choice.option_out(option, show_name=True)["dmc_name"] == "Lotus Lantern Travel"
+    assert dmc_choice.option_out(option) == {"price_option_ref": option.ref, "default": True}
 
 
 def _row(supplier: str, service: str, **kw: Any) -> dict[str, Any]:
@@ -124,11 +122,16 @@ async def test_a_quote_line_naming_no_dmc_takes_the_agencys_default(offered: dic
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("ref", [dmc_choice.dmc_ref(PLAN, DMC_B), "dmc_unknown", dmc_choice.dmc_ref(OTHER_PLAN, DMC_A)])
+@pytest.mark.parametrize(
+    "ref", [dmc_choice.option_ref(PLAN, DMC_B), "dmc_unknown", dmc_choice.option_ref(OTHER_PLAN, DMC_A)]
+)
 async def test_a_hidden_or_unknown_dmc_is_refused_the_same_way(offered: dict[str, Any], ref: str) -> None:
     with pytest.raises(B2BError) as refused:
         await dmc_choice.pick_for_quote(None, "p", [("t", f"tp:{PLAN}", ref)], DAY)  # type: ignore[arg-type]
-    assert (refused.value.error, refused.value.message) == ("invalid", "line t: dmc_ref is not offered for this line")
+    assert (refused.value.error, refused.value.message) == (
+        "invalid",
+        "line t: price_option_ref is not offered for this line",
+    )
 
 
 @pytest.mark.asyncio
@@ -220,9 +223,3 @@ async def test_a_new_ready_package_replaces_only_a_link_that_is_no_longer_ready(
     staff = SimpleNamespace(cis_user_id="invented-staff")
     assert await package_rates.link_ready(conn, staff, "pkg") is linked  # type: ignore[arg-type]
     assert ("DELETE" in conn.executed) is linked
-
-
-def test_the_dmc_name_setting_is_registered_off_with_a_guide() -> None:
-    param = policy_params.PARAMS[dmc_choice.SHOW_NAME_PARAM]
-    assert (param.section, policy_params.normalise(dmc_choice.SHOW_NAME_PARAM, False)) == ("prices", False)
-    assert policy_guides.guide(dmc_choice.SHOW_NAME_PARAM) is not None

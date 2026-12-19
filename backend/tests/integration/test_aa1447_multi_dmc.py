@@ -101,7 +101,7 @@ async def _quote(c: httpx.AsyncClient, m2m: LocalM2M, ref: str, plan_id: str, dm
     line: dict[str, Any] = {"line_ref": "tour", "component_id": f"tp:{plan_id}", "service_date": DAY1,
                             "pax": {"adult": 2}}  # fmt: skip
     if dmc_ref is not None:
-        line["dmc_ref"] = dmc_ref
+        line["price_option_ref"] = dmc_ref
     body = {"proposal_ref": ref, "proposal_version": 1, "currency": "USD", "lines": [line]}
     return await c.post("/b2b/v1/quotes", json=body, headers=_m2m(m2m))
 
@@ -109,12 +109,12 @@ async def _quote(c: httpx.AsyncClient, m2m: LocalM2M, ref: str, plan_id: str, dm
 async def _options(c: httpx.AsyncClient, m2m: LocalM2M) -> list[dict[str, Any]]:
     page = await _ok(await c.get("/b2b/v1/products", headers=_m2m(m2m)))
     (item,) = [i for i in page["items"] if i["tour"]["source_id"] == SOURCE_ID]
-    return item["dmc_options"]
+    return item["price_options"]
 
 
 async def _tariff_refs(c: httpx.AsyncClient, m2m: LocalM2M) -> set[str | None]:
     tariff = await _ok(await c.get("/b2b/v1/tariff", headers=_m2m(m2m)))
-    return {i["dmc_ref"] for i in tariff["items"] if i["tour"]["source_id"] == SOURCE_ID}
+    return {i["price_option_ref"] for i in tariff["items"] if i["tour"]["source_id"] == SOURCE_ID}
 
 
 async def _supplier_of(c: httpx.AsyncClient, m2m: LocalM2M, conn: asyncpg.Connection, ref: str, plan_id: str,
@@ -122,7 +122,7 @@ async def _supplier_of(c: httpx.AsyncClient, m2m: LocalM2M, conn: asyncpg.Connec
     quote = await _ok(await _quote(c, m2m, ref, plan_id, dmc_ref), 201)
     (part,) = await _parts(conn, quote["quote_id"])
     (line,) = quote["lines"]
-    assert line["dmc_name"] is None  # names are off (b2b_show_dmc_name seeded false)
+    assert "price_option_ref" in line and not any("dmc" in k for k in line)  # never the DMC identity
     return part["supplier_id"], part["net_amount"]
 
 
@@ -133,13 +133,13 @@ async def test_aa_chooses_which_dmc_price_each_agency_sees(
 ) -> None:
     c, cis, m2m, _ = client
     plan_id, a, b = two_dmcs["plan"], two_dmcs["a"], two_dmcs["b"]
-    ref_a, ref_b = dmc_choice.dmc_ref(plan_id, a), dmc_choice.dmc_ref(plan_id, b)
+    ref_a, ref_b = dmc_choice.option_ref(plan_id, a), dmc_choice.option_ref(plan_id, b)
 
     # 1. The second DMC's ready package joins the tour; the first stays its chosen DMC.
     assert await _links(admin, plan_id) == [two_dmcs["packages"][a]]
 
     # 2. Default: only the chosen DMC; the other DMC's price never reaches the agency.
-    assert await _options(c, m2m) == [{"dmc_ref": ref_a, "dmc_name": None, "default": True}]
+    assert await _options(c, m2m) == [{"price_option_ref": ref_a, "default": True}]
     assert await _supplier_of(c, m2m, admin, "AA1447-1", plan_id, None) == (a, Decimal("1800.00"))
     refused = await _quote(c, m2m, "AA1447-2", plan_id, ref_b)
     assert refused.status_code == 422 and refused.json()["error"] == "invalid"
@@ -152,7 +152,7 @@ async def test_aa_chooses_which_dmc_price_each_agency_sees(
     view = await _ok(await c.put(url, json={"dmc_display": "all"}, headers=_staff(cis, ADMIN)))
     assert (view["dmc_display"], view["chosen_supplier_id"]) == ("all", a)
     assert [(d["supplier_id"], d["chosen"]) for d in view["dmcs"]] == [(a, True), (b, False)]
-    assert [(o["dmc_ref"], o["default"]) for o in await _options(c, m2m)] == [(ref_a, True), (ref_b, False)]
+    assert [(o["price_option_ref"], o["default"]) for o in await _options(c, m2m)] == [(ref_a, True), (ref_b, False)]
     assert await _supplier_of(c, m2m, admin, "AA1447-3", plan_id, ref_b) == (b, Decimal("1600.00"))
     assert await _tariff_refs(c, m2m) == {ref_a, ref_b}
 
@@ -165,13 +165,13 @@ async def test_aa_chooses_which_dmc_price_each_agency_sees(
     mine = {"partner_id": two_dmcs["partner"], "source_id": SOURCE_ID, "dmc_display": "one", "supplier_id": b,
             "note": "Invented reason: the agency books with the second DMC"}  # fmt: skip
     saved = await _ok(await c.put("/pricing/partner-dmc-display", json=mine, headers=_staff(cis, ADMIN)))
-    assert await _options(c, m2m) == [{"dmc_ref": ref_b, "dmc_name": None, "default": True}]
+    assert await _options(c, m2m) == [{"price_option_ref": ref_b, "default": True}]
     assert await _supplier_of(c, m2m, admin, "AA1447-4", plan_id, None) == (b, Decimal("1600.00"))
     hidden = await _quote(c, m2m, "AA1447-5", plan_id, ref_a)
     assert hidden.status_code == 422 and hidden.json()["error"] == "invalid"
     tariff = await _ok(await c.get("/b2b/v1/tariff", headers=_m2m(m2m)))
     rows = [i for i in tariff["items"] if i["tour"]["source_id"] == SOURCE_ID]
-    assert rows and {i["dmc_ref"] for i in rows} == {ref_b}
+    assert rows and {i["price_option_ref"] for i in rows} == {ref_b}
     assert all(i["rrp_per_person"] is None for i in rows)  # the matrix RRP is the chosen DMC's: never shown here
     listed = await _ok(
         await c.get("/pricing/partner-dmc-display", params={"partner_id": two_dmcs["partner"]},
@@ -189,7 +189,7 @@ async def test_aa_chooses_which_dmc_price_each_agency_sees(
     }
     assert set(actions) == {"trip_plan.dmc_display_set", "partner_dmc_display.set"}
     await _ok(await c.delete(f"/pricing/partner-dmc-display/{saved['id']}", headers=_staff(cis, ADMIN)))
-    assert [(o["dmc_ref"], o["default"]) for o in await _options(c, m2m)] == [(ref_a, True), (ref_b, False)]
+    assert [(o["price_option_ref"], o["default"]) for o in await _options(c, m2m)] == [(ref_a, True), (ref_b, False)]
     removed = await admin.fetchval(
         "SELECT count(*) FROM booking.audit_logs WHERE action = 'partner_dmc_display.removed'"
     )
@@ -199,4 +199,4 @@ async def test_aa_chooses_which_dmc_price_each_agency_sees(
     chosen = await _ok(await c.put(url, json={"dmc_display": "one", "supplier_id": b}, headers=_staff(cis, ADMIN)))
     assert chosen["chosen_supplier_id"] == b
     assert await _links(admin, plan_id) == [two_dmcs["packages"][b]]
-    assert await _options(c, m2m) == [{"dmc_ref": ref_b, "dmc_name": None, "default": True}]
+    assert await _options(c, m2m) == [{"price_option_ref": ref_b, "default": True}]

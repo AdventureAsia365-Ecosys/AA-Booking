@@ -173,8 +173,7 @@ CSV_COLUMNS: tuple[str, ...] = (
     "includes",  # 1.16 (AA-1369): what the price includes ("4 nights BB, 2 dinners"; empty without components)
     "cis_inclusions",  # 1.16: the CIS inclusions lines, joined with " | "
     "cis_exclusions",  # 1.16: the CIS exclusions lines, joined with " | "
-    "dmc_ref",  # 1.24 (AA-1447): the DMC option of a tour priced by DMC packages (empty otherwise)
-    "dmc_name",  # 1.24: only while AA shows DMC names
+    "price_option_ref",  # 1.24 (AA-1447): the DMC price option of a tour priced by DMC packages (empty otherwise)
 )
 # Spreadsheet formula injection (OWASP CSV injection): a text cell starting with one of these is prefixed with "'".
 FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
@@ -439,7 +438,6 @@ async def build(
     rows = await assortment.keep_offered(conn, offer, rows)
     # AA-1447 (1.24): a tour priced by DMC packages is priced by the agency's DMC options only, one row set each.
     dmc_offer = await dmc_choice.offer(conn, partner_id, [r["plan_id"] for r in rows if r["components"]], on)
-    named = await dmc_choice.show_names(conn, on) if dmc_offer else False
     extra = {plan: [o.service_id for o in options] for plan, (_, options) in dmc_offer.items()}
     cuts = await rate_cuts(conn, [r["plan_id"] for r in rows if r["components"]], extra)
     # AA-1091 (bk-055): a row is also cut where its plan's season calendar changes season; each piece is priced with
@@ -498,7 +496,7 @@ async def build(
             refused.append((cell.row_no, _unpriced(cell.row, cell.on, cell.end, found)))
             continue
         if cell.dmc is not None:
-            _with_dmc(found, cell.dmc, dmc_offer[cell.row["plan_id"]][0].chosen, named)
+            _with_dmc(found, cell.dmc, dmc_offer[cell.row["plan_id"]][0].chosen)
         found["availability"] = AVAILABLE  # AA-1356: never on request because of the band's size
         found["departure_adjusted"] = any(cell.on <= d <= cell.end for d in adjusted.get(cell.row["plan_id"], ()))
         items.append((cell.row_no, found))
@@ -529,10 +527,9 @@ async def build(
     }
 
 
-def _with_dmc(item: dict[str, Any], option: dmc_choice.Option, chosen: str, named: bool) -> None:
-    """AA-1447 (1.24): the row's DMC option; the matrix RRP is the chosen DMC's, so another DMC's row shows none."""
-    item["dmc_ref"] = option.ref
-    item["dmc_name"] = option.name if named else None
+def _with_dmc(item: dict[str, Any], option: dmc_choice.Option, chosen: str) -> None:
+    """AA-1447 (1.24): the row's price option; the matrix RRP is the chosen DMC's, so another DMC's row shows none."""
+    item["price_option_ref"] = option.ref
     if option.supplier_id != chosen:
         item["rrp_per_person"] = None
 
@@ -698,7 +695,7 @@ SAME_PRICE = (
     "season",  # 1.12: a calendar season change is its own row even at the same price
     "availability",
     "departure_adjusted",
-    "dmc_ref",  # 1.24 (AA-1447): one row set per DMC option, never joined across DMCs
+    "price_option_ref",  # 1.24 (AA-1447): one row set per DMC price option, never joined across options
 )
 
 
@@ -752,8 +749,7 @@ def _item(cell: Cell, price: quotes.LinePrice, currency: str, rrp: Decimal | Non
         "rrp_per_person": _money(rrp, rrp_currency),
         "price_version_id": None,  # 1.9 (AA-1189 D3): set on a row of a hand-priced tour (_hand_item)
         "provisional": False,
-        "dmc_ref": None,  # 1.24 (AA-1447): set on a row of a tour priced by DMC packages (_with_dmc)
-        "dmc_name": None,
+        "price_option_ref": None,  # 1.24 (AA-1447): set on a row of a tour priced by DMC packages (_with_dmc)
     }
 
 
@@ -805,8 +801,7 @@ def to_csv(tariff: dict[str, Any]) -> str:
                 item.get("availability"),
                 "true" if item.get("departure_adjusted") else "false",
                 *includes.csv_cells(item.get("includes")),
-                item.get("dmc_ref"),  # 1.24 (AA-1447)
-                item.get("dmc_name"),
+                item.get("price_option_ref"),  # 1.24 (AA-1447)
             )
         )
     return out.getvalue()

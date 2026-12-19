@@ -478,24 +478,6 @@ GUIDES: dict[str, dict[str, dict[str, str]]] = {
             "Giá trị ban đầu là tắt: tour AA là tour riêng (FIT).",
         ),
     ),
-    "b2b_show_dmc_name": _g(
-        (
-            "Whether agencies see the name of the DMC (the local ground handler) behind a tour price. A tour can be "
-            "run by several DMCs; AA decides per tour and per agency whether an agency sees one DMC's price or all.",
-            "On: each DMC price an agency is offered carries the DMC's company name.",
-            "Off: an agency sees each DMC price as an unnamed option; the DMC stays AA's business.",
-            "Switch it on only when the business agrees to name its DMCs to agencies.",
-            "Starting value off: DMC names are not shown to agencies.",
-        ),
-        (
-            "Đại lý có thấy tên DMC (đơn vị điều hành tại điểm đến) đứng sau giá tour hay không. Một tour có thể "
-            "do nhiều DMC chạy; AA quyết định theo từng tour và từng đại lý là đại lý thấy giá một DMC hay tất cả.",
-            "Bật: mỗi mức giá DMC đại lý được xem có kèm tên công ty DMC.",
-            "Tắt: đại lý thấy mỗi mức giá DMC là một lựa chọn không tên; DMC là việc riêng của AA.",
-            "Chỉ bật khi công ty đồng ý cho đại lý biết tên các DMC.",
-            "Giá trị ban đầu là tắt: không hiện tên DMC cho đại lý.",
-        ),
-    ),
     "departure_decision_days_default": _g(
         (
             "A new departure decides whether it runs or is cancelled this many days before it starts, unless staff "

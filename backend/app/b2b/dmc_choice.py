@@ -20,12 +20,12 @@ version has no DMC choice (none of this applies; its line names no DMC).
   never a fallback to a DMC AA did not choose for that agency.
 
 **Hidden stays hidden.** Every agency surface asks :func:`for_partner`: ``GET /products`` lists only the agency's
-options (``dmc_options``), ``POST /quotes`` accepts only one of their ``dmc_ref`` (anything else, a hidden DMC's
-included, is the same 422 ``invalid`` as an unknown ref) and prices a line naming none by the default, and the
-tariff prices each row by the agency's options only. An option's ``dmc_ref`` is opaque (:func:`dmc_ref`); the DMC's
-company name is added only while the setting ``b2b_show_dmc_name`` is on (Pricing > Policy, seeded off; no approved
-value = off). The agency price keeps AA's margin rules whichever DMC prices it: the same quote engine prices every
-option.
+options (``price_options``), ``POST /quotes`` accepts only one of their ``price_option_ref`` (anything else, a hidden
+DMC's included, is the same 422 ``invalid`` as an unknown ref) and prices a line naming none by the default, and the
+tariff prices each row by the agency's options only. An option's ref is opaque (:func:`option_ref`): the agency API
+never carries the DMC's identity (name, code or id; root ADR 0024 d13 and the contract's field policy), so an option
+is told apart by its price only. The agency price keeps AA's margin rules whichever DMC prices it: the same quote
+engine prices every option.
 
 **Audit.** Every change of a tour's choice and of an agency override writes ``booking.audit_logs`` with before and
 after (``trip_plan.dmc_display_set``, ``partner_dmc_display.set`` / ``.removed``); a change of the chosen DMC also
@@ -36,7 +36,6 @@ writes the package link's own ``trip_plan.package_set`` row. Staff routes: ``app
 from __future__ import annotations
 
 import hashlib
-import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -51,16 +50,12 @@ from app.b2b.errors import B2BError
 from app.catalog import cost_sheet, package_rates
 from app.catalog.rate_horizon import rated_items
 from app.errors import Invalid, NotFound
-from app.pricing import policy_values
-
-log = logging.getLogger(__name__)
 
 ONE = "one"
 ALL = "all"
 MODES = (ONE, ALL)
-SHOW_NAME_PARAM = "b2b_show_dmc_name"
 NOTE_MAX = 500  # technical-constant: the partner_dmc_display_note_chk bound (bk-NEXT_bk)
-REF_PREFIX = "dmc_"
+REF_PREFIX = "opt_"
 
 # Every DMC with an active package for the tours (the chosen one is added from the link even when its supplier is
 # hidden: it prices the tour today), with the tour's choice.
@@ -158,8 +153,9 @@ class Option:
     default: bool
 
 
-def dmc_ref(plan_id: str, supplier_id: str) -> str:
-    """The opaque, stable reference of one DMC of one tour on the agency API (never the supplier's id or code)."""
+def option_ref(plan_id: str, supplier_id: str) -> str:
+    """The opaque, stable reference of one DMC price option of one tour on the agency API (never the supplier's id,
+    code or name)."""
     digest = hashlib.sha256(f"aa-1447:{plan_id}:{supplier_id}".encode()).hexdigest()
     return REF_PREFIX + digest[:20]
 
@@ -181,14 +177,14 @@ def resolve(tour: TourDmcs, override: Override | None) -> list[Option]:
         return []
     shown = [first] + ([d for d in tour.dmcs if d.supplier_id != default_id] if mode == ALL else [])
     return [
-        Option(dmc_ref(tour.plan_id, d.supplier_id), d.supplier_id, d.service_id, d.name, n == 0)
+        Option(option_ref(tour.plan_id, d.supplier_id), d.supplier_id, d.service_id, d.name, n == 0)
         for n, d in enumerate(shown)
     ]
 
 
-def option_out(option: Option, *, show_name: bool) -> dict[str, Any]:
-    """One option as the agency API shows it (contract ``DmcOption``)."""
-    return {"dmc_ref": option.ref, "dmc_name": option.name if show_name else None, "default": option.default}
+def option_out(option: Option) -> dict[str, Any]:
+    """One option as the agency API shows it (contract ``PriceOption``): no DMC identity."""
+    return {"price_option_ref": option.ref, "default": option.default}
 
 
 def tours_of(rows: Sequence[Mapping[str, Any]], packaged: Mapping[str, package_rates.PlanPackage],
@@ -275,22 +271,13 @@ async def for_partner(
     return {plan: options for plan, (_, options) in (await offer(conn, partner_id, plan_ids, on)).items()}
 
 
-async def show_names(conn: asyncpg.Connection, on: date) -> bool:
-    """The setting ``b2b_show_dmc_name`` on ``on``; no approved value (or an unreadable policy) = off."""
-    try:
-        return (await policy_values.load(conn, on)).b2b_show_dmc_name
-    except Exception:  # noqa: BLE001 — fail closed: a DMC name is never shown on a doubt
-        log.warning("b2b_show_dmc_name unreadable on %s: names hidden", on)
-        return False
-
-
 async def pick_for_quote(
     conn: asyncpg.Connection, partner_id: str, lines: Sequence[tuple[str, str, str | None]], on: date
 ) -> dict[str, Option]:
-    """``{line_ref: option}`` for the agency's ``(line_ref, component_id, dmc_ref)`` quote lines on tours priced by a
-    DMC package: the named option, else the agency's default. B2BError 422 ``invalid`` for a ``dmc_ref`` that is not
-    one of the agency's options for that tour (unknown and hidden alike), a ``dmc_ref`` on a line with no DMC choice,
-    and a tour the agency is offered no DMC price for."""
+    """``{line_ref: option}`` for the agency's ``(line_ref, component_id, price_option_ref)`` quote lines on tours
+    priced by a DMC package: the named option, else the agency's default. B2BError 422 ``invalid`` for a ref that is
+    not one of the agency's options for that tour (unknown and hidden alike), a ref on a line with no DMC choice, and
+    a tour the agency is offered no DMC price for."""
     plans = {ref: p for ref, component_id, _ in lines if (p := plan_of(component_id))}
     offered = await for_partner(conn, partner_id, list(plans.values()), on)
     out: dict[str, Option] = {}
@@ -298,14 +285,14 @@ async def pick_for_quote(
         plan = plans.get(ref)
         if plan is None or plan not in offered:
             if asked is not None:
-                raise B2BError("invalid", f"line {ref}: dmc_ref is not offered for this line")
+                raise B2BError("invalid", f"line {ref}: price_option_ref is not offered for this line")
             continue
         options = offered[plan]
         if not options:
             raise B2BError("invalid", f"line {ref}: no DMC price is offered for this tour; ask AA")
         pick = next((o for o in options if o.ref == asked), None) if asked is not None else options[0]
         if pick is None:
-            raise B2BError("invalid", f"line {ref}: dmc_ref is not offered for this line")
+            raise B2BError("invalid", f"line {ref}: price_option_ref is not offered for this line")
         out[ref] = pick
     return out
 
@@ -343,7 +330,6 @@ async def tour_view(conn: asyncpg.Connection, source_id: str, on: date) -> dict[
             for d in (found.dmcs if found else ())
         ],  # fmt: skip
         "overrides": overrides,
-        "show_dmc_name": await show_names(conn, on),
     }
 
 
