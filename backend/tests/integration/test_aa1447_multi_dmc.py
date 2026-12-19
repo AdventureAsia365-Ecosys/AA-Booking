@@ -180,14 +180,13 @@ async def test_aa_chooses_which_dmc_price_each_agency_sees(
     assert [(i["source_id"], i["dmc_display"], i["supplier_id"]) for i in listed["items"]] == [(SOURCE_ID, "one", b)]
 
     # 6. Audited before / after; removing the override restores the tour's choice for this agency.
-    actions = {
-        r["action"]: r
-        for r in await admin.fetch(
-            "SELECT action, before, after FROM booking.audit_logs WHERE action LIKE 'partner_dmc_display.%'"
-            " OR action = 'trip_plan.dmc_display_set' ORDER BY created_at"
-        )
-    }
-    assert set(actions) == {"trip_plan.dmc_display_set", "partner_dmc_display.set"}
+    audited = await admin.fetch(
+        "SELECT action, before::text AS before, after::text AS after FROM booking.audit_logs"
+        " WHERE action LIKE 'partner_dmc_display.%' OR action = 'trip_plan.dmc_display_set'"
+    )
+    assert {r["action"] for r in audited} == {"trip_plan.dmc_display_set", "partner_dmc_display.set"}
+    tour_row = next(r for r in audited if r["action"] == "trip_plan.dmc_display_set")
+    assert '"one"' in tour_row["before"] and '"all"' in tour_row["after"]  # who, when, before / after
     await _ok(await c.delete(f"/pricing/partner-dmc-display/{saved['id']}", headers=_staff(cis, ADMIN)))
     assert [(o["price_option_ref"], o["default"]) for o in await _options(c, m2m)] == [(ref_a, True), (ref_b, False)]
     removed = await admin.fetchval(
