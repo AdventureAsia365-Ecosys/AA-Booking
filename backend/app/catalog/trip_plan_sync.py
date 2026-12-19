@@ -43,6 +43,10 @@ When the step is skipped (catalog or policy unreadable) or a catalog read is cut
 ``season_sync_read_timeout_seconds``, the run's ``outcome`` is ``degraded`` with ``degraded: ["calendars"]`` and a
 warning log line, never a quiet ``ok``; the Seasons page shows the last run (``app.pricing.season_sync.last_run``).
 
+**AA hotels** (AA-1448): then every AA hotel assigned to a night the itinerary no longer has (past the last night, or
+sleeping at another destination now) is dropped, one audit row each (:func:`_hotels`, ``hotels``: checked,
+dropped); a catalog read error skips the step and the run is ``degraded`` with ``hotels``.
+
 Without ``catalog.v_tour`` readable the run answers ``skipped``. Idempotent: a second run with nothing new writes
 nothing (``ON CONFLICT DO NOTHING``, updates only where something differs).
 """
@@ -59,7 +63,7 @@ from typing import Any
 import asyncpg
 
 from app import audit
-from app.catalog import liveness
+from app.catalog import liveness, tour_hotels
 from app.catalog.destinations import CATALOG_ERRORS
 from app.jobs import queue
 from app.jobs.queue import Job
@@ -328,7 +332,9 @@ async def run(pool: asyncpg.Pool) -> dict[str, Any]:
                 summary=f"Trip plans from the CIS catalog: {len(created)} created, {len(adopted)} adopted",
             )
     calendars = await _calendars(pool)
+    hotels = await _hotels(pool)
     degraded = ["calendars"] if calendars_degraded(calendars) else []
+    degraded += ["hotels"] if "skipped" in hotels else []
     result = {
         "outcome": "degraded" if degraded else "ok",
         "degraded": degraded,
@@ -337,6 +343,7 @@ async def run(pool: asyncpg.Pool) -> dict[str, Any]:
         "adopted": len(adopted),
         **refs,
         "calendars": calendars,
+        "hotels": hotels,
     }
     if degraded:
         # AA-1128 B1: a skipped or cut step is never a quiet success (the job row's result says "degraded" and the
@@ -376,6 +383,18 @@ async def _calendars(pool: asyncpg.Pool) -> dict[str, Any]:
         return {"skipped": "policy_unavailable"}
     except (*CATALOG_ERRORS, asyncpg.UndefinedColumnError) as exc:
         log.warning("bk_trip_plan_sync calendars skipped: %s", type(exc).__name__)
+        return {"skipped": type(exc).__name__}
+
+
+async def _hotels(pool: asyncpg.Pool) -> dict[str, Any]:
+    """AA-1448 (bk-104): drop the AA hotel of every night that left the tour's itinerary
+    (:func:`app.catalog.tour_hotels.sync_itinerary`, audited). Fail soft but loud: a catalog read error skips the step
+    (``skipped``) and the run is degraded."""
+    try:
+        async with pool.acquire() as conn, conn.transaction():
+            return await tour_hotels.sync_itinerary(conn)
+    except (*CATALOG_ERRORS, asyncpg.UndefinedColumnError) as exc:
+        log.warning("bk_trip_plan_sync hotels skipped: %s", type(exc).__name__)
         return {"skipped": type(exc).__name__}
 
 

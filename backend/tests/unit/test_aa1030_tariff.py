@@ -16,7 +16,7 @@ import pytest
 from app.b2b import agency_pricing, assortment, hand_price, includes, quotes, tariff
 from app.b2b.components import MAX_RATE_LOOKUPS, PLAN_COMPONENTS_SQL, LineAsk, LineCost, PartCost, RoomAsk
 from app.b2b.errors import B2BError
-from app.catalog import cost_sheet, liveness, package_rates
+from app.catalog import cost_sheet, liveness, package_rates, tour_hotels
 from app.pricing import engine, repository, seasons
 
 ON = date(2026, 11, 5)
@@ -106,6 +106,8 @@ class Conn:
         if sql == hand_price.ROWS_SQL:
             return [r for r in self.hand if r["plan_id"] in args[0]]
         if sql == package_rates.PLAN_PACKAGES_SQL:  # AA-1447: no tour priced by a DMC package here (no DMC choice)
+            return []
+        if sql == tour_hotels.NIGHTS_SQL:  # AA-1448: no AA hotel night here (no hotel choice)
             return []
         if sql == assortment.IN_FORCE_SQL:  # AA-1189 D2: no rule (every tour); see test_aa1189_assortment
             return []

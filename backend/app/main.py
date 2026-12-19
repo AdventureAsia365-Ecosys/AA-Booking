@@ -102,6 +102,7 @@ from app.routers import (
     suppliers,
     supply,
     supply_model,
+    tour_hotels,
     trip_cases,
     trip_checks,
     workqueue,
@@ -286,6 +287,7 @@ def create_app(
     app.include_router(reference.router)
     app.include_router(pricing.router)
     app.include_router(agency_pricing.router)  # AA-1030: agency price tiers and rate cards (bk-043)
+    app.include_router(tour_hotels.router)  # AA-1448: AA hotels per tour night, hotel source choice
     # AA-1151 (bk-068): add-on offers; before suppliers so /booking/contracts/expiring is not read as a contract id.
     app.include_router(addons.router)
     app.include_router(suppliers.router)
