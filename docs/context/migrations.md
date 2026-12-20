@@ -1004,3 +1004,11 @@ a tour (`night_no` = the tour day whose night it is, as `trip_plan_components.da
 current state, the code checks the fit and audits every change, the tour sync drops a row whose night left the
 itinerary. `partner_hotel_display`: one agency's override for one tour or every tour (`trip_plan_id` NULL; unique per
 agency and tour, NULLS NOT DISTINCT). SELECT, INSERT, UPDATE, DELETE to `booking` on both tables. No personal data.
+
+### `bk-105` (AA-1438: bulk confirm cap of the suggested tour DMCs — needs `bk-050`)
+
+A **contract** file (MIG-4; the code PR raises readiness to it). One Pricing > Policy parameter, section prices,
+pricing group, version 1 made by the migration and approved by another actor: `tour_dmc_confirm_max` = 500 (trip
+plans, 1-2000): the most trip plans one bulk confirm of the DMCs suggested from the CIS tour-supplier link
+(`catalog.v_tour_supplier_v1`, CIS 557) changes; an "every pending" confirm stops there and says how many are left.
+No new table, no personal data.
