@@ -1,7 +1,7 @@
 """The operator's guide of the traveller bands of the computed price matrix (AA-1175, bk-066; AA-1356 relabel:
 "Per-person price for N travellers (private tour)"; :mod:`app.pricing.pax_bands`) and of the price version spans and
-end reminders (AA-1446, :mod:`app.pricing.policy_params_price_versions`), in the shape of
-:mod:`app.pricing.policy_guides` (split out of it: file size limit). Text only."""
+end reminders (AA-1446, :mod:`app.pricing.policy_params_price_versions`) and the bulk confirm cap of the suggested tour
+DMCs (AA-1438), in the shape of :mod:`app.pricing.policy_guides` (split out of it: file size limit). Text only."""
 
 from __future__ import annotations
 
@@ -165,6 +165,33 @@ PRICES_GUIDES: dict[str, dict[str, dict[str, str]]] = {
             "Thêm sales hoặc finance khi họ báo giá hoặc lên kế hoạch theo giá tour; bỏ admin khi tech lead không "
             "làm phiên bản giá và e-mail làm phiền.",
             "Giá trị ban đầu: admin và contracting, các vai trò làm phiên bản giá.",
+        ),
+    ),
+    "tour_dmc_confirm_max": _g(
+        (
+            "How many trip plans one bulk confirm of the suggested DMCs may change. Booking suggests the operating "
+            "DMC of every tour that has none from the supplier CIS links to it (an old DMC merged into another is "
+            "replaced by the new one; a hidden, inactive or non-DMC supplier is never suggested). Confirming a list "
+            "of more tours is refused; confirming every pending tour stops at this number and says how many are left.",
+            "Higher: fewer clicks to fill many tours at once; one mistaken confirm touches more tours before anyone "
+            "notices (each confirm can still be undone as a whole from its audit rows).",
+            "Lower: a mistaken confirm stays small; filling a large catalogue takes more confirms.",
+            "Change it when the catalogue grows or staff want smaller steps. It applies to the next confirm; a DMC "
+            "staff already set on a tour is never overwritten whatever the number.",
+            "Starting value 500 tours: the first fill of the catalogue takes two confirms.",
+        ),
+        (
+            "Một lần xác nhận hàng loạt DMC được gợi ý được đổi tối đa bao nhiêu kế hoạch chuyến đi. Booking gợi ý DMC "
+            "vận hành cho mọi tour chưa có, từ nhà cung cấp mà CIS liên kết với tour (DMC cũ đã gộp vào DMC khác thì "
+            "thay bằng DMC mới; nhà cung cấp bị ẩn, ngừng hoạt động hoặc không phải DMC thì không bao giờ được gợi ý). "
+            "Xác nhận một danh sách nhiều tour hơn bị từ chối; xác nhận mọi tour đang chờ dừng ở con số này và báo "
+            "còn lại bao nhiêu.",
+            "Cao hơn: ít lần bấm hơn để điền nhiều tour; một lần xác nhận nhầm chạm nhiều tour hơn trước khi có người "
+            "thấy (mỗi lần xác nhận vẫn hoàn tác được cả lô từ nhật ký).",
+            "Thấp hơn: xác nhận nhầm thì ít tour bị ảnh hưởng; điền cả danh mục lớn cần nhiều lần xác nhận hơn.",
+            "Đổi khi danh mục lớn lên hoặc nhân viên muốn từng bước nhỏ hơn. Áp dụng cho lần xác nhận kế tiếp; DMC "
+            "nhân viên đã đặt cho tour không bao giờ bị ghi đè dù con số là bao nhiêu.",
+            "Giá trị ban đầu 500 tour: lần điền danh mục đầu tiên cần hai lần xác nhận.",
         ),
     ),
 }
