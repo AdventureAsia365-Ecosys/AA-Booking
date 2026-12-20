@@ -44,14 +44,6 @@
   "lib/viewAs.ts:MAX_MINUTES": 1,
   "lib/webVitalsForward.ts:FORWARD_TIMEOUT_MS": 1,
   "ui/booking/proposePricing.ts:REASON_MAX": 1,
-  "ui/core/NavGroup.tsx:NAV_GROUP_HEADER_MIN_HEIGHT": 1,
-  "ui/core/changeDiff.ts:MAX_LIST": 1,
-  "ui/core/changeDiff.ts:MAX_PAIRS": 1,
-  "ui/core/chart.ts:CHART_PAIRS_MAX": 1,
-  "ui/core/guide.ts:GUIDE_TOC_MIN_SECTIONS": 1,
-  "ui/core/webVitals.ts:FORWARD_MAX_BYTES": 1,
-  "ui/core/webVitals.ts:ROUTE_MAX_CHARS": 1,
-  "ui/core/webVitals.ts:ROUTE_MAX_SEGMENTS": 1,
   "ui/local/phrasebook.ts:MAX_ARGS": 1
  }
 }

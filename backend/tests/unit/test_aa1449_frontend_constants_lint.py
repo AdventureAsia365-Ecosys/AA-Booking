@@ -15,8 +15,8 @@ A finding is a ``const`` / ``let`` / ``var`` declaration of a name that reads li
 
 A value read from the settings API is never a finding (``const maxDays = policy.max_days ?? 30`` is not a number
 alone). Fix a new finding by reading the parameter from the API, or mark a true engineering constant.
-Vendored copies are skipped (:data:`EXCLUDED`: the CIS UI kit core, linted in AA-CIS-App), and so are tests, E2E
-specs and config files. Rewrite the baseline only to remove entries: ``python -m
+Vendored copies are skipped (:data:`EXCLUDED`: the CIS UI kit core in ``ui/core/``, linted in AA-CIS-App), and so
+are tests, E2E specs and config files. Rewrite the baseline only to remove entries: ``python -m
 tests.unit.test_aa1449_frontend_constants_lint`` (from ``backend/``). CI: "Settings Lint" runs this file as part of
 its check; "Unit Tests" runs it too.
 """
@@ -36,8 +36,9 @@ BASELINE = Path(__file__).resolve().parent / "snapshots" / "aa1449_frontend_cons
 SUFFIXES = (".ts", ".tsx", ".js", ".mjs", ".cjs")
 SKIP_PARTS = ("node_modules", ".next", "e2e", "__tests__", "public", "coverage")
 SKIP_NAME = re.compile(r"\.(test|spec)\.|\.config\.|\.d\.ts$")
-# Byte copies of the AA-CIS-App UI kit (ADR 0016): their owner lints them, and a marker here would break the copy.
-EXCLUDED = ("app/_kit/core/", "app/ui/core/")
+# Byte copy of the AA-CIS-App UI kit (ADR 0016), at the "dest" of frontend/kit.lock.json: its owner lints it, and a
+# marker here would break the copy. test_the_vendored_kit_is_skipped keeps this in step with kit.lock.json.
+EXCLUDED = ("ui/core/",)
 POLICY_WORDS = frozenset(
     {
         "days", "hours", "minutes", "limit", "limits", "max", "min", "threshold", "window", "ttl", "timeout",
@@ -185,9 +186,18 @@ def test_a_planted_file_turns_the_check_red(tmp_path: Path) -> None:
     page = tmp_path / "app" / "quotes" / "page.tsx"
     page.parent.mkdir(parents=True)
     page.write_text("export const QUOTE_EXPIRY_DAYS = 14;\n", encoding="utf-8")
-    (tmp_path / "app" / "_kit" / "core").mkdir(parents=True)
-    (tmp_path / "app" / "_kit" / "core" / "Kit.tsx").write_text("const MAX_ITEMS = 9;\n", encoding="utf-8")
+    (tmp_path / "ui" / "core").mkdir(parents=True)
+    (tmp_path / "ui" / "core" / "Kit.tsx").write_text("const MAX_ITEMS = 9;\n", encoding="utf-8")
     assert new_findings(findings(tmp_path), {}) == {"app/quotes/page.tsx:QUOTE_EXPIRY_DAYS": 1}
+
+
+def test_the_vendored_kit_is_skipped() -> None:
+    """The kit copy named by kit.lock.json is excluded, and the baseline holds none of its entries."""
+    dest = json.loads((FRONTEND / "kit.lock.json").read_text(encoding="utf-8"))["dest"]
+    kit = dest.removeprefix("frontend/").rstrip("/") + "/"
+    assert kit.startswith(EXCLUDED), f"kit.lock.json dest {dest} is not in EXCLUDED {EXCLUDED}"
+    assert not [p for p in frontend_files() if p.relative_to(FRONTEND).as_posix().startswith(kit)]
+    assert not [k for k in _baseline() if k.startswith(kit)], "the baseline lists vendored kit entries"
 
 
 if __name__ == "__main__":  # rewrite the baseline to the current findings (only to remove entries or lower counts)
