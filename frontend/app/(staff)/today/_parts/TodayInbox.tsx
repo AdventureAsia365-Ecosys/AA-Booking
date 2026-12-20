@@ -7,6 +7,8 @@
 // answer shows them by name (an on-request line by its answer deadline, a bill by its code); a larger one is a single
 // row that opens its filtered list (lib/todayRows.ts). Loaded on open and on Refresh, never polled. The kit keeps the
 // room of the rows while loading (fixed row height), so nothing under it jumps (CLS < 0.1).
+// AA-1434: only the queues whose list page the viewer may open (capabilities and the role's tabs, lib/rbac.ts
+// canSeePage); `only` draws one part of the page on its own (the case writer's own cases, "Your cases").
 
 import Link from "next/link";
 import type { UseQueryResult } from "@tanstack/react-query";
@@ -14,7 +16,8 @@ import { RefreshCw } from "lucide-react";
 import { CIS_MY_WORK_PATH } from "@/lib/config";
 import type { MyWorkSummary, MyWorkTile } from "@/lib/api/myWork";
 import { tileHref, tileLabel, tileSpec, type MyWorkTileSpec } from "@/lib/myWork";
-import { countsTakenAt, todayRows } from "@/lib/todayRows";
+import { canSeePage } from "@/lib/rbac";
+import { countsTakenAt, pickTiles, todayRows } from "@/lib/todayRows";
 import { Button, ManagedInCisLink, useStaff } from "@/ui";
 import type { KitLinkComponent, KitLinkProps } from "@/ui/core/KitLink";
 import { NeedsYouNow } from "@/ui/core/NeedsYouNow";
@@ -43,10 +46,17 @@ const RESERVED_ROWS = 5;
 export function TodayInbox({
   q,
   exclude,
+  only,
+  title,
+  testId = "today-needs",
 }: {
   q: UseQueryResult<MyWorkSummary, unknown>;
   /** AA-1394: queues another band of the page already shows (the business owner's "Only you decide"). */
   exclude?: ReadonlySet<string>;
+  /** AA-1434: only these queues (an own list above the others: no source chip, no actions). */
+  only?: ReadonlySet<string>;
+  title?: string;
+  testId?: string;
 }) {
   const tr = useT(MSG);
   const tx = useTx();
@@ -59,16 +69,21 @@ export function TodayInbox({
     itemType: (spec: { itemType?: string }) => (spec.itemType ? tx(spec.itemType) : undefined),
     open: tr("Open"),
   };
-  const shown = d && exclude?.size ? { ...d, tiles: d.tiles.filter((t) => !exclude.has(t.key)) } : d;
+  const canOpen = (path: string) => canSeePage(staff.permissions, path, staff.tabs);
+  const shown = d ? pickTiles(d, tileSpec, { canOpen, exclude, only }) : d;
   const rows = shown
     ? todayRows(shown, tileSpec, (spec, tile) => tileHref(spec.path, tile.filter), now, labels)
     : q.isError
       ? []
       : undefined;
+  if (only) {
+    return <NeedsYouNow testId={testId} title={title} rows={rows} now={now} reserveRows={1} linkAs={NextKitLink} />;
+  }
   const sources = bookingSource(q);
   return (
     <NeedsYouNow
-      testId="today-needs"
+      testId={testId}
+      title={title}
       rows={rows}
       now={now}
       sources={sources}

@@ -85,6 +85,11 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(row(page, "supplier_bills_to_approve")).toContainText("5");
       expect(summaryQueries).toContain("?items=5");
       await expect(page.getByRole("heading", { level: 1 })).toHaveText("Today");
+      // AA-1434: the case writer's own cases are their own list, above Needs you now, and not repeated in it
+      const own = page.getByTestId("today-own-cases");
+      await expect(own.getByTestId("kit-needs-row-my_open_cases")).toContainText("4");
+      await expect(needs(page).getByTestId("kit-needs-row-my_open_cases")).toHaveCount(0);
+      expect((await own.boundingBox())!.y).toBeLessThan((await needs(page).boundingBox())!.y);
       // Late first: the overdue checks and the overdue bill, by name, each opening its own page
       await expect(row(page, "trip_checks_overdue:check:c-1")).toHaveAttribute("data-band", "late");
       await expect(row(page, "trip_checks_overdue:check:c-1")).toContainText("TC-000001");

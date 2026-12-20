@@ -22,6 +22,7 @@
 // service is priced the same day shows "Possible double dinner" (check with the supplier; the price is as quoted).
 // AA-1394: tabs "Quotes" and "Holds" (FunnelListsTab.tsx): the agency quotes priced and holds placed in a period, the
 // lists the business owner's B2B funnel numbers open (same totals).
+// AA-1434: no counter tiles above the tabs any more (they repeated the tab badges); the tabs and the Inbox carry them.
 
 import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
@@ -65,7 +66,7 @@ import {
 import { LIST_TABS_WRAP, tabCount } from "@/ui/booking/listTabs";
 import { ChargeFeeModal } from "../../departures/_parts/ChargeFeeModal";
 import { InboxTab, useInbox } from "./InboxTab";
-import { DepartureTiles, DueSoonTile, OnRequestTile, SupplierTiles, deskTabs } from "./DeskHeader";
+import { deskTabs } from "./DeskHeader";
 import { SupplierRequestsTab } from "./SupplierRequestsTab";
 import { SupplierGateTab } from "./SupplierGateTab";
 import { HoldsTab, QuotesTab } from "./FunnelListsTab";
@@ -136,12 +137,6 @@ export function B2BDeskView() {
         </span>
       }
     >
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-6">
-        <OnRequestTile s={s} />
-        <SupplierTiles s={s} />
-        <DueSoonTile s={s} />
-        <DepartureTiles s={s} />
-      </div>
       <Section>
         <div className="mb-4">
           <Tabs

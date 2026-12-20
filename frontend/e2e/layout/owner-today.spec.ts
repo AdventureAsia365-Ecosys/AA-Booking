@@ -2,12 +2,12 @@
 // AA-1394 — the business owner's Today (/today, root ADR 0025 decision 5 and Note S308), against the same mocked API as
 // layout.spec.ts (fixtures.ts OWNER_TODAY; no real sign-in). Two ways in: her own session (GET /booking/today/owner
 // answers viewer "business_owner", and GET /booking/staff/me/self-approval says is_business_owner) and the tech lead's
-// preview (/today?view=owner → ?preview=true). Checks: "Only you decide" comes first, above her other queues; a row
-// shows the amount in USD, how long it waited and the change, and opens a drawer (a row never approves); Approve in the
-// drawer posts to the row's own approve endpoint; the CIS row "Tour content to approve (CIS)" is a link without a
-// number; money this month, the B2B funnel, sellable tours by country and the pilot agencies link to their lists; the
-// sidebar leaves out Staff and Roles for her (display only); a person who is not her gets the ordinary Today; no
-// sideways scroll at 390.
+// preview (/today?view=owner → ?preview=true). Checks: "Only you decide" comes first; a row shows the amount in USD,
+// how long it waited and the change, and opens a drawer (a row never approves); Approve in the drawer posts to the
+// row's own approve endpoint; the CIS row "Tour content to approve (CIS)" is a link without a number; money this month
+// links to its lists; AA-1434: she sees only decisions and money (no other queues, no funnel, sellable tours or pilot
+// agencies); the sidebar leaves out Staff and Roles for her (display only); a person who is not her gets the ordinary
+// Today; no sideways scroll at 390.
 // Screenshots (1440 light / dark, 390 light / dark, the drawer) land in $LAYOUT_SHOTS_DIR/owner-today-*.png.
 
 import path from "node:path";
@@ -75,16 +75,19 @@ for (const scheme of ["light", "dark"] as const) {
   test.describe(`Owner Today (${scheme})`, () => {
     test.use({ colorScheme: scheme });
 
-    test("1440: her decisions first, each opening a drawer, then money, funnel, sellable tours and pilots", async ({ page, baseURL }) => {
+    test("1440: her decisions first, each opening a drawer, then money, and nothing else", async ({ page, baseURL }) => {
       await page.setViewportSize({ width: 1440, height: 900 });
       const seen = await prepare(page, baseURL!, { asOwner: true });
       await page.goto("/today", { waitUntil: "domcontentloaded" });
       await expect(band(page)).toBeVisible();
       expect(seen.ownerQueries).toContain("");
-      // "Only you decide" is the first block of the page, above her other queues
+      // AA-1434: "Only you decide" then money; her other queues and the business parts are not on her page
       const bandTop = (await band(page).boundingBox())!.y;
-      const needsTop = (await page.getByTestId("today-needs").boundingBox())!.y;
-      expect(bandTop).toBeLessThan(needsTop);
+      const moneyTop = (await page.getByTestId("owner-money").boundingBox())!.y;
+      expect(bandTop).toBeLessThan(moneyTop);
+      for (const gone of ["today-needs", "owner-funnel", "owner-sellable", "owner-pilots", "today-kpis"]) {
+        await expect(page.getByTestId(gone)).toHaveCount(0);
+      }
       // 2 tour price versions + 2 payouts + 1 bank change + 1 clause + 7 prices + 1 billing change (the empty bill queue is left out)
       await expect(band(page)).toContainText("14 waiting");
       await expect(page.getByTestId("owner-queue-supplier_bills_to_approve")).toHaveCount(0);
@@ -96,7 +99,6 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(decisionRow(page, "price_version:pv-5")).toContainText(/900\.00 USD\s*→\s*950\.00 USD/);
       await expect(price).toHaveAttribute("href", "/pricing/workbench?tour=tour-1&tab=versions&version=pv-3");
       await expect(page.getByTestId("owner-queue-price_versions_to_approve").getByRole("link", { name: /^Open all 2/ })).toHaveAttribute("href", "/pricing/workbench?pending_versions=me");
-      await expect(page.getByTestId("today-needs")).not.toContainText("Price versions to approve");
       // a payout row: who, the amount in USD from the bill's rate, how long it waited
       const pay = decisionRow(page, "bill_pay:SB-0912");
       await expect(pay).toContainText("Riverside Lodge Company");
@@ -122,20 +124,14 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(page.getByTestId("today-kpi-profit")).toContainText("with no cost yet");
       // an invoice queue that could not be counted never reads as "Nothing overdue"
       await expect(page.getByTestId("owner-kpi-overdue-invoices")).toContainText("Could not count this queue");
-      // the funnel, the sellable tours and the pilot agencies link to their lists
-      await expect(page.getByTestId("owner-funnel").getByRole("link", { name: /Booked/ })).toHaveAttribute("href", "/cases?source=crm&from=2026-10-01&to=2026-10-31");
-      await expect(page.getByTestId("owner-sellable-head")).toHaveText("41 sellable of 63 served tours");
-      await expect(page.getByTestId("owner-sellable").getByRole("link", { name: /Vietnam: open its sellable tours/ })).toHaveAttribute("href", "/pricing/workbench?country=Vietnam&next_step=done");
-      await expect(page.getByTestId("owner-sellable").getByRole("link", { name: /Vietnam: open its served tours/ })).toHaveAttribute("href", "/pricing/workbench?country=Vietnam&served=true");
-      await expect(page.getByTestId("owner-pilots").getByRole("link", { name: "Tenant 360" })).toHaveAttribute("href", /\/admin\/tenants\//);
       // her sidebar leaves out the engineering entries (display only)
       const admin = await adminItems(page);
       await expect(admin.getByRole("button", { name: "Audit log", exact: true })).toBeVisible();
       await expect(admin.getByRole("button", { name: "Staff", exact: true })).toHaveCount(0);
       await expect(admin.getByRole("button", { name: "Roles", exact: true })).toHaveCount(0);
       await page.screenshot({ path: path.join(OUT, `owner-today-1440-${scheme}.png`), fullPage: true });
-      await page.getByTestId("owner-funnel").scrollIntoViewIfNeeded();
-      await page.screenshot({ path: path.join(OUT, `owner-today-1440-business-${scheme}.png`) });
+      await page.getByTestId("owner-money").scrollIntoViewIfNeeded();
+      await page.screenshot({ path: path.join(OUT, `owner-today-1440-money-${scheme}.png`) });
 
       // a price row opens the drawer with the change; Approve there posts to the row's own endpoint
       await decisionRow(page, PRICE_ROW.id).click();
@@ -163,7 +159,7 @@ for (const scheme of ["light", "dark"] as const) {
         await expect(line).toBeVisible();
         expect(await line.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
       }
-      await expect(page.getByTestId("owner-pilots")).toBeVisible();
+      await expect(page.getByTestId("owner-money")).toBeVisible();
       await noSidewaysScroll(page);
       await page.screenshot({ path: path.join(OUT, `owner-today-390-${scheme}.png`), fullPage: true });
       expect(seen.errors).toEqual([]);
@@ -171,33 +167,11 @@ for (const scheme of ["light", "dark"] as const) {
   });
 }
 
-// AA-1394 live check (09/12/2026): "every number links to its list page and matches it". Each funnel number, the
-// sellable card's served numbers and the agency terms "Open all N" open a list; the list total is the number clicked
-// (the fixture answers the tile's number only for the tile's own query: fixtures.ts funnelPage).
-test("every owner number opens its list with the same total", async ({ page, baseURL }) => {
+// AA-1394 live check (09/12/2026): "every number links to its list page and matches it". AA-1434: the funnel and the
+// sellable tours left her page; the agency terms "Open all N" still opens its list with the same total.
+test("an owner queue opens its list with the same total", async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const seen = await prepare(page, baseURL!);
-  const funnel = OWNER_TODAY.funnel!;
-  for (const [what, n] of [["quotes", funnel.quotes!], ["holds", funnel.holds!]] as const) {
-    await page.goto("/today?view=owner", { waitUntil: "domcontentloaded" });
-    const link = page.getByTestId(`owner-funnel-${what}`).getByRole("link");
-    await expect(link).toHaveText(String(n));
-    await expect(link).toHaveAttribute("href", `/b2b-desk?tab=${what}&from=${funnel.from}&to=${funnel.to}&test=1`);
-    await link.click();
-    await expect(page).toHaveURL(new RegExp(`/b2b-desk\\?tab=${what}&`));
-    await expect(page.getByTestId(`desk-${what}-total`)).toHaveAttribute("data-total", String(n));
-    await expect(page.getByTestId(`desk-${what}-total`)).toContainText(`${funnel.from} to ${funnel.to}`);
-  }
-  // the served numbers (the total and each country) open the price setup on the served tours
-  await page.goto("/today?view=owner", { waitUntil: "domcontentloaded" });
-  const head = page.getByTestId("owner-sellable-head");
-  await expect(head.getByRole("link", { name: /^63, Served tours/ })).toHaveAttribute("href", "/pricing/workbench?served=true");
-  await expect(head.getByRole("link", { name: /^41, Sellable tours/ })).toHaveAttribute("href", "/pricing/workbench?next_step=done");
-  const served = page.getByTestId("owner-sellable").getByRole("link", { name: /Vietnam: open its served tours/ });
-  await expect(served).toHaveText("24");
-  await served.click();
-  await expect(page).toHaveURL(/\/pricing\/workbench\?country=Vietnam&served=true/);
-  await expect(page.getByTestId("workbench-served-filter")).toBeVisible();
   // the agency terms queue opens the drafts she may approve: as many as the queue counts
   await page.goto("/today?view=owner", { waitUntil: "domcontentloaded" });
   const terms = page.getByTestId("owner-queue-terms_clauses_to_approve").getByRole("link", { name: /^Open all 1/ });
@@ -287,7 +261,7 @@ test("the preview reads her queues and approves nothing", async ({ page, baseURL
   const seen = await prepare(page, baseURL!);
   await page.goto("/today?view=owner", { waitUntil: "domcontentloaded" });
   await expect(page.getByTestId("owner-preview-note")).toContainText("your own changes included");
-  await expect(page.getByTestId("today-needs")).toBeVisible();
+  await expect(band(page)).toBeVisible();
   expect(seen.workQueries.length).toBeGreaterThan(0);
   expect(seen.workQueries.filter((q) => q.includes("items=")).every((q) => q.includes("preview=true"))).toBe(true); // the list under the band too
   for (const id of ["bill_pay:SB-0912", "bank:SUP-0042", "terms_clause:price_error", PRICE_ROW.id]) {

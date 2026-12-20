@@ -21,6 +21,10 @@
 // copy in a Vietnamese UI) in the CIS docs reader at the signed-in person's section (lib/roleGuide.ts: the business
 // owner from the owner read, else staff.admin, else trip_case.write, else the roles nobody holds today). It appears
 // once the owner read has answered, so the link never changes under the pointer.
+// AA-1434 (standard roles, tech lead S314): every queue and KPI tile opens a page the person can open (capabilities AND
+// the role's tabs, lib/rbac.ts canSeePage), so a role sees only its own tiles and an administrator all of them. The case
+// writer (the B2B desk) sees her own open cases first, as their own list "Your cases" above Needs you now (and not in
+// it); the sales block no longer repeats them. The business owner sees only her decisions and the money (OwnerToday).
 
 import { useQuery } from "@tanstack/react-query";
 import { BookOpen } from "lucide-react";
@@ -29,10 +33,11 @@ import { myWorkApi } from "@/lib/api/myWork";
 import { ownerTodayApi } from "@/lib/api/ownerToday";
 import { CIS_ADMIN_URL } from "@/lib/config";
 import { wantsOwnerPreview } from "@/lib/ownerDecisions";
-import { hasMyWork, hasPriceSetup } from "@/lib/myWork";
+import { hasMyWork, hasPriceSetup, tileSpec } from "@/lib/myWork";
 import { ROLE_GUIDE, roleGuideHref, roleGuideSection } from "@/lib/roleGuide";
 import { ROLE_GUIDE_VI } from "@/lib/roleGuide.vi";
-import { TODAY_ITEMS } from "@/lib/todayRows";
+import { canSeePage } from "@/lib/rbac";
+import { OWN_CASES_TILE, TODAY_ITEMS, hasOwnCases } from "@/lib/todayRows";
 import { PageFrame, SkeletonBar, staffDisplay, useStaff } from "@/ui";
 import { retryUnlessClientError } from "@/ui/booking/QueryProvider";
 import { useLocalized, useT } from "@/ui/core/useI18n";
@@ -84,12 +89,18 @@ function useTodayReads(permissions: readonly string[], preview: boolean) {
 
 type Reads = ReturnType<typeof useTodayReads>;
 
-/** The Today of everyone but the business owner (AA-1318). */
+const OWN = new Set([OWN_CASES_TILE]);
+
+/** The Today of everyone but the business owner (AA-1318); AA-1434: the case writer's own cases first. */
 function OrdinaryToday({ inbox, pricing, work, setup }: Reads) {
+  const tr = useT(MSG);
+  const { permissions, tabs } = useStaff();
+  const own = inbox && hasOwnCases(permissions, tileSpec, (path) => canSeePage(permissions, path, tabs));
   const settled = (!inbox || !work.isPending) && (!pricing || !setup.isPending);
   return (
     <>
-      {inbox ? <TodayInbox q={work} /> : null}
+      {own ? <TodayInbox q={work} only={OWN} title={tr("Your cases")} testId="today-own-cases" /> : null}
+      {inbox ? <TodayInbox q={work} exclude={own ? OWN : undefined} /> : null}
       {settled ? (
         <>
           <TodayKpis />
@@ -125,7 +136,7 @@ function RoleGuideLink({ owner, permissions }: { owner: Reads["owner"]; permissi
 function TodayBody(reads: Reads) {
   if (reads.owner.isPending) return <Waiting />;
   const owner = reads.owner;
-  if (owner.isSuccess && owner.data.viewer) return <OwnerToday owner={owner} work={reads.work} inbox={reads.inbox} />;
+  if (owner.isSuccess && owner.data.viewer) return <OwnerToday owner={owner} work={reads.work} />;
   return <OrdinaryToday {...reads} />;
 }
 
