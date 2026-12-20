@@ -139,7 +139,7 @@ def lint_sql(name: str, sql: str, settings: Mapping[str, tuple]) -> tuple[list[s
         marks = [ln for ln in span if MARK in ln] + ([above] if above.startswith("--") and MARK in above else [])
         named = next((m["key"] for ln in marks if (m := SETTING.search(ln.split(MARK, 1)[1]))), None)
         for col, op, num in bounds(body):
-            label = f"{name}:{col} {op} {num:g}"
+            label = f"{name}:{col} {op} {num:.12g}"
             if not marks:
                 found.append(label)
                 continue
