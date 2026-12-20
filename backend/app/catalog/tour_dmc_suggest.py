@@ -9,8 +9,9 @@ CIS picker reads ``booking.v_supply_suppliers``). Booking reads it (never writes
   list answers ``view_ready: false`` with no suggestion and a confirm is 503 ``catalog_view_unavailable``.
 - **Which DMC** (:func:`resolve`, pure): the linked supplier; an old DMC that is hidden and was merged into another
   (``merged_into``, AA-1430 bk-100) is replaced by its target, following the chain (reason ``merged_from_hidden``,
-  else ``cis_link``). A supplier that is hidden (and not merged), not active, or not in the ``dmc`` category is never
-  suggested (``skip_reason`` says why).
+  else ``cis_link``). A supplier that is hidden (and not merged), not ``active`` or ``pending``, or not in the ``dmc``
+  category is never suggested (``skip_reason`` says why). A ``pending`` DMC (waiting for activation) is suggested and
+  can be confirmed (tech lead S317): the plan still cannot sell until the supplier is active (operability N3).
 - **Confirm** (:func:`confirm`, ``pricing.write``): explicit items (each naming the suggestion it confirms) or every
   pending plan. It only fills an empty ``supplier_id`` (the UPDATE itself requires it NULL): a supplier staff set is
   never overwritten. At most ``tour_dmc_confirm_max`` plans per call (Pricing > Policy, bk-105); more explicit items
@@ -44,6 +45,8 @@ VIEW = liveness.View("catalog", "v_tour_supplier_v1", ("source_system", "source_
 CIS_LINK = "cis_link"
 MERGED = "merged_from_hidden"
 PENDING = "pending"  # no supplier yet, a suggestion exists
+# Supplier statuses a suggestion may name: active, or pending activation (S317; selling still needs active, N3).
+SUGGESTABLE_STATUSES = frozenset({"active", "pending"})
 SET = "set"  # staff already set a supplier (never overwritten)
 NONE = "none"  # no supplier and nothing to suggest (skip_reason says why)
 STATES = (PENDING, SET, NONE)
@@ -132,7 +135,7 @@ def resolve(cis_supplier_id: str | None, suppliers: Mapping[str, Supplier], *, i
         found, reason = target, MERGED
     if found.hidden:
         return Suggestion(None, None, "supplier_hidden")
-    if found.status != "active":
+    if found.status not in SUGGESTABLE_STATUSES:
         return Suggestion(None, None, "supplier_inactive")
     if "dmc" not in found.categories:
         return Suggestion(None, None, "not_dmc")

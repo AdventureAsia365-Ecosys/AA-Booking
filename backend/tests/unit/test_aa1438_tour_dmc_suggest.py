@@ -69,7 +69,7 @@ def test_an_old_hidden_dmc_is_replaced_by_its_merge_target_along_the_chain() -> 
         ((_s(OLD, hidden=True, merged=NEW), _s(NEW, hidden=True, merged=OLD)), "supplier_hidden"),  # a merge cycle
         ((_s(OLD, hidden=True, merged=NEW),), "supplier_hidden"),  # the target is unknown
         ((_s(OLD, status="inactive"),), "supplier_inactive"),
-        ((_s(OLD, status="pending"),), "supplier_inactive"),
+        ((_s(OLD, status="suspended"),), "supplier_inactive"),
         ((_s(OLD, categories=("hotel", "transport")),), "not_dmc"),
         ((_s(OLD, hidden=True, merged=NEW), _s(NEW, status="inactive")), "supplier_inactive"),  # the target too
         ((_s(OLD, hidden=True, merged=HOTEL), _s(HOTEL, categories=("hotel",))), "not_dmc"),
@@ -319,3 +319,16 @@ def test_the_read_only_e2e_admin_and_the_e2e_writers_cannot_confirm_or_undo(
     assert res.status_code == 403, res.text
     assert res.json()["detail"] == "e2e_read_only", res.text  # not on its allow-list: refused before any DB read
     assert calls == []
+
+
+@pytest.mark.parametrize("status", ["active", "pending"])
+def test_an_active_or_pending_dmc_is_suggested(status: str) -> None:
+    """S317 (tech lead): a DMC waiting for activation is suggested too; operability N3 still blocks selling."""
+    out = sug.resolve(OLD, _by_id(_s(OLD, status=status)))
+    assert out.supplier is not None and out.supplier.id == OLD and out.reason == sug.CIS_LINK
+    assert out.skip_reason is None
+
+
+def test_a_hidden_dmc_merged_into_a_pending_one_suggests_the_target() -> None:
+    out = sug.resolve(OLD, _by_id(_s(OLD, hidden=True, merged=NEW), _s(NEW, status="pending")))
+    assert out.supplier is not None and out.supplier.id == NEW and out.reason == sug.MERGED
