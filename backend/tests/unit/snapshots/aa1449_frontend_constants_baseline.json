@@ -22,7 +22,6 @@
   "app/(staff)/suppliers/_parts/RateSheetDrawer.tsx:MAX_IMPACT_LISTED": 1,
   "app/(staff)/suppliers/_parts/SupplierPackDrawer.tsx:MAX_FILE_BYTES": 1,
   "app/(staff)/suppliers/_parts/SupplierPackDrawer.tsx:MAX_PROBLEMS_SHOWN": 1,
-  "app/(staff)/today/_parts/TodayKpis.tsx:MAX_TILES": 1,
   "app/api/auth/logout/route.ts:VIEW_AS_END_TIMEOUT_MS": 1,
   "app/api/booking/[...path]/route.ts:MAX_BODY_BYTES": 1,
   "app/api/booking/[...path]/route.ts:MEDIA_MAX_BODY_BYTES": 1,

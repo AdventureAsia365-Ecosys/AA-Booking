@@ -14,8 +14,8 @@ export interface KpiRule<K extends string = string> {
   page: string;
 }
 
-/** ADR 0025 decision 1: at most four KPI tiles (a design rule of the page, not a business threshold). */
-const MAX_TILES = 4;
+/** ADR 0025 decision 1: at most four KPI tiles. */
+const MAX_TILES = 4; // technical-constant: ADR 0025 decision 1 caps the KPI row at four (layout)
 
 /** The tiles of `rules` a holder of `permissions` sees, in order, at most four; `canOpen`: may she open the page. */
 export function kpiKeys<K extends string>(
