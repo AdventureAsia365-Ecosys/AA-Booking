@@ -48,7 +48,7 @@ import asyncpg
 from app import audit
 from app.auth.staff import Staff
 from app.b2b import departure_ops, plan_span
-from app.catalog import age_bands, sell_exceptions, trip_plan_prices
+from app.catalog import age_bands, sell_exceptions, tour_dmc_suggest, trip_plan_prices
 from app.catalog import price_import_cells as cells
 from app.errors import Forbidden
 from app.pricing import engine
@@ -653,10 +653,12 @@ def _nights_cell(nights: Sequence[int] | None) -> str | None:
     return "; ".join(str(n) for n in sorted(nights)) if nights else None
 
 
-def tour_cells(t: Mapping[str, Any]) -> list[Any]:
-    """The tour pack cells of a Tours row (in :data:`TOUR_COLUMNS` order) from the plan's values."""
+def tour_cells(t: Mapping[str, Any], *, base: bool = False) -> list[Any]:
+    """The tour pack cells of a Tours row (in :data:`TOUR_COLUMNS` order) from the plan's values. AA-1438: a plan
+    without a supplier shows the suggested DMC's code (``suggested_supplier_code``); the export ``base`` keeps the
+    empty value, so uploading the file unchanged sets the suggestion like any edited cell."""
     return [
-        t.get("supplier_code"),
+        t.get("supplier_code") if base else (t.get("supplier_code") or t.get("suggested_supplier_code")),
         t.get("default_channel"),
         t.get("trip_style"),
         t.get("child_age_max"),
@@ -684,7 +686,7 @@ def write_sheets(
         base.append(list(BASE_COLUMNS))
         for t in tours:
             if any(name in t for name in TOUR_FIELDS):
-                base.append(["Tours", t["tour_key"], None, *tour_cells(t), None, None])
+                base.append(["Tours", t["tour_key"], None, *tour_cells(t, base=True), None, None])
         for m in meetings:
             blank = [None] * len(TOUR_COLUMNS)
             base.append(
@@ -724,13 +726,27 @@ def _at(row: Sequence[Any], columns: Mapping[str, int], label: str) -> Any:
 
 
 async def export_facts(conn: asyncpg.Connection, keys: Sequence[str]) -> dict[str, dict[str, Any]]:
-    """The tour pack values of the plans to prefill, by tour key."""
+    """The tour pack values of the plans to prefill, by tour key; AA-1438: with the suggested DMC's code of a plan
+    that has no supplier (:func:`app.catalog.tour_dmc_suggest.suggested_codes`)."""
     out: dict[str, dict[str, Any]] = {}
     for r in await conn.fetch(EXPORT_FACTS_SQL, list(keys)):
         row = dict(r)
         row["no_hotel_reason"] = row.pop("no_hotel_nights_reason")
         out[row.pop("source_id")] = row
+    for key, code in (await tour_dmc_suggest.suggested_codes(conn, list(out))).items():
+        out[key]["suggested_supplier_code"] = code
     return out
+
+
+def suggestion_note(facts: Mapping[str, Mapping[str, Any]]) -> str | None:
+    """The workbook note saying how many Supplier code cells hold a suggested DMC (AA-1438), or None."""
+    n = sum(1 for f in facts.values() if f.get("suggested_supplier_code"))
+    if not n:
+        return None
+    return (
+        f"Supplier code of {n} tour(s) without a supplier is prefilled with the DMC suggested from the CIS "
+        "tour-supplier link: upload the file to confirm it, or clear the cell to leave the tour without a supplier."
+    )
 
 
 async def export_meetings(conn: asyncpg.Connection, keys: Sequence[str], today: date) -> list[dict[str, Any]]:

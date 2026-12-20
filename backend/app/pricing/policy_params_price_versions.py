@@ -12,6 +12,9 @@ season range at most ten years, bk-102). Read by :mod:`app.catalog.price_version
 
 :mod:`app.pricing.policy_params` builds a :class:`~app.pricing.policy_params.Param` from each spec here (plain data,
 so this module imports nothing from it but the cross checks).
+
+AA-1438 (bk-105) adds ``tour_dmc_confirm_max``: the most trip plans one bulk confirm of the suggested tour DMCs
+changes (:mod:`app.catalog.tour_dmc_suggest`), a price setup value in the same section.
 """
 
 from __future__ import annotations
@@ -26,6 +29,9 @@ VERSION_MAX_YEARS = "price_version_max_years"
 RANGE_MAX_YEARS = "price_range_max_years"
 REMINDER_STEPS = "price_version_reminder_days"
 KEYS = (VERSION_MAX_YEARS, RANGE_MAX_YEARS, REMINDER_STEPS)
+# AA-1438 (bk-105): the bulk confirm cap of the suggested tour DMCs (app.catalog.tour_dmc_suggest), a price setup
+# value kept here with the other price setup parameters.
+TOUR_DMC_CONFIRM_MAX = "tour_dmc_confirm_max"
 # Read by the end e-mail only (app.catalog.price_version_expiry_mail), not by the span checks.
 REMINDER_MAIL_ROLES = "price_version_reminder_mail_roles"
 
@@ -85,5 +91,19 @@ SPECS: tuple[dict[str, Any], ...] = (
         "used_by": "app.catalog.price_version_expiry_mail",
         "section": "prices",
         "choices": STAFF_ROLE_CHOICES,
+    },
+    {
+        "key": TOUR_DMC_CONFIRM_MAX,
+        "type": "integer",
+        "unit": "tours",
+        "question": "S317",
+        "group": "pricing",
+        "label": "Most tours per DMC confirm",
+        "help": "How many trip plans one bulk confirm of the DMCs suggested from the CIS tour-supplier link may "
+        "change; a confirm of every pending tour stops there and says how many are left.",
+        "used_by": "app.catalog.tour_dmc_suggest",
+        "section": "prices",
+        "minimum": Decimal("1"),
+        "maximum": Decimal("2000"),
     },
 )

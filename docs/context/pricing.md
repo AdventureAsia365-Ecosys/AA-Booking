@@ -576,3 +576,41 @@ chooses what agencies see (`app.b2b.hotel_choice`).
   `booking_hotel_assignment_off_itinerary` counts what is left.
 - Not built: the staff UI (a "Hotels" panel on the tour and the agency Commercial panel), the cost sheet and matrix
   RRP on the AA hotels (the tour's matrix stays the DMC hotels').
+
+## Suggested operating DMC from the CIS tour-supplier link (AA-1438, bk-105)
+
+CIS knows the AA supplier of most live tours; Booking reads it (never writes CIS) and suggests each trip plan's
+operating DMC (`trip_plans.supplier_id`, bk-032). Service `app/catalog/tour_dmc_suggest.py`.
+
+- **Source**: `catalog.v_tour_supplier_v1` (CIS 557, contract `catalog.tour_supplier.v1`, SELECT to role `booking`
+  only; `supplier_id` is a `booking.suppliers` id, NULL = not linked yet), joined to `trip_plans` on
+  `source_system` + `source_id`. Feature-detected (`app.catalog.liveness.view_ready`): without the view the list says
+  `view_ready: false` and a confirm is 503 `catalog_view_unavailable`.
+- **Which DMC**: the linked supplier; an old DMC that is hidden and merged into another (`merged_into`, bk-100) is
+  replaced by its target, following the chain (reason `merged_from_hidden`, else `cis_link`). A supplier that is
+  hidden (not merged), not `active` or not in the `dmc` category is never suggested; `skip_reason` says why
+  (`supplier_hidden`, `supplier_inactive`, `not_dmc`, `unknown_supplier`, `not_linked`, `not_in_catalog`).
+- **`GET /booking/pricing/tour-dmc-suggestions`** (`pricing.read`, `?state=pending|set|none`): every CIS trip plan
+  with its supplier now, the suggestion (`id`, `code`, `name`), the reason, the CIS supplier and the state (`pending`:
+  no supplier and a suggestion; `set`: staff set one, `matches` says whether it is the suggestion; `none`), and the
+  totals of the whole list.
+- **`POST …/confirm`** (`pricing.write`): `items` (`source_id` + the suggested `supplier_id` it confirms; a plan whose
+  suggestion changed since is skipped `suggestion_changed`) or `all_pending: true`. Only an empty `supplier_id` is
+  filled (the UPDATE requires it NULL): a supplier staff set is never overwritten. At most `tour_dmc_confirm_max`
+  plans (Pricing > Policy, section prices, seeded 500 by bk-105): more items are 422 `too_many_items`, "every
+  pending" stops there and answers `remaining`. One `trip_plan.dmc_suggestion_confirmed` audit row per plan (before /
+  after, reason, CIS supplier, `batch_id`).
+- **`POST …/undo`** (`pricing.write`, `batch_id`): clears the supplier of each plan of that confirm that still has
+  the confirmed supplier (`trip_plan.dmc_suggestion_undone`); a plan changed since keeps its supplier
+  (`changed_since`).
+- **Price setup file**: the prefilled workbook (`GET /booking/catalog/price-import/template` with the workbench filter)
+  shows the suggested DMC's code in the Tours "Supplier code" cell of a plan without a supplier, with a note; the
+  hidden export base keeps the empty value, so uploading the file unchanged sets the suggestion through the import's
+  own checks and audit, and clearing the cell leaves the plan without a supplier.
+- Staff only: the agency API never names a DMC (root ADR 0024 d13, `test_b2b_data_filter`). The staff screens are a
+  later slice.
+- **Who runs the bulk confirm on Dev**: the A10h E2E owner (`app.auth.e2e_owner`), a plain administrator session on
+  Dev (Dev data is simulated, so a catalogue-wide confirm is allowed and reversible with `undo`). The read-only E2E
+  admin (A10a) and every A10e writer (fixed route allow-lists, synthetic plans only) are refused 403 `e2e_read_only`
+  before the service runs (tested). No E2E grant was added for these routes. Outside Dev a person with
+  `pricing.write` (admin, contracting) runs it from the staff screen.

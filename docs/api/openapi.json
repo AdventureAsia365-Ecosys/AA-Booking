@@ -4750,6 +4750,72 @@
         "title": "DestinationPatch",
         "type": "object"
       },
+      "DmcConfirm": {
+        "additionalProperties": false,
+        "description": "AA-1438: explicit ``items`` or ``all_pending`` (every plan with a suggestion and no supplier), not both.",
+        "properties": {
+          "all_pending": {
+            "default": false,
+            "title": "All Pending",
+            "type": "boolean"
+          },
+          "items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DmcConfirmItem"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Items"
+          }
+        },
+        "title": "DmcConfirm",
+        "type": "object"
+      },
+      "DmcConfirmItem": {
+        "additionalProperties": false,
+        "description": "AA-1438: one suggestion to confirm: the plan's catalog key and the suggested DMC it confirms.",
+        "properties": {
+          "source_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Source Id",
+            "type": "string"
+          },
+          "supplier_id": {
+            "format": "uuid",
+            "title": "Supplier Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_id",
+          "supplier_id"
+        ],
+        "title": "DmcConfirmItem",
+        "type": "object"
+      },
+      "DmcUndo": {
+        "additionalProperties": false,
+        "properties": {
+          "batch_id": {
+            "format": "uuid",
+            "title": "Batch Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "batch_id"
+        ],
+        "title": "DmcUndo",
+        "type": "object"
+      },
       "DraftBody": {
         "additionalProperties": false,
         "description": "The whole draft (PUT): facts and rows.",
@@ -36777,6 +36843,166 @@
         "summary": "Decide Range",
         "tags": [
           "price-versions"
+        ]
+      }
+    },
+    "/booking/pricing/tour-dmc-suggestions": {
+      "get": {
+        "description": "Every CIS trip plan: its supplier now, the suggested DMC and why (``cis_link``, ``merged_from_hidden``).",
+        "operationId": "list_tour_dmc_suggestions_booking_pricing_tour_dmc_suggestions_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "pending",
+                    "set",
+                    "none"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response List Tour Dmc Suggestions Booking Pricing Tour Dmc Suggestions Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Tour Dmc Suggestions",
+        "tags": [
+          "pricing"
+        ]
+      }
+    },
+    "/booking/pricing/tour-dmc-suggestions/confirm": {
+      "post": {
+        "description": "Fill the empty supplier of the given plans (or of every pending one) with the suggestion; audited, capped by\n``tour_dmc_confirm_max``; a supplier staff set is never overwritten.",
+        "operationId": "confirm_tour_dmc_suggestions_booking_pricing_tour_dmc_suggestions_confirm_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DmcConfirm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Confirm Tour Dmc Suggestions Booking Pricing Tour Dmc Suggestions Confirm Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Confirm Tour Dmc Suggestions",
+        "tags": [
+          "pricing"
+        ]
+      }
+    },
+    "/booking/pricing/tour-dmc-suggestions/undo": {
+      "post": {
+        "description": "Clear the suppliers one confirm set (``batch_id``), where still unchanged; audited.",
+        "operationId": "undo_tour_dmc_suggestions_booking_pricing_tour_dmc_suggestions_undo_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DmcUndo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Undo Tour Dmc Suggestions Booking Pricing Tour Dmc Suggestions Undo Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Undo Tour Dmc Suggestions",
+        "tags": [
+          "pricing"
         ]
       }
     },

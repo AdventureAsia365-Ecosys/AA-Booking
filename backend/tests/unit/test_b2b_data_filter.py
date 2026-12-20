@@ -222,3 +222,18 @@ def test_no_agency_response_field_carries_supplier_data() -> None:
     # A new hit fails; so does a stale exception (the list stays exactly what the documents need).
     assert hits == EXCEPTIONS
     assert not {prop for _, prop in fields if prop in ("free_cancel", "free_cancel_above_pct")}  # 1.19
+
+
+def test_the_suggested_tour_dmc_never_reaches_the_agency_api() -> None:
+    """AA-1438: the DMC suggested from the CIS tour-supplier link is a staff route under /booking/pricing only; no
+    agency path and no agency response schema names the suggestion (the walk above refuses any supplier field)."""
+    doc = json.loads(OPENAPI.read_text(encoding="utf-8"))
+    paths = [p for p in doc["paths"] if "dmc-suggestion" in p]
+    assert sorted(paths) == [
+        "/booking/pricing/tour-dmc-suggestions",
+        "/booking/pricing/tour-dmc-suggestions/confirm",
+        "/booking/pricing/tour-dmc-suggestions/undo",
+    ]
+    assert not [p for p in doc["paths"] if p.startswith(AGENCY_PREFIX) and "suggest" in p]
+    fields = _agency_response_fields()
+    assert not {(s, f) for s, f in fields if "suggest" in f or s.startswith("DmcConfirm")}

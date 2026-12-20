@@ -965,7 +965,7 @@ async def prefilled(
         [dict(r) for r in await conn.fetch(TEMPLATE_COMPONENTS_SQL, keys)],
         [dict(r) for r in await conn.fetch(TEMPLATE_PRICES_SQL, keys)],
         [dict(r) for r in await conn.fetch(TEMPLATE_DEPARTURES_SQL, keys, today)],
-        notes=(*notes, note) if note else notes,
+        notes=(*notes, *filter(None, (note, pack.suggestion_note(facts)))),
         meetings=await pack.export_meetings(conn, keys, today),
         export_base=True,
         lists=lists,

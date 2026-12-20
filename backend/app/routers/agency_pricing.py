@@ -22,6 +22,10 @@ AA-1447 (bk-103): ``GET`` / ``PUT /booking/pricing/tour-dmcs/{source_id}`` reads
 which DMC prices agencies see (``one``: the chosen DMC, ``all``: every DMC with a ready package) and its chosen DMC;
 ``GET /booking/pricing/partner-dmc-display?partner_id=``, ``PUT`` and ``DELETE …/{id}`` manage one agency's override
 (one tour or every tour). Audited, no maker-checker (``app.b2b.dmc_choice``).
+AA-1438: ``GET /booking/pricing/tour-dmc-suggestions`` (``pricing.read``) lists every CIS trip plan with the operating
+DMC suggested from the CIS tour-supplier link; ``POST …/confirm`` and ``POST …/undo`` (``pricing.write``) fill empty
+suppliers with the suggestions (capped by a Pricing > Policy setting) and undo one confirm. Service:
+``app.catalog.tour_dmc_suggest``.
 The reads of one agency (the two lists with ``?partner_id=``, the preview, the tariff) answer 404 ``partner_not_found``
 for an id that is no B2B partner (AA-1189, S300), never an empty list.
 """
@@ -35,11 +39,12 @@ from typing import Annotated, Any, Literal
 
 import asyncpg
 from fastapi import APIRouter, Depends, Path, Query, Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.auth.staff import Staff, get_pool, require
 from app.b2b import agency_pricing, assortment, dmc_choice, tariff
 from app.b2b.errors import B2BError
+from app.catalog import tour_dmc_suggest
 from app.errors import Invalid, NotFound, Unavailable
 
 router = APIRouter(prefix="/booking/pricing", tags=["pricing"])
@@ -117,6 +122,36 @@ class TourDmcSet(BaseModel):
 
     dmc_display: Literal["one", "all"]
     supplier_id: uuid.UUID | None = None
+
+
+class DmcConfirmItem(BaseModel):
+    """AA-1438: one suggestion to confirm: the plan's catalog key and the suggested DMC it confirms."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    source_id: str = Field(min_length=1, max_length=128)
+    supplier_id: uuid.UUID
+
+
+class DmcConfirm(BaseModel):
+    """AA-1438: explicit ``items`` or ``all_pending`` (every plan with a suggestion and no supplier), not both."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[DmcConfirmItem] | None = Field(default=None, min_length=1)
+    all_pending: bool = False
+
+    @model_validator(mode="after")
+    def _one_way(self) -> DmcConfirm:
+        if (self.items is None) == (not self.all_pending):
+            raise ValueError("send either items or all_pending: true")
+        return self
+
+
+class DmcUndo(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    batch_id: uuid.UUID
 
 
 class PartnerDmcSet(BaseModel):
@@ -276,6 +311,34 @@ async def set_tour_dmcs(
     data = {"dmc_display": body.dmc_display, "supplier_id": str(body.supplier_id) if body.supplier_id else None}
     async with pool.acquire() as conn, conn.transaction():
         return await dmc_choice.set_tour(conn, staff, source_id, data, _today())
+
+
+# ── Suggested operating DMC from the CIS tour-supplier link (AA-1438) ────────
+
+
+@router.get("/tour-dmc-suggestions")
+async def list_tour_dmc_suggestions(
+    _: CanPrice, pool: Pool, state: Literal["pending", "set", "none"] | None = None
+) -> dict[str, Any]:
+    """Every CIS trip plan: its supplier now, the suggested DMC and why (``cis_link``, ``merged_from_hidden``)."""
+    async with pool.acquire() as conn:
+        return await tour_dmc_suggest.suggestions(conn, state)
+
+
+@router.post("/tour-dmc-suggestions/confirm")
+async def confirm_tour_dmc_suggestions(body: DmcConfirm, staff: CanWritePricing, pool: Pool) -> dict[str, Any]:
+    """Fill the empty supplier of the given plans (or of every pending one) with the suggestion; audited, capped by
+    ``tour_dmc_confirm_max``; a supplier staff set is never overwritten."""
+    wanted = [{"source_id": i.source_id, "supplier_id": str(i.supplier_id)} for i in body.items] if body.items else None
+    async with pool.acquire() as conn, conn.transaction():
+        return await tour_dmc_suggest.confirm(conn, staff, wanted, _today())
+
+
+@router.post("/tour-dmc-suggestions/undo")
+async def undo_tour_dmc_suggestions(body: DmcUndo, staff: CanWritePricing, pool: Pool) -> dict[str, Any]:
+    """Clear the suppliers one confirm set (``batch_id``), where still unchanged; audited."""
+    async with pool.acquire() as conn, conn.transaction():
+        return await tour_dmc_suggest.undo(conn, staff, str(body.batch_id))
 
 
 @router.get("/partner-dmc-display", responses=PARTNER_NOT_FOUND)
