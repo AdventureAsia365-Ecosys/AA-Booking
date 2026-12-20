@@ -3,7 +3,7 @@
 // no real sign-in, invented names only):
 //   - each supplier request row says what is asked (supplier, hotel / tour, date, nights, travellers, agency, code),
 //     the due chip ("in 5 h", "2 h late") and ONE primary action;
-//   - the tile "Waiting for supplier", the tab badge "Supplier requests" and the list length are one number;
+//   - the tab badge "Supplier requests" and the list length are one number (AA-1434: no counter tiles above the tabs);
 //   - "Record answer" opens a right-side drawer with three choices and the price the agency will see;
 //   - "Remind selected" reports per item ("1 reminded, 1 skipped: …");
 //   - the "Waiting for suppliers" tab says "Waiting for the agency" with the hold's end, never "Ready for AA to confirm";
@@ -114,7 +114,7 @@ for (const scheme of ["light", "dark"] as const) {
   test.describe(`1440 x 900 ${scheme} (S305 desk UX)`, () => {
     test.use({ viewport: { width: 1440, height: 900 }, colorScheme: scheme });
 
-    test("rows say what is asked; tile = tab badge = list length; the drawer previews the price", async ({ page, baseURL }) => {
+    test("rows say what is asked; tab badge = list length; the drawer previews the price", async ({ page, baseURL }) => {
       const { errors } = await prepare(page, baseURL!);
       await page.goto("/b2b-desk?tab=supplier-requests", { waitUntil: "domcontentloaded" });
       const rows = page.getByTestId("supplier-request-row");
@@ -125,9 +125,8 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(rows.first()).toContainText("3 night(s)");
       await expect(rows.first()).toContainText("Invented Kestrel Travel · SR-000031");
       await expect(rows.nth(1)).toContainText("+2 more");
-      // tile = tab badge = list length
-      const tile = page.getByTestId("desk-tile-supplier-waiting");
-      await expect(tile).toContainText("2");
+      // tab badge = list length (AA-1434: no counter tile above the tabs any more)
+      await expect(page.getByTestId("desk-tile-supplier-waiting")).toHaveCount(0);
       await expect(page.getByRole("tab", { name: /Supplier requests\s*2/ })).toBeVisible();
       expect(await rows.count()).toBe(2);
       await expect(page.getByRole("switch", { name: "Show test data" })).toHaveAttribute("aria-checked", "false");

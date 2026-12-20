@@ -1,7 +1,7 @@
 // e2e/signed-in/departures.spec.ts
 // AA-1073 signed-in smoke (c): a trip plan's Departures tab lists its fixed departures (minimum, sales close, decision),
 // a row opens the departure drawer with its rules (seats, minimum, sales cutoff, decision days) and the agency
-// allotments section, and the B2B desk shows the "Departures at risk" tile and its Departures & incidents tab.
+// allotments section, and the B2B desk shows its Departures & incidents tab (AA-1434: the at-risk tile is gone).
 // Read-only: the drawer's Save is never clicked (the E2E user gets 403 e2e_read_only on writes anyway).
 import { expect, test, type Page } from "@playwright/test";
 import { assertClean, bffGet, capture, firstTableItem, pageSettled, tableSettled, watch } from "./helpers/page";
@@ -81,19 +81,20 @@ test("trip plan Departures tab and the departure drawer (rules, allotments)", as
   assertClean(w, "trip-plan-departures");
 });
 
-test("B2B desk: Departures at risk tile and the departures tab", async ({ page, baseURL }) => {
+test("B2B desk: the Departures & incidents tab and the at-risk count", async ({ page, baseURL }) => {
   const w = watch(page, new URL(baseURL!).origin);
   await page.goto("/b2b-desk", { waitUntil: "domcontentloaded", timeout: 30_000 });
   await pageSettled(page);
-  const tile = page.getByText("Departures at risk", { exact: true }).first();
-  await expect(tile, "the at-risk tile").toBeVisible({ timeout: 15_000 });
+  // AA-1434: no counter tiles above the tabs; the at-risk departures are in the Departures & incidents tab badge
+  const tab = page.getByRole("tab", { name: /Departures & incidents/ });
+  await expect(tab, "the departures tab").toBeVisible({ timeout: 15_000 });
   const summary = await bffGet<{ departures_at_risk?: number }>(page, "b2b-desk/summary");
   expect(summary.status, "GET b2b-desk/summary").toBe(200);
   expect(typeof summary.body!.departures_at_risk, "the summary carries departures_at_risk").toBe("number");
   test.info().annotations.push({ type: "at-risk", description: `departures at risk: ${summary.body!.departures_at_risk}` });
   await capture(page, "b2b-desk", async () => {
     await pageSettled(page);
-    await expect(page.getByText("Departures at risk", { exact: true }).first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole("tab", { name: /Departures & incidents/ })).toBeVisible({ timeout: 15_000 });
   });
 
   await page.goto("/b2b-desk?tab=departures", { waitUntil: "domcontentloaded", timeout: 30_000 });

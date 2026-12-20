@@ -12,6 +12,8 @@
 // (margin_costed_only, S300: a 54.7 % margin counted cases with no cost yet). Every tile keeps its hint line while it
 // loads (KpiTile reserveHint), and the set of tiles depends only on the permissions, so nothing moves when the
 // numbers arrive (CLS < 0.1).
+// AA-1434: the choice (lib/todayKpis.ts kpiKeys) also needs the tile's page to open for the person (capabilities and
+// the role's tabs), so a role sees only the tiles of its tabs.
 
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -20,7 +22,9 @@ import { CircleDollarSign, Hammer, Hotel, Send, UserPlus } from "lucide-react";
 import { api } from "@/lib/api/client";
 import { financeApi, marginLabel } from "@/lib/api/finance";
 import { supplierBookingsApi } from "@/lib/api/supplierBookings";
+import { canSeePage } from "@/lib/rbac";
 import { SUPPLIER_ANSWERS_HREF, SUPPLIER_ANSWERS_PERMS } from "@/lib/supplierAnswers";
+import { kpiKeys, type KpiRule } from "@/lib/todayKpis";
 import type { TripCaseStatus, TripCaseSummary } from "@/lib/api/types";
 import { KpiTile, Money, periodWindow, useStaff } from "@/ui";
 import { retryUnlessClientError } from "@/ui/booking/QueryProvider";
@@ -30,25 +34,24 @@ import { MSG } from "./TodayKpis.messages";
 
 /** Worked on by staff, not yet sent to the customer (phase "Inquiry" after triage + "Proposal" building). */
 const IN_PROGRESS: TripCaseStatus[] = ["discovery", "building"];
-const MAX_TILES = 4;
 
 const casesHref = (statuses: readonly string[]) => `/cases?status=${encodeURIComponent(statuses.join(","))}`;
 
 type KpiKey = "profit" | "in_progress" | "proposals" | "supplier_answers" | "inactive_staff";
-/** Each tile and the permissions it needs (all of them): its number's read and the page its link opens. */
-const ORDER: readonly { key: KpiKey; perms: readonly string[] }[] = [
-  { key: "profit", perms: ["profit.read"] },
-  { key: "in_progress", perms: ["trip_case.read"] },
-  { key: "proposals", perms: ["trip_case.read"] },
-  { key: "supplier_answers", perms: SUPPLIER_ANSWERS_PERMS },
-  { key: "inactive_staff", perms: ["staff.admin"] },
+/** Each tile, the permissions its number's read needs (all of them) and the page its link opens (AA-1434: the page must
+ *  open for the person; lib/todayRoles.test.mjs reads this table). */
+const ORDER: readonly KpiRule<KpiKey>[] = [
+  { key: "profit", perms: ["profit.read"], page: "/finance" },
+  { key: "in_progress", perms: ["trip_case.read"], page: "/cases" },
+  { key: "proposals", perms: ["trip_case.read"], page: "/cases" },
+  { key: "supplier_answers", perms: SUPPLIER_ANSWERS_PERMS, page: "/suppliers" },
+  { key: "inactive_staff", perms: ["staff.admin"], page: "/staff" },
 ];
 
-/** The tiles a holder of `permissions` sees, in order, at most four. */
-export function kpiKeys(permissions: readonly string[]): KpiKey[] {
-  return ORDER.filter((k) => k.perms.every((p) => permissions.includes(p)))
-    .map((k) => k.key)
-    .slice(0, MAX_TILES);
+/** The KPI tiles the signed-in person sees, at most four (AA-1434: their pages open for her role and tabs). */
+function useKpiKeys(): KpiKey[] {
+  const { permissions, tabs } = useStaff();
+  return kpiKeys(ORDER, permissions, (path) => canSeePage(permissions, path, tabs));
 }
 
 /** A KPI tile that opens its list. The link's name is the tile's visible text (label, number, hint); `label` says where
@@ -67,7 +70,7 @@ export function TileLink({ href, label, children }: { href: string; label: strin
 }
 
 export function TodayKpis() {
-  const keys = kpiKeys(useStaff().permissions);
+  const keys = useKpiKeys();
   if (!keys.length) return null;
   return (
     <div className="aa-kpi-grid grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4" data-testid="today-kpis">
@@ -128,13 +131,13 @@ export function ProfitTile() {
 
 function CaseTiles() {
   const tr = useT(MSG);
-  const perms = useStaff().permissions;
+  const keys = useKpiKeys();
   const q = useQuery({ queryKey: ["trip-cases", "summary"], queryFn: api.tripCases.summary, retry: retryUnlessClientError });
   const s = q.data;
   const v = (n: (x: TripCaseSummary) => number) => (s ? n(s) : q.isError ? null : undefined);
   const inProgress = (x: TripCaseSummary) => IN_PROGRESS.reduce((t, k) => t + (x.by_status[k] ?? 0), 0);
   // Proposals sent is the third tile: it drops out when profit already took a place and four are shown.
-  const both = kpiKeys(perms).includes("proposals");
+  const both = keys.includes("proposals");
   return (
     <>
       <TileLink href={casesHref(IN_PROGRESS)} label={tr("In progress: open the cases being worked on")}>

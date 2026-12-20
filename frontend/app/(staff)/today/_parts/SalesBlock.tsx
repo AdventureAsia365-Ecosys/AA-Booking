@@ -2,12 +2,12 @@
 // app/(staff)/today/_parts/SalesBlock.tsx — the sales block under the Today list (W1, UI spec §4.2; Figma OVERVIEW).
 // AA-1318: was the body of the Dashboard (app/(staff)/page.tsx, now the Today page). Its KPI tiles (In progress,
 // Proposals sent, Inactive staff, Supplier answers pending) moved to TodayKpis.tsx with the profit tile, at most four,
-// under the list; this block keeps the recent cases, the pipeline by phase and "My queue".
+// under the list; this block keeps the recent cases and the pipeline by phase. AA-1434: "My queue" is gone: the case
+// writer's own cases are the first list of the page ("Your cases", the My work tile my_open_cases).
 //
 // Data (all real, no placeholders):
 //   GET /booking/trip-cases/summary                       → pipeline by phase
 //   GET /booking/trip-cases?sort=-updated_at&limit=5      → "Recent trip cases"
-//   GET /booking/trip-cases?assignee=me&status=<open>&…   → "My queue"
 // content_creator has no trip case permission, so it gets the catalog card (CIS) instead. Open for the people who
 // work trip cases (trip_case.write), folded under "Sales overview" for the others (AA-1190).
 
@@ -44,7 +44,6 @@ import { useTx } from "@/ui/local/useTx";
 import { MSG } from "./SalesBlock.messages";
 
 /** Every status that still needs work (the summary's `open` uses the same rule). */
-const OPEN_STATUSES = STATUS_PHASES.flatMap((p) => p.statuses).filter((s) => s !== "completed");
 
 const EMPTY_CASES = "Partner agency bookings appear here.";
 
@@ -69,7 +68,7 @@ function SalesOverview() {
       <Section
         testId="sales-overview"
         title={tr("Sales overview")}
-        description={tr("Trip case counts, recent cases, the pipeline and your queue.")}
+        description={tr("Trip case counts, recent cases and the pipeline.")}
         actions={
           <Button size="sm" variant="ghost" onClick={() => setOpen((v) => !v)} aria-expanded={open} testId="sales-overview-toggle">
             <span className="inline-flex items-center gap-1.5">
@@ -132,10 +131,7 @@ function SalesDashboard() {
 
       <RecentCases recent={recent} />
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <PipelineCard summary={s} loading={summary.isLoading} failed={summary.isError} />
-        <MyQueue />
-      </div>
+      <PipelineCard summary={s} loading={summary.isLoading} failed={summary.isError} />
     </>
   );
 }
@@ -340,60 +336,6 @@ function PipelineCard({ summary, loading, failed }: { summary: TripCaseSummary |
                   />
                 </span>
                 <span className="bk-tabular text-right text-type-small font-semibold text-ink">{p.count}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Section>
-  );
-}
-
-/** "My queue" (spec §3): open cases assigned to the signed-in staff member, most recently touched first. */
-function MyQueue() {
-  const tr = useT(MSG);
-  const tx = useTx();
-  const q = useQuery({
-    queryKey: ["trip-cases", "my-queue"],
-    queryFn: () => api.tripCases.list({ assignee: "me", status: OPEN_STATUSES, sort: "-updated_at", limit: 5 }),
-    retry: retryUnlessClientError,
-  });
-  return (
-    <Section
-      title={tr("My queue")}
-      description={tr("Open cases assigned to you.")}
-      padded={false}
-      actions={
-        <Link href="/cases?tab=mine" className="text-xs font-semibold text-accent-deep hover:underline">
-          {tr("All my cases")}
-        </Link>
-      }
-    >
-      {q.isLoading ? (
-        <div className="flex flex-col gap-3 p-5" aria-busy="true">
-          {[0, 1, 2].map((i) => (
-            <SkeletonBar key={i} h={14} />
-          ))}
-        </div>
-      ) : isForbidden(q.error) ? (
-        <NoAccess what={tr("trip cases")} />
-      ) : q.isError ? (
-        <ErrorState message={tx((q.error as Error).message)} onRetry={() => q.refetch()} />
-      ) : !q.data?.items.length ? (
-        <EmptyState title={tr("Nothing assigned to you")} description={tr("Cases you are assigned to appear here.")} />
-      ) : (
-        <ul>
-          {q.data.items.map((c) => (
-            <li key={c.id} className="border-b border-line2 last:border-b-0">
-              <Link
-                href={`/cases/${encodeURIComponent(c.code)}`}
-                className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 hover:bg-bg"
-              >
-                <span className="flex min-w-0 items-center gap-2">
-                  <Code>{c.code}</Code>
-                  <span className="truncate text-type-small text-ink">{tx(casePartyLabel(c))}</span>
-                </span>
-                <TripCaseStatusBadge status={c.status} />
               </Link>
             </li>
           ))}

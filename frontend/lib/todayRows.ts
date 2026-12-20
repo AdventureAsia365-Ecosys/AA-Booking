@@ -13,6 +13,11 @@
 // - A tile that could not be read is a queue row "not available" (never a 0).
 // - The tiles with nothing waiting are queue rows with count 0: the kit folds them into one line; AA-1405: a tile whose
 //   spec says hideWhenEmpty (a watch row such as "Decided by rules") is left out instead when it read 0.
+// - AA-1434 (standard roles, tech lead S314): a queue is drawn only when the viewer may open its list page
+//   (`canOpen`: the page's capabilities AND the role's tabs, settings row role_tabs, bk-101; lib/rbac.ts canSeePage),
+//   so a role sees only the queues of its tabs and an administrator every queue. No role list here.
+// - AA-1434: the case writer's own cases (my_open_cases) come first, in their own list above the others
+//   (pickTiles `only` / `exclude`), never twice.
 
 import type { MyWorkItem, MyWorkSummary, MyWorkTile } from "./api/myWork";
 import type { NeedsBand, NeedsItem, NeedsQueue, NeedsRow } from "../ui/core/needsYouNow";
@@ -120,6 +125,43 @@ export function todayRows(
     const spec = specOf(tile.key);
     return spec ? tileRows(spec, tile, hrefOf(spec, tile), now, labels) : [];
   });
+}
+
+/** AA-1434: the queue of the case writer's own open cases, drawn first in its own list. */
+export const OWN_CASES_TILE = "my_open_cases";
+
+export interface TilePick {
+  /** May the viewer open this list page (capabilities and tabs)? Default: yes. */
+  canOpen?: (path: string) => boolean;
+  /** Only these queues (the own list). */
+  only?: ReadonlySet<string>;
+  /** Not these queues (shown elsewhere on the page). */
+  exclude?: ReadonlySet<string>;
+}
+
+/** The summary with only the tiles this part of the page draws: known keys whose list page the viewer may open,
+ *  narrowed to `only` and without `exclude`. The counts are the API's (no recount). */
+export function pickTiles<S extends Pick<MyWorkSummary, "tiles">>(
+  summary: S,
+  specOf: (key: string) => MyWorkTileSpec | undefined,
+  { canOpen = () => true, only, exclude }: TilePick = {},
+): S {
+  const tiles = summary.tiles.filter((t) => {
+    const spec = specOf(t.key);
+    return !!spec && canOpen(spec.path) && (!only || only.has(t.key)) && !exclude?.has(t.key);
+  });
+  return { ...summary, tiles };
+}
+
+/** AA-1434: the viewer has an own-cases list (she holds its capability and may open its page). Decided from the
+ *  permissions and tabs alone, so the list keeps its room while the counts load (CLS). */
+export function hasOwnCases(
+  permissions: readonly string[],
+  specOf: (key: string) => MyWorkTileSpec | undefined,
+  canOpen: (path: string) => boolean,
+): boolean {
+  const spec = specOf(OWN_CASES_TILE);
+  return !!spec && permissions.includes(spec.capability) && canOpen(spec.path);
 }
 
 /** When the counts were taken (ms): the summary's as_of, else generated_at, else `fallback`. */

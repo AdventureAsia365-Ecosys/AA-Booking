@@ -13,7 +13,7 @@ BOOKING_E2E_REUSE_STATE=1 AWS_PROFILE=aa365-sso AWS_REGION=us-west-1 npm run tes
 
 What it checks: (a) the shell and `GET /api/booking/staff/me` (role `admin`, not a preview session); (b) Costs & profit,
 its three tabs (rows or the kit empty state, never the load error) and a trip case's cost in USD; (c) a trip plan's
-Departures tab, the departure drawer (rules, allotments) and the B2B desk "Departures at risk" tile; (d) the agency
+Departures tab, the departure drawer (rules, allotments) and the B2B desk Departures & incidents tab; (d) the agency
 booking pages (B2B desk "Agency bookings" tab, departure manifest), skipped with the reason while not deployed. Every
 test fails on an uncaught page error, a same-origin 5xx or any non-GET request. Screenshots at 1440 and 390, light and
 dark, land in `e2e/results/signed-in/` (`BOOKING_E2E_SHOTS_DIR` to change), one JSON per shot in `report/`.
