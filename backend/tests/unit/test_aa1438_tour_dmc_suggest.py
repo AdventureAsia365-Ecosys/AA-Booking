@@ -18,12 +18,17 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from app.auth.staff import STAFF_ROLES, Staff, current_staff, get_pool
+from app.auth import admin_mfa, e2e_staff
+from app.auth.e2e_owner import E2E_OWNER_EMAIL
+from app.auth.staff import E2E_TEST_STAFF_EMAIL, STAFF_ROLES, Staff, current_staff, get_pool
 from app.catalog import price_import_pack as pack
 from app.catalog import tour_dmc_suggest as sug
 from app.main import create_app
 from app.settings import Settings
-from tests.unit.fakes import ScriptedConn
+from tests.staff_tokens import LocalCis
+from tests.unit.fakes import POLICY_FRAGMENT, ScriptedConn, policy_rows
+from tests.unit.test_aa911_preview_cap import IDENTITY_SELECT, auth, cognito_row
+from tests.unit.test_aa911_preview_cap import client as token_client
 
 OLD = "aa143800-0000-4000-8000-000000000001"
 NEW = "aa143800-0000-4000-8000-000000000002"
@@ -255,3 +260,62 @@ def test_a_confirm_body_names_items_or_all_pending(body: dict[str, Any], calls: 
 
 def test_an_unknown_state_filter_is_refused(calls: list[Any], as_role: Any) -> None:
     assert as_role("admin").get(f"{BASE}?state=everything").status_code == 422
+
+
+# ── Dev live step: which E2E identity can run the bulk confirm ───────────────────────────────────────────────────────
+# The live step (docs/context/pricing.md) runs confirm and undo as the A10h E2E owner: a plain administrator session on
+# Dev (app.auth.e2e_owner), not read-only and not an E2E writer, so it holds pricing.write. The read-only E2E admin
+# (A10a) and every A10e writer (fixed route allow-lists, synthetic plans only) are refused before the service runs.
+
+E2E_OWNER_GROUPS = ["booking-admin", "cis-admin"]
+
+
+@pytest.fixture
+def e2e_client(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
+    monkeypatch.setenv("ENVIRONMENT", "dev")
+    admin_mfa.reset()
+    opened: list[TestClient] = []
+
+    def send(email: str, groups: list[str], role: str, method: str, url: str, body: Any) -> Any:
+        cis = LocalCis()
+        conn = (
+            ScriptedConn()
+            .on(IDENTITY_SELECT, {**cognito_row(role), "email": email})
+            .on(POLICY_FRAGMENT, lambda *_: policy_rows(staff_admin_mfa_required="false"))
+        )
+        c = token_client(cis, conn)
+        opened.append(c)
+        token = cis.workforce.token(groups, email=email, amr=["email_otp"])
+        return c.request(method, url, json=body, headers=auth(token))
+
+    yield send
+    for c in opened:
+        c.close()
+
+
+@pytest.mark.parametrize(("method", "url", "body", "_allowed"), ROUTES[1:])
+def test_the_e2e_owner_reaches_confirm_and_undo_on_dev(
+    method: str, url: str, body: Any, _allowed: Any, calls: list[Any], e2e_client: Any
+) -> None:
+    res = e2e_client(E2E_OWNER_EMAIL, E2E_OWNER_GROUPS, "admin", method, url, body)
+    assert res.status_code == 200, res.text
+    assert len(calls) == 1
+
+
+def _refused_identities() -> list[tuple[str, list[str], str]]:
+    rows = [(E2E_TEST_STAFF_EMAIL, ["booking-admin"], "admin")]
+    for email, writer in sorted(e2e_staff.E2E_WRITERS.items()):
+        rows.append((email, sorted(writer.groups), "contracting"))
+    return rows
+
+
+@pytest.mark.parametrize(("method", "url", "body", "_allowed"), ROUTES[1:])
+@pytest.mark.parametrize(("email", "groups", "role"), _refused_identities())
+def test_the_read_only_e2e_admin_and_the_e2e_writers_cannot_confirm_or_undo(
+    method: str, url: str, body: Any, _allowed: Any, email: str, groups: list[str], role: str,
+    calls: list[Any], e2e_client: Any,
+) -> None:  # fmt: skip
+    res = e2e_client(email, groups, role, method, url, body)
+    assert res.status_code == 403, res.text
+    assert res.json()["detail"] == "e2e_read_only", res.text  # not on its allow-list: refused before any DB read
+    assert calls == []

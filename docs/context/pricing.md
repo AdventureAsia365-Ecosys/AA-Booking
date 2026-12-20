@@ -609,3 +609,8 @@ operating DMC (`trip_plans.supplier_id`, bk-032). Service `app/catalog/tour_dmc_
   own checks and audit, and clearing the cell leaves the plan without a supplier.
 - Staff only: the agency API never names a DMC (root ADR 0024 d13, `test_b2b_data_filter`). The staff screens are a
   later slice.
+- **Who runs the bulk confirm on Dev**: the A10h E2E owner (`app.auth.e2e_owner`), a plain administrator session on
+  Dev (Dev data is simulated, so a catalogue-wide confirm is allowed and reversible with `undo`). The read-only E2E
+  admin (A10a) and every A10e writer (fixed route allow-lists, synthetic plans only) are refused 403 `e2e_read_only`
+  before the service runs (tested). No E2E grant was added for these routes. Outside Dev a person with
+  `pricing.write` (admin, contracting) runs it from the staff screen.
