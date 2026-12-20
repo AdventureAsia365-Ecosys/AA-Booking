@@ -203,6 +203,9 @@ jobs:
   # baseline that only shrinks; mark it '# technical-constant: <why>' or make it a parameter), and on a parameter
   # with no reader or no seed. The file also runs inside "Unit Tests"; this job only gives the rule its own check
   # name. Gated like Unit Tests (skipped on a docs-only pull request, which counts as passed for a required check).
+  # AA-1449 (S317): the same check runs the frontend lint (a policy-named number in frontend/ needs
+  # '// technical-constant: <why>' or the API value) and the migration lint (a CHECK bound on a day / hour / amount
+  # column needs '-- technical-bound: <why>' and stays outside its parameter), each with a shrink-only baseline.
   settings-lint:
     name: Settings Lint
     needs: lint
@@ -230,7 +233,9 @@ jobs:
       - name: settings-lint (hard-coded thresholds, dead parameters)
         env:
           ENVIRONMENT: test
-        run: pytest tests/unit/test_aa1096_settings_lint.py -v --tb=short -p no:cacheprovider
+        run: >-
+          pytest tests/unit/test_aa1096_settings_lint.py tests/unit/test_aa1449_frontend_constants_lint.py
+          tests/unit/test_aa1449_migration_bounds_lint.py -v --tb=short -p no:cacheprovider
 
   # Applies migrations/*.sql in order to a real PostgreSQL 15 (the RDS major version) logged in as
   # aa_cis_admin (the DB Migrate identity), on a stub `shared` schema, exactly as
