@@ -43,7 +43,7 @@ from typing import Any
 
 import asyncpg
 
-from app import audit
+from app import audit, simulated
 from app.auth import people, self_approval
 from app.auth.staff import Staff
 from app.catalog import (
@@ -64,15 +64,15 @@ LABEL_MAX = 80
 SOURCES = ("staff", "import", "cost_sheet", "provisional")
 OPEN = ("draft", "pending")
 
-VERSION_SQL = """
+VERSION_SQL = f"""
 SELECT v.id::text AS id, v.trip_plan_id::text AS trip_plan_id, p.source_id, v.version_no, v.label, v.tariff_year,
        v.travel_from, v.travel_to, v.sale_from, v.sale_to, v.status, v.source, v.reason,
-       v.replaces_id::text AS replaces_id, v.owner_self_approved,
+       v.replaces_id::text AS replaces_id, v.owner_self_approved, {simulated.VERSION_LABEL_SQL},
        v.created_by, v.created_at, v.updated_at, v.submitted_at, v.approved_by, v.approved_at, v.rejected_by,
        v.rejected_at, v.reject_reason, v.withdrawn_by, v.withdrawn_at, v.withdraw_reason, v.superseded_at,
        v.diff_sha256, (SELECT count(*) FROM booking.price_list_version_rows r WHERE r.version_id = v.id) AS rows
 FROM booking.price_list_versions v JOIN booking.trip_plans p ON p.id = v.trip_plan_id
-"""
+"""  # noqa: S608 — a constant column (AA-1471: the label of a simulated price)
 ROWS_SQL = """
 SELECT r.position, r.channel, r.season, r.peak, r.travel_from, r.travel_to, r.pax_min, r.pax_max,
        r.currency::text AS currency,

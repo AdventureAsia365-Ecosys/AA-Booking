@@ -167,7 +167,7 @@ class AgeBands(Strict):
     infant_age_max: int = Field(ge=0, le=4)
 
 
-class Product(Strict):
+class Product(b2b_types.Labelled):
     tour: TourKey
     trip_plan_id: str = Field(max_length=64)
     sellable: bool
@@ -217,7 +217,7 @@ class FxLock(Strict):
     source: str = Field(max_length=64)
 
 
-class QuoteLine(Strict):
+class QuoteLine(b2b_types.Labelled):
     line_ref: str = Field(max_length=64)
     b2b_price: Money
     unit: Literal["per_person", "per_group", "per_room_night", "per_line"]
@@ -656,7 +656,7 @@ async def create_quote(body: QuoteRequest, ctx: CanQuote) -> dict:
         ctx.pool, partner_id=ctx.partner_id, client_id=ctx.caller.client_id, proposal_ref=body.proposal_ref,
         proposal_version=body.proposal_version, currency=body.currency, lines=lines,
     )  # fmt: skip
-    dmc_choice.name_options(quote, picked)
+    await dmc_choice.finish_quote(ctx.pool, body.lines, quote, picked)
     return await supplier_requests.attach_to_quote(ctx, body.proposal_ref, quote) if body.request_suppliers else quote
 
 

@@ -31,8 +31,7 @@ agency payment recorded by one finance user and approved by another (maker-check
 - **The pricing pair (A10e-2, AA-1091 S279).** A maker and a checker run the AA-1091 live check with SYNTHETIC prices:
   the maker is the CIS A10d customer-service address after the owner gave it the Staff page "Pricing team" preset
   (groups exactly ``cis-customer_success`` + ``booking-contracting``), the checker a Dev-only ``booking-contracting``
-  address. Their writes touch trip plans, not agencies, so "synthetic" is per plan (:data:`PLAN_SYNTHETIC_EXPR`): no
-  agency that CIS does not mark synthetic has a quote line, a hold line, an allotment or a departure fee on the plan.
+  address. Their writes touch trip plans, not agencies, so "synthetic" is per plan (:mod:`app.auth.e2e_staff_sql`).
   Price versions are reachable only when the E2E maker created them (:data:`VERSION_SYNTHETIC_SQL`), so the checker
   never decides a real person's version. The workbench action body must be ``make_sellable`` / ``make_not_sellable`` on
   tour keys (:data:`BODY_CHECKS`, every key checked); the workbook import is checked inside the route, on every tour key
@@ -67,6 +66,8 @@ agency payment recorded by one finance user and approved by another (maker-check
   synthetic plan and "Repeat for next year" of its own version (A10e-11, :data:`PRICE_VERSION_CREATE`,
   :data:`PRICE_VERSION_REPEAT`); the maker's DMC and hotel choices of a SYNTHETIC tour and a synthetic agency's
   overrides for one, or their removal (A10e-12, :data:`TOUR_CHOICES`, checked in :mod:`app.auth.e2e_staff_tours`).
+
+- **Pilot rehearsal set (A10e-13, AA-1471).** The maker prices only plans of the set or SYNTHETIC ones (e2e_staff_sql).
 
 - **Policy decisions and bills (A10e-6, AA-1175 / AA-1158 S290).** The checker approves or rejects only the E2E owner's
   (A10h) group-size band changes; the maker enters a bill only for its synthetic supplier on a synthetic agency's case,
@@ -108,6 +109,12 @@ from fastapi import HTTPException
 from app.auth import e2e_staff_bodies as bodies
 from app.auth.e2e_staff_approve import approve_class, route_permissions  # A10g; route_permissions also read here
 from app.auth.e2e_staff_bodies import BODY_TOUR_KEYS, SYNTHETIC_SUPPLY_MARK  # also read here by e2e_staff_supply
+from app.auth.e2e_staff_sql import (
+    E2E_PRICING_MAKER_EMAIL,
+    IN_SET_EXPR,
+    PLAN_REACH_EXPR,
+    PLAN_SYNTHETIC_EXPR,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -120,10 +127,8 @@ E2E_BOOKING_STAFF_EMAIL = "e2e-booking-staff@e2e-mail.lumiguides.it.com"
 E2E_FINANCE_MAKER_EMAIL = "e2e-booking-maker@e2e-mail.lumiguides.it.com"
 E2E_FINANCE_CHECKER_EMAIL = "e2e-booking-checker@e2e-mail.lumiguides.it.com"
 
-# A10e-2 (AA-1091, S279): the pricing pair. The maker is the CIS A10d address (AA-CIS-App
-# api/core/e2e_staff.E2E_CIS_CS_TEST_STAFF_EMAIL) holding the "Pricing team" preset; the checker is Dev-only too. Same
-# constants as AA-CIS-Infra workforce.E2E_DEV_ONLY_TEST_STAFF / E2E_DEV_ONLY_EXTRA_GROUP_SETS.
-E2E_PRICING_MAKER_EMAIL = "e2e-cis-cs@e2e-mail.lumiguides.it.com"
+# A10e-2 (AA-1091, S279): the pricing pair. The maker is app.auth.e2e_staff_sql.E2E_PRICING_MAKER_EMAIL (the CIS A10d
+# address with the "Pricing team" preset); the checker is Dev-only too (AA-CIS-Infra workforce.E2E_DEV_ONLY_TEST_STAFF).
 E2E_PRICING_CHECKER_EMAIL = "e2e-booking-pricing-checker@e2e-mail.lumiguides.it.com"
 # A10g (AA-1155, S286): the custom-role maker. Same constant as AA-CIS-Infra workforce.E2E_DEV_ONLY_TEST_STAFF and the
 # AA-CIS-App 462 admin_users_email_chk branch.
@@ -220,6 +225,7 @@ BODY_RULES: Mapping[tuple[str, str], Mapping[str, Any]] = MappingProxyType(
 BODY_CHECKS: Mapping[tuple[str, str], Callable[[Any], bool]] = MappingProxyType(
     {
         PRICE_WORKBENCH_ACTION: bodies.workbench_body_ok,
+        PLAN_COMPONENTS: bodies.components_body_ok,  # A10e-13
         SUPPLIER_CREATE: bodies.supplier_body_ok,
         HOTEL_CREATE: bodies.hotel_body_ok,
         SERVICE_CREATE: bodies.service_body_ok,
@@ -403,47 +409,36 @@ DEPARTURE_SYNTHETIC_SQL = (
     " LEFT JOIN booking.b2b_partners p ON p.id = x.partner_id"
     " LEFT JOIN catalog.v_tenant_account_v1 t ON t.tenant_id = p.tenant_id) v"
 )
-# A10e-2: a trip plan is synthetic when no agency that CIS does not mark synthetic is tied to it: a quote line on the
-# plan (component ``tp:<plan id>``, app.b2b.components), or a hold line, an allotment or a departure fee on one of its
-# departures. A plan no agency has used is synthetic (prices are catalogue-wide: the live check withdraws them after).
-# A missing view column or a DB error fails closed (the caller answers False). ``{plan}`` = the plan id expression.
-_PLAN_AGENCIES = (
-    "SELECT q.partner_id FROM booking.b2b_quote_lines ql JOIN booking.b2b_quotes q ON q.id = ql.quote_id"
-    " WHERE lower(ql.component_id) = 'tp:' || {plan}::text"
-    " UNION ALL SELECT h.partner_id FROM booking.b2b_hold_lines l JOIN booking.b2b_holds h ON h.id = l.hold_id"
-    " JOIN booking.departures d ON d.id = l.departure_id WHERE d.trip_plan_id = {plan}"
-    " UNION ALL SELECT a.partner_id FROM booking.departure_allotments a"
-    " JOIN booking.departures d ON d.id = a.departure_id WHERE d.trip_plan_id = {plan}"
-    " UNION ALL SELECT f.partner_id FROM booking.departure_fees f"
-    " JOIN booking.departures d ON d.id = f.departure_id WHERE d.trip_plan_id = {plan}"
-)
-PLAN_SYNTHETIC_EXPR = (
-    "NOT EXISTS (SELECT 1 FROM (" + _PLAN_AGENCIES + ") x"  # noqa: S608 — constant fragments
-    " LEFT JOIN booking.b2b_partners p ON p.id = x.partner_id"
-    " LEFT JOIN catalog.v_tenant_account_v1 t ON t.tenant_id = p.tenant_id"
-    " WHERE t.is_synthetic IS NOT TRUE)"
-)
-# One plan by its tour key (the path's source_id, a UUID); no row for an unknown key.
+# One plan by its tour key (the path's source_id, a UUID) is in the maker's reach (A10e-13: SYNTHETIC, or in the pilot
+# rehearsal set; app.auth.e2e_staff_sql.PLAN_REACH_EXPR); no row for an unknown key.
 PLAN_SYNTHETIC_SQL = (
-    "SELECT " + PLAN_SYNTHETIC_EXPR.format(plan="tp.id") + " AS is_synthetic FROM booking.trip_plans tp"  # noqa: S608 — constant fragments
+    "SELECT " + PLAN_REACH_EXPR + " AS is_synthetic FROM booking.trip_plans tp"  # noqa: S608 — constant fragments
     " WHERE tp.source_system = 'cis' AND tp.source_id = $1"
 )
 # Many plans by tour key ($1 text[], $2 = the number of distinct keys): True only when every key is a known plan and
-# every plan is synthetic.
+# every plan is in reach.
 PLANS_SYNTHETIC_SQL = (
     "SELECT count(*) = $2::int AND coalesce(bool_and(s.ok), false) AS is_synthetic FROM ("  # noqa: S608 — constant fragments
-    "SELECT " + PLAN_SYNTHETIC_EXPR.format(plan="tp.id") + " AS ok FROM booking.trip_plans tp"
+    "SELECT " + PLAN_REACH_EXPR + " AS ok FROM booking.trip_plans tp"
     " WHERE tp.source_system = 'cis' AND tp.source_id = ANY($1::text[])) s"
 )
-# A price list version: the A10e-2 maker created it ($2 = its address; the creator's staff row) and its plan is
-# synthetic. So the checker decides only the E2E maker's versions, and the maker's approve / reject reaches only its own
+# A price list version: the A10e-2 maker created it ($2 = its address; the creator's staff row) and its plan is in
+# reach. So the checker decides only the E2E maker's versions, and the maker's approve / reject reaches only its own
 # version, which the service refuses (403 maker_checker).
-VERSION_SYNTHETIC_SQL = (
-    "SELECT lower(su.email) = $2 AND "  # noqa: S608 — constant fragments
-    + PLAN_SYNTHETIC_EXPR.format(plan="v.trip_plan_id")
-    + " AS is_synthetic"
-    " FROM booking.price_list_versions v LEFT JOIN booking.staff_users su ON su.cis_user_id = v.created_by"
-    " WHERE v.id = $1::uuid"
+_VERSION_FROM = (
+    " AS is_synthetic FROM booking.price_list_versions v LEFT JOIN booking.staff_users su"
+    " ON su.cis_user_id = v.created_by JOIN booking.trip_plans tp ON tp.id = v.trip_plan_id WHERE v.id = $1::uuid"
+)
+VERSION_SYNTHETIC_SQL = "SELECT lower(su.email) = $2 AND " + PLAN_REACH_EXPR + _VERSION_FROM  # noqa: S608 — constant fragments
+# A10e-13: ending a version (reject, withdraw) prices nothing, so it stays possible on a plan that left the reach
+# (taken out of the set, or priced by hand only before A10e-13): the maker's version, no real agency or in the set.
+VERSION_END_SQL = (
+    "SELECT lower(su.email) = $2 AND ("  # noqa: S608 — constant fragments
+    + IN_SET_EXPR
+    + " OR "
+    + PLAN_SYNTHETIC_EXPR.format(plan="tp.id")
+    + ")"
+    + _VERSION_FROM
 )
 # A10e-3: a supplier is synthetic when the A10e-2 pricing maker created it ($2 = its address; the creator's staff row)
 # and its name still starts with the mark. Its hotels, services and contracts follow their supplier. By UUID here; the
@@ -484,12 +479,11 @@ SYNTHETIC_SQL: Mapping[str, tuple[str, str]] = MappingProxyType(
         PAYMENT_APPROVE[1]: ("payment_id", PAYMENT_SYNTHETIC_SQL),
         PAYMENT_REJECT[1]: ("payment_id", PAYMENT_SYNTHETIC_SQL),
         DEPARTURE_CANCEL[1]: ("departure_id", DEPARTURE_SYNTHETIC_SQL),
-        PLAN_COMPONENTS[1]: ("source_id", PLAN_SYNTHETIC_SQL),
         PRICE_VERSION_SAVE[1]: ("version_id", VERSION_SYNTHETIC_SQL),
         PRICE_VERSION_SUBMIT[1]: ("version_id", VERSION_SYNTHETIC_SQL),
         PRICE_VERSION_APPROVE[1]: ("version_id", VERSION_SYNTHETIC_SQL),
-        PRICE_VERSION_REJECT[1]: ("version_id", VERSION_SYNTHETIC_SQL),
-        PRICE_VERSION_WITHDRAW[1]: ("version_id", VERSION_SYNTHETIC_SQL),
+        PRICE_VERSION_REJECT[1]: ("version_id", VERSION_END_SQL),
+        PRICE_VERSION_WITHDRAW[1]: ("version_id", VERSION_END_SQL),
         PRICE_VERSION_CREATE[1]: ("source_id", PLAN_SYNTHETIC_SQL),  # A10e-11
         PRICE_VERSION_REPEAT[1]: ("version_id", VERSION_SYNTHETIC_SQL),  # A10e-11: the maker's own version
         SUPPLIER_DEACTIVATE[1]: ("supplier_ref", SUPPLIER_SYNTHETIC_SQL),
@@ -511,7 +505,7 @@ SYNTHETIC_SQL_ARGS: Mapping[str, tuple[str, ...]] = MappingProxyType(
         **{
             route: (E2E_PRICING_MAKER_EMAIL,)
             for route, (_, sql) in SYNTHETIC_SQL.items()
-            if sql is VERSION_SYNTHETIC_SQL or sql in _SUPPLY_SQL
+            if sql in (VERSION_SYNTHETIC_SQL, VERSION_END_SQL) or sql in _SUPPLY_SQL
         },
         # A10e-3: the hotel / service creates look up the supplier their body names (BODY_SUPPLIER).
         HOTEL_CREATE[1]: (E2E_PRICING_MAKER_EMAIL,),
@@ -535,6 +529,7 @@ RECORD_CHECKED: frozenset[str] = frozenset(
     {HOTEL_SUPPLIER_LINK[1], DESK_ENTRY[1], SUPPLIER_REQUEST_ANSWER[1], SUPPLIER_REQUEST_WITHDRAW[1], PACKAGE_PRICE[1]}
     | {CONTRACT_STATUS[1]}  # A10e-9: the contract (A10e-3 rule) and, for a publish, the tours it relinks
     | {PRICE_VERSION_APPROVE_BATCH[1], PRICE_VERSION_SUBMIT_IMPORT[1]}  # A10e-10 (app.auth.e2e_staff_pricing)
+    | {PLAN_COMPONENTS[1]}  # A10e-13: the plan in reach, every item synthetic supply (app.auth.e2e_staff_pricing)
     | {route for _, route in TOUR_CHOICES}  # A10e-12 (app.auth.e2e_staff_tours)
 )  # A10e-8: the withdraw as the answer; A10e-9: the package price (its DMC from the path, its tour from the body)
 # A10e-6: policy decisions and supplier bills (app.auth.e2e_staff_finance.check_record).
@@ -786,8 +781,8 @@ async def check_import(conn: asyncpg.Connection, writer_name: str, sheets: Any) 
     """A10e-2, called by the workbook import route for an E2E session before anything is previewed or written (DRY RUN
     included). ``sheets`` = ``app.catalog.price_import.parse`` of the upload. 403 ``e2e_read_only`` when the workbook
     has a Departures or (AA-1187 tour pack) Departure meeting row (not a pricing step); 403 ``e2e_synthetic_only``
-    unless every tour key of every sheet is a synthetic trip plan (:func:`plans_synthetic`: an unknown or malformed key
-    refuses too)."""
+    unless every tour key of every sheet is a trip plan in reach (:func:`plans_synthetic`: an unknown or malformed key
+    refuses too) and every hotel, service and supplier code is synthetic supply (A10e-13)."""
     if getattr(sheets, "departures", None) or getattr(sheets, "meetings", None):
         log.info("booking_e2e_writer_refused identity=%s reason=departures route=%s", writer_name, PRICE_IMPORT[1])
         raise HTTPException(status_code=403, detail=E2E_READ_ONLY)
@@ -796,5 +791,10 @@ async def check_import(conn: asyncpg.Connection, writer_name: str, sheets: Any) 
         log.warning(
             "booking_e2e_writer_refused identity=%s reason=not_synthetic route=%s", writer_name, PRICE_IMPORT[1]
         )
+        raise HTTPException(status_code=403, detail=E2E_SYNTHETIC_ONLY)
+    from app.auth import e2e_staff_pricing  # A10e-13; that module imports this one
+
+    if not await e2e_staff_pricing.codes_synthetic(conn, sheets):
+        log.warning("booking_e2e_writer_refused identity=%s reason=real_supply route=%s", writer_name, PRICE_IMPORT[1])
         raise HTTPException(status_code=403, detail=E2E_SYNTHETIC_ONLY)
     log.info("booking_e2e_write_allowed identity=%s route=%s tours=%d", writer_name, PRICE_IMPORT[1], len(keys))

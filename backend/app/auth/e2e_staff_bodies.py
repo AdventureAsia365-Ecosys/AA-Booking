@@ -1,4 +1,4 @@
-"""Body checks of the Dev-only E2E writers (root ADR 0006a A10e-1..A10e-12), beside :mod:`app.auth.e2e_staff`.
+"""Body checks of the Dev-only E2E writers (root ADR 0006a A10e-1..A10e-13), beside :mod:`app.auth.e2e_staff`.
 
 A leaf module: pure functions of the parsed JSON body, no database, no import of the auth core.
 :mod:`app.auth.e2e_staff` maps each allow-listed write to one of them (``BODY_CHECKS``) and runs it before any DB access
@@ -282,3 +282,11 @@ def partner_dmc_body_ok(body: Any) -> bool:
 def partner_hotel_body_ok(body: Any) -> bool:
     """One agency, one tour (``source_id`` a string) and the mode; a null note only."""
     return _override_ok(body, _PARTNER_HOTEL_FIELDS, _PARTNER_HOTEL_FIELDS)
+
+
+def components_body_ok(body: Any) -> bool:
+    """A10e-13 (AA-1471): the component editor's body, ``{"items": [...]}`` of objects (what each item names is checked
+    against the maker's synthetic supply, :mod:`app.auth.e2e_staff_pricing`)."""
+    if not isinstance(body, dict) or set(body) != {"items"} or not isinstance(body["items"], list):
+        return False
+    return all(isinstance(i, dict) for i in body["items"])

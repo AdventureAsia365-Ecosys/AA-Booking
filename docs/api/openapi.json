@@ -12266,6 +12266,18 @@
             "title": "Sellable",
             "type": "boolean"
           },
+          "simulated_label": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulated Label"
+          },
           "tour": {
             "$ref": "#/components/schemas/TourKey"
           },
@@ -12608,6 +12620,18 @@
             "default": false,
             "title": "Provisional",
             "type": "boolean"
+          },
+          "simulated_label": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulated Label"
           },
           "supplier_request": {
             "anyOf": [
@@ -13759,6 +13783,32 @@
           "label"
         ],
         "title": "RegistryThreshold",
+        "type": "object"
+      },
+      "RehearsalSetIn": {
+        "additionalProperties": false,
+        "properties": {
+          "plan_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Plan Ids",
+            "type": "array"
+          },
+          "reason": {
+            "maxLength": 300,
+            "minLength": 10,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan_ids",
+          "reason"
+        ],
+        "title": "RehearsalSetIn",
         "type": "object"
       },
       "RemindManyIn": {
@@ -16590,6 +16640,18 @@
               }
             ],
             "title": "Season"
+          },
+          "simulated_label": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulated Label"
           },
           "single_supplement_per_person": {
             "anyOf": [
@@ -37501,6 +37563,80 @@
         "summary": "Patch Rate",
         "tags": [
           "supply"
+        ]
+      }
+    },
+    "/booking/rehearsal-set": {
+      "get": {
+        "operationId": "get_rehearsal_set_booking_rehearsal_set_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Rehearsal Set Booking Rehearsal Set Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Pilot rehearsal set: the trip plans the E2E pricing maker may price (admin)",
+        "tags": [
+          "staff"
+        ]
+      },
+      "put": {
+        "operationId": "put_rehearsal_set_booking_rehearsal_set_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RehearsalSetIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Put Rehearsal Set Booking Rehearsal Set Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Pilot rehearsal set: replace the trip plans of the set (admin, audited, at once)",
+        "tags": [
+          "staff"
         ]
       }
     },

@@ -43,7 +43,7 @@ from typing import Any
 
 import asyncpg
 
-from app import audit
+from app import audit, simulated
 from app.auth.staff import Staff
 from app.b2b import hotel_choice, quotes
 from app.b2b.components import PREFIX_PLAN, ask_from_request, parse_component
@@ -333,6 +333,18 @@ def name_options(quote: dict[str, Any], picked: Mapping[str, Option]) -> dict[st
     return quote
 
 
+async def finish_quote(
+    pool: asyncpg.Pool, lines: Sequence[Any], quote: dict[str, Any], picked: Mapping[str, Option]
+) -> dict[str, Any]:
+    """:func:`name_options`, and (1.25, AA-1471) each line's ``simulated_label``: its tour has a simulated price."""
+    plans = {x.line_ref: p for x in lines if (p := plan_of(x.component_id))}
+    async with pool.acquire() as conn:
+        labels = await simulated.plan_labels(conn, plans.values())
+    for line in quote["lines"]:
+        line["simulated_label"] = labels.get(plans.get(line["line_ref"], ""))
+    return name_options(quote, picked)
+
+
 # ── Staff: the tour's choice ─────────────────────────────────────────────────
 
 
@@ -354,6 +366,7 @@ async def tour_view(conn: asyncpg.Connection, source_id: str, on: date) -> dict[
         "trip_plan_id": plan["id"],
         "dmc_display": plan["dmc_display"],
         "priced_by_package": found is not None,
+        "simulated_label": (await simulated.plan_labels(conn, [plan["id"]])).get(plan["id"]),  # AA-1471
         "chosen_supplier_id": found.chosen if found else None,
         "dmcs": [
             {

@@ -26,6 +26,7 @@ from app.auth import e2e_staff
 from app.auth.staff import Staff
 from app.suppliers import quick_add
 from tests.integration import ops
+from tests.integration.rehearsal import put_in_set
 from tests.integration.supply import purge_supply
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
@@ -74,6 +75,7 @@ async def _purge(conn: asyncpg.Connection) -> None:
         await conn.execute(
             "DELETE FROM booking.staff_users WHERE cis_user_id = ANY($1::text[])", [MAKER_KEY, OTHER_KEY]
         )
+    await put_in_set(conn)
     await conn.execute(DROP)
 
 
@@ -127,6 +129,8 @@ async def _seed(conn: asyncpg.Connection) -> None:
             quote,
             f"tp:{plans['real_quote']}",
         )
+    # A10e-13 (AA-1471): nothing prices this plan, so the maker reaches it only in the pilot rehearsal set.
+    await put_in_set(conn, [TOURS["unused"]])
 
 
 @pytest_asyncio.fixture

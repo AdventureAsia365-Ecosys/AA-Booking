@@ -105,6 +105,7 @@ from typing import Any
 
 import asyncpg
 
+from app import simulated
 from app.b2b import assortment, departures, dmc_choice, hand_price, includes, quotes
 from app.b2b.components import (
     MAX_RATE_LOOKUPS,
@@ -173,6 +174,7 @@ CSV_COLUMNS: tuple[str, ...] = (
     "cis_inclusions",  # 1.16: the CIS inclusions lines, joined with " | "
     "cis_exclusions",  # 1.16: the CIS exclusions lines, joined with " | "
     "price_option_ref",  # 1.24 (AA-1447): the DMC price option of a tour priced by DMC packages (empty otherwise)
+    "simulated_label",  # 1.25 (AA-1471): "simulated - rehearsal" on a simulated price (empty otherwise)
 )
 # Spreadsheet formula injection (OWASP CSV injection): a text cell starting with one of these is prefixed with "'".
 FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
@@ -469,6 +471,7 @@ async def build(
     _add_hand(basis, hand_cells, versions, calendars, adjusted, items, refused)
     unpriced.extend(_joined(refused, ("reason",)))
     joined = includes.attach(_joined(items, SAME_PRICE), rows, tours)
+    await simulated.label_tours(conn, joined, lambda item: item["tour"]["source_id"])  # 1.25 (AA-1471)
     early = basis.rule.early_days if basis.rule.early_days and basis.rule.early_discount_pts else None
     return {
         "currency": currency,
@@ -785,7 +788,7 @@ def to_csv(tariff: dict[str, Any]) -> str:
                 item.get("availability"),
                 "true" if item.get("departure_adjusted") else "false",
                 *includes.csv_cells(item.get("includes")),
-                item.get("price_option_ref"),  # 1.24 (AA-1447)
+                *(item.get(k) for k in ("price_option_ref", "simulated_label")),  # 1.24 (AA-1447), 1.25 (AA-1471)
             )
         )
     return out.getvalue()

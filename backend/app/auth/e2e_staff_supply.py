@@ -53,7 +53,6 @@ from app.auth.e2e_staff import (
     HOTEL_SUPPLIER_LINK,
     HOTEL_SYNTHETIC_SQL,
     PACKAGE_PRICE,
-    PLAN_SYNTHETIC_EXPR,
     SUPPLIER_REQUEST_ANSWER,
     SUPPLIER_REQUEST_WITHDRAW,
     SUPPLIER_SYNTHETIC_SQL,
@@ -64,6 +63,7 @@ from app.auth.e2e_staff import (
     log,
     plans_synthetic,
 )
+from app.auth.e2e_staff_sql import MAKERS, PLAN_REACH_EXPR, ROOM_HOTEL_OK
 
 # Each imported row queues a paid CIS draft job, so an E2E session imports at most this many.
 ACTIVITY_SHEET_MAX_ROWS = 5  # technical-constant: the Dev-only E2E guard (root ADR 0006a A10e-4), not a policy
@@ -83,20 +83,12 @@ def check_activity_sheet(writer_name: str, sheet: Any) -> None:
             raise HTTPException(status_code=403, detail=E2E_READ_ONLY)
 
 
-# A10e-5: a supplier (alias ``{a}``, its creator's staff row ``{u}``) is the E2E pricing maker's ($3) synthetic one.
-_MAKERS = "coalesce(lower({u}.email) = $3 AND {a}.company_name LIKE '" + SYNTHETIC_SUPPLY_MARK + "%', false)"
-_ROOM_HOTEL_OK = (
-    _MAKERS.format(u="su", a="s") + " AND NOT EXISTS (SELECT 1 FROM booking.hotel_supplier_links l"  # noqa: S608 — constant fragments
-    " JOIN booking.suppliers ls ON ls.id = l.supplier_id"
-    " LEFT JOIN booking.staff_users lu ON lu.cis_user_id = ls.created_by"
-    " WHERE l.hotel_id = r.id AND NOT " + _MAKERS.format(u="lu", a="ls") + ")"
-)
 # $1 the agency (b2b_partners.id), $2 the distinct room type ids, $3 the maker's address, $4 how many ids: True only
-# when the agency is synthetic, every id is a known room type and each one's hotel passes _ROOM_HOTEL_OK.
+# when the agency is synthetic, every id is a known room type and each one's hotel passes ROOM_HOTEL_OK.
 DESK_ENTRY_SYNTHETIC_SQL = (
     "SELECT coalesce((SELECT t.is_synthetic IS TRUE FROM booking.b2b_partners p"  # noqa: S608 — constant fragments
     " JOIN catalog.v_tenant_account_v1 t ON t.tenant_id = p.tenant_id WHERE p.id = $1::uuid), false)"
-    " AND (SELECT count(*) = $4::int AND coalesce(bool_and(coalesce(" + _ROOM_HOTEL_OK + ", false)), false)"
+    " AND (SELECT count(*) = $4::int AND coalesce(bool_and(coalesce(" + ROOM_HOTEL_OK + ", false)), false)"
     " FROM booking.hotel_room_types rt JOIN booking.hotels r ON r.id = rt.hotel_id"
     " JOIN booking.suppliers s ON s.id = r.supplier_id"
     " LEFT JOIN booking.staff_users su ON su.cis_user_id = s.created_by"
@@ -106,7 +98,7 @@ DESK_ENTRY_SYNTHETIC_SQL = (
 
 # A10e-7: $1 the request (id), $2 the maker's address: its supplier is the maker's synthetic one and its agency is
 # synthetic in CIS (no row for an unknown request; a partner or view row missing answers False).
-_REQUEST_MAKER = _MAKERS.format(u="su", a="s").replace("$3", "$2")
+_REQUEST_MAKER = MAKERS.format(u="su", a="s").replace("$3", "$2")
 SUPPLIER_REQUEST_SYNTHETIC_SQL = (
     "SELECT " + _REQUEST_MAKER + " AND coalesce(t.is_synthetic IS TRUE, false) AS is_synthetic"  # noqa: S608 — constant fragments
     " FROM booking.supplier_requests r JOIN booking.suppliers s ON s.id = r.supplier_id"
@@ -120,14 +112,14 @@ REQUEST_CODE = re.compile(r"SR-[0-9]{6,12}")
 
 # A10e-9: the plan ``tp`` has a component other than a package service of the maker's ($2) synthetic supply. A hotel
 # room line, a non-package service or another DMC's package all count (the LEFT JOINs leave the supplier NULL, which
-# _MAKERS answers false). A package publish relinks the tour (``package_rates._link`` deletes the old package component
+# MAKERS answers false). A package publish relinks the tour (``package_rates._link`` deletes the old package component
 # and reprices the tour), so such a plan stays out of the E2E reach.
 _PLAN_PRICED_ELSEWHERE = (
     "EXISTS (SELECT 1 FROM booking.trip_plan_components c"  # noqa: S608 — constant fragments
     " LEFT JOIN booking.services sv ON sv.id = c.service_id AND sv.service_type = 'package'"
     " LEFT JOIN booking.suppliers cs ON cs.id = sv.supplier_id"
     " LEFT JOIN booking.staff_users cu ON cu.cis_user_id = cs.created_by"
-    " WHERE c.trip_plan_id = tp.id AND NOT " + _MAKERS.format(u="cu", a="cs").replace("$3", "$2") + ")"
+    " WHERE c.trip_plan_id = tp.id AND NOT " + MAKERS.format(u="cu", a="cs").replace("$3", "$2") + ")"
 )
 # $1 the tour key (canonical UUID text), $2 the maker's address: True when no trip plan of that key (case ignored, as
 # the package price route matches it) is priced elsewhere. A key with no plan answers True here; plans_synthetic
@@ -138,14 +130,14 @@ PACKAGE_PLAN_OPEN_SQL = (
     " AND " + _PLAN_PRICED_ELSEWHERE + ") AS plan_open"
 )
 # $1 the contract (id), $2 the maker's address: True when no tour the contract has a package rate for is a trip plan
-# that a real agency used (A10e-2 rule) or that is priced elsewhere. The plans as ``package_rates.LINKED_PLANS_SQL``
+# out of the maker's reach (A10e-13) or priced elsewhere. The plans as ``package_rates.LINKED_PLANS_SQL``
 # finds them (exact tour key). Covers the package grid of a rate sheet import (A10e-3) as well as the A10e-9 form.
 CONTRACT_TOURS_OPEN_SQL = (
     "SELECT NOT EXISTS (SELECT 1 FROM booking.supplier_rates sr"  # noqa: S608 — constant fragments
     " JOIN booking.services ps ON ps.id = sr.service_id AND ps.service_type = 'package'"
     " JOIN booking.trip_plans tp ON tp.source_system = 'cis' AND tp.source_id = ps.source_id"
     " WHERE sr.supplier_contract_id = $1::uuid"
-    " AND (NOT (" + PLAN_SYNTHETIC_EXPR.format(plan="tp.id") + ") OR " + _PLAN_PRICED_ELSEWHERE + ")) AS tours_open"
+    " AND (NOT " + PLAN_REACH_EXPR + " OR " + _PLAN_PRICED_ELSEWHERE + ")) AS tours_open"
 )
 
 

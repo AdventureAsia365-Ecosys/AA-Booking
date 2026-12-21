@@ -14,7 +14,8 @@ season range at most ten years, bk-102). Read by :mod:`app.catalog.price_version
 so this module imports nothing from it but the cross checks).
 
 AA-1438 (bk-105) adds ``tour_dmc_confirm_max``: the most trip plans one bulk confirm of the suggested tour DMCs
-changes (:mod:`app.catalog.tour_dmc_suggest`), a price setup value in the same section.
+changes (:mod:`app.catalog.tour_dmc_suggest`), a price setup value in the same section. AA-1471 (bk-106) adds
+``rehearsal_set_max``: the most trip plans the pilot rehearsal set may hold (:mod:`app.rehearsal_set`).
 """
 
 from __future__ import annotations
@@ -32,6 +33,8 @@ KEYS = (VERSION_MAX_YEARS, RANGE_MAX_YEARS, REMINDER_STEPS)
 # AA-1438 (bk-105): the bulk confirm cap of the suggested tour DMCs (app.catalog.tour_dmc_suggest), a price setup
 # value kept here with the other price setup parameters.
 TOUR_DMC_CONFIRM_MAX = "tour_dmc_confirm_max"
+# AA-1471 (bk-106): the most trip plans of the pilot rehearsal set (app.rehearsal_set); goes with the set at go-live.
+REHEARSAL_SET_MAX = "rehearsal_set_max"
 # Read by the end e-mail only (app.catalog.price_version_expiry_mail), not by the span checks.
 REMINDER_MAIL_ROLES = "price_version_reminder_mail_roles"
 
@@ -105,5 +108,19 @@ SPECS: tuple[dict[str, Any], ...] = (
         "section": "prices",
         "minimum": Decimal("1"),
         "maximum": Decimal("2000"),
+    },
+    {
+        "key": REHEARSAL_SET_MAX,
+        "type": "integer",
+        "unit": "tours",
+        "question": "S318",
+        "group": "pricing",
+        "label": "Most tours in the rehearsal set",
+        "help": "How many trip plans the pilot rehearsal set may hold: the tours an administrator lets the test "
+        "account price with simulated prices before the pilot starts. A larger set is refused.",
+        "used_by": "app.rehearsal_set",
+        "section": "prices",
+        "minimum": Decimal("1"),
+        "maximum": Decimal("100"),
     },
 )

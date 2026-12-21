@@ -18,13 +18,14 @@ from app.b2b.access import B2BContext, require_scope
 from app.b2b.errors import PREFIX
 from app.routers.b2b import Currency, FxLock, Money, Strict, TourKey
 from app.routers.b2b_includes import TourIncludes
+from app.routers.b2b_types import Labelled
 
 router = APIRouter(prefix=PREFIX, tags=["b2b"])
 
 CanRead = Annotated[B2BContext, Depends(require_scope(SCOPE_READ))]
 
 
-class TariffItem(Strict):
+class TariffItem(Labelled):
     """1.4 (AA-1030 G3). One price matrix window x pax band of a tour, cut where a supplier rate changes (every
     departure from ``valid_from`` to ``valid_to`` prices the same), priced as ``POST /quotes`` would price the plan's
     ``tp:`` line for the band's smallest party on ``priced_for_date`` (= ``valid_from``)."""

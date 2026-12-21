@@ -50,6 +50,7 @@ from typing import Any
 
 import asyncpg
 
+from app import simulated
 from app.b2b import assortment, departures, dmc_choice, hand_price
 from app.b2b.components import components_by_plan, plan_component
 from app.b2b.errors import B2BError
@@ -220,6 +221,7 @@ async def list_products(
         defaults = await default_age_bands(conn)
         departures_offered = await departures.offered(conn, datetime.now(UTC).date()) if rows else False
         dmcs = await _price_options(conn, partner_id, [r["trip_plan_id"] for r in rows if r["sellable"]], day)
+        labels = await simulated.plan_labels(conn, [r["trip_plan_id"] for r in rows if r["sellable"]])
     items = [
         {
             "tour": {"source_system": r["source_system"], "source_id": r["source_id"]},
@@ -235,6 +237,7 @@ async def list_products(
             else age_bands(r.get("child_age_max"), r.get("infant_age_max"), defaults),
             "awaiting_prices": r["trip_plan_id"] in awaiting and bool(r["sellable"]),
             "price_options": dmcs.get(r["trip_plan_id"]),  # 1.24 (AA-1447): null = the tour has no DMC choice
+            "simulated_label": labels.get(r["trip_plan_id"]),  # 1.25 (AA-1471): null = a real price
         }
         for r in rows
     ]
