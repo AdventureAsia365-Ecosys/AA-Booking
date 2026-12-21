@@ -40,7 +40,8 @@ export interface PlanSupplier {
   id: string;
   code: string | null;
   company_name: string | null;
-  status: "active" | "inactive" | null;
+  /** AA-1455: a pending or inactive operating DMC blocks selling (can-operate rule N3). */
+  status: "pending" | "active" | "inactive" | null;
 }
 
 export interface TripPlanListItem {

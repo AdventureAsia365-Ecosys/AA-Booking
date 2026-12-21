@@ -54,6 +54,7 @@ import type { AssortmentPreview, AssortmentRule, Listed, PartnerTariff, PartnerT
 import type { PriceReadiness, ReadinessItem, ReadinessStatus } from "../../lib/api/priceReadiness";
 import type { ParamVersion, PolicyListing, PolicyParam } from "../../lib/api/policyParams";
 import type { ComponentSuggestions, NextStep, PlanComponents, SuggestionCandidate, Workbench, WorkbenchItem } from "../../lib/api/priceWorkbench";
+import type { DmcSuggestions, TourDmcs, TourHotels } from "../../lib/api/tourChoices";
 import type { HolidayEvent, Person, PlanCalendar, PriceVersion, SeasonCalendar, SeasonCode, VersionDetail, VersionList } from "../../lib/api/priceVersions";
 import type { OrphanedPlanItem, PriceMatrix, TripPlanDetail, TripPlanFacets, TripPlanListItem } from "../../lib/api/tripPlans";
 import type {
@@ -1458,6 +1459,38 @@ function tripPlan(i: number): TripPlanListItem {
 }
 
 // AA-996 slice 2: one trip plan with its CIS content (long text) and the price matrix (priced and hand rows).
+// AA-1455: the tour page's "DMCs & hotels" tab. CHOICES_PLAN has a pending operating DMC (N3 blocks selling), two DMCs
+// with a ready package (the second hidden under "one"), one agency override, and two AA hotel nights: night 1 prices,
+// night 15 is past the 15-day tour's last night (flagged off the itinerary before the tour sync drops it).
+export const CHOICES_PLAN = "tour-01455";
+const DMC_A = uuid("d", 1455);
+const DMC_B = uuid("d", 1456);
+function tourDmcs(sourceId: string): TourDmcs {
+  return {
+    source_id: sourceId, trip_plan_id: uuid("p", 1455), dmc_display: "one", priced_by_package: true, chosen_supplier_id: DMC_A,
+    dmcs: [
+      { supplier_id: DMC_A, supplier_code: "SUP-001455", name: "Invented Lotus Valley Destination Management Company", service_id: uuid("s", 1455), chosen: true },
+      { supplier_id: DMC_B, supplier_code: "SUP-001456", name: "Invented Paper Kite Journeys", service_id: uuid("s", 1456), chosen: false },
+    ],
+    overrides: [{ id: uuid("e", 1455), partner_id: "pt-1", trip_plan_id: uuid("p", 1455), source_id: sourceId, dmc_display: "one", supplier_id: DMC_B,
+      supplier_name: "Invented Paper Kite Journeys", note: null, updated_by: "u-001", updated_at: NOW }],
+  };
+}
+function tourHotels(sourceId: string): TourHotels {
+  const night = (n: number, off: string | null) => ({
+    night_no: n, hotel_id: uuid("f", n), hotel_code: `HTL-00${1450 + n}`, hotel_name: "Invented Moonwell Garden Hotel", star_rating: 4,
+    room_type_id: uuid("f", 100 + n), room_type: "Deluxe Double",
+    replaces: { hotel_id: uuid("r", 1), hotel_code: "HTL-003101", hotel_name: "Invented Lagoon Riverside Boutique Retreat", star_rating: 4, room_type_id: uuid("r", 1) },
+    prices: off === null, reason: off === null ? null : "hotel_part_not_separate", off_itinerary: off, note: null, assigned_by: "u-001", updated_at: NOW,
+  });
+  return {
+    source_id: sourceId, trip_plan_id: uuid("p", 1455), hotel_display: "both", priced_by_package: false, itinerary_checked: true,
+    nights: [night(1, null), night(15, "night_after_the_last_day")],
+    overrides: [{ id: uuid("e", 1456), partner_id: "pt-2", trip_plan_id: uuid("p", 1455), source_id: sourceId, hotel_display: "dmc", note: null, updated_by: "u-001", updated_at: NOW }],
+  };
+}
+const DMC_SUGGESTIONS: DmcSuggestions = { view_ready: true, items: [] };
+
 function tripPlanDetail(sourceId: string): TripPlanDetail {
   return {
     ...tripPlan(1),
@@ -2700,6 +2733,9 @@ export function answer(method: string, path: string, query: URLSearchParams): Fi
   if (p === "pricing/partner-terms") return ok({ today: "2026-10-23", items: range(ROWS).map(partnerTerms) });
   if (p === "pricing/partner-rate-cards") return ok(RATE_CARDS);
   if (p.startsWith("pricing/partner-tariffs/")) return ok(TARIFF);
+  if (at(0) === "pricing" && at(1) === "tour-dmcs" && seg.length === 3) return ok(tourDmcs(at(2)));
+  if (at(0) === "pricing" && at(1) === "tour-hotels" && seg.length === 3) return ok(tourHotels(at(2)));
+  if (p === "pricing/tour-dmc-suggestions") return ok(DMC_SUGGESTIONS);
   if (p === "pricing/partner-assortment") return ok({ items: ASSORTMENT_RULES });
   if (p.startsWith("pricing/partner-assortment/") && p.endsWith("/preview")) return ok(ASSORTMENT_PREVIEW);
   if (p === "catalog/price-readiness") return ok(READINESS);
@@ -2806,6 +2842,10 @@ export function answer(method: string, path: string, query: URLSearchParams): Fi
   if (at(0) === "catalog" && at(1) === "trip-plans" && at(3) === "operability") return ok(operability(at(2)));
   if (at(0) === "catalog" && at(1) === "trip-plans" && at(3) === "departures" && seg.length === 4) return ok(planDepartures(at(2)));
   if (at(0) === "catalog" && at(1) === "departures" && at(3) === "allotments") return ok(departureAllotments(at(2)));
+  if (at(0) === "catalog" && at(1) === "trip-plans" && seg.length === 3 && at(2) === CHOICES_PLAN) {
+    const d = tripPlanDetail(at(2));
+    return ok({ ...d, supplier: { id: uuid("d", 1457), code: "SUP-001457", company_name: "Invented Saltmarsh Expeditions", status: "pending" } });
+  }
   if (at(0) === "catalog" && at(1) === "trip-plans" && seg.length === 3) return ok(tripPlanDetail(at(2)));
   if (p === "catalog/trip-plans") {
     if (query.get("orphaned") === "true") return ok(page(range(9).map(orphanedPlan), 9));

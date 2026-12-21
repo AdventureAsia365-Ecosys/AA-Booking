@@ -15,6 +15,8 @@
 // Photos) comes after. The header keeps the sellable pill and one primary action for the plan's next job: "Make
 // sellable" for a plan with prices that is not on sale, "Set up prices" (Price setup, filtered to this tour) for one
 // without; a sellable plan has no primary (Make not sellable and Use for trip case stay as secondary actions).
+// AA-1455: a "DMCs & hotels" tab (pricing.read; edits pricing.write): the operating DMC (not active blocks selling, N3),
+// the CIS suggestion with confirm, the DMCs and what agencies see, the AA hotel per night, and the agency overrides.
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -30,6 +32,8 @@ import { AgencyTermsPanel } from "./AgencyTermsPanel";
 import { CommercialDrawer } from "./CommercialDrawer";
 import { ComponentsPanel } from "./ComponentsPanel";
 import { DeparturesPanel } from "./DeparturesPanel";
+import { DmcPanel } from "./DmcPanel";
+import { HotelsPanel } from "./HotelsPanel";
 import { CIS_EDITOR_ROLES, SellableBadge, priceBasisLabel } from "./shared";
 import { UseForTripCaseModal } from "./UseForTripCaseModal";
 import { useSellableToggle } from "./useSellableToggle";
@@ -132,6 +136,8 @@ export function TripPlanDetailView({ sourceId, editOnOpen = false }: { sourceId:
     ...(canDepartures ? [{ key: "departures", label: t("Departures") }] : []),
     // AA-1091: the plan's hotels and services, with suggestions from the CIS itinerary (supply.read).
     ...(canDepartures ? [{ key: "components", label: t("Hotels & services") }] : []),
+    // AA-1455: the tour's DMCs and AA hotels per night, with the agency overrides (pricing.read).
+    ...(canPrice ? [{ key: "choices", label: t("DMCs & hotels") }] : []),
     { key: "overview", label: t("Tour content") },
     { key: "days", label: t("Day by day"), count: p?.days.length },
     { key: "photos", label: t("Photos"), count: p?.photos.length },
@@ -165,7 +171,16 @@ export function TripPlanDetailView({ sourceId, editOnOpen = false }: { sourceId:
         activeTab={tab}
         onTab={setTab}
       />
-      {tab === "components" && canDepartures ? (
+      {tab === "choices" && canPrice ? (
+        <div className="mx-auto grid max-w-[1440px] gap-5 px-4 py-6 sm:px-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <div className="min-w-0">
+            <DmcPanel plan={p} />
+          </div>
+          <div className="min-w-0">
+            <HotelsPanel plan={p} />
+          </div>
+        </div>
+      ) : tab === "components" && canDepartures ? (
         <div className="mx-auto max-w-[1100px] px-4 py-6 sm:px-8">
           <ComponentsPanel sourceId={sourceId} title={tx(p.title)} />
         </div>
@@ -200,7 +215,7 @@ export function TripPlanDetailView({ sourceId, editOnOpen = false }: { sourceId:
                       {p.supplier ? (
                         <span>
                           {p.supplier.company_name ?? p.supplier.code}
-                          {p.supplier.status === "inactive" && <span className="text-xs text-muted"> {t("(inactive)")}</span>}
+                          {p.supplier.status && p.supplier.status !== "active" && <span className="text-xs text-muted"> {t("(not active)")}</span>}
                         </span>
                       ) : (
                         "—"
