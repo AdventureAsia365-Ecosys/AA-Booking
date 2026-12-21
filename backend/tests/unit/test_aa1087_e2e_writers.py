@@ -128,6 +128,9 @@ def test_the_identities_and_their_writes_are_exactly_the_reviewed_ones() -> None
                     # tests/unit/test_aa1446_e2e_price_draft_repeat.py.
                     e2e_staff.PRICE_VERSION_CREATE,
                     e2e_staff.PRICE_VERSION_REPEAT,
+                    # A10e-12 (AA-1457): a SYNTHETIC tour's DMC / hotel choices and a synthetic agency's overrides;
+                    # tests/unit/test_aa1457_e2e_tour_choices.py.
+                    *e2e_staff.TOUR_CHOICES,
                     # A10e-3 (AA-1091 S280): the synthetic supply; tests/unit/test_aa1091_e2e_synthetic_supply.py.
                     e2e_staff.SUPPLIER_CREATE,
                     e2e_staff.SUPPLIER_DEACTIVATE,
@@ -222,6 +225,7 @@ def test_the_identities_and_their_writes_are_exactly_the_reviewed_ones() -> None
         e2e_staff.PRICE_VERSION_SUBMIT_IMPORT,  # A10e-10 (AA-1400)
         e2e_staff.PRICE_VERSION_CREATE,  # A10e-11 (AA-1446)
         e2e_staff.PRICE_VERSION_REPEAT,  # A10e-11 (AA-1446)
+        *e2e_staff.TOUR_CHOICES,  # A10e-12 (AA-1457)
     }
     path_checked = {
         w

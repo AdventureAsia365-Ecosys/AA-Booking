@@ -389,5 +389,14 @@
   `/booking/catalog/trip-plans/{source_id}/price-versions`) only on a synthetic plan (the A10e-2 plan rule), body
   the route's own fields with `copy_from` absent, `none` or `in_force`; and repeats a version (POST
   `…/price-versions/{id}/repeat`, no body) only when it is its own version of a synthetic plan. No grant.
+  A10e-12 (AA-1457, the live checks of several DMCs per tour and hotels like DMCs): the maker (no other E2E identity)
+  sends PUT `/booking/pricing/tour-dmcs/{source_id}`, PUT `/booking/pricing/tour-hotels/{source_id}`, PUT
+  `…/tour-hotels/{source_id}/nights/{night_no}`, PUT `/booking/pricing/partner-dmc-display` and PUT
+  `/booking/pricing/partner-hotel-display` only on a SYNTHETIC tour: the key is a canonical lower-case UUID, the A10e-2
+  plan rule holds, the plan is priced (a component or a DMC package) only by the maker's marked synthetic supply (every
+  DMC of a component's hotel too) and its chosen DMC is none or synthetic (`e2e_staff_tours.TOUR_SYNTHETIC_SQL`). A
+  named DMC is the maker's synthetic DMC, a night hotel is a synthetic hotel with its own room type, an override's
+  agency is synthetic in CIS and names one tour; no note on any of them. The deletes stay refused (`e2e_read_only`).
+  No grant (`contracting` holds `pricing.write`). Checks in `app/auth/e2e_staff_tours.py`.
 - Image scan (AA-879): Trivy in "Docker Build Check" fails on any fixable CRITICAL/HIGH finding (`ignore-unfixed`);
   accepted ones go into `.trivyignore` with a `# reason` line and `exp:YYYY-MM-DD` ≤ 90 days ahead.

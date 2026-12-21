@@ -65,7 +65,8 @@ agency payment recorded by one finance user and approved by another (maker-check
   package price (A10e-9); the checker's review-sheet batch approve and the maker's submit of one import file, its own
   versions of synthetic plans only (A10e-10, :mod:`app.auth.e2e_staff_pricing`); the maker's new draft version of a
   synthetic plan and "Repeat for next year" of its own version (A10e-11, :data:`PRICE_VERSION_CREATE`,
-  :data:`PRICE_VERSION_REPEAT`).
+  :data:`PRICE_VERSION_REPEAT`); the maker's DMC and hotel choices of a SYNTHETIC tour and a synthetic agency's
+  overrides for one (A10e-12, :data:`TOUR_CHOICES`, checked in :mod:`app.auth.e2e_staff_tours`).
 
 - **Policy decisions and bills (A10e-6, AA-1175 / AA-1158 S290).** The checker approves or rejects only the E2E owner's
   (A10h) group-size band changes; the maker enters a bill only for its synthetic supplier on a synthetic agency's case,
@@ -198,6 +199,13 @@ SUPPLIER_REQUEST_WITHDRAW = ("POST", "/booking/b2b-desk/supplier-requests/{ref}/
 SUPPLIER_REQUEST_DESK = (SUPPLIER_REQUEST_ANSWER, SUPPLIER_REQUEST_WITHDRAW)  # the staff identity's desk writes
 QUICK_ADD = ("POST", "/booking/suppliers/quick-add")  # A10e-9 (AA-1381 S307): a marked pending DMC + its open draft
 PACKAGE_PRICE = ("POST", "/booking/suppliers/{supplier_ref}/package-price")  # A10e-9: its synthetic DMC, synthetic tour
+# A10e-12 (AA-1457 S318): a SYNTHETIC tour's DMC and hotel choices, and a synthetic agency's overrides for one tour.
+TOUR_DMCS = ("PUT", "/booking/pricing/tour-dmcs/{source_id}")
+TOUR_HOTELS = ("PUT", "/booking/pricing/tour-hotels/{source_id}")
+TOUR_NIGHT_HOTEL = ("PUT", "/booking/pricing/tour-hotels/{source_id}/nights/{night_no}")
+PARTNER_DMC_DISPLAY = ("PUT", "/booking/pricing/partner-dmc-display")
+PARTNER_HOTEL_DISPLAY = ("PUT", "/booking/pricing/partner-hotel-display")
+TOUR_CHOICES = (TOUR_DMCS, TOUR_HOTELS, TOUR_NIGHT_HOTEL, PARTNER_DMC_DISPLAY, PARTNER_HOTEL_DISPLAY)
 
 # Allowed writes whose body is fixed: anything else in the body is 403 e2e_read_only (no capacity, rule or status
 # change other than the cancel itself).
@@ -230,6 +238,11 @@ BODY_CHECKS: Mapping[tuple[str, str], Callable[[Any], bool]] = MappingProxyType(
         PRICE_VERSION_SUBMIT_IMPORT: bodies.reason_body_ok,  # A10e-10
         PRICE_VERSION_CREATE: bodies.draft_create_body_ok,  # A10e-11
         PRICE_VERSION_REPEAT: bodies.no_body,  # A10e-11
+        TOUR_DMCS: bodies.tour_dmcs_body_ok,  # A10e-12
+        TOUR_HOTELS: bodies.tour_hotels_body_ok,  # A10e-12
+        TOUR_NIGHT_HOTEL: bodies.night_hotel_body_ok,  # A10e-12
+        PARTNER_DMC_DISPLAY: bodies.partner_dmc_body_ok,  # A10e-12
+        PARTNER_HOTEL_DISPLAY: bodies.partner_hotel_body_ok,  # A10e-12
     }
 )
 
@@ -321,6 +334,7 @@ E2E_WRITERS: Mapping[str, E2EWriter] = MappingProxyType(
                     SUPPLIER_REQUEST_ANSWER,  # A10e-7: its synthetic supplier's request of a synthetic agency
                     QUICK_ADD,  # A10e-9: a marked DMC (its own, so package price and deactivate reach it)
                     PACKAGE_PRICE,  # A10e-9: its synthetic DMC's open package draft, a synthetic trip plan
+                    *TOUR_CHOICES,  # A10e-12: a SYNTHETIC tour's DMC / hotel choices (app.auth.e2e_staff_tours)
                 }
             ),
             # A10e-5: entering a desk booking needs b2b_desk.book (admin, sales), held by this one request only.
@@ -516,6 +530,7 @@ RECORD_CHECKED: frozenset[str] = frozenset(
     {HOTEL_SUPPLIER_LINK[1], DESK_ENTRY[1], SUPPLIER_REQUEST_ANSWER[1], SUPPLIER_REQUEST_WITHDRAW[1], PACKAGE_PRICE[1]}
     | {CONTRACT_STATUS[1]}  # A10e-9: the contract (A10e-3 rule) and, for a publish, the tours it relinks
     | {PRICE_VERSION_APPROVE_BATCH[1], PRICE_VERSION_SUBMIT_IMPORT[1]}  # A10e-10 (app.auth.e2e_staff_pricing)
+    | {route for _, route in TOUR_CHOICES}  # A10e-12 (app.auth.e2e_staff_tours)
 )  # A10e-8: the withdraw as the answer; A10e-9: the package price (its DMC from the path, its tour from the body)
 # A10e-6: policy decisions and supplier bills (app.auth.e2e_staff_finance.check_record).
 FINANCE_CHECKED: frozenset[str] = frozenset({POLICY_APPROVE[1], POLICY_REJECT[1], BILL_CREATE[1], BILL_APPROVE[1]})
