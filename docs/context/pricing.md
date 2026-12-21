@@ -574,8 +574,14 @@ chooses what agencies see (`app.b2b.hotel_choice`).
   night now sleeps at another destination), audited `trip_plan.hotel_assignment_dropped` (`hotels` in the run's
   result; a catalog error skips the step and the run is `degraded`). The root tour sync check
   `booking_hotel_assignment_off_itinerary` counts what is left.
-- Not built: the staff UI (a "Hotels" panel on the tour and the agency Commercial panel), the cost sheet and matrix
-  RRP on the AA hotels (the tour's matrix stays the DMC hotels').
+- **Staff screens** (AA-1455): the tour page's "DMCs & hotels" tab (`pricing.read`; edits `pricing.write`, picking a
+  hotel also `supply.read`) lists one row per night (the DMC hotel of the tour's components, the AA hotel, whether it
+  prices and why not), flags a night that left the itinerary before the sync drops it (`off_itinerary` per night in
+  `GET /booking/pricing/tour-hotels/{source_id}`, the sync's own rule; `itinerary_checked` false while the catalog
+  cannot be read), sets the tour's choice, picks or removes an AA hotel (the API's 422 reason shown) and the agency
+  overrides of this tour.
+- Not built: the agency Commercial panel (every-tour overrides), the cost sheet and matrix RRP on the AA hotels (the
+  tour's matrix stays the DMC hotels').
 
 ## Suggested operating DMC from the CIS tour-supplier link (AA-1438, bk-105)
 
@@ -593,7 +599,8 @@ operating DMC (`trip_plans.supplier_id`, bk-032). Service `app/catalog/tour_dmc_
 - **`GET /booking/pricing/tour-dmc-suggestions`** (`pricing.read`, `?state=pending|set|none`): every CIS trip plan
   with its supplier now, the suggestion (`id`, `code`, `name`), the reason, the CIS supplier and the state (`pending`:
   no supplier and a suggestion; `set`: staff set one, `matches` says whether it is the suggestion; `none`), and the
-  totals of the whole list.
+  totals of the whole list. AA-1455: `?source_id=` reads one tour (the tour page's DMCs panel; its totals are that
+  tour's).
 - **`POST …/confirm`** (`pricing.write`): `items` (`source_id` + the suggested `supplier_id` it confirms; a plan whose
   suggestion changed since is skipped `suggestion_changed`) or `all_pending: true`. Only an empty `supplier_id` is
   filled (the UPDATE requires it NULL): a supplier staff set is never overwritten. At most `tour_dmc_confirm_max`
@@ -607,8 +614,10 @@ operating DMC (`trip_plans.supplier_id`, bk-032). Service `app/catalog/tour_dmc_
   shows the suggested DMC's code in the Tours "Supplier code" cell of a plan without a supplier, with a note; the
   hidden export base keeps the empty value, so uploading the file unchanged sets the suggestion through the import's
   own checks and audit, and clearing the cell leaves the plan without a supplier.
-- Staff only: the agency API never names a DMC (root ADR 0024 d13, `test_b2b_data_filter`). The staff screens are a
-  later slice.
+- Staff only: the agency API never names a DMC (root ADR 0024 d13, `test_b2b_data_filter`). Staff screen (AA-1455):
+  the tour page's DMCs panel shows the operating DMC and its status (not active blocks selling, N3), the suggestion of
+  a tour with no operating DMC and its Confirm (`pricing.write`), the DMCs with a ready package (default, "Make
+  default", shown / hidden under the tour's choice) and the agency overrides of the tour.
 - **Who runs the bulk confirm on Dev**: the A10h E2E owner (`app.auth.e2e_owner`), a plain administrator session on
   Dev (Dev data is simulated, so a catalogue-wide confirm is allowed and reversible with `undo`). The read-only E2E
   admin (A10a) and every A10e writer (fixed route allow-lists, synthetic plans only) are refused 403 `e2e_read_only`

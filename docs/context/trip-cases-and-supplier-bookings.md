@@ -190,7 +190,9 @@
   (unless in `trip_plans.no_hotel_nights`), N2 a component without a published rate in the next 365 days (at the quote:
 up to `max(today + 365, service date + days)`, so a tour quoted for a season past the horizon is judged on that
 season's rates; the readiness report keeps 365 days), N3 a supplier
-  not active or an inactive room type / hotel / service. Warnings only: N4 a hotel destination change with no transfer
+  not active or an inactive room type / hotel / service, or (AA-1455, S318 tech lead decision) the tour's operating DMC
+  (`trip_plans.supplier_id`) not active, whatever prices the tour (key `N3:operator:<code>`, never covered by a sale
+  exception; the workbench and the tour page's DMCs panel say why). Warnings only: N4 a hotel destination change with no transfer
   that day, N5 a guide on some days only. A line on a fixed departure is not checked. The admin **sale exception**
   (`trip_plan_operable_overrides`, `operable_exception.approve` = administrator, approve class: never a custom role)
   covers the exact N1 / N3-supplier findings listed when it was made, until it expires (default 14 days, at most 30:
