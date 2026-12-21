@@ -17,7 +17,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { answer, CLOCK } from "./fixtures";
+import { answer, CHOICES_PLAN, CLOCK } from "./fixtures";
 import { OUT } from "./paths";
 
 type Collected = { unmocked: string[]; consoleErrors: string[]; writes: string[] };
@@ -159,6 +159,26 @@ for (const width of [1440, 390] as const) {
       expect(text).toContain("15 days / 14 nights");
       expect(text).toContain("11+ pax");
       await shot(page, "detail", width);
+      await fits(page, c);
+    });
+
+    // AA-1455: the "DMCs & hotels" tab: N3 says selling is blocked by the pending operating DMC, the default DMC and the
+    // hidden one, the agency override by agency name, one row per night and the night off the itinerary flagged.
+    test(`trip plan DMCs and hotels at ${width}`, async ({ page, baseURL }) => {
+      const c = await prepare(page, baseURL!);
+      await open(page, `/catalog/trip-plans/${CHOICES_PLAN}?tab=choices`, '[data-testid="hotel-nights"]', c);
+      await expect(page.getByRole("tab", { name: "DMCs & hotels" })).toHaveAttribute("aria-selected", "true");
+      await expect(page.getByTestId("dmc-operator-blocked")).toContainText("SUP-001457 is not active (pending)");
+      const dmcs = page.getByTestId("dmc-list");
+      await expect(dmcs.locator("li").first()).toContainText("Default");
+      await expect(dmcs.locator("li").nth(1)).toContainText("Hidden from agencies");
+      await expect(page.getByTestId("dmc-overrides")).toContainText("only Invented Paper Kite Journeys");
+      const nights = page.getByTestId("hotel-nights").locator("li");
+      await expect(nights).toHaveCount(15); // nights 1..14 of a 15-day tour, then night 15 off the itinerary
+      await expect(nights.first()).toContainText("Prices today");
+      await expect(nights.last()).toContainText("Off the itinerary");
+      await expect(page.getByTestId("hotel-overrides")).toBeVisible();
+      await shot(page, "dmcs-hotels", width);
       await fits(page, c);
     });
   });

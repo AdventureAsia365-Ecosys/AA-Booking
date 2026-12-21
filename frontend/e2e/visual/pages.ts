@@ -87,6 +87,8 @@ export const PAGES: VisualPage[] = [
   { slug: "destinations", route: "/catalog/destinations", path: "/catalog/destinations", auth: "staff" },
   { slug: "trip-plans", route: "/catalog/trip-plans", path: "/catalog/trip-plans", auth: "staff" },
   { slug: "trip-plan", route: "/catalog/trip-plans/[sourceId]", path: "/catalog/trip-plans/tour-00001", auth: "staff" },
+  // AA-1455: the tour's DMCs and hotels per night (a pending operating DMC, an agency override, a night off the itinerary).
+  { slug: "trip-plan-dmcs-hotels", route: "/catalog/trip-plans/[sourceId]", path: "/catalog/trip-plans/tour-01455?tab=choices", auth: "staff" },
   { slug: "hotels", route: "/hotels", path: "/hotels", auth: "staff" },
   { slug: "hotel", route: "/hotels/[code]", path: "/hotels/HTL-000001", auth: "staff" },
   { slug: "notifications", route: "/notifications", path: "/notifications", auth: "staff" },

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { groupFindings, nightRanges } from "../app/(staff)/pricing/workbench/_parts/operableText.ts";
+import { findingText, groupFindings, nightRanges } from "../app/(staff)/pricing/workbench/_parts/operableText.ts";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
@@ -58,4 +58,14 @@ test("the drawer shows no rule codes and keeps the night boxes behind a toggle",
   assert.doesNotMatch(src, /\(\{f\.rule\}\)|\{f\.rule\}/, "no rule code such as (N1) next to a finding");
   assert.match(src, /groupFindings\(data\.findings\)/);
   assert.match(src, /aria-expanded=\{shown\}/);
+});
+
+test("AA-1455: a tour whose operating DMC is not active reads as such, not as a component supplier", () => {
+  const t = (key, value) => key.replace("{0}", value);
+  const operator = { rule: "N3", level: "block", key: "N3:operator:SUP-000077", detail: "the operating DMC SUP-000077 is not active (pending)", overridable: false, covered: false };
+  assert.equal(findingText(operator, t), "The operating DMC SUP-000077 is not active");
+  assert.equal(findingText(other("N3:supplier:SUP-000045", "N3"), t), "Supplier SUP-000045 is not active");
+  for (const file of ["NoHotelNights", "OperableCell", "SellExceptionDrawer"]) {
+    assert.match(read(`app/(staff)/pricing/workbench/_parts/${file}.messages.ts`), /"The operating DMC \{0\} is not active"/);
+  }
 });

@@ -170,6 +170,9 @@ async def test_the_list_suggests_only_a_dmc_that_can_operate(world: dict[str, An
         facts = await price_import_pack.export_facts(conn, KEYS)
     assert facts[KEYS[0]]["suggested_supplier_code"] == luma and facts[KEYS[0]]["supplier_code"] is None
     assert "suggested_supplier_code" not in facts[KEYS[5]]  # a supplier staff set is never prefilled over
+    async with pool.acquire() as conn:  # AA-1455: one tour (the tour page's DMC panel), its own totals
+        one = await sug.suggestions(conn, sug.PENDING, KEYS[0])
+    assert [i["source_id"] for i in one["items"]] == [KEYS[0]] and one["totals"][sug.PENDING] == 1
 
 
 async def test_confirm_fills_empty_suppliers_audited_capped_and_undoable(

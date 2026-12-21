@@ -22,6 +22,8 @@ import "@/app/(staff)/catalog/trip-plans/_parts/AgencyTermsPanel.messages";
 import "@/app/(staff)/catalog/trip-plans/_parts/CommercialDrawer.messages";
 import "@/app/(staff)/catalog/trip-plans/_parts/ComponentsPanel.messages";
 import "@/app/(staff)/catalog/trip-plans/_parts/DeparturesPanel.messages";
+import "@/app/(staff)/catalog/trip-plans/_parts/DmcPanel.messages";
+import "@/app/(staff)/catalog/trip-plans/_parts/HotelsPanel.messages";
 import "@/app/(staff)/catalog/trip-plans/_parts/OrphanedPlans.messages";
 import "@/app/(staff)/catalog/trip-plans/_parts/PriceChainPanel.messages";
 import "@/app/(staff)/catalog/trip-plans/_parts/PriceMatrixEditor.messages";

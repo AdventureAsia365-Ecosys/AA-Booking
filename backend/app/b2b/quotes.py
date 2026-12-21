@@ -67,7 +67,8 @@
   its ``double_dinner`` warnings (1.16, AA-1369: also each answer line's ``warnings``; the price is the rates'),
   ``price_note.child_room`` how the children beyond the room mix were priced.
 - **Hand price versions** (AA-1189 D3, contract 1.9, :mod:`app.b2b.hand_price`): a tour without components is priced
-  from its published b2b version row (``price_version_id``, ``provisional``, hashed; no operability check).
+  from its published b2b version row (``price_version_id``, ``provisional``, hashed; of the operability check only the
+  operating DMC must be active, AA-1455).
 - **Stored append-only** (``b2b_quotes`` + ``b2b_quote_lines``): the net behind each line is kept as ``net_cost_usd``
   (``conf:commercial``) and never serialised. Nothing named ``supplier_net`` exists (ADR 0005a decision 2, Fix B19).
 """
@@ -653,17 +654,15 @@ async def quote_in(
     # price_not_published when no published row holds a line's date and party: app.b2b.hand_price).
     hand = await _hand_rows(conn, lines, currency, on)
     # AA-1149 (B13): a tailor-made tp: line of a tour that cannot be operated is refused (422 invalid, the findings);
-    # a line priced from a version has no component to check (AA confirms it by hand: D3).
+    # a line priced from a version has no component to check (AA confirms it by hand: D3), so it and a fixed-departure
+    # line get the operating DMC check alone (AA-1455: a pending / inactive operating DMC blocks every sale).
     covered_by = await operability.require_for_quote(
         conn,
-        [
-            (x.ask.line_ref, None if x.ask.line_ref in hand else _line_plan(x.ask.component_id), x.departure_id,
-             x.ask.service_date)
-            for x in lines
-        ],
+        [(x.ask.line_ref, _line_plan(x.ask.component_id), x.departure_id, x.ask.service_date) for x in lines],
         on=on,
         now=now,
-    )  # fmt: skip
+        hand=frozenset(hand),
+    )
     addon_min = await check_addon_rules(conn, [line.ask for line in lines], now)
     costs = await _line_costs(conn, lines, hand, pricing_policy)
     for x, lc in zip(lines, costs, strict=True):  # AA-1355 (S308): a supplier's minimum party is a note, not a rule

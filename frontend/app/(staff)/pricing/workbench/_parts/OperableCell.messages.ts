@@ -18,6 +18,7 @@ export const MSG = phrasebook(
     "Night {0} has no hotel": (...a: unknown[]) => `Night ${a[0]} has no hotel`,
     "Nights {0} to {1} have no hotel": (...a: unknown[]) => `Nights ${a[0]} to ${a[1]} have no hotel`,
     "Supplier {0} is not active": (...a: unknown[]) => `Supplier ${a[0]} is not active`,
+    "The operating DMC {0} is not active": (...a: unknown[]) => `The operating DMC ${a[0]} is not active`,
     "Day {0}: the hotel moves with no transfer": (...a: unknown[]) => `Day ${a[0]}: the hotel moves with no transfer`,
   },
   {
@@ -32,6 +33,7 @@ export const MSG = phrasebook(
     "Night {0} has no hotel": (...a: unknown[]) => `Đêm ${a[0]} chưa có khách sạn`,
     "Nights {0} to {1} have no hotel": (...a: unknown[]) => `Đêm ${a[0]} đến ${a[1]} chưa có khách sạn`,
     "Supplier {0} is not active": (...a: unknown[]) => `Nhà cung cấp ${a[0]} chưa hoạt động`,
+    "The operating DMC {0} is not active": (...a: unknown[]) => `DMC vận hành ${a[0]} chưa hoạt động`,
     "Day {0}: the hotel moves with no transfer": (...a: unknown[]) => `Ngày ${a[0]}: đổi khách sạn sang nơi khác mà không có xe đưa đón`,
   },
   ),
