@@ -238,7 +238,8 @@ async def check_record(
     method: str | None = None,
 ) -> bool:
     """A10e-5: True only when the write of :data:`app.auth.e2e_staff.RECORD_CHECKED` touches synthetic records only.
-    ``method`` reaches the A10e-12 tour checks only (a removal shares the night hotel path with its PUT)."""
+    ``method`` (the request's) reaches the A10e-12 tour checks only: a removal shares the night hotel path with its PUT;
+    None is never a removal."""
     if route == HOTEL_SUPPLIER_LINK[1]:
         return await _link_synthetic(conn, params, body)
     if route == DESK_ENTRY[1]:

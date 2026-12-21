@@ -211,7 +211,7 @@ async def check_record(
     """A10e-12: True only when the write touches a SYNTHETIC tour and, where named, a synthetic agency and the maker's
     synthetic DMC or hotel. A removal (``method`` DELETE) checks the stored row it removes the same way (AA-1455)."""
     data: Mapping[str, Any] = body if isinstance(body, dict) else {}
-    removal = method == "DELETE"
+    removal = isinstance(method, str) and method.upper() == "DELETE"
     if removal and route not in REMOVAL_ROUTES:
         return False
     if route in OVERRIDE_ROW_SQL:
