@@ -236,8 +236,9 @@ def test_the_service_gets_converted_values(calls: list[Any], as_role: Any) -> No
     assert c.post(f"{BASE}/confirm", json={"items": items}).status_code == 200
     assert c.post(f"{BASE}/confirm", json={"all_pending": True}).status_code == 200
     assert c.post(f"{BASE}/undo", json={"batch_id": BATCH}).status_code == 200
-    (_, get_args), (_, explicit), (_, every), (_, undo) = calls
-    assert get_args == ("pending",)
+    assert c.get(f"{BASE}?source_id=t-1").status_code == 200  # AA-1455: one tour (the DMC panel)
+    (_, get_args), (_, explicit), (_, every), (_, undo), (_, one) = calls
+    assert get_args == ("pending", None) and one == (None, "t-1")
     assert explicit[1] == [{"source_id": "t-1", "supplier_id": NEW}] and every[1] is None
     assert undo[1] == BATCH
 

@@ -178,11 +178,14 @@ async def _items(conn: asyncpg.Connection, source_ids: Sequence[str] | None = No
     return [item_of(r, suppliers) for r in rows]
 
 
-async def suggestions(conn: asyncpg.Connection, state: str | None = None) -> dict[str, Any]:
-    """Every CIS trip plan with its suggestion (``state`` filters the items, never the totals)."""
+async def suggestions(
+    conn: asyncpg.Connection, state: str | None = None, source_id: str | None = None
+) -> dict[str, Any]:
+    """Every CIS trip plan with its suggestion (``state`` filters the items, never the totals). AA-1455: ``source_id``
+    reads one tour only (the staff tour page's DMC panel); the totals are then that tour's."""
     if not await liveness.view_ready(conn, VIEW):
         return {"view_ready": False, "items": [], "totals": totals(())}
-    items = await _items(conn)
+    items = await _items(conn, [source_id] if source_id is not None else None)
     return {
         "view_ready": True,
         "items": [it for it in items if state is None or it["state"] == state],

@@ -10,7 +10,8 @@ the DMC's hotel), AA assigning an independent hotel to that night, and AA choosi
 - An amendment of the AA option's quote keeps the AA hotel after AA unassigns the night (the line's own record).
 - An agency override "dmc" hides the AA option from that agency only (its ref is 422 ``invalid``).
 - "aa": the tariff rows carry the AA option, with no RRP (the matrix RRP is the DMC hotels').
-- Every change is audited; the trip plan sync drops the assignment once its night leaves the itinerary.
+- Every change is audited; the staff view flags a night that left the itinerary (AA-1455) and the trip plan sync
+  drops it.
 
 Reuses the bk-020 fixtures (a one-day tour: a DMC room and a transfer). All names and places are invented."""
 
@@ -272,7 +273,12 @@ async def test_aa_assigns_an_independent_hotel_and_chooses_what_agencies_see(
             "partner_hotel_display.removed"} <= actions  # fmt: skip
 
     # 7. The itinerary shrinks to one day: the sync drops the night, audited; the tour prices with its DMC hotel.
+    # AA-1455: before the sync runs, the staff view flags the night that left the itinerary (the Hotels panel).
+    kept = await _ok(await c.get(f"/pricing/tour-hotels/{SOURCE_ID}", headers=staff))
+    assert kept["itinerary_checked"] and [n["off_itinerary"] for n in kept["nights"]] == [None]
     await admin.execute("UPDATE catalog.v_tour SET duration_days = 1 WHERE source_id = $1", SOURCE_ID)
+    flagged = await _ok(await c.get(f"/pricing/tour-hotels/{SOURCE_ID}", headers=staff))
+    assert [n["off_itinerary"] for n in flagged["nights"]] == ["night_after_the_last_day"]
     out = await trip_plan_sync.run(await db.pool())
     assert out["hotels"] == {"checked": 1, "dropped": 1, "route": True} and out["outcome"] == "ok"
     assert await admin.fetchval("SELECT count(*) FROM booking.trip_plan_hotel_assignments") == 0

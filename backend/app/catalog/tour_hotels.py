@@ -144,6 +144,8 @@ LEFT JOIN LATERAL (SELECT v.tour_id, v.duration_days FROM catalog.v_tour v
                    WHERE v.source_system = p.source_system AND v.source_id = p.source_id LIMIT 1) t ON true
 ORDER BY a.trip_plan_id, a.night_no
 """
+# AA-1455: the same read for one plan, so the staff view flags a night the next tour sync will drop.
+PLAN_ITINERARY_SQL = ITINERARY_SQL.replace("ORDER BY", "WHERE a.trip_plan_id = $1::uuid\nORDER BY")
 ROUTE_COLUMN = """(SELECT r.overnight_destination_id::text FROM catalog.v_tour_day_route r
         WHERE r.tour_id = t.tour_id AND r.day_index = a.night_no LIMIT 1)"""
 OVERRIDES_SQL = """
@@ -245,7 +247,7 @@ def refuse(reason: str) -> Invalid:
     return Invalid(reason, REASONS[reason])
 
 
-def _night_out(row: Mapping[str, Any], priced_by_package: bool) -> dict[str, Any]:
+def _night_out(row: Mapping[str, Any], priced_by_package: bool, off: Mapping[int, str] | None = None) -> dict[str, Any]:
     reason = live_refusal(row, priced_by_package)
     dmc = None
     if row["dmc_room_type_id"] is not None:
@@ -267,6 +269,9 @@ def _night_out(row: Mapping[str, Any], priced_by_package: bool) -> dict[str, Any
         "replaces": dmc,
         "prices": reason is None,
         "reason": reason,
+        # AA-1455: why the next tour sync drops this night (it left the itinerary); None = it is in the itinerary
+        # (or the catalog could not say: ``itinerary_checked`` false).
+        "off_itinerary": (off or {}).get(int(row["night_no"])),
         "note": row["note"],
         "assigned_by": row["assigned_by"],
         "updated_at": row["updated_at"],
@@ -297,14 +302,29 @@ async def view(conn: asyncpg.Connection, source_id: str, on: date) -> dict[str, 
     plan = await _plan(conn, source_id)
     packaged = plan["id"] in await package_rates.priced_by_package(conn, [plan["id"]], on)
     rows = (await nights(conn, [plan["id"]])).get(plan["id"], [])
+    off = await _off_itinerary(conn, plan["id"]) if rows else {}
     return {
         "source_id": plan["source_id"],
         "trip_plan_id": plan["id"],
         "hotel_display": plan["hotel_display"],
         "priced_by_package": packaged,
-        "nights": [_night_out(r, packaged) for r in rows],
+        "itinerary_checked": off is not None,
+        "nights": [_night_out(r, packaged, off) for r in rows],
         "overrides": [dict(r) for r in await conn.fetch(OVERRIDES_SQL, None, plan["id"])],
     }
+
+
+async def _off_itinerary(conn: asyncpg.Connection, plan_id: str) -> dict[int, str] | None:
+    """AA-1455: each assigned night of one plan that left the itinerary, with why (:func:`off_itinerary`, the rule
+    the tour sync drops it by); None when the catalog cannot be read now (nothing is flagged then). The read runs in
+    a savepoint, so a catalog error never aborts the caller's write transaction."""
+    try:
+        async with conn.transaction():
+            route = ROUTE_COLUMN if await liveness.view_ready(conn, ROUTE_VIEW) else "NULL::text"
+            rows = await conn.fetch(PLAN_ITINERARY_SQL.format(route=route), plan_id)
+    except CATALOG_ERRORS:
+        return None
+    return {int(r["night_no"]): why for r in rows if (why := off_itinerary(r)) is not None}
 
 
 async def _candidate(

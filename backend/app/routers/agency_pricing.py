@@ -318,11 +318,15 @@ async def set_tour_dmcs(
 
 @router.get("/tour-dmc-suggestions")
 async def list_tour_dmc_suggestions(
-    _: CanPrice, pool: Pool, state: Literal["pending", "set", "none"] | None = None
+    _: CanPrice,
+    pool: Pool,
+    state: Literal["pending", "set", "none"] | None = None,
+    source_id: Annotated[str | None, Query(min_length=1, max_length=128)] = None,
 ) -> dict[str, Any]:
-    """Every CIS trip plan: its supplier now, the suggested DMC and why (``cis_link``, ``merged_from_hidden``)."""
+    """Every CIS trip plan (or one tour, ``source_id``: AA-1455): its supplier now, the suggested DMC and why
+    (``cis_link``, ``merged_from_hidden``)."""
     async with pool.acquire() as conn:
-        return await tour_dmc_suggest.suggestions(conn, state)
+        return await tour_dmc_suggest.suggestions(conn, state, source_id)
 
 
 @router.post("/tour-dmc-suggestions/confirm")
