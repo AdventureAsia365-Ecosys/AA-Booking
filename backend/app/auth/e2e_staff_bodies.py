@@ -1,4 +1,4 @@
-"""Body checks of the Dev-only E2E writers (root ADR 0006a A10e-1..A10e-10), beside :mod:`app.auth.e2e_staff`.
+"""Body checks of the Dev-only E2E writers (root ADR 0006a A10e-1..A10e-12), beside :mod:`app.auth.e2e_staff`.
 
 A leaf module: pure functions of the parsed JSON body, no database, no import of the auth core.
 :mod:`app.auth.e2e_staff` maps each allow-listed write to one of them (``BODY_CHECKS``) and runs it before any DB access
@@ -239,3 +239,46 @@ def draft_create_body_ok(body: Any) -> bool:
     copy_from = body.get("copy_from", "in_force")
     # A list or object is unhashable: check the type first so the fence refuses with 403, never a 500.
     return isinstance(copy_from, str) and copy_from in _DRAFT_COPY_FROM
+
+
+# A10e-12 (AA-1457, S318): a SYNTHETIC tour's DMC and hotel choices and a synthetic agency's override for one tour.
+# Only the route's own fields (its model checks the values); never a note (no free text is written by an E2E
+# identity), and an agency override names its tour (never "every tour"). The records are checked in
+# :mod:`app.auth.e2e_staff_tours`.
+_TOUR_DMC_FIELDS = frozenset({"dmc_display", "supplier_id"})
+_NIGHT_HOTEL_FIELDS = frozenset({"hotel_id", "room_type_id"})
+_PARTNER_DMC_FIELDS = frozenset({"partner_id", "source_id", "dmc_display"})
+_PARTNER_HOTEL_FIELDS = frozenset({"partner_id", "source_id", "hotel_display"})
+
+
+def tour_dmcs_body_ok(body: Any) -> bool:
+    """``{"dmc_display": …}`` with an optional ``supplier_id``."""
+    return _fields_ok(body, frozenset({"dmc_display"}), _TOUR_DMC_FIELDS)
+
+
+def tour_hotels_body_ok(body: Any) -> bool:
+    """Exactly ``{"hotel_display": …}``."""
+    return isinstance(body, dict) and set(body) == {"hotel_display"}
+
+
+def night_hotel_body_ok(body: Any) -> bool:
+    """``{"hotel_id": …, "room_type_id": …}``; a ``note`` only when null."""
+    return _fields_ok(body, _NIGHT_HOTEL_FIELDS, _NIGHT_HOTEL_FIELDS | {"note"}) and body.get("note") is None
+
+
+def _override_ok(body: Any, required: frozenset[str], allowed: frozenset[str]) -> bool:
+    return (
+        _fields_ok(body, required, allowed | {"note"})
+        and body.get("note") is None
+        and isinstance(body["source_id"], str)
+    )
+
+
+def partner_dmc_body_ok(body: Any) -> bool:
+    """One agency, one tour (``source_id`` a string), the mode and an optional ``supplier_id``; a null note only."""
+    return _override_ok(body, _PARTNER_DMC_FIELDS, _PARTNER_DMC_FIELDS | {"supplier_id"})
+
+
+def partner_hotel_body_ok(body: Any) -> bool:
+    """One agency, one tour (``source_id`` a string) and the mode; a null note only."""
+    return _override_ok(body, _PARTNER_HOTEL_FIELDS, _PARTNER_HOTEL_FIELDS)
