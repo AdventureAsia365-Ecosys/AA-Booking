@@ -33,8 +33,9 @@ The removals the staff tour page offers (AA-1455 S318) check the stored row the 
   override (:data:`DMC_OVERRIDE_SQL`, :data:`HOTEL_OVERRIDE_SQL`) is for one tour, its agency is synthetic, its tour
   is synthetic and, for a DMC override, its ``supplier_id``, when set, is the maker's synthetic DMC.
 
-Fail closed: a malformed id, an unknown record, a night with no AA hotel, an override for every tour, a missing view column or a database error answer False (403
-``e2e_synthetic_only``). TEMPORARY: removed with the A10 family at go-live (AA-1054), with :mod:`app.auth.e2e_staff`.
+Fail closed: a malformed id, an unknown record, a night with no AA hotel, an override for every tour, a missing view
+column or a database error answer False (403 ``e2e_synthetic_only``). TEMPORARY: removed with the A10 family at go-live
+(AA-1054), with :mod:`app.auth.e2e_staff`.
 """
 
 from __future__ import annotations

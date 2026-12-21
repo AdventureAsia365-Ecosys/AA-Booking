@@ -7,7 +7,8 @@ Refused: a tour nothing prices, a tour a real DMC's package or a hotel also link
 synthetic package), a tour a real agency quoted, a tour whose chosen DMC is real, a key in another spelling, an unknown
 key. The overrides also need a synthetic agency; a DMC choice a synthetic DMC; a night hotel a synthetic hotel with its
 own room type. AA-1455 (S318): a removal checks the stored row the same way (a night's stored hotel; an override's
-agency, tour and DMC; an override for every tour or an unknown id is refused). ``catalog.v_tenant_account_v1`` (CIS 357 + 401) is stood in by a plain table. All names are invented.
+agency, tour and DMC; an override for every tour or an unknown id is refused). ``catalog.v_tenant_account_v1`` (CIS
+357 + 401) is stood in by a plain table. All names are invented.
 """
 
 from __future__ import annotations
