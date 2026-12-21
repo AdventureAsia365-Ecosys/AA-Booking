@@ -396,7 +396,12 @@
   plan rule holds, the plan is priced (a component or a DMC package) only by the maker's marked synthetic supply (every
   DMC of a component's hotel too) and its chosen DMC is none or synthetic (`e2e_staff_tours.TOUR_SYNTHETIC_SQL`). A
   named DMC is the maker's synthetic DMC, a night hotel is a synthetic hotel with its own room type, an override's
-  agency is synthetic in CIS and names one tour; no note on any of them. The deletes stay refused (`e2e_read_only`).
-  No grant (`contracting` holds `pricing.write`). Checks in `app/auth/e2e_staff_tours.py`.
+  agency is synthetic in CIS and names one tour; no note on any of them. AA-1455 (S318): the maker also removes what
+  it may set, with no body: DELETE `…/tour-hotels/{source_id}/nights/{night_no}` (the path's tour is SYNTHETIC and the
+  night's stored AA hotel is a synthetic hotel with its own room type), DELETE
+  `/booking/pricing/partner-dmc-display/{override_id}` and DELETE `/booking/pricing/partner-hotel-display/{override_id}`
+  (the stored override names one SYNTHETIC tour, its agency is synthetic and, for a DMC override, its DMC is none or
+  the maker's synthetic DMC); an unknown row or an override for every tour is `e2e_synthetic_only`. No other pricing
+  delete. No grant (`contracting` holds `pricing.write`). Checks in `app/auth/e2e_staff_tours.py`.
 - Image scan (AA-879): Trivy in "Docker Build Check" fails on any fixable CRITICAL/HIGH finding (`ignore-unfixed`);
   accepted ones go into `.trivyignore` with a `# reason` line and `exp:YYYY-MM-DD` ≤ 90 days ahead.

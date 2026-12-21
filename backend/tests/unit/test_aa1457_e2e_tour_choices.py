@@ -6,7 +6,9 @@ Through the real app with local RSA keys + fake JWKS and a scripted pool (no net
 five writes; every other E2E identity is 403 ``e2e_read_only`` before any DB access; a body outside the rule (a note,
 an override for every tour, an unknown field) is 403 ``e2e_read_only`` before any DB access; a real tour, a real agency,
 a real DMC, a real hotel, a malformed key or a database error is 403 ``e2e_synthetic_only`` before the staff row sync;
-on a synthetic record the route runs. The SQL itself runs on PostgreSQL in
+on a synthetic record the route runs. AA-1455 (S318): the maker also removes a night hotel and an agency override,
+each checked on the stored row like the matching PUT (an unknown row, an override for every tour, a real tour, agency,
+DMC or hotel is 403 ``e2e_synthetic_only``). The SQL itself runs on PostgreSQL in
 tests/integration/test_aa1457_e2e_tour_choices.py. All names and ids are invented.
 """
 
@@ -33,7 +35,11 @@ DMC_SQL = (
     "FROM booking.suppliers s LEFT JOIN booking.staff_users su ON su.cis_user_id = s.created_by WHERE s.id = $1::uuid"
 )
 NIGHT_SQL = "AS night_hotel_synthetic"
-GUARD_SQL = (TOUR_SQL, PARTNER_SQL, DMC_SQL, NIGHT_SQL)
+NIGHT_ROW_SQL = "AS night_row_synthetic"
+DMC_ROW_SQL = "FROM booking.partner_dmc_display o JOIN booking.trip_plans tp"
+HOTEL_ROW_SQL = "FROM booking.partner_hotel_display o JOIN booking.trip_plans tp"
+OVERRIDE = "4e5f6a7b-8c9d-4e0f-a1b2-c3d4e5f6a7b8"
+GUARD_SQL = (TOUR_SQL, PARTNER_SQL, DMC_SQL, NIGHT_SQL, NIGHT_ROW_SQL, DMC_ROW_SQL, HOTEL_ROW_SQL)
 
 TOUR_DMCS = ("PUT", f"/booking/pricing/tour-dmcs/{TOUR}", {"dmc_display": "one", "supplier_id": DMC})
 TOUR_HOTELS = ("PUT", f"/booking/pricing/tour-hotels/{TOUR}", {"hotel_display": "both"})
@@ -48,7 +54,11 @@ PARTNER_HOTEL = (
     "/booking/pricing/partner-hotel-display",
     {"partner_id": PARTNER, "source_id": TOUR, "hotel_display": "aa"},
 )
-WRITES = [TOUR_DMCS, TOUR_HOTELS, NIGHT, PARTNER_DMC, PARTNER_HOTEL]
+NIGHT_REMOVE = ("DELETE", NIGHT[1], None)
+PARTNER_DMC_REMOVE = ("DELETE", f"/booking/pricing/partner-dmc-display/{OVERRIDE}", None)
+PARTNER_HOTEL_REMOVE = ("DELETE", f"/booking/pricing/partner-hotel-display/{OVERRIDE}", None)
+REMOVALS = [NIGHT_REMOVE, PARTNER_DMC_REMOVE, PARTNER_HOTEL_REMOVE]
+WRITES = [TOUR_DMCS, TOUR_HOTELS, NIGHT, PARTNER_DMC, PARTNER_HOTEL, *REMOVALS]
 OTHERS = {
     "e2e-booking-staff@e2e-mail.lumiguides.it.com": ["booking-sales"],
     "e2e-booking-maker@e2e-mail.lumiguides.it.com": ["booking-finance"],
@@ -74,6 +84,9 @@ def _all_synthetic() -> ScriptedConn:
         .on(PARTNER_SQL, True)
         .on(DMC_SQL, True)
         .on(NIGHT_SQL, True)
+        .on(NIGHT_ROW_SQL, True)
+        .on(DMC_ROW_SQL, {"partner_id": PARTNER, "source_id": TOUR, "supplier_id": DMC})
+        .on(HOTEL_ROW_SQL, {"partner_id": PARTNER, "source_id": TOUR})
         .on(IDENTITY_SELECT, _row(MAKER))
     )
 
@@ -81,13 +94,17 @@ def _all_synthetic() -> ScriptedConn:
 # ── the module ──────────────────────────────────────────────────────────────────────────────────
 
 
-def test_only_the_maker_holds_the_five_writes_with_no_grant() -> None:
+def test_only_the_maker_holds_the_eight_writes_with_no_grant() -> None:
     assert e2e_staff.TOUR_CHOICES == (
         ("PUT", "/booking/pricing/tour-dmcs/{source_id}"),
         ("PUT", "/booking/pricing/tour-hotels/{source_id}"),
         ("PUT", "/booking/pricing/tour-hotels/{source_id}/nights/{night_no}"),
         ("PUT", "/booking/pricing/partner-dmc-display"),
         ("PUT", "/booking/pricing/partner-hotel-display"),
+        # AA-1455: the removals the staff tour page offers (the issue's three DELETE routes, nothing else).
+        ("DELETE", "/booking/pricing/tour-hotels/{source_id}/nights/{night_no}"),
+        ("DELETE", "/booking/pricing/partner-dmc-display/{override_id}"),
+        ("DELETE", "/booking/pricing/partner-hotel-display/{override_id}"),
     )
     new = set(e2e_staff.TOUR_CHOICES)
     holders = {email for email, w in e2e_staff.E2E_WRITERS.items() if new & w.writes}
@@ -96,9 +113,12 @@ def test_only_the_maker_holds_the_five_writes_with_no_grant() -> None:
         assert not new & set(writer.grants)  # contracting holds pricing.write itself
     assert {route for _, route in e2e_staff.TOUR_CHOICES} <= e2e_staff.RECORD_CHECKED
     assert new <= set(e2e_staff.BODY_CHECKS)
-    # Not the deletes: the issue's scope is the three PUT paths only.
+    for removal in e2e_staff.TOUR_CHOICE_REMOVALS:
+        assert e2e_staff.BODY_CHECKS[removal] is e2e_staff_bodies.no_body
+    # No other pricing DELETE (the tour DMC / hotel display have no removal; "every tour" overrides stay admin's).
     for writer in e2e_staff.E2E_WRITERS.values():
-        assert not {w for w in writer.writes if w[0] == "DELETE" and "/booking/pricing/" in w[1]}
+        deletes = {w for w in writer.writes if w[0] == "DELETE" and "/booking/pricing/" in w[1]}
+        assert deletes <= set(e2e_staff.TOUR_CHOICE_REMOVALS)
 
 
 @pytest.mark.parametrize(
@@ -164,8 +184,8 @@ def test_every_other_e2e_identity_is_refused_before_any_db_access(
         ("PUT", NIGHT[1], {**NIGHT[2], "note": "Invented note"}),
         ("PUT", PARTNER_DMC[1], {**PARTNER_DMC[2], "source_id": None}),
         ("PUT", PARTNER_HOTEL[1], {k: v for k, v in PARTNER_HOTEL[2].items() if k != "source_id"}),
-        ("DELETE", f"{PARTNER_DMC[1]}/{PARTNER}", None),
-        ("DELETE", f"{NIGHT[1]}", None),
+        ("DELETE", NIGHT[1], {"note": None}),  # a removal carries no body
+        ("DELETE", PARTNER_DMC_REMOVE[1], {"partner_id": PARTNER}),
     ],
 )
 def test_a_body_or_write_outside_the_rule_is_refused_before_any_db_access(method: str, path: str, body: Any) -> None:
@@ -177,10 +197,10 @@ def test_a_body_or_write_outside_the_rule_is_refused_before_any_db_access(method
 
 
 @pytest.mark.parametrize(("method", "path", "body"), WRITES)
-@pytest.mark.parametrize("real", [TOUR_SQL, PARTNER_SQL, DMC_SQL, NIGHT_SQL])
+@pytest.mark.parametrize("real", [TOUR_SQL, PARTNER_SQL, DMC_SQL, NIGHT_SQL, NIGHT_ROW_SQL, DMC_ROW_SQL, HOTEL_ROW_SQL])
 def test_a_real_record_is_refused_before_the_staff_sync(method: str, path: str, body: Any, real: str) -> None:
     cis = LocalCis()
-    for answer in (False, None, OSError("down")):
+    for answer in (False, None, OSError("down")):  # a stored row: False / None = no row (unknown or every tour)
         conn = _all_synthetic().on(real, answer)
         with _client(cis, conn) as c:
             r = c.request(method, path, json=body, headers=auth(_token(cis, MAKER)))
@@ -216,6 +236,12 @@ def test_a_tour_key_not_in_canonical_form_is_refused_without_a_query(tour: str) 
         (PARTNER_DMC, [(PARTNER_SQL, (PARTNER,)), (TOUR_SQL, (TOUR, MAKER)), (DMC_SQL, (DMC, MAKER))]),
         (PARTNER_HOTEL, [(PARTNER_SQL, (PARTNER,)), (TOUR_SQL, (TOUR, MAKER))]),
         (("PUT", TOUR_DMCS[1], {"dmc_display": "all"}), [(TOUR_SQL, (TOUR, MAKER))]),
+        (NIGHT_REMOVE, [(TOUR_SQL, (TOUR, MAKER)), (NIGHT_ROW_SQL, (TOUR, MAKER, 2))]),
+        (
+            PARTNER_DMC_REMOVE,
+            [(DMC_ROW_SQL, (OVERRIDE,)), (PARTNER_SQL, (PARTNER,)), (TOUR_SQL, (TOUR, MAKER)), (DMC_SQL, (DMC, MAKER))],
+        ),
+        (PARTNER_HOTEL_REMOVE, [(HOTEL_ROW_SQL, (OVERRIDE,)), (PARTNER_SQL, (PARTNER,)), (TOUR_SQL, (TOUR, MAKER))]),
     ],
 )
 def test_the_maker_reaches_the_route_on_synthetic_records(write: Any, expected: list[Any]) -> None:
@@ -232,6 +258,47 @@ def test_the_maker_reaches_the_route_on_synthetic_records(write: Any, expected: 
     first_staff = flat.index(_staff_calls(conn)[0])
     assert flat.index(guard[len(expected) - 1][0]) < first_staff
     assert len(flat) > first_staff + 1  # the route ran past the staff dependency
+
+
+@pytest.mark.parametrize(
+    ("path", "stored"),
+    [
+        (PARTNER_DMC_REMOVE[1], {"source_id": "HAN-1D-0457"}),  # a tour key the routes never match
+        (PARTNER_DMC_REMOVE[1], {"partner_id": None}),  # a row with no agency id: refused without a query
+        (PARTNER_DMC_REMOVE[1], {"supplier_id": "not-a-uuid"}),
+        (PARTNER_HOTEL_REMOVE[1], {"source_id": TOUR.upper()}),
+    ],
+)
+def test_a_stored_override_outside_the_rule_is_refused(path: str, stored: dict[str, Any]) -> None:
+    row = {"partner_id": PARTNER, "source_id": TOUR, "supplier_id": DMC, **stored}
+    cis, conn = LocalCis(), _all_synthetic().on(DMC_ROW_SQL, row).on(HOTEL_ROW_SQL, row)
+    with _client(cis, conn) as c:
+        r = c.request("DELETE", path, headers=auth(_token(cis, MAKER)))
+    assert (r.status_code, r.json()["detail"]) == (403, "e2e_synthetic_only")
+    assert _staff_calls(conn) == []
+
+
+@pytest.mark.parametrize("path", ["/booking/pricing/partner-dmc-display/not-a-uuid", f"{NIGHT[1][:-1]}x"])
+def test_a_malformed_removal_key_is_refused_without_a_row_query(path: str) -> None:
+    cis, conn = LocalCis(), _all_synthetic()
+    with _client(cis, conn) as c:
+        r = c.request("DELETE", path, headers=auth(_token(cis, MAKER)))
+    assert (r.status_code, r.json()["detail"]) == (403, "e2e_synthetic_only")
+    assert not any(f in sql for sql, _ in conn.calls for f in (DMC_ROW_SQL, HOTEL_ROW_SQL, NIGHT_ROW_SQL))
+
+
+@pytest.mark.asyncio
+async def test_the_tour_module_refuses_a_removal_it_does_not_know_or_an_unnamed_method() -> None:
+    conn = _all_synthetic()
+    params = {"source_id": TOUR, "night_no": "2", "override_id": OVERRIDE}
+    tours = e2e_staff_tours
+    # A DELETE on a path with no removal (the tour's hotel display), even on a synthetic tour.
+    assert await tours.check_record(conn, e2e_staff.TOUR_HOTELS[1], params, None, method="DELETE") is False
+    # No method: an override removal path reads no row, and the night path is checked as its PUT (no hotel named).
+    assert await tours.check_record(conn, e2e_staff.PARTNER_DMC_REMOVE[1], params, None) is False
+    assert await tours.check_record(conn, e2e_staff.TOUR_NIGHT_HOTEL[1], params, None) is False
+    assert not any(f in sql for sql, _ in conn.calls for f in (DMC_ROW_SQL, NIGHT_ROW_SQL))
+    assert await tours.check_record(conn, e2e_staff.TOUR_NIGHT_HOTEL[1], params, None, method="DELETE") is True
 
 
 def test_outside_dev_the_maker_cannot_write(monkeypatch: pytest.MonkeyPatch) -> None:

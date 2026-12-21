@@ -66,7 +66,8 @@ agency payment recorded by one finance user and approved by another (maker-check
   versions of synthetic plans only (A10e-10, :mod:`app.auth.e2e_staff_pricing`); the maker's new draft version of a
   synthetic plan and "Repeat for next year" of its own version (A10e-11, :data:`PRICE_VERSION_CREATE`,
   :data:`PRICE_VERSION_REPEAT`); the maker's DMC and hotel choices of a SYNTHETIC tour and a synthetic agency's
-  overrides for one (A10e-12, :data:`TOUR_CHOICES`, checked in :mod:`app.auth.e2e_staff_tours`).
+  overrides for one, and the removal of such an override or night hotel (A10e-12, :data:`TOUR_CHOICES`, checked in
+  :mod:`app.auth.e2e_staff_tours`).
 
 - **Policy decisions and bills (A10e-6, AA-1175 / AA-1158 S290).** The checker approves or rejects only the E2E owner's
   (A10h) group-size band changes; the maker enters a bill only for its synthetic supplier on a synthetic agency's case,
@@ -205,7 +206,19 @@ TOUR_HOTELS = ("PUT", "/booking/pricing/tour-hotels/{source_id}")
 TOUR_NIGHT_HOTEL = ("PUT", "/booking/pricing/tour-hotels/{source_id}/nights/{night_no}")
 PARTNER_DMC_DISPLAY = ("PUT", "/booking/pricing/partner-dmc-display")
 PARTNER_HOTEL_DISPLAY = ("PUT", "/booking/pricing/partner-hotel-display")
-TOUR_CHOICES = (TOUR_DMCS, TOUR_HOTELS, TOUR_NIGHT_HOTEL, PARTNER_DMC_DISPLAY, PARTNER_HOTEL_DISPLAY)
+# A10e-12 (AA-1455 S318): the removals the staff tour page offers, each checked like the matching PUT on the stored row.
+TOUR_NIGHT_UNASSIGN = ("DELETE", TOUR_NIGHT_HOTEL[1])
+PARTNER_DMC_REMOVE = ("DELETE", "/booking/pricing/partner-dmc-display/{override_id}")
+PARTNER_HOTEL_REMOVE = ("DELETE", "/booking/pricing/partner-hotel-display/{override_id}")
+TOUR_CHOICE_REMOVALS = (TOUR_NIGHT_UNASSIGN, PARTNER_DMC_REMOVE, PARTNER_HOTEL_REMOVE)
+TOUR_CHOICES = (
+    TOUR_DMCS,
+    TOUR_HOTELS,
+    TOUR_NIGHT_HOTEL,
+    PARTNER_DMC_DISPLAY,
+    PARTNER_HOTEL_DISPLAY,
+    *TOUR_CHOICE_REMOVALS,
+)
 
 # Allowed writes whose body is fixed: anything else in the body is 403 e2e_read_only (no capacity, rule or status
 # change other than the cancel itself).
@@ -243,6 +256,7 @@ BODY_CHECKS: Mapping[tuple[str, str], Callable[[Any], bool]] = MappingProxyType(
         TOUR_NIGHT_HOTEL: bodies.night_hotel_body_ok,  # A10e-12
         PARTNER_DMC_DISPLAY: bodies.partner_dmc_body_ok,  # A10e-12
         PARTNER_HOTEL_DISPLAY: bodies.partner_hotel_body_ok,  # A10e-12
+        **dict.fromkeys(TOUR_CHOICE_REMOVALS, bodies.no_body),  # A10e-12 (AA-1455): a removal carries no body
     }
 )
 
@@ -720,15 +734,18 @@ async def is_synthetic_record(
     params: Mapping[str, Any],
     body: Any = None,
     owner: str | None = None,
+    *,
+    method: str | None = None,
 ) -> bool:
     """True only when the record named by the path (or, for :data:`BODY_SYNTHETIC`, every trip plan the body names;
     for :data:`BODY_SUPPLIER`, the supplier the body names) belongs to an agency CIS marks synthetic, or is a synthetic
     plan / an E2E maker's version of one / the E2E maker's synthetic supply. Fail closed: an unknown route, id or
-    record, a record of no agency, a missing view column or any database error answer False."""
+    record, a record of no agency, a missing view column or any database error answer False. ``method`` tells a
+    :data:`RECORD_CHECKED` removal from the write of the same path (A10e-12: the night hotel); None = not a removal."""
     if route in RECORD_CHECKED:  # A10e-5; that module imports this one, so it is imported here
         from app.auth import e2e_staff_supply
 
-        return await e2e_staff_supply.check_record(conn, route, params, body)
+        return await e2e_staff_supply.check_record(conn, route, params, body, method=method)
     if route in FINANCE_CHECKED:  # A10e-6; same import rule
         from app.auth import e2e_staff_finance
 
@@ -769,7 +786,9 @@ async def check_synthetic(
     if route in NEW_RECORD:  # A10e-3: the body check (marked name, no contact field) was the whole check
         log.info("booking_e2e_write_allowed identity=%s route=%s new_record=true", writer.name, route)
         return
-    if route is None or not await is_synthetic_record(conn, route, params, body, writer.record_owner):
+    if route is None or not await is_synthetic_record(
+        conn, route, params, body, writer.record_owner, method=method.upper()
+    ):
         log.warning("booking_e2e_writer_refused identity=%s reason=not_synthetic route=%s", writer.name, route)
         raise HTTPException(status_code=403, detail=E2E_SYNTHETIC_ONLY)
     log.info("booking_e2e_write_allowed identity=%s route=%s", writer.name, route)

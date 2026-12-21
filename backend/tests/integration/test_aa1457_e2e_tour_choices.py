@@ -6,7 +6,8 @@ synthetic hotel all of whose DMCs are synthetic), no real agency has used it and
 Refused: a tour nothing prices, a tour a real DMC's package or a hotel also linked to a real DMC prices (even next to a
 synthetic package), a tour a real agency quoted, a tour whose chosen DMC is real, a key in another spelling, an unknown
 key. The overrides also need a synthetic agency; a DMC choice a synthetic DMC; a night hotel a synthetic hotel with its
-own room type. ``catalog.v_tenant_account_v1`` (CIS 357 + 401) is stood in by a plain table. All names are invented.
+own room type. AA-1455 (S318): a removal checks the stored row the same way (a night's stored hotel; an override's
+agency, tour and DMC; an override for every tour or an unknown id is refused). ``catalog.v_tenant_account_v1`` (CIS 357 + 401) is stood in by a plain table. All names are invented.
 """
 
 from __future__ import annotations
@@ -54,6 +55,18 @@ PARTNER_DMC, PARTNER_HOTEL = e2e_staff.PARTNER_DMC_DISPLAY[1], e2e_staff.PARTNER
 
 
 async def _purge(conn: asyncpg.Connection) -> None:
+    async with conn.transaction():  # AA-1455: the stored choices first (they reference plans, hotels and agencies)
+        await conn.execute("SET LOCAL ROLE bk_owner")
+        plans = "(SELECT id FROM booking.trip_plans WHERE source_id = ANY($1::text[]))"
+        await conn.execute(
+            f"DELETE FROM booking.trip_plan_hotel_assignments WHERE trip_plan_id IN {plans}",  # noqa: S608
+            list(TOURS.values()),
+        )
+        for table in ("partner_dmc_display", "partner_hotel_display"):
+            await conn.execute(
+                f"DELETE FROM booking.{table} WHERE partner_id IN"  # noqa: S608
+                f" (SELECT id FROM booking.b2b_partners WHERE agency_name LIKE '{TAG} %')"
+            )
     await purge_supply(conn)  # rates, plan components, room types, hotels, services
     async with conn.transaction():
         await conn.execute("SET LOCAL ROLE bk_owner")
@@ -178,7 +191,60 @@ async def _seed(conn: asyncpg.Connection) -> dict[str, Any]:
                 "UPDATE booking.trip_plans SET supplier_id = $2::uuid WHERE id = $1", plans[name], out[dmc]
             )
         await _quote(conn, out["partner_real"], plans["real_quote"])
+        await _stored_choices(conn, out, plans)
     return out
+
+
+async def _stored_choices(conn: asyncpg.Connection, out: dict[str, Any], plans: dict[str, Any]) -> None:
+    """AA-1455: the rows the removals name (night hotels and agency overrides), synthetic and real."""
+    out["nights"] = {}
+    for case, plan, night, hotel in (
+        ("own", "own_rooms", 1, "lodge"),
+        ("real_hotel", "own_rooms", 2, "real_hotel"),
+        ("mixed_hotel", "own_rooms", 3, "mixed"),
+        ("real_tour", "mixed_hotel", 1, "lodge"),
+    ):
+        await conn.execute(
+            "INSERT INTO booking.trip_plan_hotel_assignments (trip_plan_id, night_no, hotel_id, room_type_id,"
+            " assigned_by) VALUES ($1, $2, $3::uuid, $4::uuid, $5)",
+            plans[plan],
+            night,
+            out[hotel]["hotel"],
+            out[hotel]["room"],
+            MAKER_KEY,
+        )
+        out["nights"][case] = {"source_id": TOURS[plan], "night_no": str(night)}
+    out["dmc_overrides"], out["hotel_overrides"] = {}, {}
+    for case, partner, plan, supplier in (
+        ("own", "partner_synthetic", "own_package", "dmc"),
+        ("own_all", "partner_synthetic", "own_chosen", None),
+        ("real_dmc", "partner_synthetic", "own_rooms", "real_dmc"),
+        ("real_partner", "partner_real", "own_package", "dmc"),
+        ("real_tour", "partner_synthetic", "real_package", None),
+        ("every_tour", "partner_synthetic", None, None),
+    ):
+        out["dmc_overrides"][case] = await conn.fetchval(
+            "INSERT INTO booking.partner_dmc_display (partner_id, trip_plan_id, dmc_display, supplier_id, updated_by)"
+            " VALUES ($1::uuid, $2, $3, $4::uuid, $5) RETURNING id::text",
+            out[partner],
+            plans[plan] if plan else None,
+            "one" if supplier else "all",
+            out[supplier] if supplier else None,
+            MAKER_KEY,
+        )
+    for case, partner, plan in (
+        ("own", "partner_synthetic", "own_package"),
+        ("real_partner", "partner_real", "own_package"),
+        ("real_tour", "partner_synthetic", "real_package"),
+        ("every_tour", "partner_synthetic", None),
+    ):
+        out["hotel_overrides"][case] = await conn.fetchval(
+            "INSERT INTO booking.partner_hotel_display (partner_id, trip_plan_id, hotel_display, updated_by)"
+            " VALUES ($1::uuid, $2, 'aa', $3) RETURNING id::text",
+            out[partner],
+            plans[plan] if plan else None,
+            MAKER_KEY,
+        )
 
 
 @pytest_asyncio.fixture
@@ -262,3 +328,41 @@ async def test_an_override_needs_a_synthetic_agency_and_a_synthetic_tour(seeded:
     assert await _check(booking, PARTNER_DMC, {}, ok_dmc) is True
     assert await _check(booking, PARTNER_DMC, {}, {**ok_dmc, "supplier_id": out["real_dmc"]}) is False
     assert await _check(booking, PARTNER_DMC, {}, {**ok_dmc, "partner_id": out["partner_real"]}) is False
+
+
+async def _remove(booking: asyncpg.Connection, route: str, params: dict[str, Any]) -> bool:
+    return await e2e_staff.is_synthetic_record(booking, route, params, None, method="DELETE")
+
+
+async def test_a_night_removal_needs_a_synthetic_tour_and_its_stored_synthetic_hotel(seeded: Any) -> None:
+    booking, out = seeded
+    nights = out["nights"]
+    assert await _remove(booking, NIGHT, nights["own"]) is True
+    for case in ("real_hotel", "mixed_hotel", "real_tour"):
+        assert await _remove(booking, NIGHT, nights[case]) is False, case
+    assert await _remove(booking, NIGHT, {**nights["own"], "night_no": "4"}) is False  # no AA hotel that night
+    assert await _remove(booking, NIGHT, {**nights["own"], "night_no": "0x1"}) is False
+    # The PUT of the same path still needs the body's hotel: no method, no body is refused.
+    assert await e2e_staff.is_synthetic_record(booking, NIGHT, nights["own"], None) is False
+
+
+async def test_an_override_removal_checks_the_stored_agency_tour_and_dmc(seeded: Any) -> None:
+    booking, out = seeded
+    dmc_remove, hotel_remove = e2e_staff.PARTNER_DMC_REMOVE[1], e2e_staff.PARTNER_HOTEL_REMOVE[1]
+    expected_dmc = {
+        "own": True,
+        "own_all": True,
+        "real_dmc": False,
+        "real_partner": False,
+        "real_tour": False,
+        "every_tour": False,
+    }
+    for case, ok in expected_dmc.items():
+        assert await _remove(booking, dmc_remove, {"override_id": out["dmc_overrides"][case]}) is ok, case
+    expected_hotel = {"own": True, "real_partner": False, "real_tour": False, "every_tour": False}
+    for case, ok in expected_hotel.items():
+        assert await _remove(booking, hotel_remove, {"override_id": out["hotel_overrides"][case]}) is ok, case
+    # An id of the other table, an unknown id and a malformed one.
+    assert await _remove(booking, dmc_remove, {"override_id": out["hotel_overrides"]["own"]}) is False
+    assert await _remove(booking, hotel_remove, {"override_id": str(uuid.uuid4())}) is False
+    assert await _remove(booking, hotel_remove, {"override_id": "not-a-uuid"}) is False

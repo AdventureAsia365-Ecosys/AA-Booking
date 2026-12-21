@@ -230,9 +230,15 @@ async def _contract_synthetic(conn: asyncpg.Connection | asyncpg.Pool, params: M
 
 
 async def check_record(
-    conn: asyncpg.Connection | asyncpg.Pool, route: str, params: Mapping[str, Any], body: Any
+    conn: asyncpg.Connection | asyncpg.Pool,
+    route: str,
+    params: Mapping[str, Any],
+    body: Any,
+    *,
+    method: str | None = None,
 ) -> bool:
-    """A10e-5: True only when the write of :data:`app.auth.e2e_staff.RECORD_CHECKED` touches synthetic records only."""
+    """A10e-5: True only when the write of :data:`app.auth.e2e_staff.RECORD_CHECKED` touches synthetic records only.
+    ``method`` reaches the A10e-12 tour checks only (a removal shares the night hotel path with its PUT)."""
     if route == HOTEL_SUPPLIER_LINK[1]:
         return await _link_synthetic(conn, params, body)
     if route == DESK_ENTRY[1]:
@@ -246,5 +252,5 @@ async def check_record(
     if route in {r for _, r in TOUR_CHOICES}:  # A10e-12 (AA-1457); that module imports this one, so it is imported here
         from app.auth import e2e_staff_tours
 
-        return await e2e_staff_tours.check_record(conn, route, params, body)
+        return await e2e_staff_tours.check_record(conn, route, params, body, method=method)
     return await e2e_staff_pricing.check_record(conn, route, params, body)  # A10e-10 (AA-1400): the review sheet
