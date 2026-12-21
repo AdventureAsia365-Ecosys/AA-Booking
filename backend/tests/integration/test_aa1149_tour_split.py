@@ -21,7 +21,7 @@ Reuses the AA-973 / AA-974 fixtures (``admin``, ``client``, ``plan``, ``rules``)
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import asyncpg
@@ -29,7 +29,8 @@ import httpx
 import pytest
 import pytest_asyncio
 
-from app.catalog import sell_exceptions
+from app.b2b.errors import B2BError
+from app.catalog import operability, sell_exceptions
 from app.db import Database
 from tests.integration.test_bk020_b2b import (  # noqa: F401 — fixtures admin, client, plan are used by name
     ADMIN,
@@ -386,9 +387,17 @@ async def test_an_operating_dmc_not_active_blocks_and_cannot_be_covered(
         assert f"N3:operator:{code}" not in blocked["overridable"].get("N3", [])
         report = await _ok(await c.get("/catalog/price-readiness?operable=blocked", headers=boss))
         assert SOURCE_ID in [i["tour_key"] for i in report["items"]]
+        # the quote gate: a hand-priced or fixed-departure line gets the operator check alone, without the code
+        now = datetime.now(UTC)
+        alone = [("H", tour["plan"], None, now.date()), ("D", tour["plan"], "dep-x", now.date())]
+        for line in alone:
+            with pytest.raises(B2BError) as refused:
+                await operability.require_for_quote(admin, [line], on=now.date(), now=now, hand={"H"})
+            assert operability.OPERATOR_AGENCY_TEXT in refused.value.message and code not in refused.value.message
         await admin.execute("UPDATE booking.suppliers SET status = 'active' WHERE id = $1::uuid", tour["guide_co"])
         ready = await _ok(await c.get(url, headers=boss))
         assert ready["status"] == before["status"]
+        assert await operability.require_for_quote(admin, alone, on=now.date(), now=now, hand={"H"}) == [None, None]
     finally:
         await admin.execute("UPDATE booking.trip_plans SET supplier_id = NULL WHERE id = $1::uuid", tour["plan"])
         await admin.execute("UPDATE booking.suppliers SET status = 'active' WHERE id = $1::uuid", tour["guide_co"])

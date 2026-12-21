@@ -18,8 +18,9 @@ spans of its items and its live sale exception, and gives findings:
   active (key ``N3:item:<d>:<code>``; the quote refuses an inactive item whatever an exception says). AA-1455 (S318
   tech lead decision 21/12): the tour's **operating DMC** (``trip_plans.supplier_id``, the supplier staff set or
   confirmed from the CIS suggestion) must be ``active`` too, whatever prices the tour (components, a DMC package or a
-  hand price version): key ``N3:operator:<code>``, never covered by an exception (the sale waits until the DMC is
-  active or the tour moves to another DMC). A plan with no operating DMC set has no such finding.
+  hand price version) and on every ``tp:`` quote line (see the gate): key ``N3:operator:<code>``, never covered by an
+  exception (the sale waits until the DMC is active or the tour moves to another DMC). A plan with no operating DMC set
+  has no such finding.
 - **N4** (warns): the hotel's destination changes between night ``n`` and night ``n + 1`` and day ``n + 1`` has no
   ``transfer`` service. Key ``N4:day:<d>``.
 - **N5** (warns): the tour has a guide on some days but not on every day. Key ``N5:guide``.
@@ -37,17 +38,21 @@ the live sale exception), ``warnings`` (only warnings) or ``ready``. An exceptio
 and only when the finding's key is in its list: a new finding is never covered.
 
 **The gate** (:func:`require_for_quote`): a ``tp:`` quote line without a departure (tailor-made) whose tour is
-``blocked`` is refused 422 ``invalid`` naming the line and the findings; a line on a fixed departure is not checked
-(the advisory blocks tailor-made B2B sales only). The quote is the only gate: placing and confirming a hold do not
-check again. The ids of the exceptions that covered a line are returned for ``b2b_quote_lines.operable_override_id``.
+``blocked`` is refused 422 ``invalid`` naming the line and the findings; a line on a fixed departure or priced from a
+published version (AA-1189 D3, no component to check) gets only the operating DMC check (AA-1455: a pending or
+inactive operating DMC blocks every sale of the tour; the advisory's other rules block tailor-made sales only). The
+refusal is agency-facing: a supplier or operator finding reads without the supplier's code (root ADR 0024 d13, the B2B
+data filter policy); staff read the full findings on the workbench and the tour page. The quote is the only gate:
+placing and confirming a hold do not check again. The ids of the exceptions that covered a line are returned for
+``b2b_quote_lines.operable_override_id``.
 
 Bounded: one query each for the plans, their components, their live exceptions and their items' rate spans (batched
-by :data:`BATCH`), whatever the number of plans.
+by :data:`BATCH`), plus one for the operating DMCs of the lines checked on that alone, whatever the number of plans.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -69,6 +74,8 @@ STATUSES: tuple[str, ...] = (READY, WARNINGS, BLOCKED, EXCEPTION)
 OVERRIDABLE_RULES: tuple[str, ...] = ("N1", "N3")
 OVERRIDABLE_PREFIXES: tuple[str, ...] = ("N1:night:", "N3:supplier:")
 BATCH = 500
+OPERATOR_AGENCY_TEXT = "the tour's operator is not active"
+SUPPLIER_AGENCY_TEXT = "a supplier of the tour is not active"
 MAX_FINDINGS_OUT = 10  # technical-constant: how many findings a report row shows (the page links to all), not a policy
 
 PLANS_SQL = """
@@ -99,6 +106,13 @@ FROM booking.trip_plan_operable_overrides o
 LEFT JOIN booking.staff_users su ON su.cis_user_id = o.created_by
 WHERE o.trip_plan_id = ANY($1::uuid[]) AND o.revoked_at IS NULL
 """
+# AA-1455: the operating DMC of the plans whose quote lines get the operator check alone (fixed departure, hand price)
+OPERATORS_SQL = """
+SELECT p.id::text AS plan_id, op.code, op.status
+FROM booking.trip_plans p
+JOIN booking.suppliers op ON op.id = p.supplier_id
+WHERE p.id = ANY($1::uuid[])
+"""
 
 
 # ── Pure part ────────────────────────────────────────────────────────────────
@@ -110,6 +124,7 @@ class Finding:
     level: str
     key: str
     detail: str
+    agency: str | None = None  # AA-1455: the refusal text an agency may read (None = ``detail`` names no supplier)
 
     @property
     def overridable(self) -> bool:
@@ -251,6 +266,7 @@ def _n3_operator(plan: PlanFacts) -> list[Finding]:
             BLOCK,
             f"N3:operator:{plan.operator_code}",
             f"the operating DMC {plan.operator_code} is not active ({status})",
+            OPERATOR_AGENCY_TEXT,
         )  # fmt: skip
     ]
 
@@ -268,6 +284,7 @@ def _n3(plan: PlanFacts) -> list[Finding]:
                     BLOCK,
                     f"N3:supplier:{c.supplier_code}",
                     f"supplier {c.supplier_code} is not active ({status})",
+                    SUPPLIER_AGENCY_TEXT,
                 )  # fmt: skip
             )
         if not c.active:
@@ -322,9 +339,12 @@ def evaluate(plan: PlanFacts, rated: Mapping[str, Any], now: datetime) -> Verdic
 
 
 def refusal(line_ref: str, verdict: Verdict) -> B2BError:
-    shown = verdict.blocking[:5]
-    more = len(verdict.blocking) - len(shown)
-    text = "; ".join(f"{f.detail} ({f.rule})" for f in shown) + (f"; and {more} more" if more > 0 else "")
+    """The agency-facing 422 of a blocked line: a supplier or operator finding reads without the supplier's code
+    (root ADR 0024 d13), and the same text is said once."""
+    said = list(dict.fromkeys(f"{f.agency or f.detail} ({f.rule})" for f in verdict.blocking))
+    shown = said[:5]
+    more = len(said) - len(shown)
+    text = "; ".join(shown) + (f"; and {more} more" if more > 0 else "")
     return B2BError("invalid", f"line {line_ref}: this tour cannot be sold to agencies yet: {text}")
 
 
@@ -429,29 +449,55 @@ async def verdicts(
     return {plan_id: evaluate(plan, have, now) for plan_id, plan in plans.items()}
 
 
+async def operator_findings(conn: asyncpg.Connection, plan_ids: Sequence[str]) -> dict[str, list[Finding]]:
+    """AA-1455: ``{plan id: [N3:operator finding]}`` of the given plans whose operating DMC is not active."""
+    ids = sorted(set(plan_ids))
+    out: dict[str, list[Finding]] = {}
+    for start in range(0, len(ids), BATCH):
+        for row in await conn.fetch(OPERATORS_SQL, ids[start : start + BATCH]):
+            facts = PlanFacts(row["plan_id"], "", 1, operator_code=row["code"], operator_status=row["status"])
+            if found := _n3_operator(facts):
+                out[row["plan_id"]] = found
+    return out
+
+
 async def require_for_quote(
     conn: asyncpg.Connection,
     lines: Sequence[tuple[str, str | None, str | None, date | None]],
     *,
     on: date,
     now: datetime,
+    hand: Collection[str] = (),
 ) -> list[str | None]:
     """The gate of a quote: ``lines`` = ``(line_ref, tp: plan id or None, departure id or None, service date)`` per
-    line. A tailor-made tp: line (no departure) of a blocked tour is refused 422 ``invalid``; N2 looks for rates up to
-    the end of the tour's quoted dates when that is past the horizon (:func:`quote_window`). Returns per line the id of
-    the sale exception that covered one of its findings (None otherwise)."""
-    checked = sorted({plan for _, plan, dep, _ in lines if plan is not None and dep is None})
-    if not checked:
+    line; ``hand`` = the refs of the lines priced from a published version (AA-1189 D3). A tailor-made tp: line (no
+    departure, not hand-priced) of a blocked tour is refused 422 ``invalid``; N2 looks for rates up to the end of the
+    tour's quoted dates when that is past the horizon (:func:`quote_window`). A tp: line on a departure or hand-priced
+    gets the operating DMC check alone (AA-1455). Returns per line the id of the sale exception that covered one of its
+    findings (None otherwise)."""
+
+    def full(ref: str, plan: str | None, dep: str | None) -> bool:
+        return plan is not None and dep is None and ref not in hand
+
+    checked = sorted({plan for ref, plan, dep, _ in lines if plan is not None and full(ref, plan, dep)})
+    alone = sorted({plan for ref, plan, dep, _ in lines if plan is not None and not full(ref, plan, dep)})
+    if not checked and not alone:
         return [None] * len(lines)
+    operator = await operator_findings(conn, alone) if alone else {}
     plans = await load_many(conn, checked)
     for plan_id, plan in plans.items():
-        dates = [d for _, p, dep, d in lines if p == plan_id and dep is None and d is not None]
+        dates = [d for ref, p, dep, d in lines if p == plan_id and full(ref, p, dep) and d is not None]
         plan.rate_until = quote_window(on, plan.days, dates)
     spans = await _spans(conn, plans.values())
     found = {pid: evaluate(plan, rated_items(spans, on, plan.rate_until), now) for pid, plan in plans.items()}
     out: list[str | None] = []
     for ref, plan, dep, _ in lines:
-        verdict = found.get(plan) if plan is not None and dep is None else None
+        if plan is not None and not full(ref, plan, dep):
+            if operator.get(plan):
+                raise refusal(ref, Verdict(BLOCKED, tuple(operator[plan]), frozenset(), None))
+            out.append(None)
+            continue
+        verdict = found.get(plan) if plan is not None else None
         if verdict is None:
             out.append(None)
             continue

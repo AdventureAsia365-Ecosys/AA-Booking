@@ -30,6 +30,7 @@ from app.b2b import cancellation, confirm_gate, events
 from app.b2b import final_quote as fq
 from app.b2b import supplier_request_mail as srm
 from app.b2b import supplier_requests as sr
+from app.catalog import operability
 from app.settings import Settings
 from tests.unit.fakes import ScriptedConn
 
@@ -142,6 +143,21 @@ async def test_a_confirm_refusal_names_the_state_never_the_supplier() -> None:
     body = {"error": refused.error, "message": refused.message, **refused.extra}
     assert _leaks(body) == [] and _leaks([v.out() for v in blocked]) == []
     assert blocked[0].out() == {"line_ref": "opt-1", "supplier_state": "waiting", "due_at": NOW.isoformat()}
+
+
+@pytest.mark.parametrize("operator", [True, False])
+def test_a_quote_refused_for_a_supplier_or_operator_never_names_it(operator: bool) -> None:
+    """AA-1455: the can-operate refusal of a quote (N3 operating DMC or component supplier not active) goes to the
+    agency word for word, so it says why without the supplier's code or name."""
+    status = "active" if operator else "pending"
+    comp = operability.Comp(day_no=1, room_type_id="rt-1", service_id=None, active=True, code="HTL-INV-1",
+                            supplier_code=SUPPLIER["supplier_code"], supplier_status=status)  # fmt: skip
+    plan = operability.PlanFacts("plan-1", "src-1", 1, components=[comp])
+    if operator:
+        plan.operator_code, plan.operator_status = SUPPLIER["supplier_code"], "pending"
+    refused = operability.refusal("T1", operability.evaluate(plan, {"rt-1": {"USD"}}, NOW))
+    assert "N3" in refused.message
+    assert _leaks({"error": refused.error, "message": refused.message, **refused.extra}) == []
 
 
 def test_a_line_supplier_state_is_the_state_and_due_time_only() -> None:
