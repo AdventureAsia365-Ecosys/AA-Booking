@@ -2733,8 +2733,8 @@ export function answer(method: string, path: string, query: URLSearchParams): Fi
   if (p === "pricing/partner-terms") return ok({ today: "2026-10-23", items: range(ROWS).map(partnerTerms) });
   if (p === "pricing/partner-rate-cards") return ok(RATE_CARDS);
   if (p.startsWith("pricing/partner-tariffs/")) return ok(TARIFF);
-  if (at(0) === "pricing" && at(1) === "tour-dmcs" && seg.length === 3) return ok(tourDmcs(at(2)));
-  if (at(0) === "pricing" && at(1) === "tour-hotels" && seg.length === 3) return ok(tourHotels(at(2)));
+  if (p.startsWith("pricing/tour-dmcs/") && seg.length === 3) return ok(tourDmcs(at(2)));
+  if (p.startsWith("pricing/tour-hotels/") && seg.length === 3) return ok(tourHotels(at(2)));
   if (p === "pricing/tour-dmc-suggestions") return ok(DMC_SUGGESTIONS);
   if (p === "pricing/partner-assortment") return ok({ items: ASSORTMENT_RULES });
   if (p.startsWith("pricing/partner-assortment/") && p.endsWith("/preview")) return ok(ASSORTMENT_PREVIEW);

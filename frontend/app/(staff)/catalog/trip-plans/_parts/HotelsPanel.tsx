@@ -36,34 +36,44 @@ function stars(n: number | null | undefined): string {
 
 export function HotelsPanel({ plan }: { plan: TripPlanDetail }) {
   const t = useT(MSG);
-  const canWrite = useCan("pricing.write");
-  const canSupply = useCan("supply.read");
-  const sourceId = plan.source_id;
-  const q = useQuery({ queryKey: ["tour-hotels", sourceId], queryFn: () => tourChoicesApi.hotels(sourceId) });
-  const comps = useQuery({ queryKey: ["plan-components", sourceId], queryFn: () => priceWorkbenchApi.components(sourceId), enabled: canSupply });
-  const [picking, setPicking] = useState<NightRow<HotelNight> | null>(null);
-  const view = q.data;
-  const rows = view ? nightRows(plan.duration_days, comps.data?.items ?? [], view.nights) : [];
+  const q = useQuery({ queryKey: ["tour-hotels", plan.source_id], queryFn: () => tourChoicesApi.hotels(plan.source_id) });
   return (
     <Section title={t("Hotels per night")} description={t("The DMC's hotel of each night, the hotel AA assigns instead, and which hotels agencies see.")}>
       <div className="flex flex-col gap-6" data-testid="hotels-panel">
         {q.isLoading ? (
           <p className="text-type-small text-muted">{t("Loading…")}</p>
-        ) : q.isError || !view ? (
-          <p className="text-type-small text-danger">{t("The hotels could not be loaded.")}</p>
+        ) : q.data ? (
+          <HotelsBody plan={plan} view={q.data} />
         ) : (
-          <>
-            {view.priced_by_package && (
-              <p className="text-type-small text-muted">{t("This tour is priced by a DMC package (one price for the whole tour), so no night's hotel can be swapped.")}</p>
-            )}
-            <HotelChoice view={view} canWrite={canWrite} />
-            <NightList rows={rows} view={view} canWrite={canWrite} canPick={canWrite && canSupply && !view.priced_by_package} onPick={setPicking} />
-            <HotelOverrides view={view} canWrite={canWrite} />
-          </>
+          <p className="text-type-small text-danger">{t("The hotels could not be loaded.")}</p>
         )}
       </div>
-      {picking && <PickHotelDrawer sourceId={sourceId} row={picking} onClose={() => setPicking(null)} />}
     </Section>
+  );
+}
+
+function HotelsBody({ plan, view }: { plan: TripPlanDetail; view: TourHotels }) {
+  const t = useT(MSG);
+  const canWrite = useCan("pricing.write");
+  const canSupply = useCan("supply.read");
+  const comps = useQuery({
+    queryKey: ["plan-components", plan.source_id],
+    queryFn: () => priceWorkbenchApi.components(plan.source_id),
+    enabled: canSupply,
+  });
+  const [picking, setPicking] = useState<NightRow<HotelNight> | null>(null);
+  const rows = nightRows(plan.duration_days, comps.data?.items ?? [], view.nights);
+  const canPick = canWrite && canSupply && !view.priced_by_package;
+  return (
+    <>
+      {view.priced_by_package && (
+        <p className="text-type-small text-muted">{t("This tour is priced by a DMC package (one price for the whole tour), so no night's hotel can be swapped.")}</p>
+      )}
+      <HotelChoice view={view} canWrite={canWrite} />
+      <NightList rows={rows} view={view} canWrite={canWrite} canPick={canPick} onPick={setPicking} />
+      <HotelOverrides view={view} canWrite={canWrite} />
+      {picking && <PickHotelDrawer sourceId={plan.source_id} row={picking} onClose={() => setPicking(null)} />}
+    </>
   );
 }
 
@@ -103,155 +113,199 @@ function HotelChoice({ view, canWrite }: { view: TourHotels; canWrite: boolean }
   );
 }
 
-function NightList({
-  rows,
-  view,
-  canWrite,
-  canPick,
-  onPick,
-}: {
-  rows: NightRow<HotelNight>[];
-  view: TourHotels;
-  canWrite: boolean;
-  canPick: boolean;
-  onPick: (row: NightRow<HotelNight>) => void;
-}) {
+type NightProps = { view: TourHotels; canWrite: boolean; canPick: boolean; onPick: (row: NightRow<HotelNight>) => void };
+
+function NightList({ rows, ...props }: NightProps & { rows: NightRow<HotelNight>[] }) {
   const t = useT(MSG);
-  const tx = useTx();
-  const qc = useQueryClient();
-  const toast = useToast();
-  const remove = useMutation({
-    mutationFn: (night: number) => tourChoicesApi.unassignNight(view.source_id, night),
-    onSuccess: (next) => {
-      qc.setQueryData(["tour-hotels", view.source_id], next);
-      toast.success(t("AA hotel removed"));
-    },
-    onError: (e) => toast.error(errorText(e)),
-  });
   if (rows.length === 0) return <p className="text-type-small text-muted">{t("This tour has no nights.")}</p>;
   return (
     <div>
       <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted">{t("Nights")}</p>
-      {!view.itinerary_checked && (
+      {!props.view.itinerary_checked && (
         <p className="mb-2 text-xs text-muted">{t("The itinerary could not be read right now, so nights that left it are not flagged.")}</p>
       )}
       <ul className="flex flex-col divide-y divide-line2 text-type-small" data-testid="hotel-nights">
-        {rows.map((r) => {
-          const a = r.assigned;
-          const dmcHotel = r.dmcHotel || (a?.replaces ? `${a.replaces.hotel_name} ${stars(a.replaces.star_rating)}`.trim() : "");
-          return (
-            <li key={r.night} className="flex flex-col gap-1.5 py-2.5" data-night={r.night}>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-medium text-ink">{t("Night {0}", r.night)}</span>
-                {canWrite && (
-                  <span className="flex flex-wrap gap-1">
-                    {canPick && !r.offItinerary && (
-                      <Button size="sm" variant="ghost" onClick={() => onPick(r)}>
-                        {a ? t("Change AA hotel") : t("Pick AA hotel")}
-                      </Button>
-                    )}
-                    {a && (
-                      <Button size="sm" variant="ghost" disabled={remove.isPending} onClick={() => remove.mutate(r.night)} ariaLabel={t("Remove the AA hotel of night {0}", r.night)}>
-                        <Trash2 size={14} />
-                      </Button>
-                    )}
-                  </span>
-                )}
-              </div>
-              <span className="break-words text-muted">
-                {t("DMC hotel:")} <span className="text-body">{dmcHotel || t("none")}</span>
-              </span>
-              {a && (
-                <span className="flex flex-wrap items-center gap-2 break-words">
-                  <span className="text-muted">{t("AA hotel:")}</span>
-                  <span className="text-ink">
-                    {a.hotel_name} {stars(a.star_rating)} · {a.room_type}
-                  </span>
-                  {a.prices ? <Pill tone="success">{t("Prices today")}</Pill> : <Pill tone="warning">{t("Not priced")}</Pill>}
-                </span>
-              )}
-              {a && !a.prices && a.reason && <span className="text-xs text-muted">{tx(hotelReasonText(a.reason))}</span>}
-              {r.offItinerary && (
-                <span className="flex flex-wrap items-center gap-2">
-                  <Pill tone="danger">{t("Off the itinerary")}</Pill>
-                  <span className="text-xs text-muted">{tx(offItineraryText(r.offItinerary))} {t("The next tour sync removes it.")}</span>
-                </span>
-              )}
-            </li>
-          );
-        })}
+        {rows.map((r) => (
+          <NightItem key={r.night} row={r} {...props} />
+        ))}
       </ul>
     </div>
   );
 }
 
+/** The DMC hotel's name: from the tour's components, else from the AA night it is replaced on. */
+function dmcHotelName(row: NightRow<HotelNight>): string {
+  const r = row.assigned?.replaces;
+  return row.dmcHotel || (r ? `${r.hotel_name} ${stars(r.star_rating)}`.trim() : "");
+}
+
+function NightItem({ row, view, canWrite, canPick, onPick }: NightProps & { row: NightRow<HotelNight> }) {
+  const t = useT(MSG);
+  const a = row.assigned;
+  return (
+    <li className="flex flex-col gap-1.5 py-2.5" data-night={row.night}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="font-medium text-ink">{t("Night {0}", row.night)}</span>
+        {canWrite && <NightActions row={row} sourceId={view.source_id} canPick={canPick && !row.offItinerary} onPick={onPick} />}
+      </div>
+      <span className="break-words text-muted">
+        {t("DMC hotel:")} <span className="text-body">{dmcHotelName(row) || t("none")}</span>
+      </span>
+      {a && <AssignedLine night={a} />}
+      {row.offItinerary && <OffItinerary code={row.offItinerary} />}
+    </li>
+  );
+}
+
+function NightActions({ row, sourceId, canPick, onPick }: { row: NightRow<HotelNight>; sourceId: string; canPick: boolean; onPick: (row: NightRow<HotelNight>) => void }) {
+  const t = useT(MSG);
+  const qc = useQueryClient();
+  const toast = useToast();
+  const remove = useMutation({
+    mutationFn: () => tourChoicesApi.unassignNight(sourceId, row.night),
+    onSuccess: (next) => {
+      qc.setQueryData(["tour-hotels", sourceId], next);
+      toast.success(t("AA hotel removed"));
+    },
+    onError: (e) => toast.error(errorText(e)),
+  });
+  return (
+    <span className="flex flex-wrap gap-1">
+      {canPick && (
+        <Button size="sm" variant="ghost" onClick={() => onPick(row)}>
+          {row.assigned ? t("Change AA hotel") : t("Pick AA hotel")}
+        </Button>
+      )}
+      {row.assigned && (
+        <Button size="sm" variant="ghost" disabled={remove.isPending} onClick={() => remove.mutate()} ariaLabel={t("Remove the AA hotel of night {0}", row.night)}>
+          <Trash2 size={14} />
+        </Button>
+      )}
+    </span>
+  );
+}
+
+function AssignedLine({ night: a }: { night: HotelNight }) {
+  const t = useT(MSG);
+  const tx = useTx();
+  return (
+    <>
+      <span className="flex flex-wrap items-center gap-2 break-words">
+        <span className="text-muted">{t("AA hotel:")}</span>
+        <span className="text-ink">
+          {a.hotel_name} {stars(a.star_rating)} · {a.room_type}
+        </span>
+        {a.prices ? <Pill tone="success">{t("Prices today")}</Pill> : <Pill tone="warning">{t("Not priced")}</Pill>}
+      </span>
+      {!a.prices && a.reason && <span className="text-xs text-muted">{tx(hotelReasonText(a.reason))}</span>}
+    </>
+  );
+}
+
+function OffItinerary({ code }: { code: string }) {
+  const t = useT(MSG);
+  const tx = useTx();
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <Pill tone="danger">{t("Off the itinerary")}</Pill>
+      <span className="text-xs text-muted">
+        {tx(offItineraryText(code))} {t("The next tour sync removes it.")}
+      </span>
+    </span>
+  );
+}
+
+/** AA-1448 fit: the API checks the night, destination and class; its 422 message is shown as is. */
 function PickHotelDrawer({ sourceId, row, onClose }: { sourceId: string; row: NightRow<HotelNight>; onClose: () => void }) {
   const t = useT(MSG);
   const qc = useQueryClient();
   const toast = useToast();
-  const [search, setSearch] = useState("");
-  const [hotel, setHotel] = useState(row.assigned?.hotel_id ?? "");
-  const [room, setRoom] = useState(row.assigned?.room_type_id ?? "");
-  const [note, setNote] = useState(row.assigned?.note ?? "");
-  const star = row.assigned?.replaces?.star_rating;
-  const hotels = useQuery({
-    queryKey: ["hotels", "pick", search, star ?? null],
-    queryFn: () => supplyApi.hotels({ q: search.trim() || undefined, status: "active", star_rating: star ? String(star) : undefined }),
-  });
-  const detail = useQuery({ queryKey: ["hotels", "detail", hotel], queryFn: () => supplyApi.hotel(hotel), enabled: !!hotel });
-  const rooms = (detail.data?.room_types ?? []).filter((r) => r.status === "active");
+  const was = pickStart(row);
+  const [pick, setPick] = useState(was);
   const save = useMutation({
-    mutationFn: () => tourChoicesApi.assignNight(sourceId, row.night, { hotel_id: hotel, room_type_id: room, note: note.trim() || null }),
+    mutationFn: () => tourChoicesApi.assignNight(sourceId, row.night, { hotel_id: pick.hotel, room_type_id: pick.room, note: pick.note.trim() || null }),
     onSuccess: (next) => {
       qc.setQueryData(["tour-hotels", sourceId], next);
       toast.success(t("AA hotel saved"));
       onClose();
     },
   });
-  const options = (hotels.data?.items ?? []).map((h) => ({ value: h.id, label: `${h.name} ${stars(h.star_rating)}`.trim() }));
-  if (hotel && row.assigned && !options.some((o) => o.value === hotel)) options.unshift({ value: hotel, label: row.assigned.hotel_name });
+  const ready = !!pick.hotel && !!pick.room;
   return (
     <FormDrawer
       open
       onClose={onClose}
       title={t("AA hotel for night {0}", row.night)}
-      onSubmit={() => hotel && room && save.mutate()}
+      onSubmit={() => ready && save.mutate()}
       submitLabel={t("Save")}
       busy={save.isPending}
-      dirty={hotel !== (row.assigned?.hotel_id ?? "") || room !== (row.assigned?.room_type_id ?? "")}
+      dirty={pick.hotel !== was.hotel || pick.room !== was.room}
       error={save.isError ? errorText(save.error) : null}
     >
       <p className="text-type-small text-muted">
-        {t("DMC hotel:")} <span className="text-body">{row.dmcHotel || row.assigned?.replaces?.hotel_name || t("none")}</span>.{" "}
+        {t("DMC hotel:")} <span className="text-body">{dmcHotelName(row) || t("none")}</span>.{" "}
         {t("The AA hotel must be at the night's destination, with the same star rating as the DMC hotel.")}
       </p>
+      <HotelFields row={row} pick={pick} onChange={setPick} />
+      {!ready && <p className="text-xs text-muted">{t("Choose a hotel and a room type to save.")}</p>}
+    </FormDrawer>
+  );
+}
+
+type Pick = { hotel: string; room: string; note: string };
+
+function pickStart(row: NightRow<HotelNight>): Pick {
+  const a = row.assigned;
+  return { hotel: a?.hotel_id ?? "", room: a?.room_type_id ?? "", note: a?.note ?? "" };
+}
+
+function HotelFields({ row, pick, onChange }: { row: NightRow<HotelNight>; pick: Pick; onChange: (p: Pick) => void }) {
+  const t = useT(MSG);
+  const [search, setSearch] = useState("");
+  const star = row.assigned?.replaces?.star_rating ?? null;
+  const hotels = useQuery({
+    queryKey: ["hotels", "pick", search, star],
+    queryFn: () => supplyApi.hotels({ q: search.trim() || undefined, status: "active", star_rating: star ? String(star) : undefined }),
+  });
+  const detail = useQuery({ queryKey: ["hotels", "detail", pick.hotel], queryFn: () => supplyApi.hotel(pick.hotel), enabled: !!pick.hotel });
+  const rooms = (detail.data?.room_types ?? []).filter((r) => r.status === "active");
+  const options = hotelOptions(hotels.data?.items ?? [], row.assigned, pick.hotel);
+  return (
+    <>
       <Field label={t("Search hotels")}>
         <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("Hotel name or code")} />
       </Field>
       <Field label={t("Hotel")}>
         <Select
-          value={hotel}
-          onChange={(e) => {
-            setHotel(e.target.value);
-            setRoom("");
-          }}
+          value={pick.hotel}
+          onChange={(e) => onChange({ ...pick, hotel: e.target.value, room: "" })}
           options={[{ value: "", label: hotels.isLoading ? t("Loading…") : t("Choose a hotel") }, ...options]}
         />
       </Field>
       <Field label={t("Room type")}>
         <Select
-          value={room}
-          disabled={!hotel}
-          onChange={(e) => setRoom(e.target.value)}
+          value={pick.room}
+          disabled={!pick.hotel}
+          onChange={(e) => onChange({ ...pick, room: e.target.value })}
           options={[{ value: "", label: t("Choose a room type") }, ...rooms.map((r) => ({ value: r.id, label: r.name }))]}
         />
       </Field>
       <Field label={t("Note (optional)")}>
-        <Input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
+        <Input value={pick.note} maxLength={500} onChange={(e) => onChange({ ...pick, note: e.target.value })} />
       </Field>
-      {!hotel || !room ? <p className="text-xs text-muted">{t("Choose a hotel and a room type to save.")}</p> : null}
-    </FormDrawer>
+    </>
   );
+}
+
+/** The search results as options; the night's current AA hotel stays listed while the search does not find it. */
+function hotelOptions(
+  found: { id: string; name: string; star_rating: number | null }[],
+  current: HotelNight | null,
+  chosen: string,
+): { value: string; label: string }[] {
+  const out = found.map((h) => ({ value: h.id, label: `${h.name} ${stars(h.star_rating)}`.trim() }));
+  if (current && chosen === current.hotel_id && !out.some((o) => o.value === chosen)) out.unshift({ value: chosen, label: current.hotel_name });
+  return out;
 }
 
 function HotelOverrides({ view, canWrite }: { view: TourHotels; canWrite: boolean }) {

@@ -36848,7 +36848,7 @@
     },
     "/booking/pricing/tour-dmc-suggestions": {
       "get": {
-        "description": "Every CIS trip plan: its supplier now, the suggested DMC and why (``cis_link``, ``merged_from_hidden``).",
+        "description": "Every CIS trip plan (or one tour, ``source_id``: AA-1455): its supplier now, the suggested DMC and why\n(``cis_link``, ``merged_from_hidden``).",
         "operationId": "list_tour_dmc_suggestions_booking_pricing_tour_dmc_suggestions_get",
         "parameters": [
           {
@@ -36870,6 +36870,24 @@
                 }
               ],
               "title": "State"
+            }
+          },
+          {
+            "in": "query",
+            "name": "source_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source Id"
             }
           }
         ],

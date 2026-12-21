@@ -38,6 +38,7 @@ import { CIS_EDITOR_ROLES, SellableBadge, priceBasisLabel } from "./shared";
 import { UseForTripCaseModal } from "./UseForTripCaseModal";
 import { useSellableToggle } from "./useSellableToggle";
 import { daysText } from "@/ui/booking/plural";
+import { operatorBlock } from "@/ui/booking/tourChoices";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
 import { MSG } from "./TripPlanDetailView.messages";
@@ -112,6 +113,27 @@ function NextJob({ plan: p, sellableToggle }: { plan: TripPlanDetail; sellableTo
   );
 }
 
+/** Booking's own tabs after Selling: Departures and Hotels & services (supply.read; AA-1073, AA-1091), then DMCs &
+ *  hotels (pricing.read; AA-1455). */
+function bookingTabs(t: (key: "Departures" | "Hotels & services" | "DMCs & hotels") => string, canSupply: boolean, canPrice: boolean) {
+  const supply = canSupply ? [{ key: "departures", label: t("Departures") }, { key: "components", label: t("Hotels & services") }] : [];
+  return canPrice ? [...supply, { key: "choices", label: t("DMCs & hotels") }] : supply;
+}
+
+/** AA-1455: the tour's DMCs and its AA hotels per night, side by side (stacked on a phone). */
+function ChoicesTab({ plan }: { plan: TripPlanDetail }) {
+  return (
+    <div className="mx-auto grid max-w-[1440px] gap-5 px-4 py-6 sm:px-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="min-w-0">
+        <DmcPanel plan={plan} />
+      </div>
+      <div className="min-w-0">
+        <HotelsPanel plan={plan} />
+      </div>
+    </div>
+  );
+}
+
 export function TripPlanDetailView({ sourceId, editOnOpen = false }: { sourceId: string; editOnOpen?: boolean }) {
   const t = useT(MSG);
   const { formatDay } = useBookingFormat();
@@ -133,11 +155,7 @@ export function TripPlanDetailView({ sourceId, editOnOpen = false }: { sourceId:
   // AA-1327: Booking's own tabs first (Selling, Departures, Hotels & services), the CIS content after.
   const tabs = [
     { key: "selling", label: t("Selling") },
-    ...(canDepartures ? [{ key: "departures", label: t("Departures") }] : []),
-    // AA-1091: the plan's hotels and services, with suggestions from the CIS itinerary (supply.read).
-    ...(canDepartures ? [{ key: "components", label: t("Hotels & services") }] : []),
-    // AA-1455: the tour's DMCs and AA hotels per night, with the agency overrides (pricing.read).
-    ...(canPrice ? [{ key: "choices", label: t("DMCs & hotels") }] : []),
+    ...bookingTabs(t, canDepartures, canPrice),
     { key: "overview", label: t("Tour content") },
     { key: "days", label: t("Day by day"), count: p?.days.length },
     { key: "photos", label: t("Photos"), count: p?.photos.length },
@@ -171,15 +189,9 @@ export function TripPlanDetailView({ sourceId, editOnOpen = false }: { sourceId:
         activeTab={tab}
         onTab={setTab}
       />
-      {tab === "choices" && canPrice ? (
-        <div className="mx-auto grid max-w-[1440px] gap-5 px-4 py-6 sm:px-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-          <div className="min-w-0">
-            <DmcPanel plan={p} />
-          </div>
-          <div className="min-w-0">
-            <HotelsPanel plan={p} />
-          </div>
-        </div>
+      {tab === "choices" ? (
+        // AA-1455: the tab is listed only with pricing.read (bookingTabs), so useDetailTab never lands here without it.
+        <ChoicesTab plan={p} />
       ) : tab === "components" && canDepartures ? (
         <div className="mx-auto max-w-[1100px] px-4 py-6 sm:px-8">
           <ComponentsPanel sourceId={sourceId} title={tx(p.title)} />
@@ -215,7 +227,7 @@ export function TripPlanDetailView({ sourceId, editOnOpen = false }: { sourceId:
                       {p.supplier ? (
                         <span>
                           {p.supplier.company_name ?? p.supplier.code}
-                          {p.supplier.status && p.supplier.status !== "active" && <span className="text-xs text-muted"> {t("(not active)")}</span>}
+                          {operatorBlock(p.supplier) && <span className="text-xs text-muted"> {t("(not active)")}</span>}
                         </span>
                       ) : (
                         "—"

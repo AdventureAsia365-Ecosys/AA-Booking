@@ -59,69 +59,84 @@ export function DmcPanel({ plan }: { plan: TripPlanDetail }) {
 
 function Operator({ plan, canWrite }: { plan: TripPlanDetail; canWrite: boolean }) {
   const t = useT(MSG);
-  const qc = useQueryClient();
-  const toast = useToast();
   const op = plan.supplier;
-  const blocked = operatorBlock(op);
-  const suggestion = useQuery({
-    queryKey: ["tour-dmc-suggestion", plan.source_id],
-    queryFn: () => tourChoicesApi.suggestion(plan.source_id),
-    enabled: !op,
-  });
-  const item = suggestion.data?.items.find((i) => i.state === "pending" && i.suggested);
-  const confirm = useMutation({
-    mutationFn: (supplierId: string) => tourChoicesApi.confirmSuggestion(plan.source_id, supplierId),
-    onSuccess: (answer) => {
-      const skipped = answer.results.find((r) => r.outcome !== "confirmed");
-      if (answer.confirmed > 0) toast.success(t("Operating DMC confirmed"));
-      else toast.error(skipped?.reason ? t("Not confirmed: {0}", skipped.reason.replace(/_/g, " ")) : t("Not confirmed"));
-      qc.invalidateQueries({ queryKey: ["trip-plans"] });
-      qc.invalidateQueries({ queryKey: ["tour-dmc-suggestion", plan.source_id] });
-    },
-    onError: (e) => toast.error(errorText(e)),
-  });
   return (
     <div>
       <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted">{t("Operating DMC")}</p>
-      {op ? (
-        <p className="flex flex-wrap items-center gap-2 text-type-small">
-          <Link href={`/suppliers/${encodeURIComponent(op.id)}`} className="font-medium text-ink underline-offset-2 hover:underline">
-            {op.company_name ?? op.code}
-          </Link>
-          {op.code && op.company_name && <span className="text-muted">{op.code}</span>}
-          <Pill tone={blocked ? "danger" : "success"}>{blocked ? t("Not active ({0})", blocked) : t("Active")}</Pill>
-        </p>
-      ) : (
-        <p className="text-type-small text-muted">{t("No operating DMC set.")}</p>
-      )}
-      {blocked && op && (
-        <div className="mt-3">
-          <Callout tone="danger" role="alert" title={t("Selling is blocked")} testId="dmc-operator-blocked">
-            {t("The operating DMC {0} is not active ({1}). Agencies cannot buy this tour until it is active or the tour moves to another DMC; a sale exception cannot cover it.", op.code ?? op.company_name ?? "", blocked)}
-          </Callout>
-        </div>
-      )}
-      {!op && item?.suggested && (
-        <div className="mt-3">
-          <Callout
-            tone="info"
-            title={t("Suggested from CIS: {0}", item.suggested.name)}
-            actions={
-              canWrite && (
-                <Button size="sm" variant="primary" disabled={confirm.isPending} onClick={() => confirm.mutate(item.suggested!.id)}>
-                  {t("Confirm")}
-                </Button>
-              )
-            }
-          >
-            {item.reason === "merged_from_hidden"
-              ? t("CIS links this tour to an old DMC that was merged into {0}.", item.suggested.code)
-              : t("CIS links this tour to {0}.", item.suggested.code)}
-          </Callout>
-        </div>
-      )}
+      {op ? <OperatorLine op={op} /> : <p className="text-type-small text-muted">{t("No operating DMC set.")}</p>}
+      {!op && <Suggestion sourceId={plan.source_id} canWrite={canWrite} />}
     </div>
   );
+}
+
+type Operating = NonNullable<TripPlanDetail["supplier"]>;
+
+/** The operating DMC and its status; not active = N3 blocks selling (never covered by a sale exception). */
+function OperatorLine({ op }: { op: Operating }) {
+  const t = useT(MSG);
+  const blocked = operatorBlock(op);
+  const label = op.company_name ?? op.code ?? "";
+  return (
+    <>
+      <p className="flex flex-wrap items-center gap-2 text-type-small">
+        <Link href={`/suppliers/${encodeURIComponent(op.id)}`} className="font-medium text-ink underline-offset-2 hover:underline">
+          {label}
+        </Link>
+        {op.company_name && <span className="text-muted">{op.code}</span>}
+        <Pill tone={blocked ? "danger" : "success"}>{blocked ? t("Not active ({0})", blocked) : t("Active")}</Pill>
+      </p>
+      {blocked && (
+        <div className="mt-3">
+          <Callout tone="danger" role="alert" title={t("Selling is blocked")} testId="dmc-operator-blocked">
+            {t("The operating DMC {0} is not active ({1}). Agencies cannot buy this tour until it is active or the tour moves to another DMC; a sale exception cannot cover it.", op.code ?? label, blocked)}
+          </Callout>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** AA-1438: the DMC CIS suggests for a tour with no operating DMC, with Confirm (pricing.write). */
+function Suggestion({ sourceId, canWrite }: { sourceId: string; canWrite: boolean }) {
+  const t = useT(MSG);
+  const qc = useQueryClient();
+  const toast = useToast();
+  const q = useQuery({ queryKey: ["tour-dmc-suggestion", sourceId], queryFn: () => tourChoicesApi.suggestion(sourceId) });
+  const confirm = useMutation({
+    mutationFn: (supplierId: string) => tourChoicesApi.confirmSuggestion(sourceId, supplierId),
+    onSuccess: (answer) => {
+      if (answer.confirmed > 0) toast.success(t("Operating DMC confirmed"));
+      else toast.error(t("Not confirmed: {0}", skippedReason(answer.results) || "-"));
+      qc.invalidateQueries({ queryKey: ["trip-plans"] });
+      qc.invalidateQueries({ queryKey: ["tour-dmc-suggestion", sourceId] });
+    },
+    onError: (e) => toast.error(errorText(e)),
+  });
+  const suggested = q.data?.items.find((i) => i.state === "pending" && i.suggested)?.suggested;
+  if (!suggested) return null;
+  const merged = q.data?.items[0]?.reason === "merged_from_hidden";
+  return (
+    <div className="mt-3">
+      <Callout
+        tone="info"
+        title={t("Suggested from CIS: {0}", suggested.name)}
+        actions={
+          canWrite && (
+            <Button size="sm" variant="primary" disabled={confirm.isPending} onClick={() => confirm.mutate(suggested.id)}>
+              {t("Confirm")}
+            </Button>
+          )
+        }
+      >
+        {merged ? t("CIS links this tour to an old DMC that was merged into {0}.", suggested.code) : t("CIS links this tour to {0}.", suggested.code)}
+      </Callout>
+    </div>
+  );
+}
+
+/** Why a one-tour confirm did not fill the supplier (e.g. "suggestion changed"); "" = no reason given. */
+function skippedReason(results: { outcome: string; reason?: string }[]): string {
+  return (results.find((r) => r.outcome !== "confirmed")?.reason ?? "").replace(/_/g, " ");
 }
 
 function DmcList({ view, canWrite }: { view: TourDmcs; canWrite: boolean }) {
