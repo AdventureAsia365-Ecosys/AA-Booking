@@ -16,6 +16,13 @@ CIS picker reads ``booking.v_supply_suppliers``). Booking reads it (never writes
   pending plan. It only fills an empty ``supplier_id`` (the UPDATE itself requires it NULL): a supplier staff set is
   never overwritten. At most ``tour_dmc_confirm_max`` plans per call (Pricing > Policy, bk-105); more explicit items
   are refused (422 ``too_many_items``), "every pending" stops there and says how many are left.
+- **SYNTHETIC fence** (AA-1469, root ADR 0006a A10e-12): a confirm never gives a SYNTHETIC plan (priced, and only by
+  the E2E pricing maker's synthetic supply: :data:`PLAN_FENCE_SQL`) a DMC that is not the maker's synthetic one, nor a
+  plan that is not SYNTHETIC the maker's synthetic DMC (:data:`SUPPLIER_FENCE_SQL`). Such a plan is skipped with
+  ``synthetic_plan_real_dmc`` / ``synthetic_dmc_real_plan`` (explicit items and "every pending" alike, before the
+  cap), so a rehearsal tour never routes mail to a real supplier and a real tour never to a test one. The fragments
+  are the A10e-12 tour rule's (:mod:`app.auth.e2e_staff_tours`, minus its chosen-DMC clause, which is what a confirm
+  sets, and its agency clause, which is about bookings, not supply); they go with the A10 family at go-live (AA-1054).
 - **Audit and undo**: one ``trip_plan.dmc_suggestion_confirmed`` row per plan (before / after, the reason, the CIS
   supplier and the confirm's ``batch_id``); :func:`undo` clears the plans of one batch whose supplier is still the
   confirmed one (``trip_plan.dmc_suggestion_undone``), so a bulk confirm is reversible from its audit rows.
@@ -35,6 +42,8 @@ from typing import Any
 import asyncpg
 
 from app import audit
+from app.auth.e2e_staff import E2E_PRICING_MAKER_EMAIL
+from app.auth.e2e_staff_tours import _COMPONENTS_OK, _MAKER, _PACKAGES_OK, _PRICED, _SUPPLIER_JOIN
 from app.auth.staff import Staff
 from app.catalog import liveness
 from app.errors import Invalid, Unavailable
@@ -51,6 +60,9 @@ SET = "set"  # staff already set a supplier (never overwritten)
 NONE = "none"  # no supplier and nothing to suggest (skip_reason says why)
 STATES = (PENDING, SET, NONE)
 CONFIRMED = "trip_plan.dmc_suggestion_confirmed"
+# Skip reasons of the SYNTHETIC fence (AA-1469).
+SYNTHETIC_PLAN_REAL_DMC = "synthetic_plan_real_dmc"
+SYNTHETIC_DMC_REAL_PLAN = "synthetic_dmc_real_plan"
 UNDONE = "trip_plan.dmc_suggestion_undone"
 
 PLANS_SQL = f"""
@@ -88,6 +100,20 @@ BATCH_SQL = (
 CLEAR_SQL = (
     "UPDATE booking.trip_plans SET supplier_id = NULL, updated_by = $3"
     " WHERE id = $1::uuid AND supplier_id = $2::uuid RETURNING id"
+)
+# AA-1469: $1 the plan ids, $2 the E2E pricing maker's address. A plan is SYNTHETIC when it has a price source and
+# every one is the maker's synthetic supply (the A10e-12 tour rule without its chosen-DMC and agency clauses).
+PLAN_SYNTHETIC_EXPR = "(" + " AND ".join((_PRICED, _COMPONENTS_OK, _PACKAGES_OK)) + ")"
+PLAN_FENCE_SQL = (
+    "SELECT tp.id::text AS plan_id, " + PLAN_SYNTHETIC_EXPR + " AS synthetic"  # noqa: S608 — constant fragments
+    " FROM booking.trip_plans tp WHERE tp.id = ANY($1::uuid[])"
+)
+# $1 the supplier ids, $2 the maker's address: the maker created it and its name starts with the synthetic mark
+# (A10e-3).
+SUPPLIER_SYNTHETIC_EXPR = _MAKER.format(u="su", a="s")
+SUPPLIER_FENCE_SQL = (
+    "SELECT s.id::text AS supplier_id, " + SUPPLIER_SYNTHETIC_EXPR + " AS synthetic"  # noqa: S608 — constant fragments
+    " FROM booking.suppliers s" + _SUPPLIER_JOIN + " WHERE s.id = ANY($1::uuid[])"
 )
 
 
@@ -205,13 +231,55 @@ async def confirm_cap(conn: asyncpg.Connection, on: date) -> int:
     return (await policy_values.require_staff(conn, on, keys.TOUR_DMC_CONFIRM_MAX)).integer(keys.TOUR_DMC_CONFIRM_MAX)
 
 
+def fence_reason(plan_synthetic: bool, supplier_synthetic: bool) -> str | None:
+    """Why a supplier may not become a plan's DMC under the SYNTHETIC fence (None: it may). Pure."""
+    if plan_synthetic and not supplier_synthetic:
+        return SYNTHETIC_PLAN_REAL_DMC
+    if supplier_synthetic and not plan_synthetic:
+        return SYNTHETIC_DMC_REAL_PLAN
+    return None
+
+
+async def fenced(conn: asyncpg.Connection, items: Sequence[Mapping[str, Any]]) -> dict[str, str]:
+    """The fence reason of each pending item whose suggestion the fence refuses, by ``source_id`` (two queries)."""
+    pending = [it for it in items if it["state"] == PENDING]
+    if not pending:
+        return {}
+    plan_ids = sorted({it["plan_id"] for it in pending})
+    supplier_ids = sorted({it["suggested"]["id"] for it in pending})
+    plans = {
+        r["plan_id"]: r["synthetic"] is True
+        for r in await conn.fetch(PLAN_FENCE_SQL, plan_ids, E2E_PRICING_MAKER_EMAIL)
+    }
+    sups = {
+        r["supplier_id"]: r["synthetic"] is True
+        for r in await conn.fetch(SUPPLIER_FENCE_SQL, supplier_ids, E2E_PRICING_MAKER_EMAIL)
+    }
+    out: dict[str, str] = {}
+    for it in pending:
+        why = fence_reason(plans.get(it["plan_id"], False), sups.get(it["suggested"]["id"], False))
+        if why:
+            out[it["source_id"]] = why
+    return out
+
+
 def _pick(
-    items: Sequence[Mapping[str, Any]], wanted: Sequence[Mapping[str, str]] | None, cap: int
+    items: Sequence[Mapping[str, Any]],
+    wanted: Sequence[Mapping[str, str]] | None,
+    cap: int,
+    fence: Mapping[str, str] | None = None,
 ) -> tuple[list[Mapping[str, Any]], list[dict[str, Any]], int]:
-    """The plans to fill, the explicit items skipped (with why) and the pending plans left over. Pure."""
+    """The plans to fill, the plans skipped (with why) and the pending plans left over. ``fence`` = the SYNTHETIC fence
+    reason by ``source_id`` (:func:`fenced`): such a plan is skipped, "every pending" skips it before the cap. Pure."""
+    fence = fence or {}
     if wanted is None:
-        pending = [it for it in items if it["state"] == PENDING]
-        return pending[:cap], [], max(len(pending) - cap, 0)
+        pending = [it for it in items if it["state"] == PENDING and it["source_id"] not in fence]
+        skipped = [
+            {"source_id": it["source_id"], "outcome": "skipped", "reason": fence[it["source_id"]]}
+            for it in items
+            if it["state"] == PENDING and it["source_id"] in fence
+        ]
+        return pending[:cap], skipped, max(len(pending) - cap, 0)
     by_source = {it["source_id"]: it for it in items}
     chosen: list[Mapping[str, Any]] = []
     skipped: list[dict[str, Any]] = []
@@ -222,7 +290,7 @@ def _pick(
             else "supplier_set" if it["state"] == SET
             else (it["skip_reason"] or "no_suggestion") if it["state"] == NONE
             else "suggestion_changed" if it["suggested"]["id"] != w["supplier_id"]
-            else None
+            else fence.get(w["source_id"])
         )  # fmt: skip
         if why:
             skipped.append({"source_id": w["source_id"], "outcome": "skipped", "reason": why})
@@ -244,7 +312,7 @@ async def confirm(
     if not await liveness.view_ready(conn, VIEW):
         raise Unavailable("catalog_view_unavailable", "the CIS tour-supplier link cannot be read yet")
     items = await _items(conn, [w["source_id"] for w in wanted] if wanted is not None else None)
-    chosen, results, remaining = _pick(items, wanted, cap)
+    chosen, results, remaining = _pick(items, wanted, cap, await fenced(conn, items))
     batch = str(uuid.uuid4())
     confirmed = 0
     for it in chosen:

@@ -607,6 +607,13 @@ operating DMC (`trip_plans.supplier_id`, bk-032). Service `app/catalog/tour_dmc_
   plans (Pricing > Policy, section prices, seeded 500 by bk-105): more items are 422 `too_many_items`, "every
   pending" stops there and answers `remaining`. One `trip_plan.dmc_suggestion_confirmed` audit row per plan (before /
   after, reason, CIS supplier, `batch_id`).
+- **SYNTHETIC fence** (AA-1469, root ADR 0006a A10e-12): a confirm never gives a SYNTHETIC plan (priced, and only by
+  the E2E pricing maker's synthetic supply) a DMC that is not the maker's synthetic one, nor a plan that is not
+  SYNTHETIC the maker's synthetic DMC. Such a plan is skipped `synthetic_plan_real_dmc` / `synthetic_dmc_real_plan`
+  (explicit items and "every pending" alike, before the cap). The rules reuse the A10e-12 tour fragments
+  (`app.auth.e2e_staff_tours`) without its chosen-DMC and agency clauses and go with the A10 family at go-live.
+  The one-off `backend/scripts/aa1469_synthetic_supplier_fence.py` lists every mixed pair (both directions) and, with
+  `--apply`, repointed the three S318 rehearsal tours to their synthetic DMC.
 - **`POST …/undo`** (`pricing.write`, `batch_id`): clears the supplier of each plan of that confirm that still has
   the confirmed supplier (`trip_plan.dmc_suggestion_undone`); a plan changed since keeps its supplier
   (`changed_since`).
