@@ -25,13 +25,25 @@ So a catalogue tour that a real supplier prices, or that nothing prices yet, sta
   (:data:`PARTNER_SYNTHETIC_SQL`), its tour (one tour: the body check refuses "every tour") is synthetic and, for a
   DMC override, its ``supplier_id``, when set, is the maker's synthetic DMC.
 
-Fail closed: a malformed id, an unknown record, a missing view column or a database error answer False (403
-``e2e_synthetic_only``). TEMPORARY: removed with the A10 family at go-live (AA-1054), with :mod:`app.auth.e2e_staff`.
+The removals the staff tour page offers (AA-1455 S318) check the stored row the same way:
+
+- ``DELETE /booking/pricing/tour-hotels/{source_id}/nights/{night_no}``: the path's tour, and the night's stored AA
+  hotel is a synthetic hotel all of whose DMCs are synthetic, with its own room type (:data:`NIGHT_ROW_SQL`).
+- ``DELETE /booking/pricing/partner-dmc-display/{override_id}`` / ``partner-hotel-display/{override_id}``: the stored
+  override (:data:`DMC_OVERRIDE_SQL`, :data:`HOTEL_OVERRIDE_SQL`) is for one tour, its agency is synthetic, its tour
+  is synthetic and, for a DMC override, its ``supplier_id``, when set, is the maker's synthetic DMC.
+
+Fail closed: a malformed id, an unknown record, a night with no AA hotel, an override for every tour, a missing view
+column or a database error answer False (403 ``e2e_synthetic_only``). TEMPORARY: removed with the A10 family at go-live
+(AA-1054), with :mod:`app.auth.e2e_staff`.
 """
 
 from __future__ import annotations
 
+import logging
+import re
 from collections.abc import Mapping
+from types import MappingProxyType
 from typing import Any
 
 import asyncpg
@@ -39,7 +51,9 @@ import asyncpg
 from app.auth.e2e_staff import (
     E2E_PRICING_MAKER_EMAIL,
     PARTNER_DMC_DISPLAY,
+    PARTNER_DMC_REMOVE,
     PARTNER_HOTEL_DISPLAY,
+    PARTNER_HOTEL_REMOVE,
     PLAN_SYNTHETIC_EXPR,
     SUPPLIER_SYNTHETIC_SQL,
     TOUR_DMCS,
@@ -48,6 +62,8 @@ from app.auth.e2e_staff import (
     _uuid,
 )
 from app.auth.e2e_staff_supply import _MAKERS, _ROOM_HOTEL_OK, _fetch
+
+log = logging.getLogger(__name__)
 
 # The maker's address is $2 in every statement here (the supply fragments bind it as $3).
 _MAKER = _MAKERS.replace("$3", "$2")
@@ -111,9 +127,34 @@ NIGHT_HOTEL_SQL = (
     + _SUPPLIER_JOIN
     + " WHERE rt.id = $1::uuid AND r.id = $3::uuid"
 )
+# AA-1455: $1 the tour key (canonical UUID text), $2 the maker's address, $3 the night: the night's stored AA hotel is
+# the maker's synthetic hotel (every DMC linked to it too) and its room type is that hotel's. No row for a night with
+# no AA hotel or an unknown tour.
+NIGHT_ROW_SQL = (
+    "SELECT " + _HOTEL_OK + " AS night_row_synthetic FROM booking.trip_plan_hotel_assignments a"  # noqa: S608 — constant fragments
+    " JOIN booking.trip_plans tp ON tp.id = a.trip_plan_id"
+    " JOIN booking.hotel_room_types rt ON rt.id = a.room_type_id AND rt.hotel_id = a.hotel_id"
+    " JOIN booking.hotels r ON r.id = a.hotel_id JOIN booking.suppliers s ON s.id = r.supplier_id"
+    + _SUPPLIER_JOIN
+    + " WHERE tp.source_system = 'cis' AND tp.source_id = $1 AND a.night_no = $3::int"
+)
+# AA-1455: $1 the override id. The stored override's agency, its tour key and (DMC) its DMC; no row for an unknown id
+# or an override for every tour (no trip plan).
+_OVERRIDE_SQL = (
+    "SELECT o.partner_id::text AS partner_id, tp.source_id AS source_id{extra} FROM booking.{table} o"
+    " JOIN booking.trip_plans tp ON tp.id = o.trip_plan_id WHERE o.id = $1::uuid AND tp.source_system = 'cis'"
+)
+DMC_OVERRIDE_SQL = _OVERRIDE_SQL.format(extra=", o.supplier_id::text AS supplier_id", table="partner_dmc_display")
+HOTEL_OVERRIDE_SQL = _OVERRIDE_SQL.format(extra="", table="partner_hotel_display")
+OVERRIDE_ROW_SQL: Mapping[str, str] = MappingProxyType(
+    {PARTNER_DMC_REMOVE[1]: DMC_OVERRIDE_SQL, PARTNER_HOTEL_REMOVE[1]: HOTEL_OVERRIDE_SQL}
+)
+# The paths a removal may name (the night hotel path is also its PUT's).
+REMOVAL_ROUTES = frozenset({TOUR_NIGHT_HOTEL[1], *OVERRIDE_ROW_SQL})
+_NIGHT = re.compile(r"[0-9]{1,4}")
 TOUR_PATH_ROUTES = frozenset({TOUR_DMCS[1], TOUR_HOTELS[1], TOUR_NIGHT_HOTEL[1]})
 OVERRIDE_ROUTES = frozenset({PARTNER_DMC_DISPLAY[1], PARTNER_HOTEL_DISPLAY[1]})
-DMC_ROUTES = frozenset({TOUR_DMCS[1], PARTNER_DMC_DISPLAY[1]})
+DMC_ROUTES = frozenset({TOUR_DMCS[1], PARTNER_DMC_DISPLAY[1], PARTNER_DMC_REMOVE[1]})
 
 
 async def tour_synthetic(conn: asyncpg.Connection | asyncpg.Pool, route: str, raw: Any) -> bool:
@@ -138,15 +179,49 @@ async def _night_hotel_ok(conn: asyncpg.Connection | asyncpg.Pool, route: str, b
     return await _fetch(conn, route, NIGHT_HOTEL_SQL, room, E2E_PRICING_MAKER_EMAIL, hotel)
 
 
+async def _night_row_ok(conn: asyncpg.Connection | asyncpg.Pool, route: str, params: Mapping[str, Any]) -> bool:
+    """AA-1455: the night to clear holds an AA hotel that is the maker's synthetic hotel with its own room type."""
+    raw = params.get("night_no")
+    if not isinstance(raw, str) or not _NIGHT.fullmatch(raw):
+        return False
+    return await _fetch(conn, route, NIGHT_ROW_SQL, params.get("source_id"), E2E_PRICING_MAKER_EMAIL, int(raw))
+
+
+async def _override_row(conn: asyncpg.Connection | asyncpg.Pool, route: str, raw: Any) -> Mapping[str, Any] | None:
+    """AA-1455: the stored override a removal names, or None (a malformed id, an unknown row, an override for every
+    tour, a database error)."""
+    key = _uuid(raw) if isinstance(raw, str) else None
+    if key is None:
+        return None
+    try:
+        return await conn.fetchrow(OVERRIDE_ROW_SQL[route], key)
+    except (asyncpg.PostgresError, OSError) as exc:
+        log.warning("booking_e2e_synthetic_unknown route=%s error_class=%s", route, type(exc).__name__)
+        return None
+
+
 async def check_record(
-    conn: asyncpg.Connection | asyncpg.Pool, route: str, params: Mapping[str, Any], body: Any
+    conn: asyncpg.Connection | asyncpg.Pool,
+    route: str,
+    params: Mapping[str, Any],
+    body: Any,
+    *,
+    method: str | None = None,
 ) -> bool:
     """A10e-12: True only when the write touches a SYNTHETIC tour and, where named, a synthetic agency and the maker's
-    synthetic DMC or hotel."""
+    synthetic DMC or hotel. A removal (``method`` DELETE) checks the stored row it removes the same way (AA-1455)."""
     data: Mapping[str, Any] = body if isinstance(body, dict) else {}
+    removal = isinstance(method, str) and method.upper() == "DELETE"
+    if removal and route not in REMOVAL_ROUTES:
+        return False
+    if route in OVERRIDE_ROW_SQL:
+        row = await _override_row(conn, route, params.get("override_id")) if removal else None
+        if not row:
+            return False
+        data = {"partner_id": row["partner_id"], "source_id": row["source_id"], "supplier_id": row.get("supplier_id")}
     if route in TOUR_PATH_ROUTES:
         tour = params.get("source_id")
-    elif route in OVERRIDE_ROUTES:
+    elif route in OVERRIDE_ROUTES or route in OVERRIDE_ROW_SQL:
         partner = _uuid(data.get("partner_id")) if isinstance(data.get("partner_id"), str) else None
         if partner is None or not await _fetch(conn, route, PARTNER_SYNTHETIC_SQL, partner):
             return False
@@ -158,5 +233,5 @@ async def check_record(
     if route in DMC_ROUTES:
         return await _dmc_ok(conn, route, data.get("supplier_id"))
     if route == TOUR_NIGHT_HOTEL[1]:
-        return await _night_hotel_ok(conn, route, data)
+        return await (_night_row_ok(conn, route, params) if removal else _night_hotel_ok(conn, route, data))
     return True
