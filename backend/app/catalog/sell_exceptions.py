@@ -5,7 +5,8 @@ nights that need no hotel. The rules themselves live in :mod:`app.catalog.operab
   its ``no_hotel_nights``, its days and the policy's default and maximum exception length.
 - :func:`create_exception` (``operable_exception.approve``: admin only, an approve-class capability no custom role can
   hold): the chosen rules must have overridable findings now (N1 nights without a hotel, N3 suppliers not active;
-  422 ``rule_not_failing`` otherwise; a missing rate or an inactive room type, hotel or service is never overridable);
+  422 ``rule_not_failing`` otherwise; a missing rate, an inactive room type, hotel or service, or the tour's operating
+  DMC not active (AA-1455) is never overridable);
   the exception covers exactly those findings (a later new finding blocks again). Reason 20..500 characters (422
   ``reason_too_short`` / ``reason_too_long``), length in days 1 .. ``operable_exception_max_days`` (default
   ``operable_exception_default_days``; 422 ``expiry_too_long``). A previous unrevoked exception of the tour (live or
@@ -33,7 +34,9 @@ from app.pricing.policy_params_ops import OPERABLE_DEFAULT_DAYS, OPERABLE_MAX_DA
 
 REASON_MIN, REASON_MAX = 20, 500
 REVOKE_MAX = 300  # technical-constant: the bk-065 CHECK bound of revoke_reason
-NOT_OVERRIDABLE = "a missing rate or an inactive room type, hotel or service cannot be overridden"
+NOT_OVERRIDABLE = (
+    "a missing rate, an inactive room type, hotel or service, or an operating DMC not active cannot be overridden"
+)
 
 PLAN_SQL = "SELECT id::text AS id, source_id FROM booking.trip_plans WHERE source_system = 'cis' AND source_id = $1"
 # The expiry comes from the transaction clock, the same now() as created_at, so a length equal to the bk-065 CHECK's

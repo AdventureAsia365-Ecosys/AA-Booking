@@ -278,7 +278,7 @@ def served_plan(conn: ScriptedConn, plan_id: str, source_id: str, **state: Any) 
 
 # ── AA-1149: the can-operate check of a tp: plan (app.catalog.operability) ─────
 
-OPERABLE_PLANS_FRAGMENT = "no_hotel_nights FROM booking.trip_plans"
+OPERABLE_PLANS_FRAGMENT = "op.status AS operator_status"
 OPERABLE_COMPONENTS_FRAGMENT = "su.status AS supplier_status"
 OPERABLE_EXCEPTIONS_FRAGMENT = "FROM booking.trip_plan_operable_overrides o"
 PLAN_DAYS_FRAGMENT = "coalesce(max(c.day_no), 1) AS days"
@@ -297,11 +297,16 @@ def operable_plan(
     supplier_status: str = "active",
     exception: dict[str, Any] | None = None,
     rated: bool = True,
+    operator: tuple[str, str] | None = None,
 ) -> ScriptedConn:
     """Script the can-operate check of one plan: ``components`` = ``(day, room type id, service id, service type)``,
     every item active, of supplier ``SUP-000001`` (``supplier_status``), rated for ever unless ``rated`` is False."""
     plan_row = {"plan_id": plan_id, "source_id": source_id, "no_hotel_nights": no_hotel_nights}
-    conn.on(OPERABLE_PLANS_FRAGMENT, [plan_row | {"no_hotel_nights_reason": None}])
+    operator = {"operator_code": operator[0], "operator_status": operator[1]} if operator else {}
+    conn.on(
+        OPERABLE_PLANS_FRAGMENT,
+        [plan_row | {"no_hotel_nights_reason": None, "operator_code": None, "operator_status": None} | operator],
+    )
     conn.on(PLAN_DAYS_FRAGMENT, [{"id": plan_id, "source_id": source_id, "days": 1}])
     conn.on(TOUR_DAYS_FRAGMENT, [{"source_id": source_id, "duration_days": days}])
     conn.on(OPERABLE_EXCEPTIONS_FRAGMENT, [exception] if exception else [])

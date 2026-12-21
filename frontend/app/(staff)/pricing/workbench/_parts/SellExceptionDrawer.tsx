@@ -85,7 +85,7 @@ function ExceptionBody({
           </li>
         ))}
       </ul>
-      <p className="text-xs text-muted">{t("A missing rate or an inactive room type, hotel or service cannot be overridden.")}</p>
+      <p className="text-xs text-muted">{t("A missing rate, an inactive room type, hotel or service, or an operating DMC that is not active cannot be overridden.")}</p>
       {data.exception && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line2 px-3 py-2">
           <span>

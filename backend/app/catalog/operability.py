@@ -15,7 +15,11 @@ spans of its items and its live sale exception, and gives findings:
   on that season's rates. Key ``N2:day:<d>:<code>``; never covered by an exception.
 - **N3** (blocks): every component's supplier is ``active`` (a pending, inactive or any later suspended status
   blocks; key ``N3:supplier:<code>``, the only N3 finding an exception may cover) and its room type, hotel or service is
-  active (key ``N3:item:<d>:<code>``; the quote refuses an inactive item whatever an exception says).
+  active (key ``N3:item:<d>:<code>``; the quote refuses an inactive item whatever an exception says). AA-1455 (S318
+  tech lead decision 21/12): the tour's **operating DMC** (``trip_plans.supplier_id``, the supplier staff set or
+  confirmed from the CIS suggestion) must be ``active`` too, whatever prices the tour (components, a DMC package or a
+  hand price version): key ``N3:operator:<code>``, never covered by an exception (the sale waits until the DMC is
+  active or the tour moves to another DMC). A plan with no operating DMC set has no such finding.
 - **N4** (warns): the hotel's destination changes between night ``n`` and night ``n + 1`` and day ``n + 1`` has no
   ``transfer`` service. Key ``N4:day:<d>``.
 - **N5** (warns): the tour has a guide on some days but not on every day. Key ``N5:guide``.
@@ -68,8 +72,11 @@ BATCH = 500
 MAX_FINDINGS_OUT = 10  # technical-constant: how many findings a report row shows (the page links to all), not a policy
 
 PLANS_SQL = """
-SELECT id::text AS plan_id, source_id, no_hotel_nights_reason, no_hotel_nights FROM booking.trip_plans
-WHERE id = ANY($1::uuid[])
+SELECT p.id::text AS plan_id, p.source_id, p.no_hotel_nights_reason, p.no_hotel_nights, op.code AS operator_code,
+       op.status AS operator_status
+FROM booking.trip_plans p
+LEFT JOIN booking.suppliers op ON op.id = p.supplier_id
+WHERE p.id = ANY($1::uuid[])
 """
 COMPONENTS_SQL = """
 SELECT c.trip_plan_id::text AS plan_id, c.day_no, c.hotel_room_type_id::text AS room_type_id,
@@ -177,6 +184,8 @@ class PlanFacts:
     exception: LiveException | None = None
     rate_until: date | None = None  # the quote gate's N2 window end when past the horizon (the line's dates)
     no_hotel_nights_reason: str | None = None
+    operator_code: str | None = None  # AA-1455: the tour's operating DMC (trip_plans.supplier_id), None = not set
+    operator_status: str | None = None
 
 
 @dataclass(frozen=True)
@@ -231,8 +240,23 @@ def _n2(plan: PlanFacts, rated: Mapping[str, Any]) -> list[Finding]:
     ]
 
 
+def _n3_operator(plan: PlanFacts) -> list[Finding]:
+    """AA-1455: the tour's operating DMC must be active (a pending, inactive or suspended DMC blocks the sale)."""
+    if plan.operator_code is None or plan.operator_status == "active":
+        return []
+    status = plan.operator_status or "missing"
+    return [
+        Finding(
+            "N3",
+            BLOCK,
+            f"N3:operator:{plan.operator_code}",
+            f"the operating DMC {plan.operator_code} is not active ({status})",
+        )  # fmt: skip
+    ]
+
+
 def _n3(plan: PlanFacts) -> list[Finding]:
-    out: list[Finding] = []
+    out: list[Finding] = _n3_operator(plan)
     seen: set[str] = set()
     for c in plan.components:
         if c.supplier_status != "active" and c.supplier_code not in seen:
@@ -374,6 +398,8 @@ async def load_many(
             nights = frozenset(int(n) for n in (row["no_hotel_nights"] or ()))
             out[row["plan_id"]] = PlanFacts(row["plan_id"], row["source_id"], 1, nights)
             out[row["plan_id"]].no_hotel_nights_reason = row["no_hotel_nights_reason"]
+            out[row["plan_id"]].operator_code = row["operator_code"]
+            out[row["plan_id"]].operator_status = row["operator_status"]
         for row in await conn.fetch(COMPONENTS_SQL, batch):
             out[row["plan_id"]].components.append(_comp(row))
         for row in await conn.fetch(EXCEPTIONS_SQL, batch):

@@ -3,7 +3,11 @@
 // Vietnamese UI reads them in Vietnamese; any other finding keeps the server text.
 import type { OperableFinding, OperableStatus } from "@/lib/api/operability";
 
-export type FindingKey = "Night {0} has no hotel" | "Supplier {0} is not active" | "Day {0}: the hotel moves with no transfer";
+export type FindingKey =
+  | "Night {0} has no hotel"
+  | "Supplier {0} is not active"
+  | "The operating DMC {0} is not active"
+  | "Day {0}: the hotel moves with no transfer";
 
 export type AllowKey =
   | "Agencies can buy this tour until the exception ends"
@@ -21,6 +25,8 @@ export function findingText(f: OperableFinding, t: (key: FindingKey, value: stri
   const [rule, kind, value] = f.key.split(":");
   if (rule === "N1" && kind === "night") return t("Night {0} has no hotel", value);
   if (rule === "N3" && kind === "supplier") return t("Supplier {0} is not active", value);
+  // AA-1455: the tour's operating DMC (the trip plan's supplier) is pending, inactive or suspended: never overridable.
+  if (rule === "N3" && kind === "operator") return t("The operating DMC {0} is not active", value);
   if (rule === "N4" && kind === "day") return t("Day {0}: the hotel moves with no transfer", value);
   return f.detail.charAt(0).toUpperCase() + f.detail.slice(1);
 }
