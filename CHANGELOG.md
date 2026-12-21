@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.26.0](https://github.com/AdventureAsia365-Ecosys/AA-Booking/compare/v0.25.0...v0.26.0) (2026-12-20)
+
+
+### Features
+
+* AA can assign independent hotels to tour nights; per tour and per agency choice of DMC hotels, AA hotels or both ([#506](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/506)) ([1907546](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/1907546ab605be8e9df214edea90a6fb5b351074))
+* Booking suggests each tour's operating DMC from the CIS tour-supplier link; bulk confirm, undo and price file prefill ([#510](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/510)) ([a3c5707](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/a3c570718921f9fb334c0ecc79bc78d9975a90ec))
+* Booking Today shows only the tiles a role can open, the B2B desk's own cases first, the owner only decisions and money ([#512](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/512)) ([7b03192](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/7b0319295d78a41704a3d9a0191ed07496188063))
+* DMC list import, list fields on suppliers, hide and show again ([#493](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/493)) ([5936742](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/593674233c5ba7c738d2adf5f6f488e34f03df28))
+* frontend and migration lints refuse a new hard-coded policy value ([#507](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/507)) ([e5d6f0c](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/e5d6f0cb6fbe406ee3af652c9fca3d8c35391b72))
+* hotel sources per tour night: AA-assigned hotels, the tour's and the agency's hotel choice (migration) ([#505](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/505)) ([43e891b](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/43e891b4840d26d3f90ef6cbc12992ccc06082c9))
+* only Admin approves in Booking; Product & operations enters only ([#502](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/502)) ([df30b3b](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/df30b3b51d65c67eda35dd1450a24345f88bfe2e))
+* price versions up to two years, repeat for next year, gap warnings and end reminders ([#499](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/499)) ([534e6eb](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/534e6ebd7017700d0fcab6769aabf46f580b6471))
+* settings for price version spans and end reminders, season range bound made technical (migration) ([#498](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/498)) ([dd26021](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/dd2602150dffa2c56fcdbf8555d547bc1d6f9b0f))
+* settings row for the staff admin tabs each standard role sees (migration) ([#495](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/495)) ([d5da544](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/d5da544fcb205e325eee95ae4cc6042baddf82c2))
+* settings-lint catches inline durations and policy-named defaults ([#500](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/500)) ([f89f16e](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/f89f16ee5db1fc24d7417b395d6295ca6228f9d5))
+* several DMCs per tour; AA chooses per tour and per agency which DMC prices agencies see ([#504](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/504)) ([4b21bd7](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/4b21bd783d4b73eae3260ece7a951a3df71267f7))
+* staff admin tabs per standard role, and the B2B desk reads no supplier bills ([#496](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/496)) ([d3e1c5f](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/d3e1c5f9ba4ce189f35c8e3e24c128b815dbd937))
+* supplier fields for the real DMC list and hidden old DMCs (migration bk-100) ([#492](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/492)) ([a03fbf8](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/a03fbf8d726df6c63ed4eb6019c992e0c85a6640))
+* the agency's cancellation charge follows the fee a DMC confirms after the cancel ([#488](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/488)) ([7f4d9ae](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/7f4d9aea4f93dd28022cd76854508093a6a4e1b6))
+* the E2E pricing maker makes and repeats a draft price version of a synthetic tour ([#501](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/501)) ([3f9ccf0](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/3f9ccf01e35d2d0e02960cb99e96c9138b0b54ee))
+* tour DMC suggestions also name a DMC waiting for activation ([#511](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/511)) ([53a3248](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/53a32481dbfcacaa9ebe78b49168c12d4daacfe1))
+* tour DMC suggestions get a bulk confirm cap setting on Pricing &gt; Policy (migration) ([#509](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/509)) ([619bdc0](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/619bdc08942fd0710824167049cc380c377be657))
+* tours can have several DMCs; per tour and per agency choice of which DMC prices agencies see ([#503](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/503)) ([50a78f1](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/50a78f1971502d1501a75ffd45f42a6285226f41))
+* waiting tour prices on the business owner's Today, and a preview that shows the same ([#491](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/491)) ([bfa6719](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/bfa67194895adec18834a32623f1b44cb8e098ff))
+
+
+### Bug Fixes
+
+* a new price row starts inside the version's travel dates ([#489](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/489)) ([10e50e9](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/10e50e9aca6c3dcd1c454abc065ae5c231ec2ec1))
+* an agency cancel cancels every DMC booking and passes the DMC fees on to the agency ([#484](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/484)) ([f8d5326](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/f8d53264f3e5be278d3478f194fd5903f488ea33))
+* View as says where to see the business owner's page ([#490](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/490)) ([2222eb9](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/2222eb96ea9dadbbabcd66b11a542e4cf5cc7ce8))
+
 ## [0.25.0](https://github.com/AdventureAsia365-Ecosys/AA-Booking/compare/v0.24.0...v0.25.0) (2026-12-14)
 
 
