@@ -30,7 +30,7 @@
 -- Locks: ACCESS EXCLUSIVE, briefly, on booking.settings (a handful of rows; the CHECK validates them); lock_timeout 5s.
 -- Re-runnable (the Integration Tests replay every file): ON CONFLICT DO NOTHING, DROP ... IF EXISTS + ADD, CREATE OR
 -- REPLACE FUNCTION.
--- Number: tools/github/mig_number.py numbers the placeholder at ship.
+-- Number: the next free one on main; tools/github/mig_number.py renumbers it at ship if another file takes it first.
 -- Undo (a later bk- file, after the code is reverted): restore the bk-101 body of booking.settings_update_guard(),
 -- DROP CONSTRAINT settings_rehearsal_set_shape_chk, DELETE the 'rehearsal_set' row and the seed policy version.
 

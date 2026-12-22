@@ -1,7 +1,7 @@
 # AA-1471 — migration: the pilot rehearsal set and its cap
 
 The migration-only PR of AA-1471 (MIG-4; the code PR carries the full note, `AA-1471.md`). File
-`migrations/106_rehearsal_set.sql` (numbered at ship).
+`migrations/106_rehearsal_set.sql` (key bk-106).
 
 ## Decisions
 
@@ -10,6 +10,8 @@ The migration-only PR of AA-1471 (MIG-4; the code PR carries the full note, `AA-
   `role_tabs` (bk-101): the app may update that row only, the route audits it.
 - The cap is a Pricing > Policy parameter (`rehearsal_set_max`, 50, the upper end of the business owner's 30 to 50
   pilot tours), so changing it needs a second person. The CHECK holds the technical bound of 100.
+- Number bk-106, the next free one on main (a real number, not the `NEXT_bk` placeholder: the code PR names the key in
+  its readiness list, and the migration guard test refuses a file name without a number).
 
 ## Changed
 
