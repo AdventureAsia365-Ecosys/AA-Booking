@@ -80,7 +80,6 @@ KNOWN: dict[tuple[str, str], str] = {
     ("catalog/trip_plan_prices.py", "CHANGES_SHOWN"): TECH,
     ("catalog/cost_sheet.py", "MAX_ATTEMPTS"): TECH,
     ("catalog/cost_sheet.py", "MAX_SEGMENTS"): TECH,
-    ("catalog/cost_sheet.py", "FOREVER"): TECH,
     ("catalog/cost_sheet.py", "SEASON_MAX"): TECH,
     ("catalog/cost_sheet.py", "CENT"): TECH,
     ("catalog/price_workbench.py", "MAX_ACTION_PLANS"): TECH,

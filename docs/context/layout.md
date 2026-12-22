@@ -85,6 +85,8 @@ backend/
   app/mailer.py            SES v2 send helper (boto3 sesv2 send_email, From + configuration set from settings, AA-811)
   app/paging.py            keyset cursors (next_before) + ILIKE escaping; app/reference.py settings/countries
   app/audit.py, errors.py  audit_logs writes; service errors → HTTP 404/409/422
+  app/dates.py             FOREVER (9999-12-31, a range without an end date), day_after (saturates there) and follows
+                           (never true after FOREVER): use them for an inclusive end that may be open, not + 1 day
   app/db.py                lazy asyncpg pool + readiness probe (every REQUIRED_SCHEMA_VERSIONS row)
   app/observability/       AA-871: JSON logs (log_config.py), X-Request-ID middleware (request_id.py), PII / secret
                            redaction (scrub.py), Sentry init + before_send (sentry.py); set up once by main.build_app()

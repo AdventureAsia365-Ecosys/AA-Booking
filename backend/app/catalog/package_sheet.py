@@ -21,7 +21,6 @@ Reasons as the component cost sheet: ``inactive_component`` (the package service
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from datetime import timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -29,6 +28,7 @@ import asyncpg
 
 from app.catalog import cost_sheet, package_rates
 from app.catalog.cost_sheet import NetRow, Part, Pricing, Span
+from app.dates import follows
 from app.pricing import engine, seasons
 from app.supply.rates import RateAsk, rates_in_force_many
 
@@ -57,7 +57,7 @@ class Entry:
             (a.pax_min, a.net_amount, a.net_currency, a.single_net, a.season, a.season_code)
             == (b.pax_min, b.net_amount, b.net_currency, b.single_net, b.season, b.season_code)
             and (self.child, self.infant) == (other.child, other.infant)
-            and a.valid_to + timedelta(days=1) == b.valid_from
+            and follows(a.valid_to, b.valid_from)
         )
 
 

@@ -24,6 +24,8 @@ from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
+from app.dates import day_after
+
 BOARDS = ("RO", "BB", "HB", "FB", "AI")  # fewest meals first
 HUNDRED = Decimal("100")
 MAX_FINDINGS = 200  # technical-constant: what one import reports (the import log CHECK keeps 500)
@@ -133,7 +135,9 @@ def season_findings(
         if r["date_from"] > cursor and cursor <= end:
             gap_end = min(r["date_from"] - timedelta(days=1), end)
             out.append(_gap(cursor, gap_end))
-        cursor = max(cursor, r["date_to"] + timedelta(days=1))
+        if r["date_to"] >= end:  # covered to the end (a season without an end date included): no gap after it
+            return out
+        cursor = max(cursor, day_after(r["date_to"]))
     if cursor <= end:
         out.append(_gap(cursor, end))
     return out

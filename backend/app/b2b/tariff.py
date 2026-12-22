@@ -121,6 +121,7 @@ from app.b2b.package_quote import price_lines
 from app.b2b.tariff_rows import ROWS_SQL, rate_cuts
 from app.catalog import liveness
 from app.catalog.destinations import CATALOG_ERRORS
+from app.dates import day_after, follows
 from app.pricing import engine, repository, seasons
 from app.pricing import service as pricing_service
 
@@ -434,7 +435,7 @@ async def build(
             _no_components(row, row_no, start, hand_plans, hand_cells, unpriced)
             continue
         cal = calendars.get(row["plan_id"], seasons.EMPTY)
-        row_cuts = {*cuts.get(row["plan_id"], ()), *cal.cuts(start, row["valid_to"] + timedelta(days=1))}
+        row_cuts = {*cuts.get(row["plan_id"], ()), *cal.cuts(start, day_after(row["valid_to"]))}
         options = list(dmc_offer[row["plan_id"]][1]) if row["plan_id"] in dmc_offer else [None]
         if not options:  # the DMC AA chose for this agency has no ready package: no price, never another DMC's
             unpriced.append(_unpriced(row, start, row["valid_to"], NO_DMC_OFFERED))
@@ -692,11 +693,8 @@ def _joined(pieces_of: Sequence[tuple[int, dict[str, Any]]], same: Sequence[str]
     last_row = None
     for row_no, entry in pieces_of:
         prev = out[-1] if out and last_row == row_no else None
-        if (
-            prev is not None
-            and prev["valid_to"] + timedelta(days=1) == entry["valid_from"]
-            and all(prev.get(k) == entry.get(k) for k in same)
-        ):
+        adjacent = prev is not None and follows(prev["valid_to"], entry["valid_from"])
+        if prev is not None and adjacent and all(prev.get(k) == entry.get(k) for k in same):
             prev["valid_to"] = entry["valid_to"]
         else:
             out.append(dict(entry))

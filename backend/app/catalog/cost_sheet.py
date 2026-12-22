@@ -69,6 +69,7 @@ import asyncpg
 from app.catalog import trip_plan_prices as prices
 from app.catalog import version_matrix
 from app.catalog.cost_sheet_sql import COMPONENTS_SQL, PLANS_SQL, WATERMARK_SQL
+from app.dates import FOREVER, day_after, follows
 from app.jobs import queue
 from app.jobs.queue import Job
 from app.pricing import engine, pax_bands, policy_values, repository, seasons
@@ -87,7 +88,6 @@ ACTION = "trip_plan.prices_recomputed"
 CHANNELS: tuple[engine.Channel, ...] = (engine.Channel.B2B, engine.Channel.FIXED_DEPARTURE)
 SELLING_CURRENCY = engine.BASE_CURRENCY
 MAX_SEGMENTS = 60
-FOREVER = date(9999, 12, 31)
 SEASON_MAX = 80
 CENT = Decimal("0.01")
 
@@ -215,8 +215,8 @@ def rate_cuts(parts: Sequence[Part], spans: Sequence[Span]) -> set[date]:
         shift = timedelta(days=part.offset)
         for span in by_item.get(part.item, ()):
             cuts.add(span.start - shift)
-            if span.stop < FOREVER:  # an open-ended rate has no end to cut at (and FOREVER + 1 day overflows)
-                cuts.add(span.stop + timedelta(days=1) - shift)
+            if span.stop < FOREVER:  # an open-ended rate has no end to cut at
+                cuts.add(day_after(span.stop) - shift)
     return cuts
 
 
@@ -234,7 +234,7 @@ def windows(
     cuts = rate_cuts(parts, spans)
     if cuts:
         first = min(cuts)
-        cuts |= set(calendar.cuts(first, min(end, date.max - timedelta(days=1)) + timedelta(days=1)))
+        cuts |= set(calendar.cuts(first, day_after(end)))
     ordered = sorted(day for day in cuts if day <= end)
     if not ordered:
         return []
@@ -404,11 +404,7 @@ def net_rows(
         keyed.append((win, tuple(nets), season_label(row[two]), code, singles[i] if singles else None))
     merged: list[tuple[Window, tuple[Any, ...], str | None, str, Any]] = []
     for win, nets, season, code, single in keyed:
-        if (
-            merged
-            and merged[-1][1:] == (nets, season, code, single)
-            and merged[-1][0].end + timedelta(days=1) == win.start
-        ):
+        if merged and merged[-1][1:] == (nets, season, code, single) and follows(merged[-1][0].end, win.start):
             merged[-1] = (Window(merged[-1][0].start, win.end), nets, season, code, single)
         else:
             merged.append((win, nets, season, code, single))
@@ -613,7 +609,7 @@ def fit(row: dict[str, Any], kept: Sequence[dict[str, Any]], today: date) -> dic
         if not overlaps(out, hand):
             continue
         if hand["valid_to"] < today and hand["valid_to"] < out["valid_to"]:
-            out = {**out, "valid_from": hand["valid_to"] + timedelta(days=1)}
+            out = {**out, "valid_from": day_after(hand["valid_to"])}
             continue
         return None
     return out

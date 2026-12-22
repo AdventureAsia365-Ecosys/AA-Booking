@@ -55,6 +55,7 @@ from app.catalog import (
     version_matrix,
 )
 from app.catalog.version_diff import diff_rows, impact  # noqa: F401 — re-exported (tests read them from this module)
+from app.dates import day_after, follows
 from app.errors import Conflict, Forbidden, Invalid, NotFound, Unavailable
 from app.pricing import engine, policy_values, repository, seasons
 
@@ -306,9 +307,9 @@ def _window(body: dict[str, Any], start_md: str) -> dict[str, Any]:
         "label": label,
         "tariff_year": int(year),
         "travel_from": travel_from,
-        "travel_to": travel_last + ONE_DAY,
+        "travel_to": day_after(travel_last),
         "sale_from": sale_from,
-        "sale_to": None if sale_last is None else sale_last + ONE_DAY,
+        "sale_to": None if sale_last is None else day_after(sale_last),
         "reason": _text(body.get("reason"), "reason", REASON_MAX),
     }
 
@@ -412,13 +413,12 @@ def _merge_pieces(rows: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     key_fields = ("channel", "season", "pax_min", "pax_max", "currency", "amount", *trip_plan_prices.PAX_TYPE_AMOUNTS)
     for row in sorted(rows, key=lambda r: (r["channel"], str(r["currency"]), r["pax_min"], r["valid_from"])):
-        if out:
-            prev = out[-1]
-            same = all(str(prev.get(k)) == str(row.get(k)) for k in key_fields)
-            if same and prev["valid_to"] + ONE_DAY == row["valid_from"]:
-                out[-1] = {**prev, "valid_to": row["valid_to"]}
-                continue
-        out.append(dict(row))
+        prev = out[-1] if out else None
+        same = prev is not None and all(str(prev.get(k)) == str(row.get(k)) for k in key_fields)
+        if prev is not None and same and follows(prev["valid_to"], row["valid_from"]):
+            out[-1] = {**prev, "valid_to": row["valid_to"]}
+        else:
+            out.append(dict(row))
     return out
 
 
@@ -449,7 +449,7 @@ async def _write_rows(
                 r["channel"],
                 r["season"],
                 r["valid_from"],
-                r["valid_to"] + ONE_DAY,
+                day_after(r["valid_to"]),
                 r["pax_min"],
                 r["pax_max"],
                 r["currency"],
