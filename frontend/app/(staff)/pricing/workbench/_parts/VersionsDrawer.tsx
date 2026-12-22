@@ -46,6 +46,7 @@ import {
   useT,
   useToast,
 } from "@/ui";
+import { SimulatedPill } from "@/ui/booking/SimulatedPill";
 import { paxBandLabel } from "@/ui/booking/tripPlans";
 import { VERSION_TONE, changeText } from "@/ui/booking/priceVersions";
 import { tourName } from "@/ui/booking/priceWorkbench";
@@ -90,6 +91,7 @@ function VersionCard({ v, onOpen }: { v: PriceVersion; onOpen: () => void }) {
         <span className="min-w-0 break-words text-body">{v.label}</span>
         <Pill tone={VERSION_TONE[v.status] ?? "neutral"}>{t(`status_${v.status}` as VersionMessage) as string}</Pill>
         {v.source === "import" && <Pill tone="info">{t("source_import")}</Pill>}
+        <SimulatedPill label={v.simulated_label} />
       </span>
       <span className="text-xs text-muted">
         {t("window", formatDay(v.travel_from), formatDay(v.travel_to))} · {t("rows", v.row_count)} · {t("by", who(v.created_by))}

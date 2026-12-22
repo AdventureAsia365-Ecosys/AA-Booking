@@ -164,6 +164,7 @@ async def test_list_needs_pricing_read_and_is_empty_without_a_plan() -> None:
         await prices.list_prices(conn_with(), CONTENT, SOURCE_ID)
     assert await prices.list_prices(conn_with(plan=None), SALES, SOURCE_ID) == {
         "source_id": SOURCE_ID,
+        "simulated_label": None,  # AA-1471
         "items": [],
         "from_price": None,
         "reference": None,  # AA-1029

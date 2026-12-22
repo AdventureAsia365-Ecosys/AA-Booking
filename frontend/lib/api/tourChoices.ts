@@ -52,6 +52,8 @@ export interface TourDmcs {
   /** False: the tour is priced by its components or a hand price version, so it has no DMC choice. */
   priced_by_package: boolean;
   chosen_supplier_id: string | null;
+  /** AA-1471: "simulated - rehearsal" on a simulated price (pilot rehearsal, Dev only); null = a real price. */
+  simulated_label?: string | null;
   dmcs: TourDmc[];
   overrides: DmcOverride[];
 }

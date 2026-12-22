@@ -23,6 +23,7 @@ import { useEnabledCurrencies } from "@/ui/core/useEnabledCurrencies";
 import { useCurrenciesInForce } from "@/ui/booking/fxInForceQuery";
 import { useT } from "@/ui/core/useI18n";
 import { useBookingFormat } from "@/ui/local/useBookingFormat";
+import { SimulatedPill } from "@/ui/booking/SimulatedPill";
 import { MSG } from "./TariffView.messages";
 
 /** "3 travellers:" in the UI language (a column cell is outside a component, so it renders this one). */
@@ -57,11 +58,12 @@ function rowId(r: {
   return `${r.tour.source_id}|${r.valid_from}|${r.valid_to}|${r.pax_min}|${r.pax_max ?? ""}`;
 }
 
-function Tour({ row }: { row: { title: string | null; tour: { source_id: string }; country?: string | null; duration_days?: number | null } }) {
+function Tour({ row }: { row: { title: string | null; tour: { source_id: string }; simulated_label?: string | null; country?: string | null; duration_days?: number | null } }) {
   const facts = [row.country, row.duration_days ? daysText(row.duration_days) : null].filter(Boolean).join(" · ");
   return (
     <span className="flex flex-col">
       <span className="font-medium text-ink">{row.title ?? row.tour.source_id}</span>
+      <SimulatedPill label={row.simulated_label} />
       {facts && <span className="text-xs text-muted">{facts}</span>}
     </span>
   );

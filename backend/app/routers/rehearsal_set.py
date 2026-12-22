@@ -21,8 +21,7 @@ from app.auth.staff import Staff, get_pool, require
 router = APIRouter(prefix="/booking/rehearsal-set", tags=["staff"])
 
 Admin = Annotated[Staff, Depends(require("staff.admin"))]
-# technical-constant: the shape bound of the stored row (bk-106 CHECK); the cap in force is rehearsal_set_max
-STORED_MAX = 100
+STORED_MAX = 100  # technical-constant: the bk-106 CHECK bound of the row; the cap in force is rehearsal_set_max
 
 
 class RehearsalSetIn(BaseModel):

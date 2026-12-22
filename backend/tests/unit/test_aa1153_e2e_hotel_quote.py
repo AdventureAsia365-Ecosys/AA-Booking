@@ -111,6 +111,7 @@ def test_the_grant_is_held_by_the_desk_entry_only() -> None:
         e2e_staff.CONTRACT_STATUS[1],  # A10e-9 (AA-1381 S307): a publish checks the tours it relinks
         e2e_staff.PRICE_VERSION_APPROVE_BATCH[1],  # A10e-10 (AA-1400): tests/unit/test_aa1400_e2e_review_sheet.py
         e2e_staff.PRICE_VERSION_SUBMIT_IMPORT[1],  # A10e-10 (AA-1400)
+        e2e_staff.PLAN_COMPONENTS[1],  # A10e-13 (AA-1471): tests/unit/test_aa1471_rehearsal_set.py
         *(
             route for _, route in e2e_staff.TOUR_CHOICES
         ),  # A10e-12 (AA-1457): tests/unit/test_aa1457_e2e_tour_choices.py

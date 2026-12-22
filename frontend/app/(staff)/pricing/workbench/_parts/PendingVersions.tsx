@@ -11,6 +11,7 @@ import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { priceVersionsApi, type PriceVersion } from "@/lib/api/priceVersions";
 import { Button, DateText, Pressable, Section, useCan, useT, useUrlFilters } from "@/ui";
+import { SimulatedPill } from "@/ui/booking/SimulatedPill";
 import { tourName } from "@/ui/booking/priceWorkbench";
 import { ReviewSheet } from "./ReviewSheet";
 import { M } from "./messages";
@@ -87,7 +88,8 @@ function PendingRow({ v, title, onOpen }: { v: PriceVersion; title: string | nul
         <span className="flex w-full flex-wrap items-center justify-between gap-2 px-5 py-3 text-left hover:bg-bg">
           <span className="flex min-w-0 flex-col gap-0.5">
             <span className="break-words text-type-small font-semibold text-ink">
-              {tourName({ title, tour_key: v.source_id }, t("unnamedTour"))} · v{v.version_no} · {v.label}
+              {tourName({ title, tour_key: v.source_id }, t("unnamedTour"))} · v{v.version_no} · {v.label}{" "}
+              <SimulatedPill label={v.simulated_label} />
             </span>
             <span className="text-xs text-muted">{t("pendingBy", v.created_by?.name ?? v.created_by?.id ?? "")}</span>
           </span>

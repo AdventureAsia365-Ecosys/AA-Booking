@@ -31,6 +31,7 @@ import {
   type Workbench,
   type WorkbenchItem,
 } from "@/lib/api/priceWorkbench";
+import { SimulatedPill } from "@/ui/booking/SimulatedPill";
 import {
   drawerFromQuery,
   drawerQuery,
@@ -223,6 +224,7 @@ function Tour({ row }: { row: WorkbenchItem }) {
   return (
     <span className="flex min-w-0 flex-col">
       <span className="break-words font-medium text-ink">{tourName(row, t("unnamedTour"))}</span>
+      <SimulatedPill label={row.simulated_label} />
       {facts && <span className="text-xs text-muted">{facts}</span>}
       {out && <span className="text-xs text-muted">{t(`out_${out}` as MessageKey) as string}</span>}
     </span>
