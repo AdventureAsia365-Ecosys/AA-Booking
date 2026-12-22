@@ -28787,6 +28787,93 @@
         ]
       }
     },
+    "/booking/catalog/sellable-today": {
+      "get": {
+        "description": "AA-1465: the live tours an agency can buy today, in total and per country, and what every plan still misses.\nThe counts are over every live tour; the filters narrow ``items`` only.",
+        "operationId": "get_sellable_today_booking_catalog_sellable_today_get",
+        "parameters": [
+          {
+            "description": "country name as the catalog gives it",
+            "in": "query",
+            "name": "country",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "country name as the catalog gives it",
+              "title": "Country"
+            }
+          },
+          {
+            "description": "only the plans that miss this piece",
+            "in": "query",
+            "name": "missing",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "live_tour",
+                    "components",
+                    "hotel_nights",
+                    "price",
+                    "supplier",
+                    "operating_dmc",
+                    "sell_switch"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "only the plans that miss this piece",
+              "title": "Missing"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Sellable Today Booking Catalog Sellable Today Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Sellable Today",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
     "/booking/catalog/trip-plans": {
       "get": {
         "operationId": "list_trip_plans_booking_catalog_trip_plans_get",

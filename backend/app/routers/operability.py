@@ -1,6 +1,9 @@
 """The can-operate check of a tour and its admin sale exception (AA-1149 B13, bk-065; ``app/catalog/operability.py``,
 ``app/catalog/sell_exceptions.py``).
 
+- ``GET /booking/catalog/sellable-today`` (``pricing.read``, AA-1465, ``app/catalog/sellable_today.py``): how many live
+  tours an agency can buy today, in total and per country, and what each plan still misses (components or DMC
+  package, price in force, active operating DMC, sale switch). Filters ``country`` and ``missing`` on ``items`` only.
 - ``GET /booking/catalog/trip-plans/{source_id}/operability`` (``pricing.read``): status (ready, warnings, blocked,
   exception), every finding, the live exception, the nights that need no hotel, the days and the policy's default
   and maximum exception length.
@@ -18,11 +21,11 @@ from __future__ import annotations
 from typing import Annotated, Any, Literal
 
 import asyncpg
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth.staff import Staff, get_pool, require
-from app.catalog import sell_exceptions
+from app.catalog import cost_sheet, price_readiness, sell_exceptions, sellable_today
 from app.routers.catalog import SourceId
 
 router = APIRouter(prefix="/booking/catalog", tags=["catalog"])
@@ -31,6 +34,11 @@ Pool = Annotated[asyncpg.Pool, Depends(get_pool)]
 CanReadPrices = Annotated[Staff, Depends(require("pricing.read"))]
 CanException = Annotated[Staff, Depends(require("operable_exception.approve"))]
 CanWritePlans = Annotated[Staff, Depends(require("trip_plan.write"))]
+
+
+SalePiece = Literal[
+    "live_tour", "components", "hotel_nights", "price", "supplier", "operating_dmc", "sell_switch"
+]  # price_workbench.SALE_PIECES (the unit test keeps them equal)
 
 
 class ExceptionIn(BaseModel):
@@ -56,6 +64,27 @@ class NoHotelNightsIn(BaseModel):
         max_length=sell_exceptions.REASON_MAX,
         description="why these nights need no hotel (a night train, a cruise without a cabin room type)",
     )
+
+
+@router.get("/sellable-today")
+async def get_sellable_today(
+    _: CanReadPrices,
+    pool: Pool,
+    country: Annotated[str | None, Query(max_length=100, description="country name as the catalog gives it")] = None,
+    missing: Annotated[SalePiece | None, Query(description="only the plans that miss this piece")] = None,
+) -> dict[str, Any]:
+    """AA-1465: the live tours an agency can buy today, in total and per country, and what every plan still misses.
+    The counts are over every live tour; the filters narrow ``items`` only."""
+    async with pool.acquire() as conn:
+        report = await sellable_today.build(conn, on=cost_sheet.today())
+    wanted = country.strip().casefold() if country else None
+    report["items"] = [
+        i
+        for i in report["items"]
+        if (wanted is None or (i["country"] or price_readiness.NO_COUNTRY).casefold() == wanted)
+        and (missing is None or missing in i["missing"])
+    ]
+    return report
 
 
 @router.get("/trip-plans/{source_id}/operability")

@@ -93,6 +93,12 @@ forms' services.
   200 plans, 50 for `recompute`, one transaction, one audit row per changed plan; a plan that does not qualify is
   `skipped` with its reason): `make_sellable` (only with components and in the catalog), `make_not_sellable`,
   `apply_provisional`, `clear_provisional`, `recompute`.
+- **Sellable today** (AA-1465; `app/catalog/sellable_today.py`, `GET /booking/catalog/sellable-today`, `pricing.read`):
+  the live tours (rows of `catalog.v_tour`) an agency can buy today, in total and per country, and what each plan still
+  misses (`live_tour`, `components`, `hotel_nights`, `price`, `supplier`, `operating_dmc`, `sell_switch`). One rule,
+  `price_workbench.sale_missing` on `operability.sale_blocking`: next step `done` and the quote's can-operate gate
+  passes. The workbench shows the same number as `summary.sellable_today`; the root session snapshot prints it. An
+  unreadable catalog gives null, never 0.
 - **Provisional price** (item 4): `apply_provisional` copies the reviewed CIS reference (`reference_amount` /
   `_currency`) into the **price hint** (`price_hint_*`, per person) of a plan with no b2b row still valid and no hint
   typed by staff, and marks the reference reviewed. The hint is a display price only: the public price parity read

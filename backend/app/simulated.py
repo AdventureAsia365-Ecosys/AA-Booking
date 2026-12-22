@@ -73,7 +73,7 @@ BY_VERSION_SQL = (
 )
 # The room types ($1) and services ($2) of the maker's synthetic supply.
 BY_ITEM_SQL = (
-    "SELECT rt.id::text AS id FROM booking.hotel_room_types rt JOIN booking.hotels r ON r.id = rt.hotel_id"  # noqa: S608 — constant fragments
+    "SELECT rt.id::text AS id FROM booking.hotels r JOIN booking.hotel_room_types rt ON rt.hotel_id = r.id"  # noqa: S608 — constant fragments
     " JOIN booking.suppliers s ON s.id = r.supplier_id"
     + SUPPLIER_JOIN
     + " WHERE rt.id = ANY($1::uuid[]) AND "
