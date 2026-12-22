@@ -1012,3 +1012,12 @@ pricing group, version 1 made by the migration and approved by another actor: `t
 plans, 1-2000): the most trip plans one bulk confirm of the DMCs suggested from the CIS tour-supplier link
 (`catalog.v_tour_supplier_v1`, CIS 557) changes; an "every pending" confirm stops there and says how many are left.
 No new table, no personal data.
+
+### `bk-106` (AA-1471: the pilot rehearsal set — needs `bk-050`, `bk-101`)
+
+A **contract** file (MIG-4; the code PR raises readiness to it). `booking.settings` row `rehearsal_set`
+(`{"plan_ids": [...]}`, seeded empty): the trip plans whose prices the Dev-only E2E pricing maker may simulate (root ADR
+0006a A10e-13). CHECK `settings_rehearsal_set_shape_chk` (exactly `plan_ids`, at most 100 lower-case UUIDs); the trigger
+`settings_update_guard` lets role `booking` change this row too (with `workqueue` and `role_tabs`). One Pricing > Policy
+parameter, section prices, pricing group, version 1 made by the migration and approved by another actor:
+`rehearsal_set_max` = 50 (1-100). No new table, no personal data.
