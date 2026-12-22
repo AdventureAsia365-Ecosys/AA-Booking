@@ -472,11 +472,9 @@ async def resolve(conn: asyncpg.Connection, facts: Facts, rated: Mapping[str, se
     return out
 
 
-async def attach_operable(conn: asyncpg.Connection, facts: Facts, rows: list[dict[str, Any]]) -> dict[str, int]:
-    """AA-1149 (B13): each row's can-operate check (``operable``: status, the first findings, the exception's end;
-    a separate field: the sellable gate reads price readiness only). Returns the counts per status. ``rows`` are in
-    the order of ``facts.plans`` (what :func:`resolve` returns); AA-1260: Price setup attaches it to its rows too."""
-    found = await operability.verdicts(
+async def operable_verdicts(conn: asyncpg.Connection, facts: Facts) -> dict[str, operability.Verdict]:
+    """``{plan id: can-operate verdict}`` of the report's plans, on the rate spans and catalog days it already read."""
+    return await operability.verdicts(
         conn,
         [p.plan_id for p in facts.plans],
         on=facts.on,
@@ -484,6 +482,20 @@ async def attach_operable(conn: asyncpg.Connection, facts: Facts, rows: list[dic
         duration={p.plan_id: p.duration_days for p in facts.plans},
         rated=facts.rated,
     )
+
+
+async def attach_operable(
+    conn: asyncpg.Connection,
+    facts: Facts,
+    rows: list[dict[str, Any]],
+    found: Mapping[str, operability.Verdict] | None = None,
+) -> dict[str, int]:
+    """AA-1149 (B13): each row's can-operate check (``operable``: status, the first findings, the exception's end;
+    a separate field: the sellable gate reads price readiness only). Returns the counts per status. ``rows`` are in
+    the order of ``facts.plans`` (what :func:`resolve` returns); AA-1260: Price setup attaches it to its rows too.
+    ``found``: the verdicts when the caller already read them (AA-1465)."""
+    if found is None:
+        found = await operable_verdicts(conn, facts)
     counts = dict.fromkeys(operability.STATUSES, 0)
     for plan, row in zip(facts.plans, rows, strict=True):
         verdict = found.get(plan.plan_id)
