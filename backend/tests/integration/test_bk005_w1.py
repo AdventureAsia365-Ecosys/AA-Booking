@@ -649,6 +649,8 @@ async def test_http_w1_routes_and_roles(migrated_booking_dsn: str, admin: asyncp
                 "catalog/countries",
             ],
         },
+        # AA-1471: the pilot rehearsal set, empty (its own admin route; listed here like every row)
+        "rehearsal_set": {"plan_ids": []},
     }
     assert {"iso2": "VN", "name": "Vietnam"} in countries.json()["items"]
     assert audit_denied.status_code == 403 and audit_ok.status_code == 200 and audit_ok.json()["items"]
