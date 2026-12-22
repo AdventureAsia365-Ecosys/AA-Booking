@@ -105,12 +105,15 @@ PACKAGES_OK = (
 )
 # A10e-13: no hand price of anyone but the maker is on the plan: a version in force, or waiting for its checker. The
 # latest approval wins on a date and components switch a tour's versions off, so either write would replace that price.
-# A ``cost_sheet`` version (bk-054) only snapshots computed rows and prices nothing. An unknown creator is a person.
+# A ``cost_sheet`` version (bk-054) counts only when it holds a hand row, as version_matrix.VERSION_ROWS_SQL reads them:
+# a recompute stored the hand rows it kept under that source too. An unknown creator is a person.
 VERSIONS_OK = (
     "NOT EXISTS (SELECT 1 FROM booking.price_list_versions rv"
     " LEFT JOIN booking.staff_users ru ON ru.cis_user_id = rv.created_by"
     " WHERE rv.trip_plan_id = tp.id AND rv.status IN ('pending', 'published', 'superseded')"
-    " AND rv.source <> 'cost_sheet' AND (lower(ru.email) = $2) IS NOT TRUE)"
+    " AND (rv.source <> 'cost_sheet' OR EXISTS (SELECT 1 FROM booking.price_list_version_rows rr"
+    " WHERE rr.version_id = rv.id AND (NOT rr.computed OR rr.overridden)))"
+    " AND (lower(ru.email) = $2) IS NOT TRUE)"
 )
 
 

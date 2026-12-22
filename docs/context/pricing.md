@@ -648,9 +648,10 @@ The Dev-only E2E pricing maker may simulate prices on the trip plans of the **re
   `real_price_version`).
 - **The maker's reach** (`app/auth/e2e_staff_sql.py` `PLAN_REACH_EXPR`): components, DMC packages, price versions, the
   workbook import and the workbench need a plan whose price sources and operating DMC are none or the maker's synthetic
-  supply, with no price version of anyone else on it (pending, published or superseded; a `cost_sheet` snapshot does not
-  count), AND that is in the set or already a SYNTHETIC tour; the items a write names are synthetic supply too. Else 403
-  `e2e_synthetic_only`. A tour whose operating DMC is a real one needs an administrator to set the synthetic one first.
+  supply, with no price version of anyone else on it (pending, published or superseded; a `cost_sheet` version
+  counts only when it holds a hand or overridden row), AND that is in the set or already a SYNTHETIC tour; the items a
+  write names are synthetic supply too. Else 403 `e2e_synthetic_only`. A tour whose operating DMC is a real one needs an
+  administrator to set the synthetic one first.
 - **The label** (`app/simulated.py`): `simulated_label` = `simulated - rehearsal` on every read that shows such a price
   (price versions, the tour's prices and page, the workbench, the DMCs panel; `booking.b2b.v1` 1.25 products, tariff
   rows with a CSV column, quote lines), null on a real one. Derived from who made the price, never stored. A tariff row or

@@ -256,27 +256,40 @@ async def _approved(
     end: Any,
     *,
     until: str = "published",
+    source: str = "staff",
+    computed: bool = False,
+    overridden: bool = False,
 ) -> str:
-    """A hand price version of ``maker`` for these travel dates, with one b2b row, taken to the status ``until``."""
+    """A price version of ``maker`` for these travel dates, with one b2b row (a hand row unless ``computed``), taken to
+    the status ``until``."""
     async with admin.transaction():
         await admin.execute("SET LOCAL ROLE bk_owner")
         version = await admin.fetchval(
             "INSERT INTO booking.price_list_versions (trip_plan_id, version_no, label, tariff_year, travel_from,"
-            " travel_to, created_by) VALUES ($1::uuid, $2, 'Invented list', $3, $4, $5, $6) RETURNING id::text",
+            " travel_to, created_by, source) VALUES ($1::uuid, $2, 'Invented list', $3, $4, $5, $6, $7)"
+            " RETURNING id::text",
             plan_id,
             no,
             start.year,
             start,
             end,
             maker,
+            source,
         )
+        # Only bk-054 wrote a computed row into a version (its guard refuses one since).
+        await admin.execute("ALTER TABLE booking.price_list_version_rows DISABLE TRIGGER USER")
         await admin.execute(
             "INSERT INTO booking.price_list_version_rows (version_id, position, channel, travel_from, travel_to,"
-            " pax_min, pax_max, currency, amount) VALUES ($1::uuid, 1, 'b2b', $2, $3, 1, NULL, 'USD', 1234)",
+            " pax_min, pax_max, currency, amount, computed, overridden, net_amount, net_currency, priced_on)"
+            " VALUES ($1::uuid, 1, 'b2b', $2, $3, 1, NULL, 'USD', 1234, $4, $5, CASE WHEN $4 THEN 1000 END,"
+            " CASE WHEN $4 THEN 'USD' END, CASE WHEN $4 THEN $2::date END)",
             version,
             start,
             end,
+            computed,
+            overridden,
         )
+        await admin.execute("ALTER TABLE booking.price_list_version_rows ENABLE TRIGGER USER")
         if until == "draft":
             return version
         await admin.execute(
@@ -356,6 +369,33 @@ async def test_a_real_price_version_closes_the_tour_and_keeps_its_own_label(
     body = {"proposal_ref": "AA1471-3", "proposal_version": 1, "currency": "USD", "lines": lines}
     quote = await _ok(await c.post("/b2b/v1/quotes", json=body, headers=agency), 201)
     assert {x["line_ref"]: x["simulated_label"] for x in quote["lines"]} == {"mine": LABEL, "theirs": None}
+
+
+@pytest.mark.parametrize("computed", [False, True], ids=["hand-row", "overridden-row"])
+async def test_a_hand_price_kept_in_a_cost_sheet_version_closes_the_tour(
+    client: Client,  # noqa: F811
+    admin: asyncpg.Connection,  # noqa: F811
+    pilot: dict[str, str],
+    computed: bool,
+) -> None:
+    """bk-054 versioned a recomputed set as ``cost_sheet`` with the staff's hand rows in it: those are real prices."""
+    c, cis, _, _ = client
+    maker, boss = _e2e(cis, E2E_PRICING_MAKER_EMAIL), _staff(cis, ADMIN)
+    first, middle, last = (TODAY + timedelta(days=d) for d in (30, 90, 150))
+    system = "system:bk_price_recompute"
+    await put_in_set(admin, [IN_SET])
+
+    async def reach() -> tuple[list[str], int]:
+        (item,) = (await _ok(await c.get("/rehearsal-set", headers=boss)))["items"]
+        return item["blocked_by"], (await _write(c, maker, IN_SET))[0]
+
+    # Computed rows only: nothing a person priced, the tour stays open.
+    await _approved(admin, pilot[IN_SET], 1, system, first, middle, source="cost_sheet", computed=True)
+    assert await reach() == ([], 201)
+    await _approved(
+        admin, pilot[IN_SET], 10, system, middle, last, source="cost_sheet", computed=computed, overridden=computed
+    )
+    assert await reach() == (["real_price_version"], 403)
 
 
 async def test_simulated_prices_are_labelled_then_removed_and_real_ones_stay(
