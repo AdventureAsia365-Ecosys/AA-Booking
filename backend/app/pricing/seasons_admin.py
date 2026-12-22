@@ -49,6 +49,7 @@ from app import audit
 from app.auth import people, self_approval
 from app.auth.staff import Staff
 from app.catalog import price_version_spans
+from app.dates import day_after
 from app.errors import Conflict, Forbidden, Invalid, NotFound
 from app.pricing import season_approvals, season_sync, seasons
 
@@ -396,7 +397,7 @@ async def propose_range(conn: asyncpg.Connection, staff: Staff, calendar_id: str
     else:
         if not first or not last or last < first:
             raise Invalid("invalid_dates", "give the first and the last date of the range")
-        dates = (first, last + ONE_DAY)
+        dates = (first, day_after(last))
         before = after = 0
         # AA-1446: the longest typed range is the policy value price_range_max_years (Pricing > Policy); the table
         # keeps only a technical bound (bk-102).
@@ -596,7 +597,7 @@ async def propose_event(conn: asyncpg.Connection, staff: Staff, body: dict[str, 
             name,
             first.year,
             first,
-            last + ONE_DAY,
+            day_after(last),
             reason,
             staff.cis_user_id,
         )
