@@ -17,6 +17,8 @@ pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
 # Found by its slug, so a renumber at ship needs no change here.
 MIGRATION = next((Path(__file__).resolve().parents[3] / "migrations").glob("*_role_tabs_settings.sql"))
+# AA-1471: a later file replaces the settings_update_guard body, so it runs again after this one is replayed.
+LATER_GUARDS = sorted(MIGRATION.parent.glob("*_rehearsal_set.sql"))
 ROW = "SELECT value::text FROM booking.settings WHERE key = 'role_tabs'"
 
 
@@ -49,7 +51,8 @@ async def test_registered_once_and_rerun_is_a_no_op(admin: asyncpg.Connection) -
     version = MIGRATION.name.split("_", 1)[0]
     await admin.execute("SET ROLE bk_owner")
     try:
-        await admin.execute(MIGRATION.read_text(encoding="utf-8"))
+        for path in (MIGRATION, *LATER_GUARDS):
+            await admin.execute(path.read_text(encoding="utf-8"))
     finally:
         await admin.execute("RESET ROLE")
     assert await admin.fetchval(ROW) == before
