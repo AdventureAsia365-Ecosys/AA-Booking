@@ -31,6 +31,13 @@ a published price version still valid, :data:`app.b2b.hand_price.QUOTABLE_CONDIT
 (it has none), only the next step differs. Hand rows of a plan **with** components do not change its steps: the
 components price it.
 
+**Sellable today** (AA-1465, :func:`sale_missing`, ``summary.sellable_today``): a plan an agency can buy today is
+``done`` **and** passes the quote's own can-operate gate (:func:`app.catalog.operability.sale_blocking`: every blocking
+rule for a plan priced from components, the operating DMC alone for a hand-priced one). ``sale_missing`` lists what a
+plan still misses, in :data:`SALE_PIECES` order; empty = sellable today. The same function gives the count per country
+(:mod:`app.catalog.sellable_today`), so the two numbers cannot differ. A tour sold only on its fixed departures is not
+counted: the check is the tailor-made sale the page judges.
+
 **Provisional price** (Linear scope item 4): a plan with no b2b price row still valid can show the CIS reference price
 (``trip_plans.reference_amount`` / ``_currency``, read from ``catalog.v_tour_price_reference_v2`` (else v1) by the sync)
 as its **price hint** (``price_hint_*``, basis per person). The hint is only ever a display price: the public price
@@ -60,7 +67,7 @@ import asyncpg
 from app import audit
 from app.auth.staff import Staff
 from app.b2b import hand_price, includes
-from app.catalog import cost_sheet, price_readiness, trip_plan_prices
+from app.catalog import cost_sheet, operability, price_readiness, trip_plan_prices
 from app.catalog.destinations import CATALOG_ERRORS
 from app.errors import Invalid
 
@@ -96,6 +103,20 @@ STEP_OF_REASON = {
     cost_sheet.NO_RULE: APPROVE_RULE,
 }
 CHECKS: tuple[str, ...] = ("components", "rates", "fx", "rule", "price", "sellable", "departures", "inclusions")
+
+# AA-1465: what a plan can miss before an agency can buy it today (:func:`sale_missing`), in this order.
+LIVE_TOUR = "live_tour"
+SELL_SWITCH = "sell_switch"
+SALE_PIECES: tuple[str, ...] = (
+    LIVE_TOUR,
+    operability.PIECE_COMPONENTS,
+    operability.PIECE_NIGHTS,
+    operability.PIECE_PRICE,
+    operability.PIECE_SUPPLIER,
+    operability.PIECE_OPERATING_DMC,
+    SELL_SWITCH,
+)
+PRICE_REASONS = frozenset({price_readiness.MISSING_RATES, price_readiness.MISSING_FX, cost_sheet.NO_RULE})
 
 ACTIONS: tuple[str, ...] = ("make_sellable", "make_not_sellable", "apply_provisional", "clear_provisional", "recompute")
 
@@ -262,6 +283,46 @@ def workbench_row(
     }
 
 
+def _hand(row: Mapping[str, Any]) -> bool:
+    """Quoted from its published hand price version: no component, a published b2b row still valid (AA-1256)."""
+    return bool(row["hand_quotable"]) and not row["components"]
+
+
+def _price_missing(row: Mapping[str, Any]) -> bool:
+    if _hand(row):
+        return not row["checks"]["rule"]["ok"]
+    if not row["components"] or row.get("pending_recompute") or row["reason"] in PRICE_REASONS:
+        return True
+    return row["status"] not in (price_readiness.PRICED, price_readiness.HAND_PRICED)
+
+
+def sale_missing(row: Mapping[str, Any], verdict: operability.Verdict | None) -> list[str]:
+    """AA-1465: what the plan of a workbench row still misses before an agency can buy it today (see the module doc);
+    empty = sellable today. ``verdict``: its can-operate verdict (None = the plan is gone: nothing to sell)."""
+    if verdict is None:
+        return [LIVE_TOUR]
+    missing_pieces = {operability.piece_of(f) for f in operability.sale_blocking(verdict, hand=_hand(row))}
+    if row.get("in_catalog") is False:
+        missing_pieces.add(LIVE_TOUR)
+    if row["reason"] == cost_sheet.INACTIVE_COMPONENT:
+        missing_pieces.add(operability.PIECE_COMPONENTS)
+    if _price_missing(row):
+        missing_pieces.add(operability.PIECE_PRICE)
+    if not row["sellable"]:
+        missing_pieces.add(SELL_SWITCH)
+    return [piece for piece in SALE_PIECES if piece in missing_pieces]
+
+
+def sellable_count(
+    rows: Sequence[Mapping[str, Any]], facts: price_readiness.Facts, found: Mapping[str, operability.Verdict]
+) -> int | None:
+    """AA-1465: how many plans are sellable today; None when the catalog could not be read (the served state is
+    unknown, so no number is honest). ``rows`` in the order of ``facts.plans``."""
+    if facts.degraded:
+        return None
+    return sum(not sale_missing(r, found.get(p.plan_id)) for p, r in zip(facts.plans, rows, strict=True))
+
+
 def matches(
     row: Mapping[str, Any],
     *,
@@ -357,15 +418,21 @@ async def build(
 ) -> dict[str, Any]:
     """The workbench: the summary of every plan and the plans that match the filters. AA-1260 (Price readiness folded
     into Price setup): each row also carries the can-operate check (``operable``), filtered by ``operable`` and counted
-    in ``summary.by_operable``, as the readiness report does."""
+    in ``summary.by_operable``, as the readiness report does. AA-1465: ``summary.sellable_today``, the number of
+    ``GET /booking/catalog/sellable-today``."""
     all_rows, facts = await rows(conn, on, inclusions=True)
-    by_operable = await price_readiness.attach_operable(conn, facts, all_rows)
+    found = await price_readiness.operable_verdicts(conn, facts)
+    by_operable = await price_readiness.attach_operable(conn, facts, all_rows, found)
     return {
         "today": on,
         "horizon_to": price_readiness.horizon(on),
         "rules": sorted(c.value for c in facts.pricing.rules),
         "fx_currencies": sorted(facts.pricing.fx),
-        "summary": {**summary(all_rows), "by_operable": by_operable},
+        "summary": {
+            **summary(all_rows),
+            "by_operable": by_operable,
+            "sellable_today": sellable_count(all_rows, facts, found),
+        },
         "items": [
             r
             for r in all_rows
