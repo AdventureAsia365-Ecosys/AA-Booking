@@ -108,7 +108,7 @@ class Conn:
             return [r for r in self.hand if r["plan_id"] in args[0]]
         if sql == package_rates.PLAN_PACKAGES_SQL:  # AA-1447: no tour priced by a DMC package here (no DMC choice)
             return []
-        if sql in (simulated.BY_TOUR_SQL, simulated.BY_VERSION_SQL):  # AA-1471: real prices only here (no simulated label)
+        if sql in (simulated.BY_TOUR_SQL, simulated.BY_VERSION_SQL):  # AA-1471: no simulated price here
             return []
         if sql == tour_hotels.NIGHTS_SQL:  # AA-1448: no AA hotel night here (no hotel choice)
             return []
