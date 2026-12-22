@@ -636,3 +636,29 @@ operating DMC (`trip_plans.supplier_id`, bk-032). Service `app/catalog/tour_dmc_
   admin (A10a) and every A10e writer (fixed route allow-lists, synthetic plans only) are refused 403 `e2e_read_only`
   before the service runs (tested). No E2E grant was added for these routes. Outside Dev a person with
   `pricing.write` (admin, contracting) runs it from the staff screen.
+
+## Pilot rehearsal set and simulated prices (AA-1471, bk-106; root ADR 0006a A10e-13; Dev only, temporary)
+
+The Dev-only E2E pricing maker may simulate prices on the trip plans of the **rehearsal set**, until the pilot data date.
+
+- **The set**: `booking.settings` row `rehearsal_set`, `GET` / `PUT /booking/rehearsal-set` (`staff.admin`; service
+  `app/rehearsal_set.py`). The PUT replaces the whole set with a reason (audit `rehearsal_set.updated`): at most
+  `rehearsal_set_max` plans (Pricing > Policy, section prices, seeded 50), known plans only, added on Dev only. Each
+  item says what still closes it to the maker (`blocked_by`: `real_operating_dmc`, `real_component`, `real_package`,
+  `real_price_version`).
+- **The maker's reach** (`app/auth/e2e_staff_sql.py` `PLAN_REACH_EXPR`): components, DMC packages, price versions, the
+  workbook import and the workbench need a plan whose price sources and operating DMC are none or the maker's synthetic
+  supply, with no price version of anyone else on it (pending, published or superseded; a `cost_sheet` version
+  counts only when it holds a hand or overridden row), AND that is in the set or already a SYNTHETIC tour; the items a
+  write names are synthetic supply too. Else 403 `e2e_synthetic_only`. A tour whose operating DMC is a real one needs an
+  administrator to set the synthetic one first.
+- **The label** (`app/simulated.py`): `simulated_label` = `simulated - rehearsal` on every read that shows such a price
+  (price versions, the tour's prices and page, the workbench, the DMCs panel; `booking.b2b.v1` 1.25 products, tariff
+  rows with a CSV column, quote lines), null on a real one. Derived from who made the price, never stored. A tariff row or
+  quote line with a `price_version_id` is labelled by that version's maker, a quoted room (`rt:`) or service (`sv:`) by its
+  supplier; a product, or a row priced from components, by its tour (any simulated price).
+- **The removal** (`backend/scripts/aa1471_remove_simulated_prices.py`, api container, DRY RUN default, `--apply`):
+  deletes the simulated price rows, components, night hotels, DMC overrides and draft rates; withdraws the maker's
+  versions, expires its suppliers' contracts and deactivates their services (never deleted in Booking); clears the
+  synthetic operating DMC, switches a tour left without a price off sale and empties the set. One transaction, rolled
+  back if anything simulated is left. Go-live checklist GL-29.

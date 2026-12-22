@@ -65,6 +65,8 @@ export interface WorkbenchItem extends ReadinessItem {
   checks: WorkbenchChecks;
   missing: WorkbenchCheck[];
   next_step: NextStep;
+  /** AA-1471: "simulated - rehearsal" on a simulated price (pilot rehearsal, Dev only); null = a real price. */
+  simulated_label?: string | null;
   /** The CIS source price (reference only; never a selling price). */
   reference: { raw: string | null; amount: DecimalString | null; currency: string | null; reviewed: boolean } | null;
   /** The price hint shown while no supplier price exists ("no supplier price yet"): RRP display only. */

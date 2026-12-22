@@ -20,7 +20,7 @@ from typing import Any
 
 import pytest
 
-from app.auth import e2e_staff_tours
+from app.auth import e2e_staff_sql
 from app.auth.e2e_staff import E2E_PRICING_MAKER_EMAIL
 from app.auth.staff import Staff
 from app.catalog import liveness
@@ -69,9 +69,9 @@ def test_the_fence_refuses_a_mixed_pair_in_both_directions(
 
 
 def test_the_fence_sql_is_the_a10e12_supply_rule_without_the_chosen_dmc() -> None:
-    for fragment in (e2e_staff_tours._PRICED, e2e_staff_tours._COMPONENTS_OK, e2e_staff_tours._PACKAGES_OK):
+    for fragment in (e2e_staff_sql.PRICED, e2e_staff_sql.COMPONENTS_OK, e2e_staff_sql.PACKAGES_OK):
         assert fragment in sug.PLAN_FENCE_SQL
-    assert e2e_staff_tours._CHOSEN_OK not in sug.PLAN_FENCE_SQL  # the chosen DMC is what a confirm sets
+    assert e2e_staff_sql.CHOSEN_OK not in sug.PLAN_FENCE_SQL  # the chosen DMC is what a confirm sets
     assert "v_tenant_account_v1" not in sug.PLAN_FENCE_SQL  # the agency clause is about bookings, not supply
     assert "LIKE 'SYNTHETIC%'" in sug.SUPPLIER_FENCE_SQL and "lower(su.email) = $2" in sug.SUPPLIER_FENCE_SQL
 

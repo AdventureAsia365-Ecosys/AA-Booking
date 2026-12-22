@@ -150,6 +150,8 @@ export interface ApiMoney {
 
 /** One price matrix window x pax band of a tour, priced as a B2B quote of the band's smallest party (AA-1030 G3). */
 export interface TariffItem {
+  /** AA-1471: "simulated - rehearsal" on a simulated price (pilot rehearsal, Dev only); null = a real price. */
+  simulated_label?: string | null;
   tour: { source_system: "cis"; source_id: string };
   title: string | null;
   country: string | null;

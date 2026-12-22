@@ -25,6 +25,7 @@ import pytest_asyncio
 
 from app.auth import e2e_staff
 from tests.integration import ops
+from tests.integration.rehearsal import put_in_set
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
@@ -85,6 +86,7 @@ async def _purge(conn: asyncpg.Connection) -> None:
         await conn.execute(
             "DELETE FROM booking.staff_users WHERE cis_user_id = ANY($1::text[])", [MAKER_KEY, OTHER_KEY]
         )
+    await put_in_set(conn)
     await conn.execute(DROP)
 
 
@@ -157,6 +159,8 @@ async def _seed(conn: asyncpg.Connection) -> dict[str, Any]:
             partners["real"],
             OTHER_KEY,
         )
+    # A10e-13 (AA-1471): nothing prices these plans, so the maker reaches them only in the pilot rehearsal set.
+    await put_in_set(conn, [TOURS["unused"], TOURS["synthetic_quote"]])
     return out
 
 
@@ -181,7 +185,7 @@ async def booking(admin: asyncpg.Connection, migrated_booking_dsn: str) -> Async
 
 
 async def _plan(booking: asyncpg.Connection, name: str) -> bool:
-    return await e2e_staff.is_synthetic_record(booking, e2e_staff.PLAN_COMPONENTS[1], {"source_id": TOURS[name]})
+    return await e2e_staff.is_synthetic_record(booking, e2e_staff.PRICE_VERSION_CREATE[1], {"source_id": TOURS[name]})
 
 
 async def _version(booking: asyncpg.Connection, version_id: Any) -> bool:

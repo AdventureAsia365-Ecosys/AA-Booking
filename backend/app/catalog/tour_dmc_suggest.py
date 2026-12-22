@@ -43,7 +43,7 @@ import asyncpg
 
 from app import audit
 from app.auth.e2e_staff import E2E_PRICING_MAKER_EMAIL
-from app.auth.e2e_staff_tours import _COMPONENTS_OK, _MAKER, _PACKAGES_OK, _PRICED, _SUPPLIER_JOIN
+from app.auth.e2e_staff_sql import COMPONENTS_OK, MAKER, PACKAGES_OK, PRICED, SUPPLIER_JOIN
 from app.auth.staff import Staff
 from app.catalog import liveness
 from app.errors import Invalid, Unavailable
@@ -103,17 +103,17 @@ CLEAR_SQL = (
 )
 # AA-1469: $1 the plan ids, $2 the E2E pricing maker's address. A plan is SYNTHETIC when it has a price source and
 # every one is the maker's synthetic supply (the A10e-12 tour rule without its chosen-DMC and agency clauses).
-PLAN_SYNTHETIC_EXPR = "(" + " AND ".join((_PRICED, _COMPONENTS_OK, _PACKAGES_OK)) + ")"
+PLAN_SYNTHETIC_EXPR = "(" + " AND ".join((PRICED, COMPONENTS_OK, PACKAGES_OK)) + ")"
 PLAN_FENCE_SQL = (
     "SELECT tp.id::text AS plan_id, " + PLAN_SYNTHETIC_EXPR + " AS synthetic"  # noqa: S608 — constant fragments
     " FROM booking.trip_plans tp WHERE tp.id = ANY($1::uuid[])"
 )
 # $1 the supplier ids, $2 the maker's address: the maker created it and its name starts with the synthetic mark
 # (A10e-3).
-SUPPLIER_SYNTHETIC_EXPR = _MAKER.format(u="su", a="s")
+SUPPLIER_SYNTHETIC_EXPR = MAKER.format(u="su", a="s")
 SUPPLIER_FENCE_SQL = (
     "SELECT s.id::text AS supplier_id, " + SUPPLIER_SYNTHETIC_EXPR + " AS synthetic"  # noqa: S608 — constant fragments
-    " FROM booking.suppliers s" + _SUPPLIER_JOIN + " WHERE s.id = ANY($1::uuid[])"
+    " FROM booking.suppliers s" + SUPPLIER_JOIN + " WHERE s.id = ANY($1::uuid[])"
 )
 
 

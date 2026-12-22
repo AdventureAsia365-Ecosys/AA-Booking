@@ -68,6 +68,8 @@ export interface PriceVersion {
   withdraw_reason: string | null;
   diff_sha256: string | null;
   row_count: number;
+  /** AA-1471: "simulated - rehearsal" on a simulated price (pilot rehearsal, Dev only); null = a real price. */
+  simulated_label?: string | null;
 }
 
 export interface DiffRow {

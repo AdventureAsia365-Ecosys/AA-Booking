@@ -86,6 +86,8 @@ export interface TripPlanPhoto {
 }
 
 export interface TripPlanDetail extends TripPlanListItem {
+  /** AA-1471: "simulated - rehearsal" on a simulated price (pilot rehearsal, Dev only); null = a real price. */
+  simulated_label?: string | null;
   /** AA-1075 (bk-15): the oldest ages at the child and infant prices; null = the defaults (11 and 1). */
   child_age_max?: number | null;
   infant_age_max?: number | null;

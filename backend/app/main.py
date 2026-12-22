@@ -87,6 +87,7 @@ from app.routers import (
     price_versions,
     pricing,
     reference,
+    rehearsal_set,
     retention,
     role_tabs,
     staff,
@@ -320,6 +321,7 @@ def create_app(
     app.include_router(owner_today.router)  # AA-1394: the business owner's Today
     app.include_router(workqueue.router)  # AA-1389: GET /booking/workqueue/v1/counts (other apps' staff, counts only)
     app.include_router(workqueue_settings.router)  # AA-1389: its switch and limits (admin, bk-093)
+    app.include_router(rehearsal_set.router)  # AA-1471: the pilot rehearsal set (admin)
     app.include_router(role_tabs.router)  # AA-1432: the staff admin tabs per standard role (admin)
     return app
 

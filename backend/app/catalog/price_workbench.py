@@ -64,7 +64,7 @@ from typing import Any
 
 import asyncpg
 
-from app import audit
+from app import audit, simulated
 from app.auth.staff import Staff
 from app.b2b import hand_price, includes
 from app.catalog import cost_sheet, operability, price_readiness, trip_plan_prices
@@ -423,6 +423,7 @@ async def build(
     all_rows, facts = await rows(conn, on, inclusions=True)
     found = await price_readiness.operable_verdicts(conn, facts)
     by_operable = await price_readiness.attach_operable(conn, facts, all_rows, found)
+    await simulated.label_tours(conn, all_rows, lambda r: r["tour_key"])  # AA-1471
     return {
         "today": on,
         "horizon_to": price_readiness.horizon(on),

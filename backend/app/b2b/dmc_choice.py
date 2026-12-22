@@ -43,10 +43,10 @@ from typing import Any
 
 import asyncpg
 
-from app import audit
+from app import audit, simulated
 from app.auth.staff import Staff
 from app.b2b import hotel_choice, quotes
-from app.b2b.components import PREFIX_PLAN, ask_from_request, parse_component
+from app.b2b.components import PREFIX_PLAN, PREFIX_ROOM, PREFIX_SERVICE, ask_from_request, parse_component
 from app.b2b.errors import B2BError
 from app.catalog import cost_sheet, package_rates
 from app.catalog.rate_horizon import rated_items
@@ -333,6 +333,24 @@ def name_options(quote: dict[str, Any], picked: Mapping[str, Option]) -> dict[st
     return quote
 
 
+async def finish_quote(
+    pool: asyncpg.Pool, lines: Sequence[Any], quote: dict[str, Any], picked: Mapping[str, Option]
+) -> dict[str, Any]:
+    """:func:`name_options`, and (1.25, AA-1471) each line's ``simulated_label``: its price version is simulated, its
+    tour has a simulated price, or its room or service is the synthetic supply's."""
+    asked = {x.line_ref: parse_component(x.component_id) for x in lines}
+    ids = {
+        prefix: [i for p, i in asked.values() if p == prefix] for prefix in (PREFIX_PLAN, PREFIX_ROOM, PREFIX_SERVICE)
+    }
+    async with pool.acquire() as conn:
+        labels = await simulated.plan_labels(conn, ids[PREFIX_PLAN])
+        labels |= await simulated.item_labels(conn, ids[PREFIX_ROOM], ids[PREFIX_SERVICE])
+        for line in quote["lines"]:
+            line["simulated_label"] = labels.get(asked[line["line_ref"]][1])
+        await simulated.label_versions(conn, quote["lines"])
+    return name_options(quote, picked)
+
+
 # ── Staff: the tour's choice ─────────────────────────────────────────────────
 
 
@@ -354,6 +372,7 @@ async def tour_view(conn: asyncpg.Connection, source_id: str, on: date) -> dict[
         "trip_plan_id": plan["id"],
         "dmc_display": plan["dmc_display"],
         "priced_by_package": found is not None,
+        "simulated_label": (await simulated.plan_labels(conn, [plan["id"]])).get(plan["id"]),  # AA-1471
         "chosen_supplier_id": found.chosen if found else None,
         "dmcs": [
             {

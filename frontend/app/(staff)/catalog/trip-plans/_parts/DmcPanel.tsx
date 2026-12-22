@@ -20,6 +20,7 @@ import { tourChoicesApi, type DmcDisplay, type TourDmcs } from "@/lib/api/tourCh
 import type { TripPlanDetail } from "@/lib/api/tripPlans";
 import { Button, Field, Section, SegmentedControl, Select, useCan, useToast } from "@/ui";
 import { Callout } from "@/ui/core/Callout";
+import { SimulatedPill } from "@/ui/booking/SimulatedPill";
 import { Pill } from "@/ui/booking/StatusBadge";
 import { dmcShown, operatorBlock } from "@/ui/booking/tourChoices";
 import { useT } from "@/ui/core/useI18n";
@@ -37,6 +38,7 @@ export function DmcPanel({ plan }: { plan: TripPlanDetail }) {
   return (
     <Section title={t("DMCs")} description={t("Who runs this tour and which DMC prices agencies see. Agencies never see a DMC's name.")}>
       <div className="flex flex-col gap-6" data-testid="dmc-panel">
+        <SimulatedPill label={plan.simulated_label} />
         <Operator plan={plan} canWrite={canWrite} />
         {q.isLoading ? (
           <p className="text-type-small text-muted">{t("Loading…")}</p>

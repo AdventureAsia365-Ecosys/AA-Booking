@@ -53,7 +53,7 @@ from typing import Any
 
 import asyncpg
 
-from app import audit, paging
+from app import audit, paging, simulated
 from app.auth.staff import Staff
 from app.catalog import age_bands, liveness
 from app.catalog import trip_plan_prices as prices
@@ -608,6 +608,7 @@ async def get_plan(conn: asyncpg.Connection, staff: Staff, source_id: str) -> di
     out["days"] = days
     out["photos"] = [dict(p) for p in photos]
     out["cases_started"] = cases
+    out["simulated_label"] = (await simulated.tour_labels(conn, [source_id])).get(source_id)  # AA-1471
     # Who / when of the commercial row (None for a tour Booking has not touched yet).
     created_by, created_by_name = out.pop("created_by"), out.pop("created_by_name")
     updated_by, updated_by_name = out.pop("updated_by"), out.pop("updated_by_name")

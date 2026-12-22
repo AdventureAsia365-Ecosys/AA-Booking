@@ -389,6 +389,9 @@
   `/booking/catalog/trip-plans/{source_id}/price-versions`) only on a synthetic plan (the A10e-2 plan rule), body
   the route's own fields with `copy_from` absent, `none` or `in_force`; and repeats a version (POST
   `…/price-versions/{id}/repeat`, no body) only when it is its own version of a synthetic plan. No grant.
+  A10e-13 (AA-1471 S319, the pilot rehearsal): the maker's pricing writes (components, package price and its publish,
+  versions, workbook, workbench) need a plan of the pilot rehearsal set or a SYNTHETIC tour, and synthetic items only;
+  a tour nothing prices is closed outside the set (`docs/context/pricing.md` "Pilot rehearsal set").
   A10e-12 (AA-1457, the live checks of several DMCs per tour and hotels like DMCs): the maker (no other E2E identity)
   sends PUT `/booking/pricing/tour-dmcs/{source_id}`, PUT `/booking/pricing/tour-hotels/{source_id}`, PUT
   `…/tour-hotels/{source_id}/nights/{night_no}`, PUT `/booking/pricing/partner-dmc-display` and PUT

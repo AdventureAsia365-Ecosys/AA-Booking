@@ -203,6 +203,7 @@ def test_the_identities_and_their_writes_are_exactly_the_reviewed_ones() -> None
     assert dict(e2e_staff.BODY_RULES) == {e2e_staff.DEPARTURE_CANCEL: {"status": "cancelled"}}
     assert set(e2e_staff.BODY_CHECKS) == {
         e2e_staff.PRICE_WORKBENCH_ACTION,
+        e2e_staff.PLAN_COMPONENTS,  # A10e-13 (AA-1471)
         e2e_staff.SUPPLIER_CREATE,
         e2e_staff.HOTEL_CREATE,
         e2e_staff.SERVICE_CREATE,

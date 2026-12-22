@@ -45,7 +45,7 @@ from typing import Any
 
 import asyncpg
 
-from app import audit
+from app import audit, simulated
 from app.auth.staff import Staff
 from app.catalog import price_history
 from app.errors import Conflict, Forbidden, Invalid, NotFound, Unavailable
@@ -272,12 +272,14 @@ async def list_prices(conn: asyncpg.Connection, staff: Staff, source_id: str) ->
         raise Forbidden("forbidden", "prices are commercial data (pricing.read)")
     plan = await _plan(conn, source_id)
     if plan is None:
-        return {"source_id": source_id, "items": [], "from_price": None, "reference": None, "changes": []}
+        none = {"simulated_label": None, "from_price": None, "reference": None}
+        return {"source_id": source_id, "items": [], "changes": [], **none}
     rows = [_row_out(r) for r in await conn.fetch(ROWS_SQL, plan["id"])]
     best = await conn.fetchrow(FROM_PRICE_SQL.format(plan="$1::uuid"), plan["id"])
     ref = await conn.fetchrow(REFERENCE_SQL, plan["id"])
     return {
         "source_id": source_id,
+        "simulated_label": (await simulated.plan_labels(conn, [plan["id"]])).get(str(plan["id"])),  # AA-1471
         "items": rows,
         "from_price": from_price(dict(best) if best else None),
         # AA-1029 (ADR 0005 d7): the CIS source price text, reference only (never a selling price).

@@ -258,6 +258,7 @@ async def test_price_matrix_by_hand_and_from_price(
     empty = await c.get(url, headers=sales)
     assert empty.status_code == 200 and empty.json() == {
         "source_id": PLAN,
+        "simulated_label": None,  # AA-1471
         "items": [],
         "from_price": None,
         "reference": None,

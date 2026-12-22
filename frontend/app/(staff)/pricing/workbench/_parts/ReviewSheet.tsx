@@ -17,6 +17,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { priceVersionsApi, type BatchRowResult, type ReviewSheetItem } from "@/lib/api/priceVersions";
 import { Button, Checkbox, ConfirmDialog, Drawer, LinkButton, Pill, useT, useToast } from "@/ui";
+import { SimulatedPill } from "@/ui/booking/SimulatedPill";
 import { batchChunks, batchSelection, eligibleIds, selectedRows, sheetReasonKey } from "@/ui/booking/priceVersions";
 import { safeImpact } from "@/lib/versionDiff";
 import { DiffView } from "./VersionsDrawer";
@@ -60,6 +61,7 @@ function SheetRow({
         <Checkbox checked={ticked} disabled={!item.eligible} onChange={(e) => onTick(e.target.checked)} aria-label={t("pick", title) as string} />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="break-words text-sm font-semibold text-ink">{title}</span>
+          <SimulatedPill label={item.simulated_label} />
           <span className="text-xs text-muted">
             {t("by", who(item.created_by))} · {summaryText(t, item)}
           </span>

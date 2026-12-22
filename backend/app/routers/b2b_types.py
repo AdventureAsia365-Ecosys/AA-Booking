@@ -21,6 +21,12 @@ class Money(Strict):
     currency: Currency
 
 
+class Labelled(Strict):
+    """1.25 (AA-1471): a price that may be simulated (the pilot rehearsal, Dev only; :mod:`app.simulated`)."""
+
+    simulated_label: str | None = Field(default=None, max_length=64)  # "simulated - rehearsal"; null = a real price
+
+
 class PriceOption(Strict):
     """1.24 (AA-1447): one DMC price the agency is offered for a tour (an opaque ref, never the DMC's identity)."""
 

@@ -167,6 +167,28 @@ PRICES_GUIDES: dict[str, dict[str, dict[str, str]]] = {
             "Giá trị ban đầu: admin và contracting, các vai trò làm phiên bản giá.",
         ),
     ),
+    "rehearsal_set_max": _g(
+        (
+            "How many tours the pilot rehearsal set may hold. An administrator puts tours in the set on the "
+            "development system; the test pricing account may then give them simulated prices, each shown as "
+            "'simulated - rehearsal'. No other tour gets one.",
+            "Higher: a rehearsal over more of the catalogue; more simulated prices to remove before the pilot.",
+            "Lower: a smaller exception; a set already larger stays until it is next changed.",
+            "Change it only while the pilot is being rehearsed. Before the first real agency data the simulated prices "
+            "are removed and the set is emptied, whatever the number.",
+            "Starting value 50 tours: the business owner chooses 30 to 50 pilot tours.",
+        ),
+        (
+            "Bộ tour diễn tập pilot được chứa tối đa bao nhiêu tour. Quản trị viên đưa tour vào bộ này trên hệ thống "
+            "phát triển; tài khoản giá thử nghiệm khi đó được đặt giá mô phỏng cho chúng, mỗi giá đều hiện nhãn "
+            "'simulated - rehearsal'. Không tour nào khác có giá mô phỏng.",
+            "Cao hơn: diễn tập trên nhiều tour hơn; phải gỡ nhiều giá mô phỏng hơn trước khi chạy pilot.",
+            "Thấp hơn: ngoại lệ nhỏ hơn; bộ đang lớn hơn vẫn giữ nguyên tới lần sửa kế tiếp.",
+            "Chỉ đổi trong lúc diễn tập pilot. Trước khi có dữ liệu đại lý thật, giá mô phỏng được gỡ và bộ tour được "
+            "làm rỗng, bất kể con số này.",
+            "Giá trị ban đầu 50 tour: chủ doanh nghiệp chọn 30 đến 50 tour pilot.",
+        ),
+    ),
     "tour_dmc_confirm_max": _g(
         (
             "How many trip plans one bulk confirm of the suggested DMCs may change. Booking suggests the operating "
