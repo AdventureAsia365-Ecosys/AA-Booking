@@ -2,7 +2,7 @@
 simulated price and its removal.
 
 - The Dev-only E2E pricing maker prices a tour of the set and no other (403); neither E2E pricing identity chooses the
-  set; a real supplier's price, operating DMC or item keeps a tour of the set closed.
+  set; a real supplier's price, operating DMC or item, or a person's price version, keeps a tour of the set closed.
 - Every read that shows a tour's price says ``simulated - rehearsal``; the agency API names no DMC.
 - The removal script lists exactly the simulated rows (DRY RUN changes nothing), ``--apply`` ends them, keeps a real
   version, and empties the set.
@@ -23,8 +23,10 @@ import pytest
 import pytest_asyncio
 
 from app.auth.e2e_staff import E2E_PRICING_CHECKER_EMAIL, E2E_PRICING_MAKER_EMAIL
+from app.catalog import cost_sheet
 from app.simulated import LABEL
 from scripts import aa1471_remove_simulated_prices as removal
+from tests.integration.conftest import make_sellable
 from tests.integration.rehearsal import put_in_set
 from tests.integration.test_aa1447_multi_dmc import (  # noqa: F401 — fixtures used by name
     FIXTURES,
@@ -61,6 +63,9 @@ WINDOW = {"travel_from": VALID_FROM.isoformat(), "travel_to": VALID_TO.isoformat
 
 async def _purge(admin: asyncpg.Connection) -> None:  # noqa: F811
     await put_in_set(admin)
+    await admin.execute("DELETE FROM booking.b2b_quote_lines")  # a quote line names its price version
+    await admin.execute("DELETE FROM booking.b2b_quotes")
+    await admin.execute("DELETE FROM catalog.v_tour WHERE source_id = $1", IN_SET)
     async with admin.transaction():
         await admin.execute("SET LOCAL ROLE bk_owner")
         ours = "(SELECT id FROM booking.trip_plans WHERE source_id = ANY($1::text[]))"
@@ -114,7 +119,8 @@ async def pilot(
             email,
         )
     try:
-        yield {**plans, "maker": keys[E2E_PRICING_MAKER_EMAIL], "tour": rules["plan"], "service": rules["service"]}
+        yield {**plans, "maker": keys[E2E_PRICING_MAKER_EMAIL], "tour": rules["plan"], "service": rules["service"],
+               "room": rules["room"]}  # fmt: skip
     finally:
         await _purge(admin)
 
@@ -241,8 +247,17 @@ async def test_the_set_is_capped_known_dev_only_and_audited(
     assert (await _ok(await choose([])))["items"] == []
 
 
-async def _approved(admin: asyncpg.Connection, plan_id: str, no: int, maker: str, start: Any, end: Any) -> str:  # noqa: F811
-    """A published hand price version of ``maker`` for these travel dates, with one b2b row."""
+async def _approved(
+    admin: asyncpg.Connection,  # noqa: F811
+    plan_id: str,
+    no: int,
+    maker: str,
+    start: Any,
+    end: Any,
+    *,
+    until: str = "published",
+) -> str:
+    """A hand price version of ``maker`` for these travel dates, with one b2b row, taken to the status ``until``."""
     async with admin.transaction():
         await admin.execute("SET LOCAL ROLE bk_owner")
         version = await admin.fetchval(
@@ -262,11 +277,15 @@ async def _approved(admin: asyncpg.Connection, plan_id: str, no: int, maker: str
             start,
             end,
         )
+        if until == "draft":
+            return version
         await admin.execute(
             "UPDATE booking.price_list_versions SET status = 'pending', reason = 'invented', submitted_at = now(),"
             " diff = '{}'::jsonb, impact = '{}'::jsonb, diff_sha256 = repeat('a', 64) WHERE id = $1::uuid",
             version,
         )
+        if until == "pending":
+            return version
         await admin.execute(
             "UPDATE booking.price_list_versions SET status = 'published', approved_by = $2, approved_at = now()"
             " WHERE id = $1::uuid",
@@ -274,6 +293,69 @@ async def _approved(admin: asyncpg.Connection, plan_id: str, no: int, maker: str
             CHECKER,
         )
     return version
+
+
+async def test_a_real_price_version_closes_the_tour_and_keeps_its_own_label(
+    client: Client,  # noqa: F811
+    admin: asyncpg.Connection,  # noqa: F811
+    pilot: dict[str, str],
+) -> None:
+    c, cis, m2m, db = client
+    maker, boss, agency, plan_id = _e2e(cis, E2E_PRICING_MAKER_EMAIL), _staff(cis, ADMIN), _m2m(m2m), pilot[IN_SET]
+    supplier = await _supplier_of(admin, pilot["service"])
+    await _simulate(admin, pilot["maker"], supplier)
+    await put_in_set(admin, [IN_SET])
+
+    async def reach() -> tuple[list[str], int]:
+        (item,) = (await _ok(await c.get("/rehearsal-set", headers=boss)))["items"]
+        return item["blocked_by"], (await _write(c, maker, IN_SET))[0]
+
+    # The maker's own published version and a person's draft leave the tour open.
+    first, middle, last = (TODAY + timedelta(days=d) for d in (30, 90, 150))
+    mine = await _approved(admin, plan_id, 1, pilot["maker"], first, middle)
+    await _approved(admin, plan_id, 2, ADMIN, middle, last, until="draft")
+    assert await reach() == ([], 201)
+
+    # A person's version closes it as soon as it waits for its checker: no version, component, package or tour choice.
+    waiting = await _approved(admin, plan_id, 10, ADMIN, middle, last, until="pending")
+    assert await reach() == (["real_price_version"], 403)
+    await admin.execute(
+        "UPDATE booking.price_list_versions SET status = 'published', approved_by = $2, approved_at = now()"
+        " WHERE id = $1::uuid",
+        waiting,
+        CHECKER,
+    )
+    assert await reach() == (["real_price_version"], 403)
+    item = {"items": [{"day_no": 1, "service_id": pilot["service"]}]}
+    refused = [
+        await c.put(f"/catalog/trip-plans/{IN_SET}/components", json=item, headers=maker),
+        await c.post(f"/suppliers/{supplier}/package-price?dry_run=true", json={"tour_key": IN_SET}, headers=maker),
+        await c.put(f"/pricing/tour-dmcs/{IN_SET}", json={"dmc_display": "one", "supplier_id": None}, headers=maker),
+    ]
+    assert [(r.status_code, r.json()["detail"]) for r in refused] == [(403, "e2e_synthetic_only")] * 3
+
+    # Both versions price the tour on their own dates: each row and quote line carries its own version's label.
+    await admin.execute(
+        "INSERT INTO catalog.v_tour (source_id, title, country, duration_days) VALUES ($1, 'Invented Fern 2D',"
+        " 'Vietnam', 2)",
+        IN_SET,
+    )
+    await make_sellable(admin, IN_SET)
+    pool = await db.pool()
+    async with pool.acquire() as conn, conn.transaction():
+        pricing = await cost_sheet.load_pricing(conn, cost_sheet.today())
+        await cost_sheet.recompute_plan(conn, plan_id, pricing, actor_ref=ADMIN)
+    tariff = await _ok(await c.get("/b2b/v1/tariff", headers=agency))
+    rows = {i["price_version_id"]: i["simulated_label"] for i in tariff["items"] if i["tour"]["source_id"] == IN_SET}
+    assert rows == {mine: LABEL, waiting: None}
+    products = await _ok(await c.get("/b2b/v1/products", headers=agency))
+    (label,) = [i["simulated_label"] for i in products["items"] if i["tour"]["source_id"] == IN_SET]
+    assert label == LABEL  # the tour has a simulated price
+    lines = [{**_line(plan_id, None), "line_ref": ref, "service_date": day.isoformat()}
+             for ref, day in (("mine", first), ("theirs", middle))]  # fmt: skip
+    body = {"proposal_ref": "AA1471-3", "proposal_version": 1, "currency": "USD", "lines": lines}
+    quote = await _ok(await c.post("/b2b/v1/quotes", json=body, headers=agency), 201)
+    assert {x["line_ref"]: x["simulated_label"] for x in quote["lines"]} == {"mine": LABEL, "theirs": None}
 
 
 async def test_simulated_prices_are_labelled_then_removed_and_real_ones_stay(
@@ -303,15 +385,19 @@ async def test_simulated_prices_are_labelled_then_removed_and_real_ones_stay(
             "dmcs": {dmcs["simulated_label"]},
         }
 
-    async def quoted(ref: str) -> Any:
-        body = {"proposal_ref": ref, "proposal_version": 1, "currency": "USD", "lines": [_line(tour, None)]}
-        return await c.post("/b2b/v1/quotes", json=body, headers=agency)
+    async def quoted(ref: str) -> dict[str, Any]:
+        """The label of a quote line on the tour, on a hotel room and on a service (what a product lists)."""
+        ids = {"tour": f"tp:{tour}", "room": f"rt:{pilot['room']}", "service": f"sv:{pilot['service']}"}
+        lines = [{**_line(tour, None), "line_ref": ref_, "component_id": cid} for ref_, cid in ids.items()]
+        body = {"proposal_ref": ref, "proposal_version": 1, "currency": "USD", "lines": lines}
+        quote = await _ok(await c.post("/b2b/v1/quotes", json=body, headers=agency), 201)
+        return {line["line_ref"]: line["simulated_label"] for line in quote["lines"]}
 
     # Two real DMCs price the tour: no label anywhere.
     real = await labels()
     assert set(real) == {"products", "tariff", "prices", "tour", "workbench", "dmcs"}
     assert all(v == {None} for v in real.values()), real
-    assert (await _ok(await quoted("AA1471-1"), 201))["lines"][0]["simulated_label"] is None
+    assert await quoted("AA1471-1") == {"tour": None, "room": None, "service": None}
 
     # The same tour priced only by the E2E maker's synthetic DMCs: every read says so.
     red_river = await _supplier_of(admin, pilot["service"])
@@ -319,7 +405,7 @@ async def test_simulated_prices_are_labelled_then_removed_and_real_ones_stay(
     await admin.execute("UPDATE booking.trip_plans SET supplier_id = $2::uuid WHERE id = $1::uuid", tour, a)
     simulated = await labels()
     assert all(v == {LABEL} for v in simulated.values()), simulated
-    assert (await _ok(await quoted("AA1471-2"), 201))["lines"][0]["simulated_label"] == LABEL
+    assert await quoted("AA1471-2") == {"tour": LABEL, "room": LABEL, "service": LABEL}
 
     # A maker's hand version and a real person's one on another tour of the set, for different dates.
     start = TODAY + timedelta(days=30)

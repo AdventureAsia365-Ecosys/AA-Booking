@@ -22,7 +22,7 @@ class Money(Strict):
 
 
 class Labelled(Strict):
-    """1.25 (AA-1471): a priced tour that may be simulated (the pilot rehearsal, Dev only; :mod:`app.simulated`)."""
+    """1.25 (AA-1471): a price that may be simulated (the pilot rehearsal, Dev only; :mod:`app.simulated`)."""
 
     simulated_label: str | None = Field(default=None, max_length=64)  # "simulated - rehearsal"; null = a real price
 

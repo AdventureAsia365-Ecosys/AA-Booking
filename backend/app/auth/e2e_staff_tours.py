@@ -12,10 +12,11 @@ canonical lower-case form, anything else is refused without a query):
 - is priced, and only by the maker's marked synthetic supply: at least one price component or DMC package; every
   component a room type of a synthetic hotel all of whose DMCs are synthetic, or a service of a synthetic supplier;
   every DMC package of the tour key (case ignored) a synthetic supplier's;
-- has no chosen DMC, or a synthetic one.
+- has no chosen DMC, or a synthetic one;
+- has no price version of anyone but the maker, in force or pending (A10e-13).
 
 A10e-13 (AA-1471): a tour of the pilot rehearsal set needs only the supply rules (every price source it has and its
-chosen DMC are synthetic), not the first rule nor to be priced already (:mod:`app.auth.e2e_staff_sql`).
+chosen DMC are the maker's), not the first rule nor to be priced already (:mod:`app.auth.e2e_staff_sql`).
 
 So a catalogue tour that a real supplier prices, or that nothing prices yet, stays out of reach. The writes:
 
@@ -72,6 +73,7 @@ from app.auth.e2e_staff_sql import (
     PLAN_SYNTHETIC_EXPR,
     PRICED,
     SUPPLIER_JOIN,
+    VERSIONS_OK,
 )
 from app.auth.e2e_staff_supply import _fetch
 
@@ -79,7 +81,7 @@ log = logging.getLogger(__name__)
 
 # A10e-13: a tour of the pilot rehearsal set needs neither a price yet nor to be unused by a real agency.
 _OPEN = "(" + IN_SET_EXPR + " OR (" + PLAN_SYNTHETIC_EXPR.format(plan="tp.id") + " AND " + PRICED + "))"
-_TOUR_OK = " AND ".join((_OPEN, CHOSEN_OK, COMPONENTS_OK, PACKAGES_OK))
+_TOUR_OK = " AND ".join((_OPEN, CHOSEN_OK, COMPONENTS_OK, PACKAGES_OK, VERSIONS_OK))
 # $1 the tour key (canonical UUID text, matched exactly as the routes match it), $2 the maker's address. No row for an
 # unknown key.
 TOUR_SYNTHETIC_SQL = (

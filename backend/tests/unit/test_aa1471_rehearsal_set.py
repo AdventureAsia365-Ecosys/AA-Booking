@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from app import rehearsal_set, simulated
-from app.auth import e2e_staff, e2e_staff_bodies, e2e_staff_pricing, e2e_staff_sql
+from app.auth import e2e_staff, e2e_staff_bodies, e2e_staff_pricing, e2e_staff_sql, e2e_staff_tours
 from app.errors import Forbidden, Invalid, Unavailable
 from tests.staff_tokens import LocalCis
 from tests.unit.fakes import ScriptedConn
@@ -45,6 +45,9 @@ def test_the_reach_binds_no_argument_and_reads_the_set() -> None:
     reach = e2e_staff_sql.PLAN_REACH_EXPR
     assert "$" not in reach  # callers splice it into statements with their own arguments
     assert "rs.key = 'rehearsal_set'" in reach and e2e_staff_sql.MAKER_LITERAL in reach
+    # Another person's price version keeps a tour closed, on the price writes and the tour choices alike.
+    assert e2e_staff_sql.literal(e2e_staff_sql.VERSIONS_OK) in reach
+    assert e2e_staff_sql.VERSIONS_OK in e2e_staff_tours.TOUR_SYNTHETIC_SQL
     for sql in (e2e_staff.PLAN_SYNTHETIC_SQL, e2e_staff.PLANS_SYNTHETIC_SQL, e2e_staff.VERSION_SYNTHETIC_SQL):
         assert reach in sql
     assert reach not in e2e_staff.VERSION_END_SQL  # ending a version prices nothing
@@ -114,7 +117,7 @@ async def test_a_workbook_naming_a_real_supplier_code_is_refused(answer: Any) ->
 
 def _row(plan: str, **over: Any) -> dict[str, Any]:
     return {"plan_id": plan, "source_id": TOUR, "sellable": False, "dmc_ok": True, "components_ok": True,
-            "packages_ok": True, "simulated": False, **over}  # fmt: skip
+            "packages_ok": True, "versions_ok": True, "simulated": False, **over}  # fmt: skip
 
 
 def _conn(stored: Any = '{"plan_ids": []}', known: tuple[str, ...] = (PLAN,)) -> ScriptedConn:
@@ -180,9 +183,14 @@ async def test_without_the_row_the_set_is_empty_and_a_write_is_unavailable() -> 
 
 @pytest.mark.asyncio
 async def test_the_view_says_what_blocks_a_plan() -> None:
-    conn = _conn(f'{{"plan_ids": ["{PLAN}"]}}').on("AS packages_ok", [_row(PLAN, dmc_ok=False, simulated=True)])
+    conn = _conn(f'{{"plan_ids": ["{PLAN}"]}}').on(
+        "AS packages_ok", [_row(PLAN, dmc_ok=False, versions_ok=False, simulated=True)]
+    )
     (item,) = (await rehearsal_set.details(conn))["items"]
-    assert item["blocked_by"] == ["real_operating_dmc"] and item["simulated_label"] == simulated.LABEL
+    assert (
+        item["blocked_by"] == ["real_operating_dmc", "real_price_version"]
+        and item["simulated_label"] == simulated.LABEL
+    )
 
 
 # ── the label ───────────────────────────────────────────────────────────────────────────────────
@@ -201,3 +209,13 @@ async def test_labels_ask_once_and_nothing_for_no_tour() -> None:
     assert [r["simulated_label"] for r in rows] == [simulated.LABEL, None, simulated.LABEL]
     assert len(conn.calls) == 1
     assert await simulated.plan_labels(ScriptedConn(), []) == {}
+
+
+@pytest.mark.asyncio
+async def test_a_row_that_names_its_price_version_is_labelled_by_it() -> None:
+    conn = ScriptedConn().on("tp.source_id = ANY", [{"plan_id": PLAN, "source_id": TOUR}])
+    conn.on("v.id = ANY", lambda ids: [{"id": i} for i in ids if i == PLAN])
+    rows: list[dict[str, Any]] = [{"price_version_id": v} for v in (PLAN, PLAN_2, None)]
+    await simulated.label_tours(conn, rows, lambda _: TOUR)
+    assert [r["simulated_label"] for r in rows] == [simulated.LABEL, None, simulated.LABEL]
+    assert await simulated.item_labels(ScriptedConn(), [], []) == {}

@@ -6,9 +6,9 @@ One ``booking.settings`` row, key ``rehearsal_set`` (bk-106): ``{"plan_ids": [..
 it in its own statement (:data:`app.auth.e2e_staff_sql.IN_SET_EXPR`), so a change applies at once and a missing row is
 an empty set. The most plans it may hold is Pricing > Policy ``rehearsal_set_max`` (seeded 50).
 
-Being in the set does not lift the synthetic supply fence: a plan whose operating DMC, component or package is a real
-supplier's stays refused; :func:`details` names what blocks each plan (:data:`BLOCKERS`). Staff clear the block first
-(for example set the operating DMC to the synthetic one).
+Being in the set does not lift the fence: a plan whose operating DMC, component or package is a real supplier's, or that
+has a price version of anyone but the maker (in force or pending), stays refused; :func:`details` names what blocks each
+plan (:data:`BLOCKERS`). Staff clear the block first (for example set the operating DMC to the synthetic one).
 
 Plans are added on Dev only (:class:`NotHere` elsewhere); emptying the set always works. TEMPORARY: removed with the A10
 family at go-live (AA-1054); emptied by ``backend/scripts/aa1471_remove_simulated_prices.py`` before the pilot data
@@ -27,7 +27,7 @@ import asyncpg
 
 from app import audit
 from app.auth.e2e_staff import dev_only_environment
-from app.auth.e2e_staff_sql import CHOSEN_OK, COMPONENTS_OK, PACKAGES_OK, REHEARSAL_SET_KEY, literal
+from app.auth.e2e_staff_sql import CHOSEN_OK, COMPONENTS_OK, PACKAGES_OK, REHEARSAL_SET_KEY, VERSIONS_OK, literal
 from app.errors import Forbidden, Invalid, Unavailable
 from app.pricing import policy_values
 from app.pricing.policy_params_price_versions import REHEARSAL_SET_MAX
@@ -41,8 +41,13 @@ AUDIT_ENTITY = "rehearsal_set"
 READ_SQL = "SELECT value, updated_at FROM booking.settings WHERE key = $1"
 LOCK_SQL = "SELECT value FROM booking.settings WHERE key = $1 FOR UPDATE"
 UPDATE_SQL = "UPDATE booking.settings SET value = $2::jsonb, updated_at = now() WHERE key = $1 RETURNING updated_at"
-# What the synthetic supply fence refuses on a plan of the set (the column that is false).
-BLOCKERS = {"dmc_ok": "real_operating_dmc", "components_ok": "real_component", "packages_ok": "real_package"}
+# What the maker's fence refuses on a plan of the set (the column that is false).
+BLOCKERS = {
+    "dmc_ok": "real_operating_dmc",
+    "components_ok": "real_component",
+    "packages_ok": "real_package",
+    "versions_ok": "real_price_version",
+}
 PLANS_SQL = (
     "SELECT tp.id::text AS plan_id, tp.source_id, tp.sellable, "  # noqa: S608 — constant fragments
     + literal(CHOSEN_OK)
@@ -51,6 +56,8 @@ PLANS_SQL = (
     + " AS components_ok, "
     + literal(PACKAGES_OK)
     + " AS packages_ok, "
+    + literal(VERSIONS_OK)
+    + " AS versions_ok, "
     + PLAN_SIMULATED_EXPR
     + " AS simulated FROM booking.trip_plans tp WHERE tp.source_system = 'cis' AND tp.id = ANY($1::uuid[])"
     " ORDER BY tp.source_id"

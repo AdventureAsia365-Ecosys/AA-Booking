@@ -6,9 +6,10 @@
 (:mod:`app.rehearsal_set`). The maker may write components, DMC packages and price versions on a trip plan only when it
 is **in reach** (:data:`PLAN_REACH_EXPR`):
 
-- every price source of the plan is the maker's marked synthetic supply, and its operating DMC is none or synthetic
-  (:data:`SUPPLY_OK_LITERAL`, the AA-1469 fence: a real supplier's price is never replaced and a rehearsal booking
-  never reaches a real supplier), and
+- every price source of the plan is the maker's: its components and DMC packages are its marked synthetic supply, no
+  price version of anyone else is on it (:data:`VERSIONS_OK`), and its operating DMC is none or synthetic
+  (:data:`SOURCES_OK_LITERAL`, the AA-1469 fence: a real price is never replaced and a rehearsal booking never reaches
+  a real supplier), and
 - the plan is in the rehearsal set, or it is a SYNTHETIC tour already: linked to the maker's supply, with no agency on
   it that CIS does not mark synthetic.
 
@@ -102,6 +103,15 @@ PACKAGES_OK = (
     + MAKER.format(u="su", a="s")
     + ")"
 )
+# A10e-13: no hand price of anyone but the maker is on the plan: a version in force, or waiting for its checker. The
+# latest approval wins on a date and components switch a tour's versions off, so either write would replace that price.
+# A ``cost_sheet`` version (bk-054) only snapshots computed rows and prices nothing. An unknown creator is a person.
+VERSIONS_OK = (
+    "NOT EXISTS (SELECT 1 FROM booking.price_list_versions rv"
+    " LEFT JOIN booking.staff_users ru ON ru.cis_user_id = rv.created_by"
+    " WHERE rv.trip_plan_id = tp.id AND rv.status IN ('pending', 'published', 'superseded')"
+    " AND rv.source <> 'cost_sheet' AND (lower(ru.email) = $2) IS NOT TRUE)"
+)
 
 
 def literal(fragment: str) -> str:
@@ -116,14 +126,14 @@ IN_SET_EXPR = (
     + REHEARSAL_SET_KEY
     + "' AND rs.value -> 'plan_ids' ? tp.id::text)"
 )
-# Every price source of the plan and its operating DMC are none or the maker's synthetic supply (the AA-1469 fence).
-SUPPLY_OK_LITERAL = literal(" AND ".join((CHOSEN_OK, COMPONENTS_OK, PACKAGES_OK)))
+# Every price source of the plan and its operating DMC are none or the maker's (the AA-1469 fence, and VERSIONS_OK).
+SOURCES_OK_LITERAL = literal(" AND ".join((CHOSEN_OK, COMPONENTS_OK, PACKAGES_OK, VERSIONS_OK)))
 # A SYNTHETIC tour outside the set must be linked to its supply: a package service alone (a rate sheet import makes one
 # for any tour key) never opens a tour.
 _LINKED = "EXISTS (SELECT 1 FROM booking.trip_plan_components lc WHERE lc.trip_plan_id = tp.id)"
 PLAN_REACH_EXPR = (
     "("
-    + SUPPLY_OK_LITERAL
+    + SOURCES_OK_LITERAL
     + " AND ("
     + IN_SET_EXPR
     + " OR ("

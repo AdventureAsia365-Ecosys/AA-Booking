@@ -8,8 +8,12 @@ The label is **derived from who wrote the price**, never stored or typed: a pric
 (:data:`VERSION_LABEL_SQL`), and a tour that a published version of the maker, a component of its synthetic supply or
 an active package of its synthetic DMC prices (:data:`PLAN_SIMULATED_EXPR`). So no simulated price can miss it, and
 taking a tour out of the pilot rehearsal set does not remove it; removing the prices does
-(``backend/scripts/aa1471_remove_simulated_prices.py``). A tour with a real price source is never mixed with a simulated
-one (the maker's reach, :mod:`app.auth.e2e_staff_sql`), so one label per tour is enough.
+(``backend/scripts/aa1471_remove_simulated_prices.py``).
+
+**Tour or row.** The maker never prices a tour that has a real price source (:mod:`app.auth.e2e_staff_sql`), but a
+person may add a real version to a simulated tour later. So a row that names its price version (a tariff row, a quote
+line) is labelled by that version's maker (:func:`version_labels`), a quoted room or service by its supplier
+(:func:`item_labels`), and a tour, or a row priced from components, says the tour has a simulated price.
 
 TEMPORARY: removed with the A10 family at go-live (AA-1054).
 """
@@ -63,6 +67,22 @@ _PLANS_SQL = (
 )
 BY_PLAN_SQL = _PLANS_SQL.replace("{key}", "tp.id = ANY($1::uuid[])")
 BY_TOUR_SQL = _PLANS_SQL.replace("{key}", "tp.source_id = ANY($1::text[])")
+BY_VERSION_SQL = (
+    "SELECT v.id::text AS id FROM booking.price_list_versions v WHERE v.id = ANY($1::uuid[]) AND "  # noqa: S608 — constant fragments
+    + BY_MAKER.format(key="v.created_by")
+)
+# The room types ($1) and services ($2) of the maker's synthetic supply.
+BY_ITEM_SQL = (
+    "SELECT rt.id::text AS id FROM booking.hotel_room_types rt JOIN booking.hotels r ON r.id = rt.hotel_id"  # noqa: S608 — constant fragments
+    " JOIN booking.suppliers s ON s.id = r.supplier_id"
+    + SUPPLIER_JOIN
+    + " WHERE rt.id = ANY($1::uuid[]) AND "
+    + _MINE
+    + " UNION ALL SELECT sv.id::text FROM booking.services sv JOIN booking.suppliers s ON s.id = sv.supplier_id"
+    + SUPPLIER_JOIN
+    + " WHERE sv.id = ANY($2::uuid[]) AND "
+    + _MINE
+)
 
 
 async def plan_labels(conn: asyncpg.Connection, plan_ids: Iterable[str]) -> dict[str, str]:
@@ -78,7 +98,29 @@ async def tour_labels(conn: asyncpg.Connection, tour_keys: Iterable[str]) -> dic
 
 
 async def label_tours(conn: asyncpg.Connection, rows: list[dict[str, Any]], key: Callable[[Any], str]) -> None:
-    """Set ``simulated_label`` on every row; ``key`` reads its tour key."""
+    """Set ``simulated_label`` on every row; ``key`` reads its tour key. A row that names its price version is
+    labelled by it (:func:`label_versions`)."""
     found = await tour_labels(conn, map(key, rows))
     for row in rows:
         row["simulated_label"] = found.get(key(row))
+    await label_versions(conn, rows)
+
+
+async def version_labels(conn: asyncpg.Connection, version_ids: Iterable[str]) -> dict[str, str]:
+    """``{price version id: LABEL}`` of the versions the maker created (one query)."""
+    ids = sorted(set(version_ids))
+    return {r["id"]: LABEL for r in await conn.fetch(BY_VERSION_SQL, ids) or ()} if ids else {}
+
+
+async def item_labels(conn: asyncpg.Connection, rooms: Iterable[str], services: Iterable[str]) -> dict[str, str]:
+    """``{room type or service id: LABEL}`` of the maker's synthetic supply (one query)."""
+    ids = sorted(set(rooms)), sorted(set(services))
+    return {r["id"]: LABEL for r in await conn.fetch(BY_ITEM_SQL, *ids) or ()} if any(ids) else {}
+
+
+async def label_versions(conn: asyncpg.Connection, rows: Iterable[dict[str, Any]]) -> None:
+    """Set ``simulated_label`` of the rows that name a ``price_version_id``: that version's maker, not its tour's."""
+    named = [r for r in rows if r.get("price_version_id")]
+    found = await version_labels(conn, (r["price_version_id"] for r in named))
+    for row in named:
+        row["simulated_label"] = found.get(row["price_version_id"])
