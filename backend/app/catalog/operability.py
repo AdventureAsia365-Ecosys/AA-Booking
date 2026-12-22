@@ -46,6 +46,11 @@ data filter policy); staff read the full findings on the workbench and the tour 
 placing and confirming a hold do not check again. The ids of the exceptions that covered a line are returned for
 ``b2b_quote_lines.operable_override_id``.
 
+**Sellable today** (AA-1465): :func:`sale_blocking` gives the findings the gate refuses a tailor-made sale of the plan
+for today (a hand-priced plan: the operating DMC check alone, as the gate does), and :func:`piece_of` the missing piece
+each one stands for. The price workbench adds the price, the sale switch and the served state
+(``app.catalog.price_workbench.sale_missing``); the count per country is :mod:`app.catalog.sellable_today`.
+
 Bounded: one query each for the plans, their components, their live exceptions and their items' rate spans (batched
 by :data:`BATCH`), plus one for the operating DMCs of the lines checked on that alone, whatever the number of plans.
 """
@@ -76,6 +81,20 @@ OVERRIDABLE_PREFIXES: tuple[str, ...] = ("N1:night:", "N3:supplier:")
 BATCH = 500
 OPERATOR_AGENCY_TEXT = "the tour's operator is not active"
 SUPPLIER_AGENCY_TEXT = "a supplier of the tour is not active"
+# AA-1465: what a blocking finding says the tour still misses (keys of ``price_workbench.SALE_PIECES``)
+PIECE_COMPONENTS = "components"
+PIECE_NIGHTS = "hotel_nights"
+PIECE_PRICE = "price"
+PIECE_SUPPLIER = "supplier"
+PIECE_OPERATING_DMC = "operating_dmc"
+PIECE_OF_PREFIX: tuple[tuple[str, str], ...] = (
+    ("N1:", PIECE_NIGHTS),
+    ("N2:none", PIECE_COMPONENTS),
+    ("N2:", PIECE_PRICE),
+    ("N3:operator:", PIECE_OPERATING_DMC),
+    ("N3:supplier:", PIECE_SUPPLIER),
+    ("N3:item:", PIECE_COMPONENTS),
+)
 MAX_FINDINGS_OUT = 10  # technical-constant: how many findings a report row shows (the page links to all), not a policy
 
 PLANS_SQL = """
@@ -336,6 +355,19 @@ def evaluate(plan: PlanFacts, rated: Mapping[str, Any], now: datetime) -> Verdic
     else:
         status = READY
     return Verdict(status, found, covered, plan.exception)
+
+
+def sale_blocking(verdict: Verdict, *, hand: bool) -> tuple[Finding, ...]:
+    """AA-1465: the findings :func:`require_for_quote` refuses a tailor-made line of the plan for: every blocking one,
+    or the operating DMC alone when the plan is priced from a published version (``hand``: no component to check)."""
+    if hand:
+        return tuple(f for f in verdict.blocking if f.key.startswith("N3:operator:"))
+    return verdict.blocking
+
+
+def piece_of(finding: Finding) -> str:
+    """AA-1465: the missing piece a blocking finding stands for."""
+    return next(piece for prefix, piece in PIECE_OF_PREFIX if finding.key.startswith(prefix))
 
 
 def refusal(line_ref: str, verdict: Verdict) -> B2BError:
