@@ -1013,7 +1013,7 @@ plans, 1-2000): the most trip plans one bulk confirm of the DMCs suggested from 
 (`catalog.v_tour_supplier_v1`, CIS 557) changes; an "every pending" confirm stops there and says how many are left.
 No new table, no personal data.
 
-### `bk-NEXT_bk` (AA-1471: the pilot rehearsal set — needs `bk-050`, `bk-101`)
+### `bk-106` (AA-1471: the pilot rehearsal set — needs `bk-050`, `bk-101`)
 
 A **contract** file (MIG-4; the code PR raises readiness to it). `booking.settings` row `rehearsal_set`
 (`{"plan_ids": [...]}`, seeded empty): the trip plans whose prices the Dev-only E2E pricing maker may simulate (root ADR

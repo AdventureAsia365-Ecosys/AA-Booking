@@ -1,7 +1,7 @@
 # AA-1471 — migration: the pilot rehearsal set and its cap
 
 The migration-only PR of AA-1471 (MIG-4; the code PR carries the full note, `AA-1471.md`). File
-`migrations/NEXT_bk_rehearsal_set.sql` (numbered at ship).
+`migrations/106_rehearsal_set.sql` (numbered at ship).
 
 ## Decisions
 
@@ -13,7 +13,7 @@ The migration-only PR of AA-1471 (MIG-4; the code PR carries the full note, `AA-
 
 ## Changed
 
-- `migrations/NEXT_bk_rehearsal_set.sql` (contract: config rows, a CHECK, the body of `settings_update_guard`).
+- `migrations/106_rehearsal_set.sql` (contract: config rows, a CHECK, the body of `settings_update_guard`).
 - `docs/context/migrations.md`: its entry.
 - `backend/tests/integration/test_aa1471_rehearsal_set_schema.py` (new); the settings list of `test_bk005_w1.py`.
 

@@ -1,4 +1,4 @@
--- Migration bk-NEXT_bk: AA-1471 (S319) — the pilot rehearsal set: the trip plans the E2E pricing maker may price, and
+-- Migration bk-106: AA-1471 (S319) — the pilot rehearsal set: the trip plans the E2E pricing maker may price, and
 -- the most plans the set may hold.
 --
 -- Owner: AA-Booking (key bk-NNN). AA-CIS-Infra Migration Sync copies it byte for byte to db/migrations/booking/ and
@@ -18,10 +18,10 @@
 --   3. The trigger settings_update_guard (bk-093, bk-101) lets role booking change the 'rehearsal_set' row too (still
 --      never a key, never another row).
 --   4. booking.pricing_policy version 1 of one parameter (section prices, approved by the pricing group), made by the
---      migration ('seed:bk-NEXT_bk'), submitted and approved by another actor (the bk-050 pattern):
+--      migration ('seed:bk-106'), submitted and approved by another actor (the bk-050 pattern):
 --        rehearsal_set_max   50   the most trip plans the rehearsal set may hold (1-100)
 --      ON CONFLICT DO NOTHING: a key that already has a version 1 keeps it (the self-check then says so).
---   5. Register bk-NEXT_bk.
+--   5. Register bk-106.
 --
 -- Class: contract (root ADR 0017 d3: config rows, a CHECK and a trigger function change on existing tables).
 -- MIG-4: shipped alone in a migration-only PR, applied on Dev, then the AA-1471 code PR raises readiness to it. The
@@ -42,18 +42,18 @@ SET LOCAL statement_timeout = '1min';
 DO $$
 BEGIN
     IF current_user <> 'bk_owner' THEN
-        RAISE EXCEPTION 'bk-NEXT_bk: expected to run as bk_owner (live owner of schema booking), running as %',
+        RAISE EXCEPTION 'bk-106: expected to run as bk_owner (live owner of schema booking), running as %',
             current_user;
     END IF;
     IF to_regclass('booking.pricing_policy') IS NULL THEN
-        RAISE EXCEPTION 'bk-NEXT_bk: needs the pricing policy (bk-050) first';
+        RAISE EXCEPTION 'bk-106: needs the pricing policy (bk-050) first';
     END IF;
     IF NOT EXISTS (SELECT 1 FROM shared.schema_versions WHERE version = 'bk-101') THEN
-        RAISE EXCEPTION 'bk-NEXT_bk: needs bk-101 (the settings_update_guard body it replaces) first';
+        RAISE EXCEPTION 'bk-106: needs bk-101 (the settings_update_guard body it replaces) first';
     END IF;
     IF EXISTS (SELECT 1 FROM shared.schema_versions
-                WHERE version = 'bk-NEXT_bk' AND description NOT LIKE 'AA-1471:%') THEN
-        RAISE EXCEPTION 'bk-NEXT_bk: the key is already held by another migration (not AA-1471): renumber one';
+                WHERE version = 'bk-106' AND description NOT LIKE 'AA-1471:%') THEN
+        RAISE EXCEPTION 'bk-106: the key is already held by another migration (not AA-1471): renumber one';
     END IF;
 END $$;
 
@@ -92,12 +92,12 @@ CREATE OR REPLACE FUNCTION booking.settings_update_guard() RETURNS trigger
 AS $fn$
 BEGIN
     -- bk-093: role booking (the app) may change the 'workqueue' row only, never its key; bk-101 (AA-1432) adds the
-    -- 'role_tabs' row, bk-NEXT_bk (AA-1471) the 'rehearsal_set' row. Every other row stays read-only to the app (the
+    -- 'role_tabs' row, bk-106 (AA-1471) the 'rehearsal_set' row. Every other row stays read-only to the app (the
     -- owner's migrations are not limited here).
     IF current_user = 'booking'
        AND (OLD.key IS DISTINCT FROM NEW.key OR OLD.key NOT IN ('workqueue', 'role_tabs', 'rehearsal_set')) THEN
         RAISE EXCEPTION
-            'booking.settings: role booking may change the workqueue, role_tabs and rehearsal_set rows only (bk-NEXT_bk)'
+            'booking.settings: role booking may change the workqueue, role_tabs and rehearsal_set rows only (bk-106)'
             USING ERRCODE = '42501';
     END IF;
     RETURN NEW;
@@ -109,44 +109,44 @@ INSERT INTO booking.pricing_policy (id, param_key, version_no, value, unit, effe
 VALUES
     ('00000000-0000-4000-8000-0000b1471010', 'rehearsal_set_max', 1, '50'::jsonb, 'tours', DATE '2026-01-01',
      'AA-1471: the business owner chooses 30 to 50 pilot tours; the rehearsal exception never covers more.',
-     'seed:bk-NEXT_bk')
+     'seed:bk-106')
 ON CONFLICT DO NOTHING;
 
 INSERT INTO booking.pricing_policy_events (id, policy_id, maker, event, actor)
 SELECT (substr(p.id::text, 1, 35) || '1')::uuid, p.id, p.created_by, 'submitted', p.created_by
 FROM booking.pricing_policy p
-WHERE p.created_by = 'seed:bk-NEXT_bk' AND p.version_no = 1
+WHERE p.created_by = 'seed:bk-106' AND p.version_no = 1
 ON CONFLICT DO NOTHING;
 
 INSERT INTO booking.pricing_policy_events (id, policy_id, maker, event, actor)
 SELECT (substr(p.id::text, 1, 35) || '2')::uuid, p.id, p.created_by, 'approved',
        'tech lead S318 (pilot rehearsal set: at most 50 tours, editable on Pricing > Policy)'
 FROM booking.pricing_policy p
-WHERE p.created_by = 'seed:bk-NEXT_bk' AND p.version_no = 1
+WHERE p.created_by = 'seed:bk-106' AND p.version_no = 1
 ON CONFLICT DO NOTHING;
 
 -- ── 5. Self-check and registration ──────────────────────────────────────────────────────────────────────────────
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM booking.settings WHERE key = 'rehearsal_set' AND value ? 'plan_ids') THEN
-        RAISE EXCEPTION 'bk-NEXT_bk: the rehearsal_set settings row is missing';
+        RAISE EXCEPTION 'bk-106: the rehearsal_set settings row is missing';
     END IF;
     IF NOT EXISTS (SELECT 1
                      FROM booking.pricing_policy p
                      JOIN booking.pricing_policy_events a ON a.policy_id = p.id AND a.event = 'approved'
                     WHERE p.version_no = 1 AND p.param_key = 'rehearsal_set_max') THEN
-        RAISE EXCEPTION 'bk-NEXT_bk: rehearsal_set_max has no approved version 1'
+        RAISE EXCEPTION 'bk-106: rehearsal_set_max has no approved version 1'
             USING HINT = 'The key already had a version 1 made by someone else; the seed must not overwrite it.';
     END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'settings_update_guard'
                     AND tgrelid = 'booking.settings'::regclass AND NOT tgisinternal) THEN
-        RAISE EXCEPTION 'bk-NEXT_bk: the settings_update_guard trigger (bk-093) is missing';
+        RAISE EXCEPTION 'bk-106: the settings_update_guard trigger (bk-093) is missing';
     END IF;
 END
 $$;
 
 INSERT INTO shared.schema_versions (version, applied_at, description)
-VALUES ('bk-NEXT_bk', now(),
+VALUES ('bk-106', now(),
         'AA-1471: settings row rehearsal_set (the pilot rehearsal set) and parameter rehearsal_set_max')
 ON CONFLICT (version) DO NOTHING;
 
