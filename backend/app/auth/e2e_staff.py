@@ -89,14 +89,14 @@ agency payment recorded by one finance user and approved by another (maker-check
 Reads keep the Booking role's permissions (``sales`` / ``finance`` / ``contracting``). Every allowed write runs the
 route unchanged, so its normal audit row names the identity (``cog:<sub>``) as the actor.
 
-TEMPORARY: removed with the A10 family at go-live (AA-1054): drop this module and its call in ``app.auth.staff``.
+TEMPORARY: removed with the A10 family at go-live (AA-1054): drop this module, every sibling ``app/auth/e2e_staff_*.py``
+(the routes themselves are in :mod:`app.auth.e2e_staff_routes`) and its call in ``app.auth.staff``.
 """
 
 from __future__ import annotations
 
 import logging
 import os
-import re
 import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -108,12 +108,82 @@ from fastapi import HTTPException
 
 from app.auth import e2e_staff_bodies as bodies
 from app.auth.e2e_staff_approve import approve_class, route_permissions  # A10g; route_permissions also read here
-from app.auth.e2e_staff_bodies import BODY_TOUR_KEYS, SYNTHETIC_SUPPLY_MARK  # also read here by e2e_staff_supply
+from app.auth.e2e_staff_bodies import BODY_TOUR_KEYS, SYNTHETIC_SUPPLY_MARK  # noqa: F401 — the mark is read here
+from app.auth.e2e_staff_routes import (
+    ACTIVITY_SHEET_IMPORT,
+    BILL_APPROVE,
+    BILL_CREATE,
+    CONTRACT_STATUS,
+    DEPARTURE_CANCEL,
+    DESK_ENTRY,
+    HOTEL_ACTIVATE,
+    HOTEL_CREATE,
+    HOTEL_DEACTIVATE,
+    HOTEL_SUPPLIER_LINK,
+    PACKAGE_PRICE,
+    PARTNER_DMC_DISPLAY,
+    PARTNER_DMC_REMOVE,  # noqa: F401 — read here by e2e_staff_tours
+    PARTNER_HOTEL_DISPLAY,
+    PARTNER_HOTEL_REMOVE,  # noqa: F401 — read here by e2e_staff_tours
+    PAYMENT_APPROVE,
+    PAYMENT_RECORD,
+    PAYMENT_REJECT,
+    PLAN_COMPONENTS,
+    POLICY_APPROVE,
+    POLICY_REJECT,
+    PRICE_DECISIONS,
+    PRICE_IMPORT,
+    PRICE_VERSION_APPROVE,
+    PRICE_VERSION_APPROVE_BATCH,
+    PRICE_VERSION_CREATE,
+    PRICE_VERSION_REJECT,
+    PRICE_VERSION_REPEAT,
+    PRICE_VERSION_SAVE,
+    PRICE_VERSION_SUBMIT,
+    PRICE_VERSION_SUBMIT_IMPORT,
+    PRICE_VERSION_WITHDRAW,
+    PRICE_WORKBENCH_ACTION,
+    QUICK_ADD,
+    RATE_SHEET_IMPORT,
+    ROOM_TYPE_CREATE,
+    SERVICE_ACTIVATE,
+    SERVICE_CREATE,
+    SERVICE_DEACTIVATE,
+    STOP_SALE_DECISION,
+    SUPPLIER_ACTIVATE,
+    SUPPLIER_BANK_DECISION,
+    SUPPLIER_CONFIRM,
+    SUPPLIER_CREATE,
+    SUPPLIER_DEACTIVATE,
+    SUPPLIER_REQUEST,
+    SUPPLIER_REQUEST_ANSWER,
+    SUPPLIER_REQUEST_DESK,
+    SUPPLIER_REQUEST_WITHDRAW,
+    TOUR_CHOICE_REMOVALS,
+    TOUR_CHOICES,
+    TOUR_DMCS,
+    TOUR_HOTELS,
+    TOUR_NIGHT_HOTEL,
+)
 from app.auth.e2e_staff_sql import (
+    _SUPPLY_BY_CODE_SQL,
+    _SUPPLY_SQL,
+    CODE_SQL,
+    CONTRACT_SYNTHETIC_SQL,  # noqa: F401 — read here by e2e_staff_supply
+    DEPARTURE_SYNTHETIC_SQL,
     E2E_PRICING_MAKER_EMAIL,
-    IN_SET_EXPR,
-    PLAN_REACH_EXPR,
-    PLAN_SYNTHETIC_EXPR,
+    HOTEL_SYNTHETIC_SQL,
+    INVOICE_BY_NUMBER_SQL,
+    INVOICE_SYNTHETIC_SQL,
+    PAYMENT_SYNTHETIC_SQL,
+    PLAN_SYNTHETIC_EXPR,  # noqa: F401 — read here by the tests
+    PLAN_SYNTHETIC_SQL,
+    PLANS_SYNTHETIC_SQL,
+    SERVICE_SYNTHETIC_SQL,
+    SUPPLIER_BOOKING_SYNTHETIC_SQL,
+    SUPPLIER_SYNTHETIC_SQL,
+    VERSION_END_SQL,
+    VERSION_SYNTHETIC_SQL,
 )
 
 if TYPE_CHECKING:
@@ -142,79 +212,6 @@ E2E_NOT_ALLOWED_HERE = "e2e_not_allowed_here"
 E2E_SCOPE = "e2e_scope"
 E2E_READ_ONLY = "e2e_read_only"
 E2E_SYNTHETIC_ONLY = "e2e_synthetic_only"
-
-SUPPLIER_REQUEST = ("POST", "/booking/supplier-bookings/{booking_id}/request")
-SUPPLIER_CONFIRM = ("POST", "/booking/supplier-bookings/{booking_id}/confirm")
-PAYMENT_RECORD = ("POST", "/booking/agency-invoices/{ref}/payments")
-PAYMENT_APPROVE = ("POST", "/booking/agency-payments/{payment_id}/approve")
-PAYMENT_REJECT = ("POST", "/booking/agency-payments/{payment_id}/reject")
-# AA-1087 S278 l18 (root ADR 0006a A10e-1): AA cancels a synthetic departure, so the agency CRM opens its
-# aa_cancel_case (crm-13). Body exactly BODY_RULES[DEPARTURE_CANCEL]; trip_plan.write for that request only.
-DEPARTURE_CANCEL = ("PATCH", "/booking/catalog/departures/{departure_id}")
-
-# A10e-2 (AA-1091 S279): the AA-1091 pricing steps on synthetic trip plans (root ADR 0006a A10e-2).
-PLAN_COMPONENTS = ("PUT", "/booking/catalog/trip-plans/{source_id}/components")
-PRICE_IMPORT = ("POST", "/booking/catalog/price-import")
-PRICE_WORKBENCH_ACTION = ("POST", "/booking/catalog/price-workbench/actions")
-_VERSION = "/booking/catalog/price-versions/{version_id}"
-PRICE_VERSION_SAVE = ("PUT", _VERSION)
-PRICE_VERSION_SUBMIT = ("POST", f"{_VERSION}/submit")
-PRICE_VERSION_APPROVE = ("POST", f"{_VERSION}/approve")
-PRICE_VERSION_REJECT = ("POST", f"{_VERSION}/reject")
-PRICE_VERSION_WITHDRAW = ("POST", f"{_VERSION}/withdraw")
-PRICE_VERSION_APPROVE_BATCH = ("POST", "/booking/catalog/price-versions/approve-batch")  # A10e-10 (+ e2e_staff_pricing)
-PRICE_VERSION_SUBMIT_IMPORT = ("POST", f"{_VERSION}/submit-import-file")  # A10e-10
-# A10e-11 (AA-1446 S316): a new draft of a synthetic plan, and "Repeat for next year" of the maker's own version.
-PRICE_VERSION_CREATE = ("POST", "/booking/catalog/trip-plans/{source_id}/price-versions")
-PRICE_VERSION_REPEAT = ("POST", f"{_VERSION}/repeat")
-# The decisions both pricing identities may send (the service refuses the maker's own: 403 maker_checker).
-PRICE_DECISIONS = (PRICE_VERSION_APPROVE, PRICE_VERSION_REJECT, PRICE_VERSION_WITHDRAW, PRICE_VERSION_APPROVE_BATCH)
-
-# A10e-3 (AA-1091 S280): the synthetic supply the live check prices from (root ADR 0006a A10e-3).
-SUPPLIER_CREATE = ("POST", "/booking/suppliers")
-SUPPLIER_DEACTIVATE = ("POST", "/booking/suppliers/{supplier_ref}/deactivate")
-RATE_SHEET_IMPORT = ("POST", "/booking/suppliers/{supplier_ref}/rate-sheets")
-# A10e-4 (AA-1151 S289): the activity catalogue of the maker's synthetic supplier (+ e2e_staff_supply).
-ACTIVITY_SHEET_IMPORT = ("POST", "/booking/suppliers/{supplier_ref}/activity-sheets")
-CONTRACT_STATUS = ("PATCH", "/booking/contracts/{contract_id}")
-HOTEL_CREATE = ("POST", "/booking/hotels")
-HOTEL_DEACTIVATE = ("POST", "/booking/hotels/{hotel_ref}/deactivate")
-ROOM_TYPE_CREATE = ("POST", "/booking/hotels/{hotel_ref}/room-types")
-SERVICE_CREATE = ("POST", "/booking/services")
-SERVICE_DEACTIVATE = ("POST", "/booking/services/{service_ref}/deactivate")
-# A10g (AA-1155 T5): approvals a service checks inside a route gated by a write capability (the approve probes of the
-# custom-role maker; app.suppliers.service, app.supply.records, app.supply.restrictions).
-SUPPLIER_ACTIVATE = ("POST", "/booking/suppliers/{supplier_ref}/activate")
-HOTEL_ACTIVATE = ("POST", "/booking/hotels/{hotel_ref}/activate")
-SERVICE_ACTIVATE = ("POST", "/booking/services/{service_ref}/activate")
-STOP_SALE_DECISION = ("POST", "/booking/supply/stop-sales/{restriction_id}/decision")
-# AA-1158 part 2: approve / reject of a supplier bank account (route gate supply.read, the service checks the approval).
-SUPPLIER_BANK_DECISION = ("POST", "/booking/supplier-bank-accounts/{account_id}/decision")
-# A10e-5 (AA-1153 S289): a second synthetic DMC for the synthetic hotel, and the desk entry that quotes it.
-HOTEL_SUPPLIER_LINK = ("POST", "/booking/hotels/{hotel_ref}/suppliers")
-DESK_ENTRY = ("POST", "/booking/b2b-desk/entries")
-# A10e-6 (AA-1175 / AA-1158 S290): Pricing > Policy decisions of the owner's band changes; synthetic supplier bills.
-POLICY_APPROVE = ("POST", "/booking/pricing/policy/{version_id}/approve")
-POLICY_REJECT = ("POST", "/booking/pricing/policy/{version_id}/reject")
-BILL_CREATE = ("POST", "/booking/supplier-bills")
-BILL_APPROVE = ("POST", "/booking/supplier-bills/{bill}/approve")
-# A10e-7 (S305): a supplier's answer to a booking request (synthetic supplier and synthetic agency only).
-SUPPLIER_REQUEST_ANSWER = ("POST", "/booking/b2b-desk/supplier-requests/{ref}/answer")
-SUPPLIER_REQUEST_WITHDRAW = ("POST", "/booking/b2b-desk/supplier-requests/{ref}/withdraw")  # A10e-8 (S306)
-SUPPLIER_REQUEST_DESK = (SUPPLIER_REQUEST_ANSWER, SUPPLIER_REQUEST_WITHDRAW)  # the staff identity's desk writes
-QUICK_ADD = ("POST", "/booking/suppliers/quick-add")  # A10e-9 (AA-1381 S307): a marked pending DMC + its open draft
-PACKAGE_PRICE = ("POST", "/booking/suppliers/{supplier_ref}/package-price")  # A10e-9: its synthetic DMC, synthetic tour
-# A10e-12 (AA-1457 S318): a SYNTHETIC tour's DMC and hotel choices, and a synthetic agency's overrides for one tour.
-TOUR_DMCS = ("PUT", "/booking/pricing/tour-dmcs/{source_id}")
-TOUR_HOTELS = ("PUT", "/booking/pricing/tour-hotels/{source_id}")
-TOUR_NIGHT_HOTEL = ("PUT", "/booking/pricing/tour-hotels/{source_id}/nights/{night_no}")
-PARTNER_DMC_DISPLAY = ("PUT", "/booking/pricing/partner-dmc-display")
-PARTNER_HOTEL_DISPLAY = ("PUT", "/booking/pricing/partner-hotel-display")
-PARTNER_DMC_REMOVE = ("DELETE", "/booking/pricing/partner-dmc-display/{override_id}")
-PARTNER_HOTEL_REMOVE = ("DELETE", "/booking/pricing/partner-hotel-display/{override_id}")
-TOUR_CHOICE_REMOVALS = (("DELETE", TOUR_NIGHT_HOTEL[1]), PARTNER_DMC_REMOVE, PARTNER_HOTEL_REMOVE)  # AA-1455
-_TOUR_CHOICE_SETS = (TOUR_DMCS, TOUR_HOTELS, TOUR_NIGHT_HOTEL, PARTNER_DMC_DISPLAY, PARTNER_HOTEL_DISPLAY)
-TOUR_CHOICES = (*_TOUR_CHOICE_SETS, *TOUR_CHOICE_REMOVALS)
 
 # Allowed writes whose body is fixed: anything else in the body is 403 e2e_read_only (no capacity, rule or status
 # change other than the cancel itself).
@@ -373,101 +370,6 @@ E2E_WRITERS: Mapping[str, E2EWriter] = MappingProxyType(
     }
 )
 
-# The record's agency's is_synthetic (one row or none). A record of no agency gives no row.
-SUPPLIER_BOOKING_SYNTHETIC_SQL = (
-    "SELECT v.is_synthetic FROM booking.supplier_bookings sb"
-    " JOIN booking.trip_cases tc ON tc.id = sb.trip_case_id"
-    " JOIN catalog.v_tenant_account_v1 v ON v.tenant_id = tc.party_tenant_id"
-    " WHERE sb.id = $1::uuid"
-)
-INVOICE_SYNTHETIC_SQL = (
-    "SELECT v.is_synthetic FROM booking.agency_invoice i"
-    " JOIN catalog.v_tenant_account_v1 v ON v.tenant_id = i.party_tenant_id"
-    " WHERE i.id = $1::uuid"
-)
-PAYMENT_SYNTHETIC_SQL = (
-    "SELECT v.is_synthetic FROM booking.agency_payment p"
-    " JOIN booking.agency_invoice i ON i.id = p.invoice_id"
-    " JOIN catalog.v_tenant_account_v1 v ON v.tenant_id = i.party_tenant_id"
-    " WHERE p.id = $1::uuid"
-)
-# A departure is synthetic only when (1) the A10e staff identity created it (the seeder, app.e2e_fixtures, writes as
-# that identity; $2 = its address), (2) at least one agency hold has a line on it, and (3) every agency tied to it in
-# any departure-scoped table is synthetic in CIS: hold lines (any hold status), allotments (any state: a cancel ends
-# every open one, bk-046) and departure fees (any status, bk-048). A catalogue departure staff made, an empty one, or
-# one any real or unknown agency has anything on is real. Shaped ``SELECT v.is_synthetic`` like the others.
-DEPARTURE_SYNTHETIC_SQL = (
-    "SELECT v.is_synthetic FROM (SELECT EXISTS (SELECT 1 FROM booking.departures d"
-    " JOIN booking.staff_users su ON su.cis_user_id = d.created_by"
-    " WHERE d.id = $1::uuid AND lower(su.email) = $2)"
-    " AND coalesce(bool_or(x.src = 'hold'), false) AND coalesce(bool_and(t.is_synthetic IS TRUE), false)"
-    " AS is_synthetic FROM ("
-    "SELECT 'hold' AS src, h.partner_id FROM booking.b2b_hold_lines l"
-    " JOIN booking.b2b_holds h ON h.id = l.hold_id WHERE l.departure_id = $1::uuid"
-    " UNION ALL SELECT 'allotment', a.partner_id FROM booking.departure_allotments a WHERE a.departure_id = $1::uuid"
-    " UNION ALL SELECT 'fee', f.partner_id FROM booking.departure_fees f WHERE f.departure_id = $1::uuid) x"
-    " LEFT JOIN booking.b2b_partners p ON p.id = x.partner_id"
-    " LEFT JOIN catalog.v_tenant_account_v1 t ON t.tenant_id = p.tenant_id) v"
-)
-# One plan by its tour key (the path's source_id, a UUID) is in the maker's reach (A10e-13: SYNTHETIC, or in the pilot
-# rehearsal set; app.auth.e2e_staff_sql.PLAN_REACH_EXPR); no row for an unknown key.
-PLAN_SYNTHETIC_SQL = (
-    "SELECT " + PLAN_REACH_EXPR + " AS is_synthetic FROM booking.trip_plans tp"  # noqa: S608 — constant fragments
-    " WHERE tp.source_system = 'cis' AND tp.source_id = $1"
-)
-# Many plans by tour key ($1 text[], $2 = the number of distinct keys): True only when every key is a known plan and
-# every plan is in reach.
-PLANS_SYNTHETIC_SQL = (
-    "SELECT count(*) = $2::int AND coalesce(bool_and(s.ok), false) AS is_synthetic FROM ("  # noqa: S608 — constant fragments
-    "SELECT " + PLAN_REACH_EXPR + " AS ok FROM booking.trip_plans tp"
-    " WHERE tp.source_system = 'cis' AND tp.source_id = ANY($1::text[])) s"
-)
-# A price list version: the A10e-2 maker created it ($2 = its address; the creator's staff row) and its plan is in
-# reach. So the checker decides only the E2E maker's versions, and the maker's approve / reject reaches only its own
-# version, which the service refuses (403 maker_checker).
-_VERSION_FROM = (
-    " AS is_synthetic FROM booking.price_list_versions v LEFT JOIN booking.staff_users su"
-    " ON su.cis_user_id = v.created_by JOIN booking.trip_plans tp ON tp.id = v.trip_plan_id WHERE v.id = $1::uuid"
-)
-VERSION_SYNTHETIC_SQL = "SELECT lower(su.email) = $2 AND " + PLAN_REACH_EXPR + _VERSION_FROM  # noqa: S608 — constant fragments
-# A10e-13: ending a version (reject, withdraw) prices nothing, so it stays possible on a plan that left the reach
-# (taken out of the set, or priced by hand only before A10e-13): the maker's version, no real agency or in the set.
-VERSION_END_SQL = (
-    "SELECT lower(su.email) = $2 AND ("  # noqa: S608 — constant fragments
-    + IN_SET_EXPR
-    + " OR "
-    + PLAN_SYNTHETIC_EXPR.format(plan="tp.id")
-    + ")"
-    + _VERSION_FROM
-)
-# A10e-3: a supplier is synthetic when the A10e-2 pricing maker created it ($2 = its address; the creator's staff row)
-# and its name still starts with the mark. Its hotels, services and contracts follow their supplier. By UUID here; the
-# ``_BY_CODE`` forms take an ``SUP-`` / ``HTL-`` / ``SVC-`` code (:data:`CODE_SQL`).
-_SUPPLIER_BY_MAKER = (
-    "SELECT lower(su.email) = $2 AND s.company_name LIKE '" + SYNTHETIC_SUPPLY_MARK + "%' AS is_synthetic"
-)
-_MAKER_JOIN = " LEFT JOIN booking.staff_users su ON su.cis_user_id = s.created_by"
-SUPPLIER_SYNTHETIC_SQL = _SUPPLIER_BY_MAKER + " FROM booking.suppliers s" + _MAKER_JOIN + " WHERE s.id = $1::uuid"
-HOTEL_SYNTHETIC_SQL = (
-    _SUPPLIER_BY_MAKER
-    + " FROM booking.hotels r JOIN booking.suppliers s ON s.id = r.supplier_id"
-    + _MAKER_JOIN
-    + " WHERE r.id = $1::uuid"
-)
-SERVICE_SYNTHETIC_SQL = HOTEL_SYNTHETIC_SQL.replace("booking.hotels r", "booking.services r")
-CONTRACT_SYNTHETIC_SQL = HOTEL_SYNTHETIC_SQL.replace("booking.hotels r", "booking.supplier_contracts r")
-SUPPLIER_BY_CODE_SQL = SUPPLIER_SYNTHETIC_SQL.replace("WHERE s.id = $1::uuid", "WHERE s.code = $1")
-HOTEL_BY_CODE_SQL = HOTEL_SYNTHETIC_SQL.replace("WHERE r.id = $1::uuid", "WHERE r.code = $1")
-SERVICE_BY_CODE_SQL = SERVICE_SYNTHETIC_SQL.replace("WHERE r.id = $1::uuid", "WHERE r.code = $1")
-# A path or body reference that is not a UUID: its code pattern and the SQL that looks it up by code.
-CODE_SQL: Mapping[str, tuple[re.Pattern[str], str]] = MappingProxyType(
-    {
-        SUPPLIER_SYNTHETIC_SQL: (re.compile(r"SUP-[0-9]{6,12}"), SUPPLIER_BY_CODE_SQL),
-        HOTEL_SYNTHETIC_SQL: (re.compile(r"HTL-[0-9]{6,12}"), HOTEL_BY_CODE_SQL),
-        SERVICE_SYNTHETIC_SQL: (re.compile(r"SVC-[0-9]{6,12}"), SERVICE_BY_CODE_SQL),
-    }
-)
-_SUPPLY_SQL = (SUPPLIER_SYNTHETIC_SQL, HOTEL_SYNTHETIC_SQL, SERVICE_SYNTHETIC_SQL, CONTRACT_SYNTHETIC_SQL)
 # Route template -> (path parameter, SQL) for the writes checked by a path record. Every allow-listed write is in
 # exactly one of SYNTHETIC_SQL, BODY_SYNTHETIC, BODY_SUPPLIER, CHECKED_IN_ROUTE, NEW_RECORD, RECORD_CHECKED and
 # FINANCE_CHECKED (a unit test keeps the lists equal).
@@ -534,9 +436,6 @@ RECORD_CHECKED: frozenset[str] = frozenset(
 )  # A10e-8: the withdraw as the answer; A10e-9: the package price (its DMC from the path, its tour from the body)
 # A10e-6: policy decisions and supplier bills (app.auth.e2e_staff_finance.check_record).
 FINANCE_CHECKED: frozenset[str] = frozenset({POLICY_APPROVE[1], POLICY_REJECT[1], BILL_CREATE[1], BILL_APPROVE[1]})
-_SUPPLY_BY_CODE_SQL = (SUPPLIER_BY_CODE_SQL, HOTEL_BY_CODE_SQL, SERVICE_BY_CODE_SQL)
-# An invoice ``ref`` that is not a UUID is its number (AAS-2026-000001), as app.agency_billing.invoices resolves it.
-INVOICE_BY_NUMBER_SQL = INVOICE_SYNTHETIC_SQL.replace("WHERE i.id = $1::uuid", "WHERE i.number = $1")
 
 
 # A10g: approvals checked inside a route that a write capability gates, with the body that makes the call an approval

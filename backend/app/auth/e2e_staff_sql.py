@@ -16,12 +16,18 @@ is **in reach** (:data:`PLAN_REACH_EXPR`):
 So the set only lifts "nothing prices it yet" and "a real agency used it". Before A10e-13 every tour no agency had used
 was open; a tour outside the set that nothing prices is now refused.
 
+The path record lookups of :data:`app.auth.e2e_staff.SYNTHETIC_SQL` and their by-code forms are the last part.
+
 This module imports none of the three, so each may import it. Constants only: the maker's address is written into the
 statements as a literal (``*_LITERAL``) or bound by the caller (``$2`` / ``$3``). TEMPORARY: removed with the A10 family
 at go-live (AA-1054).
 """
 
 from __future__ import annotations
+
+import re
+from collections.abc import Mapping
+from types import MappingProxyType
 
 from app.auth.e2e_staff_bodies import SYNTHETIC_SUPPLY_MARK
 
@@ -176,3 +182,103 @@ CODES_SYNTHETIC_SQL = (
     + SUPPLIER_JOIN
     + " WHERE s.code = ANY($3::text[])) AS codes_synthetic"
 )
+
+# ── The synthetic-record SQL of :data:`app.auth.e2e_staff.SYNTHETIC_SQL` ($1 = the record key) ──────────────────
+# The record's agency's is_synthetic (one row or none). A record of no agency gives no row.
+SUPPLIER_BOOKING_SYNTHETIC_SQL = (
+    "SELECT v.is_synthetic FROM booking.supplier_bookings sb"
+    " JOIN booking.trip_cases tc ON tc.id = sb.trip_case_id"
+    " JOIN catalog.v_tenant_account_v1 v ON v.tenant_id = tc.party_tenant_id"
+    " WHERE sb.id = $1::uuid"
+)
+INVOICE_SYNTHETIC_SQL = (
+    "SELECT v.is_synthetic FROM booking.agency_invoice i"
+    " JOIN catalog.v_tenant_account_v1 v ON v.tenant_id = i.party_tenant_id"
+    " WHERE i.id = $1::uuid"
+)
+PAYMENT_SYNTHETIC_SQL = (
+    "SELECT v.is_synthetic FROM booking.agency_payment p"
+    " JOIN booking.agency_invoice i ON i.id = p.invoice_id"
+    " JOIN catalog.v_tenant_account_v1 v ON v.tenant_id = i.party_tenant_id"
+    " WHERE p.id = $1::uuid"
+)
+# A departure is synthetic only when (1) the A10e staff identity created it (the seeder, app.e2e_fixtures, writes as
+# that identity; $2 = its address), (2) at least one agency hold has a line on it, and (3) every agency tied to it in
+# any departure-scoped table is synthetic in CIS: hold lines (any hold status), allotments (any state: a cancel ends
+# every open one, bk-046) and departure fees (any status, bk-048). A catalogue departure staff made, an empty one, or
+# one any real or unknown agency has anything on is real. Shaped ``SELECT v.is_synthetic`` like the others.
+DEPARTURE_SYNTHETIC_SQL = (
+    "SELECT v.is_synthetic FROM (SELECT EXISTS (SELECT 1 FROM booking.departures d"
+    " JOIN booking.staff_users su ON su.cis_user_id = d.created_by"
+    " WHERE d.id = $1::uuid AND lower(su.email) = $2)"
+    " AND coalesce(bool_or(x.src = 'hold'), false) AND coalesce(bool_and(t.is_synthetic IS TRUE), false)"
+    " AS is_synthetic FROM ("
+    "SELECT 'hold' AS src, h.partner_id FROM booking.b2b_hold_lines l"
+    " JOIN booking.b2b_holds h ON h.id = l.hold_id WHERE l.departure_id = $1::uuid"
+    " UNION ALL SELECT 'allotment', a.partner_id FROM booking.departure_allotments a WHERE a.departure_id = $1::uuid"
+    " UNION ALL SELECT 'fee', f.partner_id FROM booking.departure_fees f WHERE f.departure_id = $1::uuid) x"
+    " LEFT JOIN booking.b2b_partners p ON p.id = x.partner_id"
+    " LEFT JOIN catalog.v_tenant_account_v1 t ON t.tenant_id = p.tenant_id) v"
+)
+# One plan by its tour key (the path's source_id, a UUID) is in the maker's reach (A10e-13: SYNTHETIC, or in the pilot
+# rehearsal set; PLAN_REACH_EXPR); no row for an unknown key.
+PLAN_SYNTHETIC_SQL = (
+    "SELECT " + PLAN_REACH_EXPR + " AS is_synthetic FROM booking.trip_plans tp"  # noqa: S608 — constant fragments
+    " WHERE tp.source_system = 'cis' AND tp.source_id = $1"
+)
+# Many plans by tour key ($1 text[], $2 = the number of distinct keys): True only when every key is a known plan and
+# every plan is in reach.
+PLANS_SYNTHETIC_SQL = (
+    "SELECT count(*) = $2::int AND coalesce(bool_and(s.ok), false) AS is_synthetic FROM ("  # noqa: S608 — constant fragments
+    "SELECT " + PLAN_REACH_EXPR + " AS ok FROM booking.trip_plans tp"
+    " WHERE tp.source_system = 'cis' AND tp.source_id = ANY($1::text[])) s"
+)
+# A price list version: the A10e-2 maker created it ($2 = its address; the creator's staff row) and its plan is in
+# reach. So the checker decides only the E2E maker's versions, and the maker's approve / reject reaches only its own
+# version, which the service refuses (403 maker_checker).
+_VERSION_FROM = (
+    " AS is_synthetic FROM booking.price_list_versions v LEFT JOIN booking.staff_users su"
+    " ON su.cis_user_id = v.created_by JOIN booking.trip_plans tp ON tp.id = v.trip_plan_id WHERE v.id = $1::uuid"
+)
+VERSION_SYNTHETIC_SQL = "SELECT lower(su.email) = $2 AND " + PLAN_REACH_EXPR + _VERSION_FROM  # noqa: S608 — constant fragments
+# A10e-13: ending a version (reject, withdraw) prices nothing, so it stays possible on a plan that left the reach
+# (taken out of the set, or priced by hand only before A10e-13): the maker's version, no real agency or in the set.
+VERSION_END_SQL = (
+    "SELECT lower(su.email) = $2 AND ("  # noqa: S608 — constant fragments
+    + IN_SET_EXPR
+    + " OR "
+    + PLAN_SYNTHETIC_EXPR.format(plan="tp.id")
+    + ")"
+    + _VERSION_FROM
+)
+# A10e-3: a supplier is synthetic when the A10e-2 pricing maker created it ($2 = its address; the creator's staff row)
+# and its name still starts with the mark. Its hotels, services and contracts follow their supplier. By UUID here; the
+# ``_BY_CODE`` forms take an ``SUP-`` / ``HTL-`` / ``SVC-`` code (:data:`CODE_SQL`).
+_SUPPLIER_BY_MAKER = (
+    "SELECT lower(su.email) = $2 AND s.company_name LIKE '" + SYNTHETIC_SUPPLY_MARK + "%' AS is_synthetic"
+)
+_MAKER_JOIN = " LEFT JOIN booking.staff_users su ON su.cis_user_id = s.created_by"
+SUPPLIER_SYNTHETIC_SQL = _SUPPLIER_BY_MAKER + " FROM booking.suppliers s" + _MAKER_JOIN + " WHERE s.id = $1::uuid"
+HOTEL_SYNTHETIC_SQL = (
+    _SUPPLIER_BY_MAKER
+    + " FROM booking.hotels r JOIN booking.suppliers s ON s.id = r.supplier_id"
+    + _MAKER_JOIN
+    + " WHERE r.id = $1::uuid"
+)
+SERVICE_SYNTHETIC_SQL = HOTEL_SYNTHETIC_SQL.replace("booking.hotels r", "booking.services r")
+CONTRACT_SYNTHETIC_SQL = HOTEL_SYNTHETIC_SQL.replace("booking.hotels r", "booking.supplier_contracts r")
+SUPPLIER_BY_CODE_SQL = SUPPLIER_SYNTHETIC_SQL.replace("WHERE s.id = $1::uuid", "WHERE s.code = $1")
+HOTEL_BY_CODE_SQL = HOTEL_SYNTHETIC_SQL.replace("WHERE r.id = $1::uuid", "WHERE r.code = $1")
+SERVICE_BY_CODE_SQL = SERVICE_SYNTHETIC_SQL.replace("WHERE r.id = $1::uuid", "WHERE r.code = $1")
+# A path or body reference that is not a UUID: its code pattern and the SQL that looks it up by code.
+CODE_SQL: Mapping[str, tuple[re.Pattern[str], str]] = MappingProxyType(
+    {
+        SUPPLIER_SYNTHETIC_SQL: (re.compile(r"SUP-[0-9]{6,12}"), SUPPLIER_BY_CODE_SQL),
+        HOTEL_SYNTHETIC_SQL: (re.compile(r"HTL-[0-9]{6,12}"), HOTEL_BY_CODE_SQL),
+        SERVICE_SYNTHETIC_SQL: (re.compile(r"SVC-[0-9]{6,12}"), SERVICE_BY_CODE_SQL),
+    }
+)
+_SUPPLY_SQL = (SUPPLIER_SYNTHETIC_SQL, HOTEL_SYNTHETIC_SQL, SERVICE_SYNTHETIC_SQL, CONTRACT_SYNTHETIC_SQL)
+_SUPPLY_BY_CODE_SQL = (SUPPLIER_BY_CODE_SQL, HOTEL_BY_CODE_SQL, SERVICE_BY_CODE_SQL)
+# An invoice ``ref`` that is not a UUID is its number (AAS-2026-000001), as app.agency_billing.invoices resolves it.
+INVOICE_BY_NUMBER_SQL = INVOICE_SYNTHETIC_SQL.replace("WHERE i.id = $1::uuid", "WHERE i.number = $1")

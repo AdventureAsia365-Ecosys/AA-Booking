@@ -291,8 +291,8 @@
 - Dev-only E2E write identities (AA-1087, root ADR 0006a A10e; agent-run, never CI): `e2e-booking-staff@`
   (`booking-sales`: send and confirm a supplier booking), `e2e-booking-maker@` (`booking-finance`: record an agency
   payment) and `e2e-booking-checker@` (`booking-finance`: approve or reject it), all on `e2e-mail.lumiguides.it.com`,
-  codes in the MFA-admin-only mailbox prefix `inbound-admin/`. `app/auth/e2e_staff.py`, called from
-  `current_staff`: refused outside `ENVIRONMENT` exactly `dev` (403 `e2e_not_allowed_here`, reads too), with any
+  codes in the MFA-admin-only mailbox prefix `inbound-admin/`. `app/auth/e2e_staff.py` (its routes:
+  `app/auth/e2e_staff_routes.py`), called from `current_staff`: refused outside `ENVIRONMENT` exactly `dev` (403 `e2e_not_allowed_here`, reads too), with any
   other group set (403 `e2e_scope`), on any write outside the identity's own allow-list (403 `e2e_read_only`, before
   any DB access), and on an allowed write whose record does not belong to an agency CIS marks synthetic (403
   `e2e_synthetic_only`, before the staff row sync or the route): `catalog.v_tenant_account_v1.is_synthetic` (CIS 401,
