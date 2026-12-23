@@ -38,3 +38,24 @@
   Cognito user, the CIS run-script (owner marker + Booking admin grant), then CIS sign-in, then Booking.
 - Removal with the A10 family (AA-1054): drop the constants, `check_owner_session`, its call, the MFA exemption term and
   the self-approval line. At once: a CIS owner disables the account on CIS Platform › Staff.
+
+## S320 follow-up: the crm-platform-admin set (Refs AA-1467, root ADR 0006a A10h-2)
+
+### Decisions
+- Tech lead decision S320: on Dev the E2E owner may also hold WORKFORCE `crm-platform-admin` (the pilot onboarding
+  runbook's CRM steps on a synthetic agency). `app.auth.e2e_owner.check_session` accepts exactly two sets
+  (`E2E_OWNER_GROUP_SETS`): `cis-admin` + `booking-admin`, or the same plus `crm-platform-admin`. Any other set (another
+  CRM group, a fourth group, a partial set) stays 403 `e2e_scope` before any DB access; outside `ENVIRONMENT` exactly
+  `dev` it stays 403 `e2e_not_allowed_here`.
+- Booking reads nothing from `crm-platform-admin` (`BOOKING_GROUP_ROLES` and `CIS_GROUP_ROLES` do not name it), so the
+  session is the same plain administrator session with either set (test: `/booking/staff/me` role `admin`).
+
+### Changed
+- `backend/app/auth/e2e_owner.py` (`E2E_OWNER_CRM_ADMIN_GROUPS`, `E2E_OWNER_GROUP_SETS`, `check_session`).
+- `backend/tests/unit/test_aa1176_e2e_owner.py` (both sets accepted, other sets refused, outside Dev refused).
+
+### Tradeoffs
+- None new: the extra group widens nothing in Booking.
+
+### Should know
+- Deploy this before the Infra trigger adds the group to the account, or the E2E owner is locked out of Booking.
