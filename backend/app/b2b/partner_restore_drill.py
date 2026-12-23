@@ -120,6 +120,7 @@ EXTRA: dict[str, str] = {
     "booking.supplier_request_items": f"supplier_request_id IN ({REQUESTS})",
     "booking.supplier_request_links": f"supplier_request_id IN ({REQUESTS})",  # AA-1411 (bk-096)
     "booking.supplier_requests": f"partner_id IN ({PARTNER})",
+    "booking.trip_case_closures": f"trip_case_id IN ({CASES})",  # AA-1364 (bk-108)
     "booking.trip_case_countries": f"trip_case_id IN ({CASES})",
     "booking.trip_case_legs": f"trip_case_id IN ({CASES})",
     "booking.trip_case_part_waivers": f"trip_case_id IN ({CASES})",

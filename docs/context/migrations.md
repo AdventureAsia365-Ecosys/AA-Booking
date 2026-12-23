@@ -1029,3 +1029,14 @@ A **contract** file (MIG-4; the code PR raises readiness to it). `booking.b2b_qu
 quoted, the DMC of the price option the line was priced by, else the tour's operating DMC at the quote. Quote lines
 stay append-only, so a later DMC change never moves it. NULL on lines quoted before bk-107 (readers fall back to
 `trip_plans.supplier_id`). No new table, no personal data.
+
+### `bk-108` (AA-1364: the closure of a trip case — needs `bk-003`, `bk-030`)
+
+A **contract** file (MIG-4; the code PR raises readiness to it). `booking.trip_case_closures` (new, one row per closed
+trip case, primary key `trip_case_id`): the case currency, `received` (the agency's paid invoice lines of the booking,
+before tax), `supplier_cost` (the case's paid supplier bills), `shared_cost` (the share of departure costs), `margin`
+(CHECK = received - supplier_cost - shared_cost; a loss is stored as it is), `fx_basis` (jsonb object: the rate per USD
+of each currency used, its date and source, and every bill and invoice line counted), `closed_by`, `closed_at`. Role
+`booking`: SELECT, INSERT only (a closure is final). The trigger `supplier_bills_closed_case_guard` refuses a new bill
+on a closed case and a change of the status, amount, currency or trip case of one of its bills (a voided payout would
+step a paid bill back); notes stay editable. No personal data; amounts and the FX basis are `conf:commercial`.
