@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 
 from app.audit import _record_filters
-from app.b2b import funnel_lists, tariff
+from app.b2b import funnel_lists, tariff, tariff_guard
 from app.b2b.components import LineAsk, LineCost
 from app.dates import FOREVER, end_bound, is_open_ended
 from app.routers.b2b_tariff import Tariff
@@ -29,7 +29,7 @@ PLAN_C = "33333333-3333-4333-8333-333333333333"
 @pytest.fixture
 def sentry_events(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     events: list[str] = []
-    monkeypatch.setattr(tariff.sentry_sdk, "capture_message", lambda message, **kw: events.append(message))
+    monkeypatch.setattr(tariff_guard.sentry_sdk, "capture_message", lambda message, **kw: events.append(message))
     return events
 
 
@@ -56,7 +56,7 @@ async def test_a_plan_that_raises_while_its_rows_are_cut_is_left_out_and_the_oth
         return real(row, *args)
 
     monkeypatch.setattr(tariff, "_row_cells", row_cells)
-    with caplog.at_level(logging.WARNING, logger=tariff.log.name):
+    with caplog.at_level(logging.WARNING, logger=tariff_guard.log.name):
         out = await tariff.build(Conn(_grid()), partner_id="p", currency="USD", on=ON)
 
     assert _sources(out) == ["tour-a", "tour-c"]

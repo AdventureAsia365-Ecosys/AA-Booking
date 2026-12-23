@@ -1,7 +1,7 @@
 """``GET /booking/b2b/v1/tariff`` (booking.b2b.v1 1.4, AA-1030 G3; twin share, availability per row and coverage 1.12,
-AA-1188; what the price includes 1.16, AA-1369; no end date and skipped plans 1.26, AA-1477): the calling agency's own price per tour, season and pax band, as JSON
-or ``?format=csv`` (``app.b2b.tariff``). Split out of ``app.routers.b2b`` (its models and route), like
-``app.routers.b2b_addons``; same prefix, scope and tag.
+AA-1188; what the price includes 1.16, AA-1369; no end date and skipped plans 1.26, AA-1477): the calling agency's
+own price per tour, season and pax band, as JSON or ``?format=csv`` (``app.b2b.tariff``). Split out of
+``app.routers.b2b`` (its models and route), like ``app.routers.b2b_addons``; same prefix, scope and tag.
 """
 
 from __future__ import annotations

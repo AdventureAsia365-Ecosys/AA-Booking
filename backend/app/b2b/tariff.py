@@ -100,19 +100,15 @@ as JSON or CSV (:func:`to_csv`, the same columns for both, so staff can send the
 
 from __future__ import annotations
 
-import csv
-import io
 import logging
 import re
-from collections.abc import Iterable, Iterator, Sequence
-from contextlib import contextmanager
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
 import asyncpg
-import sentry_sdk
 
 from app import simulated
 from app.b2b import assortment, departures, dmc_choice, hand_price, includes, quotes
@@ -127,10 +123,19 @@ from app.b2b.components import (
 )
 from app.b2b.errors import B2BError
 from app.b2b.package_quote import price_lines
+from app.b2b.tariff_guard import INFRA_ERRORS, Skipped
+from app.b2b.tariff_out import (  # noqa: F401 — the agency output, re-exported (routers, tests, other modules)
+    CSV_COLUMNS,
+    FORMULA_START,
+    NO_END_DATE,
+    agency_view,
+    filename,
+    to_csv,
+)
 from app.b2b.tariff_rows import ROWS_SQL, rate_cuts
 from app.catalog import liveness
 from app.catalog.destinations import CATALOG_ERRORS
-from app.dates import day_after, follows, is_open_ended
+from app.dates import day_after, follows
 from app.pricing import engine, repository, seasons
 from app.pricing import service as pricing_service
 
@@ -157,40 +162,6 @@ WHERE d.trip_plan_id = ANY($1::uuid[]) AND d.status <> 'cancelled' AND d.start_d
 NO_DMC_OFFERED = "no DMC price is offered to this agency for the tour"  # AA-1447 (staff read only)
 AVAILABLE = "available"
 ON_REQUEST = "on_request"
-
-CSV_COLUMNS: tuple[str, ...] = (
-    "tour_key",
-    "title",
-    "country",
-    "duration_days",
-    "season",
-    "valid_from",
-    "valid_to",
-    "pax_min",
-    "pax_max",
-    "priced_for_pax",
-    "currency",
-    "price_per_person",
-    "price_for_party",
-    "agency_discount_pct",
-    "rrp_per_person",
-    "rrp_currency",
-    "child_price_per_person",
-    "infant_price",
-    "single_supplement_per_person",
-    "availability",  # 1.12 (AA-1188): available | on_request
-    "departure_adjusted",  # 1.12: true when a departure inside the row's dates has a price adjustment
-    "includes",  # 1.16 (AA-1369): what the price includes ("4 nights BB, 2 dinners"; empty without components)
-    "cis_inclusions",  # 1.16: the CIS inclusions lines, joined with " | "
-    "cis_exclusions",  # 1.16: the CIS exclusions lines, joined with " | "
-    "price_option_ref",  # 1.24 (AA-1447): the DMC price option of a tour priced by DMC packages (empty otherwise)
-    "simulated_label",  # 1.25 (AA-1471): "simulated - rehearsal" on a simulated price (empty otherwise)
-)
-NO_END_DATE = "no end date"  # AA-1477: the agency CSV's valid_to of a row without an end date
-# AA-1477: a lost connection fails the whole read (as before); any other error of one plan leaves that plan out only.
-INFRA_ERRORS: tuple[type[BaseException], ...] = (OSError, TimeoutError, asyncpg.InterfaceError)
-# Spreadsheet formula injection (OWASP CSV injection): a text cell starting with one of these is prefixed with "'".
-FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
 
 
 @dataclass(frozen=True)
@@ -410,49 +381,6 @@ def _money(amount: Decimal | None, currency: str) -> dict[str, str] | None:
 
 def _decimal(value: Decimal) -> str:
     return format(value.quantize(engine.RATIO), "f")
-
-
-class Skipped:
-    """AA-1477: the plans one build left out because building their rows raised, with the first reason of each."""
-
-    def __init__(self) -> None:
-        self.reasons: dict[str, str] = {}
-
-    def __contains__(self, plan_id: object) -> bool:
-        return plan_id in self.reasons
-
-    def __len__(self) -> int:
-        return len(self.reasons)
-
-    @contextmanager
-    def guard(self, plan_id: str) -> Iterator[None]:
-        """Run one plan's step: an error leaves the plan out (logged with its id), an infrastructure error raises."""
-        try:
-            yield
-        except INFRA_ERRORS:
-            raise
-        except Exception as exc:  # noqa: BLE001 — any error of one plan's rows must not fail the other plans
-            self.add(plan_id, exc)
-
-    def add(self, plan_id: str, exc: Exception) -> None:
-        if plan_id in self.reasons:
-            return
-        self.reasons[plan_id] = f"{type(exc).__name__}: {exc}"[:300]
-        log.warning("tariff: plan %s left out: %s", plan_id, self.reasons[plan_id], exc_info=exc)
-
-    def report(self, partner_id: str, on: date) -> None:
-        """One Sentry event for the build (never one per plan); no-op when nothing was left out or Sentry is off."""
-        if not self.reasons:
-            return
-        with sentry_sdk.new_scope() as scope:
-            scope.set_tag("partner_id", partner_id)
-            scope.set_tag("tariff_skipped", len(self.reasons))
-            scope.set_extra("skipped_plans", dict(self.reasons))
-            scope.set_extra("priced_on", on.isoformat())
-            sentry_sdk.capture_message(f"agency tariff: {len(self.reasons)} plan(s) left out", level="warning")
-
-    def view(self) -> list[dict[str, str]]:
-        return [{"plan_id": plan, "reason": reason} for plan, reason in sorted(self.reasons.items())]
 
 
 async def build(
@@ -862,72 +790,3 @@ def _item(cell: Cell, price: quotes.LinePrice, currency: str, rrp: Decimal | Non
         "provisional": False,
         "price_option_ref": None,  # 1.24 (AA-1447): set on a row of a tour priced by DMC packages (_with_dmc)
     }
-
-
-def agency_view(tariff: dict[str, Any]) -> dict[str, Any]:
-    """The contract body (``booking.b2b.v1`` ``Tariff``): no unpriced rows, no rate card ids."""
-    return {
-        **{k: tariff[k] for k in ("currency", "priced_on", "basis", "tier_code", "fx", "truncated")},
-        # 1.12 (AA-1188)
-        **{k: tariff.get(k) for k in ("group_on_request_min_pax", "early_booking_days", "catalog_tours")},
-        "tours_priced": tariff.get("tours_priced", 0),
-        "skipped": tariff.get("skipped", 0),  # 1.26 (AA-1477): the count only, never a plan id or a reason
-        "items": [_agency_item(item) for item in tariff["items"]],
-    }
-
-
-def _agency_item(item: dict[str, Any]) -> dict[str, Any]:
-    """One agency row: no rate card id; 1.26 (AA-1477): ``valid_to`` null for a row without an end date."""
-    out = {k: v for k, v in item.items() if k != "rate_card_id"}
-    if is_open_ended(out.get("valid_to")):
-        out["valid_to"] = None
-    return out
-
-
-def _cell(value: Any) -> str:
-    text = "" if value is None else str(value)
-    return f"'{text}" if text.startswith(FORMULA_START) else text
-
-
-def to_csv(tariff: dict[str, Any]) -> str:
-    """One line per tariff row, columns :data:`CSV_COLUMNS` (an open pax band has an empty ``pax_max``)."""
-    out = io.StringIO()
-    writer = csv.writer(out, lineterminator="\r\n")
-    writer.writerow(CSV_COLUMNS)
-    for item in tariff["items"]:
-        rrp = item["rrp_per_person"]
-        writer.writerow(
-            _cell(v)
-            for v in (
-                item["tour"]["source_id"],
-                item["title"],
-                item["country"],
-                item["duration_days"],
-                item["season"],
-                item["valid_from"],
-                NO_END_DATE if is_open_ended(item["valid_to"]) else item["valid_to"],  # AA-1477
-                item["pax_min"],
-                item["pax_max"],
-                item["priced_for_pax"],
-                item["price"]["currency"],
-                item["price_per_person"]["amount"],
-                item["price"]["amount"],
-                item["agency_discount_pct"],
-                rrp["amount"] if rrp else None,
-                rrp["currency"] if rrp else None,
-                (item.get("child_price_per_person") or {}).get("amount"),
-                (item.get("infant_price") or {}).get("amount"),
-                (item.get("single_supplement_per_person") or {}).get("amount"),
-                item.get("availability"),
-                "true" if item.get("departure_adjusted") else "false",
-                *includes.csv_cells(item.get("includes")),
-                *(item.get(k) for k in ("price_option_ref", "simulated_label")),  # 1.24 (AA-1447), 1.25 (AA-1471)
-            )
-        )
-    return out.getvalue()
-
-
-def filename(agency_name: str, currency: str, on: date) -> str:
-    """``aa-tariff-<agency slug>-<currency>-<date>.csv`` (ASCII only, for a Content-Disposition header)."""
-    slug = re.sub(r"[^a-z0-9]+", "-", agency_name.lower()).strip("-")[:40] or "agency"
-    return f"aa-tariff-{slug}-{currency.lower()}-{on.isoformat()}.csv"
