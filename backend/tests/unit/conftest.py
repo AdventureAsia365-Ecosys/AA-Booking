@@ -38,7 +38,6 @@ def _fresh_catalog_detection() -> Iterator[None]:
     pilot_fence.reset()
 
 
-
 # AA-1466: the older hold / confirm / quote test files whose fake connections answer none of app.b2b.sale_dmc's reads.
 SALE_DMC_OFF = frozenset({
     "test_aa1088_trip_length", "test_aa1356_fit_only", "test_aa1358_confirm_gate", "test_aa1361_booking_invoices",
