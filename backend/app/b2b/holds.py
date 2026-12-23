@@ -142,7 +142,7 @@ KIND_LABELS = {"trip_plan": "Trip plan", "hotel_room": "Hotel room"}
 QUOTE_LINES_SQL = """
 SELECT line_no, line_ref, component_id, component_kind, service_date, nights, pax_adult, pax_child,
        departure_id::text AS departure_id, net_cost_usd, supplier_rate_ids::text[] AS supplier_rate_ids, availability,
-       price_version_id, operating_supplier_id::text AS operating_supplier_id
+       price_version_id, operating_supplier_id::text AS operating_supplier_id, quote_id::text AS quote_id
 FROM booking.b2b_quote_lines WHERE quote_id = $1::uuid ORDER BY line_no
 """
 

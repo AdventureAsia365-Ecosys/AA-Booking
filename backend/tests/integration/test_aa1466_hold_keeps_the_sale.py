@@ -9,7 +9,9 @@ One tour run by two DMCs, each with its published package (the AA-1447 fixtures)
 - while the agency holds the tour, staff cannot change its chosen DMC (409 ``dmc_change_blocked_by_hold``) nor its
   operating DMC; once the hold is released they can;
 - the hold and the confirm run N1-N3 again: an operating DMC that is no longer active refuses both (409
-  ``not_operable``, the line named, no supplier code).
+  ``not_operable``, the line named, no supplier code);
+- a line priced by the second DMC's option is judged on that DMC: the tour's default DMC going inactive does not stop
+  its hold, the second DMC going inactive refuses its confirm.
 
 All names are invented."""
 
@@ -193,5 +195,38 @@ async def test_hold_and_confirm_run_n1_n3_again(
     )  # fmt: skip
     assert confirm.status_code == 409, confirm.text
     assert confirm.json()["error"] == "not_operable" and code not in confirm.text
+    status = await admin.fetchval("SELECT status FROM booking.b2b_holds WHERE id = $1::uuid", hold["hold_id"])
+    assert status == "active"  # nothing booked
+
+
+async def test_a_line_on_another_dmcs_option_is_judged_on_that_dmc(
+    client: Client,  # noqa: F811
+    admin: asyncpg.Connection,  # noqa: F811
+    restore: dict[str, Any],
+) -> None:
+    c, cis, m2m, _ = client
+    plan_id, a, b = restore["plan"], restore["a"], restore["b"]
+    await admin.execute("UPDATE booking.trip_plans SET supplier_id = $2::uuid WHERE id = $1::uuid", plan_id, a)
+    await _ok(await c.put(TOURS, json={"dmc_display": "all"}, headers=_staff(cis, ADMIN)))
+    code = await admin.fetchval("SELECT code FROM booking.suppliers WHERE id = $1::uuid", b)
+    picked = await _ok(
+        await _quote(c, m2m, "AA1466-B", [_line(plan_id, "tour", dmc_choice.option_ref(plan_id, b))]), 201
+    )
+    assert await _stored_dmc(admin, picked["quote_id"]) == [b]
+
+    # The tour's default DMC stops: the line sold by the second DMC is still held.
+    await admin.execute("UPDATE booking.suppliers SET status = 'inactive' WHERE id = $1::uuid", a)
+    hold = await _ok(await _hold(c, m2m, picked, "AA1466-B"), 201)
+
+    # The second DMC stops before the confirm: the confirm is refused, naming the line, never the DMC.
+    await admin.execute("UPDATE booking.suppliers SET status = 'active' WHERE id = $1::uuid", a)
+    await admin.execute("UPDATE booking.suppliers SET status = 'inactive' WHERE id = $1::uuid", b)
+    confirm = await c.post(
+        f"/b2b/v1/holds/{hold['hold_id']}/confirm", json={"price_hash": picked["price_hash"]},
+        headers=_m2m(m2m, "AA1466-B-confirm"),
+    )  # fmt: skip
+    assert confirm.status_code == 409, confirm.text
+    assert confirm.json()["error"] == "not_operable" and confirm.json()["line_refs"] == ["tour"]
+    assert code not in confirm.text and b not in confirm.text
     status = await admin.fetchval("SELECT status FROM booking.b2b_holds WHERE id = $1::uuid", hold["hold_id"])
     assert status == "active"  # nothing booked

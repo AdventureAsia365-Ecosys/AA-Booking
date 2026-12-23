@@ -8,6 +8,9 @@
 - At the hold: a withdrawn price option is 409 ``price_option_withdrawn``, a moved operator 409 ``price_changed``;
   N1-N3 at the hold and the confirm are 409 ``not_operable`` naming the line, never the DMC's code.
 - Before a hold, a ref AA withdrew waits for a new pick; an unknown ref stays 422.
+- The gate at the hold and the confirm judges each line as it was sold: the operator check on the DMC the line
+  stores (an inactive option DMC refuses, an inactive tour default does not), a line on another DMC's package on that
+  package (its rates and its state), a fixed-departure line on its stored DMC too.
 
 All names are invented."""
 
@@ -25,6 +28,7 @@ from app.b2b.components import LineCost, PartCost
 from app.b2b.errors import STATUS, B2BError
 from app.catalog import operability
 from app.errors import Conflict
+from tests.unit.fakes import SPANS_FRAGMENT, ScriptedConn, operable_plan
 
 PLAN = "00000000-0000-4000-8000-00000000b001"
 DMC_A = "00000000-0000-4000-8000-0000000e000a"
@@ -178,6 +182,87 @@ async def test_the_hold_and_the_confirm_run_the_gate_on_every_tour_line(at_hold:
     for gate, kwargs in at_hold["gate"]:
         assert [g[0] for g in gate] == ["tour", "dep", "hand"]  # fixed departures included
         assert kwargs["sale"] is True and kwargs["hand"] == frozenset({"hand"})
+        assert kwargs["sold"] == {ref: operability.SoldBy(DMC_A) for ref in ("tour", "dep", "hand")}
+
+
+# ── Each line judged as it was sold ──────────────────────────────────────────
+
+PKG_A = "00000000-0000-4000-8000-0000000c000a"
+PKG_B = "00000000-0000-4000-8000-0000000c000b"
+SOLD_OPERATORS = "SELECT id::text AS id, code, status FROM booking.suppliers"
+SOLD_PACKAGES = "WHERE s.id = ANY($1::uuid[]) AND s.service_type = 'package'"
+TOUR_OPERATORS = "op.code, op.status"  # operability.OPERATORS_SQL (the lines checked on the operator alone)
+
+
+def _package_tour(*, tour_dmc: str = "active", dmc_b: str = "active", b_rated: bool = True) -> ScriptedConn:
+    """A tour priced by DMC A's package (operating DMC A); one line sold by DMC B's package (the agency's option)."""
+    conn = operable_plan(ScriptedConn(), PLAN, "tour-key-1", days=3, components=[(1, None, PKG_A, "package")],
+                         operator=("DMC-TOUR-A", tour_dmc))  # fmt: skip
+    conn.on(SOLD_OPERATORS, [{"id": DMC_B, "code": "DMC-SECRET-B", "status": dmc_b}])
+    conn.on(SOLD_PACKAGES, [{"service_id": PKG_B, "code": "PKG-B", "status": "active", "supplier_code": "DMC-SECRET-B",
+                             "supplier_status": dmc_b}])  # fmt: skip
+    conn.on(TOUR_OPERATORS, [{"plan_id": PLAN, "code": "DMC-TOUR-A", "status": tour_dmc}])
+    rated = [PKG_A, PKG_B] if b_rated else [PKG_A]
+    always = {"currency": "USD", "start": date(2000, 1, 1), "stop": date(9999, 12, 31), "room_type_id": None}
+    return conn.on(SPANS_FRAGMENT, [always | {"service_id": s} for s in rated])
+
+
+async def _gate(conn: ScriptedConn, sold: dict[str, operability.SoldBy] | None, dep: str | None = None) -> Any:
+    lines = [("tour", PLAN, dep, TODAY)]
+    return await operability.require_for_quote(conn, lines, on=TODAY, now=NOW, sale=True, sold=sold)  # type: ignore[arg-type]
+
+
+@pytest.mark.asyncio
+async def test_a_line_on_another_dmcs_option_is_refused_when_that_dmc_stops() -> None:
+    conn = _package_tour(dmc_b="inactive")
+    assert await _gate(conn, None) == [None]  # judged on the tour's DMC A alone, the sale would go through
+    with pytest.raises(B2BError) as refused:
+        await _gate(conn, {"tour": operability.SoldBy(DMC_B, PKG_B)})
+    assert (refused.value.error, refused.value.extra) == ("not_operable", {"line_refs": ["tour"]})
+    assert "the tour's operator is not active (N3)" in refused.value.message
+    assert "DMC-SECRET-B" not in refused.value.message and "DMC-TOUR-A" not in refused.value.message
+
+
+@pytest.mark.asyncio
+async def test_a_line_on_another_dmcs_option_passes_when_only_the_tours_dmc_stops() -> None:
+    conn = _package_tour(tour_dmc="inactive")
+    with pytest.raises(B2BError):
+        await _gate(conn, None)
+    assert await _gate(conn, {"tour": operability.SoldBy(DMC_B, PKG_B)}) == [None]
+
+
+@pytest.mark.asyncio
+async def test_a_line_on_another_dmcs_package_is_judged_on_that_package() -> None:
+    conn = _package_tour(b_rated=False)
+    assert await _gate(conn, None) == [None]  # the tour's own package still has rates
+    with pytest.raises(B2BError) as refused:
+        await _gate(conn, {"tour": operability.SoldBy(DMC_B, PKG_B)})
+    assert refused.value.error == "not_operable" and "PKG-B has no published rate" in refused.value.message
+
+
+@pytest.mark.asyncio
+async def test_a_fixed_departure_line_checks_the_dmc_it_stores() -> None:
+    conn = _package_tour(dmc_b="suspended")
+    assert await _gate(conn, None, dep="dep-1") == [None]
+    with pytest.raises(B2BError) as refused:
+        await _gate(conn, {"tour": operability.SoldBy(DMC_B)}, dep="dep-1")
+    assert refused.value.error == "not_operable" and "DMC-SECRET-B" not in refused.value.message
+
+
+@pytest.mark.asyncio
+async def test_sold_by_reads_the_package_part_of_each_line() -> None:
+    conn = ScriptedConn().on(
+        sale_dmc.LINE_PACKAGES_SQL.split("FROM")[0].strip(), [{"line_ref": "opt", "service_id": PKG_B}]
+    )
+    room = {"line_ref": "room", "component_id": "rt:00000000-0000-4000-8000-0000000d0001"}
+    lines = [
+        _row("opt", DMC_B) | {"quote_id": "q-1"},
+        _row("old", None) | {"quote_id": "q-1"},
+        room | {"quote_id": "q-1"},
+    ]
+    sold = await sale_dmc.sold_by(conn, lines)  # type: ignore[arg-type]
+    assert sold == {"opt": operability.SoldBy(DMC_B, PKG_B)}  # a line quoted before bk-107 stores nothing
+    assert conn.sql("b2b_quote_line_parts") == [("q-1",)]
 
 
 def test_n1_n3_at_a_sale_is_409_naming_the_line_never_the_dmc() -> None:

@@ -45,6 +45,9 @@ refusal is agency-facing: a supplier or operator finding reads without the suppl
 data filter policy); staff read the full findings on the workbench and the tour page. AA-1466 (BK-06): placing and
 confirming a hold run the same gate again on the stored quote lines, fixed-departure and hand-priced lines included
 (:mod:`app.b2b.sale_dmc`), and refuse 409 ``not_operable``: a tour that changed since the quote is never held or sold.
+There a line is judged as it was sold (``sold``, :class:`SoldBy`): its operator check reads the DMC the line stores
+(``b2b_quote_lines.operating_supplier_id``, not the tour's), and a line priced by another DMC's package than the tour's
+(the agency's price option, AA-1447) is judged on that package alone (N2 and N3), never on the tour's.
 The ids of the exceptions that covered a line are returned for ``b2b_quote_lines.operable_override_id``.
 
 **Sellable today** (AA-1465): :func:`sale_blocking` gives the findings the gate refuses a tailor-made sale of the plan
@@ -53,12 +56,13 @@ each one stands for. The price workbench adds the price, the sale switch and the
 (``app.catalog.price_workbench.sale_missing``); the count per country is :mod:`app.catalog.sellable_today`.
 
 Bounded: one query each for the plans, their components, their live exceptions and their items' rate spans (batched
-by :data:`BATCH`), plus one for the operating DMCs of the lines checked on that alone, whatever the number of plans.
+by :data:`BATCH`), plus one for the operating DMCs of the lines checked on that alone, whatever the number of plans
+(and, at a hold or a confirm, one each for the DMCs and the packages its lines store).
 """
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -132,6 +136,15 @@ SELECT p.id::text AS plan_id, op.code, op.status
 FROM booking.trip_plans p
 JOIN booking.suppliers op ON op.id = p.supplier_id
 WHERE p.id = ANY($1::uuid[])
+"""
+
+# AA-1466: the DMCs and the DMC packages the quote lines of a hold store (:class:`SoldBy`)
+SOLD_OPERATORS_SQL = "SELECT id::text AS id, code, status FROM booking.suppliers WHERE id = ANY($1::uuid[])"
+SOLD_PACKAGES_SQL = """
+SELECT s.id::text AS service_id, s.code, s.status, su.code AS supplier_code, su.status AS supplier_status
+FROM booking.services s
+JOIN booking.suppliers su ON su.id = s.supplier_id
+WHERE s.id = ANY($1::uuid[]) AND s.service_type = 'package'
 """
 
 
@@ -221,6 +234,15 @@ class PlanFacts:
     no_hotel_nights_reason: str | None = None
     operator_code: str | None = None  # AA-1455: the tour's operating DMC (trip_plans.supplier_id), None = not set
     operator_status: str | None = None
+
+
+@dataclass(frozen=True)
+class SoldBy:
+    """AA-1466: what one quote line stores about its sale: the DMC that operates it and the DMC package that priced it
+    (None: the tour's own, as for a line stored before bk-107)."""
+
+    supplier_id: str | None
+    package_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -366,6 +388,32 @@ def sale_blocking(verdict: Verdict, *, hand: bool) -> tuple[Finding, ...]:
     return verdict.blocking
 
 
+def package_comp(row: Mapping[str, Any]) -> Comp:
+    """AA-1466: a DMC package as a component of the tour it prices (a :data:`SOLD_PACKAGES_SQL` row)."""
+    return Comp(
+        day_no=package_rates.PACKAGE_DAY,
+        room_type_id=None,
+        service_id=row["service_id"],
+        active=row["status"] == "active",
+        code=row["code"],
+        service_type=package_rates.PACKAGE,
+        supplier_code=row["supplier_code"],
+        supplier_status=row["supplier_status"],
+    )
+
+
+def as_sold(plan: PlanFacts, operator: Mapping[str, Any] | None, package: Comp | None) -> PlanFacts:
+    """AA-1466: the facts of a tour as one quote line sold it: ``operator`` (a :data:`SOLD_OPERATORS_SQL` row, None =
+    the tour's operating DMC) operates it, and ``package`` (None = the tour's own components) prices it alone when it
+    is not one of the tour's components (another DMC's package: the agency's price option)."""
+    out = plan
+    if operator is not None:
+        out = replace(out, operator_code=operator["code"], operator_status=operator["status"])
+    if package is not None and all(c.service_id != package.service_id for c in plan.components):
+        out = replace(out, components=[package])
+    return out
+
+
 def piece_of(finding: Finding) -> str:
     """AA-1465: the missing piece a blocking finding stands for."""
     return next(piece for prefix, piece in PIECE_OF_PREFIX if finding.key.startswith(prefix))
@@ -499,6 +547,60 @@ async def operator_findings(conn: asyncpg.Connection, plan_ids: Sequence[str]) -
     return out
 
 
+async def sold_facts(
+    conn: asyncpg.Connection, sold: Mapping[str, SoldBy]
+) -> dict[str, tuple[Mapping[str, Any] | None, Comp | None]]:
+    """AA-1466: ``{line_ref: (the row of the DMC it stores, the package it stores)}`` (None: the tour's own)."""
+    if not sold:
+        return {}
+    ids = sorted({s.supplier_id for s in sold.values() if s.supplier_id})
+    pkgs = sorted({s.package_id for s in sold.values() if s.package_id})
+    operators = {r["id"]: r for r in await conn.fetch(SOLD_OPERATORS_SQL, ids)} if ids else {}
+    packages = {r["service_id"]: package_comp(r) for r in await conn.fetch(SOLD_PACKAGES_SQL, pkgs)} if pkgs else {}
+    return {ref: (operators.get(s.supplier_id or ""), packages.get(s.package_id or "")) for ref, s in sold.items()}
+
+
+def _alone_findings(
+    ref: str, plan: str, operator: Mapping[str, list[Finding]], sold_of: Mapping[str, tuple[Any, Any]]
+) -> list[Finding]:
+    """The operator findings of a line checked on that alone: the DMC it stores, else the tour's (AA-1455)."""
+    stored = sold_of.get(ref, (None, None))[0]
+    if stored is None:
+        return list(operator.get(plan, ()))
+    return _n3_operator(PlanFacts(plan, "", 1, operator_code=stored["code"], operator_status=stored["status"]))
+
+
+async def _line_verdicts(
+    conn: asyncpg.Connection,
+    lines: Sequence[tuple[str, str | None, str | None, date | None]],
+    full: Callable[[str, str | None, str | None], bool],
+    sold_of: Mapping[str, tuple[Mapping[str, Any] | None, Comp | None]],
+    *,
+    on: date,
+    now: datetime,
+) -> dict[str, Verdict]:
+    """``{line_ref: verdict}`` of the tailor-made ``tp:`` lines: one per tour, or per DMC and package a line stores."""
+    checked = sorted({plan for ref, plan, dep, _ in lines if plan is not None and full(ref, plan, dep)})
+    plans = await load_many(conn, checked)
+    for plan_id, plan in plans.items():
+        dates = [d for ref, p, dep, d in lines if p == plan_id and full(ref, p, dep) and d is not None]
+        plan.rate_until = quote_window(on, plan.days, dates)
+    stored = PlanFacts("", "", 1, components=[c for _, c in sold_of.values() if c is not None])
+    spans = await _spans(conn, [*plans.values(), stored])
+    out: dict[str, Verdict] = {}
+    seen: dict[Any, Verdict] = {}
+    for ref, plan_id, dep, _ in lines:
+        if plan_id not in plans or not full(ref, plan_id, dep):
+            continue
+        operator, package = sold_of.get(ref, (None, None))
+        key = (plan_id, operator["id"] if operator else None, package.service_id if package else None)
+        if key not in seen:
+            facts = as_sold(plans[plan_id], *sold_of[ref]) if ref in sold_of else plans[plan_id]
+            seen[key] = evaluate(facts, rated_items(spans, on, facts.rate_until), now)
+        out[ref] = seen[key]
+    return out
+
+
 async def require_for_quote(
     conn: asyncpg.Connection,
     lines: Sequence[tuple[str, str | None, str | None, date | None]],
@@ -507,6 +609,7 @@ async def require_for_quote(
     now: datetime,
     hand: Collection[str] = (),
     sale: bool = False,
+    sold: Mapping[str, SoldBy] | None = None,
 ) -> list[str | None]:
     """The gate of a quote: ``lines`` = ``(line_ref, tp: plan id or None, departure id or None, service date)`` per
     line; ``hand`` = the refs of the lines priced from a published version (AA-1189 D3). A tailor-made tp: line (no
@@ -514,30 +617,26 @@ async def require_for_quote(
     tour's quoted dates when that is past the horizon (:func:`quote_window`). A tp: line on a departure or hand-priced
     gets the operating DMC check alone (AA-1455). Returns per line the id of the sale exception that covered one of its
     findings (None otherwise). ``sale`` (AA-1466): the same gate run again at a hold or a confirm, refusing 409
-    ``not_operable`` (:func:`refusal`)."""
+    ``not_operable`` (:func:`refusal`); ``sold``: ``{line_ref: what the line stores}``, judged as sold
+    (:func:`as_sold`)."""
 
     def full(ref: str, plan: str | None, dep: str | None) -> bool:
         return plan is not None and dep is None and ref not in hand
 
-    checked = sorted({plan for ref, plan, dep, _ in lines if plan is not None and full(ref, plan, dep)})
     alone = sorted({plan for ref, plan, dep, _ in lines if plan is not None and not full(ref, plan, dep)})
-    if not checked and not alone:
+    if not alone and not any(full(ref, plan, dep) for ref, plan, dep, _ in lines):
         return [None] * len(lines)
+    sold_of = await sold_facts(conn, sold or {})
     operator = await operator_findings(conn, alone) if alone else {}
-    plans = await load_many(conn, checked)
-    for plan_id, plan in plans.items():
-        dates = [d for ref, p, dep, d in lines if p == plan_id and full(ref, p, dep) and d is not None]
-        plan.rate_until = quote_window(on, plan.days, dates)
-    spans = await _spans(conn, plans.values())
-    found = {pid: evaluate(plan, rated_items(spans, on, plan.rate_until), now) for pid, plan in plans.items()}
+    found = await _line_verdicts(conn, lines, full, sold_of, on=on, now=now)
     out: list[str | None] = []
     for ref, plan, dep, _ in lines:
         if plan is not None and not full(ref, plan, dep):
-            if operator.get(plan):
-                raise refusal(ref, Verdict(BLOCKED, tuple(operator[plan]), frozenset(), None), sale=sale)
+            if blocked := _alone_findings(ref, plan, operator, sold_of):
+                raise refusal(ref, Verdict(BLOCKED, tuple(blocked), frozenset(), None), sale=sale)
             out.append(None)
             continue
-        verdict = found.get(plan) if plan is not None else None
+        verdict = found.get(ref)
         if verdict is None:
             out.append(None)
             continue

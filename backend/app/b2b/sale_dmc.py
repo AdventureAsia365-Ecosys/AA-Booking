@@ -22,7 +22,10 @@ keeps NULL only when quoted before bk-107 or with no DMC, and then the staff nee
   with (409 ``price_changed`` with the quote's hash: a re-quote prices it with the tour's DMC);
 - at the hold and at the confirm, the can-operate gate of the quote (N1-N3, :mod:`app.catalog.operability`) runs
   again on the stored lines, fixed-departure and hand-priced lines included (their operating DMC check), and refuses
-  409 ``not_operable`` naming the line (never a supplier code: root ADR 0024 d13).
+  409 ``not_operable`` naming the line (never a supplier code: root ADR 0024 d13). Each line is judged as it was sold
+  (:func:`sold_by`): the operator check reads the DMC the line stores, not the tour's (a line on another DMC's price
+  option is refused when that DMC is no longer active, and passes when only the tour's default DMC is not), and a line
+  priced by another DMC's package is judged on that package (N2: its rates; N3: its state and its DMC's).
 
 Agencies never see a DMC: every refusal names the line, never the supplier.
 """
@@ -56,6 +59,15 @@ WHERE split_part(ql.component_id, ':', 2) = ANY($1::text[])
 ORDER BY h.created_at, h.id
 """
 BLOCKED_CODE = "dmc_change_blocked_by_hold"
+# The DMC package that priced each line of a quote (its package part: the agency's price option, AA-1447).
+LINE_PACKAGES_SQL = """
+SELECT ql.line_ref, p.service_id::text AS service_id
+FROM booking.b2b_quote_lines ql
+JOIN booking.b2b_quote_line_parts p ON p.quote_id = ql.quote_id AND p.line_no = ql.line_no
+JOIN booking.services s ON s.id = p.service_id AND s.service_type = 'package'
+WHERE ql.quote_id = $1::uuid
+ORDER BY ql.line_no, p.part_no
+"""
 
 
 def plan_of(component_id: str) -> str | None:
@@ -158,10 +170,28 @@ def _gate_lines(lines: Sequence[Mapping[str, Any]]) -> tuple[list[tuple[str, str
     return gate, hand
 
 
+async def sold_by(conn: asyncpg.Connection, lines: Sequence[Mapping[str, Any]]) -> dict[str, operability.SoldBy]:
+    """``{line_ref: the DMC and the DMC package it stores}`` of the ``tp:`` lines that store either (a line stored
+    before bk-107 stores no DMC: the tour's own judges it); one query per quote (a hold has one)."""
+    packages: dict[str, str] = {}
+    for quote_id in sorted({str(q) for r in lines if (q := r.get("quote_id"))}):
+        for row in await conn.fetch(LINE_PACKAGES_SQL, quote_id):
+            packages.setdefault(row["line_ref"], row["service_id"])
+    out: dict[str, operability.SoldBy] = {}
+    for r in lines:
+        sold = operability.SoldBy(r.get("operating_supplier_id"), packages.get(r["line_ref"]))
+        if plan_of(r["component_id"]) is not None and (sold.supplier_id or sold.package_id):
+            out[r["line_ref"]] = sold
+    return out
+
+
 async def operable(conn: asyncpg.Connection, lines: Sequence[Mapping[str, Any]], now: datetime) -> None:
-    """N1-N3 on the stored lines (the quote's gate, 409 ``not_operable``)."""
+    """N1-N3 on the stored lines (the quote's gate, 409 ``not_operable``), each judged as it was sold: the operator
+    check on the DMC the line stores, and a line priced by another DMC's package on that package
+    (:func:`app.catalog.operability.as_sold`)."""
     gate, hand = _gate_lines(lines)
-    await operability.require_for_quote(conn, gate, on=now.date(), now=now, hand=frozenset(hand), sale=True)
+    sold = await sold_by(conn, lines)
+    await operability.require_for_quote(conn, gate, on=now.date(), now=now, hand=frozenset(hand), sale=True, sold=sold)
 
 
 def changed_lines(
