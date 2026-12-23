@@ -844,7 +844,7 @@ async def list_versions(
     Each row carries its case's ``trip_case_channel`` (``b2c`` | ``b2b``): the staff admin offers no version write on
     a b2c row: b2c cases are the read-only history of the retired B2C half (AA-1046; the version's own ``channel`` is
     its pricing channel)."""
-    from app.trip_cases.service import _day_start  # private helper shared with the case list
+    from app.trip_cases.service import _day_start, _end_start  # private helpers shared with the case list
 
     where = ["v.deleted_at IS NULL", "tc.deleted_at IS NULL"]
     args: list[Any] = []
@@ -869,8 +869,8 @@ async def list_versions(
         add(f"{sales} = {{p}}", assignee)
     if updated_from:
         add("v.updated_at >= {p}", _day_start(updated_from))
-    if updated_to:
-        add("v.updated_at < {p}", _day_start(updated_to + timedelta(days=1)))
+    if updated_to and (end := _end_start(updated_to)) is not None:  # AA-1477: 9999-12-31 = no upper bound
+        add("v.updated_at < {p}", end)
     raw = (sort or "-updated_at").strip()
     column = VERSION_SORTS.get(raw.lstrip("-+"))
     if column is None:

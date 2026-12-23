@@ -85,6 +85,14 @@
   ``catalog.v_tour``. A hand-priced tour carries the CIS lines only (``source`` ``none``, ``summary`` null). The CSV has
   the same as ``includes``, ``cis_inclusions`` and ``cis_exclusions`` (lines joined with " | "), the last columns.
 - **Never** a net cost, a supplier rate or a margin (the agency's own discount and the public RRP only).
+- **One plan never fails the tariff** (AA-1477): building one plan's rows (its cells, their price, the join of its
+  pieces) runs inside a guard (:class:`Skipped`). A plan that raises is left out, logged with its plan id and the
+  reason, counted in ``skipped`` (staff also get ``skipped_plans``) and reported to Sentry once per build; the other
+  plans still answer. A lost connection or a systemic database error still fails the whole read (:data:`INFRA_ERRORS`),
+  and a build where every plan was left out answers 503 ``unavailable`` (never an empty 200).
+- **No end date** (AA-1477, 1.27): a row without an end date is held as ``9999-12-31`` (:data:`app.dates.FOREVER`).
+  The agency's JSON (:func:`agency_view`) says ``valid_to: null`` and its CSV (:func:`to_csv`) "no end date"; the
+  staff JSON keeps the stored date.
 
 Read by staff (``GET /booking/pricing/partner-tariffs/{partner_id}``, ``pricing.read``, ``app.routers.
 agency_pricing``) and by the agency (``GET /booking/b2b/v1/tariff``, contract ``booking.b2b.v1`` 1.4, scope ``read``),
@@ -93,8 +101,6 @@ as JSON or CSV (:func:`to_csv`, the same columns for both, so staff can send the
 
 from __future__ import annotations
 
-import csv
-import io
 import logging
 import re
 from collections.abc import Iterable, Sequence
@@ -118,6 +124,15 @@ from app.b2b.components import (
 )
 from app.b2b.errors import B2BError
 from app.b2b.package_quote import price_lines
+from app.b2b.tariff_guard import INFRA_ERRORS, Skipped
+from app.b2b.tariff_out import (  # noqa: F401 — the agency output, re-exported (routers, tests, other modules)
+    CSV_COLUMNS,
+    FORMULA_START,
+    NO_END_DATE,
+    agency_view,
+    filename,
+    to_csv,
+)
 from app.b2b.tariff_rows import ROWS_SQL, rate_cuts
 from app.catalog import liveness
 from app.catalog.destinations import CATALOG_ERRORS
@@ -148,37 +163,6 @@ WHERE d.trip_plan_id = ANY($1::uuid[]) AND d.status <> 'cancelled' AND d.start_d
 NO_DMC_OFFERED = "no DMC price is offered to this agency for the tour"  # AA-1447 (staff read only)
 AVAILABLE = "available"
 ON_REQUEST = "on_request"
-
-CSV_COLUMNS: tuple[str, ...] = (
-    "tour_key",
-    "title",
-    "country",
-    "duration_days",
-    "season",
-    "valid_from",
-    "valid_to",
-    "pax_min",
-    "pax_max",
-    "priced_for_pax",
-    "currency",
-    "price_per_person",
-    "price_for_party",
-    "agency_discount_pct",
-    "rrp_per_person",
-    "rrp_currency",
-    "child_price_per_person",
-    "infant_price",
-    "single_supplement_per_person",
-    "availability",  # 1.12 (AA-1188): available | on_request
-    "departure_adjusted",  # 1.12: true when a departure inside the row's dates has a price adjustment
-    "includes",  # 1.16 (AA-1369): what the price includes ("4 nights BB, 2 dinners"; empty without components)
-    "cis_inclusions",  # 1.16: the CIS inclusions lines, joined with " | "
-    "cis_exclusions",  # 1.16: the CIS exclusions lines, joined with " | "
-    "price_option_ref",  # 1.24 (AA-1447): the DMC price option of a tour priced by DMC packages (empty otherwise)
-    "simulated_label",  # 1.25 (AA-1471): "simulated - rehearsal" on a simulated price (empty otherwise)
-)
-# Spreadsheet formula injection (OWASP CSV injection): a text cell starting with one of these is prefixed with "'".
-FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
 
 
 @dataclass(frozen=True)
@@ -364,19 +348,29 @@ def chunks(cells: Sequence[Cell]) -> list[list[Cell]]:
     return out
 
 
-async def _costs(conn: asyncpg.Connection, cells: Sequence[Cell], board: str) -> dict[int, LineCost | str]:
+async def _costs(
+    conn: asyncpg.Connection, cells: Sequence[Cell], board: str, skipped: Skipped | None = None
+) -> dict[int, LineCost | str]:
     """``{cell no: LineCost or the refusal reason}``: whole chunks first, one cell at a time where a chunk fails.
-    ``board``: the policy's default board on the tariff day (bk-069 T9, read once)."""
+    ``board``: the policy's default board on the tariff day (bk-069 T9, read once). AA-1477: a cell whose costing
+    raises anything but a refusal leaves its plan out (``skipped``); an infrastructure error still raises."""
     out: dict[int, LineCost | str] = {}
     for group in chunks(cells):
         try:
             costs = await price_lines(conn, [c.ask for c in group], default_board=board)
-        except B2BError as exc:
-            if len(group) == 1:
-                out[group[0].no] = _reason(exc, group[0].ask.line_ref)
-            else:
+        except INFRA_ERRORS:
+            raise
+        except Exception as exc:  # noqa: BLE001 — a refusal lists the row; any other error leaves its plan out
+            if len(group) > 1:
                 for cell in group:
-                    out.update(await _costs(conn, [cell], board))
+                    out.update(await _costs(conn, [cell], board, skipped))
+            elif isinstance(exc, B2BError):
+                out[group[0].no] = _reason(exc, group[0].ask.line_ref)
+            elif skipped is None:
+                raise
+            else:
+                skipped.add(group[0].row["plan_id"], exc)
+                out[group[0].no] = skipped.reasons[group[0].row["plan_id"]]
             continue
         out.update({c.no: lc for c, lc in zip(group, costs, strict=True)})
     return out
@@ -401,7 +395,8 @@ async def build(
 ) -> dict[str, Any]:
     """The tariff of one partner in one quote currency on ``on``. Raises B2BError: ``invalid`` when ``currency`` is
     not a quote currency or has no approved FX rate in force on ``on`` (:func:`check_currency`, the caller's choice);
-    ``unavailable`` without a b2b rule, without readable pricing data or without a readable catalog (AA's side)."""
+    ``unavailable`` without a b2b rule, without readable pricing data or without a readable catalog (AA's side).
+    A plan whose rows raise is left out (:class:`Skipped`, AA-1477)."""
     await check_currency(conn, currency, on)
     offered = await departures_offered(conn, on)
     increments = await rrp_rounding(conn, on)
@@ -428,23 +423,20 @@ async def build(
     versions = await hand_price.rows_for(conn, hand_plans, on)
     cells: list[Cell] = []
     hand_cells: list[Cell] = []
-    unpriced: list[dict[str, Any]] = []
+    listed: list[tuple[int, dict[str, Any]]] = []  # (row no, unpriced row) of the matrix rows without a price
+    skipped = Skipped()  # AA-1477: each plan's rows are built inside a guard
+    plan_of = {row_no: row["plan_id"] for row_no, row in enumerate(rows, start=1)}
     for row_no, row in enumerate(rows, start=1):
-        start = max(row["valid_from"], on)
-        if not row["components"]:  # AA-1189 D3: a hand-priced plan is priced from its version rows, else unpriced
-            _no_components(row, row_no, start, hand_plans, hand_cells, unpriced)
-            continue
-        cal = calendars.get(row["plan_id"], seasons.EMPTY)
-        row_cuts = {*cuts.get(row["plan_id"], ()), *cal.cuts(start, day_after(row["valid_to"]))}
-        options = list(dmc_offer[row["plan_id"]][1]) if row["plan_id"] in dmc_offer else [None]
-        if not options:  # the DMC AA chose for this agency has no ready package: no price, never another DMC's
-            unpriced.append(_unpriced(row, start, row["valid_to"], NO_DMC_OFFERED))
-            continue
-        truncated = _row_cells(row, row_no, pieces(start, row["valid_to"], row_cuts), options, cells) or truncated
+        with skipped.guard(row["plan_id"]):
+            truncated = _matrix_row(row, row_no, on, cuts, calendars, dmc_offer, hand_plans, cells, hand_cells,
+                                    listed) or truncated  # fmt: skip
+    # A plan left out takes all its cells with it; the cells are numbered again (a cell's number keys its cost).
+    cells = [replace(c, no=n) for n, c in enumerate((c for c in cells if c.row["plan_id"] not in skipped), start=1)]
+    hand_cells = [c for c in hand_cells if c.row["plan_id"] not in skipped]
     # AA-1075: the same cells with every traveller in a single room (a refusal there only empties the supplement).
     singles = [replace(cell, no=cell.no + len(cells), singles=True) for cell in cells]
     board = await default_board_b2b(conn, on) if cells else None
-    costs = await _costs(conn, [*cells, *singles], board) if board else {}
+    costs = await _costs(conn, [*cells, *singles], board, skipped) if board else {}
     # AA-1369 (1.16): what each tour's price includes, read once per plan (the components' nights and meals, CIS text).
     tours = await includes.for_plans(conn, {r["plan_id"]: r["source_id"] for r in rows}, board)
     basis = await quotes.price_basis(
@@ -459,21 +451,35 @@ async def build(
     items: list[tuple[int, dict[str, Any]]] = []
     refused: list[tuple[int, dict[str, Any]]] = []
     for cell in cells:
-        calendar = calendars.get(cell.row["plan_id"], seasons.EMPTY)
-        found = _price_cell(basis, cell, costs[cell.no], costs[cell.no + len(cells)], calendar, increments)
-        if isinstance(found, str):
-            refused.append((cell.row_no, _unpriced(cell.row, cell.on, cell.end, found)))
+        if cell.row["plan_id"] in skipped:
             continue
-        if cell.dmc is not None:
-            _with_dmc(found, cell.dmc, dmc_offer[cell.row["plan_id"]][0].chosen)
-        found["availability"] = AVAILABLE  # AA-1356: never on request because of the band's size
-        found["departure_adjusted"] = any(cell.on <= d <= cell.end for d in adjusted.get(cell.row["plan_id"], ()))
-        items.append((cell.row_no, found))
-    _add_hand(basis, hand_cells, versions, calendars, adjusted, items, refused)
-    unpriced.extend(_joined(refused, ("reason",)))
-    joined = includes.attach(_joined(items, SAME_PRICE), rows, tours)
+        with skipped.guard(cell.row["plan_id"]):
+            calendar = calendars.get(cell.row["plan_id"], seasons.EMPTY)
+            found = _price_cell(basis, cell, costs[cell.no], costs[cell.no + len(cells)], calendar, increments)
+            if isinstance(found, str):
+                refused.append((cell.row_no, _unpriced(cell.row, cell.on, cell.end, found)))
+                continue
+            if cell.dmc is not None:
+                _with_dmc(found, cell.dmc, dmc_offer[cell.row["plan_id"]][0].chosen)
+            found["availability"] = AVAILABLE  # AA-1356: never on request because of the band's size
+            found["departure_adjusted"] = any(cell.on <= d <= cell.end for d in adjusted.get(cell.row["plan_id"], ()))
+            items.append((cell.row_no, found))
+    _add_hand(basis, hand_cells, versions, calendars, adjusted, items, refused, skipped)
+    unpriced = [{**entry, "_plan": plan_of[row_no]} for row_no, entry in listed]
+    unpriced.extend(_guarded_join(refused, ("reason",), plan_of, skipped))
+    priced = _guarded_join(items, SAME_PRICE, plan_of, skipped)
+    unpriced = [u for u in unpriced if u["_plan"] not in skipped]  # a plan left out while joining goes entirely
+    priced = [i for i in priced if i["_plan"] not in skipped]
+    for entry in (*unpriced, *priced):
+        del entry["_plan"]
+    joined = includes.attach(priced, rows, tours)
     await simulated.label_tours(conn, joined, lambda item: item["tour"]["source_id"])  # 1.25 (AA-1471)
     early = basis.rule.early_days if basis.rule.early_days and basis.rule.early_discount_pts else None
+    skipped.report(partner_id, on)
+    if skipped and not joined and not unpriced:
+        # AA-1477 (review S320): every plan with rows was left out, so the cause is AA's side, not one plan's data.
+        # An empty 200 would make the CRM publish an empty price list for the agency; 503 keeps its last good one.
+        raise B2BError("unavailable", "the tariff cannot be priced right now")
     return {
         "currency": currency,
         "priced_on": on,
@@ -494,7 +500,54 @@ async def build(
         "early_booking_days": early,
         "tours_priced": len({i["tour"]["source_id"] for i in joined}),
         "catalog_tours": await assortment.count_or(conn, offer, catalog_tours) if source_id is None else None,
+        "skipped": len(skipped),  # AA-1477 (1.27): plans left out because building their rows raised
+        "skipped_plans": skipped.view(),  # staff only (never in agency_view): plan id + reason
     }
+
+
+def _matrix_row(
+    row: Any,
+    row_no: int,
+    on: date,
+    cuts: dict[str, Any],
+    calendars: dict[str, seasons.Calendar],
+    dmc_offer: dict[str, Any],
+    hand_plans: set[str],
+    cells: list[Cell],
+    hand_cells: list[Cell],
+    listed: list[tuple[int, dict[str, Any]]],
+) -> bool:
+    """One matrix row into ``cells`` / ``hand_cells``, or ``listed`` unpriced. True when :data:`MAX_CELLS` stopped it.
+    Runs inside the plan's guard (AA-1477): what it raises leaves only this plan out."""
+    start = max(row["valid_from"], on)
+    if not row["components"]:  # AA-1189 D3: a hand-priced plan is priced from its version rows, else unpriced
+        _no_components(row, row_no, start, hand_plans, hand_cells, listed)
+        return False
+    cal = calendars.get(row["plan_id"], seasons.EMPTY)
+    row_cuts = {*cuts.get(row["plan_id"], ()), *cal.cuts(start, day_after(row["valid_to"]))}
+    options = list(dmc_offer[row["plan_id"]][1]) if row["plan_id"] in dmc_offer else [None]
+    if not options:  # the DMC AA chose for this agency has no ready package: no price, never another DMC's
+        listed.append((row_no, _unpriced(row, start, row["valid_to"], NO_DMC_OFFERED)))
+        return False
+    return _row_cells(row, row_no, pieces(start, row["valid_to"], row_cuts), options, cells)
+
+
+def _guarded_join(
+    pieces_of: Sequence[tuple[int, dict[str, Any]]], same: Sequence[str], plan_of: dict[int, str], skipped: Skipped
+) -> list[dict[str, Any]]:
+    """:func:`_joined` one matrix row at a time inside its plan's guard (AA-1477); each entry tagged ``_plan``."""
+    out: list[dict[str, Any]] = []
+    run: list[tuple[int, dict[str, Any]]] = []
+    for index, entry in enumerate(pieces_of):
+        run.append(entry)
+        if index + 1 < len(pieces_of) and pieces_of[index + 1][0] == entry[0]:
+            continue
+        plan = plan_of[entry[0]]
+        if plan not in skipped:
+            with skipped.guard(plan):
+                out.extend({**joined, "_plan": plan} for joined in _joined(run, same))
+        run = []
+    return out
 
 
 def _row_cells(
@@ -564,14 +617,14 @@ def _no_components(
     start: date,
     hand_plans: set[str],
     hand_cells: list[Cell],
-    unpriced: list[dict[str, Any]],
+    listed: list[tuple[int, dict[str, Any]]],
 ) -> None:
     """AA-1189 D3: a row of a plan without components is priced from its published version rows when it has some,
     else listed unpriced."""
     if row["plan_id"] in hand_plans:
         hand_cells.append(Cell(len(hand_cells) + 1, row, int(row["pax_min"]), start, row["valid_to"], row_no))
     else:
-        unpriced.append(_unpriced(row, start, row["valid_to"], "the trip plan has no bookable components"))
+        listed.append((row_no, _unpriced(row, start, row["valid_to"], "the trip plan has no bookable components")))
 
 
 def _cost_currencies(costs: dict[int, LineCost | str], versions: Sequence[hand_price.HandRow]) -> set[str]:
@@ -588,16 +641,22 @@ def _add_hand(
     adjusted: dict[str, list[date]],
     items: list[tuple[int, dict[str, Any]]],
     refused: list[tuple[int, dict[str, Any]]],
+    skipped: Skipped,
 ) -> None:
     """AA-1189 D3: the hand-priced rows into ``items`` (or ``refused``), then every item back in matrix order.
-    ``adjusted`` = the adjusted departures of each plan (empty while fixed departures are not offered)."""
+    ``adjusted`` = the adjusted departures of each plan (empty while fixed departures are not offered). Each row is
+    priced inside its plan's guard (AA-1477)."""
     for cell in cells:
-        found = _hand_item(basis, cell, versions, calendars.get(cell.row["plan_id"], seasons.EMPTY))
-        if isinstance(found, str):
-            refused.append((cell.row_no, _unpriced(cell.row, cell.on, cell.end, found)))
+        plan = cell.row["plan_id"]
+        if plan in skipped:
             continue
-        found["departure_adjusted"] = any(cell.on <= d <= cell.end for d in adjusted.get(cell.row["plan_id"], ()))
-        items.append((cell.row_no, found))
+        with skipped.guard(plan):
+            found = _hand_item(basis, cell, versions, calendars.get(plan, seasons.EMPTY))
+            if isinstance(found, str):
+                refused.append((cell.row_no, _unpriced(cell.row, cell.on, cell.end, found)))
+                continue
+            found["departure_adjusted"] = any(cell.on <= d <= cell.end for d in adjusted.get(plan, ()))
+            items.append((cell.row_no, found))
     items.sort(key=lambda entry: entry[0])
     refused.sort(key=lambda entry: entry[0])
 
@@ -736,63 +795,3 @@ def _item(cell: Cell, price: quotes.LinePrice, currency: str, rrp: Decimal | Non
         "provisional": False,
         "price_option_ref": None,  # 1.24 (AA-1447): set on a row of a tour priced by DMC packages (_with_dmc)
     }
-
-
-def agency_view(tariff: dict[str, Any]) -> dict[str, Any]:
-    """The contract body (``booking.b2b.v1`` ``Tariff``): no unpriced rows, no rate card ids."""
-    return {
-        **{k: tariff[k] for k in ("currency", "priced_on", "basis", "tier_code", "fx", "truncated")},
-        # 1.12 (AA-1188)
-        **{k: tariff.get(k) for k in ("group_on_request_min_pax", "early_booking_days", "catalog_tours")},
-        "tours_priced": tariff.get("tours_priced", 0),
-        "items": [{k: v for k, v in item.items() if k != "rate_card_id"} for item in tariff["items"]],
-    }
-
-
-def _cell(value: Any) -> str:
-    text = "" if value is None else str(value)
-    return f"'{text}" if text.startswith(FORMULA_START) else text
-
-
-def to_csv(tariff: dict[str, Any]) -> str:
-    """One line per tariff row, columns :data:`CSV_COLUMNS` (an open pax band has an empty ``pax_max``)."""
-    out = io.StringIO()
-    writer = csv.writer(out, lineterminator="\r\n")
-    writer.writerow(CSV_COLUMNS)
-    for item in tariff["items"]:
-        rrp = item["rrp_per_person"]
-        writer.writerow(
-            _cell(v)
-            for v in (
-                item["tour"]["source_id"],
-                item["title"],
-                item["country"],
-                item["duration_days"],
-                item["season"],
-                item["valid_from"],
-                item["valid_to"],
-                item["pax_min"],
-                item["pax_max"],
-                item["priced_for_pax"],
-                item["price"]["currency"],
-                item["price_per_person"]["amount"],
-                item["price"]["amount"],
-                item["agency_discount_pct"],
-                rrp["amount"] if rrp else None,
-                rrp["currency"] if rrp else None,
-                (item.get("child_price_per_person") or {}).get("amount"),
-                (item.get("infant_price") or {}).get("amount"),
-                (item.get("single_supplement_per_person") or {}).get("amount"),
-                item.get("availability"),
-                "true" if item.get("departure_adjusted") else "false",
-                *includes.csv_cells(item.get("includes")),
-                *(item.get(k) for k in ("price_option_ref", "simulated_label")),  # 1.24 (AA-1447), 1.25 (AA-1471)
-            )
-        )
-    return out.getvalue()
-
-
-def filename(agency_name: str, currency: str, on: date) -> str:
-    """``aa-tariff-<agency slug>-<currency>-<date>.csv`` (ASCII only, for a Content-Disposition header)."""
-    slug = re.sub(r"[^a-z0-9]+", "-", agency_name.lower()).strip("-")[:40] or "agency"
-    return f"aa-tariff-{slug}-{currency.lower()}-{on.isoformat()}.csv"

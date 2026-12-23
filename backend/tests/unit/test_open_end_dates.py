@@ -76,7 +76,7 @@ async def test_the_tariff_prices_a_row_without_an_end_date(
     assert got == [(ref, *d) for ref in (refs or (None,)) for d in dates]
     assert out["unpriced"] == []
     lines = list(csv.DictReader(io.StringIO(tariff.to_csv(out))))
-    assert [r["valid_to"] for r in lines[:3]] == ["2026-11-30", "2027-01-31", "9999-12-31"]
+    assert [r["valid_to"] for r in lines[:3]] == ["2026-11-30", "2027-01-31", tariff.NO_END_DATE]  # AA-1477
 
 
 def test_tariff_entries_join_up_to_no_end_and_never_past_it() -> None:

@@ -18,12 +18,13 @@ numbers had no list page. They open the B2B desk tabs "Quotes" and "Holds" (``GE
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time
 from typing import Any
 
 import asyncpg
 
 from app.b2b import desk_filters
+from app.dates import end_bound
 
 MAX_PAGE = 200  # technical-constant: one desk page, as the other desk lists (not a business limit)
 
@@ -51,7 +52,8 @@ def day_start(value: date) -> datetime:
 
 def period_args(start: date | None, end: date | None) -> list[Any]:
     """The two bounds of :func:`where`: the first instant of ``start`` and the first instant after ``end``."""
-    return [day_start(start) if start else None, day_start(end + timedelta(days=1)) if end else None]
+    bound = end_bound(end) if end else None  # AA-1477: 9999-12-31 = no upper bound (never a day after it)
+    return [day_start(start) if start else None, day_start(bound) if bound else None]
 
 
 async def where(conn: asyncpg.Connection, *, include_test: bool) -> str:

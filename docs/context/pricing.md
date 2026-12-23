@@ -465,6 +465,16 @@ are the same file (`tariff.CSV_COLUMNS`, formula-injection safe). Staff page: Pr
 "View tariff" (`/pricing/agency-tiers/tariff?partner=<id>`: currency, Download CSV, Print; the print stylesheet in
 `app/globals.css` hides the shell).
 
+**One bad plan never fails the tariff; no end date (AA-1477, contract 1.27).** Each plan's rows (its cells, their
+price, the join of its pieces) are built inside a guard (`tariff.Skipped`): a plan that raises is left out, logged with
+its plan id and the reason, counted in `skipped` (agency and staff; staff also get `skipped_plans`, plan id + reason)
+and reported to Sentry once per build; the other plans still answer 200. A lost database connection or a systemic
+database error (a missing grant, table or column, a cancelled statement) still fails the whole read, and a build where
+every plan was left out answers 503 `unavailable`, never an empty 200 (the CRM keeps its last published prices). A row without an end date (stored `9999-12-31`, `app.dates.FOREVER`) reaches the agency as
+`valid_to: null` (JSON) and `no end date` (both CSVs); the staff JSON keeps the stored date. The "to" date filters
+(audit log, quote / hold lists, trip cases, proposals) take their exclusive bound from `app.dates.end_bound`:
+`9999-12-31` means no upper bound, never a day added to it.
+
 **What the price includes (AA-1369, contract 1.16; the business owner's answer of 2026-12-02: an AA tour price includes
 its hotels and meals and is a reference for the buyer)** (`app.b2b.includes`): every tariff row carries `includes`:
 `summary` ("4 nights BB, 2 dinners"), `hotel_nights` per board (a room component on day n is night n, on its

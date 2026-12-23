@@ -5,13 +5,14 @@ from __future__ import annotations
 import json
 import uuid
 from collections.abc import Callable, Iterable, Mapping
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time
 from typing import Any
 from zoneinfo import ZoneInfo
 
 import asyncpg
 
 from app import audit_names, paging
+from app.dates import end_bound
 
 MAX_PAGE = 200
 
@@ -125,8 +126,8 @@ def _record_filters(
         add("l.entity_id = {p}::uuid", entity_id)
     if date_from:
         add("l.created_at >= {p}", _day_start(date_from, tz))
-    if date_to:
-        add("l.created_at < {p}", _day_start(date_to + timedelta(days=1), tz))
+    if date_to and (bound := end_bound(date_to)) is not None:  # AA-1477: 9999-12-31 = no upper bound
+        add("l.created_at < {p}", _day_start(bound, tz))
 
 
 class _Where:

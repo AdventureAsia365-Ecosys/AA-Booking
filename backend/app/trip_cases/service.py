@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import logging
 import uuid
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time
 from typing import Any
 
 import asyncpg
@@ -20,6 +20,7 @@ from app import audit, paging
 from app.auth.staff import Staff
 from app.catalog import liveness
 from app.catalog.destinations import CATALOG_ERRORS
+from app.dates import end_bound
 from app.errors import Conflict, Invalid, NotFound
 from app.notifications import service as notifications
 from app.ops import supplier_bookings
@@ -117,6 +118,12 @@ def _day_start(value: date) -> datetime:
     return datetime.combine(value, time.min, tzinfo=UTC)
 
 
+def _end_start(end: date) -> datetime | None:
+    """The first instant after an inclusive "to" day; None for 9999-12-31 (no upper bound, AA-1477)."""
+    bound = end_bound(end)
+    return None if bound is None else _day_start(bound)
+
+
 async def resolve_case(conn: asyncpg.Connection, ref: str, *, lock: bool = False) -> Any:
     where, arg = _case_filter(ref)
     row = await conn.fetchrow(
@@ -186,8 +193,8 @@ def case_filter(
         add("tc.source_system = {p}", source)
     if created_from:
         add("tc.created_at >= {p}", _day_start(created_from))
-    if created_to:
-        add("tc.created_at < {p}", _day_start(created_to + timedelta(days=1)))
+    if created_to and (end := _end_start(created_to)) is not None:  # AA-1477: 9999-12-31 = no upper bound
+        add("tc.created_at < {p}", end)
     return " AND ".join(where), args
 
 

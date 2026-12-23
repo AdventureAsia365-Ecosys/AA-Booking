@@ -7,6 +7,7 @@ Reuses the AA-1360 and AA-1447 fixtures (two DMCs, a rate sheet package each). A
 
 from __future__ import annotations
 
+import json
 from collections.abc import AsyncIterator
 from datetime import timedelta
 from decimal import Decimal
@@ -15,7 +16,7 @@ import asyncpg
 import pytest
 import pytest_asyncio
 
-from app.b2b import dmc_choice
+from app.b2b import dmc_choice, tariff
 from app.catalog import cost_sheet
 from app.dates import FOREVER
 from app.supply import rate_sheet
@@ -136,20 +137,24 @@ async def test_a_price_without_an_end_date_never_breaks_what_an_agency_reads(
     dates = [
         ("low", TODAY.isoformat(), (HIGH_FROM - day).isoformat()),
         ("high", HIGH_FROM.isoformat(), (HIGH_TO - day).isoformat()),
-        ("low", HIGH_TO.isoformat(), FOREVER.isoformat()),
+        ("low", HIGH_TO.isoformat(), None),  # AA-1477 (1.27): no end date = null, never 9999-12-31
     ]
     for ref in refs:
         for band in {i["pax_min"] for i in rows}:
             mine = [i for i in rows if i["price_option_ref"] == ref and i["pax_min"] == band]
             assert [(i["season"], i["valid_from"], i["valid_to"]) for i in mine] == dates
     csv = await c.get("/b2b/v1/tariff", params={"format": "csv"}, headers=_m2m(m2m))
-    assert csv.status_code == 200 and FOREVER.isoformat() in csv.text
+    assert csv.status_code == 200 and "9999" not in csv.text and tariff.NO_END_DATE in csv.text  # AA-1477
+    assert "9999" not in json.dumps(whole) and "9999" not in json.dumps(one)
 
-    # The same tariff as staff read it (Pricing > Agency tiers), with nothing left unpriced.
+    # The same tariff as staff read it (Pricing > Agency tiers), with nothing left unpriced; AA-1477: the staff JSON
+    # keeps the stored date and says what it left out (nothing here).
     partner = await admin.fetchval("SELECT id::text FROM booking.b2b_partners LIMIT 1")
     staff = await _ok(await c.get(f"/pricing/partner-tariffs/{partner}", headers=_staff(cis, ADMIN)))
     assert [i for i in staff["items"] if i["tour"]["source_id"] == SOURCE_ID]
     assert [u for u in staff["unpriced"] if u["tour"]["source_id"] == SOURCE_ID] == []
+    assert FOREVER.isoformat() in {i["valid_to"] for i in staff["items"] if i["tour"]["source_id"] == SOURCE_ID}
+    assert (staff["skipped"], staff["skipped_plans"], whole["skipped"]) == (0, [], 0)
 
     # Products and a quote per DMC option.
     assert [o["price_option_ref"] for o in await _options(c, m2m)] == refs
