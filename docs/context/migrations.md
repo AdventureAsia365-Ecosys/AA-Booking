@@ -1021,3 +1021,11 @@ A **contract** file (MIG-4; the code PR raises readiness to it). `booking.settin
 `settings_update_guard` lets role `booking` change this row too (with `workqueue` and `role_tabs`). One Pricing > Policy
 parameter, section prices, pricing group, version 1 made by the migration and approved by another actor:
 `rehearsal_set_max` = 50 (1-100). No new table, no personal data.
+
+### `bk-107` (AA-1466: the operating DMC of a quote line — needs `bk-008`, `bk-019`)
+
+A **contract** file (MIG-4; the code PR raises readiness to it). `booking.b2b_quote_lines.operating_supplier_id`
+(uuid, NULL, FK `booking.suppliers`, CHECK: a `trip_plan` line only, partial index): the DMC that operates the sale as
+quoted, the DMC of the price option the line was priced by, else the tour's operating DMC at the quote. Quote lines
+stay append-only, so a later DMC change never moves it. NULL on lines quoted before bk-107 (readers fall back to
+`trip_plans.supplier_id`). No new table, no personal data.
