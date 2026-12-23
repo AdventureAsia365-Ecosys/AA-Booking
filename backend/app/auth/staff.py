@@ -278,6 +278,10 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # Finance reads it, admin backs up; sales and contracting see margins at price time (pricing.read) but not the
     # realised profit (proposed default, to confirm with the business owner). Not in preview sessions.
     "profit.read": frozenset({"admin", "finance"}),
+    # AA-1364 (bk-108, PR-33 step 10): close a completed trip case once its supplier bills and agency invoices are
+    # paid, storing its final margin. Finance and the administrator (the standard roles, AA-1451); an approve-class
+    # name, so a custom role can never hold it (custom_roles.APPROVE_SUFFIX). Not in preview sessions.
+    "trip_case.approve_close": frozenset({"admin", "finance"}),
     # AA-1091 (bk-050, root ADR 0005b d6 / d15, Q5): the pricing policy parameters (quote validity, surcharge rules,
     # auto-publish threshold, deposits, ...). Everyone who prices or bills reads them; contracting and finance propose
     # a change; the administrator approves the price parameters (AA-1451; contracting before) and finance (admin

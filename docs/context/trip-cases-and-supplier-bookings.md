@@ -41,6 +41,21 @@
   The daily job `bk_open_lines_alert` tells staff (`trip_case.open_lines`, once per trip and ops day) about the open
   lines of B2B trips starting within `open_lines_alert_days` (seeded 14).
 - Writes on a cancelled / completed case are 409 `case_closed`; an inactive assignee is 422 `staff_not_assignable`.
+- **Case close and settlement** (AA-1364, bk-108; PR-33 step 10; `app.ops.case_close`): a `completed` B2B case with a
+  confirmed hold is **closed** by finance or the administrator (`trip_case.approve_close`, approve class: never a custom
+  role) once every supplier bill of the case (by `trip_case_id` or a line on one of its supplier bookings; cancelled
+  aside) is `paid`, every agency invoice line of its hold is on a `paid` invoice and at least one line bills it. `POST
+  /booking/trip-cases/{ref}/close` stores one row of `booking.trip_case_closures` (append-only, one per case) and an
+  audit row `trip_case.closed`; otherwise 409 `case_close_blocked` in staff wording with `open_bills`,
+  `open_invoices`, `fx_missing` and `reasons` (or `case_not_completed`, `case_already_closed`, `not_a_b2b_booking`).
+  The margin is computed from stored money in the case currency: `received` (paid agency invoice lines of the hold,
+  before tax) - `supplier_cost` (paid bills, in full: AA never absorbs a supplier fee, so a loss is stored as a loss)
+  - `shared_cost` (`v_case_profit.shared_cost_usd`). Other currencies go through USD: a bill's own snapshot rate, the
+  quote's locked case rate, else the approved rate in force today (ops time zone); `fx_basis` keeps every rate and
+  every amount counted. No threshold or tolerance. `GET …/close` (`profit.read`) answers the stored closure, or the
+  blockers and the margin a close would store; the Suppliers tab shows it as the "Close and settle" card. The status
+  stays `completed` (a closure row, not a new status); the bk-108 guard then refuses a new bill on the case and a
+  status / amount / currency change of its bills (a voided payout included).
 - `GET /booking/trip-checks` also returns `counts` (open / overdue / done / not applicable / all under the same owner,
   check, case and search filters; overdue = open and due before today, as the board) and, per row, the trip's
   `checks` (total / done / not applicable) and `sales_name` (AA-996: the page's status tabs, progress and drawer

@@ -31,6 +31,7 @@ import {
 } from "@/lib/api/supplierBookings";
 import type { TripCaseDetail } from "@/lib/api/types";
 import { agencyOpsApi } from "@/lib/api/agencyOps";
+import { CaseCloseCard } from "./CaseCloseCard";
 import { CostVsBilled } from "./CostVsBilled";
 import { SupplierGroups } from "./SupplierGroups";
 import { PretravelCard } from "./PretravelCard";
@@ -357,6 +358,7 @@ export function SuppliersTab({ c }: { c: TripCaseDetail }) {
       )}
 
       <CostVsBilled c={c} />
+      <CaseCloseCard c={c} />
 
       {dialog?.kind === "confirm" && <ConfirmBooking b={dialog.b} documents={!!data?.documents_allowed} onClose={close} onDone={refresh} />}
       {dialog?.kind === "decline" && <DeclineBooking b={dialog.b} onClose={close} onDone={refresh} />}

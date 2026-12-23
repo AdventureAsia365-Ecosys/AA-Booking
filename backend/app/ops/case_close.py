@@ -1,0 +1,441 @@
+"""Case close and settlement (AA-1364, bk-108; Jira PR-33 step 10 of the B2B flow).
+
+A B2B trip case that is ``completed`` (the day after its end date, :mod:`app.ops.lifecycle`) is **closed** by finance or
+an administrator (``trip_case.approve_close``) once its money has moved:
+
+- every supplier bill of the case (bills of the case, or with a line on one of its supplier bookings; cancelled ones
+  aside) is ``paid``: a bill still ``received`` or ``approved`` blocks the close (409 ``case_close_blocked``, the open
+  bills listed);
+- every agency invoice line that bills the case's hold is on a ``paid`` invoice, and at least one line bills it.
+
+Closing stores one row of ``booking.trip_case_closures`` (final: role ``booking`` has no UPDATE or DELETE, and the
+bk-108 guard keeps the case's bills as they were paid) and writes an audit row. The margin is computed from stored
+money only, in the case currency:
+
+- ``received`` = the lines (before tax) of the agency's paid invoices that bill the case's hold;
+- ``supplier_cost`` = the paid supplier bills of the case, in full (AA never absorbs a supplier fee, AA-1416: there is
+  no write-off, a supplier's fee is a cost like any other and the margin shows it);
+- ``shared_cost`` = the case's share of departure costs (``booking.v_case_profit.shared_cost_usd``);
+- ``margin`` = received - supplier_cost - shared_cost (a loss is stored as it is).
+
+FX: an amount in another currency is brought into the case currency through USD at a rate per USD: a bill's own
+snapshot rate (``supplier_bills.fx_rate_per_usd``) when it has one, the case currency's rate locked on the quote
+(``v_case_profit.fx_rate_per_usd``), else the approved rate in force today (ops time zone; :data:`FX_SQL` of
+:mod:`app.pricing.repository`). Each converted amount is rounded to the cent, then summed. A currency without a rate
+blocks the close (``fx_missing``). The basis (every rate, its date and source, and every bill and invoice line counted
+with its converted amount) is stored with the closure. No threshold or tolerance: amounts are compared exactly.
+
+Reads need ``profit.read`` (admin, finance). Staff only, never in ``booking.b2b.v1``.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Any
+from zoneinfo import ZoneInfo
+
+import asyncpg
+
+from app import audit
+from app.auth.staff import Staff
+from app.errors import Conflict, Forbidden, NotFound
+from app.ops import lifecycle
+from app.ops.supplier_bills import _uuid, jsonable
+from app.pricing import repository
+
+CENT = Decimal("0.01")
+USD = "USD"
+CLOSE_PERMISSION = "trip_case.approve_close"
+READ_PERMISSION = "profit.read"
+
+CASE_SQL = """
+SELECT tc.id::text AS id, tc.code, tc.status, tc.channel, tc.currency, tc.end_date,
+       h.id::text AS hold_id
+  FROM booking.trip_cases tc
+  LEFT JOIN booking.b2b_holds h ON h.trip_case_id = tc.id AND h.status = 'confirmed'
+ WHERE {where} AND tc.deleted_at IS NULL
+"""
+
+PROFIT_SQL = """
+SELECT currency, fx_rate_per_usd, coalesce(shared_cost_usd, 0) AS shared_cost_usd
+  FROM booking.v_case_profit WHERE trip_case_id = $1::uuid
+"""
+
+BILLS_SQL = """
+SELECT b.id::text AS id, b.code, b.status, b.currency::text AS currency, b.amount, b.due_date, b.fx_rate_per_usd,
+       b.fx_as_of, s.company_name AS supplier_name
+  FROM booking.supplier_bills b
+  JOIN booking.suppliers s ON s.id = b.supplier_id
+ WHERE b.status <> 'cancelled'
+   AND (b.trip_case_id = $1::uuid
+        OR EXISTS (SELECT 1 FROM booking.supplier_bill_items it
+                     JOIN booking.supplier_bookings sb ON sb.id = it.supplier_booking_id
+                    WHERE it.bill_id = b.id AND sb.trip_case_id = $1::uuid))
+ ORDER BY b.code
+"""
+
+INVOICE_LINES_SQL = """
+SELECT i.id::text AS invoice_id, i.number, i.status, i.currency::text AS currency, i.due_date, l.line_no,
+       l.line_role, l.amount
+  FROM booking.agency_invoice_line l
+  JOIN booking.agency_invoice i ON i.id = l.invoice_id
+ WHERE l.source_hold_id = $1::uuid AND NOT l.voided AND i.status <> 'void'
+ ORDER BY i.created_at, l.line_no
+"""
+
+CLOSURE_SQL = """
+SELECT c.currency::text AS currency, c.received, c.supplier_cost, c.shared_cost, c.margin, c.fx_basis, c.closed_by,
+       c.closed_at, su.name AS closed_by_name
+  FROM booking.trip_case_closures c
+  LEFT JOIN booking.staff_users su ON su.cis_user_id = c.closed_by
+ WHERE c.trip_case_id = $1::uuid
+"""
+
+INSERT_SQL = """
+INSERT INTO booking.trip_case_closures (trip_case_id, currency, received, supplier_cost, shared_cost, margin, fx_basis,
+                                        closed_by)
+VALUES ($1::uuid, $2, $3, $4, $5, $6, $7::jsonb, $8)
+"""
+
+
+class FxMissing(Exception):
+    """A currency to convert has no rate per USD."""
+
+    def __init__(self, currencies: set[str]) -> None:
+        super().__init__(", ".join(sorted(currencies)))
+        self.currencies = currencies
+
+
+@dataclass
+class Rates:
+    """Rates per USD by currency: ``{currency: (rate, as_of, source)}``; USD is always 1."""
+
+    known: dict[str, tuple[Decimal, date | None, str]] = field(default_factory=dict)
+    used: dict[str, dict[str, Any]] = field(default_factory=dict)
+    missing: set[str] = field(default_factory=set)
+
+    def get(self, currency: str, own: tuple[Decimal, date | None, str] | None = None) -> Decimal | None:
+        if currency == USD:
+            return Decimal(1)
+        found = own or self.known.get(currency)
+        if found is None:
+            self.missing.add(currency)
+            return None
+        rate, as_of, source = found
+        if own is None:
+            self.used[currency] = {"rate_per_usd": rate, "as_of": as_of, "source": source}
+        return rate
+
+
+def _wire(value: Any) -> Any:
+    """Decimals and dates as strings, so the value travels as JSON (a 409's extra fields, the stored basis)."""
+    return json.loads(json.dumps(jsonable(value), default=str))
+
+
+def convert(amount: Decimal, from_rate: Decimal, to_rate: Decimal) -> Decimal:
+    """``amount`` at ``from_rate`` units per USD, in the currency of ``to_rate`` units per USD, to the cent."""
+    return (Decimal(amount) / from_rate * to_rate).quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+def blockers(bills: list[dict[str, Any]], lines: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    """What keeps a case from closing: the supplier bills not paid yet and the agency invoices not paid yet (one entry
+    per invoice), plus ``agency_not_invoiced`` when no invoice line bills the booking at all."""
+    open_bills = [
+        {
+            "id": b["id"],
+            "code": b["code"],
+            "status": b["status"],
+            "supplier_name": b["supplier_name"],
+            "currency": b["currency"],
+            "amount": b["amount"],
+            "due_date": b["due_date"],
+        }
+        for b in bills
+        if b["status"] != "paid"
+    ]
+    invoices: dict[str, dict[str, Any]] = {}
+    for line in lines:
+        if line["status"] == "paid":
+            continue
+        inv = invoices.setdefault(
+            line["invoice_id"],
+            {
+                "id": line["invoice_id"],
+                "number": line["number"],
+                "status": line["status"],
+                "currency": line["currency"],
+                "amount": Decimal(0),
+                "due_date": line["due_date"],
+            },
+        )
+        inv["amount"] += Decimal(line["amount"])
+    return {
+        "open_bills": open_bills,
+        "open_invoices": list(invoices.values()),
+        "not_invoiced": [] if lines else [{"reason": "agency_not_invoiced"}],
+    }
+
+
+def settle(
+    currency: str,
+    case_rate: tuple[Decimal, date | None, str] | None,
+    bills: list[dict[str, Any]],
+    lines: list[dict[str, Any]],
+    shared_cost_usd: Decimal,
+    in_force: dict[str, tuple[Decimal, date | None, str]],
+) -> dict[str, Any]:
+    """The settlement of a case from its paid bills, its paid agency invoice lines and its share of departure costs,
+    in ``currency``. ``case_rate`` is the case currency's locked quote rate (or None); ``in_force`` the approved rates
+    in force by currency. Raises :class:`FxMissing` when an amount cannot be converted."""
+    rates = Rates(known=dict(in_force))
+    if case_rate is not None:
+        rates.known[currency] = case_rate
+    target: Decimal | None = None
+
+    def target_rate() -> Decimal | None:
+        nonlocal target
+        if target is None:
+            target = rates.get(currency)
+        return target
+
+    def in_case(amount: Decimal, cur: str, own: tuple[Decimal, date | None, str] | None = None) -> Decimal | None:
+        if cur == currency:
+            return Decimal(amount)
+        src, dst = rates.get(cur, own), target_rate()
+        return None if src is None or dst is None else convert(amount, src, dst)
+
+    counted_bills, supplier_cost = [], Decimal(0)
+    for b in bills:
+        if b["status"] != "paid":
+            continue
+        own = (
+            (Decimal(b["fx_rate_per_usd"]), b["fx_as_of"], "bill")
+            if b["fx_rate_per_usd"] is not None and b["currency"] != USD
+            else None
+        )
+        value = in_case(Decimal(b["amount"]), b["currency"], own)
+        counted_bills.append(
+            {
+                "code": b["code"],
+                "currency": b["currency"],
+                "amount": b["amount"],
+                "rate_per_usd": own[0] if own and b["currency"] != currency else None,
+                "rate_as_of": own[1] if own and b["currency"] != currency else None,
+                "amount_in_case_currency": value,
+            }
+        )
+        supplier_cost += value or 0
+    counted_lines, received = [], Decimal(0)
+    for line in lines:
+        if line["status"] != "paid":
+            continue
+        value = in_case(Decimal(line["amount"]), line["currency"])
+        counted_lines.append(
+            {
+                "invoice": line["number"],
+                "line_no": line["line_no"],
+                "role": line["line_role"],
+                "currency": line["currency"],
+                "amount": line["amount"],
+                "amount_in_case_currency": value,
+            }
+        )
+        received += value or 0
+    shared = Decimal(0)
+    if shared_cost_usd:
+        dst = target_rate()
+        shared = convert(Decimal(shared_cost_usd), Decimal(1), dst) if dst is not None else Decimal(0)
+    if rates.missing:
+        raise FxMissing(rates.missing)
+    basis = {
+        "case_currency": currency,
+        "rates_per_usd": rates.used,
+        "bills": counted_bills,
+        "invoice_lines": counted_lines,
+        "shared_cost_usd": Decimal(shared_cost_usd or 0),
+    }
+    margin = received - supplier_cost - shared
+    return {
+        "currency": currency,
+        "received": received,
+        "supplier_cost": supplier_cost,
+        "shared_cost": shared,
+        "margin": margin,
+        "margin_pct": (margin / received * 100).quantize(CENT, rounding=ROUND_HALF_UP) if received else None,
+        "fx_basis": basis,
+    }
+
+
+def _closure_out(row: Any) -> dict[str, Any]:
+    out = dict(row)
+    basis = out.get("fx_basis")
+    out["fx_basis"] = json.loads(basis) if isinstance(basis, str) else basis
+    received, margin = Decimal(out["received"]), Decimal(out["margin"])
+    out["margin_pct"] = (margin / received * 100).quantize(CENT, rounding=ROUND_HALF_UP) if received else None
+    out["closed_by"] = {"id": out.pop("closed_by"), "name": out.pop("closed_by_name")}
+    return out
+
+
+async def _case(conn: asyncpg.Connection, ref: str, *, lock: bool = False) -> Any:
+    ident = _uuid(ref)
+    sql = CASE_SQL.format(where="tc.id = $1::uuid" if ident else "tc.code = $1") + (" FOR UPDATE OF tc" if lock else "")
+    row = await conn.fetchrow(sql, ident or (ref or "").strip().upper())
+    if row is None:
+        raise NotFound("trip_case_not_found", f"trip case {ref} not found")
+    return row
+
+
+async def _today(conn: asyncpg.Connection) -> date:
+    tz = await lifecycle.ops_timezone(conn)
+    return datetime.now(UTC).astimezone(ZoneInfo(tz)).date()
+
+
+async def _evaluate(conn: asyncpg.Connection, case: Any) -> dict[str, Any]:
+    """Blockers and, when nothing blocks, the settlement of an open case."""
+    bills = [dict(r) for r in await conn.fetch(BILLS_SQL, case["id"])]
+    lines = [dict(r) for r in await conn.fetch(INVOICE_LINES_SQL, case["hold_id"])] if case["hold_id"] else []
+    found = blockers(bills, lines)
+    reasons: list[str] = []
+    if case["channel"] != "b2b" or not case["hold_id"]:
+        reasons.append("not_a_b2b_booking")
+    if case["status"] != "completed":
+        reasons.append("case_not_completed")
+    if found["open_bills"]:
+        reasons.append("supplier_bills_open")
+    if found["open_invoices"]:
+        reasons.append("agency_invoices_open")
+    if found["not_invoiced"] and case["hold_id"]:
+        reasons.append("agency_not_invoiced")
+    profit = await conn.fetchrow(PROFIT_SQL, case["id"])
+    currency = (case["currency"] or (profit["currency"] if profit else None) or "").strip() or None
+    settlement = None
+    missing: list[str] = []
+    if currency is None:
+        reasons.append("case_currency_missing")
+    elif case["hold_id"]:
+        locked = profit["fx_rate_per_usd"] if profit else None
+        case_rate = (Decimal(locked), None, "quote") if locked is not None and currency != USD else None
+        wanted = {b["currency"] for b in bills} | {line["currency"] for line in lines} | {currency}
+        today = await _today(conn)
+        in_force = {
+            cur: (dated.rate.rate_per_usd, dated.as_of, "fx_rates")
+            for cur, dated in (await repository.fx_rates_in_force(conn, wanted, today)).items()
+        }
+        try:
+            settlement = settle(
+                currency, case_rate, bills, lines, Decimal(profit["shared_cost_usd"] if profit else 0), in_force
+            )
+        except FxMissing as exc:
+            missing = sorted(exc.currencies)
+            reasons.append("fx_missing")
+    return {
+        "reasons": reasons,
+        "open_bills": found["open_bills"],
+        "open_invoices": found["open_invoices"],
+        "fx_missing": missing,
+        "settlement": settlement,
+    }
+
+
+async def preview(conn: asyncpg.Connection, staff: Staff, ref: str) -> dict[str, Any]:
+    """``GET /booking/trip-cases/{ref}/close``: the stored closure of a closed case, else what blocks the close and the
+    settlement a close would store now."""
+    if not staff.can(READ_PERMISSION):
+        raise Forbidden("forbidden", "the case close shows the margin: it needs profit.read")
+    case = await _case(conn, ref)
+    head = {"trip_case": {"id": case["id"], "code": case["code"], "status": case["status"]}}
+    stored = await conn.fetchrow(CLOSURE_SQL, case["id"])
+    if stored is not None:
+        return jsonable({**head, "closed": True, "closure": _closure_out(stored), "can_close": False, "blockers": None})
+    ev = await _evaluate(conn, case)
+    return jsonable(
+        {
+            **head,
+            "closed": False,
+            "closure": None,
+            "can_close": not ev["reasons"] and staff.can(CLOSE_PERMISSION),
+            "blockers": {k: ev[k] for k in ("reasons", "open_bills", "open_invoices", "fx_missing")},
+            "preview": ev["settlement"],
+        }
+    )
+
+
+def _refusal(ev: dict[str, Any]) -> Conflict:
+    """409 ``case_close_blocked`` in staff wording, with the open bills and invoices."""
+    parts: list[str] = []
+    if ev["open_bills"]:
+        n = len(ev["open_bills"])
+        codes = ", ".join(b["code"] for b in ev["open_bills"])
+        parts.append(f"{n} supplier bill{'s are' if n > 1 else ' is'} not paid yet ({codes})")
+    if ev["open_invoices"]:
+        n = len(ev["open_invoices"])
+        names = ", ".join(i["number"] or "draft" for i in ev["open_invoices"])
+        parts.append(f"{n} agency invoice{'s are' if n > 1 else ' is'} not paid yet ({names})")
+    if "agency_not_invoiced" in ev["reasons"]:
+        parts.append("the agency has not been invoiced for this booking")
+    if ev["fx_missing"]:
+        parts.append(f"no approved FX rate for {', '.join(ev['fx_missing'])}")
+    if "case_currency_missing" in ev["reasons"]:
+        parts.append("the trip has no currency")
+    message = "This trip cannot be closed yet: " + "; ".join(parts) + "."
+    return Conflict(
+        "case_close_blocked",
+        message,
+        reasons=ev["reasons"],
+        open_bills=_wire(ev["open_bills"]),
+        open_invoices=_wire(ev["open_invoices"]),
+        fx_missing=ev["fx_missing"],
+    )
+
+
+async def close(conn: asyncpg.Connection, staff: Staff, ref: str) -> dict[str, Any]:
+    """``POST /booking/trip-cases/{ref}/close`` (inside the caller's transaction): lock the case, refuse what is not
+    settled, store the closure and its audit row."""
+    if not staff.can(CLOSE_PERMISSION):
+        raise Forbidden("forbidden", "closing a trip needs trip_case.approve_close (finance or an administrator)")
+    case = await _case(conn, ref, lock=True)
+    if await conn.fetchval("SELECT 1 FROM booking.trip_case_closures WHERE trip_case_id = $1::uuid", case["id"]):
+        raise Conflict("case_already_closed", f"Trip {case['code']} is already closed.")
+    if case["channel"] != "b2b" or not case["hold_id"]:
+        raise Conflict(
+            "not_a_b2b_booking", f"Trip {case['code']} is not a confirmed agency booking: it has nothing to settle."
+        )
+    if case["status"] != "completed":
+        raise Conflict(
+            "case_not_completed",
+            f"Trip {case['code']} can be closed only once it is completed (it is {case['status'].replace('_', ' ')}).",
+            status=case["status"],
+        )
+    ev = await _evaluate(conn, case)
+    if ev["reasons"] or ev["settlement"] is None:
+        raise _refusal(ev)
+    s = ev["settlement"]
+    basis = json.dumps(_wire(s["fx_basis"]))
+    await conn.execute(
+        INSERT_SQL,
+        case["id"],
+        s["currency"],
+        s["received"],
+        s["supplier_cost"],
+        s["shared_cost"],
+        s["margin"],
+        basis,
+        staff.cis_user_id,
+    )
+    after = {k: s[k] for k in ("currency", "received", "supplier_cost", "shared_cost", "margin")}
+    await audit.record(
+        conn,
+        actor_type="staff",
+        actor_ref=staff.cis_user_id,
+        action="trip_case.closed",
+        entity_type="trip_case",
+        entity_id=case["id"],
+        after=jsonable(after),
+        entity_label=case["code"],
+        summary=f"Closed {case['code']}: margin {s['margin']} {s['currency']} (received {s['received']}, supplier cost "
+        f"{s['supplier_cost']}, shared cost {s['shared_cost']})",
+    )
+    return await preview(conn, staff, case["id"])

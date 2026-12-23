@@ -122,6 +122,7 @@ REQUIRED_SCHEMA_VERSIONS: tuple[str, ...] = (
     "bk-105",  # AA-1438: tour_dmc_confirm_max (bulk confirm cap of the suggested tour DMCs); MIG-4
     "bk-106",  # AA-1471: settings row rehearsal_set, rehearsal_set_max (the pilot rehearsal set); MIG-4
     "bk-107",  # AA-1466: b2b_quote_lines.operating_supplier_id (the DMC of the sale as quoted); MIG-4
+    "bk-108",  # AA-1364: trip_case_closures (case close and settlement), closed-case supplier bill guard; MIG-4
 )
 REQUIRED_SCHEMA_VERSION = max(REQUIRED_SCHEMA_VERSIONS)
 
