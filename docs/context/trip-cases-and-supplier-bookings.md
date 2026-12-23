@@ -201,8 +201,12 @@ season's rates; the readiness report keeps 365 days), N3 a supplier
   covers the exact N1 / N3-supplier findings listed when it was made, until it expires (default 14 days, at most 30:
   pricing policy, section operations) or is revoked; a new finding blocks again; a missing rate or an inactive item can
   never be covered. The quote line records the exception that covered it (`operable_override_id`); confirming its hold
-  adds an open custom trip check "Sold under a sale exception: book by hand what is missing (…)". **The quote is the
-  only gate**: placing and confirming a hold do not check again (a quote lives `quote_validity_days`).
+  adds an open custom trip check "Sold under a sale exception: book by hand what is missing (…)". **Checked again at
+  the hold and the confirm** (AA-1466, S318 audit BK-06; `app/b2b/sale_dmc.py`): placing and confirming a hold run
+  the same gate on the stored quote lines, fixed-departure and hand-priced lines included, and refuse 409
+  `not_operable` naming the line (`line_refs`), never a supplier code; nothing is held or booked. Each line is judged
+  as it was sold: the operator check reads the DMC the line stores (`operating_supplier_id`), not the tour's, and a
+  line priced by another DMC's package (the agency's price option) is judged on that package (its rates, its state).
 
 ## Invoices and manual payments (AA-682 S3, bk-028): retired (AA-1046)
 

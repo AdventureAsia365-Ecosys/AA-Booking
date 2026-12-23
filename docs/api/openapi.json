@@ -12529,6 +12529,20 @@
             "title": "Lines",
             "type": "array"
           },
+          "lines_to_repick": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RepickLine"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lines To Repick"
+          },
           "price_hash": {
             "pattern": "^[a-f0-9]{64}$",
             "title": "Price Hash",
@@ -13922,6 +13936,68 @@
           "message"
         ],
         "title": "RemindResult",
+        "type": "object"
+      },
+      "RepickLine": {
+        "additionalProperties": false,
+        "description": "1.26 (AA-1466): a line priced by a price option AA no longer offers: not priced, not in ``lines``, never switched\nto another option. The agency picks again (``price_options``, the default first) and re-quotes.",
+        "properties": {
+          "line_ref": {
+            "maxLength": 64,
+            "title": "Line Ref",
+            "type": "string"
+          },
+          "price_options": {
+            "items": {
+              "$ref": "#/components/schemas/RepickOption"
+            },
+            "maxItems": 50,
+            "title": "Price Options",
+            "type": "array"
+          },
+          "reason": {
+            "const": "price_option_withdrawn",
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "line_ref",
+          "reason",
+          "price_options"
+        ],
+        "title": "RepickLine",
+        "type": "object"
+      },
+      "RepickOption": {
+        "additionalProperties": false,
+        "description": "1.26 (AA-1466): one price option the agency may pick instead, with the line's price at it now (null when it\ncannot be priced now). Never a DMC's identity.",
+        "properties": {
+          "b2b_price": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "default": {
+            "title": "Default",
+            "type": "boolean"
+          },
+          "price_option_ref": {
+            "maxLength": 64,
+            "title": "Price Option Ref",
+            "type": "string"
+          }
+        },
+        "required": [
+          "price_option_ref",
+          "default"
+        ],
+        "title": "RepickOption",
         "type": "object"
       },
       "RequestCounts": {

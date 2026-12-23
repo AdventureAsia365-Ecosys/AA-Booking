@@ -255,8 +255,8 @@ class Quote(Strict):
     price_hash: str = Field(pattern=r"^[a-f0-9]{64}$")
     lines: list[QuoteLine]
     total_b2b_price: Money
-    # 1.3 (AA-1037 G1): the policy a confirm today would lock; null when no approved policy is in force.
-    cancellation_policy: CancellationPolicy | None = None
+    cancellation_policy: CancellationPolicy | None = None  # 1.3 (AA-1037 G1): what a confirm today locks; null: none
+    lines_to_repick: list[b2b_types.RepickLine] | None = Field(default=None, exclude_if=lambda v: v is None)  # 1.26
 
 
 class FxRate(Strict):
@@ -645,18 +645,19 @@ async def create_quote(body: QuoteRequest, ctx: CanQuote) -> dict:
     # AA-1189 D2: a tp: line outside the agency's assortment is 409 not_offered before anything is priced (the staff
     # desk prices through quotes.quote_in itself: AA's own sale on the agency's behalf is not refused).
     # AA-1356 (PR-33 R1): a line naming a fixed departure is 422 invalid while departures are not offered to agencies.
-    # AA-1447 (1.24): a DMC-package tour line is priced by the agency's picked option, else its default (422 else).
+    # AA-1447 (1.24): a DMC-package tour line is priced by the agency's picked option, else its default (422 else);
+    # AA-1466 (1.26): a line naming an option AA withdrew is not priced: it waits for the agency to pick again.
     today = datetime.now(UTC).date()
     async with ctx.pool.acquire() as conn:
         await assortment.require_offered(conn, ctx.partner_id, [(x.line_ref, x.component_id) for x in body.lines])
         await departures.require_offered(conn, [(x.line_ref, x.departure_id) for x in body.lines], today)
         await supplier_requests.require_timings(conn) if body.request_suppliers else None
-        lines, picked = await dmc_choice.ask_lines(conn, ctx.partner_id, body.lines, today)
+        lines, picked, withdrawn = await dmc_choice.ask_lines(conn, ctx.partner_id, body.lines, today, repick=True)
     quote = await quotes.create_quote(
         ctx.pool, partner_id=ctx.partner_id, client_id=ctx.caller.client_id, proposal_ref=body.proposal_ref,
         proposal_version=body.proposal_version, currency=body.currency, lines=lines,
     )  # fmt: skip
-    await dmc_choice.finish_quote(ctx.pool, body.lines, quote, picked)
+    await dmc_choice.finish_quote(ctx.pool, body.lines, quote, picked, withdrawn=withdrawn, partner_id=ctx.partner_id)
     return await supplier_requests.attach_to_quote(ctx, body.proposal_ref, quote) if body.request_suppliers else quote
 
 

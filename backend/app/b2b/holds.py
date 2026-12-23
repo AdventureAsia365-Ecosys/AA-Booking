@@ -74,7 +74,7 @@ from app.b2b import (
     hold_answer,
     plan_span,
     room_hold,
-    served,
+    sale_dmc,
     supplier_request_hold_end,
 )
 from app.b2b.components import PREFIX_PLAN, PREFIX_ROOM, PREFIX_SERVICE, parse_component
@@ -142,7 +142,7 @@ KIND_LABELS = {"trip_plan": "Trip plan", "hotel_room": "Hotel room"}
 QUOTE_LINES_SQL = """
 SELECT line_no, line_ref, component_id, component_kind, service_date, nights, pax_adult, pax_child,
        departure_id::text AS departure_id, net_cost_usd, supplier_rate_ids::text[] AS supplier_rate_ids, availability,
-       price_version_id
+       price_version_id, operating_supplier_id::text AS operating_supplier_id, quote_id::text AS quote_id
 FROM booking.b2b_quote_lines WHERE quote_id = $1::uuid ORDER BY line_no
 """
 
@@ -430,8 +430,8 @@ async def _create(
     # answer).
     await check_credit(conn, caller)
     lines = await conn.fetch(QUOTE_LINES_SQL, quote["id"])
-    # AA-986 L5: no new hold on a tour that left the catalog (a replay still answers); AA-1189 D2: nor off-assortment
-    await served.require_served(conn, [(r["line_ref"], r["component_id"]) for r in lines], sale=caller)
+    # AA-986 L5: no new hold on a tour that left the catalog (a replay still answers); AA-1189 D2: nor off-assortment;
+    await sale_dmc.require_at_hold(conn, caller, quote, lines, now)  # AA-1466: nor a sale that changed since the quote
     await _check_rehold_limit(conn, caller, proposal_ref, now)
     asks = [
         departures.SeatAsk(
@@ -721,8 +721,8 @@ async def confirm_in(
     if price_hash in replaced:  # a live hold only: a rise the agency has not seen (ADR 0024 7d)
         await final_quote.refuse_unseen_rise(conn, hold["id"], price_hash, quote)
     lines = await conn.fetch(QUOTE_LINES_SQL, quote["id"])
-    # AA-986 L5: never sell a tour that left the catalog (AA-1189 D2: nor outside the agency's assortment).
-    await served.require_served(conn, [(r["line_ref"], r["component_id"]) for r in lines], sale=caller)
+    # AA-986 L5: never sell a tour that left the catalog (AA-1189 D2: nor outside the agency's assortment; AA-1466: nor
+    await sale_dmc.require_at_confirm(conn, caller, lines, datetime.now(UTC))  # one that cannot operate, N1-N3)
     held = await conn.fetch(LINES_SQL, hold["id"])
     await _recheck_under_lock(conn, hold, held)
     found = await confirm_gate.require(conn, hold, held, caller, supplier_override)  # AA-1358: suppliers said yes

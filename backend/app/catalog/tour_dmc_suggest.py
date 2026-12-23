@@ -45,7 +45,8 @@ from app import audit
 from app.auth.e2e_staff import E2E_PRICING_MAKER_EMAIL
 from app.auth.e2e_staff_sql import COMPONENTS_OK, MAKER, PACKAGES_OK, PRICED, SUPPLIER_JOIN
 from app.auth.staff import Staff
-from app.catalog import liveness
+from app.b2b import sale_dmc
+from app.catalog import cost_sheet, liveness
 from app.errors import Invalid, Unavailable
 from app.pricing import policy_params_price_versions as keys
 from app.pricing import policy_values
@@ -348,11 +349,17 @@ async def confirm(
 
 async def undo(conn: asyncpg.Connection, staff: Staff, batch_id: str) -> dict[str, Any]:
     """Clear the supplier of every plan of one confirm whose supplier is still the confirmed one (a plan changed since
-    keeps its supplier: ``changed_since``). Run in a transaction."""
+    keeps its supplier: ``changed_since``; AA-1466: a plan with a live agency sale keeps it: ``held_by_agency``). Run
+    in a transaction."""
     rows = await conn.fetch(BATCH_SQL, CONFIRMED, batch_id)
     results: list[dict[str, Any]] = []
     undone = 0
+    # AA-1466: a tour an agency holds or has booked keeps its DMC (its sale was quoted with it).
+    held = {s["plan_id"] for s in await sale_dmc.live_sales(conn, [r["plan_id"] for r in rows], cost_sheet.today())}
     for r in rows:
+        if r["plan_id"] in held:
+            results.append({"source_id": r["source_id"], "outcome": "skipped", "reason": "held_by_agency"})
+            continue
         if await conn.fetchval(CLEAR_SQL, r["plan_id"], r["supplier_id"], staff.cis_user_id) is None:
             results.append({"source_id": r["source_id"], "outcome": "skipped", "reason": "changed_since"})
             continue

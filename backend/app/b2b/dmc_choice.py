@@ -45,7 +45,7 @@ import asyncpg
 
 from app import audit, simulated
 from app.auth.staff import Staff
-from app.b2b import hotel_choice, quotes
+from app.b2b import hotel_choice, quotes, sale_dmc
 from app.b2b.components import PREFIX_PLAN, PREFIX_ROOM, PREFIX_SERVICE, ask_from_request, parse_component
 from app.b2b.errors import B2BError
 from app.catalog import cost_sheet, package_rates
@@ -282,14 +282,20 @@ async def for_partner(
 
 
 async def pick_for_quote(
-    conn: asyncpg.Connection, partner_id: str, lines: Sequence[tuple[str, str, str | None]], on: date
+    conn: asyncpg.Connection,
+    partner_id: str,
+    lines: Sequence[tuple[str, str, str | None]],
+    on: date,
+    *,
+    offered: Mapping[str, list[Option]] | None = None,
 ) -> dict[str, Option]:
     """``{line_ref: option}`` for the agency's ``(line_ref, component_id, price_option_ref)`` quote lines on tours
     priced by a DMC package: the named option, else the agency's default. B2BError 422 ``invalid`` for a ref that is
     not one of the agency's options for that tour (unknown and hidden alike), a ref on a line with no DMC choice, and
-    a tour the agency is offered no DMC price for."""
+    a tour the agency is offered no DMC price for. ``offered``: :func:`for_partner` when the caller already read it."""
     plans = {ref: p for ref, component_id, _ in lines if (p := plan_of(component_id))}
-    offered = await for_partner(conn, partner_id, list(plans.values()), on)
+    if offered is None:
+        offered = await for_partner(conn, partner_id, list(plans.values()), on)
     out: dict[str, Option] = {}
     for ref, _component_id, asked in lines:
         plan = plans.get(ref)
@@ -307,22 +313,71 @@ async def pick_for_quote(
     return out
 
 
+def withdrawn_of(
+    asked: Sequence[tuple[str, str, str | None]],
+    offered: Mapping[str, list[Option]],
+    known: Mapping[str, set[str]],
+) -> dict[str, list[Option]]:
+    """AA-1466: ``{line_ref: the tour's options the agency may pick now}`` of the lines naming a price option AA no
+    longer offers it: a ref that was an option of that tour (a DMC with a package for it, :data:`CANDIDATES_SQL`,
+    whatever its state now) but is not among the agency's options today. Any other ref stays the 422 of
+    :func:`pick_for_quote` (an unknown ref and a hidden DMC's alike)."""
+    out: dict[str, list[Option]] = {}
+    for line_ref, component_id, ref in asked:
+        plan = plan_of(component_id)
+        if ref is None or plan is None:
+            continue
+        options = offered.get(plan) or []
+        if any(o.ref == ref for o in options):
+            continue
+        if ref in known.get(plan, set()):
+            out[line_ref] = list(options)
+    return out
+
+
+async def known_refs(conn: asyncpg.Connection, plan_ids: Sequence[str]) -> dict[str, set[str]]:
+    """AA-1466: ``{plan id: every option ref the tour ever had}`` (one per DMC with a package for it, any state)."""
+    ids = sorted(set(plan_ids))
+    out: dict[str, set[str]] = {}
+    for r in await conn.fetch(CANDIDATES_SQL, ids) if ids else []:
+        out.setdefault(r["plan_id"], set()).add(option_ref(r["plan_id"], r["supplier_id"]))
+    return out
+
+
 async def ask_lines(
-    conn: asyncpg.Connection, partner_id: str, lines: Sequence[Any], on: date
-) -> tuple[list[quotes.AskLine], dict[str, Option]]:
+    conn: asyncpg.Connection,
+    partner_id: str,
+    lines: Sequence[Any],
+    on: date,
+    *,
+    repick: bool = False,
+) -> tuple[list[quotes.AskLine], dict[str, Option], dict[str, list[Option]]]:
     """The quote engine's lines for one agency's ``QuoteLineRequest`` lines, and ``{line_ref: option}``: a tp: line
     of a tour priced by DMC packages is priced by the option it names, else the agency's default
     (:func:`pick_for_quote`, its 422s). The agency's own quote and the staff desk's entries for that agency alike, so a
-    DMC hidden from the agency never prices a quote, hold, booking or invoice the agency API shows it."""
+    DMC hidden from the agency never prices a quote, hold, booking or invoice the agency API shows it.
+
+    Third: ``{line_ref: options}`` (AA-1466, ``repick``: the agency's ``POST /quotes`` only): a line naming an option
+    AA no longer offers (:func:`withdrawn_of`) is left out of the engine's lines, with the options the agency may pick
+    now; it is never priced at another option (no price switch). Without ``repick`` (the staff desk) it stays 422."""
     asked = [(x.line_ref, x.component_id, x.price_option_ref) for x in lines]
-    picked = await pick_for_quote(conn, partner_id, asked, on)
+    offered: dict[str, list[Option]] | None = None
+    withdrawn: dict[str, list[Option]] = {}
+    if repick:
+        plans = sorted({p for _, c, ref in asked if ref is not None and (p := plan_of(c))})
+        if plans:
+            offered = await for_partner(conn, partner_id, [p for _, c, _ in asked if (p := plan_of(c))], on)
+            withdrawn = withdrawn_of(asked, offered, await known_refs(conn, plans))
+            asked = [a for a in asked if a[0] not in withdrawn]
+            lines = [x for x in lines if x.line_ref not in withdrawn]
+    picked = await pick_for_quote(conn, partner_id, asked, on, offered=offered)
     out: list[quotes.AskLine] = []
     for line in lines:
         ask = ask_from_request(line)
         if (option := picked.get(line.line_ref)) is not None:
             ask = replace(ask, dmc_supplier_id=option.supplier_id or None, hotel_swaps=option.hotel_swaps)
         out.append(quotes.AskLine(ask=ask, rooms=[r.model_dump() for r in line.rooms], departure_id=line.departure_id))
-    return out, picked
+    return out, picked, withdrawn
 
 
 def name_options(quote: dict[str, Any], picked: Mapping[str, Option]) -> dict[str, Any]:
@@ -334,10 +389,22 @@ def name_options(quote: dict[str, Any], picked: Mapping[str, Option]) -> dict[st
 
 
 async def finish_quote(
-    pool: asyncpg.Pool, lines: Sequence[Any], quote: dict[str, Any], picked: Mapping[str, Option]
+    pool: asyncpg.Pool,
+    lines: Sequence[Any],
+    quote: dict[str, Any],
+    picked: Mapping[str, Option],
+    *,
+    withdrawn: Mapping[str, list[Option]] | None = None,
+    partner_id: str = "",
 ) -> dict[str, Any]:
     """:func:`name_options`, and (1.25, AA-1471) each line's ``simulated_label``: its price version is simulated, its
-    tour has a simulated price, or its room or service is the synthetic supply's."""
+    tour has a simulated price, or its room or service is the synthetic supply's. (1.26, AA-1466) the lines that wait
+    for a new pick (``withdrawn``, :func:`ask_lines`): ``lines_to_repick`` (:func:`app.b2b.repick.lines_out`)."""
+    if withdrawn:
+        from app.b2b import repick  # noqa: PLC0415 — repick imports this module
+
+        waiting = [x for x in lines if x.line_ref in withdrawn]
+        quote["lines_to_repick"] = await repick.lines_out(pool, partner_id, quote["currency"], waiting, withdrawn)
     asked = {x.line_ref: parse_component(x.component_id) for x in lines}
     ids = {
         prefix: [i for p, i in asked.values() if p == prefix] for prefix in (PREFIX_PLAN, PREFIX_ROOM, PREFIX_SERVICE)
@@ -404,6 +471,7 @@ async def set_tour(
     chosen_before = before[plan["id"]].chosen if plan["id"] in before else None
     supplier = data.get("supplier_id")
     if supplier and supplier != chosen_before:
+        await sale_dmc.require_no_live_sale(conn, [plan["id"]], on)  # AA-1466: never under an agency's hold
         service_id = await conn.fetchval(
             "SELECT id::text FROM booking.services WHERE supplier_id = $1::uuid AND service_type = 'package'"
             " AND source_id = $2",

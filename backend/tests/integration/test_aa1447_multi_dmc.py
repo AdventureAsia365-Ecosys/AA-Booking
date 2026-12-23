@@ -3,8 +3,9 @@ published package price, and AA choosing which DMC price an agency sees.
 
 - The tour keeps its chosen DMC when the second DMC's package becomes ready (no silent switch).
 - By default the agency sees only the chosen DMC: ``GET /products`` lists one option, a quote naming no DMC is priced
-  by it, a quote naming the other DMC is 422 ``invalid`` and the agency tariff holds the chosen DMC's rows only (the
-  hidden DMC's price never reaches the agency API).
+  by it, a quote naming the other DMC prices nothing (AA-1466: the line waits for a pick among the agency's own
+  options) and the agency tariff holds the chosen DMC's rows only (the hidden DMC's price never reaches the agency
+  API).
 - "Show all" (staff, ``pricing.write``; a sales user is 403) lists both, the chosen one first as the default; a quote
   naming the second DMC is priced by its package; the tariff holds both DMCs' rows.
 - An agency override wins for that agency only: another agency's override changes nothing here; this agency's own
@@ -122,6 +123,15 @@ async def _tariff_refs(c: httpx.AsyncClient, m2m: LocalM2M) -> set[str | None]:
     return {i["price_option_ref"] for i in tariff["items"] if i["tour"]["source_id"] == SOURCE_ID}
 
 
+async def _withdrawn(c: httpx.AsyncClient, m2m: LocalM2M, ref: str, plan_id: str, dmc_ref: str,
+                     offered: list[str]) -> None:  # fmt: skip
+    """AA-1466: a quote naming a DMC price the agency is not offered prices nothing and lists only its own options."""
+    quote = await _ok(await _quote(c, m2m, ref, plan_id, dmc_ref), 201)
+    assert quote["lines"] == []
+    (line,) = quote["lines_to_repick"]
+    assert [o["price_option_ref"] for o in line["price_options"]] == offered
+
+
 async def _supplier_of(c: httpx.AsyncClient, m2m: LocalM2M, conn: asyncpg.Connection, ref: str, plan_id: str,
                        dmc_ref: str | None) -> tuple[str, Decimal]:  # fmt: skip
     quote = await _ok(await _quote(c, m2m, ref, plan_id, dmc_ref), 201)
@@ -146,8 +156,8 @@ async def test_aa_chooses_which_dmc_price_each_agency_sees(
     # 2. Default: only the chosen DMC; the other DMC's price never reaches the agency.
     assert await _options(c, m2m) == [{"price_option_ref": ref_a, "default": True}]
     assert await _supplier_of(c, m2m, admin, "AA1447-1", plan_id, None) == (a, Decimal("1800.00"))
-    refused = await _quote(c, m2m, "AA1447-2", plan_id, ref_b)
-    assert refused.status_code == 422 and refused.json()["error"] == "invalid"
+    # AA-1466 (1.26): a hidden DMC's ref is not priced: the line waits for a pick among the agency's own options.
+    await _withdrawn(c, m2m, "AA1447-2", plan_id, ref_b, [ref_a])
     assert await _tariff_refs(c, m2m) == {ref_a}
 
     # 3. Show all (pricing.write only): both, the chosen DMC first as the default; the agency may pick the second.
@@ -172,8 +182,7 @@ async def test_aa_chooses_which_dmc_price_each_agency_sees(
     saved = await _ok(await c.put("/pricing/partner-dmc-display", json=mine, headers=_staff(cis, ADMIN)))
     assert await _options(c, m2m) == [{"price_option_ref": ref_b, "default": True}]
     assert await _supplier_of(c, m2m, admin, "AA1447-4", plan_id, None) == (b, Decimal("1600.00"))
-    hidden = await _quote(c, m2m, "AA1447-5", plan_id, ref_a)
-    assert hidden.status_code == 422 and hidden.json()["error"] == "invalid"
+    await _withdrawn(c, m2m, "AA1447-5", plan_id, ref_a, [ref_b])
     tariff = await _ok(await c.get("/b2b/v1/tariff", headers=_m2m(m2m)))
     rows = [i for i in tariff["items"] if i["tour"]["source_id"] == SOURCE_ID]
     assert rows and {i["price_option_ref"] for i in rows} == {ref_b}

@@ -34,6 +34,8 @@ STATUS: dict[str, int] = {
     "not_offered": 409,  # 1.13 (AA-1189 D2): the tour is outside the agency's assortment (country or tour rule)
     "supplier_not_confirmed": 409,  # 1.17 (AA-1358): a supplier of the booking has not confirmed yet (lines listed)
     "final_quote_changed": 409,  # 1.20 (AA-1355, ADR 0024 7d): AA's final price rose over the price the hash names
+    "not_operable": 409,  # 1.26 (AA-1466): at a hold or a confirm, the tour can no longer be operated (N1-N3)
+    "price_option_withdrawn": 409,  # 1.26 (AA-1466): at a hold, the line's price option is no longer offered
     "hold_expired": 410,
     "invalid": 422,
     "sold_out": 422,

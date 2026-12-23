@@ -152,10 +152,11 @@ INSERT_LINES_SQL = """
 INSERT INTO booking.b2b_quote_lines
     (quote_id, line_no, line_ref, component_id, component_kind, service_date, nights, pax_adult, pax_child, pax_infant,
      rooms, unit, availability, b2b_price, net_cost_usd, supplier_rate_ids, departure_id, agency_discount_pct,
-     rate_card_id, price_note, operable_override_id, price_version_id, provisional)
+     rate_card_id, price_note, operable_override_id, price_version_id, provisional, operating_supplier_id)
 SELECT $2::uuid, l.line_no, l.line_ref, l.component_id, l.component_kind, l.service_date, l.nights, l.pax_adult,
        l.pax_child, l.pax_infant, l.rooms, l.unit, l.availability, n.price, n.net, l.supplier_rate_ids, l.departure_id,
-       l.agency_discount_pct, l.rate_card_id, l.price_note, l.operable_override_id, l.price_version_id, l.provisional
+       l.agency_discount_pct, l.rate_card_id, l.price_note, l.operable_override_id, l.price_version_id, l.provisional,
+       l.operating_supplier_id
 FROM booking.b2b_quote_lines l
 JOIN unnest($3::smallint[], $4::numeric[], $5::numeric[]) AS n(line_no, price, net) ON n.line_no = l.line_no
 WHERE l.quote_id = $1::uuid

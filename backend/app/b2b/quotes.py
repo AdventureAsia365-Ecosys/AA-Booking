@@ -94,6 +94,7 @@ from app.b2b import (
     price_adjustments,
     quote_parts,
     quote_store,
+    sale_dmc,
     served,
 )
 from app.b2b.components import PREFIX_PLAN, PREFIX_SERVICE, LineAsk, LineCost, parse_component
@@ -710,9 +711,10 @@ async def quote_in(
     priced: list[dict[str, Any]] = []
     floor_total = engine.ZERO
     festive = False
+    dmcs = await sale_dmc.for_lines(conn, [x.ask.component_id for x in lines], costs)  # AA-1466: the DMC of each sale
     for no, (line, lc, seat) in enumerate(zip(lines, costs, seats, strict=True), start=1):
         row, floor, on_festive = _price_one(ctx, no, line, lc, seat)
-        priced.append({**row, "operable_override_id": covered_by[no - 1]})
+        priced.append({**row, "operable_override_id": covered_by[no - 1], "operating_supplier_id": dmcs[no - 1]})
         floor_total += floor
         festive = festive or on_festive
     quoted_total = sum((p["b2b_price"] for p in priced), start=engine.ZERO)
