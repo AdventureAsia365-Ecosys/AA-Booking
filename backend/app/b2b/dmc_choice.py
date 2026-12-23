@@ -350,23 +350,24 @@ async def ask_lines(
     lines: Sequence[Any],
     on: date,
     *,
-    withdrawn: dict[str, list[Option]] | None = None,
-) -> tuple[list[quotes.AskLine], dict[str, Option]]:
+    repick: bool = False,
+) -> tuple[list[quotes.AskLine], dict[str, Option], dict[str, list[Option]]]:
     """The quote engine's lines for one agency's ``QuoteLineRequest`` lines, and ``{line_ref: option}``: a tp: line
     of a tour priced by DMC packages is priced by the option it names, else the agency's default
     (:func:`pick_for_quote`, its 422s). The agency's own quote and the staff desk's entries for that agency alike, so a
     DMC hidden from the agency never prices a quote, hold, booking or invoice the agency API shows it.
 
-    ``withdrawn`` (AA-1466, the agency's ``POST /quotes`` only): a line naming an option AA no longer offers
-    (:func:`withdrawn_of`) is left out of the engine's lines and put there with the options the agency may pick now;
-    it is never priced at another option (no price switch). Without it (the staff desk) such a line stays 422."""
+    Third: ``{line_ref: options}`` (AA-1466, ``repick``: the agency's ``POST /quotes`` only): a line naming an option
+    AA no longer offers (:func:`withdrawn_of`) is left out of the engine's lines, with the options the agency may pick
+    now; it is never priced at another option (no price switch). Without ``repick`` (the staff desk) it stays 422."""
     asked = [(x.line_ref, x.component_id, x.price_option_ref) for x in lines]
     offered: dict[str, list[Option]] | None = None
-    if withdrawn is not None:
+    withdrawn: dict[str, list[Option]] = {}
+    if repick:
         plans = sorted({p for _, c, ref in asked if ref is not None and (p := plan_of(c))})
         if plans:
             offered = await for_partner(conn, partner_id, [p for _, c, _ in asked if (p := plan_of(c))], on)
-            withdrawn.update(withdrawn_of(asked, offered, await known_refs(conn, plans)))
+            withdrawn = withdrawn_of(asked, offered, await known_refs(conn, plans))
             asked = [a for a in asked if a[0] not in withdrawn]
             lines = [x for x in lines if x.line_ref not in withdrawn]
     picked = await pick_for_quote(conn, partner_id, asked, on, offered=offered)
@@ -376,7 +377,7 @@ async def ask_lines(
         if (option := picked.get(line.line_ref)) is not None:
             ask = replace(ask, dmc_supplier_id=option.supplier_id or None, hotel_swaps=option.hotel_swaps)
         out.append(quotes.AskLine(ask=ask, rooms=[r.model_dump() for r in line.rooms], departure_id=line.departure_id))
-    return out, picked
+    return out, picked, withdrawn
 
 
 def name_options(quote: dict[str, Any], picked: Mapping[str, Option]) -> dict[str, Any]:
@@ -388,10 +389,22 @@ def name_options(quote: dict[str, Any], picked: Mapping[str, Option]) -> dict[st
 
 
 async def finish_quote(
-    pool: asyncpg.Pool, lines: Sequence[Any], quote: dict[str, Any], picked: Mapping[str, Option]
+    pool: asyncpg.Pool,
+    lines: Sequence[Any],
+    quote: dict[str, Any],
+    picked: Mapping[str, Option],
+    *,
+    withdrawn: Mapping[str, list[Option]] | None = None,
+    partner_id: str = "",
 ) -> dict[str, Any]:
     """:func:`name_options`, and (1.25, AA-1471) each line's ``simulated_label``: its price version is simulated, its
-    tour has a simulated price, or its room or service is the synthetic supply's."""
+    tour has a simulated price, or its room or service is the synthetic supply's. (1.26, AA-1466) the lines that wait
+    for a new pick (``withdrawn``, :func:`ask_lines`): ``lines_to_repick`` (:func:`app.b2b.repick.lines_out`)."""
+    if withdrawn:
+        from app.b2b import repick  # noqa: PLC0415 — repick imports this module
+
+        waiting = [x for x in lines if x.line_ref in withdrawn]
+        quote["lines_to_repick"] = await repick.lines_out(pool, partner_id, quote["currency"], waiting, withdrawn)
     asked = {x.line_ref: parse_component(x.component_id) for x in lines}
     ids = {
         prefix: [i for p, i in asked.values() if p == prefix] for prefix in (PREFIX_PLAN, PREFIX_ROOM, PREFIX_SERVICE)

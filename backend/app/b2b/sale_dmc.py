@@ -35,7 +35,7 @@ from typing import Any
 
 import asyncpg
 
-from app.b2b import plan_span
+from app.b2b import plan_span, served
 from app.b2b.components import PREFIX_PLAN, LineCost, parse_component
 from app.b2b.errors import B2BError
 from app.catalog import operability
@@ -227,3 +227,24 @@ async def check_at_confirm(conn: asyncpg.Connection, lines: Sequence[Mapping[str
     """N1-N3 again before a hold becomes a booking (its DMC cannot change under the hold:
     :func:`require_no_live_sale`)."""
     await operable(conn, lines, now)
+
+
+async def require_at_hold(
+    conn: asyncpg.Connection, caller: Any, quote: Mapping[str, Any], lines: Sequence[Mapping[str, Any]], now: datetime
+) -> None:
+    """Every check of a new hold on the quote's lines: the tour is served (and, for the agency's own sale, in its
+    assortment: :func:`app.b2b.served.require_served`), the quote still has a line (a quote whose every line waits for
+    a new price option pick holds nothing: 422 ``invalid``), and :func:`check_at_hold`."""
+    await served.require_served(conn, [(r["line_ref"], r["component_id"]) for r in lines], sale=caller)
+    if not lines:
+        raise B2BError("invalid", "the quote has no line to hold; re-quote with a price option the tour offers")
+    await check_at_hold(conn, caller.partner_id, quote, lines, now)
+
+
+async def require_at_confirm(
+    conn: asyncpg.Connection, caller: Any, lines: Sequence[Mapping[str, Any]], now: datetime
+) -> None:
+    """Every check of a confirm on the hold's quote lines: the tour is served (:func:`app.b2b.served.require_served`)
+    and :func:`check_at_confirm`."""
+    await served.require_served(conn, [(r["line_ref"], r["component_id"]) for r in lines], sale=caller)
+    await check_at_confirm(conn, lines, now)

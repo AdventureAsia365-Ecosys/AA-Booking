@@ -72,3 +72,21 @@ class FinalQuote(Strict):
     # 1.20 (AA-1355, ADR 0024 7c / 12, bk-089): the time the agency's hold at this price runs until (the hold's
     # expires_at after the final quote; release stays free). Null for a final quote made before bk-089.
     hold_kept_until: datetime | None = None
+
+
+class RepickOption(Strict):
+    """1.26 (AA-1466): one price option the agency may pick instead, with the line's price at it now (null when it
+    cannot be priced now). Never a DMC's identity."""
+
+    price_option_ref: str = Field(max_length=64)
+    default: bool
+    b2b_price: Money | None = None
+
+
+class RepickLine(Strict):
+    """1.26 (AA-1466): a line priced by a price option AA no longer offers: not priced, not in ``lines``, never switched
+    to another option. The agency picks again (``price_options``, the default first) and re-quotes."""
+
+    line_ref: str = Field(max_length=64)
+    reason: Literal["price_option_withdrawn"]
+    price_options: list[RepickOption] = Field(max_length=50)

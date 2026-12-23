@@ -24,12 +24,6 @@ from tests.staff_tokens import CRM_CLIENT, OTHER_M2M_CLIENT, LocalCis, LocalM2M
 from tests.unit.fakes import POLICY_FRAGMENT, ScriptedConn, operable_plan, policy_rows, served_plan
 from tests.unit.test_pricing_api import ScriptedDatabase
 
-
-@pytest.fixture(autouse=True)
-def _no_sale_recheck(sale_dmc_off: None) -> None:
-    """AA-1466: this file's fake connections do not answer the sale re-checks (conftest ``sale_dmc_off``)."""
-
-
 TENANT = "5b7d6f00-0000-4000-8000-0000000000aa"
 PARTNER_ID = "6c8e7a00-0000-4000-8000-0000000000bb"
 ROOM = "7d9f8b00-0000-4000-8000-0000000000c1"

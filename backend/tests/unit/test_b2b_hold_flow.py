@@ -22,12 +22,6 @@ from tests.staff_tokens import CRM_CLIENT, LocalM2M
 from tests.unit.fakes import POLICY_FRAGMENT, ScriptedConn, policy_rows
 from tests.unit.test_b2b_api import PARTNER_ID, TENANT, _client, _conn, _headers
 
-
-@pytest.fixture(autouse=True)
-def _no_sale_recheck(sale_dmc_off: None) -> None:
-    """AA-1466: this file's fake connections do not answer the sale re-checks (conftest ``sale_dmc_off``)."""
-
-
 PLAN = "8e000000-0000-4000-8000-000000000a01"
 ROOM = "8e000000-0000-4000-8000-000000000a02"
 SERVICE = "8e000000-0000-4000-8000-000000000a03"

@@ -38,11 +38,20 @@ def _fresh_catalog_detection() -> Iterator[None]:
     pilot_fence.reset()
 
 
-@pytest.fixture
-def sale_dmc_off(monkeypatch: pytest.MonkeyPatch) -> None:
-    """AA-1466: for the fake connections of the older hold / confirm / quote tests, which answer none of
-    :mod:`app.b2b.sale_dmc`'s reads: the hold and confirm re-checks pass and no quote line names a DMC. The re-checks
-    themselves are tested in ``test_aa1466_hold_keeps_the_sale.py`` (unit) and on PostgreSQL (integration)."""
+
+# AA-1466: the older hold / confirm / quote test files whose fake connections answer none of app.b2b.sale_dmc's reads.
+SALE_DMC_OFF = frozenset({
+    "test_aa1088_trip_length", "test_aa1356_fit_only", "test_aa1358_confirm_gate", "test_aa1361_booking_invoices",
+    "test_b2b_api", "test_b2b_hold_flow",
+})  # fmt: skip
+
+
+@pytest.fixture(autouse=True)
+def _sale_dmc_off(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """AA-1466: in the files of :data:`SALE_DMC_OFF` the hold and confirm re-checks pass and no quote line names a
+    DMC. The re-checks themselves are tested in ``test_aa1466_hold_keeps_the_sale.py`` (unit) and on PostgreSQL."""
+    if request.module.__name__.rsplit(".", 1)[-1] not in SALE_DMC_OFF:
+        return
     from app.b2b import sale_dmc
 
     async def passes(*_args: object, **_kwargs: object) -> None:
