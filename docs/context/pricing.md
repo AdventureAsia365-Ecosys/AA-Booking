@@ -531,13 +531,27 @@ and tour key, its rates in the DMC's contracts). AA decides which DMC price an a
   (`trip_plan.dmc_display_set`, `partner_dmc_display.set` / `.removed`).
 - **Agency API** (`booking.b2b.v1` 1.24): `GET /products` lists `price_options` (the agency's options only: an opaque
   `price_option_ref` and `default`); `POST /quotes` takes a line's `price_option_ref` (only one of the agency's
-  options; a hidden or unknown ref is the same 422 `invalid`) and prices a line naming none by the default; the answer
+  options; an unknown ref is 422 `invalid`, a ref AA withdrew or hides waits for a new pick: AA-1466 below) and prices a line naming none by the default; the answer
   line names its `price_option_ref`. `GET /tariff` prices one row set per option (`price_option_ref` on each row and
   the last CSV column; the matrix RRP, the chosen DMC's, is shown only on its rows). **Never the DMC's identity**
   (root ADR 0024 d13, the contract field policy and `test_b2b_data_filter`): the business owner's "show the DMC name
   if AA turns it on" waits for a decision that relaxes that rule. Every option is priced by the same quote engine, so
   AA's margin rules and the agency's discount apply whichever DMC prices it. An amendment re-prices a tour line with
   the DMC of its original quote line (`b2b_quote_line_parts`).
+- **A sale cannot change under a hold** (AA-1466, bk-107, contract 1.26; `app/b2b/sale_dmc.py`, `app/b2b/repick.py`;
+  S318 audit BK-06). Each tour quote line keeps the DMC of its sale (`b2b_quote_lines.operating_supplier_id`: the
+  picked option's package DMC, else the tour's operating DMC at the quote); the supplier request of a hand-priced tour
+  and its supplier booking (Generate) read it, the tour's DMC only for a line quoted before bk-107. **While an agency
+  holds the tour** (an active hold, or a confirmed one until its trip is over) staff cannot change its chosen DMC
+  (this panel) nor move its operating DMC to another one or to none (trip plan form, price setup workbook): 409
+  `dmc_change_blocked_by_hold` with the hold ids; the undo of a suggestion batch skips the tour (`held_by_agency`).
+  A first DMC on a tour without one stays allowed. **Before a hold**, a line naming an option AA no longer offers that
+  agency (it was an option of the tour: a DMC with a package for it) is not priced and never switched to another
+  option: `POST /quotes` answers 201 with the other lines and lists it in `lines_to_repick` (`price_option_withdrawn`,
+  the agency's options now, the default first, each with the line's price at it now or null); an unknown ref stays
+  422. A hold of an older quote priced at such an option is 409 `price_option_withdrawn` (`line_refs`); a hold after
+  the tour's operating DMC moved is 409 `price_changed` (re-quote). The staff desk keeps the 422 (staff pick again on
+  the spot).
 - The staff desk (`POST /booking/b2b-desk/entries` and `…/entries/ask-suppliers`) prices a tour line for the chosen
   agency exactly like that agency's own quote: by the line's `price_option_ref` (one of that agency's options; a
   hidden or unknown ref is the same 422 `invalid`), else the agency's default. A DMC AA hides from an agency never
