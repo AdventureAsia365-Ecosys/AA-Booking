@@ -21,6 +21,12 @@ from tests.unit.fakes import ScriptedConn
 from tests.unit.test_b2b_desk import GATE_QUOTE, Recorder, _answering, run, staff_client
 from tests.unit.test_b2b_hold_flow import CALLER, CASE, HASH, HELD_LINES, HOLD, QUOTE, confirm_conn
 
+
+@pytest.fixture(autouse=True)
+def _no_sale_recheck(sale_dmc_off: None) -> None:
+    """AA-1466: this file's fake connections do not answer the sale re-checks (conftest ``sale_dmc_off``)."""
+
+
 NOW = datetime(2027, 2, 1, 9, 0, tzinfo=UTC)
 ADMIN = Staff("a-1", None, "Admin", "admin", True, "admin")
 SALES = Staff("u-1", None, "Sales One", "sales", True, "reviewer")

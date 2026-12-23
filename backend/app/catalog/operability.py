@@ -42,9 +42,10 @@ and only when the finding's key is in its list: a new finding is never covered.
 published version (AA-1189 D3, no component to check) gets only the operating DMC check (AA-1455: a pending or
 inactive operating DMC blocks every sale of the tour; the advisory's other rules block tailor-made sales only). The
 refusal is agency-facing: a supplier or operator finding reads without the supplier's code (root ADR 0024 d13, the B2B
-data filter policy); staff read the full findings on the workbench and the tour page. The quote is the only gate:
-placing and confirming a hold do not check again. The ids of the exceptions that covered a line are returned for
-``b2b_quote_lines.operable_override_id``.
+data filter policy); staff read the full findings on the workbench and the tour page. AA-1466 (BK-06): placing and
+confirming a hold run the same gate again on the stored quote lines, fixed-departure and hand-priced lines included
+(:mod:`app.b2b.sale_dmc`), and refuse 409 ``not_operable``: a tour that changed since the quote is never held or sold.
+The ids of the exceptions that covered a line are returned for ``b2b_quote_lines.operable_override_id``.
 
 **Sellable today** (AA-1465): :func:`sale_blocking` gives the findings the gate refuses a tailor-made sale of the plan
 for today (a hand-priced plan: the operating DMC check alone, as the gate does), and :func:`piece_of` the missing piece
@@ -370,13 +371,18 @@ def piece_of(finding: Finding) -> str:
     return next(piece for prefix, piece in PIECE_OF_PREFIX if finding.key.startswith(prefix))
 
 
-def refusal(line_ref: str, verdict: Verdict) -> B2BError:
+def refusal(line_ref: str, verdict: Verdict, *, sale: bool = False) -> B2BError:
     """The agency-facing 422 of a blocked line: a supplier or operator finding reads without the supplier's code
-    (root ADR 0024 d13), and the same text is said once."""
+    (root ADR 0024 d13), and the same text is said once. ``sale`` (AA-1466): the same findings at a hold or a confirm
+    are 409 ``not_operable`` (the quote was valid; the tour changed since), with the line named in ``line_refs``."""
     said = list(dict.fromkeys(f"{f.agency or f.detail} ({f.rule})" for f in verdict.blocking))
     shown = said[:5]
     more = len(said) - len(shown)
     text = "; ".join(shown) + (f"; and {more} more" if more > 0 else "")
+    if sale:
+        return B2BError(
+            "not_operable", f"line {line_ref}: this tour can no longer be sold: {text}", line_refs=[line_ref]
+        )
     return B2BError("invalid", f"line {line_ref}: this tour cannot be sold to agencies yet: {text}")
 
 
@@ -500,13 +506,15 @@ async def require_for_quote(
     on: date,
     now: datetime,
     hand: Collection[str] = (),
+    sale: bool = False,
 ) -> list[str | None]:
     """The gate of a quote: ``lines`` = ``(line_ref, tp: plan id or None, departure id or None, service date)`` per
     line; ``hand`` = the refs of the lines priced from a published version (AA-1189 D3). A tailor-made tp: line (no
     departure, not hand-priced) of a blocked tour is refused 422 ``invalid``; N2 looks for rates up to the end of the
     tour's quoted dates when that is past the horizon (:func:`quote_window`). A tp: line on a departure or hand-priced
     gets the operating DMC check alone (AA-1455). Returns per line the id of the sale exception that covered one of its
-    findings (None otherwise)."""
+    findings (None otherwise). ``sale`` (AA-1466): the same gate run again at a hold or a confirm, refusing 409
+    ``not_operable`` (:func:`refusal`)."""
 
     def full(ref: str, plan: str | None, dep: str | None) -> bool:
         return plan is not None and dep is None and ref not in hand
@@ -526,7 +534,7 @@ async def require_for_quote(
     for ref, plan, dep, _ in lines:
         if plan is not None and not full(ref, plan, dep):
             if operator.get(plan):
-                raise refusal(ref, Verdict(BLOCKED, tuple(operator[plan]), frozenset(), None))
+                raise refusal(ref, Verdict(BLOCKED, tuple(operator[plan]), frozenset(), None), sale=sale)
             out.append(None)
             continue
         verdict = found.get(plan) if plan is not None else None
@@ -534,6 +542,6 @@ async def require_for_quote(
             out.append(None)
             continue
         if verdict.status == BLOCKED:
-            raise refusal(ref, verdict)
+            raise refusal(ref, verdict, sale=sale)
         out.append(verdict.exception.id if verdict.covered and verdict.exception else None)
     return out

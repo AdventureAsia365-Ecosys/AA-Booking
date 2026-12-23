@@ -15,6 +15,12 @@ from app.trip_cases import sql
 from tests.unit.fakes import ScriptedConn
 from tests.unit.test_aa1037_g_extras import BOOKING_ROW, CASE, LINE_ROWS, NOW, PLAN, confirmation_conn
 
+
+@pytest.fixture(autouse=True)
+def _no_sale_recheck(sale_dmc_off: None) -> None:
+    """AA-1466: this file's fake connections do not answer the sale re-checks (conftest ``sale_dmc_off``)."""
+
+
 START = date(2027, 3, 1)
 TOUR_KEY = "invented-tour-key-6d"
 

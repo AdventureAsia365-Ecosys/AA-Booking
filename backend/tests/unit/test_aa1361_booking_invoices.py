@@ -23,6 +23,12 @@ from tests.unit.fakes import POLICY_SEED, ScriptedConn
 from tests.unit.test_b2b_hold_flow import CASE, confirm, confirm_conn, hold_row
 from tests.unit.test_b2b_hold_flow import HOLD as CONFIRMED_HOLD
 
+
+@pytest.fixture(autouse=True)
+def _no_sale_recheck(sale_dmc_off: None) -> None:
+    """AA-1466: this file's fake connections do not answer the sale re-checks (conftest ``sale_dmc_off``)."""
+
+
 T1 = uuid.UUID("00000000-0000-4000-8000-000000000a61")
 HOLD = "61000000-0000-4000-8000-000000000001"
 INV = "61000000-0000-4000-8000-0000000000f1"

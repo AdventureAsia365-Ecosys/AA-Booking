@@ -40,14 +40,14 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date, time
+from datetime import UTC, date, datetime, time
 from typing import Any
 
 import asyncpg
 
 from app import audit
 from app.auth.staff import Staff
-from app.b2b import departure_ops, plan_span
+from app.b2b import departure_ops, plan_span, sale_dmc
 from app.catalog import age_bands, sell_exceptions, tour_dmc_suggest, trip_plan_prices
 from app.catalog import price_import_cells as cells
 from app.errors import Forbidden
@@ -623,6 +623,8 @@ async def _save_commercial(conn: asyncpg.Connection, staff: Staff, plan: Any, ch
     before = dict(row)
     after = {**before, **changes}
     await trip_plan_prices.check_commercial(conn, after, before, plan.id)
+    # AA-1466: the operating DMC never changes under an agency's hold
+    await sale_dmc.guard_change(conn, plan.id, before["supplier_id"], after["supplier_id"], datetime.now(UTC).date())
     await conn.execute(
         "UPDATE booking.trip_plans SET supplier_id = $2::uuid, default_channel = $3, trip_style = $4, updated_by = $5"
         " WHERE id = $1::uuid",

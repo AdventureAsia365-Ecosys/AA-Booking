@@ -5,7 +5,8 @@ A tour priced by hand from a price list version (``b2b_quote_lines.price_version
 :mod:`app.ops.component_bookings` made nothing for it and listed it as ``sold_before_split``: the S306 B2B rehearsal
 found that the operating DMC that had confirmed the tour (``booking.trip_plans.supplier_id``, asked by AA-1383) never
 got a supplier booking, so it could never be billed nor paid. Generate now makes **one pending booking for the whole
-tour** with that DMC:
+tour** with that DMC (AA-1466, bk-107: the DMC the line was quoted with, ``b2b_quote_lines.operating_supplier_id``;
+the tour's only for a line quoted before bk-107, so a later change of the tour's DMC never moves a sale):
 
 - **What it books**: the hold line's item of the approved version (``trip_case_version_itinerary`` at the line's
   position; ``holds._open_case`` writes one per hold line), so the database keeps one live booking per tour
@@ -42,7 +43,8 @@ from app.auth.staff import Staff
 LINES_SQL = """
 SELECT ql.line_no, ql.line_ref, ql.service_date, l.status AS line_status,
        i.id::text AS version_item_id, i.title AS item_title, i.day_from, i.day_to,
-       tp.supplier_id::text AS supplier_id, su.code AS supplier_code, su.company_name AS supplier_name,
+       coalesce(ql.operating_supplier_id, tp.supplier_id)::text AS supplier_id, su.code AS supplier_code,
+       su.company_name AS supplier_name,
        su.status AS supplier_status,
        ql.pax_adult + ql.pax_child + ql.pax_infant
          - (SELECT coalesce(sum(r.removed_adults + r.removed_children), 0) FROM booking.b2b_line_reductions r
@@ -57,7 +59,7 @@ JOIN booking.b2b_quote_lines ql ON ql.quote_id = bh.quote_id AND ql.line_no = l.
 JOIN booking.trip_case_versions v ON v.trip_case_id = bh.trip_case_id AND v.is_approved AND v.deleted_at IS NULL
 JOIN booking.trip_case_version_itinerary i ON i.trip_case_version_id = v.id AND i.position = ql.line_no
 LEFT JOIN booking.trip_plans tp ON tp.id = split_part(ql.component_id, ':', 2)::uuid
-LEFT JOIN booking.suppliers su ON su.id = tp.supplier_id
+LEFT JOIN booking.suppliers su ON su.id = coalesce(ql.operating_supplier_id, tp.supplier_id)
 LEFT JOIN LATERAL (
     SELECT r.status, r.new_net_amount, r.new_net_currency, ri.net_amount AS item_net_amount,
            ri.net_currency::text AS item_net_currency,
@@ -66,7 +68,8 @@ LEFT JOIN LATERAL (
     FROM booking.supplier_request_items ri
     JOIN booking.supplier_requests r ON r.id = ri.supplier_request_id
     WHERE ri.quote_id = ql.quote_id AND ri.line_no = ql.line_no AND ri.trip_plan_id IS NOT NULL
-      AND r.supplier_id = tp.supplier_id AND r.status IN ('confirmed', 'confirmed_new_net')
+      AND r.supplier_id = coalesce(ql.operating_supplier_id, tp.supplier_id)
+      AND r.status IN ('confirmed', 'confirmed_new_net')
     ORDER BY r.answered_at DESC NULLS LAST, r.code DESC
     LIMIT 1
 ) rq ON true

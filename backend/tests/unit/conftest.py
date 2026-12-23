@@ -36,3 +36,21 @@ def _fresh_catalog_detection() -> Iterator[None]:
     liveness.reset_cache()
     trip_plans.DESTINATIONS_CACHE.clear()
     pilot_fence.reset()
+
+
+@pytest.fixture
+def sale_dmc_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    """AA-1466: for the fake connections of the older hold / confirm / quote tests, which answer none of
+    :mod:`app.b2b.sale_dmc`'s reads: the hold and confirm re-checks pass and no quote line names a DMC. The re-checks
+    themselves are tested in ``test_aa1466_hold_keeps_the_sale.py`` (unit) and on PostgreSQL (integration)."""
+    from app.b2b import sale_dmc
+
+    async def passes(*_args: object, **_kwargs: object) -> None:
+        return None
+
+    async def no_dmc(_conn: object, component_ids: list[str], _costs: object) -> list[None]:
+        return [None] * len(component_ids)
+
+    monkeypatch.setattr(sale_dmc, "check_at_hold", passes)
+    monkeypatch.setattr(sale_dmc, "check_at_confirm", passes)
+    monkeypatch.setattr(sale_dmc, "for_lines", no_dmc)

@@ -24,6 +24,12 @@ from tests.staff_tokens import LocalM2M
 from tests.unit.fakes import POLICY_FRAGMENT, RETIRED_POLICY_ROWS, ScriptedConn, operable_plan, policy_rows, served_plan
 from tests.unit.test_b2b_api import ROOM, SERVICE, _client, _conn, _headers, _quote_body
 
+
+@pytest.fixture(autouse=True)
+def _no_sale_recheck(sale_dmc_off: None) -> None:
+    """AA-1466: this file's fake connections do not answer the sale re-checks (conftest ``sale_dmc_off``)."""
+
+
 PLAN = "8e000000-0000-4000-8000-0000000013a1"
 DEP = "7d9f8b00-0000-4000-8000-0000000013d1"
 TODAY = date(2026, 12, 2)

@@ -118,9 +118,10 @@ ORDER BY l.line_no
 """
 # AA-1383: the on-request tour lines priced by hand from a price version (no stored parts), with the plan's operating
 # DMC (null: nobody to ask, the staff are told). Never a line on a fixed departure. $2 as in PART_ITEMS_SQL.
+# AA-1466 (bk-107): the DMC the line was quoted with; the tour's only for a line quoted before bk-107.
 HAND_ITEMS_SQL = """
 SELECT q.line_no, q.line_ref, q.service_date, q.pax_adult, q.pax_child, q.pax_infant, q.rooms, q.net_cost_usd,
-       tp.id::text AS plan_id, tp.source_id, tp.supplier_id::text AS supplier_id
+       tp.id::text AS plan_id, tp.source_id, coalesce(q.operating_supplier_id, tp.supplier_id)::text AS supplier_id
 FROM booking.trip_plans tp
 JOIN booking.b2b_quote_lines q
   ON q.component_kind = 'trip_plan' AND tp.id = split_part(q.component_id, ':', 2)::uuid

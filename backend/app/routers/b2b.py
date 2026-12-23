@@ -54,6 +54,7 @@ from app.b2b import (
     holds,
     quotes,
     reads,
+    repick,
     supplier_requests,
     terms,
     vouchers,
@@ -247,6 +248,24 @@ class CancellationPolicy(Strict):
     tiers: list[PolicyTier] = Field(min_length=1, max_length=20)
 
 
+class RepickOption(Strict):
+    """1.26 (AA-1466): one price option the agency may pick instead, with the line's price at it now (null when it
+    cannot be priced now). Never a DMC's identity."""
+
+    price_option_ref: str = Field(max_length=64)
+    default: bool
+    b2b_price: Money | None = None
+
+
+class RepickLine(Strict):
+    """1.26 (AA-1466): a line priced by a price option AA no longer offers: not priced, not in ``lines``, never switched
+    to another option. The agency picks again (``price_options``, the default first) and re-quotes."""
+
+    line_ref: str = Field(max_length=64)
+    reason: Literal["price_option_withdrawn"]
+    price_options: list[RepickOption] = Field(max_length=50)
+
+
 class Quote(Strict):
     quote_id: str = Field(max_length=64)
     currency: Currency
@@ -257,6 +276,8 @@ class Quote(Strict):
     total_b2b_price: Money
     # 1.3 (AA-1037 G1): the policy a confirm today would lock; null when no approved policy is in force.
     cancellation_policy: CancellationPolicy | None = None
+    # 1.26 (AA-1466): the lines that wait for the agency to pick a price option again (absent when none)
+    lines_to_repick: list[RepickLine] | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class FxRate(Strict):
@@ -651,12 +672,18 @@ async def create_quote(body: QuoteRequest, ctx: CanQuote) -> dict:
         await assortment.require_offered(conn, ctx.partner_id, [(x.line_ref, x.component_id) for x in body.lines])
         await departures.require_offered(conn, [(x.line_ref, x.departure_id) for x in body.lines], today)
         await supplier_requests.require_timings(conn) if body.request_suppliers else None
-        lines, picked = await dmc_choice.ask_lines(conn, ctx.partner_id, body.lines, today)
+        # AA-1466 (1.26): a line naming an option AA withdrew is not priced: it waits for the agency to pick again.
+        withdrawn: dict[str, list[dmc_choice.Option]] = {}
+        lines, picked = await dmc_choice.ask_lines(conn, ctx.partner_id, body.lines, today, withdrawn=withdrawn)
     quote = await quotes.create_quote(
         ctx.pool, partner_id=ctx.partner_id, client_id=ctx.caller.client_id, proposal_ref=body.proposal_ref,
         proposal_version=body.proposal_version, currency=body.currency, lines=lines,
     )  # fmt: skip
     await dmc_choice.finish_quote(ctx.pool, body.lines, quote, picked)
+    if withdrawn:
+        quote["lines_to_repick"] = await repick.lines_out(
+            ctx.pool, ctx.partner_id, body.currency, [x for x in body.lines if x.line_ref in withdrawn], withdrawn
+        )
     return await supplier_requests.attach_to_quote(ctx, body.proposal_ref, quote) if body.request_suppliers else quote
 
 

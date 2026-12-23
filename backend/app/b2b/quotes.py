@@ -94,6 +94,7 @@ from app.b2b import (
     price_adjustments,
     quote_parts,
     quote_store,
+    sale_dmc,
     served,
 )
 from app.b2b.components import PREFIX_PLAN, PREFIX_SERVICE, LineAsk, LineCost, parse_component
@@ -500,6 +501,38 @@ async def create_quote(
     return stored.body
 
 
+async def preview_line(conn: asyncpg.Connection, *, partner_id: str, currency: str, line: AskLine, on: date) -> Decimal:
+    """AA-1466: the price one line would be quoted at on ``on``, stored nowhere (the remaining price options of a
+    line whose option AA withdrew): the engine of :func:`quote_in` (costs, rule, FX, discount, season) without the
+    supply and seat verdicts, a departure's adjustment or a sale exception. B2BError when it cannot be priced."""
+    policy = await _policy(conn, on)
+    hand = await _hand_rows(conn, [line], currency, on)
+    (cost,) = await _line_costs(conn, [line], hand, policy)
+    plan = _line_plan(line.ask.component_id)
+    basis = await price_basis(
+        conn,
+        partner_id=partner_id,
+        currency=currency,
+        cost_currencies={cur for _, cur in cost.costs} | {row.currency for row in hand.values()},
+        on=on,
+    )
+    calendars = await seasons.for_plans(conn, {plan} if plan else set())
+    row = hand.get(line.ask.line_ref)
+    try:
+        price = price_line(
+            basis,
+            cost,
+            plan,
+            pax=(line.ask.adult, line.ask.child, line.ask.infant),
+            season=calendars[plan].season_on(line.ask.service_date) if plan in calendars else None,
+            hand=row,
+            singles=hand_price.singles(line.ask) if row is not None else 0,
+        )
+    except engine.PricingError as exc:
+        raise B2BError("unavailable", f"line {line.ask.line_ref}: {exc}") from None
+    return price.b2b_price
+
+
 @dataclass(frozen=True)
 class StoredQuote:
     """What :func:`quote_in` stored: the contract ``Quote`` body, the total at the rule (``quoted_total``, before an
@@ -710,9 +743,11 @@ async def quote_in(
     priced: list[dict[str, Any]] = []
     floor_total = engine.ZERO
     festive = False
+    # AA-1466 (bk-107): each tp: line keeps the DMC that operates it as quoted (the picked package's, else the tour's).
+    dmcs = await sale_dmc.for_lines(conn, [x.ask.component_id for x in lines], costs)
     for no, (line, lc, seat) in enumerate(zip(lines, costs, seats, strict=True), start=1):
         row, floor, on_festive = _price_one(ctx, no, line, lc, seat)
-        priced.append({**row, "operable_override_id": covered_by[no - 1]})
+        priced.append({**row, "operable_override_id": covered_by[no - 1], "operating_supplier_id": dmcs[no - 1]})
         floor_total += floor
         festive = festive or on_festive
     quoted_total = sum((p["b2b_price"] for p in priced), start=engine.ZERO)

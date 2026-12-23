@@ -3,7 +3,8 @@
 ``booking.b2b_quote_lines`` is append-only (role ``booking``: INSERT, SELECT). Each line keeps what it was priced with:
 the net behind it (``net_cost_usd``, ``conf:commercial``, never serialised), the supplier rates, the agency discount
 and card, the price note, the sale exception that covered it, and (bk-078, AA-1189 D3) the published price list
-version a hand-priced tour line was priced from (``price_version_id``) and its ``provisional`` flag.
+version a hand-priced tour line was priced from (``price_version_id``) and its ``provisional`` flag; (bk-107, AA-1466)
+the DMC that operates a tour line as quoted (``operating_supplier_id``, :mod:`app.b2b.sale_dmc`).
 """
 
 from __future__ import annotations
@@ -18,9 +19,10 @@ LINES_SQL = """
 INSERT INTO booking.b2b_quote_lines
     (quote_id, line_no, line_ref, component_id, component_kind, service_date, nights, pax_adult,
      pax_child, pax_infant, rooms, unit, availability, b2b_price, net_cost_usd, supplier_rate_ids,
-     departure_id, agency_discount_pct, rate_card_id, price_note, operable_override_id, price_version_id, provisional)
+     departure_id, agency_discount_pct, rate_card_id, price_note, operable_override_id, price_version_id, provisional,
+     operating_supplier_id)
 VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12, $13, $14, $15, $16::uuid[],
-        $17::uuid, $18, $19::uuid, $20::jsonb, $21::uuid, $22::uuid, $23)
+        $17::uuid, $18, $19::uuid, $20::jsonb, $21::uuid, $22::uuid, $23, $24::uuid)
 """
 
 
@@ -49,6 +51,7 @@ def line_row(quote_id: str, p: dict[str, Any]) -> tuple[Any, ...]:
         p["operable_override_id"],
         p.get("price_version_id"),
         bool(p.get("provisional")),
+        p.get("operating_supplier_id"),  # AA-1466 (bk-107): the DMC of the sale as quoted
     )
 
 

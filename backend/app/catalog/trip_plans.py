@@ -48,6 +48,7 @@ import logging
 import time
 from collections.abc import AsyncIterator, Callable, Iterable
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -55,6 +56,7 @@ import asyncpg
 
 from app import audit, paging, simulated
 from app.auth.staff import Staff
+from app.b2b import sale_dmc
 from app.catalog import age_bands, liveness
 from app.catalog import trip_plan_prices as prices
 from app.catalog.destinations import CATALOG_ERRORS
@@ -670,6 +672,10 @@ async def save_commercial(
         # AA-996: a client that does not send supplier_id (older UI, the sellable toggle) keeps the plan's supplier.
         new["supplier_id"] = before["supplier_id"] if before else None
     changed = sorted(k for k in COMMERCIAL_FIELDS if before is None or before[k] != new[k])
+    if before is not None and "supplier_id" in changed:  # AA-1466: never under an agency's hold
+        await sale_dmc.guard_change(
+            conn, before_row["id"], before["supplier_id"], new["supplier_id"], datetime.now(UTC).date()
+        )
     if before is not None and not changed:
         return {**await get_plan(conn, staff, source_id), "changed": []}
     await prices.check_commercial(conn, new, before, before_row["id"] if before_row else None)
