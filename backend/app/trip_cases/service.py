@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import logging
 import uuid
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time
 from typing import Any
 
 import asyncpg
@@ -20,6 +20,7 @@ from app import audit, paging
 from app.auth.staff import Staff
 from app.catalog import liveness
 from app.catalog.destinations import CATALOG_ERRORS
+from app.dates import end_bound
 from app.errors import Conflict, Invalid, NotFound
 from app.notifications import service as notifications
 from app.ops import supplier_bookings
@@ -186,8 +187,8 @@ def case_filter(
         add("tc.source_system = {p}", source)
     if created_from:
         add("tc.created_at >= {p}", _day_start(created_from))
-    if created_to:
-        add("tc.created_at < {p}", _day_start(created_to + timedelta(days=1)))
+    if created_to and (bound := end_bound(created_to)) is not None:  # AA-1477: 9999-12-31 = no upper bound
+        add("tc.created_at < {p}", _day_start(bound))
     return " AND ".join(where), args
 
 

@@ -16453,6 +16453,12 @@
             "title": "Priced On",
             "type": "string"
           },
+          "skipped": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Skipped",
+            "type": "integer"
+          },
           "tier_code": {
             "maxLength": 32,
             "title": "Tier Code",
@@ -16684,9 +16690,16 @@
             "type": "string"
           },
           "valid_to": {
-            "format": "date",
-            "title": "Valid To",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid To"
           }
         },
         "required": [

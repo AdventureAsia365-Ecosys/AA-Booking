@@ -48,6 +48,7 @@ import asyncpg
 
 from app import audit, paging
 from app.auth.staff import Staff
+from app.dates import end_bound
 from app.errors import Conflict, Invalid, NotFound, Unavailable
 from app.notifications import service as notifications
 from app.pricing import engine
@@ -869,8 +870,8 @@ async def list_versions(
         add(f"{sales} = {{p}}", assignee)
     if updated_from:
         add("v.updated_at >= {p}", _day_start(updated_from))
-    if updated_to:
-        add("v.updated_at < {p}", _day_start(updated_to + timedelta(days=1)))
+    if updated_to and (bound := end_bound(updated_to)) is not None:  # AA-1477: 9999-12-31 = no upper bound
+        add("v.updated_at < {p}", _day_start(bound))
     raw = (sort or "-updated_at").strip()
     column = VERSION_SORTS.get(raw.lstrip("-+"))
     if column is None:
