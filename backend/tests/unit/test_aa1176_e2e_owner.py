@@ -22,6 +22,7 @@ from tests.unit.test_aa911_preview_cap import IDENTITY_SELECT, auth, client, cog
 
 OWNER = "e2e-owner@e2e-mail.lumiguides.it.com"
 GROUPS = ["booking-admin", "cis-admin"]
+CRM_ADMIN_GROUPS = [*GROUPS, "crm-platform-admin"]  # AA-1467 (S320, root ADR 0006a A10h-2)
 EMAIL_CODE_AMR = ["email_otp"]
 
 
@@ -54,6 +55,9 @@ def test_the_constants() -> None:
     assert e2e_owner.E2E_OWNER_EMAIL == OWNER
     assert e2e_owner.E2E_OWNER_GROUPS == frozenset({"cis-admin", "booking-admin"})
     assert "crm-platform-admin" not in e2e_owner.E2E_OWNER_GROUPS
+    # AA-1467 (A10h-2): exactly two sets; the second adds crm-platform-admin and nothing else.
+    assert e2e_owner.E2E_OWNER_CRM_ADMIN_GROUPS == frozenset(CRM_ADMIN_GROUPS)
+    assert e2e_owner.E2E_OWNER_GROUP_SETS == {frozenset(GROUPS), frozenset(CRM_ADMIN_GROUPS)}
     # Not an E2E writer: no allow-list, no synthetic-record rule, no route-scoped grant.
     assert OWNER not in e2e_staff.E2E_WRITERS
     assert e2e_staff.writer_for(OWNER) is None
@@ -83,7 +87,24 @@ def test_check_owner_session_is_a_no_op_for_everyone_else() -> None:
     assert e2e_owner.check_session(None, []) is False
 
 
-@pytest.mark.parametrize("groups", [["booking-admin"], ["cis-admin"], [*GROUPS, "crm-platform-admin"], []])
+@pytest.mark.parametrize("groups", [GROUPS, CRM_ADMIN_GROUPS, list(reversed(CRM_ADMIN_GROUPS))])
+def test_check_owner_session_accepts_both_sets(groups: list[str]) -> None:
+    assert e2e_owner.check_session(OWNER, groups) is True
+
+
+@pytest.mark.parametrize(
+    "groups",
+    [
+        ["booking-admin"],
+        ["cis-admin"],
+        [],
+        [*GROUPS, "crm-ops"],
+        [*GROUPS, "crm-support"],
+        [*CRM_ADMIN_GROUPS, "crm-ops"],
+        ["cis-admin", "crm-platform-admin"],
+        ["booking-admin", "crm-platform-admin"],
+    ],
+)
 def test_check_owner_session_refuses_other_group_sets(groups: list[str]) -> None:
     with pytest.raises(HTTPException) as exc:
         e2e_owner.check_session(OWNER, groups)
@@ -114,7 +135,9 @@ def test_outside_dev_every_request_is_refused_before_any_db_access(
     [
         ["booking-admin"],
         ["cis-admin", "booking-sales"],
-        [*GROUPS, "crm-platform-admin"],
+        [*GROUPS, "crm-ops"],
+        [*CRM_ADMIN_GROUPS, "crm-support"],
+        [*CRM_ADMIN_GROUPS, "booking-finance"],
         [*GROUPS, "booking-finance"],
         [*GROUPS, "booking-custom"],
     ],
@@ -133,6 +156,28 @@ def test_on_dev_it_is_an_administrator() -> None:
         r = c.get("/booking/staff/me", headers=auth(_token(cis)))
     assert r.status_code == 200, r.text
     assert r.json()["role"] == "admin"
+
+
+def test_on_dev_the_crm_admin_set_is_the_same_administrator() -> None:
+    # AA-1467 (A10h-2): Booking reads nothing from crm-platform-admin.
+    cis, conn = LocalCis(), _conn()
+    with client(cis, conn) as c:
+        r = c.get("/booking/staff/me", headers=auth(_token(cis, CRM_ADMIN_GROUPS)))
+    assert r.status_code == 200, r.text
+    assert r.json()["role"] == "admin"
+
+
+@pytest.mark.parametrize("env", [None, "prod", "Dev"])
+def test_outside_dev_the_crm_admin_set_is_refused(monkeypatch: pytest.MonkeyPatch, env: str | None) -> None:
+    if env is None:
+        monkeypatch.delenv("ENVIRONMENT", raising=False)
+    else:
+        monkeypatch.setenv("ENVIRONMENT", env)
+    cis, conn = LocalCis(), ScriptedConn()
+    with client(cis, conn) as c:
+        r = c.get("/booking/staff/me", headers=auth(_token(cis, CRM_ADMIN_GROUPS)))
+    assert (r.status_code, r.json()["detail"]) == (403, "e2e_not_allowed_here")
+    assert conn.calls == []
 
 
 def test_a_write_is_not_capped(monkeypatch: pytest.MonkeyPatch) -> None:
