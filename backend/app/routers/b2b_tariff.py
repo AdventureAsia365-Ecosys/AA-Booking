@@ -1,5 +1,5 @@
 """``GET /booking/b2b/v1/tariff`` (booking.b2b.v1 1.4, AA-1030 G3; twin share, availability per row and coverage 1.12,
-AA-1188; what the price includes 1.16, AA-1369; no end date and skipped plans 1.26, AA-1477): the calling agency's
+AA-1188; what the price includes 1.16, AA-1369; no end date and skipped plans 1.27, AA-1477): the calling agency's
 own price per tour, season and pax band, as JSON or ``?format=csv`` (``app.b2b.tariff``). Split out of
 ``app.routers.b2b`` (its models and route), like ``app.routers.b2b_addons``; same prefix, scope and tag.
 """
@@ -36,7 +36,7 @@ class TariffItem(Labelled):
     duration_days: int | None = None
     season: str | None = Field(default=None, max_length=80)
     valid_from: date
-    # 1.26 (AA-1477): null = the price has no end date (stored as 9999-12-31, never sent as that date)
+    # 1.27 (AA-1477): null = the price has no end date (stored as 9999-12-31, never sent as that date)
     valid_to: date | None
     pax_min: int = Field(ge=1)
     pax_max: int | None = Field(default=None, ge=1)
@@ -84,7 +84,7 @@ class Tariff(Strict):
     early_booking_days: int | None = Field(default=None, ge=0)
     tours_priced: int = Field(default=0, ge=0)
     catalog_tours: int | None = Field(default=None, ge=0)
-    # 1.26 (AA-1477): tours AA left out of this answer because building their rows failed (AA is told; the rest stand)
+    # 1.27 (AA-1477): tours AA left out of this answer because building their rows failed (AA is told; the rest stand)
     skipped: int = Field(default=0, ge=0)
 
 

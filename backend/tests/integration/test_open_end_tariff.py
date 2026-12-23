@@ -137,7 +137,7 @@ async def test_a_price_without_an_end_date_never_breaks_what_an_agency_reads(
     dates = [
         ("low", TODAY.isoformat(), (HIGH_FROM - day).isoformat()),
         ("high", HIGH_FROM.isoformat(), (HIGH_TO - day).isoformat()),
-        ("low", HIGH_TO.isoformat(), None),  # AA-1477 (1.26): no end date = null, never 9999-12-31
+        ("low", HIGH_TO.isoformat(), None),  # AA-1477 (1.27): no end date = null, never 9999-12-31
     ]
     for ref in refs:
         for band in {i["pax_min"] for i in rows}:

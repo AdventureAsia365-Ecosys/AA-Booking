@@ -1,5 +1,5 @@
 """The agency tariff as the agency gets it (:mod:`app.b2b.tariff`): the contract body (:func:`agency_view`) and the
-CSV file (:func:`to_csv`, the same columns for staff and the agency). AA-1477 (1.26): a row without an end date
+CSV file (:func:`to_csv`, the same columns for staff and the agency). AA-1477 (1.27): a row without an end date
 (``9999-12-31``, :data:`app.dates.FOREVER`) is ``valid_to: null`` in the JSON and :data:`NO_END_DATE` in the CSV, never
 that date; the build's rows are copied, never changed (the staff JSON keeps the stored date)."""
 
@@ -54,13 +54,13 @@ def agency_view(tariff: dict[str, Any]) -> dict[str, Any]:
         # 1.12 (AA-1188)
         **{k: tariff.get(k) for k in ("group_on_request_min_pax", "early_booking_days", "catalog_tours")},
         "tours_priced": tariff.get("tours_priced", 0),
-        "skipped": tariff.get("skipped", 0),  # 1.26 (AA-1477): the count only, never a plan id or a reason
+        "skipped": tariff.get("skipped", 0),  # 1.27 (AA-1477): the count only, never a plan id or a reason
         "items": [_agency_item(item) for item in tariff["items"]],
     }
 
 
 def _agency_item(item: dict[str, Any]) -> dict[str, Any]:
-    """One agency row: no rate card id; 1.26 (AA-1477): ``valid_to`` null for a row without an end date."""
+    """One agency row: no rate card id; 1.27 (AA-1477): ``valid_to`` null for a row without an end date."""
     out = {k: v for k, v in item.items() if k != "rate_card_id"}
     if is_open_ended(out.get("valid_to")):
         out["valid_to"] = None

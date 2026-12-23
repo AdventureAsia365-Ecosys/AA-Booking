@@ -88,8 +88,9 @@
 - **One plan never fails the tariff** (AA-1477): building one plan's rows (its cells, their price, the join of its
   pieces) runs inside a guard (:class:`Skipped`). A plan that raises is left out, logged with its plan id and the
   reason, counted in ``skipped`` (staff also get ``skipped_plans``) and reported to Sentry once per build; the other
-  plans still answer. A lost database connection still fails the whole read (:data:`INFRA_ERRORS`).
-- **No end date** (AA-1477, 1.26): a row without an end date is held as ``9999-12-31`` (:data:`app.dates.FOREVER`).
+  plans still answer. A lost connection or a systemic database error still fails the whole read (:data:`INFRA_ERRORS`),
+  and a build where every plan was left out answers 503 ``unavailable`` (never an empty 200).
+- **No end date** (AA-1477, 1.27): a row without an end date is held as ``9999-12-31`` (:data:`app.dates.FOREVER`).
   The agency's JSON (:func:`agency_view`) says ``valid_to: null`` and its CSV (:func:`to_csv`) "no end date"; the
   staff JSON keeps the stored date.
 
@@ -475,6 +476,10 @@ async def build(
     await simulated.label_tours(conn, joined, lambda item: item["tour"]["source_id"])  # 1.25 (AA-1471)
     early = basis.rule.early_days if basis.rule.early_days and basis.rule.early_discount_pts else None
     skipped.report(partner_id, on)
+    if skipped and not joined and not unpriced:
+        # AA-1477 (review S320): every plan with rows was left out, so the cause is AA's side, not one plan's data.
+        # An empty 200 would make the CRM publish an empty price list for the agency; 503 keeps its last good one.
+        raise B2BError("unavailable", "the tariff cannot be priced right now")
     return {
         "currency": currency,
         "priced_on": on,
@@ -495,7 +500,7 @@ async def build(
         "early_booking_days": early,
         "tours_priced": len({i["tour"]["source_id"] for i in joined}),
         "catalog_tours": await assortment.count_or(conn, offer, catalog_tours) if source_id is None else None,
-        "skipped": len(skipped),  # AA-1477 (1.26): plans left out because building their rows raised
+        "skipped": len(skipped),  # AA-1477 (1.27): plans left out because building their rows raised
         "skipped_plans": skipped.view(),  # staff only (never in agency_view): plan id + reason
     }
 

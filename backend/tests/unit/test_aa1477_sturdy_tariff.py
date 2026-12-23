@@ -12,11 +12,13 @@ import logging
 from datetime import date
 from typing import Any
 
+import asyncpg
 import pytest
 
 from app.audit import _record_filters
 from app.b2b import funnel_lists, tariff, tariff_guard
 from app.b2b.components import LineAsk, LineCost
+from app.b2b.errors import B2BError
 from app.dates import FOREVER, end_bound, is_open_ended
 from app.routers.b2b_tariff import Tariff
 from app.trip_cases.service import case_filter
@@ -127,6 +129,48 @@ async def test_a_lost_connection_still_fails_the_whole_tariff(
 
     monkeypatch.setattr(tariff, "price_lines", price_lines)
     with pytest.raises(ConnectionResetError):
+        await tariff.build(Conn(_grid()), partner_id="p", currency="USD", on=ON)
+    assert sentry_events == []
+
+
+@pytest.mark.asyncio
+async def test_every_plan_left_out_answers_unavailable_never_an_empty_tariff(
+    wired: dict[str, Any],  # noqa: F811
+    sentry_events: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def row_cells(row: Any, *args: Any) -> bool:
+        raise KeyError("invented")  # the same failure on every plan: AA's side, not one plan's data
+
+    monkeypatch.setattr(tariff, "_row_cells", row_cells)
+    with pytest.raises(B2BError) as caught:
+        await tariff.build(Conn(_grid()), partner_id="p", currency="USD", on=ON)
+    assert (caught.value.error, caught.value.status_code) == ("unavailable", 503)
+    assert sentry_events == ["agency tariff: 3 plan(s) left out"]  # AA still hears which plans
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "error",
+    [
+        asyncpg.InsufficientPrivilegeError,
+        asyncpg.UndefinedColumnError,
+        asyncpg.QueryCanceledError,
+        asyncpg.PostgresConnectionError,
+        asyncpg.InFailedSQLTransactionError,
+    ],
+)
+async def test_a_systemic_database_error_fails_the_whole_tariff(
+    wired: dict[str, Any],  # noqa: F811
+    sentry_events: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+    error: type[Exception],
+) -> None:
+    async def price_lines(conn: Any, asks: list[LineAsk], **kw: Any) -> list[LineCost]:
+        raise error("invented")
+
+    monkeypatch.setattr(tariff, "price_lines", price_lines)
+    with pytest.raises(error):
         await tariff.build(Conn(_grid()), partner_id="p", currency="USD", on=ON)
     assert sentry_events == []
 

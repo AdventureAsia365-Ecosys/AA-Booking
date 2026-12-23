@@ -1,6 +1,7 @@
 """AA-1477: the guard around one plan's rows of the agency tariff (:mod:`app.b2b.tariff`). A plan whose rows raise is
 left out, logged with its plan id and the reason, counted (``skipped``) and reported to Sentry once per build; a lost
-database connection still fails the whole read (:data:`INFRA_ERRORS`)."""
+database connection or a systemic database error still fails the whole read (:data:`INFRA_ERRORS`), and so does a
+build where every plan was left out (:func:`app.b2b.tariff.build` answers 503 ``unavailable``, never an empty 200)."""
 
 from __future__ import annotations
 
@@ -15,7 +16,18 @@ import sentry_sdk
 log = logging.getLogger("app.b2b.tariff")  # the tariff's own log, where staff look for a missing tour
 
 # AA-1477: a lost connection fails the whole read (as before); any other error of one plan leaves that plan out only.
-INFRA_ERRORS: tuple[type[BaseException], ...] = (OSError, TimeoutError, asyncpg.InterfaceError)
+# A database error that cannot belong to one plan's data fails the whole read too (review S320): a missing grant,
+# table, column or function after a deploy (class 42), a cancelled statement or an admin shutdown (57), a broken
+# connection (08) or an aborted transaction (25). Left out per plan, they would empty the tariff for every agency.
+INFRA_ERRORS: tuple[type[BaseException], ...] = (
+    OSError,
+    TimeoutError,
+    asyncpg.InterfaceError,
+    asyncpg.SyntaxOrAccessError,
+    asyncpg.OperatorInterventionError,
+    asyncpg.PostgresConnectionError,
+    asyncpg.InvalidTransactionStateError,
+)
 
 
 class Skipped:
