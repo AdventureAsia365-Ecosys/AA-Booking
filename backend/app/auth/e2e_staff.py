@@ -73,6 +73,11 @@ agency payment recorded by one finance user and approved by another (maker-check
   (A10h) group-size band changes; the maker enters a bill only for its synthetic supplier on a synthetic agency's case,
   and the checker approves only those bills (:data:`FINANCE_CHECKED`, checked in :mod:`app.auth.e2e_staff_finance`).
 
+- **Bill paid, then close (A10e-14, AA-1364 S321).** The checker also approves such a bill that the A10h E2E owner
+  entered; the finance maker records its payout (``payout.write`` for that request only; never the bill's creator or
+  approver, the DB guard's rule) and the finance checker closes a synthetic agency's completed trip case
+  (:data:`BILL_PAYOUT`, :data:`CASE_CLOSE`, checked in :mod:`app.auth.e2e_staff_finance`).
+
 - **The custom-role maker (A10g, AA-1155 T5, root spec R4.3).** The Dev-only address :data:`E2E_CUSTOM_MAKER_EMAIL`
   (groups exactly ``cis-custom`` + ``booking-custom``) holds the custom role CIS grants it (``app.auth.custom_roles``),
   so it proves the custom role with a real session: it reads what the role reads, makes a SYNTHETIC supplier (body
@@ -113,6 +118,8 @@ from app.auth.e2e_staff_routes import (
     ACTIVITY_SHEET_IMPORT,
     BILL_APPROVE,
     BILL_CREATE,
+    BILL_PAYOUT,
+    CASE_CLOSE,
     CONTRACT_STATUS,
     DEPARTURE_CANCEL,
     DESK_ENTRY,
@@ -237,6 +244,8 @@ BODY_CHECKS: Mapping[tuple[str, str], Callable[[Any], bool]] = MappingProxyType(
         POLICY_REJECT: bodies.policy_reject_body_ok,  # A10e-6
         BILL_CREATE: bodies.bill_body_ok,  # A10e-6
         BILL_APPROVE: bodies.no_body,  # A10e-6
+        BILL_PAYOUT: bodies.payout_body_ok,  # A10e-14
+        CASE_CLOSE: bodies.no_body,  # A10e-14
         SUPPLIER_REQUEST_ANSWER: bodies.answer_body_ok,  # A10e-7
         SUPPLIER_REQUEST_WITHDRAW: bodies.no_body,  # A10e-8
         QUICK_ADD: bodies.quick_add_body_ok,  # A10e-9
@@ -299,13 +308,18 @@ E2E_WRITERS: Mapping[str, E2EWriter] = MappingProxyType(
             frozenset({SUPPLIER_REQUEST, SUPPLIER_CONFIRM, DEPARTURE_CANCEL, *SUPPLIER_REQUEST_DESK}),
             MappingProxyType({DEPARTURE_CANCEL: frozenset({"trip_plan.write"})}),
         ),
-        # Finance maker: records a payment on a synthetic agency's invoice. Never approves (not on its list).
+        # Finance maker: records a payment on a synthetic agency's invoice. Never approves (not on its list). A10e-14:
+        # records the payout of a synthetic supplier bill, holding payout.write (admin only) for that request only.
         E2E_FINANCE_MAKER_EMAIL: E2EWriter(
-            "finance_maker", frozenset({"booking-finance"}), frozenset({PAYMENT_RECORD})
+            "finance_maker",
+            frozenset({"booking-finance"}),
+            frozenset({PAYMENT_RECORD, BILL_PAYOUT}),
+            MappingProxyType({BILL_PAYOUT: frozenset({"payout.write"})}),
         ),
         # Finance checker: approves or rejects that payment (the DB CHECK and the route refuse its own recordings).
+        # A10e-14: closes a synthetic agency's trip case (finance holds trip_case.approve_close: no grant).
         E2E_FINANCE_CHECKER_EMAIL: E2EWriter(
-            "finance_checker", frozenset({"booking-finance"}), frozenset({PAYMENT_APPROVE, PAYMENT_REJECT})
+            "finance_checker", frozenset({"booking-finance"}), frozenset({PAYMENT_APPROVE, PAYMENT_REJECT, CASE_CLOSE})
         ),
         # A10e-2 pricing maker (the CIS A10d address with the Pricing team preset): accepts components, imports the
         # synthetic workbook (draft versions + sellable), relabels / submits / withdraws its drafts, switches sellable
@@ -434,8 +448,11 @@ RECORD_CHECKED: frozenset[str] = frozenset(
     | {PLAN_COMPONENTS[1]}  # A10e-13: the plan in reach, every item synthetic supply (app.auth.e2e_staff_pricing)
     | {route for _, route in TOUR_CHOICES}  # A10e-12 (app.auth.e2e_staff_tours)
 )  # A10e-8: the withdraw as the answer; A10e-9: the package price (its DMC from the path, its tour from the body)
-# A10e-6: policy decisions and supplier bills (app.auth.e2e_staff_finance.check_record).
-FINANCE_CHECKED: frozenset[str] = frozenset({POLICY_APPROVE[1], POLICY_REJECT[1], BILL_CREATE[1], BILL_APPROVE[1]})
+# A10e-6: policy decisions and supplier bills; A10e-14: the bill payout and the case close
+# (app.auth.e2e_staff_finance.check_record).
+FINANCE_CHECKED: frozenset[str] = frozenset(
+    {POLICY_APPROVE[1], POLICY_REJECT[1], BILL_CREATE[1], BILL_APPROVE[1], BILL_PAYOUT[1], CASE_CLOSE[1]}
+)
 
 
 # A10g: approvals checked inside a route that a write capability gates, with the body that makes the call an approval
@@ -546,8 +563,12 @@ def reads_body(method: str, route: str | None) -> bool:
 
 def check_body(writer: E2EWriter, method: str, route: str | None, body: Any) -> None:
     """For an allowed write with a body rule or check: 403 ``e2e_read_only`` unless the JSON body is exactly the rule
-    (:data:`BODY_RULES`) or passes the check (:data:`BODY_CHECKS`). No DB access. ``body`` is the parsed JSON."""
+    (:data:`BODY_RULES`) or passes the check (:data:`BODY_CHECKS`). No DB access. ``body`` is the parsed JSON. A write
+    off the identity's list is left to :func:`check_session` / :func:`check_probe` (A10e-14: the custom-role maker's
+    payout probe stays answered 403 ``forbidden`` now that the finance maker's payout has a body check)."""
     key = (method.upper(), route or "")
+    if key not in writer.writes:  # never run: refused by check_session, or an A10g probe answered by check_probe
+        return
     rule = BODY_RULES.get(key)
     check = BODY_CHECKS.get(key)
     if rule is None and check is None:

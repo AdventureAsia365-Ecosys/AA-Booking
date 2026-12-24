@@ -406,5 +406,16 @@
   (the stored override names one SYNTHETIC tour, its agency is synthetic and, for a DMC override, its DMC is none or
   the maker's synthetic DMC); an unknown row or an override for every tour is `e2e_synthetic_only`. No other pricing
   delete. No grant (`contracting` holds `pricing.write`). Checks in `app/auth/e2e_staff_tours.py`.
+  A10e-14 (AA-1364 S321, the "supplier bill paid, then close" live check): the pricing checker also approves a bill
+  the A10h E2E owner entered and last edited (same supplier and case rule as the maker's bills; a bill of any other
+  identity, or one whose facts two people wrote, stays `e2e_synthetic_only`). The finance maker records its payout
+  (POST `/booking/supplier-bills/{bill}/payouts`; body exactly `amount`, `method` `bank_transfer`, `paid_on` and a
+  `reference` starting `SYNTHETIC`; no note, no duplicate-reference override; `Idempotency-Key` as for any payout) on a
+  bill of that same rule (`e2e_staff_finance.BILL_SQL`), holding `payout.write` (admin only) for that request only;
+  the three-person rule stays `bill_approvals.payer_checks` and the DB guard's (never the bill's creator, facts editor
+  or approver; an E2E session never self-approves). The finance checker closes a trip case (POST
+  `/booking/trip-cases/{case_ref}/close`, no body) only when its agency is synthetic in CIS (the bill-entry case rule);
+  no grant (`finance` holds `trip_case.approve_close`); every settlement rule stays `app/ops/case_close.py`'s. Checks in
+  `app/auth/e2e_staff_finance.py`.
 - Image scan (AA-879): Trivy in "Docker Build Check" fails on any fixable CRITICAL/HIGH finding (`ignore-unfixed`);
   accepted ones go into `.trivyignore` with a `# reason` line and `exp:YYYY-MM-DD` ≤ 90 days ahead.

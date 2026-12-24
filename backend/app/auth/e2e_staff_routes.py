@@ -64,6 +64,10 @@ POLICY_APPROVE = ("POST", "/booking/pricing/policy/{version_id}/approve")
 POLICY_REJECT = ("POST", "/booking/pricing/policy/{version_id}/reject")
 BILL_CREATE = ("POST", "/booking/supplier-bills")
 BILL_APPROVE = ("POST", "/booking/supplier-bills/{bill}/approve")
+# A10e-14 (AA-1364 S321): the "supplier bill paid, then close" proof. The finance maker records the payout of a
+# synthetic bill (payout.write for that request only); the finance checker closes a synthetic agency's trip case.
+BILL_PAYOUT = ("POST", "/booking/supplier-bills/{bill}/payouts")
+CASE_CLOSE = ("POST", "/booking/trip-cases/{case_ref}/close")
 # A10e-7 (S305): a supplier's answer to a booking request (synthetic supplier and synthetic agency only).
 SUPPLIER_REQUEST_ANSWER = ("POST", "/booking/b2b-desk/supplier-requests/{ref}/answer")
 SUPPLIER_REQUEST_WITHDRAW = ("POST", "/booking/b2b-desk/supplier-requests/{ref}/withdraw")  # A10e-8 (S306)
