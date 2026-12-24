@@ -12,7 +12,7 @@ import pytest
 from app.auth import custom_roles
 from app.auth.staff import PERMISSIONS, PREVIEW_PERMISSIONS
 from app.errors import Conflict
-from app.ops import case_close, supplier_bills
+from app.ops import case_close, closed_case
 from tests.unit.fakes import ScriptedConn
 
 D = Decimal
@@ -231,13 +231,13 @@ CLOSED = "FROM booking.trip_case_closures c JOIN booking.trip_cases tc"
 async def test_a_new_supplier_bill_on_a_closed_case_is_refused_in_staff_words() -> None:
     conn = ScriptedConn([(CLOSED, "TC-000777")])
     with pytest.raises(Conflict) as refused:
-        await supplier_bills._refuse_closed_case(conn, "case-1", ["booking-1"])
+        await closed_case.refuse_bill(conn, "case-1", ["booking-1"])
     assert (refused.value.code, refused.value.message) == (
         "trip_case_closed",
         "Trip TC-000777 is closed and settled: a new supplier bill cannot be added to it.",
     )
     assert conn.sql(CLOSED) == [("case-1", ["booking-1"])]
-    await supplier_bills._refuse_closed_case(ScriptedConn([(CLOSED, None)]), None, [])  # an open case: no refusal
+    await closed_case.refuse_bill(ScriptedConn([(CLOSED, None)]), None, [])  # an open case: no refusal
 
 
 @pytest.mark.parametrize(
@@ -248,4 +248,4 @@ async def test_a_new_supplier_bill_on_a_closed_case_is_refused_in_staff_words() 
     ],
 )
 def test_the_bill_insert_refusal_maps_to_a_409(exc: asyncpg.PostgresError, code: str) -> None:
-    assert supplier_bills._insert_conflict(exc, "Lantern Bay Travel", "LB-1").code == code
+    assert closed_case.insert_conflict(exc, "Lantern Bay Travel", "LB-1").code == code

@@ -26,7 +26,7 @@ import pytest
 import pytest_asyncio
 
 from app.agency_billing import booking_invoices as bi
-from app.ops.supplier_bills import CLOSED_CASE_TEXT
+from app.ops.closed_case import TEXT as CLOSED_CASE_TEXT
 from tests.integration import ops
 from tests.integration import test_aa1037_agency_billing as base
 from tests.integration.test_aa1037_agency_billing import FIN_A, FIN_B, SALES, Client, _entity, _hold, _ok, _partner
