@@ -135,6 +135,33 @@ refuses. Cutoff at least 7 days old, DRY RUN unless `dry_run: false` with `1 <= 
 capped; 422 from the API, a failed job otherwise); the status says `override.enabled` for this deployment. It is never "the last live run" (scheduled runs stay DRY RUN, the 2x rule ignores it); the
 status shows it in its own `override` bucket and the audit summary starts with `override older_than <date>`.
 
+## Tour sync checks (`bk_tour_sync_check`, AA-1473; root check register `docs/ops/check-register.json`)
+
+After tours change in CIS, what Booking derives from them must follow (trip plans, plan days, hotel assignments,
+reference prices, the lifecycle events read). Booking runs these checks itself: one read-only SELECT per file in
+`backend/app/ops/tour_sync_checks/` (header format of the root `tools/tour-sync/README.md`: `id`, `compares`,
+`needs_empty_queue`, `repair`, optional `datasets` and `gate`), run by the job `bk_tour_sync_check`
+(`app/ops/tour_sync.py`). Until AA-1473 the root tool held the same queries and the agent ran them by hand in this
+container; that duplicate is gone, and the root `tools/tour-sync/check.py` only reads the newest result of this kind
+from `booking.job` (its check `booking_scheduled_job.sql`).
+
+- **Schedule.** The maintenance hook `CheckSchedule` queues one run per 15-minute slot (key `bk_tour_sync_check:slot:<n>`,
+  the slot of `bk_trip_plan_sync`) while `catalog.v_tour` is readable. Not deploy-blocking, not exempt (seconds).
+- **A run** reads every check in one READ ONLY transaction under a 60 s statement timeout; a check passes at 0 (its
+  `count` column, summed over its rows). A query error raises, so the runner retries (3 attempts); a count above 0 is
+  a finding: the job succeeds with `result.result = FAIL`.
+- **Soft-key orphans (DM-4.2).** `app/ops/soft_keys.py` renders one `soft_key_<name>.sql` per key of the contract
+  register `docs/contracts/rules/soft-keys.v1.json` whose consumer is `booking` (byte copy of the root file; the root
+  `check_contracts.py` M1 keeps it identical). An orphan is a keyed row matched by neither `catalog.v_tour` nor
+  `catalog.v_tour_retired` (a retired tour is a known tombstone, not an orphan). Today: trip plans and trip case legs.
+  These checks say `gate: no`: reported with their count (`result` `INFO`), never a `FAIL` of the tour sync check,
+  until the register flips them once the Dev count is 0. Regenerate after a register change:
+  `python -m app.ops.soft_keys --write` (from `backend/`); a unit test fails on drift or a hand edit.
+- **Result** (`booking.job.result`): `result` `PASS` / `FAIL`, `failed` (gated checks above 0), `checked`, and per check
+  `id`, `count`, `result` (`PASS` / `FAIL` / `INFO`), `gate`, `datasets`. Counts only, never a row value.
+- **Tests.** Unit `tests/unit/test_aa1473_tour_sync_job.py`; on PostgreSQL every shipped check runs as role `booking`
+  (`tests/integration/test_aa1473_tour_sync_job.py`, stand-ins for the CIS views the base stub lacks).
+
 ## Tenant erasure (AA-1093 L3, bk-057; root plan `docs/audits/2026-11-13-S279-session/aa1093-plan.md` Part 2)
 
 When an agency leaves, the CIS `tenant_erasure_saga` (orchestrator, root ADR 0019 d1; contract `tenant.erasure.v1`,

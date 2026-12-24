@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "description": "Cross-app soft keys (data standards DM-2.3: no FK across owners) and their orphan checks (DM-4.2). Each consumer renders one orphan check per key it holds: AA-Booking app/ops/soft_keys.py into its scheduled tour sync job bk_tour_sync_check (byte copy of this file at the same path in AA-Booking). An orphan is a row whose key columns are all set and match no target view. gate false: the count is reported (check register, tour sync record) but never fails the tour sync check; set it to true once the count on Dev is 0. Owner role and schedule of every check: docs/ops/check-register.json.",
+  "keys": [
+    {
+      "id": "soft_key_trip_plans_tour",
+      "consumer": "booking",
+      "contract": "catalog.tour.v1.3",
+      "table": "booking.trip_plans",
+      "columns": ["source_system", "source_id"],
+      "targets": [
+        {"view": "catalog.v_tour", "columns": ["source_system", "source_id"]},
+        {"view": "catalog.v_tour_retired", "columns": ["source_system", "source_id"]}
+      ],
+      "gate": false,
+      "datasets": ["Booking trip plans and prices"],
+      "compares": "every Booking trip plan names a tour key that CIS serves or has retired (no orphan plan)",
+      "repair": "an orphan plan names a tour CIS never served or deleted: find the key on the Booking trip plan list and ask the tech lead whether to retire the plan"
+    },
+    {
+      "id": "soft_key_trip_case_legs_tour",
+      "consumer": "booking",
+      "contract": "catalog.tour.v1.3",
+      "table": "booking.trip_case_legs",
+      "columns": ["source_system", "source_id"],
+      "targets": [
+        {"view": "catalog.v_tour", "columns": ["source_system", "source_id"]},
+        {"view": "catalog.v_tour_retired", "columns": ["source_system", "source_id"]}
+      ],
+      "gate": false,
+      "compares": "every keyed trip case leg names a tour key that CIS serves or has retired (no orphan leg)",
+      "repair": "an orphan leg names a tour CIS never served or deleted: open the trip case and ask the tech lead which tour the leg means"
+    }
+  ]
+}
