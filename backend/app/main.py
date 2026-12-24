@@ -59,7 +59,7 @@ from app.observability.request_id import RequestIdMiddleware, unhandled_error_ha
 from app.observability.security_headers import SecurityHeadersMiddleware
 from app.ops import files as ops_files
 from app.ops import lifecycle as ops_lifecycle
-from app.ops import open_lines_alert
+from app.ops import open_lines_alert, tour_sync
 from app.outbox import OutboxSequencer
 from app.retention import jobs as retention_jobs
 from app.routers import (
@@ -169,6 +169,8 @@ def create_app(
                 # AA-1029 R4: every published CIS tour gets a trip plan; the cost sheet prices plans from the rates.
                 **trip_plan_sync.HANDLERS,
                 **cost_sheet.HANDLERS,
+                # AA-1473: Booking's tour sync checks (the root tool tools/tour-sync reads the newest result).
+                **tour_sync.HANDLERS,
                 # AA-1037 R4: the agency invoice drafts (software fee from the CIS subscription, tour settlement).
                 **agency_drafts.HANDLERS,
                 # AA-1037 G4: overdue agency invoice reminders (once per invoice per step, bk-044).
@@ -204,6 +206,8 @@ def create_app(
                     tenant_erase.EraseSchedule(),
                     trip_plan_sync.SyncSchedule(),
                     cost_sheet.RecomputeSchedule(),
+                    # AA-1473: the tour sync checks, one run per 15-minute slot.
+                    tour_sync.CheckSchedule(),
                     # AA-1037 R4: daily, the SaaS draft of this month and the settlement draft of the closed month.
                     agency_drafts.DraftSchedule(),
                     # AA-1037 G4: daily, the overdue agency invoice reminders.

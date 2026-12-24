@@ -85,6 +85,7 @@ def test_worker_runs_for_the_app_lifetime_when_enabled() -> None:
         "bk_tenant_erase",  # AA-1093 L3: the Booking step of the tenant offboarding erasure
         "bk_trip_plan_sync",  # AA-1029 R4: every published CIS tour gets a trip plan
         "bk_price_recompute",  # AA-1029 R4: the cost sheet
+        "bk_tour_sync_check",  # AA-1473: Booking's tour sync checks
         "bk_saas_invoice_draft",  # AA-1037 R4: the agency software fee drafts
         "bk_settlement_draft",  # AA-1037 R4: the agency tour settlement drafts
         "bk_agency_invoice_reminders",  # AA-1037 G4: overdue agency invoice reminders
@@ -111,6 +112,7 @@ def test_worker_runs_for_the_app_lifetime_when_enabled() -> None:
         "EraseSchedule",  # AA-1093 L3: the CIS tenant erasure requests (feature-detected view)
         "SyncSchedule",  # AA-1029 R4: the catalog bridge, one run per 15-minute slot
         "RecomputeSchedule",  # AA-1029 R4: the cost sheet, one run per watermark of its inputs
+        "CheckSchedule",  # AA-1473: the tour sync checks, one run per 15-minute slot
         "DraftSchedule",  # AA-1037 R4: the agency invoice drafts, once a day
         "ReminderSchedule",  # AA-1037 G4: the overdue agency invoice reminders, once a day
         "BookingInvoiceSchedule",  # AA-1361: the per-booking balance invoices and catch-up, once a day

@@ -68,6 +68,9 @@ EXPECTED_SECONDS: dict[str, int] = {
     # AA-1029 R4: the catalog bridge (one INSERT ... ON CONFLICT of ~1,000 keys per 15-minute slot) and the cost sheet
     # (every plan with components, one transaction each, batched rate reads); not exempt (seconds to a minute).
     "bk_trip_plan_sync": 120,
+    # AA-1473: Booking's tour sync checks (a dozen read-only counts over ~1,000 tours, one READ ONLY transaction), one
+    # run per 15-minute slot; not exempt (seconds).
+    "bk_tour_sync_check": 120,
     "bk_price_recompute": 600,
     # AA-1037 R4: the agency invoice drafts (one transaction per agency, tens of agencies); not exempt (seconds).
     "bk_saas_invoice_draft": 300,
