@@ -23,9 +23,10 @@ cases also take every case whose ``inbox_event_id`` is one of those inbox events
   ``[redacted]``, ``message`` -> NULL, ``data`` -> its ``reminder_key`` only;
 - ``audit_logs`` of the scope: ``before`` / ``after`` -> ``{"redacted": "subject_erased"}``, ``entity_label`` -> NULL,
   ``summary`` -> ``[redacted]``;
-- ``retired_b2c_record`` (the bk-076 archive of the customer invoices of a b2c case, owner-only): the personal keys ->
-  ``[erased]`` through ``booking.subject_erase_retired`` (bk-NEXT_bk, SECURITY DEFINER); amounts, numbers, dates and
-  ``retain_until`` stay.
+- ``retired_b2c_record`` (the bk-076 archive of the customer invoices of a b2c case) stays owner-only: role
+  ``booking`` can neither read nor redact it. The plan lists it as action ``manual`` with the number of b2c cases of
+  the subject; the reviewed bk_owner run-script of the root DSAR runbook (section 3 step 4) sets the personal keys of
+  those cases' archived invoices, items and payments to ``[erased]`` (amounts, numbers, dates, ``retain_until`` stay).
 
 **Kept** (action ``keep``, counted, never written): the trip case versions (locked once approved or sent, bk-005),
 the agency holds of the cases, and the agency invoices **issued or paid** for those holds with their lines and bill-to
@@ -66,7 +67,7 @@ import re
 import sys
 import uuid
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import asyncpg
@@ -159,8 +160,7 @@ INBOX_ROWS_SQL = (
     f"SELECT e.id, e.status, e.payload::text AS payload, e.error FROM {INBOX_TABLE} e, {SUBJECT}"  # noqa: S608
     " WHERE e.id = ANY (p.inbox) AND e.redacted_at IS NULL ORDER BY e.id FOR UPDATE OF e"
 )
-RETIRED_TABLE = "booking.retired_b2c_record"
-RETIRED_SQL = "SELECT part, row_count, row_digest FROM booking.subject_erase_retired($1::uuid[], $2)"
+RETIRED_TABLE = "booking.retired_b2c_record"  # owner-only: a manual step (bk_owner run-script), counted by b2c case
 
 # Kept by rule (DM-7.1): counted as action keep (no digest), never written.
 HOLDS = "SELECT h.id FROM booking.b2b_holds h WHERE h.trip_case_id = ANY (p.cases)"
@@ -186,7 +186,8 @@ SELECT (SELECT coalesce(array_agg(id ORDER BY id), '{}') FROM cases) AS cases,
             UNION SELECT inbox_event_id FROM cases WHERE inbox_event_id IS NOT NULL) i
          WHERE x IN (SELECT e.id FROM booking.inbox_events e)) AS inbox,
        (SELECT coalesce(array_agg(DISTINCT party_tenant_id), '{}') FROM cases
-         WHERE party_tenant_id IS NOT NULL) AS tenants
+         WHERE party_tenant_id IS NOT NULL) AS tenants,
+       (SELECT coalesce(array_agg(id ORDER BY id), '{}') FROM cases WHERE party_tenant_id IS NULL) AS b2c
 """
 DRY_RUN_ROW_SQL = (
     "SELECT id FROM booking.audit_logs WHERE action = 'subject.erase_dry_run' AND actor_ref = $1"
@@ -207,6 +208,7 @@ class Subject:
     cases: list[uuid.UUID]
     inbox: list[uuid.UUID]
     tenants: list[uuid.UUID]
+    b2c: list[uuid.UUID] = field(default_factory=list)
 
     @property
     def args(self) -> tuple[list[uuid.UUID], list[uuid.UUID]]:
@@ -245,7 +247,7 @@ async def resolve(conn: asyncpg.Connection, cases: Sequence[uuid.UUID], inbox: S
     found_cases, found_inbox = set(row["cases"]), set(row["inbox"])
     if not set(cases) <= found_cases or not set(inbox) <= found_inbox:
         raise Refused("unknown_subject", "an id of the subject is not held by Booking")
-    return Subject(list(row["cases"]), list(row["inbox"]), sorted(row["tenants"]))
+    return Subject(list(row["cases"]), list(row["inbox"]), sorted(row["tenants"]), list(row["b2c"]))
 
 
 async def plan(conn: asyncpg.Connection, subject: Subject) -> dict[str, Any]:
@@ -256,17 +258,14 @@ async def plan(conn: asyncpg.Connection, subject: Subject) -> dict[str, Any]:
         tables.append({"table": step.table, "action": "redact", "rows": int(row["n"]), "digest": row["digest"]})
     row = await conn.fetchrow(digest_sql(INBOX_TABLE, INBOX_WHERE, None), *subject.args)
     tables.append({"table": INBOX_TABLE, "action": "redact", "rows": int(row["n"]), "digest": row["digest"]})
-    for r in await conn.fetch(RETIRED_SQL, subject.cases, False):
-        tables.append(
-            {"table": f"{RETIRED_TABLE}:{r['part']}", "action": "redact", "rows": int(r["row_count"]),
-             "digest": r["row_digest"]}
-        )  # fmt: skip
+    if subject.b2c:
+        tables.append({"table": RETIRED_TABLE, "action": "manual", "rows": len(subject.b2c), "digest": None})
     for table, where in KEPT:
         rows = await conn.fetchval(kept_sql(table, where), *subject.args)
         tables.append({"table": table, "action": "keep", "rows": int(rows or 0), "digest": None})
     return {
         "tables": tables,
-        "rows": sum(t["rows"] for t in tables if t["action"] != "keep"),
+        "rows": sum(t["rows"] for t in tables if t["action"] == "redact"),
         "plan_hash": plan_hash(subject, tables),
     }
 
@@ -351,10 +350,6 @@ async def apply(conn: asyncpg.Connection, subject: Subject, run_id: uuid.UUID, e
         touched = await _redact_inbox(conn, subject)
         if touched != by_table[INBOX_TABLE]:
             raise RuntimeError(f"{INBOX_TABLE}: touched {touched} rows, planned {by_table[INBOX_TABLE]}")
-        for r in await conn.fetch(RETIRED_SQL, subject.cases, True):
-            table = f"{RETIRED_TABLE}:{r['part']}"
-            if int(r["row_count"]) != by_table[table]:
-                raise RuntimeError(f"{table}: touched {r['row_count']} rows, planned {by_table[table]}")
         left = await plan(conn, subject)
         after_rows = {t["table"]: t["rows"] for t in left["tables"]}
         tables = [{**t, "rows_after": after_rows[t["table"]]} for t in counts(planned["tables"])]

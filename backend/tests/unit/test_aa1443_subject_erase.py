@@ -50,12 +50,10 @@ def scripted(*, rows: int = 1, tenants: list[uuid.UUID] | None = None, pilot: bo
     c = Conn(rows)
     c.on(VIEW_READY_FRAGMENT, True)
     c.on("FROM catalog.v_tenant_account_v1", {"is_pilot": pilot, "is_synthetic": True})
-    c.on("WITH given AS", {"cases": [CASE], "inbox": [INBOX], "tenants": tenants or []})
+    c.on(
+        "WITH given AS", {"cases": [CASE], "inbox": [INBOX], "tenants": tenants or [], "b2c": [] if tenants else [CASE]}
+    )
     c.on("SELECT count(*)::int AS n", lambda *_: {"n": 0 if c.left else rows, "digest": DIGEST})
-    c.on("booking.subject_erase_retired($1::uuid[], $2)", lambda *a: [
-        {"part": p, "row_count": 0 if (c.left and not a[1]) else rows, "row_digest": None if a[1] else DIGEST}
-        for p in ("invoice_items", "invoices", "payments")
-    ])  # fmt: skip
     c.on("SELECT count(*)::int FROM booking.", 2)
     c.on("FROM booking.inbox_events e,", [{"id": INBOX, "status": "processed", "payload": '{"customer": {}}',
                                             "error": None}] * rows)  # fmt: skip
@@ -95,7 +93,11 @@ async def test_dry_run_counts_and_writes_one_audit_row() -> None:
     assert report["status"] == "ok" and se.HASH_RE.match(report["plan_hash"])
     tables = {t["table"]: t for t in report["tables"]}
     assert tables["booking.trip_cases"]["rows"] == 1 and "digest" not in tables["booking.trip_cases"]
-    assert tables["booking.retired_b2c_record:invoices"]["action"] == "redact"
+    assert tables["booking.retired_b2c_record"] == {
+        "table": "booking.retired_b2c_record",
+        "action": "manual",
+        "rows": 1,
+    }
     assert tables["booking.agency_invoice"] == {"table": "booking.agency_invoice", "action": "keep", "rows": 2}
     assert audit_actions(c) == ["subject.erase_dry_run"]
     after = json.loads(c.sql("INSERT INTO booking.audit_logs")[0][7])

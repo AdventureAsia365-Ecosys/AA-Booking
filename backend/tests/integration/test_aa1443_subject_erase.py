@@ -1,11 +1,11 @@
 """AA-1443 (GL-28) on a real PostgreSQL, as role ``booking``: the subject erasure command and its migration.
 
 Synthetic rows only (invented names): one b2c history case of the subject with its hand-off inbox row, a custom check,
-a status note, a supplier booking, a notification, an audit row and its archived invoice and payment; one other case
-that must stay as it is. DRY RUN changes nothing and writes one audit row; the apply needs that DRY RUN's hash,
-redacts exactly the planned rows (the archived money rows through the SECURITY DEFINER function, amounts kept) and
-leaves the other case alone; a verification then finds nothing; a stale hash, an unknown id and an opening that names
-no DRY RUN are refused; the append-only guards still refuse a subject row outside an opened subject erasure.
+a status note, a notification, an audit row and its archived invoice and payment (owner-only, left to the run-script);
+one other case that must stay as it is. DRY RUN changes nothing and writes one audit row; the apply needs that DRY
+RUN's hash, redacts exactly the planned rows and leaves the other case alone; a verification then finds nothing; a
+stale hash, an unknown id and an opening that names no DRY RUN are refused; the append-only guards still refuse a
+subject row outside an opened subject erasure.
 """
 
 from __future__ import annotations
@@ -174,7 +174,8 @@ async def test_dry_run_apply_verify_redact_only_the_subject(
     assert rows["booking.inbox_events"] == 1
     assert rows["booking.notifications"] == 1
     assert rows["booking.audit_logs"] == 1
-    assert rows["booking.retired_b2c_record:invoices"] == 1 and rows["booking.retired_b2c_record:payments"] == 1
+    retired = next(t for t in dry["tables"] if t["table"] == "booking.retired_b2c_record")
+    assert retired == {"table": "booking.retired_b2c_record", "action": "manual", "rows": 1}  # one b2c case
     assert rows["booking.trip_case_checks"] >= 1
     assert await app.fetchval("SELECT notes FROM booking.trip_cases WHERE id = $1", CASE) is not None  # unchanged
     assert await app.fetchval(
@@ -211,9 +212,8 @@ async def test_dry_run_apply_verify_redact_only_the_subject(
         payment = json.loads(
             await admin.fetchval("SELECT record::text FROM booking.retired_b2c_record WHERE source_id = $1", PAYMENT)
         )
-    assert invoice["bill_to_name"] == "[erased]" and invoice["bill_to_email"] == "[erased]"
-    assert invoice["total_amount"] == 120 and invoice["notes"] is None  # money kept, an empty key stays empty
-    assert payment["reference"] == "[erased]" and payment["amount"] == 120
+    # owner-only archive: left to the reviewed bk_owner run-script of the runbook (action manual)
+    assert invoice["bill_to_name"] == "Orla P" and payment["reference"] == "ORLA-1"
 
     # the other case is untouched
     assert (
@@ -280,9 +280,5 @@ async def test_guards_need_an_opened_subject_erasure(app: asyncpg.Connection, wo
         async with app.transaction():
             await app.execute("SELECT set_config('booking.subject_erase', $1, true)", str(opening))
             await app.execute(redact_audit, OTHER_CASE)
-    with pytest.raises(asyncpg.InsufficientPrivilegeError):  # the archived rows of another case: never
-        async with app.transaction():
-            await app.execute("SELECT set_config('booking.subject_erase', $1, true)", str(opening))
-            await app.fetch("SELECT * FROM booking.subject_erase_retired($1::uuid[], true)", [OTHER_CASE])
     with pytest.raises(asyncpg.InsufficientPrivilegeError):  # role booking still cannot read the archive
         await app.fetch("SELECT 1 FROM booking.retired_b2c_record LIMIT 1")

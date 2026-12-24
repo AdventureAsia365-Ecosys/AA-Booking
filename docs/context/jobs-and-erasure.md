@@ -220,8 +220,9 @@ and the inbox events every `inbox_event_id` of the cases; an id Booking does not
 **Redact only, never delete.** Trip case `notes` / `inquiry_snapshot`, status notes, supplier booking notes and cancel
 reason, check contact and notes (and a custom title), the inbox payload (rebuilt by the retention allowlist,
 `redacted_at` set), the notifications and audit rows of the scope (`booking.subject_erase_scope`, audit marker
-`{"redacted": "subject_erased"}`), and the personal keys of the archived customer invoices, items and payments of a b2c
-case (`booking.subject_erase_retired`, `[erased]`, amounts and `retain_until` kept). **Kept** and counted: trip case
+`{"redacted": "subject_erased"}`). **Manual** (action `manual`, the number of b2c cases): the archived customer
+invoices, items and payments of those cases in the owner-only `booking.retired_b2c_record` (role `booking` cannot read
+it; the root runbook's reviewed bk_owner run-script sets their personal keys to `[erased]`). **Kept** and counted: trip case
 versions (locked, bk-005), the cases' agency holds, and the agency invoices issued or paid for them.
 
 **Flow.** DRY RUN (default: rows and digest per table, a plan hash, nothing changed) -> `--mode apply --expect-plan
