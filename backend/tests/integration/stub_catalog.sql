@@ -44,6 +44,8 @@ CREATE TABLE IF NOT EXISTS catalog.v_tour (
     updated_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
     content_hash      TEXT
 );
+-- AA-1473: CIS 359 appends text_updated_at (the last Master publish of the served text); a tour sync check reads it.
+ALTER TABLE catalog.v_tour ADD COLUMN IF NOT EXISTS text_updated_at TIMESTAMPTZ;
 
 -- The parsed itinerary days. ord keeps insertion order: a repeated (tour, day) keeps the LAST block, like CIS 289.
 CREATE TABLE IF NOT EXISTS catalog.stub_parsed_day (
