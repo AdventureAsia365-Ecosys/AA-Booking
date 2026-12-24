@@ -179,61 +179,60 @@ def blockers(bills: list[dict[str, Any]], lines: list[dict[str, Any]]) -> dict[s
     }
 
 
-def settle(
-    currency: str,
-    case_rate: tuple[Decimal, date | None, str] | None,
-    bills: list[dict[str, Any]],
-    lines: list[dict[str, Any]],
-    shared_cost_usd: Decimal,
-    in_force: dict[str, tuple[Decimal, date | None, str]],
-) -> dict[str, Any]:
-    """The settlement of a case from its paid bills, its paid agency invoice lines and its share of departure costs,
-    in ``currency``. ``case_rate`` is the case currency's locked quote rate (or None); ``in_force`` the approved rates
-    in force by currency. Raises :class:`FxMissing` when an amount cannot be converted."""
-    rates = Rates(known=dict(in_force))
-    if case_rate is not None:
-        rates.known[currency] = case_rate
-    target: Decimal | None = None
+Rate = tuple[Decimal, date | None, str]
 
-    def target_rate() -> Decimal | None:
-        nonlocal target
-        if target is None:
-            target = rates.get(currency)
-        return target
 
-    def in_case(amount: Decimal, cur: str, own: tuple[Decimal, date | None, str] | None = None) -> Decimal | None:
-        if cur == currency:
-            return Decimal(amount)
-        src, dst = rates.get(cur, own), target_rate()
+class Converter:
+    """Amounts into the case ``currency`` through USD; the case rate is looked up once, on the first conversion."""
+
+    def __init__(self, currency: str, rates: Rates) -> None:
+        self.currency = currency
+        self.rates = rates
+        self._target: Decimal | None = None
+
+    def target(self) -> Decimal | None:
+        if self._target is None:
+            self._target = self.rates.get(self.currency)
+        return self._target
+
+    def in_case(self, amount: Decimal, cur: str, own: Rate | None = None) -> Decimal | None:
+        if cur == self.currency:
+            return Decimal(amount).quantize(CENT, rounding=ROUND_HALF_UP)
+        src, dst = self.rates.get(cur, own), self.target()
         return None if src is None or dst is None else convert(amount, src, dst)
 
-    counted_bills, supplier_cost = [], Decimal(0)
-    for b in bills:
-        if b["status"] != "paid":
-            continue
-        own = (
-            (Decimal(b["fx_rate_per_usd"]), b["fx_as_of"], "bill")
-            if b["fx_rate_per_usd"] is not None and b["currency"] != USD
-            else None
-        )
-        value = in_case(Decimal(b["amount"]), b["currency"], own)
-        counted_bills.append(
+
+def _bill_rate(b: dict[str, Any]) -> Rate | None:
+    """A bill's own snapshot rate per USD (entered with the bill), if any."""
+    if b["fx_rate_per_usd"] is None or b["currency"] == USD:
+        return None
+    return Decimal(b["fx_rate_per_usd"]), b["fx_as_of"], "bill"
+
+
+def _count_bills(conv: Converter, bills: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], Decimal]:
+    counted, total = [], Decimal(0)
+    for b in (x for x in bills if x["status"] == "paid"):
+        own = _bill_rate(b) if b["currency"] != conv.currency else None
+        value = conv.in_case(Decimal(b["amount"]), b["currency"], own)
+        counted.append(
             {
                 "code": b["code"],
                 "currency": b["currency"],
                 "amount": b["amount"],
-                "rate_per_usd": own[0] if own and b["currency"] != currency else None,
-                "rate_as_of": own[1] if own and b["currency"] != currency else None,
+                "rate_per_usd": own[0] if own else None,
+                "rate_as_of": own[1] if own else None,
                 "amount_in_case_currency": value,
             }
         )
-        supplier_cost += value or 0
-    counted_lines, received = [], Decimal(0)
-    for line in lines:
-        if line["status"] != "paid":
-            continue
-        value = in_case(Decimal(line["amount"]), line["currency"])
-        counted_lines.append(
+        total += value or 0
+    return counted, total
+
+
+def _count_lines(conv: Converter, lines: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], Decimal]:
+    counted, total = [], Decimal(0)
+    for line in (x for x in lines if x["status"] == "paid"):
+        value = conv.in_case(Decimal(line["amount"]), line["currency"])
+        counted.append(
             {
                 "invoice": line["number"],
                 "line_no": line["line_no"],
@@ -243,13 +242,35 @@ def settle(
                 "amount_in_case_currency": value,
             }
         )
-        received += value or 0
-    shared = Decimal(0)
-    if shared_cost_usd:
-        dst = target_rate()
-        shared = convert(Decimal(shared_cost_usd), Decimal(1), dst) if dst is not None else Decimal(0)
+        total += value or 0
+    return counted, total
+
+
+def margin_pct(margin: Decimal, received: Decimal) -> Decimal | None:
+    """The margin as a percentage of what the agency paid (None when nothing was received)."""
+    return (margin / received * 100).quantize(CENT, rounding=ROUND_HALF_UP) if received else None
+
+
+def settle(
+    currency: str,
+    case_rate: Rate | None,
+    bills: list[dict[str, Any]],
+    lines: list[dict[str, Any]],
+    shared_cost_usd: Decimal,
+    in_force: dict[str, Rate],
+) -> dict[str, Any]:
+    """The settlement of a case from its paid bills, its paid agency invoice lines and its share of departure costs,
+    in ``currency``. ``case_rate`` is the case currency's locked quote rate (or None); ``in_force`` the approved rates
+    in force by currency. Raises :class:`FxMissing` when an amount cannot be converted."""
+    rates = Rates(known={**in_force, **({currency: case_rate} if case_rate is not None else {})})
+    conv = Converter(currency, rates)
+    counted_bills, supplier_cost = _count_bills(conv, bills)
+    counted_lines, received = _count_lines(conv, lines)
+    shared = conv.in_case(Decimal(shared_cost_usd), USD) if shared_cost_usd else Decimal(0)
     if rates.missing:
         raise FxMissing(rates.missing)
+    shared = shared or Decimal(0)
+    margin = received - supplier_cost - shared
     basis = {
         "case_currency": currency,
         "rates_per_usd": rates.used,
@@ -257,14 +278,13 @@ def settle(
         "invoice_lines": counted_lines,
         "shared_cost_usd": Decimal(shared_cost_usd or 0),
     }
-    margin = received - supplier_cost - shared
     return {
         "currency": currency,
         "received": received,
         "supplier_cost": supplier_cost,
         "shared_cost": shared,
         "margin": margin,
-        "margin_pct": (margin / received * 100).quantize(CENT, rounding=ROUND_HALF_UP) if received else None,
+        "margin_pct": margin_pct(margin, received),
         "fx_basis": basis,
     }
 
@@ -273,8 +293,7 @@ def _closure_out(row: Any) -> dict[str, Any]:
     out = dict(row)
     basis = out.get("fx_basis")
     out["fx_basis"] = json.loads(basis) if isinstance(basis, str) else basis
-    received, margin = Decimal(out["received"]), Decimal(out["margin"])
-    out["margin_pct"] = (margin / received * 100).quantize(CENT, rounding=ROUND_HALF_UP) if received else None
+    out["margin_pct"] = margin_pct(Decimal(out["margin"]), Decimal(out["received"]))
     out["closed_by"] = {"id": out.pop("closed_by"), "name": out.pop("closed_by_name")}
     return out
 

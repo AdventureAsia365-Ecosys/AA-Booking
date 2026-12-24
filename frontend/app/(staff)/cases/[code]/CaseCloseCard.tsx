@@ -10,7 +10,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Lock } from "lucide-react";
 import { ApiError } from "@/lib/api/client";
-import { caseCloseApi, type CloseReason, type Settlement } from "@/lib/api/caseClose";
+import { caseCloseApi, type CaseClose, type CloseReason, type Settlement } from "@/lib/api/caseClose";
 import type { TripCaseDetail } from "@/lib/api/types";
 import { Button, ConfirmDialog, DateText, Money, Pill, Section, useCan, useToast } from "@/ui";
 import { useT } from "@/ui/core/useI18n";
@@ -54,16 +54,77 @@ function Figures({ s, marginLabel }: { s: Settlement; marginLabel: string }) {
   );
 }
 
-export function CaseCloseCard({ c }: { c: TripCaseDetail }) {
+function ClosedCard({ d }: { d: CaseClose & { closure: NonNullable<CaseClose["closure"]> } }) {
+  const t = useT(MSG);
+  return (
+    <Section
+      testId="case-close-card"
+      title={
+        <span className="flex flex-wrap items-center gap-2">
+          {t("Closed and settled")}
+          <Pill tone="success">{t("Closed")}</Pill>
+        </span>
+      }
+      description={t("The final margin of this trip, stored when it was closed.")}
+    >
+      <div className="flex flex-col gap-3">
+        <Figures s={d.closure} marginLabel={t("Margin")} />
+        <p className="text-type-small text-muted">
+          {t("Closed by {0}", d.closure.closed_by.name ?? d.closure.closed_by.id)} · <DateText value={d.closure.closed_at} />
+        </p>
+      </div>
+    </Section>
+  );
+}
+
+type Blockers = NonNullable<CaseClose["blockers"]>;
+
+/** How many things block the close: each open bill and invoice, a missing FX rate, each other reason. */
+function openCount(b: Blockers | null): number {
+  if (!b) return 0;
+  const others = b.reasons.filter((r) => REASON_KEY[r]).length;
+  return b.open_bills.length + b.open_invoices.length + (b.fx_missing.length ? 1 : 0) + others;
+}
+
+function BlockerList({ b }: { b: Blockers }) {
+  const t = useT(MSG);
+  return (
+    <ul className="flex flex-col divide-y divide-line2" aria-label={t("What still blocks the close")}>
+      {b.open_bills.map((bill) => (
+        <li key={bill.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
+          <span>{t("Supplier bill {0} ({1}) is not paid yet", bill.code, bill.supplier_name)}</span>
+          <span className="flex items-center gap-2 text-muted">
+            <Money amount={bill.amount} currency={bill.currency} />
+            <span>
+              {t("due")} <DateText value={bill.due_date} />
+            </span>
+          </span>
+        </li>
+      ))}
+      {b.open_invoices.map((inv) => (
+        <li key={inv.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
+          <span>{inv.number ? t("Agency invoice {0} is not paid yet", inv.number) : t("A draft agency invoice is not issued yet")}</span>
+          <Money amount={inv.amount} currency={inv.currency} className="text-muted" />
+        </li>
+      ))}
+      {b.fx_missing.length > 0 && <li className="py-1.5">{t("No approved FX rate for {0}", b.fx_missing.join(", "))}</li>}
+      {b.reasons
+        .filter((r) => REASON_KEY[r])
+        .map((r) => (
+          <li key={r} className="py-1.5">
+            {t(REASON_KEY[r] as keyof typeof MSG.en)}
+          </li>
+        ))}
+    </ul>
+  );
+}
+
+function OpenCard({ c, d, canClose }: { c: TripCaseDetail; d: CaseClose; canClose: boolean }) {
   const t = useT(MSG);
   const qc = useQueryClient();
   const toast = useToast();
-  const canRead = useCan("profit.read");
-  const canClose = useCan("trip_case.approve_close");
   const [confirming, setConfirming] = useState(false);
-  const shown = canRead && c.channel === "b2b" && c.status === "completed";
   const key = ["case-close", c.code];
-  const q = useQuery({ queryKey: key, queryFn: () => caseCloseApi.get(c.code), enabled: shown });
   const close = useMutation({
     mutationFn: () => caseCloseApi.close(c.code),
     onSuccess: (data) => {
@@ -73,36 +134,7 @@ export function CaseCloseCard({ c }: { c: TripCaseDetail }) {
     },
     onError: () => qc.invalidateQueries({ queryKey: key }),
   });
-  if (!shown || !q.data) return null;
-  const d = q.data;
-
-  if (d.closed && d.closure) {
-    const by = d.closure.closed_by.name ?? d.closure.closed_by.id;
-    return (
-      <Section
-        testId="case-close-card"
-        title={
-          <span className="flex flex-wrap items-center gap-2">
-            {t("Closed and settled")}
-            <Pill tone="success">{t("Closed")}</Pill>
-          </span>
-        }
-        description={t("The final margin of this trip, stored when it was closed.")}
-      >
-        <div className="flex flex-col gap-3">
-          <Figures s={d.closure} marginLabel={t("Margin")} />
-          <p className="text-type-small text-muted">
-            {t("Closed by {0}", by)} · <DateText value={d.closure.closed_at} />
-          </p>
-        </div>
-      </Section>
-    );
-  }
-
-  const b = d.blockers;
-  const open = b ? b.open_bills.length + b.open_invoices.length + (b.fx_missing.length ? 1 : 0) : 0;
-  const others = (b?.reasons ?? []).filter((r) => REASON_KEY[r]);
-  const count = open + others.length;
+  const count = openCount(d.blockers);
   return (
     <Section
       testId="case-close-card"
@@ -124,54 +156,35 @@ export function CaseCloseCard({ c }: { c: TripCaseDetail }) {
       }
     >
       <div className="flex flex-col gap-3 text-type-small">
-        {count > 0 && b && (
-          <ul className="flex flex-col divide-y divide-line2" aria-label={t("What still blocks the close")}>
-            {b.open_bills.map((bill) => (
-              <li key={bill.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
-                <span>{t("Supplier bill {0} ({1}) is not paid yet", bill.code, bill.supplier_name)}</span>
-                <span className="flex items-center gap-2 text-muted">
-                  <Money amount={bill.amount} currency={bill.currency} />
-                  <span>
-                    {t("due")} <DateText value={bill.due_date} />
-                  </span>
-                </span>
-              </li>
-            ))}
-            {b.open_invoices.map((inv) => (
-              <li key={inv.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
-                <span>
-                  {inv.number ? t("Agency invoice {0} is not paid yet", inv.number) : t("A draft agency invoice is not issued yet")}
-                </span>
-                <Money amount={inv.amount} currency={inv.currency} className="text-muted" />
-              </li>
-            ))}
-            {b.fx_missing.length > 0 && <li className="py-1.5">{t("No approved FX rate for {0}", b.fx_missing.join(", "))}</li>}
-            {others.map((r) => (
-              <li key={r} className="py-1.5">
-                {t(REASON_KEY[r] as keyof typeof MSG.en)}
-              </li>
-            ))}
-          </ul>
-        )}
+        {count > 0 && d.blockers && <BlockerList b={d.blockers} />}
         {d.preview && <Figures s={d.preview} marginLabel={t("Margin if closed now")} />}
       </div>
-      {d.preview && (
-        <ConfirmDialog
-          open={confirming}
-          onClose={() => {
-            setConfirming(false);
-            close.reset();
-          }}
-          onConfirm={() => close.mutate()}
-          title={t("Close trip {0}", c.code)}
-          confirmLabel={t("Close trip")}
-          busy={close.isPending}
-          error={close.isError ? errorText(close.error, t("Something went wrong")) : null}
-          message={t(
-            "The margin is stored as shown and every supplier bill of the trip stays as it was paid. A closed trip cannot be reopened.",
-          )}
-        />
-      )}
+      <ConfirmDialog
+        open={confirming}
+        onClose={() => {
+          setConfirming(false);
+          close.reset();
+        }}
+        onConfirm={() => close.mutate()}
+        title={t("Close trip {0}", c.code)}
+        confirmLabel={t("Close trip")}
+        busy={close.isPending}
+        error={close.isError ? errorText(close.error, t("Something went wrong")) : null}
+        message={t(
+          "The margin is stored as shown and every supplier bill of the trip stays as it was paid. A closed trip cannot be reopened.",
+        )}
+      />
     </Section>
   );
+}
+
+export function CaseCloseCard({ c }: { c: TripCaseDetail }) {
+  const canRead = useCan("profit.read");
+  const canClose = useCan("trip_case.approve_close");
+  const shown = canRead && c.channel === "b2b" && c.status === "completed";
+  const q = useQuery({ queryKey: ["case-close", c.code], queryFn: () => caseCloseApi.get(c.code), enabled: shown });
+  if (!shown || !q.data) return null;
+  const d = q.data;
+  if (d.closed && d.closure) return <ClosedCard d={{ ...d, closure: d.closure }} />;
+  return <OpenCard c={c} d={d} canClose={canClose} />;
 }
