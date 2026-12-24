@@ -278,6 +278,7 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # Finance reads it, admin backs up; sales and contracting see margins at price time (pricing.read) but not the
     # realised profit (proposed default, to confirm with the business owner). Not in preview sessions.
     "profit.read": frozenset({"admin", "finance"}),
+    "trip_case.approve_close": frozenset({"admin", "finance"}),  # AA-1364 (bk-108): close a paid case; approve class
     # AA-1091 (bk-050, root ADR 0005b d6 / d15, Q5): the pricing policy parameters (quote validity, surcharge rules,
     # auto-publish threshold, deposits, ...). Everyone who prices or bills reads them; contracting and finance propose
     # a change; the administrator approves the price parameters (AA-1451; contracting before) and finance (admin

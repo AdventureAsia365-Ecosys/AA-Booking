@@ -59,7 +59,9 @@ backend/
                            void, billable bookings, KPIs), case_costs.py (case cost vs billed);
                            AA-1362 (bk-086): payout_gate.py (a payout waits for the matching agency payment),
                            early_payout.py (ask / approve / withdraw, maker-checker), supplier_schedule.py (supplier
-                           deposit and balance due days from the contract terms)
+                           deposit and balance due days from the contract terms);
+                           AA-1364 (bk-108): case_close.py (close and settle a completed B2B case, the stored margin),
+                           closed_case.py (a closed case takes no new supplier bill: 409 trip_case_closed)
   app/agency_billing/      AA-1037 R4 (bk-041 / bk-042): config.py (billing entity, tax rules, payment terms), invoices.py
                            (list, detail, draft lines, issue with the gap-free AAS- / AAT- number + snapshots, void,
                            e-invoice no), payments.py (record = maker, approve / reject = checker), drafts.py

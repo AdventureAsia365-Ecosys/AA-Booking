@@ -45350,6 +45350,115 @@
         ]
       }
     },
+    "/booking/trip-cases/{case_ref}/close": {
+      "get": {
+        "description": "AA-1364: the stored closure of a closed case, else what blocks the close and the margin a close would store.",
+        "operationId": "get_case_close_booking_trip_cases__case_ref__close_get",
+        "parameters": [
+          {
+            "description": "Trip case UUID or code (TC-000123)",
+            "in": "path",
+            "name": "case_ref",
+            "required": true,
+            "schema": {
+              "description": "Trip case UUID or code (TC-000123)",
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Case Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Case Close Booking Trip Cases  Case Ref  Close Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Case Close",
+        "tags": [
+          "trip-cases"
+        ]
+      },
+      "post": {
+        "description": "AA-1364 (PR-33 step 10): close a completed case once every supplier bill and agency invoice of it is paid; the\nfinal margin is stored with its FX basis and audited. 409 ``case_close_blocked`` lists the open bills.",
+        "operationId": "close_case_booking_trip_cases__case_ref__close_post",
+        "parameters": [
+          {
+            "description": "Trip case UUID or code (TC-000123)",
+            "in": "path",
+            "name": "case_ref",
+            "required": true,
+            "schema": {
+              "description": "Trip case UUID or code (TC-000123)",
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Case Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Close Case Booking Trip Cases  Case Ref  Close Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "410": {
+            "description": "b2b_only: the B2C part is retired (root ADR 0019 d8); b2c records are read-only"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Close Case",
+        "tags": [
+          "trip-cases"
+        ]
+      }
+    },
     "/booking/trip-cases/{case_ref}/status": {
       "post": {
         "operationId": "change_trip_case_status_booking_trip_cases__case_ref__status_post",

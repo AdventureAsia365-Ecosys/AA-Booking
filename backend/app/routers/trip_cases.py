@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app import b2c
 from app.auth.staff import Staff, get_pool, require
+from app.ops import case_close
 from app.pricing import engine
 from app.trip_cases import service, versions
 
@@ -28,6 +29,9 @@ CanRead = Annotated[Staff, Depends(require("trip_case.read"))]
 CanWrite = Annotated[Staff, Depends(require("trip_case.write"))]
 CanAssign = Annotated[Staff, Depends(require("trip_case.assign"))]
 CanWriteVersions = Annotated[Staff, Depends(require("version.write"))]
+# AA-1364 (bk-108): the case close shows the margin (profit.read: admin, finance); closing is finance / admin.
+CanReadClose = Annotated[Staff, Depends(require(case_close.READ_PERMISSION))]
+CanClose = Annotated[Staff, Depends(require(case_close.CLOSE_PERMISSION))]
 # Applying a price writes the version (version.write: admin, sales); both roles also hold pricing.read.
 CanPriceVersions = CanWriteVersions
 Currency = Annotated[str, Field(pattern=r"^[A-Z]{3}$")]
@@ -364,6 +368,22 @@ async def approve_version(
     async with pool.acquire() as conn, conn.transaction():
         await b2c.refuse_b2c_case_write(conn, case_ref)  # AA-1037: a b2c case is read-only
         return await versions.approve_version(conn, staff, case_ref, version_number, body.note if body else None)
+
+
+@router.get("/trip-cases/{case_ref}/close")
+async def get_case_close(case_ref: CaseRef, staff: CanReadClose, pool: Pool) -> dict[str, Any]:
+    """AA-1364: the stored closure of a closed case, else what blocks the close and the margin a close would store."""
+    async with pool.acquire() as conn:
+        return await case_close.preview(conn, staff, case_ref)
+
+
+@router.post("/trip-cases/{case_ref}/close", responses=b2c.GONE_RESPONSE)
+async def close_case(case_ref: CaseRef, staff: CanClose, pool: Pool) -> dict[str, Any]:
+    """AA-1364 (PR-33 step 10): close a completed case once every supplier bill and agency invoice of it is paid; the
+    final margin is stored with its FX basis and audited. 409 ``case_close_blocked`` lists the open bills."""
+    async with pool.acquire() as conn, conn.transaction():
+        await b2c.refuse_b2c_case_write(conn, case_ref)  # AA-1037: a b2c case is read-only
+        return await case_close.close(conn, staff, case_ref)
 
 
 @router.get("/versions")
