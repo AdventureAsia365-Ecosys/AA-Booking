@@ -46,13 +46,16 @@ class Conn(ScriptedConn):
         return "OK"
 
 
-def scripted(*, rows: int = 1, tenants: list[uuid.UUID] | None = None, pilot: bool = False) -> Conn:
+def scripted(
+    *, rows: int = 1, tenants: list[uuid.UUID] | None = None, pilot: bool = False, synthetic: bool = True,
+    b2c: bool = False,
+) -> Conn:  # fmt: skip
+    """A b2b case of one synthetic agency by default (``b2c``: a b2c case, no agency)."""
     c = Conn(rows)
     c.on(VIEW_READY_FRAGMENT, True)
-    c.on("FROM catalog.v_tenant_account_v1", {"is_pilot": pilot, "is_synthetic": True})
-    c.on(
-        "WITH given AS", {"cases": [CASE], "inbox": [INBOX], "tenants": tenants or [], "b2c": [] if tenants else [CASE]}
-    )
+    c.on("FROM catalog.v_tenant_account_v1", {"is_pilot": pilot, "is_synthetic": synthetic})
+    agencies = [] if b2c else (tenants if tenants is not None else [TENANT])
+    c.on("WITH given AS", {"cases": [CASE], "inbox": [INBOX], "tenants": agencies, "b2c": [CASE] if b2c else []})
     c.on("SELECT count(*)::int AS n", lambda *_: {"n": 0 if c.left else rows, "digest": DIGEST})
     c.on("SELECT count(*)::int FROM booking.", 2)
     c.on("FROM booking.inbox_events e,", [{"id": INBOX, "status": "processed", "payload": '{"customer": {}}',
@@ -88,7 +91,7 @@ def test_every_statement_reads_the_subject_row_only() -> None:
 
 @pytest.mark.asyncio
 async def test_dry_run_counts_and_writes_one_audit_row() -> None:
-    c = scripted()
+    c = scripted(b2c=True)
     report = await se.run(c, [CASE], [], "dry_run")
     assert report["status"] == "ok" and se.HASH_RE.match(report["plan_hash"])
     tables = {t["table"]: t for t in report["tables"]}
@@ -109,7 +112,7 @@ async def test_dry_run_counts_and_writes_one_audit_row() -> None:
 async def test_apply_redacts_the_planned_rows_and_records_before_after() -> None:
     dry = await se.run(scripted(), [CASE], [INBOX], "dry_run")
     c = scripted()
-    report = await se.run(c, [CASE], [INBOX], "apply", expected=dry["plan_hash"])
+    report = await se.run(c, [CASE], [INBOX], "apply", expected=dry["plan_hash"], apply_enabled=True)
     assert report["status"] == "ok", report
     assert report["dry_run_audit_id"] == str(OPENING)
     assert c.sql("SELECT set_config($1, $2, true)") == [(se.ERASE_SETTING, str(OPENING))]
@@ -124,7 +127,7 @@ async def test_apply_redacts_the_planned_rows_and_records_before_after() -> None
 @pytest.mark.asyncio
 async def test_apply_refusals_write_only_the_refusal(expected: str, code: str) -> None:
     c = scripted()
-    report = await se.run(c, [CASE], [], "apply", expected=expected)
+    report = await se.run(c, [CASE], [], "apply", expected=expected, apply_enabled=True)
     assert report["status"] == "refused" and report["error_code"] == code
     assert audit_actions(c) == ["subject.erase_refused"]
     assert not c.sql("SELECT set_config($1, $2, true)")
@@ -133,7 +136,7 @@ async def test_apply_refusals_write_only_the_refusal(expected: str, code: str) -
 @pytest.mark.asyncio
 async def test_apply_without_a_dry_run_row_is_refused() -> None:
     c = scripted().on("action = 'subject.erase_dry_run'", None)
-    report = await se.run(c, [CASE], [], "apply", expected="a" * 64)
+    report = await se.run(c, [CASE], [], "apply", expected="a" * 64, apply_enabled=True)
     assert report["error_code"] == "dry_run_missing"
 
 
@@ -143,7 +146,7 @@ async def test_apply_rolls_back_when_a_statement_touches_other_rows() -> None:
     c = scripted()
     c.rows = 5  # the UPDATEs answer 5 rows, the plan said 1
     with pytest.raises(RuntimeError, match="touched 5 rows, planned 1"):
-        await se.run(c, [CASE], [INBOX], "apply", expected=dry["plan_hash"])
+        await se.run(c, [CASE], [INBOX], "apply", expected=dry["plan_hash"], apply_enabled=True)
 
 
 @pytest.mark.parametrize(("pilot", "account"), [(True, True), (False, False)])
@@ -154,11 +157,48 @@ async def test_outside_prod_an_apply_never_touches_the_pilot_or_an_unheld_agency
         c.on("FROM catalog.v_tenant_account_v1", None)
     dry = await se.run(c, [CASE], [], "dry_run")
     assert dry["status"] == "ok"  # a DRY RUN still shows the plan
-    report = await se.run(c, [CASE], [], "apply", expected=dry["plan_hash"])
+    report = await se.run(c, [CASE], [], "apply", expected=dry["plan_hash"], apply_enabled=True)
     assert report["error_code"] == "pilot_refused"
     prod = await se.run(scripted(tenants=[TENANT], pilot=pilot), [CASE], [], "apply", expected=dry["plan_hash"],
-                        prod=True)  # fmt: skip
+                        prod=True, apply_enabled=True)  # fmt: skip
     assert prod["status"] == "ok"
+
+
+@pytest.mark.parametrize(
+    "conn",
+    [
+        lambda: scripted(synthetic=False),  # a real agency on Dev
+        lambda: scripted(b2c=True),  # a b2c case has no synthetic marker
+        lambda: scripted(tenants=[]),  # no agency case at all
+    ],
+    ids=["real_agency", "b2c", "no_agency"],
+)
+@pytest.mark.asyncio
+async def test_outside_prod_an_apply_needs_a_synthetic_agency(conn: Any) -> None:
+    dry = await se.run(conn(), [CASE], [], "dry_run")
+    c = conn()
+    report = await se.run(c, [CASE], [], "apply", expected=dry["plan_hash"], apply_enabled=True)
+    assert report["status"] == "refused" and report["error_code"] == "not_synthetic"
+    assert audit_actions(c) == ["subject.erase_refused"] and not c.sql("SELECT set_config($1, $2, true)")
+    ok = await se.run(conn(), [CASE], [], "apply", expected=dry["plan_hash"], prod=True, apply_enabled=True)
+    assert ok["status"] == "ok", ok  # prod erases a real traveller
+
+
+@pytest.mark.parametrize("prod", [False, True])
+@pytest.mark.asyncio
+async def test_an_apply_needs_the_switch_in_every_environment(prod: bool) -> None:
+    dry = await se.run(scripted(), [CASE], [], "dry_run")
+    c = scripted()
+    report = await se.run(c, [CASE], [], "apply", expected=dry["plan_hash"], prod=prod)
+    assert report["status"] == "refused" and report["error_code"] == "apply_disabled"
+    assert not [s for s, _ in c.calls if s.startswith("UPDATE ")]
+    assert (await se.run(scripted(), [CASE], [], "dry_run"))["status"] == "ok"  # a DRY RUN never needs it
+
+
+def test_the_switch_reads_like_the_settings() -> None:
+    assert se.APPLY_FLAG == "TENANT_ERASE_APPLY_ENABLED"
+    assert se.apply_enabled({se.APPLY_FLAG: " TRUE "}) and se.apply_enabled({se.APPLY_FLAG: "1"})
+    assert not se.apply_enabled({}) and not se.apply_enabled({se.APPLY_FLAG: "false"})
 
 
 @pytest.mark.asyncio

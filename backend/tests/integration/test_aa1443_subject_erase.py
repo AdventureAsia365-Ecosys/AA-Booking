@@ -2,10 +2,11 @@
 
 Synthetic rows only (invented names): one b2c history case of the subject with its hand-off inbox row, a custom check,
 a status note, a notification, an audit row and its archived invoice and payment (owner-only, left to the run-script);
-one other case that must stay as it is. DRY RUN changes nothing and writes one audit row; the apply needs that DRY
-RUN's hash, redacts exactly the planned rows and leaves the other case alone; a verification then finds nothing; a
-stale hash, an unknown id and an opening that names no DRY RUN are refused; the append-only guards still refuse a
-subject row outside an opened subject erasure.
+one other case that must stay as it is. DRY RUN changes nothing and writes one audit row; the apply needs the
+deployment's switch, a synthetic agency outside prod (a b2c case is applied here as in prod) and that DRY RUN's hash,
+redacts exactly the planned rows and leaves the other case alone; a verification then finds nothing; a stale hash, an
+unknown id, a real or unheld agency on Dev and an opening that names no DRY RUN are refused; the append-only guards
+still refuse a subject row outside an opened subject erasure.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ import asyncpg
 import pytest
 import pytest_asyncio
 
+from app.catalog import liveness
 from app.retention import subject_erase
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
@@ -31,6 +33,11 @@ CASE, OTHER_CASE, INBOX, INVOICE, PAYMENT = (
     uuid.UUID("00000000-0000-4000-8000-000001443005"),
 )
 B2B_CASE = uuid.UUID("00000000-0000-4000-8000-000001443006")
+# CIS 401's columns of catalog.v_tenant_account_v1, stood in by a plain table (as test_aa1383_supplier_requests does).
+TENANT_ACCOUNT_COLUMNS = (
+    "tenant_id uuid, name text, account_status text, suspend_reason text, in_service boolean, kind text, "
+    "is_pilot boolean, trade_book boolean, is_synthetic boolean"
+)
 UNHELD_TENANT = uuid.UUID("00000000-0000-4000-8000-000001443099")
 PAYLOAD = {
     "contract": "inquiry.submitted",
@@ -183,10 +190,16 @@ async def test_dry_run_apply_verify_redact_only_the_subject(
         subject_erase.ACTOR,
     ) == 1  # fmt: skip
 
-    stale = await subject_erase.run(app, [CASE], [], "apply", expected="b" * 64)
+    off = await subject_erase.run(app, [CASE], [INBOX], "apply", expected=dry["plan_hash"], prod=True)
+    assert off["status"] == "refused" and off["error_code"] == "apply_disabled"  # the deployment's switch is off
+    dev = await subject_erase.run(app, [CASE], [INBOX], "apply", expected=dry["plan_hash"], apply_enabled=True)
+    assert dev["status"] == "refused" and dev["error_code"] == "not_synthetic"  # a b2c case: no synthetic marker
+    assert await app.fetchval("SELECT notes FROM booking.trip_cases WHERE id = $1", CASE) is not None  # unchanged
+    stale = await subject_erase.run(app, [CASE], [], "apply", expected="b" * 64, prod=True, apply_enabled=True)
     assert stale["status"] == "refused" and stale["error_code"] == "dry_run_missing"
 
-    done = await subject_erase.run(app, [CASE], [INBOX], "apply", expected=dry["plan_hash"])
+    done = await subject_erase.run(app, [CASE], [INBOX], "apply", expected=dry["plan_hash"], prod=True,
+                                   apply_enabled=True)  # fmt: skip
     assert done["status"] == "ok", done
     assert all(t["rows_after"] == 0 for t in done["tables"] if t["action"] == "redact")
 
@@ -229,7 +242,8 @@ async def test_dry_run_apply_verify_redact_only_the_subject(
 
     checked = await subject_erase.run(app, [CASE], [INBOX], "verify")
     assert checked["status"] == "ok" and checked["rows_left"] == 0
-    again = await subject_erase.run(app, [CASE], [INBOX], "apply", expected=dry["plan_hash"])
+    again = await subject_erase.run(app, [CASE], [INBOX], "apply", expected=dry["plan_hash"], prod=True,
+                                    apply_enabled=True)  # fmt: skip
     assert again["status"] == "refused" and again["error_code"] == "plan_changed"
     actions = [
         r["action"]
@@ -239,8 +253,8 @@ async def test_dry_run_apply_verify_redact_only_the_subject(
         )
     ]
     assert sorted(actions) == sorted(
-        ["subject.erase_dry_run", "subject.erase_refused", "subject.erased", "subject.erase_verified",
-         "subject.erase_refused"]
+        ["subject.erase_dry_run", "subject.erase_refused", "subject.erase_refused", "subject.erase_refused",
+         "subject.erased", "subject.erase_verified", "subject.erase_refused"]
     )  # fmt: skip
 
 
@@ -258,9 +272,29 @@ async def test_refusals(app: asyncpg.Connection, admin: asyncpg.Connection, worl
     )
     dry = await subject_erase.run(app, [B2B_CASE], [], "dry_run")
     assert dry["status"] == "ok"
-    refused = await subject_erase.run(app, [B2B_CASE], [], "apply", expected=dry["plan_hash"])
+    refused = await subject_erase.run(app, [B2B_CASE], [], "apply", expected=dry["plan_hash"], apply_enabled=True)
     assert refused["status"] == "refused" and refused["error_code"] == "pilot_refused"
     assert await app.fetchval("SELECT notes FROM booking.trip_cases WHERE id = $1", B2B_CASE) == "Ivo needs a cot"
+    # an agency CIS holds but does not mark synthetic: never applied outside prod; once synthetic, applied
+    await admin.execute("DROP TABLE IF EXISTS catalog.v_tenant_account_v1")
+    await admin.execute(f"CREATE TABLE catalog.v_tenant_account_v1 ({TENANT_ACCOUNT_COLUMNS})")
+    try:
+        await admin.execute("GRANT SELECT ON catalog.v_tenant_account_v1 TO booking")
+        await admin.execute(
+            "INSERT INTO catalog.v_tenant_account_v1 (tenant_id, is_pilot, is_synthetic) VALUES ($1, false, false)",
+            UNHELD_TENANT,
+        )
+        liveness.reset_cache()
+        real = await subject_erase.run(app, [B2B_CASE], [], "apply", expected=dry["plan_hash"], apply_enabled=True)
+        assert real["status"] == "refused" and real["error_code"] == "not_synthetic"
+        assert await app.fetchval("SELECT notes FROM booking.trip_cases WHERE id = $1", B2B_CASE) == "Ivo needs a cot"
+        await admin.execute("UPDATE catalog.v_tenant_account_v1 SET is_synthetic = true")
+        done = await subject_erase.run(app, [B2B_CASE], [], "apply", expected=dry["plan_hash"], apply_enabled=True)
+        assert done["status"] == "ok", done
+        assert await app.fetchval("SELECT notes FROM booking.trip_cases WHERE id = $1", B2B_CASE) is None
+    finally:
+        await admin.execute("DROP TABLE IF EXISTS catalog.v_tenant_account_v1")
+        liveness.reset_cache()
 
 
 async def test_guards_need_an_opened_subject_erasure(app: asyncpg.Connection, world: None) -> None:

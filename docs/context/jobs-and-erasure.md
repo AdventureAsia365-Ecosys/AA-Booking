@@ -229,8 +229,11 @@ versions (locked, bk-005), the cases' agency holds, and the agency invoices issu
 <hash>` (one transaction: the DRY RUN audit row with that hash opens the guards through the GUC
 `booking.subject_erase`; the plan is recomputed and must hash the same, else `plan_changed`; each statement must touch
 exactly its planned rows; the report has rows before and after per table) -> `--mode verify` (no row left to redact,
-else `census_not_zero`). Outside `ENVIRONMENT=prod` an apply refuses a case of the pilot agency or of an agency
-`catalog.v_tenant_account_v1` does not hold (`pilot_refused`). One `booking.audit_logs` row per run (actor
+else `census_not_zero`). An apply needs the deployment's erasure apply switch `TENANT_ERASE_APPLY_ENABLED` (the
+Terraform kill switch of the tenant erasure, default off; `apply_disabled`) in every environment. Outside
+`ENVIRONMENT=prod` an apply touches only cases of agencies CIS marks synthetic: a case of the pilot agency or of an
+agency `catalog.v_tenant_account_v1` does not hold refuses (`pilot_refused`), an agency not marked synthetic, a b2c
+case or a subject with no agency case refuses (`not_synthetic`; Booking has no synthetic marker for a b2c traveller). One `booking.audit_logs` row per run (actor
 `system:bk_subject_erase`, entity type `subject_erasure`, entity id = run id; `subject.erase_dry_run`,
 `subject.erased`, `subject.erase_verified`, `subject.erase_refused`), ids, codes, counts and hashes only. Booking holds
 no legal hold (the CRM's `crm.legal_hold` is checked by the runbook before the apply).

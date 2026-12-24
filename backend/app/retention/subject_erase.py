@@ -34,8 +34,13 @@ the agency holds of the cases, and the agency invoices **issued or paid** for th
 not to the traveller, and goes with a tenant erasure). Booking has no legal hold store (holds live in the CRM,
 ``crm.legal_hold``): the runbook checks there before the apply.
 
-**Guards (fail closed).** Outside ``ENVIRONMENT=prod`` an apply refuses a case of the pilot agency or of an agency the
-CIS account view does not hold (``pilot_refused``); a DRY RUN still shows the plan. An apply needs the DRY RUN's plan
+**Guards (fail closed).** An apply needs the deployment's erasure apply switch ``TENANT_ERASE_APPLY_ENABLED=true``
+(the Terraform kill switch ``booking_tenant_erase_apply_enabled`` of the tenant erasure, default off; root thresholds
+audit section 4 item 7; ``apply_disabled``), in every environment. Outside ``ENVIRONMENT=prod`` an apply touches only
+cases of agencies CIS marks synthetic (D8 of the tenant erasure): a case of the pilot agency or of an agency the CIS
+account view does not hold refuses (``pilot_refused``), a case of an agency not marked synthetic refuses
+(``not_synthetic``), and so does a b2c case or a subject with no agency case at all (``not_synthetic``: Booking has no
+synthetic marker for a b2c traveller). A DRY RUN and a verify still run. An apply needs the DRY RUN's plan
 hash (``--expect-plan``) and the DRY RUN audit row that carries it (``dry_run_missing``); a recomputed plan with
 another hash writes nothing (``plan_changed``); each statement must touch exactly its planned rows (else the
 transaction rolls back). The two append-only tables take the redaction only while ``booking.subject_erase`` names
@@ -66,7 +71,7 @@ import os
 import re
 import sys
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -76,6 +81,7 @@ from app import audit
 from app.b2b import tenant_erase
 from app.catalog import liveness
 from app.retention import redact, runner
+from app.settings import TRUE_VALUES
 
 log = logging.getLogger(__name__)
 
@@ -87,6 +93,7 @@ REQUIRED_KEY = "bk-NEXT_bk"
 ERASE_SETTING = "booking.subject_erase"  # the bk-NEXT_bk guards open only while it names a DRY RUN audit row
 MARKER_JSON = '\'{"redacted": "subject_erased"}\'::jsonb'
 REDACTED = tenant_erase.REDACTED
+APPLY_FLAG = "TENANT_ERASE_APPLY_ENABLED"  # the deployment's erasure apply switch (Terraform, default off)
 HASH_RE = re.compile(r"^[0-9a-f]{64}$")
 
 # Every statement reads the subject from one row: $1 = the trip case ids, $2 = the inbox event ids.
@@ -275,10 +282,21 @@ def counts(tables: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [{"table": t["table"], "action": t["action"], "rows": t["rows"]} for t in tables]
 
 
-async def guard(conn: asyncpg.Connection, subject: Subject, mode: str, *, prod: bool) -> None:
-    """Outside prod an apply never touches a case of the pilot agency or of an agency CIS does not hold."""
-    if mode != "apply" or prod:
+def apply_enabled(environ: Mapping[str, str]) -> bool:
+    """The erasure apply switch of this deployment (same reading as ``app.settings``)."""
+    return (environ.get(APPLY_FLAG) or "").strip().lower() in TRUE_VALUES
+
+
+async def guard(conn: asyncpg.Connection, subject: Subject, mode: str, *, prod: bool, apply_enabled: bool) -> None:
+    """An apply needs the deployment's switch; outside prod it touches only cases of agencies CIS marks synthetic."""
+    if mode != "apply":
         return
+    if not apply_enabled:
+        raise Refused("apply_disabled", f"{APPLY_FLAG} is off on this deployment")
+    if prod:
+        return
+    if subject.b2c or not subject.tenants:
+        raise Refused("not_synthetic", "outside prod only cases of a synthetic agency are erased (no b2c marker)")
     for tenant_id in subject.tenants:
         account = None
         try:
@@ -288,6 +306,8 @@ async def guard(conn: asyncpg.Connection, subject: Subject, mode: str, *, prod: 
             account = None
         if account is None or account["is_pilot"]:
             raise Refused("pilot_refused", "a case of the pilot agency (or of an agency CIS does not hold)")
+        if account["is_synthetic"] is not True:
+            raise Refused("not_synthetic", "outside prod only cases of a synthetic agency are erased")
 
 
 def _touched(status: str) -> int | None:
@@ -379,13 +399,14 @@ async def verify(conn: asyncpg.Connection, subject: Subject, run_id: uuid.UUID) 
 
 
 async def run(conn: asyncpg.Connection, cases: Sequence[uuid.UUID], inbox: Sequence[uuid.UUID], mode: str, *,
-              expected: str | None = None, prod: bool = False) -> dict[str, Any]:  # fmt: skip
+              expected: str | None = None, prod: bool = False,
+              apply_enabled: bool = False) -> dict[str, Any]:  # fmt: skip
     """One run: the report. A refusal writes one ``subject.erase_refused`` audit row and nothing else."""
     run_id = uuid.uuid4()
     subject = Subject(sorted(set(cases)), sorted(set(inbox)), [])
     try:
         subject = await resolve(conn, subject.cases, subject.inbox)
-        await guard(conn, subject, mode, prod=prod)
+        await guard(conn, subject, mode, prod=prod, apply_enabled=apply_enabled)
         if mode == "dry_run":
             return await dry_run(conn, subject, run_id, prod=prod)
         if mode == "apply":
@@ -416,7 +437,8 @@ async def _main(cases: list[uuid.UUID], inbox: list[uuid.UUID], mode: str, expec
             print(json.dumps({"error": f"{REQUIRED_KEY} is not applied"}))
             return 3
         report = await run(conn, cases, inbox, mode, expected=expected,
-                           prod=tenant_erase.is_prod(os.environ.get("ENVIRONMENT")))  # fmt: skip
+                           prod=tenant_erase.is_prod(os.environ.get("ENVIRONMENT")),
+                           apply_enabled=apply_enabled(os.environ))  # fmt: skip
     finally:
         await conn.close()
     print(json.dumps(report, indent=1, default=str))
