@@ -1,4 +1,4 @@
--- Migration bk-NEXT_bk: AA-1443 (go-live gate GL-28) — the Booking half of a traveller (data subject) erasure: the
+-- Migration bk-109: AA-1443 (go-live gate GL-28) — the Booking half of a traveller (data subject) erasure: the
 -- opening of a subject erasure, its scope, the narrow write paths the redaction needs on the append-only tables, and
 -- (root docs/legal/dsar-erasure-runbook.md section 3).
 --
@@ -24,7 +24,7 @@
 --      unchanged; a subject erasure may only redact rows of its scope (audit: before / after -> NULL or
 --      {"redacted": "subject_erased"}, entity_label -> NULL, summary -> NULL or '[redacted]'; status history: note ->
 --      NULL, and only on a case of the scope).
---   4. Register bk-NEXT_bk.
+--   4. Register bk-109.
 --
 -- Class: contract (root ADR 0017 d3): replaced guard functions of existing triggers. MIG-4: shipped alone in a
 -- migration-only PR, applied on Dev, then the AA-1443 code PR raises readiness to it. The running code never sets
@@ -42,15 +42,15 @@ SET LOCAL lock_timeout = '5s';
 DO $$
 BEGIN
     IF current_user <> 'bk_owner' THEN
-        RAISE EXCEPTION 'bk-NEXT_bk: expected to run as bk_owner (live owner of schema booking), running as %',
+        RAISE EXCEPTION 'bk-109: expected to run as bk_owner (live owner of schema booking), running as %',
             current_user;
     END IF;
     IF to_regprocedure('booking.tenant_erase_tenant()') IS NULL THEN
-        RAISE EXCEPTION 'bk-NEXT_bk: needs bk-057 first';
+        RAISE EXCEPTION 'bk-109: needs bk-057 first';
     END IF;
     IF EXISTS (SELECT 1 FROM shared.schema_versions
-                WHERE version = 'bk-NEXT_bk' AND description NOT LIKE 'AA-1443 subject erasure:%') THEN
-        RAISE EXCEPTION 'bk-NEXT_bk: the key is already held by another migration (not AA-1443): renumber one';
+                WHERE version = 'bk-109' AND description NOT LIKE 'AA-1443 subject erasure:%') THEN
+        RAISE EXCEPTION 'bk-109: the key is already held by another migration (not AA-1443): renumber one';
     END IF;
 END $$;
 
@@ -67,7 +67,7 @@ AS $$
 $$;
 
 COMMENT ON FUNCTION booking.subject_erase_scope(uuid[], uuid[]) IS
-    'bk-NEXT_bk (AA-1443): ids of one data subject''s footprint (the trip cases, their checks, supplier bookings and '
+    'bk-109 (AA-1443): ids of one data subject''s footprint (the trip cases, their checks, supplier bookings and '
     'versions, the inbox events). A subject erasure redacts the notifications and audit rows of exactly these ids.';
 
 REVOKE ALL ON FUNCTION booking.subject_erase_scope(uuid[], uuid[]) FROM PUBLIC;
@@ -89,11 +89,11 @@ BEGIN
         RETURN NULL;
     END IF;
     IF NULLIF(current_setting('app.tenant_id', true), '') IS NOT NULL THEN
-        RAISE EXCEPTION 'a subject erasure never runs with a tenant bound (bk-NEXT_bk)'
+        RAISE EXCEPTION 'a subject erasure never runs with a tenant bound (bk-109)'
             USING ERRCODE = 'insufficient_privilege';
     END IF;
     IF v_setting !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
-        RAISE EXCEPTION 'booking.subject_erase must be the id of an ok subject erasure DRY RUN audit row (bk-NEXT_bk)'
+        RAISE EXCEPTION 'booking.subject_erase must be the id of an ok subject erasure DRY RUN audit row (bk-109)'
             USING ERRCODE = 'insufficient_privilege';
     END IF;
     SELECT a.after INTO v_after
@@ -102,7 +102,7 @@ BEGIN
        AND a.entity_type = 'subject_erasure' AND jsonb_typeof(a.after -> 'trip_case_ids') = 'array'
        AND jsonb_typeof(a.after -> 'inbox_event_ids') = 'array';
     IF v_after IS NULL THEN
-        RAISE EXCEPTION 'booking.subject_erase names no subject erasure DRY RUN audit row (bk-NEXT_bk)'
+        RAISE EXCEPTION 'booking.subject_erase names no subject erasure DRY RUN audit row (bk-109)'
             USING ERRCODE = 'insufficient_privilege';
     END IF;
     SELECT coalesce(array_agg(x::uuid), '{}') INTO v_cases FROM jsonb_array_elements_text(v_after -> 'trip_case_ids') x;
@@ -111,7 +111,7 @@ BEGIN
 END $$;
 
 COMMENT ON FUNCTION booking.subject_erase_cases() IS
-    'bk-NEXT_bk (AA-1443): NULL outside a subject erasure; inside one (booking.subject_erase set, no tenant bound) the '
+    'bk-109 (AA-1443): NULL outside a subject erasure; inside one (booking.subject_erase set, no tenant bound) the '
     'scope ids (subject_erase_scope) of the subject erasure DRY RUN audit row the setting names; any other value '
     'raises 42501.';
 
@@ -139,7 +139,7 @@ BEGIN
         v_subject := booking.subject_erase_cases();
         IF v_subject IS NULL THEN
             RAISE EXCEPTION 'booking.audit_logs is append-only (bk-001): only a tenant erasure (bk-057) or a subject '
-                'erasure (bk-NEXT_bk) redacts a row' USING ERRCODE = 'insufficient_privilege';
+                'erasure (bk-109) redacts a row' USING ERRCODE = 'insufficient_privilege';
         END IF;
         v_marker := '{"redacted": "subject_erased"}'::jsonb;
         IF OLD.entity_id IS NULL OR NOT (OLD.entity_id = ANY (v_subject)) THEN
@@ -164,7 +164,7 @@ BEGIN
 END $$;
 
 COMMENT ON FUNCTION booking.audit_logs_erase_guard() IS
-    'bk-057 (AA-1093), bk-NEXT_bk (AA-1443): audit_logs stays append-only; inside an opened tenant erasure an update of '
+    'bk-057 (AA-1093), bk-109 (AA-1443): audit_logs stays append-only; inside an opened tenant erasure an update of '
     'a row whose entity is in that tenant''s scope, or inside an opened subject erasure of a row whose entity is in '
     'that subject''s scope, may only set before / after to NULL or the marker ({"redacted":"tenant_erased"}, '
     '{"redacted":"subject_erased"}), entity_label to NULL and summary to NULL or ''[redacted]''.';
@@ -187,7 +187,7 @@ BEGIN
         v_subject := booking.subject_erase_cases();
         IF v_subject IS NULL THEN
             RAISE EXCEPTION 'booking.trip_case_status_history is append-only: only a tenant erasure (bk-057) or a '
-                'subject erasure (bk-NEXT_bk) clears a note' USING ERRCODE = 'insufficient_privilege';
+                'subject erasure (bk-109) clears a note' USING ERRCODE = 'insufficient_privilege';
         END IF;
         IF NOT (OLD.trip_case_id = ANY (v_subject)) THEN
             RAISE EXCEPTION 'status history row %: not a trip case of the erased subject', OLD.id
@@ -205,12 +205,12 @@ BEGIN
 END $$;
 
 COMMENT ON FUNCTION booking.trip_case_status_history_erase_guard() IS
-    'bk-057 (AA-1093), bk-NEXT_bk (AA-1443): the status history stays append-only; inside an opened tenant erasure '
+    'bk-057 (AA-1093), bk-109 (AA-1443): the status history stays append-only; inside an opened tenant erasure '
     '(a B2B case of that tenant) or an opened subject erasure (a case of that subject) an update may only set note to '
     'NULL.';
 
 INSERT INTO shared.schema_versions (version, applied_at, description)
-VALUES ('bk-NEXT_bk', now(), 'AA-1443 subject erasure: opening, scope and guards')
+VALUES ('bk-109', now(), 'AA-1443 subject erasure: opening, scope and guards')
 ON CONFLICT (version) DO NOTHING;
 
 COMMIT;

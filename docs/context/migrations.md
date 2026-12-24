@@ -1044,7 +1044,7 @@ notes stay editable. The trigger `supplier_bill_items_closed_case_guard` refuses
 closed case (it locks the case row first, against a racing close). No personal data; amounts and the FX basis are
 `conf:commercial`.
 
-### `bk-NEXT_bk` (AA-1443: traveller (subject) erasure, go-live gate GL-28 — needs `bk-057`)
+### `bk-109` (AA-1443: traveller (subject) erasure, go-live gate GL-28 — needs `bk-057`)
 
 A **contract** file (MIG-4; the code PR raises readiness to it). Opens a narrow write path for one traveller's
 erasure, the way bk-057 does for a tenant: `booking.subject_erase_scope(cases, inbox)` (the cases, their checks,

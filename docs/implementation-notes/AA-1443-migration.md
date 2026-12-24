@@ -1,4 +1,4 @@
-# AA-1443 — migration bk-NEXT_bk (subject erasure), Booking
+# AA-1443 — migration bk-109 (subject erasure), Booking
 
 ## Decisions
 
@@ -12,7 +12,7 @@
 
 ## Changed
 
-- `migrations/NEXT_bk_subject_erasure.sql`, `docs/context/migrations.md`.
+- `migrations/109_subject_erasure.sql`, `docs/context/migrations.md`.
 
 ## Tradeoffs
 
