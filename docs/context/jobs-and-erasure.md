@@ -208,3 +208,28 @@ report holds table names, counts, digests and exclusion reasons only. CLI (ECS E
 `aa-booking-dev-api`, role `booking`, orchestrator only): `python -m app.b2b.partner_restore_drill --tenant <uuid>
 [--out /tmp/partner-drill]`; exit 0 passed, 3 ran but did not pass, 1 or 2 refused. Runbook: root
 `docs/ops/runbooks/tenant-restore-drill.md` section "Booking".
+
+## Traveller (subject) erasure (AA-1443, go-live gate GL-28; bk-NEXT_bk)
+
+One traveller's data-subject erasure (root `docs/legal/dsar-erasure-runbook.md` section 3, root runbook
+`docs/ops/runbooks/customer-data-erase.md`): `python -m app.retention.subject_erase` in the API container (ECS Exec on
+`aa-booking-dev-api`, role `booking`), by trip case (`--trip-case`, repeatable) and by customer (`--inbox-event`: the
+hand-off rows; Booking keeps no customer record since bk-045). The cases also take every case of those inbox events,
+and the inbox events every `inbox_event_id` of the cases; an id Booking does not hold is `unknown_subject`.
+
+**Redact only, never delete.** Trip case `notes` / `inquiry_snapshot`, status notes, supplier booking notes and cancel
+reason, check contact and notes (and a custom title), the inbox payload (rebuilt by the retention allowlist,
+`redacted_at` set), the notifications and audit rows of the scope (`booking.subject_erase_scope`, audit marker
+`{"redacted": "subject_erased"}`), and the personal keys of the archived customer invoices, items and payments of a b2c
+case (`booking.subject_erase_retired`, `[erased]`, amounts and `retain_until` kept). **Kept** and counted: trip case
+versions (locked, bk-005), the cases' agency holds, and the agency invoices issued or paid for them.
+
+**Flow.** DRY RUN (default: rows and digest per table, a plan hash, nothing changed) -> `--mode apply --expect-plan
+<hash>` (one transaction: the DRY RUN audit row with that hash opens the guards through the GUC
+`booking.subject_erase`; the plan is recomputed and must hash the same, else `plan_changed`; each statement must touch
+exactly its planned rows; the report has rows before and after per table) -> `--mode verify` (no row left to redact,
+else `census_not_zero`). Outside `ENVIRONMENT=prod` an apply refuses a case of the pilot agency or of an agency
+`catalog.v_tenant_account_v1` does not hold (`pilot_refused`). One `booking.audit_logs` row per run (actor
+`system:bk_subject_erase`, entity type `subject_erasure`, entity id = run id; `subject.erase_dry_run`,
+`subject.erased`, `subject.erase_verified`, `subject.erase_refused`), ids, codes, counts and hashes only. Booking holds
+no legal hold (the CRM's `crm.legal_hold` is checked by the runbook before the apply).
