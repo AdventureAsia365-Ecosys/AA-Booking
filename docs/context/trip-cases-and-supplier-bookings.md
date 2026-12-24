@@ -48,7 +48,9 @@
   up to the booking total; else `agency_not_invoiced` / `agency_not_fully_invoiced`) and every agency invoice line of
   its hold is on a `paid` invoice. `POST
   /booking/trip-cases/{ref}/close` stores one row of `booking.trip_case_closures` (append-only, one per case) and an
-  audit row `trip_case.closed`; otherwise 409 `case_close_blocked` in staff wording with `open_bills`,
+  audit row `trip_case.closed` without the money (the case activity feed is `trip_case.read`; the amounts stay
+  behind `profit.read`); a new supplier bill on a closed case (or a line on one of its bookings) is 409
+  `trip_case_closed`; otherwise 409 `case_close_blocked` in staff wording with `open_bills`,
   `open_invoices`, `fx_missing` and `reasons` (or `case_not_completed`, `case_already_closed`, `not_a_b2b_booking`).
   The margin is computed from stored money in the case currency: `received` (paid agency invoice lines of the hold,
   before tax) - `supplier_cost` (paid bills, in full: AA never absorbs a supplier fee, so a loss is stored as a loss;

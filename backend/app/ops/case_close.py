@@ -500,7 +500,8 @@ async def close(conn: asyncpg.Connection, staff: Staff, ref: str) -> dict[str, A
         basis,
         staff.cis_user_id,
     )
-    after = {k: s[k] for k in ("currency", "received", "supplier_cost", "shared_cost", "margin")}
+    # No money in the audit row: the case activity feed (trip_case.read: sales, contracting, preview sessions) lists
+    # every trip_case audit row; the amounts stay in booking.trip_case_closures, behind profit.read.
     await audit.record(
         conn,
         actor_type="staff",
@@ -508,9 +509,8 @@ async def close(conn: asyncpg.Connection, staff: Staff, ref: str) -> dict[str, A
         action="trip_case.closed",
         entity_type="trip_case",
         entity_id=case["id"],
-        after=jsonable(after),
+        after={"closed": True},
         entity_label=case["code"],
-        summary=f"Closed {case['code']}: margin {s['margin']} {s['currency']} (received {s['received']}, supplier cost "
-        f"{s['supplier_cost']}, shared cost {s['shared_cost']})",
+        summary=f"Closed {case['code']}",
     )
     return await preview(conn, staff, case["id"])

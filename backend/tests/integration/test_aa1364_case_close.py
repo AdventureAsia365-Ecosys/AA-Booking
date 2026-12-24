@@ -7,8 +7,9 @@
 - the supplier bill has no trip case and covers a booking of another case too: the close counts only its line on this
   case;
 - once the agency paid and the bill is paid, finance closes it: the final margin (received - supplier cost) is stored
-  in the case currency with its FX basis, an audit row is written, a second close is refused and the preview shows
-  the stored closure; a new bill on the closed case is refused by the database;
+  in the case currency with its FX basis, an audit row without the money is written (the case activity feed, read by
+  sales and contracting, shows the close and no amount), a second close is refused and the preview shows the stored
+  closure; a new bill on the closed case is refused by the database, and by the route as a staff-worded 409;
 - roles: sales and contracting neither read nor close; finance and admin do (every route of the slice).
 
 Names are invented."""
@@ -25,6 +26,7 @@ import pytest
 import pytest_asyncio
 
 from app.agency_billing import booking_invoices as bi
+from app.ops.supplier_bills import CLOSED_CASE_TEXT
 from tests.integration import ops
 from tests.integration import test_aa1037_agency_billing as base
 from tests.integration.test_aa1037_agency_billing import FIN_A, FIN_B, SALES, Client, _entity, _hold, _ok, _partner
@@ -236,7 +238,13 @@ async def test_close_is_refused_until_the_money_moved_then_stores_the_margin(
         case_id,
     )
     assert logged["actor_ref"] == FIN_A and logged["entity_label"] == case
-    assert json.loads(logged["after"])["margin"] == str(received - Decimal("120.00"))
+    assert json.loads(logged["after"]) == {"closed": True}  # the money stays behind profit.read
+    margin = str(received - Decimal("120.00"))
+    for who in (SALES, MAKER):  # trip_case.read without profit.read: the activity feed shows the close, no money
+        feed = await _ok(await c.get(f"/trip-cases/{case}/activity", headers=_as(cis, who)))
+        [entry] = [x for x in feed["items"] if x["action"] == "trip_case.closed"]
+        assert (entry["summary"], entry["after"]) == (f"Closed {case}", {"closed": True})
+        assert "margin" not in json.dumps(feed) and margin not in json.dumps(feed)
 
     again = await c.post(f"/trip-cases/{case}/close", headers=_as(cis, ADMIN_A))
     assert again.status_code == 409 and again.json()["detail"] == "case_already_closed"
@@ -244,6 +252,13 @@ async def test_close_is_refused_until_the_money_moved_then_stores_the_margin(
     assert shown["closed"] is True and shown["closure"]["margin"] == stored["margin"]
     with pytest.raises(asyncpg.CheckViolationError, match="closed"):
         await ops.bill(admin_conn, sid, by=MAKER, case_id=case_id, number="JC-2", tag="it-1364-late")
+    # a late DMC bill through the route: a staff-worded 409, on the case or by a line on its booking
+    late = {**bill_body, "bill_number": "JC-3", "amount": "120.00", "trip_case": case,
+            "lines": [{"supplier_booking_id": booking, "amount": "120.00"}]}  # fmt: skip
+    for key, body_ in (("late-case", late), ("late-line", {**late, "trip_case": None, "bill_number": "JC-4"})):
+        refused_bill = await c.post("/supplier-bills", json=body_, headers=_as(cis, MAKER, f"it-1364-{key}"))
+        assert refused_bill.status_code == 409, refused_bill.text
+        assert refused_bill.json() == {"detail": "trip_case_closed", "message": f"Trip {case} {CLOSED_CASE_TEXT}"}
 
 
 async def test_only_finance_and_admin_read_and_close(client: Client, world: asyncpg.Connection) -> None:

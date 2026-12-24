@@ -1,16 +1,19 @@
 """AA-1364 (bk-108): the settlement and the blockers of a case close, without a database; the permission of the
-close route (finance and admin only, approve class)."""
+close route (finance and admin only, approve class); a new supplier bill on a closed case is a staff-worded 409."""
 
 from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
 
+import asyncpg
 import pytest
 
 from app.auth import custom_roles
 from app.auth.staff import PERMISSIONS, PREVIEW_PERMISSIONS
-from app.ops import case_close
+from app.errors import Conflict
+from app.ops import case_close, supplier_bills
+from tests.unit.fakes import ScriptedConn
 
 D = Decimal
 
@@ -219,3 +222,30 @@ def test_a_paid_deposit_alone_blocks_with_its_own_reason_and_staff_words() -> No
         "This trip cannot be closed yet: the agency has not been invoiced for the whole booking yet (the balance is not"
         " billed)."
     )
+
+
+CLOSED = "FROM booking.trip_case_closures c JOIN booking.trip_cases tc"
+
+
+@pytest.mark.asyncio
+async def test_a_new_supplier_bill_on_a_closed_case_is_refused_in_staff_words() -> None:
+    conn = ScriptedConn([(CLOSED, "TC-000777")])
+    with pytest.raises(Conflict) as refused:
+        await supplier_bills._refuse_closed_case(conn, "case-1", ["booking-1"])
+    assert (refused.value.code, refused.value.message) == (
+        "trip_case_closed",
+        "Trip TC-000777 is closed and settled: a new supplier bill cannot be added to it.",
+    )
+    assert conn.sql(CLOSED) == [("case-1", ["booking-1"])]
+    await supplier_bills._refuse_closed_case(ScriptedConn([(CLOSED, None)]), None, [])  # an open case: no refusal
+
+
+@pytest.mark.parametrize(
+    ("exc", "code"),
+    [
+        (asyncpg.CheckViolationError("trip case x: it is closed, a new supplier bill is refused"), "trip_case_closed"),
+        (asyncpg.UniqueViolationError("duplicate"), "duplicate_bill_number"),
+    ],
+)
+def test_the_bill_insert_refusal_maps_to_a_409(exc: asyncpg.PostgresError, code: str) -> None:
+    assert supplier_bills._insert_conflict(exc, "Lantern Bay Travel", "LB-1").code == code

@@ -479,6 +479,8 @@ async def _insert_lines(conn: asyncpg.Connection, staff: Staff, bill_id: str, li
                     staff.cis_user_id,
                 )
         except asyncpg.CheckViolationError as exc:
+            if "it is closed, a new supplier bill" in str(exc):  # bk-108: a line on a closed case's booking (an edit)
+                raise Conflict("trip_case_closed", f"The trip of a line {CLOSED_CASE_TEXT}") from exc
             raise Conflict("invalid_bill_line", str(exc).split("\n")[0]) from exc
         except asyncpg.ForeignKeyViolationError as exc:
             raise NotFound("supplier_booking_not_found", "a line names a supplier booking that does not exist") from exc
@@ -520,6 +522,32 @@ async def _case_id(conn: asyncpg.Connection, ref: str | None) -> str | None:
     if case_id is None:
         raise NotFound("trip_case_not_found", f"trip case {ref} not found")
     return case_id
+
+
+CLOSED_CASE_SQL = """
+SELECT min(tc.code) FROM booking.trip_case_closures c JOIN booking.trip_cases tc ON tc.id = c.trip_case_id
+ WHERE c.trip_case_id = $1::uuid
+    OR c.trip_case_id IN (SELECT sb.trip_case_id FROM booking.supplier_bookings sb WHERE sb.id = ANY($2::uuid[]))
+"""
+CLOSED_CASE_TEXT = "is closed and settled: a new supplier bill cannot be added to it."
+
+
+async def _refuse_closed_case(conn: asyncpg.Connection, case_id: str | None, booking_ids: list[str]) -> None:
+    """AA-1364 (bk-108): a closed (settled) trip case takes no new supplier bill, nor a bill line on one of its
+    bookings. The database refuses it too (the closed-case guard triggers); this says it first, in staff words."""
+    code = await conn.fetchval(CLOSED_CASE_SQL, case_id, booking_ids)
+    if code:
+        raise Conflict("trip_case_closed", f"Trip {code} {CLOSED_CASE_TEXT}")
+
+
+def _insert_conflict(exc: asyncpg.PostgresError, supplier: str, number: str) -> Conflict:
+    """The refusal of the bill INSERT in staff words: the Idempotency-Key, the bill number, or (a close that landed
+    after the check above) the closed trip case."""
+    if isinstance(exc, asyncpg.CheckViolationError):
+        return Conflict("trip_case_closed", f"This trip {CLOSED_CASE_TEXT}")
+    if "idempotency" in (getattr(exc, "constraint_name", None) or ""):
+        return Conflict("idempotency_conflict", "this Idempotency-Key was just used by another request")
+    return Conflict("duplicate_bill_number", f"{supplier} already has a bill {number} that is not cancelled")
 
 
 async def _departure_id(conn: asyncpg.Connection, ref: str | None) -> str | None:
@@ -576,6 +604,7 @@ async def create(
     departure_id = await _departure_id(conn, body.get("departure"))
     if case_id and departure_id:
         raise Invalid("one_bill_scope", "a bill names a trip case or a departure, not both")
+    await _refuse_closed_case(conn, case_id, [x["supplier_booking_id"] for x in lines])
     notes = _note(body.get("notes"))
     try:
         async with conn.transaction():
@@ -598,12 +627,8 @@ async def create(
                 departure_id,
                 kind,
             )
-    except asyncpg.UniqueViolationError as exc:
-        if "idempotency" in (exc.constraint_name or ""):
-            raise Conflict("idempotency_conflict", "this Idempotency-Key was just used by another request") from exc
-        raise Conflict(
-            "duplicate_bill_number", f"{supplier['company_name']} already has a bill {number} that is not cancelled"
-        ) from exc
+    except (asyncpg.UniqueViolationError, asyncpg.CheckViolationError) as exc:
+        raise _insert_conflict(exc, supplier["company_name"], number) from exc
     await _insert_lines(conn, staff, row["id"], lines)
     await _audit(
         conn,
