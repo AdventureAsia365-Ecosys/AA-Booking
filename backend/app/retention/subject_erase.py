@@ -13,7 +13,7 @@ cases also take every case whose ``inbox_event_id`` is one of those inbox events
 **Booking redacts, it never deletes** (the trip cases and their money rows are kept as history, DM-7.1):
 
 - ``trip_cases``: ``notes`` and ``inquiry_snapshot`` -> NULL;
-- ``trip_case_status_history``: the status notes -> NULL (bk-057 guard, subject path of bk-NEXT_bk);
+- ``trip_case_status_history``: the status notes -> NULL (bk-057 guard, subject path of bk-109);
 - ``supplier_bookings``: ``notes`` / ``voucher_note`` -> NULL, a ``cancel_reason`` -> ``[redacted]`` (bk-026 CHECK);
 - ``trip_case_checks``: emergency contact and note -> NULL (``cleared_at`` stamped), a custom check's ``title`` ->
   ``[redacted]``;
@@ -44,7 +44,7 @@ synthetic marker for a b2c traveller). A DRY RUN and a verify still run. An appl
 hash (``--expect-plan``) and the DRY RUN audit row that carries it (``dry_run_missing``); a recomputed plan with
 another hash writes nothing (``plan_changed``); each statement must touch exactly its planned rows (else the
 transaction rolls back). The two append-only tables take the redaction only while ``booking.subject_erase`` names
-that DRY RUN audit row (bk-NEXT_bk), and only for rows of its scope.
+that DRY RUN audit row (bk-109), and only for rows of its scope.
 
 **One audit row per run** in ``booking.audit_logs`` (actor ``system:bk_subject_erase``, entity type
 ``subject_erasure``, entity id = the run id): ``subject.erase_dry_run`` (the subject's ids, the plan hash, rows per
@@ -89,8 +89,8 @@ ACTOR = "system:bk_subject_erase"
 ENTITY_TYPE = "subject_erasure"
 CONTRACT = "booking.subject_erase.v1"
 MODES = ("dry_run", "apply", "verify")
-REQUIRED_KEY = "bk-NEXT_bk"
-ERASE_SETTING = "booking.subject_erase"  # the bk-NEXT_bk guards open only while it names a DRY RUN audit row
+REQUIRED_KEY = "bk-109"
+ERASE_SETTING = "booking.subject_erase"  # the bk-109 guards open only while it names a DRY RUN audit row
 MARKER_JSON = '\'{"redacted": "subject_erased"}\'::jsonb'
 REDACTED = tenant_erase.REDACTED
 APPLY_FLAG = "TENANT_ERASE_APPLY_ENABLED"  # the deployment's erasure apply switch (Terraform, default off)

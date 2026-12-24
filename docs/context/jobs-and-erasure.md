@@ -209,7 +209,7 @@ report holds table names, counts, digests and exclusion reasons only. CLI (ECS E
 [--out /tmp/partner-drill]`; exit 0 passed, 3 ran but did not pass, 1 or 2 refused. Runbook: root
 `docs/ops/runbooks/tenant-restore-drill.md` section "Booking".
 
-## Traveller (subject) erasure (AA-1443, go-live gate GL-28; bk-NEXT_bk)
+## Traveller (subject) erasure (AA-1443, go-live gate GL-28; bk-109)
 
 One traveller's data-subject erasure (root `docs/legal/dsar-erasure-runbook.md` section 3, root runbook
 `docs/ops/runbooks/customer-data-erase.md`): `python -m app.retention.subject_erase` in the API container (ECS Exec on
