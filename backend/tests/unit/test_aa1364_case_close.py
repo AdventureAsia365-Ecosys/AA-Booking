@@ -83,7 +83,7 @@ def test_a_bill_in_another_currency_uses_its_own_rate_and_the_case_rate() -> Non
     # 2,500,000 VND at 25,000 per USD = 100 USD; at the quote's 0.9 EUR per USD = 90.00 EUR.
     s = case_close.settle(
         "EUR",
-        (D("0.9"), None, "quote"),
+        {"EUR": (D("0.9"), None, "quote")},
         [_bill("BIL-000003", "2500000", currency="VND", rate="25000")],
         [_line("AAT-2026-000003", "200.00")],
         D(0),
@@ -173,7 +173,7 @@ def test_a_bill_without_a_trip_case_counts_only_its_lines_on_the_case() -> None:
     """One DMC bill covers bookings of two cases: this case counts its own lines, at the bill's own rate."""
     s = case_close.settle(
         "EUR",
-        (D("0.9"), None, "quote"),
+        {"EUR": (D("0.9"), None, "quote")},
         [_bill("BIL-000020", "500.00"), _bill("BIL-000021", "2000.00", currency="USD", rate="1", on_case="300.00")],
         [_line("AAT-2026-000020", "1200.00")],
         D(0),

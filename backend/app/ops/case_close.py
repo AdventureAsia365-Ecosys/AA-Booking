@@ -24,11 +24,13 @@ money only, in the case currency:
 - ``margin`` = received - supplier_cost - shared_cost (a loss is stored as it is).
 
 FX: an amount in another currency is brought into the case currency through USD at a rate per USD: a bill's own
-snapshot rate (``supplier_bills.fx_rate_per_usd``) when it has one, the case currency's rate locked on the quote
-(``v_case_profit.fx_rate_per_usd``), else the approved rate in force today (ops time zone; :data:`FX_SQL` of
-:mod:`app.pricing.repository`). Each converted amount is rounded to the cent, then summed. A currency without a rate
-blocks the close (``fx_missing``). The basis (every rate, its date and source, and every bill and invoice line counted
-with its converted amount) is stored with the closure. No threshold or tolerance: amounts are compared exactly.
+snapshot rate (``supplier_bills.fx_rate_per_usd``) when it has one; for the quote's own currency the rate locked on
+the quote (``v_case_profit.currency`` / ``fx_rate_per_usd``); for any other currency, the case currency included when it
+differs from the quote's, the approved rate in force today (ops time zone; :data:`FX_SQL` of
+:mod:`app.pricing.repository`). The quote's rate is never taken as another currency's rate (AA-1364 S321). Each
+converted amount is rounded to the cent, then summed. Every currency without a rate blocks the close (``fx_missing``
+names them all). The basis (the rate used per currency with its date and source, and every bill and invoice line
+counted with its converted amount) is stored with the closure. No threshold or tolerance: amounts are compared exactly.
 
 Reads need ``profit.read`` (admin, finance). Staff only, never in ``booking.b2b.v1``.
 """
@@ -303,7 +305,7 @@ def margin_pct(margin: Decimal, received: Decimal) -> Decimal | None:
 
 def settle(
     currency: str,
-    case_rate: Rate | None,
+    locked: dict[str, Rate] | None,
     bills: list[dict[str, Any]],
     lines: list[dict[str, Any]],
     shared_cost_usd: Decimal,
@@ -311,10 +313,11 @@ def settle(
     shares: dict[str, int] | None = None,
 ) -> dict[str, Any]:
     """The settlement of a case from its paid bills, its paid agency invoice lines and its share of departure costs,
-    in ``currency``. ``case_rate`` is the case currency's locked quote rate (or None); ``in_force`` the approved rates
+    in ``currency``. ``locked`` holds the rate locked on the quote, keyed by the quote's currency (which may differ from
+    ``currency``; None or empty when there is none): it is used for that currency only. ``in_force`` the approved rates
     in force by currency; ``shares`` how many departure cost shares are billed or still planned. Raises
-    :class:`FxMissing` when an amount cannot be converted."""
-    rates = Rates(known={**in_force, **({currency: case_rate} if case_rate is not None else {})})
+    :class:`FxMissing` naming every currency an amount needs and has no rate for."""
+    rates = Rates(known={**in_force, **(locked or {})})
     conv = Converter(currency, rates)
     counted_bills, supplier_cost = _count_bills(conv, bills)
     counted_lines, received = _count_lines(conv, lines)
@@ -365,6 +368,17 @@ async def _today(conn: asyncpg.Connection) -> date:
     return datetime.now(UTC).astimezone(ZoneInfo(tz)).date()
 
 
+def _quote_rate(profit: Any) -> dict[str, Rate]:
+    """The rate locked on the case's quote, keyed by the quote's currency (``v_case_profit.currency``): the rate of
+    that currency only, never of the case currency when the two differ. Empty for a USD quote or without a rate."""
+    if profit is None or profit["fx_rate_per_usd"] is None:
+        return {}
+    cur = (profit["currency"] or "").strip()
+    if not cur or cur == USD:
+        return {}
+    return {cur: (Decimal(profit["fx_rate_per_usd"]), None, "quote")}
+
+
 async def _evaluate(conn: asyncpg.Connection, case: Any, *, lock: bool = False) -> dict[str, Any]:
     """Blockers and, when nothing blocks, the settlement of an open case (``lock``: the bills read FOR SHARE)."""
     bills = [dict(r) for r in await conn.fetch(BILLS_LOCK_SQL if lock else BILLS_SQL, case["id"])]
@@ -388,8 +402,7 @@ async def _evaluate(conn: asyncpg.Connection, case: Any, *, lock: bool = False) 
     if currency is None:
         reasons.append("case_currency_missing")
     elif case["hold_id"]:
-        locked = profit["fx_rate_per_usd"] if profit else None
-        case_rate = (Decimal(locked), None, "quote") if locked is not None and currency != USD else None
+        locked = _quote_rate(profit)
         wanted = {b["currency"] for b in bills} | {line["currency"] for line in lines} | {currency}
         today = await _today(conn)
         in_force = {
@@ -399,7 +412,7 @@ async def _evaluate(conn: asyncpg.Connection, case: Any, *, lock: bool = False) 
         shares = dict(await conn.fetchrow(SHARES_SQL, case["id"]))
         try:
             settlement = settle(
-                currency, case_rate, bills, lines, Decimal(profit["shared_cost_usd"] if profit else 0), in_force, shares
+                currency, locked, bills, lines, Decimal(profit["shared_cost_usd"] if profit else 0), in_force, shares
             )
         except FxMissing as exc:
             missing = sorted(exc.currencies)

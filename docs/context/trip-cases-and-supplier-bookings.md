@@ -55,9 +55,10 @@
   The margin is computed from stored money in the case currency: `received` (paid agency invoice lines of the hold,
   before tax) - `supplier_cost` (paid bills, in full: AA never absorbs a supplier fee, so a loss is stored as a loss;
   a bill without a trip case counts only its lines on this case's bookings) - `shared_cost`
-  (`v_case_profit.shared_cost_usd`: billed share where billed, else planned). Other currencies go through USD: a bill's own snapshot rate, the
-  quote's locked case rate, else the approved rate in force today (ops time zone); `fx_basis` keeps every rate and
-  every amount counted. No threshold or tolerance. `GET …/close` (`profit.read`) answers the stored closure, or the
+  (`v_case_profit.shared_cost_usd`: billed share where billed, else planned). Other currencies go through USD, each at the rate of its own currency: a bill's own
+  snapshot rate, the rate locked on the quote for the quote's currency only, else the approved rate in force today
+  (ops time zone), the case currency included when it differs from the quote's; every currency without a rate is named
+  in `fx_missing` and blocks the close; `fx_basis` keeps the rate used per currency and every amount counted. No threshold or tolerance. `GET …/close` (`profit.read`) answers the stored closure, or the
   blockers and the margin a close would store; the Suppliers tab shows it as the "Close and settle" card. The status
   stays `completed` (a closure row, not a new status); the bk-108 guards then refuse a new bill on the case, a new bill
   line on one of its bookings and a status / amount / currency change of its bills, a bill without a trip case with a
