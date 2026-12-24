@@ -6,7 +6,10 @@ an administrator (``trip_case.approve_close``) once its money has moved:
 - every supplier bill of the case (bills of the case, or with a line on one of its supplier bookings; cancelled ones
   aside) is ``paid``: a bill still ``received`` or ``approved`` blocks the close (409 ``case_close_blocked``, the open
   bills listed);
-- every agency invoice line that bills the case's hold is on a ``paid`` invoice, and at least one line bills it.
+- the agency is invoiced for the whole booking (a live ``full`` line, or both ``deposit`` and ``balance`` lines, or
+  live lines adding up to the booking total as the booking invoices job counts it: the sale less its refunded part)
+  and every agency invoice line that bills the case's hold is on a ``paid`` invoice: no line at all blocks with
+  ``agency_not_invoiced``, a deposit alone with ``agency_not_fully_invoiced``.
 
 Closing stores one row of ``booking.trip_case_closures`` (final: role ``booking`` has no UPDATE or DELETE, and the
 bk-108 guard keeps the case's bills as they were paid) and writes an audit row. The margin is computed from stored
@@ -14,8 +17,10 @@ money only, in the case currency:
 
 - ``received`` = the lines (before tax) of the agency's paid invoices that bill the case's hold;
 - ``supplier_cost`` = the paid supplier bills of the case, in full (AA never absorbs a supplier fee, AA-1416: there is
-  no write-off, a supplier's fee is a cost like any other and the margin shows it);
-- ``shared_cost`` = the case's share of departure costs (``booking.v_case_profit.shared_cost_usd``);
+  no write-off, a supplier's fee is a cost like any other and the margin shows it); a bill without a trip case (one
+  bill may cover bookings of several cases) counts only its lines on this case's supplier bookings;
+- ``shared_cost`` = the case's share of departure costs (``booking.v_case_profit.shared_cost_usd``: the billed share
+  where the departure cost is billed, else the planned share; the basis records how many shares were of each kind);
 - ``margin`` = received - supplier_cost - shared_cost (a loss is stored as it is).
 
 FX: an amount in another currency is brought into the case currency through USD at a rate per USD: a bill's own
@@ -53,9 +58,12 @@ READ_PERMISSION = "profit.read"
 
 CASE_SQL = """
 SELECT tc.id::text AS id, tc.code, tc.status, tc.channel, tc.currency, tc.end_date,
-       h.id::text AS hold_id
+       h.id::text AS hold_id,
+       q.total_b2b_price - coalesce((SELECT sum(x.refundable_amount) FROM booking.b2b_line_reductions x
+                                      WHERE x.hold_id = h.id), 0) AS billable_total
   FROM booking.trip_cases tc
   LEFT JOIN booking.b2b_holds h ON h.trip_case_id = tc.id AND h.status = 'confirmed'
+  LEFT JOIN booking.b2b_quotes q ON q.id = h.quote_id
  WHERE {where} AND tc.deleted_at IS NULL
 """
 
@@ -64,9 +72,24 @@ SELECT currency, fx_rate_per_usd, coalesce(shared_cost_usd, 0) AS shared_cost_us
   FROM booking.v_case_profit WHERE trip_case_id = $1::uuid
 """
 
+# How many of the case's departure cost shares are billed (else planned): the shared cost is final only when billed.
+SHARES_SQL = """
+SELECT count(*) FILTER (WHERE share_billed_usd IS NOT NULL)::int AS billed,
+       count(*) FILTER (WHERE share_billed_usd IS NULL)::int AS planned
+  FROM booking.v_departure_cost_share WHERE trip_case_id = $1::uuid
+"""
+
+# A bill of the case counts in full; a bill without a trip case (it may cover bookings of several cases) counts only
+# its lines on this case's supplier bookings (``case_amount``, ``counted_by`` = 'lines'). The close locks the rows
+# (FOR SHARE): a payout void racing the close waits, then the bk-108 guard refuses it.
 BILLS_SQL = """
 SELECT b.id::text AS id, b.code, b.status, b.currency::text AS currency, b.amount, b.due_date, b.fx_rate_per_usd,
-       b.fx_as_of, s.company_name AS supplier_name
+       b.fx_as_of, s.company_name AS supplier_name,
+       CASE WHEN b.trip_case_id = $1::uuid THEN 'bill' ELSE 'lines' END AS counted_by,
+       CASE WHEN b.trip_case_id = $1::uuid THEN b.amount
+            ELSE (SELECT coalesce(sum(it.amount), 0) FROM booking.supplier_bill_items it
+                    JOIN booking.supplier_bookings sb ON sb.id = it.supplier_booking_id
+                   WHERE it.bill_id = b.id AND sb.trip_case_id = $1::uuid) END AS case_amount
   FROM booking.supplier_bills b
   JOIN booking.suppliers s ON s.id = b.supplier_id
  WHERE b.status <> 'cancelled'
@@ -76,6 +99,7 @@ SELECT b.id::text AS id, b.code, b.status, b.currency::text AS currency, b.amoun
                     WHERE it.bill_id = b.id AND sb.trip_case_id = $1::uuid))
  ORDER BY b.code
 """
+BILLS_LOCK_SQL = BILLS_SQL.rstrip() + " FOR SHARE OF b\n"
 
 INVOICE_LINES_SQL = """
 SELECT i.id::text AS invoice_id, i.number, i.status, i.currency::text AS currency, i.due_date, l.line_no,
@@ -140,9 +164,24 @@ def convert(amount: Decimal, from_rate: Decimal, to_rate: Decimal) -> Decimal:
     return (Decimal(amount) / from_rate * to_rate).quantize(CENT, rounding=ROUND_HALF_UP)
 
 
-def blockers(bills: list[dict[str, Any]], lines: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+FULL_ROLE_SETS = ({"full"}, {"deposit", "balance"})
+
+
+def fully_invoiced(lines: list[dict[str, Any]], total: Decimal | None) -> bool:
+    """Whether the live invoice lines of a booking bill all of it: a ``full`` line, a ``deposit`` and a ``balance``
+    line, or lines adding up to the booking ``total`` (a deposit that already covers a reduced sale)."""
+    roles = {line["line_role"] for line in lines}
+    if any(wanted <= roles for wanted in FULL_ROLE_SETS):
+        return True
+    return total is not None and sum((Decimal(line["amount"]) for line in lines), Decimal(0)) >= Decimal(total)
+
+
+def blockers(
+    bills: list[dict[str, Any]], lines: list[dict[str, Any]], total: Decimal | None = None
+) -> dict[str, list[dict[str, Any]]]:
     """What keeps a case from closing: the supplier bills not paid yet and the agency invoices not paid yet (one entry
-    per invoice), plus ``agency_not_invoiced`` when no invoice line bills the booking at all."""
+    per invoice), plus ``agency_not_invoiced`` when no invoice line bills the booking at all, or
+    ``agency_not_fully_invoiced`` when the lines do not bill the whole booking (``total``) yet."""
     open_bills = [
         {
             "id": b["id"],
@@ -175,8 +214,17 @@ def blockers(bills: list[dict[str, Any]], lines: list[dict[str, Any]]) -> dict[s
     return {
         "open_bills": open_bills,
         "open_invoices": list(invoices.values()),
-        "not_invoiced": [] if lines else [{"reason": "agency_not_invoiced"}],
+        "not_invoiced": _not_invoiced(lines, total),
     }
+
+
+def _not_invoiced(lines: list[dict[str, Any]], total: Decimal | None) -> list[dict[str, Any]]:
+    if not lines:
+        return [{"reason": "agency_not_invoiced"}]
+    if fully_invoiced(lines, total):
+        return []
+    billed = sum((Decimal(line["amount"]) for line in lines), Decimal(0))
+    return [{"reason": "agency_not_fully_invoiced", "billed": billed, "total": total}]
 
 
 Rate = tuple[Decimal, date | None, str]
@@ -213,12 +261,14 @@ def _count_bills(conv: Converter, bills: list[dict[str, Any]]) -> tuple[list[dic
     counted, total = [], Decimal(0)
     for b in (x for x in bills if x["status"] == "paid"):
         own = _bill_rate(b) if b["currency"] != conv.currency else None
-        value = conv.in_case(Decimal(b["amount"]), b["currency"], own)
+        value = conv.in_case(Decimal(b["case_amount"]), b["currency"], own)
         counted.append(
             {
                 "code": b["code"],
                 "currency": b["currency"],
-                "amount": b["amount"],
+                "bill_amount": b["amount"],
+                "counted_by": b["counted_by"],
+                "amount": b["case_amount"],
                 "rate_per_usd": own[0] if own else None,
                 "rate_as_of": own[1] if own else None,
                 "amount_in_case_currency": value,
@@ -258,10 +308,12 @@ def settle(
     lines: list[dict[str, Any]],
     shared_cost_usd: Decimal,
     in_force: dict[str, Rate],
+    shares: dict[str, int] | None = None,
 ) -> dict[str, Any]:
     """The settlement of a case from its paid bills, its paid agency invoice lines and its share of departure costs,
     in ``currency``. ``case_rate`` is the case currency's locked quote rate (or None); ``in_force`` the approved rates
-    in force by currency. Raises :class:`FxMissing` when an amount cannot be converted."""
+    in force by currency; ``shares`` how many departure cost shares are billed or still planned. Raises
+    :class:`FxMissing` when an amount cannot be converted."""
     rates = Rates(known={**in_force, **({currency: case_rate} if case_rate is not None else {})})
     conv = Converter(currency, rates)
     counted_bills, supplier_cost = _count_bills(conv, bills)
@@ -277,6 +329,7 @@ def settle(
         "bills": counted_bills,
         "invoice_lines": counted_lines,
         "shared_cost_usd": Decimal(shared_cost_usd or 0),
+        "shared_cost_shares": shares or {"billed": 0, "planned": 0},
     }
     return {
         "currency": currency,
@@ -312,11 +365,11 @@ async def _today(conn: asyncpg.Connection) -> date:
     return datetime.now(UTC).astimezone(ZoneInfo(tz)).date()
 
 
-async def _evaluate(conn: asyncpg.Connection, case: Any) -> dict[str, Any]:
-    """Blockers and, when nothing blocks, the settlement of an open case."""
-    bills = [dict(r) for r in await conn.fetch(BILLS_SQL, case["id"])]
+async def _evaluate(conn: asyncpg.Connection, case: Any, *, lock: bool = False) -> dict[str, Any]:
+    """Blockers and, when nothing blocks, the settlement of an open case (``lock``: the bills read FOR SHARE)."""
+    bills = [dict(r) for r in await conn.fetch(BILLS_LOCK_SQL if lock else BILLS_SQL, case["id"])]
     lines = [dict(r) for r in await conn.fetch(INVOICE_LINES_SQL, case["hold_id"])] if case["hold_id"] else []
-    found = blockers(bills, lines)
+    found = blockers(bills, lines, case["billable_total"])
     reasons: list[str] = []
     if case["channel"] != "b2b" or not case["hold_id"]:
         reasons.append("not_a_b2b_booking")
@@ -327,7 +380,7 @@ async def _evaluate(conn: asyncpg.Connection, case: Any) -> dict[str, Any]:
     if found["open_invoices"]:
         reasons.append("agency_invoices_open")
     if found["not_invoiced"] and case["hold_id"]:
-        reasons.append("agency_not_invoiced")
+        reasons.append(found["not_invoiced"][0]["reason"])
     profit = await conn.fetchrow(PROFIT_SQL, case["id"])
     currency = (case["currency"] or (profit["currency"] if profit else None) or "").strip() or None
     settlement = None
@@ -343,9 +396,10 @@ async def _evaluate(conn: asyncpg.Connection, case: Any) -> dict[str, Any]:
             cur: (dated.rate.rate_per_usd, dated.as_of, "fx_rates")
             for cur, dated in (await repository.fx_rates_in_force(conn, wanted, today)).items()
         }
+        shares = dict(await conn.fetchrow(SHARES_SQL, case["id"]))
         try:
             settlement = settle(
-                currency, case_rate, bills, lines, Decimal(profit["shared_cost_usd"] if profit else 0), in_force
+                currency, case_rate, bills, lines, Decimal(profit["shared_cost_usd"] if profit else 0), in_force, shares
             )
         except FxMissing as exc:
             missing = sorted(exc.currencies)
@@ -395,6 +449,8 @@ def _refusal(ev: dict[str, Any]) -> Conflict:
         parts.append(f"{n} agency invoice{'s are' if n > 1 else ' is'} not paid yet ({names})")
     if "agency_not_invoiced" in ev["reasons"]:
         parts.append("the agency has not been invoiced for this booking")
+    if "agency_not_fully_invoiced" in ev["reasons"]:
+        parts.append("the agency has not been invoiced for the whole booking yet (the balance is not billed)")
     if ev["fx_missing"]:
         parts.append(f"no approved FX rate for {', '.join(ev['fx_missing'])}")
     if "case_currency_missing" in ev["reasons"]:
@@ -428,7 +484,7 @@ async def close(conn: asyncpg.Connection, staff: Staff, ref: str) -> dict[str, A
             f"Trip {case['code']} can be closed only once it is completed (it is {case['status'].replace('_', ' ')}).",
             status=case["status"],
         )
-    ev = await _evaluate(conn, case)
+    ev = await _evaluate(conn, case, lock=True)
     if ev["reasons"] or ev["settlement"] is None:
         raise _refusal(ev)
     s = ev["settlement"]

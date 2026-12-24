@@ -20,6 +20,8 @@ export const MSG = phrasebook(
       "Agency invoice {0} is not paid yet": (...a: unknown[]) => `Agency invoice ${a[0]} is not paid yet`,
       "A draft agency invoice is not issued yet": "A draft agency invoice is not issued yet",
       "The agency has not been invoiced for this booking": "The agency has not been invoiced for this booking",
+      "The agency has not been invoiced for the whole booking yet (the balance is not billed)":
+        "The agency has not been invoiced for the whole booking yet (the balance is not billed)",
       "The trip has no currency": "The trip has no currency",
       "No approved FX rate for {0}": (...a: unknown[]) => `No approved FX rate for ${a[0]}`,
       "This trip is not a confirmed agency booking: it has nothing to settle.":
@@ -52,6 +54,8 @@ export const MSG = phrasebook(
       "Agency invoice {0} is not paid yet": (...a: unknown[]) => `Hoá đơn đại lý ${a[0]} chưa được thanh toán`,
       "A draft agency invoice is not issued yet": "Một hoá đơn đại lý còn ở dạng nháp, chưa phát hành",
       "The agency has not been invoiced for this booking": "Đại lý chưa được xuất hoá đơn cho booking này",
+      "The agency has not been invoiced for the whole booking yet (the balance is not billed)":
+        "Đại lý chưa được xuất hoá đơn cho toàn bộ booking (phần còn lại chưa được lập hoá đơn)",
       "The trip has no currency": "Chuyến chưa có tiền tệ",
       "No approved FX rate for {0}": (...a: unknown[]) => `Chưa có tỷ giá được duyệt cho ${a[0]}`,
       "This trip is not a confirmed agency booking: it has nothing to settle.":

@@ -12,6 +12,7 @@ export type CloseReason =
   | "supplier_bills_open"
   | "agency_invoices_open"
   | "agency_not_invoiced"
+  | "agency_not_fully_invoiced"
   | "case_currency_missing"
   | "fx_missing";
 

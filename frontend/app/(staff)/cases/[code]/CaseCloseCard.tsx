@@ -20,6 +20,7 @@ import { MSG } from "./CaseCloseCard.messages";
 const REASON_KEY: Partial<Record<CloseReason, keyof typeof MSG.en>> = {
   not_a_b2b_booking: "This trip is not a confirmed agency booking: it has nothing to settle.",
   agency_not_invoiced: "The agency has not been invoiced for this booking",
+  agency_not_fully_invoiced: "The agency has not been invoiced for the whole booking yet (the balance is not billed)",
   case_currency_missing: "The trip has no currency",
 };
 

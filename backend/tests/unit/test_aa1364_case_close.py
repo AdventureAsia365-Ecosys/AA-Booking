@@ -15,7 +15,17 @@ from app.ops import case_close
 D = Decimal
 
 
-def _bill(code: str, amount: str, *, status: str = "paid", currency: str = "EUR", rate: str | None = None) -> dict:
+def _bill(
+    code: str,
+    amount: str,
+    *,
+    status: str = "paid",
+    currency: str = "EUR",
+    rate: str | None = None,
+    on_case: str | None = None,
+) -> dict:
+    """A bill of the case (counted in full) or, with ``on_case``, a bill without a trip case whose lines on this case's
+    bookings add up to ``on_case``."""
     return {
         "id": f"id-{code}",
         "code": code,
@@ -26,10 +36,14 @@ def _bill(code: str, amount: str, *, status: str = "paid", currency: str = "EUR"
         "fx_rate_per_usd": D(rate) if rate else None,
         "fx_as_of": date(2026, 11, 20) if rate else None,
         "supplier_name": "Lantern Bay Travel",
+        "counted_by": "lines" if on_case is not None else "bill",
+        "case_amount": D(on_case if on_case is not None else amount),
     }
 
 
-def _line(number: str, amount: str, *, status: str = "paid", currency: str = "EUR", no: int = 1) -> dict:
+def _line(
+    number: str, amount: str, *, status: str = "paid", currency: str = "EUR", no: int = 1, role: str = "balance"
+) -> dict:
     return {
         "invoice_id": f"inv-{number}",
         "number": number,
@@ -37,7 +51,7 @@ def _line(number: str, amount: str, *, status: str = "paid", currency: str = "EU
         "currency": currency,
         "due_date": date(2026, 12, 5),
         "line_no": no,
-        "line_role": "balance",
+        "line_role": role,
         "amount": D(amount),
     }
 
@@ -112,7 +126,7 @@ def test_open_bills_and_invoices_are_listed_and_paid_ones_are_not() -> None:
     lines = [
         _line("AAT-2026-000010", "100", status="issued"),
         _line("AAT-2026-000010", "50", status="issued", no=2),
-        _line("AAT-2026-000011", "400"),
+        _line("AAT-2026-000011", "400", role="full"),
     ]
     found = case_close.blockers(bills, lines)
     assert [b["code"] for b in found["open_bills"]] == ["BIL-000010", "BIL-000011"]
@@ -150,3 +164,58 @@ def test_close_is_approve_class_and_never_in_preview() -> None:
     assert custom_roles.is_approve_class(case_close.CLOSE_PERMISSION)
     assert case_close.CLOSE_PERMISSION not in custom_roles.assignable()
     assert case_close.CLOSE_PERMISSION not in PREVIEW_PERMISSIONS
+
+
+def test_a_bill_without_a_trip_case_counts_only_its_lines_on_the_case() -> None:
+    """One DMC bill covers bookings of two cases: this case counts its own lines, at the bill's own rate."""
+    s = case_close.settle(
+        "EUR",
+        (D("0.9"), None, "quote"),
+        [_bill("BIL-000020", "500.00"), _bill("BIL-000021", "2000.00", currency="USD", rate="1", on_case="300.00")],
+        [_line("AAT-2026-000020", "1200.00")],
+        D(0),
+        {},
+    )
+    assert s["supplier_cost"] == D("770.00")  # 500 + 300 USD at 0.9 EUR per USD
+    shared = s["fx_basis"]["bills"][1]
+    assert (shared["counted_by"], shared["bill_amount"], shared["amount"], shared["amount_in_case_currency"]) == (
+        "lines",
+        D("2000.00"),
+        D("300.00"),
+        D("270.00"),
+    )
+    assert s["fx_basis"]["bills"][0]["counted_by"] == "bill"
+
+
+def test_the_basis_says_how_many_departure_shares_are_billed() -> None:
+    s = case_close.settle(
+        "USD", None, [], [_line("X", "100", currency="USD")], D("10"), {}, {"billed": 1, "planned": 2}
+    )
+    assert s["shared_cost"] == D("10.00") and s["fx_basis"]["shared_cost_shares"] == {"billed": 1, "planned": 2}
+
+
+@pytest.mark.parametrize(
+    ("roles", "total", "full"),
+    [
+        (("full",), "1000", True),
+        (("deposit", "balance"), "1000", True),
+        (("deposit",), "1000", False),
+        (("balance",), "1000", False),
+        (("deposit",), "300", True),  # a reduced sale the deposit already covers: no balance is ever billed
+        (("deposit",), None, False),
+    ],
+)
+def test_the_agency_is_invoiced_for_the_whole_booking(roles: tuple[str, ...], total: str | None, full: bool) -> None:
+    lines = [_line(f"AAT-{i}", "300", role=role, no=i) for i, role in enumerate(roles, 1)]
+    assert case_close.fully_invoiced(lines, D(total) if total else None) is full
+
+
+def test_a_paid_deposit_alone_blocks_with_its_own_reason_and_staff_words() -> None:
+    found = case_close.blockers([], [_line("AAT-2026-000030", "300", role="deposit")], D("1000"))
+    assert found["open_invoices"] == []
+    assert found["not_invoiced"] == [{"reason": "agency_not_fully_invoiced", "billed": D("300"), "total": D("1000")}]
+    ev = {"reasons": ["agency_not_fully_invoiced"], "open_bills": [], "open_invoices": [], "fx_missing": []}
+    assert case_close._refusal(ev).message == (
+        "This trip cannot be closed yet: the agency has not been invoiced for the whole booking yet (the balance is not"
+        " billed)."
+    )

@@ -3,6 +3,9 @@
 - a confirmed agency booking that is not completed yet cannot close (409 ``case_not_completed``);
 - a completed case with an unpaid supplier bill and an unpaid agency invoice cannot close (409 ``case_close_blocked``,
   the open bill and invoice listed, staff wording); the preview says the same;
+- a paid deposit alone does not close it (409, ``agency_not_fully_invoiced``): the balance must be billed and paid too;
+- the supplier bill has no trip case and covers a booking of another case too: the close counts only its line on this
+  case;
 - once the agency paid and the bill is paid, finance closes it: the final margin (received - supplier cost) is stored
   in the case currency with its FX basis, an audit row is written, a second close is refused and the preview shows
   the stored closure; a new bill on the closed case is refused by the database;
@@ -66,15 +69,20 @@ async def world(admin: asyncpg.Connection) -> Any:
     await _purge(admin)
 
 
-async def _complete(admin: asyncpg.Connection, case_id: str) -> None:
+async def _complete(admin: asyncpg.Connection, case_id: str, today: Any) -> None:
     """The case reaches ``completed`` (the daily lifecycle job moves it the day after its end date; its gates are tested
-    in their own files)."""
+    in their own files): its dates move into the past, so the agency balance falls due."""
     triggers = "trip_cases_check_transition, trip_cases_post_sale_guard"
     async with admin.transaction():
         await admin.execute("SET LOCAL ROLE bk_owner")
         for trigger in triggers.split(", "):
             await admin.execute(f"ALTER TABLE booking.trip_cases DISABLE TRIGGER {trigger}")
-        await admin.execute("UPDATE booking.trip_cases SET status = 'completed' WHERE id = $1::uuid", case_id)
+        await admin.execute(
+            "UPDATE booking.trip_cases SET status = 'completed', start_date = $2, end_date = $3 WHERE id = $1::uuid",
+            case_id,
+            today - timedelta(days=10),
+            today - timedelta(days=5),
+        )
         for trigger in triggers.split(", "):
             await admin.execute(f"ALTER TABLE booking.trip_cases ENABLE TRIGGER {trigger}")
 
@@ -103,6 +111,33 @@ async def _dmc_booking(admin: asyncpg.Connection, case_id: str, day: Any) -> tup
     return sid, booking
 
 
+async def _other_case_booking(admin: asyncpg.Connection, sid: str, day: Any) -> str:
+    """A confirmed booking of the same supplier on another (open) trip case."""
+    other = await ops.b2b_case(admin, tag="1364-other", status="confirmed")
+    booking = await admin.fetchval(
+        "INSERT INTO booking.supplier_bookings (trip_case_id, supplier_id, item_description, net_amount, net_currency,"
+        " service_date) VALUES ($1::uuid, $2::uuid, 'Harbour transfer', 80, 'USD', $3) RETURNING id::text",
+        other["id"],
+        sid,
+        day,
+    )
+    for step in ("status = 'requested', requested_at = now()",
+                 "status = 'confirmed', confirmed_at = now(), confirmation_ref = 'JC-2'"):  # fmt: skip
+        await admin.execute(f"UPDATE booking.supplier_bookings SET {step} WHERE id = $1::uuid", booking)  # noqa: S608
+    return booking
+
+
+async def _pay_invoice(c: Client, cis: LocalCis, invoice: dict[str, str], day: Any, tag: str) -> None:
+    """The agency pays an invoice: finance records it, another finance user approves."""
+    body = {"amount": invoice["total"], "method": "bank_transfer", "received_on": day.isoformat(), "document_ref": tag}
+    payment = await _ok(await c.post(f"/agency-invoices/{invoice['id']}/payments", json=body,
+                                     headers=_as(cis, FIN_A, f"it-1364-{tag}")), 201)  # fmt: skip
+    await _ok(await c.post(f"/agency-payments/{payment['id']}/approve", headers=_as(cis, FIN_B)))
+
+
+INVOICES = "SELECT i.id::text AS id, i.total::text AS total FROM booking.agency_invoice i WHERE i.source_hold_id = $1"
+
+
 async def test_close_is_refused_until_the_money_moved_then_stores_the_margin(
     client: Client, world: asyncpg.Connection, pool: asyncpg.Pool
 ) -> None:
@@ -121,10 +156,13 @@ async def test_close_is_refused_until_the_money_moved_then_stores_the_margin(
     )
     await bi.run(pool, hold_id=hold, actor="job:it1364")  # the agency deposit invoice, issued, unpaid
     sid, booking = await _dmc_booking(admin_conn, case_id, departs)
-    bill_body = {"supplier_id": sid, "trip_case": case, "bill_number": "JC-1", "currency": "USD", "amount": "120.00",
+    elsewhere = await _other_case_booking(admin_conn, sid, departs)
+    # One DMC bill without a trip case: 120 for this case's booking, 80 for a booking of another case.
+    bill_body = {"supplier_id": sid, "bill_number": "JC-1", "currency": "USD", "amount": "200.00",
                  "issue_date": today.isoformat(), "due_date": (today + timedelta(days=7)).isoformat(),
                  "bill_kind": "deposit",
-                 "lines": [{"supplier_booking_id": booking, "amount": "120.00"}]}  # fmt: skip
+                 "lines": [{"supplier_booking_id": booking, "amount": "120.00"},
+                           {"supplier_booking_id": elsewhere, "amount": "80.00"}]}  # fmt: skip
     bill = await _ok(await c.post("/supplier-bills", json=bill_body, headers=_as(cis, MAKER, "it-1364-bill-1")), 201)
     await _ok(await c.post(f"/supplier-bills/{bill['id']}/approve", headers=_as(cis, ADMIN_A)))
 
@@ -133,7 +171,7 @@ async def test_close_is_refused_until_the_money_moved_then_stores_the_margin(
     assert early.status_code == 409 and early.json()["detail"] == "case_not_completed", early.text
 
     # completed, but the supplier bill and the agency invoice are not paid
-    await _complete(admin_conn, case_id)
+    await _complete(admin_conn, case_id, today)
     refused = await c.post(f"/trip-cases/{case}/close", headers=_as(cis, FIN_A))
     assert refused.status_code == 409, refused.text
     body = refused.json()
@@ -143,22 +181,26 @@ async def test_close_is_refused_until_the_money_moved_then_stores_the_margin(
     assert body["message"].startswith("This trip cannot be closed yet: 1 supplier bill is not paid yet (")
     view = await _ok(await c.get(f"/trip-cases/{case}/close", headers=_as(cis, FIN_A)))
     assert view["closed"] is False and view["can_close"] is False
-    assert view["blockers"]["reasons"] == ["supplier_bills_open", "agency_invoices_open"]
+    assert view["blockers"]["reasons"] == ["supplier_bills_open", "agency_invoices_open", "agency_not_fully_invoiced"]
     assert await admin_conn.fetchval("SELECT count(*) FROM booking.trip_case_closures") == 0
 
-    # the agency pays its deposit invoice (finance records, another finance user approves), AA pays the DMC
-    [dep] = await admin_conn.fetch(
-        "SELECT i.id::text AS id, i.total::text AS total FROM booking.agency_invoice i WHERE i.source_hold_id = $1",
-        hold,
-    )
-    payment = await _ok(await c.post(f"/agency-invoices/{dep['id']}/payments", json={"amount": dep["total"],
-                        "method": "bank_transfer", "received_on": today.isoformat(), "document_ref": "slip 1364"},
-                        headers=_as(cis, FIN_A, "it-1364-agency-pay")), 201)  # fmt: skip
-    await _ok(await c.post(f"/agency-payments/{payment['id']}/approve", headers=_as(cis, FIN_B)))
-    pay = {"amount": "120.00", "method": "bank_transfer", "paid_on": today.isoformat(), "reference": "JC-T1"}
+    # the agency pays its deposit invoice, AA pays the DMC: the balance is not billed yet, so the close is refused
+    [dep] = await admin_conn.fetch(INVOICES, hold)
+    await _pay_invoice(c, cis, dep, today, "deposit")
+    pay = {"amount": "200.00", "method": "bank_transfer", "paid_on": today.isoformat(), "reference": "JC-T1"}
     paid = await _ok(await c.post(f"/supplier-bills/{bill['id']}/payouts", json=pay,
                                   headers=_as(cis, ADMIN_B, "it-1364-p1")), 201)  # fmt: skip
     assert paid["bill"]["status"] == "paid"
+    deposit_only = await c.post(f"/trip-cases/{case}/close", headers=_as(cis, FIN_A))
+    assert deposit_only.status_code == 409, deposit_only.text
+    assert deposit_only.json()["reasons"] == ["agency_not_fully_invoiced"]
+    assert "not been invoiced for the whole booking" in deposit_only.json()["message"]
+
+    # the balance falls due (the trip has ended): the booking invoices job bills it and the agency pays it
+    await bi.run(pool, hold_id=hold, actor="job:it1364")
+    invoices = await admin_conn.fetch(INVOICES + " AND i.id <> $2::uuid", hold, dep["id"])
+    assert len(invoices) == 1, invoices
+    await _pay_invoice(c, cis, invoices[0], today, "balance")
     received = await admin_conn.fetchval(
         "SELECT sum(amount) FROM booking.agency_invoice_line WHERE source_hold_id = $1::uuid AND NOT voided", hold
     )
@@ -176,7 +218,14 @@ async def test_close_is_refused_until_the_money_moved_then_stores_the_margin(
         Decimal("120.00"),
         received - Decimal("120.00"),
     )
-    assert [b["code"] for b in stored["fx_basis"]["bills"]] == [bill["code"]]
+    [counted] = stored["fx_basis"]["bills"]
+    assert (counted["code"], counted["counted_by"], counted["bill_amount"], counted["amount"]) == (
+        bill["code"],
+        "lines",
+        "200.00",
+        "120.00",
+    )
+    assert received == Decimal("1000.00")
     row = await admin_conn.fetchrow(
         "SELECT margin, fx_basis FROM booking.trip_case_closures WHERE trip_case_id = $1::uuid", case_id
     )
