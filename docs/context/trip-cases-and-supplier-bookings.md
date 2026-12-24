@@ -62,6 +62,13 @@
   stays `completed` (a closure row, not a new status); the bk-108 guards then refuse a new bill on the case, a new bill
   line on one of its bookings and a status / amount / currency change of its bills, a bill without a trip case with a
   line on the case included (a voided payout too).
+- **Trips waiting to close** (AA-1364 scope item 2; `app.ops.close_queue`): `GET /booking/trip-cases/close-queue`
+  (`trip_case.approve_close`, the close's own permission; `reason`, `q` part of the case code, paged) lists every
+  completed B2B case without a closure, oldest end date first, each with the close's own check (`case_close._evaluate`,
+  no second copy of the rule): `reasons`, `open_bills` (code, supplier, amount), `open_invoices` (number), `fx_missing`
+  and `ready` (nothing blocks); `counts` = all, ready and each reason under `q`. Every waiting case is evaluated per
+  call (a few reads each), so the filter and the counts see the whole queue. No age threshold. UI: the "To close" tab
+  of `/cases` (finance, admin), with the close button on a ready row.
 - `GET /booking/trip-checks` also returns `counts` (open / overdue / done / not applicable / all under the same owner,
   check, case and search filters; overdue = open and due before today, as the board) and, per row, the trip's
   `checks` (total / done / not applicable) and `sales_name` (AA-996: the page's status tabs, progress and drawer

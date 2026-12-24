@@ -47,6 +47,7 @@ import "@/app/(staff)/cases/[code]/proposals/[n]/SupplyPicker.messages";
 import "@/app/(staff)/cases/[code]/proposals/[n]/page.messages";
 import "@/app/(staff)/cases/[code]/proposals/[n]/preview/page.messages";
 import "@/app/(staff)/cases/[code]/useCaseMutations.messages";
+import "@/app/(staff)/cases/_parts/CloseQueue.messages";
 import "@/app/(staff)/cases/_parts/CountryPicker.messages";
 import "@/app/(staff)/cases/_parts/QueryError.messages";
 import "@/app/(staff)/cases/_parts/StaffSelect.messages";

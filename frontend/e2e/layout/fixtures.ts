@@ -66,6 +66,7 @@ import type { CountryDetail, CountryItem, CountryList, DestinationDetail, Destin
 import type { Page as BillingPage } from "../../lib/api/billing";
 import type { Operability } from "../../lib/api/operability";
 import type { LifecycleRun, TripCheck, TripCheckPage, TripReadiness, TripReadinessPage } from "../../lib/api/tripChecks";
+import type { CloseQueuePage, CloseQueueRow } from "../../lib/api/caseClose";
 import type { SupplierBooking, SupplierBookingPage, SupplierBookingSummary } from "../../lib/api/supplierBookings";
 import type { MyWorkSummary, PriceSetupProgress } from "../../lib/api/myWork";
 import type { Decision, OwnerToday } from "../../lib/api/ownerToday";
@@ -1983,6 +1984,42 @@ const SUPPLIER_BILLS_SUMMARY: SupplierBillsSummary = {
 // Worst case for width: long custom check titles, long customer names, a B2B row, overdue and done checks, owners with
 // long names and owners without a name.
 const CHECK_CODES = ["pre_trip_recheck", "emergency_contact", "insurance", "custom"] as const;
+// AA-1364: the "To close" tab of /cases, one completed trip per row, every reason in turn (the widest values: two open
+// bills with a long supplier name, a draft invoice without a number, a missing FX rate, a ready row with its button).
+function closeQueueRow(i: number): CloseQueueRow {
+  const kind = i % 5;
+  const bill = (n: number) => ({ id: uuid("q", i * 10 + n), code: `BIL-${pad(7100 + i * 2 + n, 6)}`, status: "approved" as const,
+    supplier_name: `${AGENCY_NAMES[n % 4]} Ground Handling and Transport Services`, currency: "USD", amount: "1280.00", due_date: "2026-12-01" });
+  return {
+    id: uuid("q", i),
+    code: `TC-${pad(5100 + i, 6)}`,
+    end_date: `2026-11-${pad(1 + (i % 25), 2)}`,
+    currency: "USD",
+    agency_name: i % 7 === 3 ? null : `${AGENCY_NAMES[i % 4]} International Partner Office ${i}`,
+    sales_name: i % 6 === 5 ? null : `${PERSON_NAMES[i % 4]} ${i}`,
+    reasons: (
+      [["supplier_bills_open"], ["agency_invoices_open", "agency_not_fully_invoiced"], ["agency_not_invoiced"], ["fx_missing"], []] as const
+    )[kind].slice(),
+    open_bills: kind === 0 ? [bill(0), bill(1)] : [],
+    open_invoices: kind === 1 ? [{ id: uuid("v", i), number: i % 2 ? `AINV-2026-${pad(300 + i, 5)}` : null, status: i % 2 ? "issued" : "draft",
+      currency: "USD", amount: "2450.00", due_date: i % 2 ? "2026-12-05" : null }] : [],
+    fx_missing: kind === 3 ? ["NZD", "SGD"] : [],
+    ready: kind === 4,
+  };
+}
+
+function closeQueue(query: URLSearchParams): CloseQueuePage {
+  const rows = range(ROWS).map(closeQueueRow);
+  const reason = query.get("reason");
+  const picked = reason ? rows.filter((r) => (reason === "ready" ? r.ready : (r.reasons as string[]).includes(reason))) : rows;
+  const limit = Number(query.get("limit") || ROWS);
+  const count = (key: string) => rows.filter((r) => (key === "ready" ? r.ready : (r.reasons as string[]).includes(key))).length;
+  const keys = ["ready", "supplier_bills_open", "agency_invoices_open", "agency_not_invoiced", "agency_not_fully_invoiced", "fx_missing",
+    "case_currency_missing", "not_a_b2b_booking"] as const;
+  return { items: picked.slice(0, limit), total: picked.length, limit, offset: 0,
+    counts: { all: rows.length, ...Object.fromEntries(keys.map((k) => [k, count(k)])) } as CloseQueuePage["counts"] };
+}
+
 // AA-1323: the readiness board, one upcoming B2B trip per row (the widest real values: a long agency name, a trip
 // with overdue checks and its suppliers waiting, a ready one, one without a start date).
 function tripReadiness(i: number): TripReadiness {
@@ -2670,6 +2707,7 @@ export function answer(method: string, path: string, query: URLSearchParams): Fi
     const limit = Number(query.get("limit") || ROWS);
     return ok(page(range(Math.min(limit, ROWS)).map(tripCase), 214));
   }
+  if (p === "trip-cases/close-queue") return ok(closeQueue(query)); // before the case detail: "close-queue" is no code
   if (at(0) === "trip-cases" && seg.length === 2) return ok(tripCaseDetail(at(1)));
   if (at(0) === "trip-cases" && at(2) === "activity") return ok({ items: [], next_before: null });
 

@@ -8,7 +8,7 @@ from __future__ import annotations
 import uuid
 from datetime import date
 from decimal import Decimal
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 import asyncpg
 from fastapi import APIRouter, Depends, Path, Query, Response
@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app import b2c
 from app.auth.staff import Staff, get_pool, require
-from app.ops import case_close
+from app.ops import case_close, close_queue
 from app.pricing import engine
 from app.trip_cases import service, versions
 
@@ -190,6 +190,22 @@ async def create_trip_case(_: CanWrite) -> dict[str, Any]:
 async def trip_case_summary(staff: CanRead, pool: Pool) -> dict[str, Any]:
     async with pool.acquire() as conn:
         return await service.summary(conn, staff)
+
+
+@router.get("/trip-cases/close-queue")
+async def trip_case_close_queue(
+    _: CanClose,
+    pool: Pool,
+    reason: Annotated[Literal[close_queue.FILTERS] | None, Query(description="ready or a blocking reason")] = None,
+    q: Annotated[str | None, Query(max_length=100, description="part of the trip case code")] = None,
+    limit: Annotated[int, Query(ge=1, le=close_queue.MAX_PAGE)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> dict[str, Any]:
+    """AA-1364: the completed B2B trips not closed yet, each with what blocks its close (the close's own check: open
+    supplier bills and agency invoices by number, the agency not (fully) invoiced, no FX rate or currency for the
+    margin); ``ready`` rows can be closed. Same permission as the close (trip_case.approve_close: finance, admin)."""
+    async with pool.acquire() as conn:
+        return await close_queue.queue(conn, reason=reason, q=q, limit=limit, offset=offset)
 
 
 @router.get("/trip-cases/{case_ref}")
