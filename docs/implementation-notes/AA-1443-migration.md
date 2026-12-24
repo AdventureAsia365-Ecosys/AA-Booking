@@ -7,8 +7,8 @@
 - A subject erasure opens like a tenant erasure (bk-057): the GUC `booking.subject_erase` must name a
   `subject.erase_dry_run` audit row of `system:bk_subject_erase`; the replaced guards keep the bk-057 tenant path
   byte-for-byte in behaviour and add the subject path (rows of the opened scope only, redaction only).
-- `booking.retired_b2c_record` stays owner-only; `subject_erase_retired` is SECURITY DEFINER (search_path pinned,
-  EXECUTE to `booking` only) and writes only inside an opened subject erasure for the given cases.
+- `booking.retired_b2c_record` stays owner-only: no SECURITY DEFINER (the migration guard refuses it) and no grant;
+  its redaction stays the runbook's reviewed bk_owner run-script.
 
 ## Changed
 

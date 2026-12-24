@@ -1,6 +1,6 @@
 -- Migration bk-NEXT_bk: AA-1443 (go-live gate GL-28) — the Booking half of a traveller (data subject) erasure: the
 -- opening of a subject erasure, its scope, the narrow write paths the redaction needs on the append-only tables, and
--- the redaction of the archived customer money rows (root docs/legal/dsar-erasure-runbook.md section 3).
+-- (root docs/legal/dsar-erasure-runbook.md section 3).
 --
 -- Owner: AA-Booking (key bk-NNN). AA-CIS-Infra Migration Sync copies it byte for byte to db/migrations/booking/ and
 -- Migration Apply applies it on Dev as bk_owner once every job table is idle (root ADR 0017a). Never run it from a
@@ -9,8 +9,8 @@
 -- Why: the data-subject runbook section 3 needs a Booking erasure command, and since bk-057 the two append-only
 -- tables (audit_logs, trip_case_status_history) take a redaction only inside an opened TENANT erasure, for rows of
 -- that tenant's B2B footprint. A traveller's b2c history case belongs to no tenant, and erasing one person must not
--- open a whole agency. booking.retired_b2c_record (bk-076) is owner-only, so role booking could not redact the
--- archived invoices of that case either.
+-- open a whole agency. booking.retired_b2c_record (bk-076) stays owner-only: its personal keys are redacted by the
+-- reviewed bk_owner run-script of the runbook (section 3 step 4), not by role booking.
 --
 -- What:
 --   1. booking.subject_erase_scope(p_cases uuid[], p_inbox uuid[]): the ids a subject erasure redacts the
@@ -24,16 +24,7 @@
 --      unchanged; a subject erasure may only redact rows of its scope (audit: before / after -> NULL or
 --      {"redacted": "subject_erased"}, entity_label -> NULL, summary -> NULL or '[redacted]'; status history: note ->
 --      NULL, and only on a case of the scope).
---   4. booking.subject_erase_retired(p_cases uuid[], p_apply boolean) (and its owner-only row finder
---      booking.subject_erase_retired_rows): per source table of booking.retired_b2c_record
---      ('invoices', 'invoice_items', 'payments'), the rows of the given b2c cases whose personal keys still hold a
---      value, and their digest (md5 of the sorted '<source_id>|<last_write_at UTC>' lines). With p_apply it sets those
---      keys to '[erased]' (invoices: bill_to_name, bill_to_email, bill_to_address, notes, terms, cancel_reason;
---      invoice_items: description, reason; payments: reference, note, void_reason) and returns the touched counts;
---      amounts, dates, numbers, ids and retain_until stay (accounting exception, DM-7.1). The apply runs only inside
---      an opened subject erasure whose scope holds every given case. SECURITY DEFINER (owner bk_owner, the table
---      stays owner-only), search_path pinned, EXECUTE to booking only.
---   5. Register bk-NEXT_bk.
+--   4. Register bk-NEXT_bk.
 --
 -- Class: contract (root ADR 0017 d3): replaced guard functions of existing triggers. MIG-4: shipped alone in a
 -- migration-only PR, applied on Dev, then the AA-1443 code PR raises readiness to it. The running code never sets
@@ -41,7 +32,7 @@
 -- DM-6.1: no new column. DM-7.1: no new table (the run record is an audit_logs row).
 -- Locks: CREATE OR REPLACE FUNCTION locks nothing; lock_timeout 5s.
 -- Re-runnable (the Integration Tests replay every file): CREATE OR REPLACE, repeatable grants, ON CONFLICT DO NOTHING.
--- Undo (a later bk- file, after the code is reverted): restore the bk-057 bodies of the two guards; DROP the four
+-- Undo (a later bk- file, after the code is reverted): restore the bk-057 bodies of the two guards; DROP the two
 -- subject_erase_* functions.
 
 BEGIN;
@@ -54,8 +45,8 @@ BEGIN
         RAISE EXCEPTION 'bk-NEXT_bk: expected to run as bk_owner (live owner of schema booking), running as %',
             current_user;
     END IF;
-    IF to_regprocedure('booking.tenant_erase_tenant()') IS NULL OR to_regclass('booking.retired_b2c_record') IS NULL THEN
-        RAISE EXCEPTION 'bk-NEXT_bk: needs bk-057 and bk-076 first';
+    IF to_regprocedure('booking.tenant_erase_tenant()') IS NULL THEN
+        RAISE EXCEPTION 'bk-NEXT_bk: needs bk-057 first';
     END IF;
     IF EXISTS (SELECT 1 FROM shared.schema_versions
                 WHERE version = 'bk-NEXT_bk' AND description NOT LIKE 'AA-1443 subject erasure:%') THEN
@@ -218,114 +209,8 @@ COMMENT ON FUNCTION booking.trip_case_status_history_erase_guard() IS
     '(a B2B case of that tenant) or an opened subject erasure (a case of that subject) an update may only set note to '
     'NULL.';
 
--- ── 4. The archived customer money rows of the subject's b2c cases ───────────────────────────────────────────────
--- The rows the erasure would change: the archived invoices of the cases and their items and payments whose personal
--- keys still hold a value. Owner-only (the table is owner-only too); called by the SECURITY DEFINER function below.
-CREATE OR REPLACE FUNCTION booking.subject_erase_retired_rows(p_cases uuid[])
-    RETURNS TABLE (source_table text, source_id uuid, last_write_at timestamptz)
-    LANGUAGE sql
-    STABLE
-    SET search_path = pg_catalog
-AS $$
-    WITH keys(t, k) AS (
-        VALUES ('invoices', 'bill_to_name'), ('invoices', 'bill_to_email'), ('invoices', 'bill_to_address'),
-               ('invoices', 'notes'), ('invoices', 'terms'), ('invoices', 'cancel_reason'),
-               ('invoice_items', 'description'), ('invoice_items', 'reason'),
-               ('payments', 'reference'), ('payments', 'note'), ('payments', 'void_reason')
-    ), inv AS (
-        SELECT r.source_id FROM booking.retired_b2c_record r
-         WHERE r.source_table = 'invoices' AND r.record ->> 'trip_case_id' = ANY (p_cases::text[])
-    )
-    SELECT r.source_table, r.source_id, r.last_write_at
-      FROM booking.retired_b2c_record r
-     WHERE ((r.source_table = 'invoices' AND r.source_id IN (SELECT inv.source_id FROM inv))
-            OR (r.source_table IN ('invoice_items', 'payments')
-                AND r.record ->> 'invoice_id' IN (SELECT inv.source_id::text FROM inv)))
-       AND EXISTS (SELECT 1 FROM keys WHERE keys.t = r.source_table
-                      AND r.record ->> keys.k IS NOT NULL AND r.record ->> keys.k <> '[erased]')
-$$;
-
-ALTER FUNCTION booking.subject_erase_retired_rows(uuid[]) OWNER TO bk_owner;
-REVOKE ALL ON FUNCTION booking.subject_erase_retired_rows(uuid[]) FROM PUBLIC;
-
-CREATE OR REPLACE FUNCTION booking.subject_erase_retired(p_cases uuid[], p_apply boolean)
-    RETURNS TABLE (part text, row_count integer, row_digest text)
-    LANGUAGE plpgsql
-    SECURITY DEFINER
-    SET search_path = pg_catalog
-AS $$
-DECLARE
-    v_opened uuid[];
-    v_keys   CONSTANT jsonb := jsonb_build_object(
-        'invoices', jsonb_build_array('bill_to_name', 'bill_to_email', 'bill_to_address', 'notes', 'terms',
-                                      'cancel_reason'),
-        'invoice_items', jsonb_build_array('description', 'reason'),
-        'payments', jsonb_build_array('reference', 'note', 'void_reason'));
-    v_part   text;
-    v_n      integer;
-BEGIN
-    IF p_cases IS NULL OR p_apply IS NULL THEN
-        RAISE EXCEPTION 'subject_erase_retired: cases and apply are required' USING ERRCODE = '22004';
-    END IF;
-    IF p_apply THEN
-        v_opened := booking.subject_erase_cases();
-        IF v_opened IS NULL OR NOT (p_cases <@ v_opened) THEN
-            RAISE EXCEPTION 'subject_erase_retired: an apply runs only inside a subject erasure opened for these cases'
-                USING ERRCODE = 'insufficient_privilege';
-        END IF;
-        FOR v_part IN SELECT jsonb_object_keys(v_keys) ORDER BY 1 LOOP
-            UPDATE booking.retired_b2c_record r
-               SET record = r.record || (
-                       SELECT coalesce(jsonb_object_agg(k.key, '[erased]'), '{}'::jsonb)
-                         FROM jsonb_array_elements_text(v_keys -> v_part) AS k(key)
-                        WHERE r.record ->> k.key IS NOT NULL)
-             WHERE (r.source_table, r.source_id) IN (
-                       SELECT x.source_table, x.source_id FROM booking.subject_erase_retired_rows(p_cases) x
-                        WHERE x.source_table = v_part);
-            GET DIAGNOSTICS v_n = ROW_COUNT;
-            part := v_part;
-            row_count := v_n;
-            row_digest := NULL;
-            RETURN NEXT;
-        END LOOP;
-        RETURN;
-    END IF;
-    RETURN QUERY
-        SELECT k.t, count(x.source_id)::int,
-               md5(coalesce(string_agg(x.source_id::text || '|'
-                   || to_char(x.last_write_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'), E'\n'
-                   ORDER BY x.source_id::text COLLATE "C"), ''))
-          FROM jsonb_object_keys(v_keys) AS k(t)
-          LEFT JOIN booking.subject_erase_retired_rows(p_cases) x ON x.source_table = k.t
-         GROUP BY k.t ORDER BY k.t;
-END $$;
-
-ALTER FUNCTION booking.subject_erase_retired(uuid[], boolean) OWNER TO bk_owner;
-
-COMMENT ON FUNCTION booking.subject_erase_retired(uuid[], boolean) IS
-    'bk-NEXT_bk (AA-1443): the archived customer invoices of the given b2c cases and their items and payments in '
-    'booking.retired_b2c_record whose personal keys still hold a value: rows and digest per source table; with '
-    'p_apply (only inside a subject erasure opened for these cases) those keys become ''[erased]'' and the touched '
-    'counts are returned. Money facts and retain_until stay (accounting exception, DM-7.1). SECURITY DEFINER.';
-
-REVOKE ALL ON FUNCTION booking.subject_erase_retired(uuid[], boolean) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION booking.subject_erase_retired(uuid[], boolean) TO booking;
-
--- ── 5. Post-check ───────────────────────────────────────────────────────────────────────────────────────────────
-DO $$
-BEGIN
-    IF has_table_privilege('booking', 'booking.retired_b2c_record', 'SELECT')
-       OR has_table_privilege('booking', 'booking.retired_b2c_record', 'UPDATE') THEN
-        RAISE EXCEPTION 'bk-NEXT_bk: booking.retired_b2c_record must stay owner-only';
-    END IF;
-    IF NOT has_function_privilege('booking', 'booking.subject_erase_retired(uuid[], boolean)', 'EXECUTE')
-       OR has_function_privilege('cis_app', 'booking.subject_erase_retired(uuid[], boolean)', 'EXECUTE') THEN
-        RAISE EXCEPTION 'bk-NEXT_bk: subject_erase_retired must be executable by booking only';
-    END IF;
-END $$;
-
 INSERT INTO shared.schema_versions (version, applied_at, description)
-VALUES ('bk-NEXT_bk', now(), 'AA-1443 subject erasure: opening, scope, guards and the archived money rows')
+VALUES ('bk-NEXT_bk', now(), 'AA-1443 subject erasure: opening, scope and guards')
 ON CONFLICT (version) DO NOTHING;
 
 COMMIT;

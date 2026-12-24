@@ -1030,7 +1030,7 @@ quoted, the DMC of the price option the line was priced by, else the tour's oper
 stay append-only, so a later DMC change never moves it. NULL on lines quoted before bk-107 (readers fall back to
 `trip_plans.supplier_id`). No new table, no personal data.
 
-### `bk-NEXT_bk` (AA-1443: traveller (subject) erasure, go-live gate GL-28 — needs `bk-057`, `bk-076`)
+### `bk-NEXT_bk` (AA-1443: traveller (subject) erasure, go-live gate GL-28 — needs `bk-057`)
 
 A **contract** file (MIG-4; the code PR raises readiness to it). Opens a narrow write path for one traveller's
 erasure, the way bk-057 does for a tenant: `booking.subject_erase_scope(cases, inbox)` (the cases, their checks,
@@ -1038,7 +1038,5 @@ supplier bookings and versions, the inbox events) and `booking.subject_erase_cas
 `booking.subject_erase` names a `subject.erase_dry_run` audit row of actor `system:bk_subject_erase`; then that row's
 scope; 42501 for any other value or with a tenant bound). `audit_logs_erase_guard` and
 `trip_case_status_history_erase_guard` keep the bk-057 tenant path and gain a subject path (rows of the opened scope
-only; audit marker `{"redacted": "subject_erased"}`). `booking.subject_erase_retired(cases, apply)` (SECURITY DEFINER,
-owner `bk_owner`, EXECUTE to `booking` only, row finder `subject_erase_retired_rows` owner-only) counts and, inside an
-opened subject erasure for those cases, sets the personal keys of the archived invoices, items and payments of
-`booking.retired_b2c_record` to `[erased]`; the table stays owner-only. No new table or column.
+only; audit marker `{"redacted": "subject_erased"}`). `booking.retired_b2c_record` stays owner-only (its redaction is
+the runbook's bk_owner run-script). No new table or column.
