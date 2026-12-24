@@ -2,6 +2,8 @@
 //   GET   /booking/trip-cases/{ref}/close   the stored closure, else what blocks the close and the margin a close stores
 //   POST  /booking/trip-cases/{ref}/close   close the trip (trip_case.approve_close: finance, admin); 409
 //                                           case_close_blocked lists the open supplier bills and agency invoices
+//   GET   /booking/trip-cases/close-queue?reason&q&limit&offset   the completed B2B trips not closed yet, each with what
+//                                           blocks its close (the close's own check); trip_case.approve_close
 // Reads need profit.read (finance, admin). Money travels as decimal strings.
 import { bkGet, bkSend } from "./client";
 import type { DecimalString, IsoDate, IsoDateTime } from "./types";
@@ -58,9 +60,37 @@ export interface CaseClose {
   preview?: Settlement | null;
 }
 
+/** The close queue filter: a blocking reason, or ``ready`` (nothing blocks). */
+export type CloseQueueFilter = "ready" | Exclude<CloseReason, "case_not_completed">;
+
+/** One completed B2B trip waiting to close. */
+export interface CloseQueueRow {
+  id: string;
+  code: string;
+  end_date: IsoDate | null;
+  currency: string | null;
+  agency_name: string | null;
+  sales_name: string | null;
+  reasons: CloseReason[];
+  open_bills: OpenBill[];
+  open_invoices: OpenInvoice[];
+  fx_missing: string[];
+  ready: boolean;
+}
+
+export interface CloseQueuePage {
+  items: CloseQueueRow[];
+  total: number;
+  limit: number;
+  offset: number;
+  counts: Record<"all" | CloseQueueFilter, number>;
+}
+
 const enc = encodeURIComponent;
 
 export const caseCloseApi = {
   get: (ref: string) => bkGet<CaseClose>(`trip-cases/${enc(ref)}/close`),
   close: (ref: string) => bkSend<CaseClose>(`trip-cases/${enc(ref)}/close`),
+  queue: (q: { reason?: CloseQueueFilter; q?: string; limit?: number; offset?: number }) =>
+    bkGet<CloseQueuePage>("trip-cases/close-queue", q),
 };

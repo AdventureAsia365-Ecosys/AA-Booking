@@ -3,6 +3,8 @@
 // GET /booking/trip-cases with server pagination; GET /booking/trip-cases/summary for the tab counts.
 // Saved-filter tabs, the FilterBar and the page all live in the URL, so a filtered list is shareable.
 // An explicit Status / Sales rep filter overrides the preset of the active tab.
+// "To close" (finance, admin: trip_case.approve_close) lists the completed trips not closed yet with what blocks each
+// (_parts/CloseQueue.tsx, GET /booking/trip-cases/close-queue).
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -23,9 +25,11 @@ import {
   Section,
   Tabs,
   TripCaseStatusBadge,
+  useCan,
   useUrlFilters,
   } from "@/ui";
 import { LIST_TABS, tabCount as countSlot } from "@/ui/booking/listTabs";
+import { CloseQueue, useCloseQueueCount } from "./_parts/CloseQueue";
 import { QueryError, isForbidden } from "./_parts/QueryError";
 import { StatusMultiSelect, parseStatuses } from "./_parts/StatusMultiSelect";
 import { sortStaff, useStaffDirectory } from "./_parts/StaffSelect";
@@ -49,6 +53,7 @@ const CASE_TABS = [
   { key: "active", label: "Pre-sale", status: PRE_SALE },
   { key: "closed", label: "Closed", status: CLOSED },
 ] as const;
+const TO_CLOSE = "to-close";
 
 /** The row's open button: its accessible name ("Open TC-000028") in the UI language. */
 function OpenCaseLink({ code }: { code: string }) {
@@ -81,6 +86,9 @@ export default function TripCasesPage() {
   const router = useRouter();
   const { get, set } = useUrlFilters();
   const paging = useOffsetPage();
+  const canClose = useCan("trip_case.approve_close");
+  const toClose = canClose && get("tab") === TO_CLOSE;
+  const closeCount = useCloseQueueCount(canClose);
   const tab = CASE_TABS.find((t) => t.key === get("tab")) ?? CASE_TABS[0];
   const pickedStatus = parseStatuses(get("status"));
   const status = pickedStatus.length ? pickedStatus : "status" in tab ? [...tab.status] : undefined;
@@ -154,14 +162,20 @@ export default function TripCasesPage() {
           <Tabs
             {...LIST_TABS}
             ariaLabel={tx("Saved filters")}
-            tabs={CASE_TABS.map(({ key, label }) => ({
-              key,
-              label: tx(label),
-              count: countSlot(tabCount(key, summary.data), summary.isPending && key !== "mine" && key !== "unassigned"),
-            }))}
-            active={tab.key}
+            tabs={[
+              ...CASE_TABS.map(({ key, label }) => ({
+                key,
+                label: tx(label),
+                count: countSlot(tabCount(key, summary.data), summary.isPending && key !== "mine" && key !== "unassigned"),
+              })),
+              ...(canClose ? [{ key: TO_CLOSE, label: tr("To close"), count: countSlot(closeCount.count, closeCount.pending) }] : []),
+            ]}
+            active={toClose ? TO_CLOSE : tab.key}
             onChange={(key) => set("tab", key === CASE_TABS[0].key ? null : key)}
           />
+          {toClose ? (
+            <CloseQueue />
+          ) : (
           <Section>
             {list.isError ? (
               <>
@@ -197,6 +211,7 @@ export default function TripCasesPage() {
               />
             )}
           </Section>
+          )}
         </>
       )}
     </PageFrame>

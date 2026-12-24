@@ -45055,6 +45055,117 @@
         ]
       }
     },
+    "/booking/trip-cases/close-queue": {
+      "get": {
+        "description": "AA-1364: the completed B2B trips not closed yet, each with what blocks its close (the close's own check: open\nsupplier bills and agency invoices by number, the agency not (fully) invoiced, no FX rate or currency for the\nmargin); ``ready`` rows can be closed. Same permission as the close (trip_case.approve_close: finance, admin).",
+        "operationId": "trip_case_close_queue_booking_trip_cases_close_queue_get",
+        "parameters": [
+          {
+            "description": "ready or a blocking reason",
+            "in": "query",
+            "name": "reason",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ready",
+                    "supplier_bills_open",
+                    "agency_invoices_open",
+                    "agency_not_invoiced",
+                    "agency_not_fully_invoiced",
+                    "fx_missing",
+                    "case_currency_missing",
+                    "not_a_b2b_booking"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ready or a blocking reason",
+              "title": "Reason"
+            }
+          },
+          {
+            "description": "part of the trip case code",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "part of the trip case code",
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Trip Case Close Queue Booking Trip Cases Close Queue Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Trip Case Close Queue",
+        "tags": [
+          "trip-cases"
+        ]
+      }
+    },
     "/booking/trip-cases/summary": {
       "get": {
         "operationId": "trip_case_summary_booking_trip_cases_summary_get",
