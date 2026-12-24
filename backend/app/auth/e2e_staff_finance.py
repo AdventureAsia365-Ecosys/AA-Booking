@@ -138,7 +138,8 @@ async def _case_close(conn: asyncpg.Connection | asyncpg.Pool, params: Mapping[s
 async def check_record(
     conn: asyncpg.Connection | asyncpg.Pool, route: str, params: Mapping[str, Any], body: Any
 ) -> bool:
-    """A10e-6 / A10e-14: True only when the write of :data:`app.auth.e2e_staff.FINANCE_CHECKED` touches synthetic records only."""
+    """A10e-6 / A10e-14: True only when the write of :data:`app.auth.e2e_staff.FINANCE_CHECKED` touches synthetic
+    records only."""
     if route in (POLICY_APPROVE[1], POLICY_REJECT[1]):
         return await _policy(conn, route, params)
     if route == BILL_CREATE[1]:

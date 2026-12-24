@@ -563,8 +563,12 @@ def reads_body(method: str, route: str | None) -> bool:
 
 def check_body(writer: E2EWriter, method: str, route: str | None, body: Any) -> None:
     """For an allowed write with a body rule or check: 403 ``e2e_read_only`` unless the JSON body is exactly the rule
-    (:data:`BODY_RULES`) or passes the check (:data:`BODY_CHECKS`). No DB access. ``body`` is the parsed JSON."""
+    (:data:`BODY_RULES`) or passes the check (:data:`BODY_CHECKS`). No DB access. ``body`` is the parsed JSON. A write
+    off the identity's list is left to :func:`check_session` / :func:`check_probe` (A10e-14: the custom-role maker's
+    payout probe stays answered 403 ``forbidden`` now that the finance maker's payout has a body check)."""
     key = (method.upper(), route or "")
+    if key not in writer.writes:  # never run: refused by check_session, or an A10g probe answered by check_probe
+        return
     rule = BODY_RULES.get(key)
     check = BODY_CHECKS.get(key)
     if rule is None and check is None:

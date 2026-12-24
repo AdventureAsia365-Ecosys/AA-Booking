@@ -137,6 +137,15 @@ def test_the_body_checks(write: tuple[str, str], body: Any, ok: bool) -> None:
         assert err.value.detail == "e2e_read_only"
 
 
+def test_a_body_check_binds_only_the_identity_that_holds_the_write() -> None:
+    # The custom-role maker's payout probe (A10g) is answered 403 forbidden by check_probe, not by the finance maker's
+    # body check (tests/unit/test_aa1155_custom_roles.py); every other identity is refused by check_session first.
+    custom = e2e_staff.E2E_WRITERS[e2e_staff.E2E_CUSTOM_MAKER_EMAIL]
+    e2e_staff.check_body(custom, *e2e_staff.BILL_PAYOUT, {})
+    with pytest.raises(HTTPException):
+        e2e_staff.check_body(e2e_staff.E2E_WRITERS[FIN_MAKER], *e2e_staff.BILL_PAYOUT, {})
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize(("ref", "bound"), [(BILL, BILL), ("bil-000042", "BIL-000042")])
 @pytest.mark.parametrize("route", [e2e_staff.BILL_APPROVE[1], e2e_staff.BILL_PAYOUT[1]])

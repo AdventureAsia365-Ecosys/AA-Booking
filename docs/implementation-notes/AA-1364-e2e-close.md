@@ -20,6 +20,10 @@ proven live; it changes no close, bill or payout behaviour.
   checker holds an approval" guard is unchanged.
 - **The close takes no grant.** `finance` already holds `trip_case.approve_close` and `profit.read`; the E2E fence only
   limits the finance checker to cases of agencies CIS marks synthetic (`CASE_SQL`, the bill-entry case rule).
+- **A body check binds only the identity that holds the write.** `check_body` now skips a write off the identity's
+  list: such a write never runs (refused by `check_session`, or an A10g approve probe answered 403 `forbidden` by
+  `check_probe`). Without it the new payout body check answered the custom-role maker's payout probe `e2e_read_only`
+  instead of the route's own `forbidden`.
 - **No setting.** The allow-list entries are constants of the temporary A10 family (removed at go-live, AA-1054), not
   thresholds.
 
