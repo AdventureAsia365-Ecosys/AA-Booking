@@ -150,12 +150,12 @@ async def _snapshot(admin: asyncpg.Connection, a: dict[str, Any]) -> list[Any]: 
     rows = await admin.fetch(
         "SELECT h.id::text AS hold_id, h.status, h.expires_at, c.status AS case_status, c.pax"
         " FROM booking.b2b_holds h LEFT JOIN booking.trip_cases c ON c.id = h.trip_case_id"
-        " WHERE h.id = ANY($1::uuid[]) ORDER BY h.id",
+        " WHERE h.id = ANY($1::uuid[])",
         [a["booking"]["hold_id"], a["open_hold"]["hold_id"]],
     )
     cancels = await admin.fetchval("SELECT count(*) AS n FROM booking.b2b_cancellations")
     reductions = await admin.fetchval("SELECT count(*) AS n FROM booking.b2b_line_reductions")
-    return [[dict(r) for r in rows], cancels, reductions]
+    return [{r["hold_id"]: dict(r) for r in rows}, cancels, reductions]
 
 
 async def test_agency_b_never_reads_agency_a_cases_quotes_or_travellers(
