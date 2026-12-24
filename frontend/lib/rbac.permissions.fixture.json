@@ -58,6 +58,7 @@
       "supply.read",
       "supply.write",
       "terms_clause.approve",
+      "trip_case.approve_close",
       "trip_case.assign",
       "trip_case.read",
       "trip_case.write",
@@ -136,6 +137,7 @@
       "supplier_bank.read",
       "supplier_bank.write",
       "supply.read",
+      "trip_case.approve_close",
       "trip_case.read"
     ]
   },

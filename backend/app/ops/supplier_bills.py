@@ -53,7 +53,7 @@ from app import audit, paging
 from app.auth.staff import Staff
 from app.errors import Conflict, Invalid, NotFound
 from app.notifications import service as notifications
-from app.ops import bill_approvals, bill_filters, lifecycle, money, payout_gate, supplier_schedule
+from app.ops import bill_approvals, bill_filters, closed_case, lifecycle, money, payout_gate, supplier_schedule
 from app.ops import files as ops_files
 from app.ops.bill_approvals import OwnerPaths, owner_paths, payer_checks
 from app.pricing import fx
@@ -479,6 +479,8 @@ async def _insert_lines(conn: asyncpg.Connection, staff: Staff, bill_id: str, li
                     staff.cis_user_id,
                 )
         except asyncpg.CheckViolationError as exc:
+            if "it is closed, a new supplier bill" in str(exc):  # bk-108: a line on a closed case's booking (an edit)
+                raise Conflict("trip_case_closed", f"The trip of a line {closed_case.TEXT}") from exc
             raise Conflict("invalid_bill_line", str(exc).split("\n")[0]) from exc
         except asyncpg.ForeignKeyViolationError as exc:
             raise NotFound("supplier_booking_not_found", "a line names a supplier booking that does not exist") from exc
@@ -576,6 +578,7 @@ async def create(
     departure_id = await _departure_id(conn, body.get("departure"))
     if case_id and departure_id:
         raise Invalid("one_bill_scope", "a bill names a trip case or a departure, not both")
+    await closed_case.refuse_bill(conn, case_id, [x["supplier_booking_id"] for x in lines])
     notes = _note(body.get("notes"))
     try:
         async with conn.transaction():
@@ -598,12 +601,8 @@ async def create(
                 departure_id,
                 kind,
             )
-    except asyncpg.UniqueViolationError as exc:
-        if "idempotency" in (exc.constraint_name or ""):
-            raise Conflict("idempotency_conflict", "this Idempotency-Key was just used by another request") from exc
-        raise Conflict(
-            "duplicate_bill_number", f"{supplier['company_name']} already has a bill {number} that is not cancelled"
-        ) from exc
+    except (asyncpg.UniqueViolationError, asyncpg.CheckViolationError) as exc:
+        raise closed_case.insert_conflict(exc, supplier["company_name"], number) from exc
     await _insert_lines(conn, staff, row["id"], lines)
     await _audit(
         conn,

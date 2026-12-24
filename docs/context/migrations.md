@@ -1043,3 +1043,14 @@ step a paid bill back), a bill without a trip case included when one of its line
 notes stay editable. The trigger `supplier_bill_items_closed_case_guard` refuses a new bill line on a booking of a
 closed case (it locks the case row first, against a racing close). No personal data; amounts and the FX basis are
 `conf:commercial`.
+
+### `bk-109` (AA-1443: traveller (subject) erasure, go-live gate GL-28 — needs `bk-057`)
+
+A **contract** file (MIG-4; the code PR raises readiness to it). Opens a narrow write path for one traveller's
+erasure, the way bk-057 does for a tenant: `booking.subject_erase_scope(cases, inbox)` (the cases, their checks,
+supplier bookings and versions, the inbox events) and `booking.subject_erase_cases()` (NULL unless the GUC
+`booking.subject_erase` names a `subject.erase_dry_run` audit row of actor `system:bk_subject_erase`; then that row's
+scope; 42501 for any other value or with a tenant bound). `audit_logs_erase_guard` and
+`trip_case_status_history_erase_guard` keep the bk-057 tenant path and gain a subject path (rows of the opened scope
+only; audit marker `{"redacted": "subject_erased"}`). `booking.retired_b2c_record` stays owner-only (its redaction is
+the runbook's bk_owner run-script). No new table or column.
