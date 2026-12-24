@@ -12,9 +12,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Lock } from "lucide-react";
 import { ApiError } from "@/lib/api/client";
-import { caseCloseApi, type CloseQueueFilter, type CloseQueueRow, type CloseReason } from "@/lib/api/caseClose";
+import { caseCloseApi, type CloseQueueFilter, type CloseQueuePage, type CloseQueueRow, type CloseReason } from "@/lib/api/caseClose";
 import { PAGE_SIZES, useOffsetPage } from "@/lib/useOffsetPage";
-import { Button, ConfirmDialog, DataTable, DateText, FilterBar, Money, Pill, Section, useToast, useUrlFilters } from "@/ui";
+import { Button, ConfirmDialog, DataTable, DateText, FilterBar, Money, Pill, Section, useCan, useToast, useUrlFilters } from "@/ui";
+import { tabCount } from "@/ui/booking/listTabs";
 import { useT } from "@/ui/core/useI18n";
 import { MSG } from "./CloseQueue.messages";
 
@@ -132,41 +133,80 @@ function useColumns(onClose: (row: CloseQueueRow) => void): ColumnDef<CloseQueue
   ];
 }
 
-/** The tab count: every completed trip not closed yet. */
-export function useCloseQueueCount(enabled: boolean): { count: number | undefined; pending: boolean } {
+const TO_CLOSE = "to-close";
+
+/** The "To close" tab of /cases for finance and the administrator: ``tabs`` (none without the permission) with the
+ *  count of every completed trip not closed yet, ``active`` when the URL's tab is it, ``pick`` the active tab key. */
+export function useCloseTab(tabParam: string) {
+  const t = useT(MSG);
+  const canClose = useCan("trip_case.approve_close");
   const q = useQuery({
     queryKey: [...QUEUE_KEY, "count"],
     queryFn: () => caseCloseApi.queue({ limit: 1 }),
-    enabled,
+    enabled: canClose,
     staleTime: 60_000,
   });
-  return { count: q.data?.counts.all, pending: enabled && q.isPending };
+  const active = canClose && tabParam === TO_CLOSE;
+  const tab = { key: TO_CLOSE, label: t("To close"), count: tabCount(q.data?.counts.all, canClose && q.isPending) };
+  return { active, tabs: canClose ? [tab] : [], pick: (fallback: string) => (active ? TO_CLOSE : fallback) };
+}
+
+/** The reason filter's options, each with its count when the counts are in. */
+function useFilterOptions(counts: CloseQueuePage["counts"] | undefined) {
+  const t = useT(MSG);
+  return (Object.keys(FILTER_LABELS) as CloseQueueFilter[]).map((key) => ({
+    value: key,
+    label: counts ? `${t(FILTER_LABELS[key])} (${counts[key]})` : t(FILTER_LABELS[key]),
+  }));
+}
+
+function errorText(e: unknown, fallback: string): string {
+  return e instanceof ApiError || e instanceof Error ? e.message : fallback;
+}
+
+/** The confirm step of a row's "Close trip": the same POST .../close as the case's Suppliers tab card. */
+function CloseDialog({ row, onDone }: { row: CloseQueueRow | null; onDone: () => void }) {
+  const t = useT(MSG);
+  const qc = useQueryClient();
+  const toast = useToast();
+  const close = useMutation({
+    mutationFn: (code: string) => caseCloseApi.close(code),
+    onSuccess: (_, code) => {
+      onDone();
+      toast.success(t("Trip {0} closed", code));
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: QUEUE_KEY }),
+  });
+  return (
+    <ConfirmDialog
+      open={row !== null}
+      onClose={() => {
+        onDone();
+        close.reset();
+      }}
+      onConfirm={() => row && close.mutate(row.code)}
+      title={t("Close trip {0}", row?.code ?? "")}
+      confirmLabel={t("Close trip")}
+      busy={close.isPending}
+      error={close.isError ? errorText(close.error, t("Something went wrong")) : null}
+      message={t(
+        "The final margin is stored and every supplier bill of the trip stays as it was paid. A closed trip cannot be reopened.",
+      )}
+    />
+  );
 }
 
 export function CloseQueue() {
   const t = useT(MSG);
-  const qc = useQueryClient();
-  const toast = useToast();
   const { get } = useUrlFilters();
   const paging = useOffsetPage();
   const [closing, setClosing] = useState<CloseQueueRow | null>(null);
   const reason = asFilter(get("reason"));
   const query = { reason, q: get("q") || undefined, limit: paging.limit, offset: paging.offset };
   const list = useQuery({ queryKey: [...QUEUE_KEY, query], queryFn: () => caseCloseApi.queue(query) });
-  const close = useMutation({
-    mutationFn: (code: string) => caseCloseApi.close(code),
-    onSuccess: (_, code) => {
-      setClosing(null);
-      toast.success(t("Trip {0} closed", code));
-    },
-    onSettled: () => qc.invalidateQueries({ queryKey: QUEUE_KEY }),
-  });
   const columns = useColumns(setClosing);
-  const counts = list.data?.counts;
-  const options = (Object.keys(FILTER_LABELS) as CloseQueueFilter[]).map((key) => ({
-    value: key,
-    label: counts ? `${t(FILTER_LABELS[key])} (${counts[key]})` : t(FILTER_LABELS[key]),
-  }));
+  const options = useFilterOptions(list.data?.counts);
+  const filtered = Boolean(reason || get("q"));
 
   return (
     <Section
@@ -189,29 +229,15 @@ export function CloseQueue() {
         columns={columns}
         getRowId={(r) => r.id}
         loading={list.isLoading}
-        error={list.isError ? (list.error instanceof ApiError ? list.error.message : t("Could not load the trips to close")) : null}
+        error={list.isError ? errorText(list.error, t("Could not load the trips to close")) : null}
         onRetry={() => list.refetch()}
         pageSizeOptions={PAGE_SIZES}
         serverPagination={{ pageIndex: paging.pageIndex, pageSize: paging.pageSize, total: list.data?.total ?? 0, onChange: paging.onChange }}
-        emptyTitle={reason || get("q") ? t("No trip matches") : t("Every completed trip is closed")}
+        emptyTitle={filtered ? t("No trip matches") : t("Every completed trip is closed")}
         emptyDescription={t("A trip appears here the day after it ends, until it is closed.")}
         tableMinWidth={860}
       />
-      <ConfirmDialog
-        open={closing !== null}
-        onClose={() => {
-          setClosing(null);
-          close.reset();
-        }}
-        onConfirm={() => closing && close.mutate(closing.code)}
-        title={t("Close trip {0}", closing?.code ?? "")}
-        confirmLabel={t("Close trip")}
-        busy={close.isPending}
-        error={close.isError ? (close.error instanceof Error ? close.error.message : t("Something went wrong")) : null}
-        message={t(
-          "The final margin is stored and every supplier bill of the trip stays as it was paid. A closed trip cannot be reopened.",
-        )}
-      />
+      <CloseDialog row={closing} onDone={() => setClosing(null)} />
     </Section>
   );
 }

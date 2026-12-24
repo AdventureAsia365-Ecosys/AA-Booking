@@ -7,6 +7,7 @@ import { phrasebook } from "@/ui/local/phrasebook";
 export const MSG = phrasebook(
   defineMessages(
     {
+      "To close": "To close",
       "Ready to close": "Ready to close",
       "Supplier bill not paid": "Supplier bill not paid",
       "Agency invoice not paid": "Agency invoice not paid",
@@ -47,6 +48,7 @@ export const MSG = phrasebook(
         "The final margin is stored and every supplier bill of the trip stays as it was paid. A closed trip cannot be reopened.",
     },
     {
+      "To close": "Cần đóng",
       "Ready to close": "Sẵn sàng đóng",
       "Supplier bill not paid": "Hoá đơn nhà cung cấp chưa trả",
       "Agency invoice not paid": "Hoá đơn đại lý chưa thu",

@@ -8,7 +8,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { ArrowRight } from "lucide-react";
 import { api } from "@/lib/api/client";
@@ -25,11 +26,10 @@ import {
   Section,
   Tabs,
   TripCaseStatusBadge,
-  useCan,
   useUrlFilters,
   } from "@/ui";
 import { LIST_TABS, tabCount as countSlot } from "@/ui/booking/listTabs";
-import { CloseQueue, useCloseQueueCount } from "./_parts/CloseQueue";
+import { CloseQueue, useCloseTab } from "./_parts/CloseQueue";
 import { QueryError, isForbidden } from "./_parts/QueryError";
 import { StatusMultiSelect, parseStatuses } from "./_parts/StatusMultiSelect";
 import { sortStaff, useStaffDirectory } from "./_parts/StaffSelect";
@@ -53,7 +53,6 @@ const CASE_TABS = [
   { key: "active", label: "Pre-sale", status: PRE_SALE },
   { key: "closed", label: "Closed", status: CLOSED },
 ] as const;
-const TO_CLOSE = "to-close";
 
 /** The row's open button: its accessible name ("Open TC-000028") in the UI language. */
 function OpenCaseLink({ code }: { code: string }) {
@@ -83,12 +82,9 @@ function tabCount(key: string, s: TripCaseSummary | undefined): number | undefin
 export default function TripCasesPage() {
   const tr = useT(MSG);
   const tx = useTx();
-  const router = useRouter();
   const { get, set } = useUrlFilters();
   const paging = useOffsetPage();
-  const canClose = useCan("trip_case.approve_close");
-  const toClose = canClose && get("tab") === TO_CLOSE;
-  const closeCount = useCloseQueueCount(canClose);
+  const closeTab = useCloseTab(get("tab"));
   const tab = CASE_TABS.find((t) => t.key === get("tab")) ?? CASE_TABS[0];
   const pickedStatus = parseStatuses(get("status"));
   const status = pickedStatus.length ? pickedStatus : "status" in tab ? [...tab.status] : undefined;
@@ -168,53 +164,71 @@ export default function TripCasesPage() {
                 label: tx(label),
                 count: countSlot(tabCount(key, summary.data), summary.isPending && key !== "mine" && key !== "unassigned"),
               })),
-              ...(canClose ? [{ key: TO_CLOSE, label: tr("To close"), count: countSlot(closeCount.count, closeCount.pending) }] : []),
+              ...closeTab.tabs,
             ]}
-            active={toClose ? TO_CLOSE : tab.key}
+            active={closeTab.pick(tab.key)}
             onChange={(key) => set("tab", key === CASE_TABS[0].key ? null : key)}
           />
-          {toClose ? (
+          {closeTab.active ? (
             <CloseQueue />
           ) : (
-          <Section>
-            {list.isError ? (
-              <>
-                <div className="mb-4">{filterBar}</div>
-                <QueryError error={list.error} onRetry={() => list.refetch()} what={tr("trip cases")} />
-              </>
-            ) : (
-              <DataTable<TripCaseListItem>
-                filters={filterBar}
-                searchable={false}
-                tableId="trip-cases"
-                data={list.data?.items ?? []}
-                columns={CASE_COLUMNS}
-                getRowId={(r) => r.id}
-                loading={list.isLoading}
-                pageSizeOptions={PAGE_SIZES}
-                serverPagination={{
-                  pageIndex: paging.pageIndex,
-                  pageSize: paging.pageSize,
-                  total: list.data?.total ?? 0,
-                  onChange: paging.onChange,
-                }}
-                enableCsv
-                csvFilename="trip-cases.csv"
-                emptyTitle={tab.key === "all" && !get("q") && !pickedStatus.length ? tr("No trip cases yet") : tr("No trip cases match these filters")}
-                emptyDescription={
-                  tab.key === "all" && !get("q") && !pickedStatus.length
-                    ? tr("Cases appear here when a partner agency sends a booking through the B2B API.")
-                    : tr("Change the filters or the tab, or use Reset filters to see every case.")
-                }
-                onRowClick={(r) => router.push(`/cases/${encodeURIComponent(r.code)}`)}
-                tableMinWidth={1000}
-              />
-            )}
-          </Section>
+            <CaseListSection list={list} filterBar={filterBar} pristine={tab.key === "all" && !get("q") && !pickedStatus.length} />
           )}
         </>
       )}
     </PageFrame>
+  );
+}
+
+/** The case table (or its error), under the saved-filter tabs. ``pristine``: the All tab with no search or status. */
+function CaseListSection({
+  list,
+  filterBar,
+  pristine,
+}: {
+  list: UseQueryResult<{ items: TripCaseListItem[]; total: number }>;
+  filterBar: ReactNode;
+  pristine: boolean;
+}) {
+  const tr = useT(MSG);
+  const router = useRouter();
+  const paging = useOffsetPage();
+  return (
+    <Section>
+      {list.isError ? (
+        <>
+          <div className="mb-4">{filterBar}</div>
+          <QueryError error={list.error} onRetry={() => list.refetch()} what={tr("trip cases")} />
+        </>
+      ) : (
+        <DataTable<TripCaseListItem>
+          filters={filterBar}
+          searchable={false}
+          tableId="trip-cases"
+          data={list.data?.items ?? []}
+          columns={CASE_COLUMNS}
+          getRowId={(r) => r.id}
+          loading={list.isLoading}
+          pageSizeOptions={PAGE_SIZES}
+          serverPagination={{
+            pageIndex: paging.pageIndex,
+            pageSize: paging.pageSize,
+            total: list.data?.total ?? 0,
+            onChange: paging.onChange,
+          }}
+          enableCsv
+          csvFilename="trip-cases.csv"
+          emptyTitle={pristine ? tr("No trip cases yet") : tr("No trip cases match these filters")}
+          emptyDescription={
+            pristine
+              ? tr("Cases appear here when a partner agency sends a booking through the B2B API.")
+              : tr("Change the filters or the tab, or use Reset filters to see every case.")
+          }
+          onRowClick={(r) => router.push(`/cases/${encodeURIComponent(r.code)}`)}
+          tableMinWidth={1000}
+        />
+      )}
+    </Section>
   );
 }
 
