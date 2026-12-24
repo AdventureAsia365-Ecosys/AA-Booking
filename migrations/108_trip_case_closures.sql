@@ -19,24 +19,27 @@
 --      INSERT only (a closure is final: no UPDATE, no DELETE).
 --   2. booking.supplier_bills: a guard trigger refuses a new bill on a closed case, and a change of the status,
 --      amount, currency or trip case of a bill of a closed case (a voided payout would step a paid bill back), so the
---      stored margin stays the money that moved. Notes and other columns stay editable (erasure redacts notes).
+--      stored margin stays the money that moved. A bill belongs to a closed case by its trip case or, for a bill
+--      without one, by a line on a booking of that case. Notes and other columns stay editable (erasure redacts
+--      notes). booking.supplier_bill_items: a guard trigger refuses a new line on a booking of a closed case.
 --   3. Register bk-108.
 --
--- Class: contract (root ADR 0017 d3): a REVOKE on the new table and a trigger on an existing one. MIG-4: shipped alone
+-- Class: contract (root ADR 0017 d3): a REVOKE on the new table and triggers on existing ones. MIG-4: shipped alone
 -- in a migration-only PR, applied on Dev by Infra Migration Apply once every job table is idle (root ADR 0017a), then
 -- the AA-1364 code PR raises readiness to it. The running code reads and writes none of it; no closure row exists
 -- before the code PR, so the bill guard never fires.
 -- DM-6.1: no personal data (ids, amounts, currencies, rates, staff actor ids); the amounts and the FX basis are
 -- conf:commercial. DM-7.1: the table has its retention row in the root data standards (kept with its trip case, the
 -- accounting exception of the agency's money records).
--- Locks: SHARE ROW EXCLUSIVE on booking.trip_cases for the FK and on booking.supplier_bills for the trigger, for the
--- length of this file; lock_timeout 5s.
+-- Locks: SHARE ROW EXCLUSIVE on booking.trip_cases for the FK and on booking.supplier_bills and
+-- booking.supplier_bill_items for the triggers, for the length of this file; lock_timeout 5s.
 -- Re-runnable (the Integration Tests replay every file): IF NOT EXISTS, CREATE OR REPLACE, DROP TRIGGER IF EXISTS +
 -- CREATE, repeatable grants and revokes, ON CONFLICT DO NOTHING.
 -- Number: bk-108 (bk-107 is the last on main). If it moves, renumber: file name, this header, the guard, the
 -- registration, backend/app/db.py of the code PR and the tests that name it (git grep '108_' and 'bk-108').
 -- Undo (a later bk- file, after the code is reverted): DROP TRIGGER supplier_bills_closed_case_guard ON
--- booking.supplier_bills, DROP FUNCTION booking.supplier_bills_closed_case_guard(), DROP TABLE
+-- booking.supplier_bills, DROP FUNCTION booking.supplier_bills_closed_case_guard(), the same for
+-- supplier_bill_items_closed_case_guard ON booking.supplier_bill_items, DROP TABLE
 -- booking.trip_case_closures, DELETE the bk-108 row of shared.schema_versions.
 
 BEGIN;
@@ -112,10 +115,16 @@ BEGIN
         END IF;
         RETURN NEW;
     END IF;
+    -- A bill belongs to a closed case through its own trip case or, for a bill without one (one supplier bill can
+    -- cover bookings of several cases), through a line on a supplier booking of that case: the close counted it.
     IF (NEW.status, NEW.amount, NEW.currency, NEW.trip_case_id)
        IS DISTINCT FROM (OLD.status, OLD.amount, OLD.currency, OLD.trip_case_id)
-       AND EXISTS (SELECT 1 FROM booking.trip_case_closures c
-                    WHERE c.trip_case_id IN (OLD.trip_case_id, NEW.trip_case_id)) THEN
+       AND (EXISTS (SELECT 1 FROM booking.trip_case_closures c
+                     WHERE c.trip_case_id IN (OLD.trip_case_id, NEW.trip_case_id))
+            OR EXISTS (SELECT 1 FROM booking.supplier_bill_items it
+                         JOIN booking.supplier_bookings sb ON sb.id = it.supplier_booking_id
+                         JOIN booking.trip_case_closures c ON c.trip_case_id = sb.trip_case_id
+                        WHERE it.bill_id = OLD.id)) THEN
         RAISE EXCEPTION 'supplier bill %: its trip case is closed, the bill stays as it was paid', OLD.code
             USING ERRCODE = 'check_violation';
     END IF;
@@ -123,12 +132,47 @@ BEGIN
 END $$;
 COMMENT ON FUNCTION booking.supplier_bills_closed_case_guard() IS
     'bk-108 (AA-1364): no new bill on a closed trip case, and no change of the status, amount, currency or trip '
-    'case of a bill of a closed case (the stored margin stays the money that moved).';
+    'case of a bill of a closed case, by its trip case or by a line on a booking of that case (the stored margin '
+    'stays the money that moved).';
+
+GRANT EXECUTE ON FUNCTION booking.supplier_bills_closed_case_guard() TO booking;
 
 DROP TRIGGER IF EXISTS supplier_bills_closed_case_guard ON booking.supplier_bills;
 CREATE TRIGGER supplier_bills_closed_case_guard
     BEFORE INSERT OR UPDATE ON booking.supplier_bills
     FOR EACH ROW EXECUTE FUNCTION booking.supplier_bills_closed_case_guard();
+
+-- A new bill line on a supplier booking of a closed case is refused too (a bill without a trip case is not caught by
+-- the bill guard above). The case row is locked first (KEY SHARE, against the close's FOR UPDATE), so a line racing
+-- a close either waits and then sees the closure, or commits first and the close sees its bill (still open: blocked).
+CREATE OR REPLACE FUNCTION booking.supplier_bill_items_closed_case_guard() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path = pg_catalog
+AS $$
+DECLARE
+    v_case UUID;
+BEGIN
+    SELECT sb.trip_case_id INTO v_case FROM booking.supplier_bookings sb WHERE sb.id = NEW.supplier_booking_id;
+    IF v_case IS NULL THEN
+        RETURN NEW;
+    END IF;
+    PERFORM 1 FROM booking.trip_cases tc WHERE tc.id = v_case FOR KEY SHARE;
+    IF EXISTS (SELECT 1 FROM booking.trip_case_closures c WHERE c.trip_case_id = v_case) THEN
+        RAISE EXCEPTION 'trip case %: it is closed, a new supplier bill line on its booking is refused', v_case
+            USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
+END $$;
+COMMENT ON FUNCTION booking.supplier_bill_items_closed_case_guard() IS
+    'bk-108 (AA-1364): no new supplier bill line on a booking of a closed trip case (a bill without a trip case '
+    'included); the case row is locked first, so a line racing a close is seen by one or refused by the other.';
+
+GRANT EXECUTE ON FUNCTION booking.supplier_bill_items_closed_case_guard() TO booking;
+
+DROP TRIGGER IF EXISTS supplier_bill_items_closed_case_guard ON booking.supplier_bill_items;
+CREATE TRIGGER supplier_bill_items_closed_case_guard
+    BEFORE INSERT ON booking.supplier_bill_items
+    FOR EACH ROW EXECUTE FUNCTION booking.supplier_bill_items_closed_case_guard();
 
 -- ── 3. Post-check ───────────────────────────────────────────────────────────────────────────────────────────────
 

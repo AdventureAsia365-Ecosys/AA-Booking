@@ -1,7 +1,8 @@
 """The closure of a trip case (bk-108, AA-1364) on a real PostgreSQL: registration and re-run no-op, the append-only
 grants of role ``booking``, the CHECKs of ``booking.trip_case_closures`` (the margin is received - supplier cost -
-shared cost) and the supplier bill guard of a closed case (no new bill, no status / amount change; notes stay
-editable). The running code reads and writes none of it until the code PR."""
+shared cost) and the supplier bill guards of a closed case (no new bill, no status / amount change; notes stay
+editable), for a bill of the case and for a bill without a trip case that covers bookings of several cases (no new
+line on a closed case's booking either). The running code reads and writes none of it until the code PR."""
 
 from __future__ import annotations
 
@@ -53,6 +54,11 @@ async def test_registered_once_and_rerun_is_a_no_op(admin: asyncpg.Connection) -
         " AND tgname = 'supplier_bills_closed_case_guard'"
     )
     assert triggers == 1
+    line_triggers = await admin.fetchval(
+        "SELECT count(*) FROM pg_trigger WHERE tgrelid = 'booking.supplier_bill_items'::regclass"
+        " AND tgname = 'supplier_bill_items_closed_case_guard'"
+    )
+    assert line_triggers == 1
 
 
 async def test_role_booking_reads_and_inserts_only(admin: asyncpg.Connection) -> None:
@@ -127,3 +133,50 @@ async def test_a_closed_case_keeps_its_bills(admin: asyncpg.Connection) -> None:
         await ops.bill(admin, sup["supplier"], by="it-1364-maker", case_id=other["id"], number="LB-108-3")
     finally:
         await _cleanup(admin, case["id"])
+
+
+async def test_a_bill_without_a_trip_case_keeps_its_closed_case_lines(admin: asyncpg.Connection) -> None:
+    """One bill without a trip case covers bookings of two cases; once one case is closed, the bill stays as it was
+    paid and no new line lands on the closed case's booking; the open case's booking still takes lines."""
+    await ops.staff(admin, ("it-1364-maker", "contracting"), ("it-1364-admin", "admin"), ("it-1364-payer", "admin"))
+    sup = await ops.supply(admin, "Willow Reach")
+    closed = await ops.b2b_case(admin, tag="bk108-shared-a", status="completed")
+    open_case = await ops.b2b_case(admin, tag="bk108-shared-b", status="completed")
+    try:
+        on_closed = await ops.confirmed_booking(admin, closed, sup["supplier"], net="120.00")
+        on_open = await ops.confirmed_booking(admin, open_case, sup["supplier"], net="80.00")
+        shared = await ops.bill(
+            admin,
+            sup["supplier"],
+            by="it-1364-maker",
+            amount="200.00",
+            number="WR-108-1",
+            lines=((on_closed, "120.00"), (on_open, "80.00")),
+        )
+        await ops.approve_bill(admin, shared["id"], by="it-1364-admin")
+        payout = await ops.payout(admin, shared["id"], "200.00", by="it-1364-payer", tag="bk108-shared-payout")
+        await admin.execute(CLOSE, closed["id"], "1000.00", "120.00", "880.00", "{}")
+
+        with pytest.raises(asyncpg.CheckViolationError, match="closed"):
+            await admin.execute(
+                "UPDATE booking.supplier_payouts SET voided_at = now(), voided_by = 'it-1364-admin',"
+                " void_reason = 'wrong' WHERE id = $1::uuid",
+                payout,
+            )
+        with pytest.raises(asyncpg.CheckViolationError, match="closed"):
+            await admin.execute("UPDATE booking.supplier_bills SET amount = 210 WHERE id = $1::uuid", shared["id"])
+        with pytest.raises(asyncpg.CheckViolationError, match="closed"):
+            await ops.bill(
+                admin,
+                sup["supplier"],
+                by="it-1364-maker",
+                amount="50.00",
+                number="WR-108-2",
+                lines=((on_closed, "50.00"),),
+            )
+        # The open case's booking still takes a line on a bill without a trip case.
+        await ops.bill(
+            admin, sup["supplier"], by="it-1364-maker", amount="30.00", number="WR-108-3", lines=((on_open, "30.00"),)
+        )
+    finally:
+        await _cleanup(admin, closed["id"])

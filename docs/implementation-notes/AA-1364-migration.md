@@ -14,10 +14,17 @@ Migration-only PR of the MIG-4 chain (lane l2, S321). The code PR's note is `AA-
 - **Final**: role `booking` has SELECT and INSERT only, and a guard trigger on `booking.supplier_bills` refuses a new
   bill on a closed case or a change of a bill's status, amount, currency or case (a voided payout would step a paid
   bill back). Notes stay editable (erasure redacts them).
+- **A bill without a trip case is guarded through its lines** (review round 1): one supplier bill may cover bookings
+  of several cases (the bill's case is optional and bk-030's line guard checks a line's case only when the bill has
+  one). The close counts such a bill by its lines on the case, so the bill guard also refuses a change of a bill with
+  a line on a booking of a closed case, and a new trigger `supplier_bill_items_closed_case_guard` refuses a new line on
+  a booking of a closed case. It locks the case row (KEY SHARE) before it reads the closures, so a line racing a close
+  waits for it (then sees the closure) or commits first (the close then sees the open bill and is refused). A separate
+  trigger rather than a replaced bk-045 `supplier_bill_items_guard`: the old function stays as it is.
 
 ## Changed
 
-- `migrations/108_trip_case_closures.sql` (contract class: a REVOKE and a trigger on an existing table; no
+- `migrations/108_trip_case_closures.sql` (contract class: a REVOKE and triggers on existing tables; no
   `-- migrate:` line), `backend/tests/integration/test_bk108_schema.py`, `docs/context/migrations.md`.
 - `backend/app/b2b/partner_restore_drill.py`: the new table joins the per-agency restore drill footprint (the test
   "every booking table with a partner key is drilled or excluded").

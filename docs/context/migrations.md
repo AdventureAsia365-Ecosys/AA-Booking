@@ -1039,4 +1039,7 @@ before tax), `supplier_cost` (the case's paid supplier bills), `shared_cost` (th
 of each currency used, its date and source, and every bill and invoice line counted), `closed_by`, `closed_at`. Role
 `booking`: SELECT, INSERT only (a closure is final). The trigger `supplier_bills_closed_case_guard` refuses a new bill
 on a closed case and a change of the status, amount, currency or trip case of one of its bills (a voided payout would
-step a paid bill back); notes stay editable. No personal data; amounts and the FX basis are `conf:commercial`.
+step a paid bill back), a bill without a trip case included when one of its lines names a booking of the closed case;
+notes stay editable. The trigger `supplier_bill_items_closed_case_guard` refuses a new bill line on a booking of a
+closed case (it locks the case row first, against a racing close). No personal data; amounts and the FX basis are
+`conf:commercial`.
