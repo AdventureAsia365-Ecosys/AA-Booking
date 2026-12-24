@@ -87,7 +87,11 @@ def test_the_writes_are_split_between_the_pair_and_held_by_no_one_else() -> None
     assert checker.grants_for(*e2e_staff.POLICY_APPROVE) == frozenset({"pricing_policy.approve"})
     assert checker.grants_for(*e2e_staff.POLICY_REJECT) == frozenset({"pricing_policy.approve"})
     assert set(maker.grants) == {e2e_staff.DESK_ENTRY}
-    assert e2e_staff.FINANCE_CHECKED == {route for _, route in new}
+    # AA-1364 A10e-14 adds the finance pair's bill payout and case close (tests/unit/test_aa1364_e2e_close.py).
+    assert e2e_staff.FINANCE_CHECKED == {route for _, route in new} | {
+        e2e_staff.BILL_PAYOUT[1],
+        e2e_staff.CASE_CLOSE[1],
+    }
     # The only parameter decided is the group-size bands, and only the A10h owner's changes.
     assert e2e_staff_finance.POLICY_PARAM == pax_bands.KEY
     assert e2e_owner.E2E_OWNER_EMAIL == "e2e-owner@e2e-mail.lumiguides.it.com"
@@ -158,7 +162,7 @@ async def test_a_bill_needs_the_synthetic_supplier_and_a_synthetic_agency_case(
 async def test_a_bill_approval_is_one_query_on_the_maker_s_bill(ref: str, bound: str) -> None:
     conn = ScriptedConn().on(BILL_GUARD, True)
     assert await e2e_staff.is_synthetic_record(conn, e2e_staff.BILL_APPROVE[1], {"bill": ref}) is True
-    assert conn.sql(BILL_GUARD) == [(bound, MAKER)]
+    assert conn.sql(BILL_GUARD) == [(bound, MAKER, e2e_owner.E2E_OWNER_EMAIL)]  # A10e-14: the owner's bills too
 
 
 @pytest.mark.asyncio

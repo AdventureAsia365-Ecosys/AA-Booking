@@ -16,9 +16,18 @@ row sync or the route:
   their own: the bk-045 trigger ``supplier_bill_items_guard`` refuses a line whose supplier booking is of another
   supplier or another trip case than the bill.
 - **Bill approval (checker, AA-1158):** POST ``/booking/supplier-bills/{bill}/approve`` only for a bill that the E2E
-  pricing maker entered and last edited (``created_by`` and ``facts_edited_by``), of the maker's synthetic supplier,
-  on a synthetic agency's trip case (:data:`BILL_SQL`, by UUID or ``BIL-`` code). The service still refuses the bill's
-  maker (403 ``maker_checker``); the checker never approves a real person's bill.
+  pricing maker or (A10e-14, AA-1364 S321) the A10h E2E owner entered and last edited (``created_by`` and
+  ``facts_edited_by``, the same identity), of the maker's synthetic supplier, on a synthetic agency's trip case
+  (:data:`BILL_SQL`, by UUID or ``BIL-`` code). The service still refuses the bill's maker (403 ``maker_checker``);
+  the checker never approves a real person's bill.
+- **Bill payout (finance maker, A10e-14):** POST ``/booking/supplier-bills/{bill}/payouts`` only for a bill of that
+  same rule (:data:`BILL_SQL`), with a marked reference (:func:`app.auth.e2e_staff_bodies.payout_body_ok`); the
+  request holds ``payout.write`` (admin only) for itself only. The three-person rule stays the service's and the DB's
+  (``supplier_payouts_guard``: never the bill's creator, facts editor or approver), so the E2E identity that entered
+  or approved the bill never pays it.
+- **Case close (finance checker, A10e-14):** POST ``/booking/trip-cases/{case_ref}/close`` only for a trip case of an
+  agency CIS marks synthetic (:data:`CASE_SQL`, the bill-entry case rule; by UUID or ``TC-`` code). ``finance`` holds
+  ``trip_case.approve_close`` itself: no grant; every settlement rule stays :mod:`app.ops.case_close`'s.
 
 Fail closed: an unknown or malformed id, a missing row or column, or a database error answer False (403
 ``e2e_synthetic_only``).
@@ -38,6 +47,8 @@ from app.auth.e2e_owner import E2E_OWNER_EMAIL
 from app.auth.e2e_staff import (
     BILL_APPROVE,
     BILL_CREATE,
+    BILL_PAYOUT,
+    CASE_CLOSE,
     E2E_PRICING_MAKER_EMAIL,
     POLICY_APPROVE,
     POLICY_REJECT,
@@ -69,10 +80,11 @@ CASE_SQL = _CASE + "tc.id = $1::uuid"
 CASE_BY_CODE_SQL = _CASE + "tc.code = $1"
 CASE_CODE = re.compile(r"TC-[0-9]{6,12}")
 
-# $1 the bill, $2 the E2E pricing maker's address: entered and last edited by the maker, of the maker's synthetic
-# supplier, on a synthetic agency's trip case (a bill of a departure or of no case has no agency: False).
+# $1 the bill, $2 the E2E pricing maker's address, $3 the E2E owner's (A10e-14): entered and last edited by one of the
+# two, of the maker's synthetic supplier, on a synthetic agency's trip case (a bill of a departure or of no case has no
+# agency: False).
 _BILL = (
-    "SELECT coalesce(lower(cu.email) = $2 AND b.facts_edited_by = b.created_by AND lower(su.email) = $2"  # noqa: S608 — constant fragments
+    "SELECT coalesce(lower(cu.email) IN ($2, $3) AND b.facts_edited_by = b.created_by AND lower(su.email) = $2"  # noqa: S608 — constant fragments
     " AND s.company_name LIKE '" + SYNTHETIC_SUPPLY_MARK + "%' AND v.is_synthetic IS TRUE, false) AS is_synthetic"
     " FROM booking.supplier_bills b JOIN booking.suppliers s ON s.id = b.supplier_id"
     " LEFT JOIN booking.staff_users su ON su.cis_user_id = s.created_by"
@@ -112,19 +124,27 @@ async def _bill_create(conn: asyncpg.Connection | asyncpg.Pool, body: Any) -> bo
     return await _fetch(conn, route, *supplier, E2E_PRICING_MAKER_EMAIL) and await _fetch(conn, route, *case)
 
 
-async def _bill_approve(conn: asyncpg.Connection | asyncpg.Pool, params: Mapping[str, Any]) -> bool:
+async def _bill(conn: asyncpg.Connection | asyncpg.Pool, route: str, params: Mapping[str, Any]) -> bool:
+    """The bill approval and the payout: the bill of the path is a synthetic bill (:data:`BILL_SQL`)."""
     found = _by_id_or_code(params.get("bill"), BILL_SQL, BILL_BY_CODE_SQL, BILL_CODE)
-    return found is not None and await _fetch(conn, BILL_APPROVE[1], *found, E2E_PRICING_MAKER_EMAIL)
+    return found is not None and await _fetch(conn, route, *found, E2E_PRICING_MAKER_EMAIL, E2E_OWNER_EMAIL)
+
+
+async def _case_close(conn: asyncpg.Connection | asyncpg.Pool, params: Mapping[str, Any]) -> bool:
+    found = _by_id_or_code(params.get("case_ref"), CASE_SQL, CASE_BY_CODE_SQL, CASE_CODE)
+    return found is not None and await _fetch(conn, CASE_CLOSE[1], *found)
 
 
 async def check_record(
     conn: asyncpg.Connection | asyncpg.Pool, route: str, params: Mapping[str, Any], body: Any
 ) -> bool:
-    """A10e-6: True only when the write of :data:`app.auth.e2e_staff.FINANCE_CHECKED` touches synthetic records only."""
+    """A10e-6 / A10e-14: True only when the write of :data:`app.auth.e2e_staff.FINANCE_CHECKED` touches synthetic records only."""
     if route in (POLICY_APPROVE[1], POLICY_REJECT[1]):
         return await _policy(conn, route, params)
     if route == BILL_CREATE[1]:
         return await _bill_create(conn, body)
-    if route == BILL_APPROVE[1]:
-        return await _bill_approve(conn, params)
+    if route in (BILL_APPROVE[1], BILL_PAYOUT[1]):
+        return await _bill(conn, route, params)
+    if route == CASE_CLOSE[1]:  # A10e-14
+        return await _case_close(conn, params)
     return False

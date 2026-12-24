@@ -154,6 +154,17 @@ def bill_body_ok(body: Any) -> bool:
     )
 
 
+# A10e-14 (AA-1364 S321): the finance maker's payout of a synthetic bill. A bank transfer with a marked reference, the
+# amount and the day; no note text, no duplicate-reference override (the bill is checked synthetic in
+# app.auth.e2e_staff_finance; the amount and the three-person rule stay the service's and the DB's).
+_PAYOUT_FIELDS = frozenset({"amount", "method", "paid_on", "reference"})
+PAYOUT_METHOD = "bank_transfer"
+
+
+def payout_body_ok(body: Any) -> bool:
+    return _fields_ok(body, _PAYOUT_FIELDS, _PAYOUT_FIELDS, "reference") and body["method"] == PAYOUT_METHOD
+
+
 # A10e-7 (S305): a supplier's answer to a booking request. The supplier's reference is marked (so an E2E answer is told
 # apart in the data); a decline names its code and no reference.
 _ANSWER_FIELDS = frozenset({"outcome", "supplier_ref", "new_net_amount", "new_net_currency", "decline_code"})

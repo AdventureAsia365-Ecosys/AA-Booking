@@ -9,7 +9,9 @@ supplier bills (:mod:`app.auth.e2e_staff_finance`) on real PostgreSQL, as role `
   code): a real supplier, a supplier of another person, a real agency's case or an unknown case answer False;
 - a bill approval answers True only for a bill the maker entered and last edited, of its synthetic supplier, on a
   synthetic agency's case: a bill edited by someone else, entered by someone else, of a real supplier or on a real
-  agency's case answers False.
+  agency's case answers False. AA-1364 (A10e-14): a bill the E2E owner entered and last edited answers True too, for
+  the approval and for the finance maker's payout (one rule); a bill another E2E identity entered stays False;
+- a case close answers True only for a trip case of a synthetic agency (by UUID or code).
 
 All names are invented.
 """
@@ -44,6 +46,8 @@ APPROVE = e2e_staff.POLICY_APPROVE[1]
 REJECT = e2e_staff.POLICY_REJECT[1]
 ENTER = e2e_staff.BILL_CREATE[1]
 BILL_OK = e2e_staff.BILL_APPROVE[1]
+PAY = e2e_staff.BILL_PAYOUT[1]  # AA-1364 A10e-14
+CLOSE = e2e_staff.CASE_CLOSE[1]  # AA-1364 A10e-14
 
 
 async def _purge(conn: asyncpg.Connection) -> None:
@@ -162,6 +166,15 @@ async def _seed(conn: asyncpg.Connection) -> dict[str, Any]:
         out["bill_someone"] = await _bill(conn, out["ground"], synthetic_case, OTHER_KEY, 3)
         out["bill_real_supplier"] = await _bill(conn, out["real"], synthetic_case, MAKER_KEY, 4)
         out["bill_real_case"] = await _bill(conn, out["ground"], real_case, MAKER_KEY, 5)
+        out["bill_owner"] = await _bill(conn, out["ground"], synthetic_case, OWNER_KEY, 6)  # A10e-14
+        out["bill_checker"] = await _bill(conn, out["ground"], synthetic_case, CHECKER_KEY, 7)
+        out["bill_owner_edited"] = await _bill(conn, out["ground"], synthetic_case, OWNER_KEY, 8)
+        await conn.execute(  # the maker changed the owner's amount: two people wrote its facts
+            "UPDATE booking.supplier_bills SET amount = 70, facts_edited_by = $2, updated_by = $2 WHERE id = $1::uuid",
+            out["bill_owner_edited"]["id"],
+            MAKER_KEY,
+        )
+        out["bill_owner_real_case"] = await _bill(conn, out["ground"], real_case, OWNER_KEY, 9)
     return out
 
 
@@ -239,20 +252,52 @@ async def test_a_bill_needs_the_maker_s_synthetic_supplier_and_a_synthetic_case(
     }
 
 
-async def test_a_bill_approval_reaches_only_the_maker_s_synthetic_bill(
-    booking: asyncpg.Connection, seeded: dict[str, Any]
+@pytest.mark.parametrize("route", [BILL_OK, PAY])
+async def test_a_bill_approval_or_payout_reaches_only_the_maker_s_or_owner_s_synthetic_bill(
+    booking: asyncpg.Connection, seeded: dict[str, Any], route: str
 ) -> None:
     check = e2e_staff.is_synthetic_record
-    names = ("bill_ok", "bill_edited", "bill_someone", "bill_real_supplier", "bill_real_case")
-    answers = {name: await check(booking, BILL_OK, {"bill": seeded[name]["id"]}) for name in names}
-    answers["by_code"] = await check(booking, BILL_OK, {"bill": seeded["bill_ok"]["code"]})
-    answers["unknown"] = await check(booking, BILL_OK, {"bill": str(uuid.uuid4())})
+    names = (
+        "bill_ok",
+        "bill_edited",
+        "bill_someone",
+        "bill_real_supplier",
+        "bill_real_case",
+        "bill_owner",
+        "bill_checker",
+        "bill_owner_edited",
+        "bill_owner_real_case",
+    )
+    answers = {name: await check(booking, route, {"bill": seeded[name]["id"]}) for name in names}
+    answers["by_code"] = await check(booking, route, {"bill": seeded["bill_ok"]["code"]})
+    answers["owner_by_code"] = await check(booking, route, {"bill": seeded["bill_owner"]["code"].lower()})
+    answers["unknown"] = await check(booking, route, {"bill": str(uuid.uuid4())})
     assert answers == {
         "bill_ok": True,
         "bill_edited": False,
         "bill_someone": False,
         "bill_real_supplier": False,
         "bill_real_case": False,
+        "bill_owner": True,
+        "bill_checker": False,
+        "bill_owner_edited": False,
+        "bill_owner_real_case": False,
         "by_code": True,
+        "owner_by_code": True,
         "unknown": False,
     }
+
+
+async def test_a_close_reaches_only_a_synthetic_agency_s_case(
+    booking: asyncpg.Connection, seeded: dict[str, Any]
+) -> None:
+    check = e2e_staff.is_synthetic_record
+    synthetic, real = seeded["case_synthetic"], seeded["case_real"]
+    answers = {
+        "by_id": await check(booking, CLOSE, {"case_ref": synthetic["id"]}),
+        "by_code": await check(booking, CLOSE, {"case_ref": synthetic["code"].lower()}),
+        "real": await check(booking, CLOSE, {"case_ref": real["id"]}),
+        "real_code": await check(booking, CLOSE, {"case_ref": real["code"]}),
+        "unknown": await check(booking, CLOSE, {"case_ref": str(uuid.uuid4())}),
+    }
+    assert answers == {"by_id": True, "by_code": True, "real": False, "real_code": False, "unknown": False}

@@ -105,8 +105,13 @@ def test_the_identities_and_their_writes_are_exactly_the_reviewed_ones() -> None
                 }
             ),
         ),
-        MAKER: (frozenset({"booking-finance"}), frozenset({e2e_staff.PAYMENT_RECORD})),
-        CHECKER: (frozenset({"booking-finance"}), frozenset({e2e_staff.PAYMENT_APPROVE, e2e_staff.PAYMENT_REJECT})),
+        # A10e-14 (AA-1364 S321): the payout of a synthetic bill, the close of a synthetic agency's case;
+        # tests/unit/test_aa1364_e2e_close.py.
+        MAKER: (frozenset({"booking-finance"}), frozenset({e2e_staff.PAYMENT_RECORD, e2e_staff.BILL_PAYOUT})),
+        CHECKER: (
+            frozenset({"booking-finance"}),
+            frozenset({e2e_staff.PAYMENT_APPROVE, e2e_staff.PAYMENT_REJECT, e2e_staff.CASE_CLOSE}),
+        ),
         # A10e-2 (AA-1091 S279): the pricing pair; tests/unit/test_aa1091_e2e_pricing_pair.py covers it.
         PRICING_MAKER: (
             frozenset({"cis-customer_success", "booking-contracting"}),
@@ -194,7 +199,7 @@ def test_the_identities_and_their_writes_are_exactly_the_reviewed_ones() -> None
     # or checked; AA-1451: the pricing checker's decisions, each on a record the path names (checked synthetic).
     assert {email: dict(w.grants) for email, w in e2e_staff.E2E_WRITERS.items()} == {
         STAFF: {e2e_staff.DEPARTURE_CANCEL: frozenset({"trip_plan.write"})},
-        MAKER: {},
+        MAKER: {e2e_staff.BILL_PAYOUT: frozenset({"payout.write"})},  # A10e-14: body checked, bill checked synthetic
         CHECKER: {},
         PRICING_MAKER: {e2e_staff.DESK_ENTRY: frozenset({"b2b_desk.book"})},
         PRICING_CHECKER: dict(e2e_staff.PRICING_CHECKER_GRANTS),
@@ -218,6 +223,8 @@ def test_the_identities_and_their_writes_are_exactly_the_reviewed_ones() -> None
         e2e_staff.POLICY_REJECT,
         e2e_staff.BILL_CREATE,
         e2e_staff.BILL_APPROVE,
+        e2e_staff.BILL_PAYOUT,  # A10e-14 (AA-1364)
+        e2e_staff.CASE_CLOSE,  # A10e-14 (AA-1364)
         e2e_staff.SUPPLIER_REQUEST_ANSWER,  # A10e-7 (S305)
         e2e_staff.SUPPLIER_REQUEST_WITHDRAW,  # A10e-8 (S306)
         e2e_staff.QUICK_ADD,  # A10e-9 (AA-1381 S307)
