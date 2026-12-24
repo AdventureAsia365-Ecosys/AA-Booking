@@ -51,6 +51,9 @@ async def purge_ops(conn: asyncpg.Connection) -> None:
         await conn.execute(
             "UPDATE booking.supplier_bookings SET voucher_file_id = NULL WHERE voucher_file_id IS NOT NULL"
         )
+        if await conn.fetchval("SELECT to_regclass('booking.trip_case_closures')") is not None:  # bk-108 on
+            # AA-1364: a closure names its trip case (FK) and turns the closed case's bill guard on.
+            await conn.execute("DELETE FROM booking.trip_case_closures")
         await purge_billing(conn)
         await purge_bills(conn)
         await conn.execute("DELETE FROM booking.ops_files")
