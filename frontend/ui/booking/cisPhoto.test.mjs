@@ -29,7 +29,8 @@ const URLS = [
 
 test("the image is the URL as sent, on either photo host and for a hand-made cover", () => {
   for (const url of URLS) {
-    assert.match(html({ url, path: PATH }), new RegExp(`<img src="${url.replace(/[.?]/g, "\\$&")}"`));
+    const out = html({ url, path: PATH });
+    assert.ok(out.includes(`<img src="${url}"`), out);
     assert.match(html({ url, path: null }), /<img /, "a hand-made cover has no path");
   }
 });
