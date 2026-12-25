@@ -241,3 +241,23 @@ async def test_a_photo_view_without_the_url_columns_degrades_as_before(read: Any
         (p["path"], p["caption"]) for p in whole["photo_items"]
     ]
     assert answers[f"/catalog/geo/destinations/{HANOI}"]["photos"] == []
+
+
+async def test_a_photo_saved_twice_shows_once_in_the_plan(read: Any, admin: asyncpg.Connection) -> None:
+    """Two rows of one file share the path (CIS 290): the gallery shows the first one and keeps the order."""
+    await admin.executemany(
+        "INSERT INTO catalog.v_tour_photo (photo_id, source_id, path, place_label, position)"
+        " VALUES ($1::text::uuid, $2, $3, $4, $5)",
+        [
+            ("f0000000-0000-4000-8000-000000000021", TOUR_COVER, "/content/photos/c", "Fern Gate", 3),
+            ("f0000000-0000-4000-8000-000000000022", TOUR_COVER, "/content/photos/b", None, 4),
+        ],
+    )
+    await publish(admin, "cis_api")
+    plan = (await read())[f"/catalog/trip-plans/{TOUR_COVER}"]
+    assert [(p["path"], p["position"]) for p in plan["photos"]] == [
+        ("/content/photos/c", 1),
+        ("/content/photos/a", 2),
+        ("/content/photos/b", 4),
+    ]
+    assert plan["photos"][0]["photo_id"] == "f0000000-0000-4000-8000-000000000011"
