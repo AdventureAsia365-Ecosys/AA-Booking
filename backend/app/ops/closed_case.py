@@ -33,7 +33,7 @@ async def refuse_bill(conn: asyncpg.Connection, case_id: str | None, booking_ids
 
 async def refuse_cost(conn: asyncpg.Connection, case: asyncpg.Record | None, *, owes: bool = True) -> None:
     """Refuse a write that makes AA owe a supplier (a confirm, a cancellation fee: ``owes``) on a closed case; the
-    caller has locked the case row and has already answered a repeat of the same write. None: a departure's booking, no case."""
+    caller has locked the case row and has already answered a repeat of the same write. None: a departure's booking."""
     if owes and case is not None and (code := await conn.fetchval(SQL, case["id"], [])):
         raise Conflict("trip_case_closed", f"Trip {code} {COST_TEXT}")
 
