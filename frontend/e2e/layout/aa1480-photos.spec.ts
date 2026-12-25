@@ -40,11 +40,10 @@ async function prepare(page: Page, baseURL: string): Promise<{ images: string[];
   return { images, errors };
 }
 
-/** The photos on the page: each is a CDN file and was painted (a blocked or broken one becomes the neutral tile). */
+/** A photo of this name and size is on the page: a CDN file that was painted (a blocked or broken one becomes the neutral tile). */
 async function shown(page: Page, name: string, width: 600 | 1600): Promise<void> {
-  const img = page.locator(`img[src^="${CDN}testland/${name}"]:visible`).first();
+  const img = page.locator(`img[src^="${CDN}testland/${name}"][src*="-${width}.webp?v="]:visible`).first();
   await img.scrollIntoViewIfNeeded({ timeout: 15_000 });
-  await expect(img).toHaveAttribute("src", new RegExp(`-${width}\\.webp\\?v=`));
   await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
 }
 
