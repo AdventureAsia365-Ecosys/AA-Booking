@@ -45,8 +45,8 @@
   confirmed hold is **closed** by finance or the administrator (`trip_case.approve_close`, approve class: never a custom
   role) once every supplier bill of the case (by `trip_case_id` or a line on one of its supplier bookings; cancelled
   aside) is `paid`, every supplier booking AA owes money for is billed (else `supplier_not_billed`: a `confirmed`
-  booking, or a `cancelled` one with a `supplier_cancel_fee`, that no line of a live bill names; a zero amount owes
-  nothing, an unknown net blocks, a departure's shared booking belongs to no case), the agency is invoiced for the whole booking (a `full` line, `deposit` + `balance`, or lines adding
+  booking, or a `cancelled` one with a `supplier_cancel_fee`, that no line of a live bill names; the fee is billed by a line on the
+  cancelled booking, bk-110; a zero amount owes nothing, an unknown net blocks, a departure's shared booking belongs to no case), the agency is invoiced for the whole booking (a `full` line, `deposit` + `balance`, or lines adding
   up to the booking total; else `agency_not_invoiced` / `agency_not_fully_invoiced`) and every agency invoice line of
   its hold is on a `paid` invoice. `POST
   /booking/trip-cases/{ref}/close` stores one row of `booking.trip_case_closures` (append-only, one per case) and an

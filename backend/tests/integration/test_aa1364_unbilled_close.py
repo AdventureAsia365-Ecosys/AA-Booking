@@ -158,18 +158,38 @@ async def test_a_cancelled_booking_owes_its_recorded_fee_only(
 async def test_a_cancelled_booking_with_a_fee_closes_once_the_fee_is_billed_and_paid(
     client: Client, world: asyncpg.Connection, paid_trip: Any
 ) -> None:
-    """The fee bill names the booking before it is marked cancelled: the bk-045 guard takes lines on confirmed bookings
-    only."""
+    """The order staff work in, over HTTP: cancel with the fee, enter the supplier's bill of it later, approve, pay,
+    close (bk-110: a bill line may name a cancelled booking with a fee)."""
     c, cis = client
     case_id, code, sid = paid_trip
-    booking = await _booking(world, sid, case_id, "80.00")
-    bill = await ops.bill(world, sid, by=MAKER, amount="25.00", number="JC-U4", case_id=case_id,
-                          lines=((booking["id"], "25.00"),), tag="it-1364u-4")  # fmt: skip
-    await _set(world, booking["id"], f"{CANCEL}, supplier_cancel_fee = 25, supplier_cancel_fee_currency = 'USD'")
+    booking, free = [await _booking(world, sid, case_id, "80.00") for _ in range(2)]
+    body = {"reason": "Trip changed", "supplier_cancel_fee": "25.00", "supplier_cancel_fee_currency": "USD"}
+    await _ok(await c.post(f"/supplier-bookings/{booking['id']}/cancel", json=body, headers=_as(cis, MAKER)))
+    no_fee = {"reason": "Trip changed"}
+    await _ok(await c.post(f"/supplier-bookings/{free['id']}/cancel", json=no_fee, headers=_as(cis, MAKER)))
+    assert (await _blockers(c, cis, code))["reasons"] == [REASON]
+
+    params = {"supplier_id": sid, "case": code}
+    [listed] = (await _ok(await c.get("/supplier-bills/billable", params=params, headers=_as(cis, MAKER))))["items"]
+    assert (listed["id"], listed["status"], listed["supplier_cancel_fee"], listed["supplier_cancel_fee_currency"]) == (
+        booking["id"],
+        "cancelled",
+        "25.00",
+        "USD",
+    )
+    today = (await _ops_today(world)).isoformat()
+    bill = {"supplier_id": sid, "trip_case": code, "bill_number": "JC-U4", "currency": "USD", "amount": "25.00",
+            "issue_date": today, "due_date": today}  # fmt: skip
+    wrong = {**bill, "lines": [{"supplier_booking_id": free["id"], "amount": "25.00"}]}
+    refused = await c.post("/supplier-bills", json=wrong, headers=_as(cis, MAKER, "it-1364u-fee-0"))
+    assert refused.status_code == 409 and refused.json()["detail"] == "invalid_bill_line", refused.text
+    lines = [{"supplier_booking_id": booking["id"], "amount": "25.00"}]
+    entered = await _ok(await c.post("/supplier-bills", json={**bill, "lines": lines},
+                                     headers=_as(cis, MAKER, "it-1364u-fee-1")), 201)  # fmt: skip
     assert (await _blockers(c, cis, code))["reasons"] == ["supplier_bills_open"]
-    await _pay(c, cis, world, bill["id"], "25.00")
+    await _pay(c, cis, world, entered["id"], "25.00")
     closed = await _ok(await c.post(f"/trip-cases/{code}/close", headers=_as(cis, FIN_A)))
-    assert closed["closure"]["supplier_cost"] == "25.00"
+    assert (closed["closure"]["supplier_cost"], closed["closure"]["margin"]) == ("25.00", "975.00")
 
 
 async def test_a_zero_net_does_not_block_and_an_unknown_net_does(

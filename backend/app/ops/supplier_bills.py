@@ -384,6 +384,10 @@ async def summary(conn: asyncpg.Connection) -> dict[str, Any]:
     return jsonable({**out, "bills": counts, "month_start": month_start, "today": today})
 
 
+# What the bill line guard takes (supplier_bill_items_guard, bk-110).
+BILLABLE_SQL = "(sb.status = 'confirmed' OR (sb.status = 'cancelled' AND sb.supplier_cancel_fee > 0))"
+
+
 async def billable(
     conn: asyncpg.Connection,
     staff: Staff,
@@ -393,13 +397,13 @@ async def billable(
     q: str | None = None,
     departure: str | None = None,
 ) -> dict[str, Any]:
-    """Confirmed bookings of a supplier (optionally of one case, or of one departure's shared costs, AA-1074) a bill
-    can name, with what bills not cancelled already claim for each (a booking may be billed in parts)."""
+    """The bookings of a supplier (optionally of one case, or of one departure's shared costs, AA-1074) a bill can name:
+    confirmed, or cancelled with a cancellation fee above 0 (AA-1364, bk-110: the fee is what is billed); with what bills not cancelled already claim for each (a booking may be billed in parts)."""
     ident = _uuid(supplier)
     if ident is None:
         raise Invalid("invalid_filter", "supplier is a supplier id")
     args: list[Any] = [ident]
-    where = ["sb.supplier_id = $1::uuid", "sb.status = 'confirmed'", "(tc.id IS NULL OR tc.deleted_at IS NULL)"]
+    where = ["sb.supplier_id = $1::uuid", BILLABLE_SQL, "(tc.id IS NULL OR tc.deleted_at IS NULL)"]
     if departure:
         dep = _uuid(departure)
         if dep is None:
@@ -417,7 +421,8 @@ async def billable(
         )
     rows = await conn.fetch(
         "SELECT sb.id::text AS id, sb.code, sb.item_description, sb.service_date, sb.nights, sb.pax,"  # noqa: S608 — fixed fragments, bound values
-        " sb.net_amount::text AS net_amount, sb.net_currency, sb.confirmation_ref, tc.id::text AS trip_case_id,"
+        " sb.net_amount::text AS net_amount, sb.net_currency, sb.status, sb.supplier_cancel_fee::text AS"
+        " supplier_cancel_fee, sb.supplier_cancel_fee_currency, sb.confirmation_ref, tc.id::text AS trip_case_id,"
         " tc.code AS trip_case_code, tc.channel AS trip_case_channel, sb.departure_id::text AS departure_id,"
         " (SELECT coalesce(json_agg(json_build_object('currency', x.currency, 'amount', x.amount::text)"
         "                           ORDER BY x.currency), '[]'::json)"
@@ -436,6 +441,7 @@ async def billable(
         item["billed"] = _json(item["billed"])
         if not see_net:
             item["net_amount"] = item["net_currency"] = None
+            item["supplier_cancel_fee"] = item["supplier_cancel_fee_currency"] = None
         items.append(item)
     return jsonable({"items": items})
 
@@ -717,7 +723,7 @@ async def approve(conn: asyncpg.Connection, staff: Staff, ident: str) -> dict[st
         raise Conflict("supplier_bill_closed", f"{row['code']} is cancelled")
     flagged = await bill_approvals.approver(conn, staff, row)
     if not row["line_count"]:
-        raise Conflict("bill_not_ready", "match the bill to at least one confirmed supplier booking first")
+        raise Conflict("bill_not_ready", "match the bill to at least one supplier booking first")
     if Decimal(row["lines_amount"]) != Decimal(row["amount"]):
         raise Conflict(
             "bill_not_ready",

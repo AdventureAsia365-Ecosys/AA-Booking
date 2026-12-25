@@ -11,7 +11,8 @@ payout need an ``Idempotency-Key`` header (8-200 characters): the same key with 
 - ``GET /supplier-bills`` (``status`` received / approved / paid / cancelled / open / all, ``supplier_id``, ``case``,
   ``overdue``, ``due_before``, ``due_soon`` and ``approvable=me`` (AA-1159), ``q``) ·
   ``GET /supplier-bills/summary`` (KPIs) ·
-  ``GET /supplier-bills/billable?supplier_id=&case=&q=`` (confirmed bookings a bill can name).
+  ``GET /supplier-bills/billable?supplier_id=&case=&q=`` (bookings a bill can name: confirmed, or cancelled
+  with a cancellation fee).
 - ``POST /supplier-bills`` · ``GET|PATCH /supplier-bills/{id}`` · ``POST /supplier-bills/{id}/approve | cancel``.
 - ``POST /supplier-bills/{id}/payouts`` · ``POST /supplier-payouts/{id}/void``.
 - ``GET /trip-cases/{ref}/supplier-costs``: the case's cost vs billed panel (``bill.read`` + ``pricing.read``); since

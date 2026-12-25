@@ -382,15 +382,21 @@ async def test_billable_bookings() -> None:
         "code": "SB-1",
         "net_amount": "300.00",
         "net_currency": "USD",
+        "status": "cancelled",
+        "supplier_cancel_fee": "25.00",
+        "supplier_cancel_fee_currency": "USD",
         "billed": '[{"currency": "USD", "amount": "100.00"}]',
     }
     conn = ScriptedConn([("FROM booking.supplier_bookings sb LEFT JOIN booking.trip_cases tc", [row])])
     out = await bills.billable(conn, CONTRACTING, supplier=SUP_ID, case="tc-000001", q="room")
     assert out["items"][0]["billed"] == [{"currency": "USD", "amount": "100.00"}]
+    assert (out["items"][0]["status"], out["items"][0]["supplier_cancel_fee"]) == ("cancelled", "25.00")
+    assert "sb.status = 'cancelled' AND sb.supplier_cancel_fee > 0" in conn.calls[0][0]
     assert conn.calls[0][1] == (SUP_ID, "TC-000001", "%room%")
     conn = ScriptedConn([("FROM booking.supplier_bookings sb LEFT JOIN booking.trip_cases tc", [dict(row)])])
     out = await bills.billable(conn, CONTENT, supplier=SUP_ID, case=CASE_ID)
     assert out["items"][0]["net_amount"] is None and "tc.id = $2::uuid" in conn.calls[0][0]
+    assert out["items"][0]["supplier_cancel_fee"] is None  # a supplier net amount too: pricing.read
     with pytest.raises(Invalid):
         await bills.billable(ScriptedConn(), CONTRACTING, supplier="Delta")
 

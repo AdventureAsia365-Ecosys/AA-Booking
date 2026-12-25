@@ -6,7 +6,7 @@
 //
 //   GET    /booking/supplier-bills?status&supplier_id&case&overdue&due_before&due_soon&approvable&q&limit&offset
 //   GET    /booking/supplier-bills/summary                                  KPIs
-//   GET    /booking/supplier-bills/billable?supplier_id&case&q              confirmed bookings a bill can name
+//   GET    /booking/supplier-bills/billable?supplier_id&case&q              bookings a bill can name (confirmed, or cancelled with a fee)
 //   POST   /booking/supplier-bills                     (Idempotency-Key)    enter a bill (received)
 //   GET    /booking/supplier-bills/{id} · PATCH (received: facts + lines; later: notes only)
 //   POST   /booking/supplier-bills/{id}/approve | cancel
@@ -88,7 +88,7 @@ export const APPROVE_BLOCKER_LABEL: Record<ApproveBlocker, string> = {
   not_received: "Only a received bill is approved.",
   permission: "Approving needs the admin role.",
   maker_checker: "You entered this bill or last changed its amounts or lines: another person approves it.",
-  no_lines: "Match the bill to at least one confirmed supplier booking first.",
+  no_lines: "Match the bill to at least one supplier booking first.",
   lines_mismatch: "The lines do not add up to the bill amount yet.",
 };
 
@@ -200,6 +200,10 @@ export interface BillableBooking {
   pax: number | null;
   net_amount: DecimalString | null;
   net_currency: string | null;
+  /** "cancelled": the supplier's cancellation fee is what is billed. */
+  status?: string;
+  supplier_cancel_fee?: DecimalString | null;
+  supplier_cancel_fee_currency?: string | null;
   confirmation_ref: string | null;
   trip_case_id: string;
   trip_case_code: string;
