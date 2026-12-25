@@ -93,8 +93,6 @@ def booking_row(**over: Any) -> dict[str, Any]:
         "requested_at": None,
         "requested_by": None,
         "requested_by_name": None,
-        "supplier_cancel_fee": None,
-        "supplier_cancel_fee_currency": None,
         "confirmed_at": None,
         "confirmed_by": None,
         "confirmed_by_name": None,
