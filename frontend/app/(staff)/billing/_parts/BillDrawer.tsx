@@ -345,11 +345,16 @@ interface LineState {
   amount: string;
 }
 
+/** What AA owes for the booking: its net, or the cancellation fee of a cancelled one. */
+function owed(b: BillableBooking): { amount?: string | null; currency?: string | null } {
+  if (b.status === "cancelled") return { amount: b.supplier_cancel_fee, currency: b.supplier_cancel_fee_currency };
+  return { amount: b.net_amount, currency: b.net_currency };
+}
+
 function suggested(b: BillableBooking, currency: string): string {
-  const cancelled = b.status === "cancelled";
-  const owed = cancelled ? b.supplier_cancel_fee : b.net_amount;
-  if (!owed || ((cancelled ? b.supplier_cancel_fee_currency : b.net_currency) ?? "").trim() !== currency) return "";
-  const net = toCents(owed);
+  const { amount, currency: own } = owed(b);
+  if (!amount || (own ?? "").trim() !== currency) return "";
+  const net = toCents(amount);
   const billed = toCents(b.billed.find((x) => x.currency === currency)?.amount ?? "0");
   if (net === null || billed === null) return "";
   const left = net - billed;

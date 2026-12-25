@@ -384,10 +384,6 @@ async def summary(conn: asyncpg.Connection) -> dict[str, Any]:
     return jsonable({**out, "bills": counts, "month_start": month_start, "today": today})
 
 
-# What the bill line guard takes (supplier_bill_items_guard, bk-110).
-BILLABLE_SQL = "(sb.status = 'confirmed' OR (sb.status = 'cancelled' AND sb.supplier_cancel_fee > 0))"
-
-
 async def billable(
     conn: asyncpg.Connection,
     staff: Staff,
@@ -397,13 +393,14 @@ async def billable(
     q: str | None = None,
     departure: str | None = None,
 ) -> dict[str, Any]:
-    """The bookings of a supplier (optionally of one case, or of one departure's shared costs, AA-1074) a bill can name:
-    confirmed, or cancelled with a cancellation fee above 0 (AA-1364, bk-110: the fee is what is billed); with what bills not cancelled already claim for each (a booking may be billed in parts)."""
+    """Bookings of a supplier (of one case, or one departure's shared costs) a bill can name (bk-110: confirmed, or
+    cancelled with a fee), with what bills not cancelled already claim for each (a booking may be billed in parts)."""
     ident = _uuid(supplier)
     if ident is None:
         raise Invalid("invalid_filter", "supplier is a supplier id")
     args: list[Any] = [ident]
-    where = ["sb.supplier_id = $1::uuid", BILLABLE_SQL, "(tc.id IS NULL OR tc.deleted_at IS NULL)"]
+    owed = "(sb.status = 'confirmed' OR (sb.status = 'cancelled' AND sb.supplier_cancel_fee > 0))"
+    where = ["sb.supplier_id = $1::uuid", owed, "(tc.id IS NULL OR tc.deleted_at IS NULL)"]
     if departure:
         dep = _uuid(departure)
         if dep is None:
@@ -434,16 +431,9 @@ async def billable(
         f" WHERE {' AND '.join(where)} ORDER BY sb.service_date NULLS LAST, sb.code LIMIT 200",  # noqa: S608
         *args,
     )
-    see_net = staff.can("pricing.read")
-    items = []
-    for r in rows:
-        item = dict(r)
-        item["billed"] = _json(item["billed"])
-        if not see_net:
-            item["net_amount"] = item["net_currency"] = None
-            item["supplier_cancel_fee"] = item["supplier_cancel_fee_currency"] = None
-        items.append(item)
-    return jsonable({"items": items})
+    nets = ("net_amount", "net_currency", "supplier_cancel_fee", "supplier_cancel_fee_currency")
+    hidden = {} if staff.can("pricing.read") else dict.fromkeys(nets)
+    return jsonable({"items": [{**dict(r), "billed": _json(r["billed"]), **hidden} for r in rows]})
 
 
 def _json(value: Any) -> Any:
