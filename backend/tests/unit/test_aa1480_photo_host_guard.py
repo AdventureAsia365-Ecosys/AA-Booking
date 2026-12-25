@@ -11,7 +11,10 @@ chooses the photo host. Every API and web source file is scanned, comments left 
 
 from __future__ import annotations
 
+import ast
+import io
 import re
+import tokenize
 from pathlib import Path
 
 import pytest
@@ -31,12 +34,33 @@ CONFIG = {".yml", ".yaml", ".json", ".toml", ".sh"}
 SKIP_DIRS = {"node_modules", ".next", ".venv", "tests", "e2e", "__pycache__", "out", "coverage"}
 
 
+def _python_code(text: str) -> str:
+    """Python source without comments and docstrings, read by the parser: any other string (SQL, a URL) stays."""
+    lines = text.split("\n")
+    for token in tokenize.generate_tokens(io.StringIO(text).readline):
+        if token.type == tokenize.COMMENT:
+            row, col = token.start
+            lines[row - 1] = lines[row - 1][:col]
+    for node in ast.walk(ast.parse(text)):
+        if not isinstance(node, ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef):
+            continue
+        if ast.get_docstring(node, clean=False) is None:
+            continue
+        doc = node.body[0]
+        first, last = doc.lineno - 1, doc.end_lineno - 1
+        before = lines[first].encode()[: doc.col_offset].decode()  # the parser counts columns in bytes
+        after = lines[last].encode()[doc.end_col_offset :].decode()
+        lines[first : last + 1] = [before, *[""] * (last - first)]
+        lines[last] += after
+    return "\n".join(lines)
+
+
 def _strip_comments(text: str, suffix: str) -> str:
-    """The code without whole-line comments and docstrings; a trailing comment stays (stricter)."""
+    """The code without comments and docstrings; in web code one beside code stays (stricter)."""
     if suffix == ".py":
-        text = re.sub(r'(?m)^([ \t]*)"""(?:.|\n)*?"""[ \t]*$', "", text)
-        return re.sub(r"(?m)^[ \t]*#.*$", "", text)
-    text = re.sub(r"(?m)^[ \t]*\{?/\*(?:.|\n)*?\*/\}?[ \t]*$", "", text)
+        return _python_code(text)
+    # A block comment ends at its own first "*/", so a match never runs over code into the next comment.
+    text = re.sub(r"(?m)^[ \t]*\{?/\*(?:(?!\*/)(?:.|\n))*\*/\}?[ \t]*$", "", text)
     return re.sub(r"(?m)^[ \t]*//.*$", "", text)
 
 
@@ -90,6 +114,8 @@ def test_no_source_builds_a_photo_url_on_a_cis_host() -> None:
         ("frontend/lib/x.ts", "const u = cisApiUrl() + path;"),
         ("frontend/lib/config.ts", "export const PHOTO_BASE = DEV_CIS_API_URL;"),
         ("frontend/lib/config.ts", "export const CIS_MEDIA_URL = DEV_CIS_API_URL;"),
+        ("frontend/lib/x.ts", "/* a */ const u = DEV_CIS_API_URL + path;\n/* b */"),
+        ("backend/app/x.py", 'def f(): "doc"; return "https://api-cis.example" + path'),
         (".github/workflows/x.yml", "  CIS_MEDIA_URL: https://photos.example"),
     ],
 )
@@ -97,10 +123,38 @@ def test_the_guard_catches_a_joined_url(rel: str, code: str) -> None:
     assert findings(rel, code)
 
 
+PHOTO_BASE = 'PHOTO_BASE = "https://api-cis.example/content/photos/"'
+
+
+def test_the_guard_reads_the_code_after_a_triple_quoted_constant() -> None:
+    code = f'SQL = """\nSELECT 1\n"""\n{PHOTO_BASE}\n\n\ndef f():\n    """What f does."""\n    return SQL\n'
+    assert len(findings("backend/app/x.py", code)) == 2
+
+
+@pytest.mark.parametrize("rel", ["backend/app/catalog/geo.py", "backend/app/catalog/trip_plans.py"])
+def test_the_guard_reads_every_part_of_the_photo_readers(rel: str) -> None:
+    """A photo base written before any top-level statement or at the end of the real file is found."""
+    text = (ROOT / rel).read_text(encoding="utf-8")
+    lines = text.splitlines()
+    # After the docstring and the __future__ import, which stay first; a decorated function starts at the decorator.
+    starts = [min([n.lineno, *(d.lineno for d in getattr(n, "decorator_list", []))]) for n in ast.parse(text).body[2:]]
+    assert len(starts) > 20
+    missed = [
+        at
+        for at in [*starts, len(lines) + 1]
+        if not findings(rel, "\n".join([*lines[: at - 1], PHOTO_BASE, *lines[at - 1 :]]))
+    ]
+    assert missed == []
+
+
 @pytest.mark.parametrize(
     ("rel", "code"),
     [
         ("backend/app/x.py", '"""The route /content/photos/<id>."""\n# api-cis.example/content/photos\nx = 1'),
+        (
+            "backend/app/x.py",
+            'class A:\n    """Read\n    /content/photos/<id>.\n    """\n\n    x = 1  # content/photos',
+        ),
         ("frontend/lib/x.ts", "// `<CIS API>/content/photos/<id>`\nconst x = photo.url_small;"),
     ],
 )
