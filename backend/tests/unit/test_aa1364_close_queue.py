@@ -27,10 +27,21 @@ def _case(code: str, end: date, currency: str | None = "USD") -> dict[str, Any]:
             "channel": "b2b", "hold_id": f"h-{code}", "billable_total": Decimal("1000.00")}  # fmt: skip
 
 
-def _ev(*reasons: str, bills: list | None = None, invoices: list | None = None, fx: list | None = None) -> dict:
+UNBILLED = {"id": "sb-1", "code": "SB-000031", "status": "confirmed", "supplier_name": "Juniper Cove Tours",
+            "amount": Decimal("30.00"), "currency": "USD"}  # fmt: skip
+
+
+def _ev(
+    *reasons: str,
+    bills: list | None = None,
+    unbilled: list | None = None,
+    invoices: list | None = None,
+    fx: list | None = None,
+) -> dict:
     return {
         "reasons": list(reasons),
         "open_bills": bills or [],
+        "unbilled_bookings": unbilled or [],
         "open_invoices": invoices or [],
         "fx_missing": fx or [],
         "settlement": None if reasons else {"margin": Decimal("10.00")},
@@ -45,6 +56,7 @@ EVALS = {
     "TC-000004": _ev("fx_missing", fx=["NZD"]),
     "TC-000005": _ev("case_currency_missing"),
     "TC-000006": _ev(),
+    "TC-000007": _ev("supplier_not_billed", unbilled=[UNBILLED]),
 }
 
 
@@ -87,16 +99,18 @@ async def test_every_waiting_trip_is_checked_by_the_close_rule_with_its_reasons(
     assert by_code["TC-000004"]["fx_missing"] == ["NZD"]
     assert [r["code"] for r in out["items"] if r["ready"]] == ["TC-000006"]
     assert by_code["TC-000006"]["reasons"] == [] and by_code["TC-000006"]["agency_name"] == "Juniper Cove Travel"
-    assert out["total"] == 6
+    assert by_code["TC-000007"]["unbilled_bookings"][0]["code"] == "SB-000031"
+    assert out["total"] == 7
 
 
 @pytest.mark.asyncio
 async def test_the_counts_cover_every_filter_and_a_row_blocked_twice_counts_under_both(evaluated: list[str]) -> None:
     out = await close_queue.queue(FakeConn())
     assert out["counts"] == {
-        "all": 6,
+        "all": 7,
         "ready": 1,
         "supplier_bills_open": 1,
+        "supplier_not_billed": 1,
         "agency_invoices_open": 1,
         "agency_not_invoiced": 1,
         "agency_not_fully_invoiced": 1,
@@ -111,6 +125,7 @@ async def test_the_counts_cover_every_filter_and_a_row_blocked_twice_counts_unde
     [
         ("ready", ["TC-000006"]),
         ("supplier_bills_open", ["TC-000001"]),
+        ("supplier_not_billed", ["TC-000007"]),
         ("agency_invoices_open", ["TC-000002"]),
         ("agency_not_fully_invoiced", ["TC-000002"]),
         ("fx_missing", ["TC-000004"]),
@@ -122,7 +137,7 @@ async def test_the_reason_filter(evaluated: list[str], reason: str, codes: list[
     out = await close_queue.queue(FakeConn(), reason=reason)
     assert [r["code"] for r in out["items"]] == codes
     assert out["total"] == len(codes)
-    assert out["counts"]["all"] == 6  # the counts stay those of the whole queue
+    assert out["counts"]["all"] == 7  # the counts stay those of the whole queue
 
 
 @pytest.mark.asyncio
@@ -130,7 +145,7 @@ async def test_paging_reads_names_for_the_page_only(evaluated: list[str]) -> Non
     conn = FakeConn()
     out = await close_queue.queue(conn, limit=2, offset=2)
     assert [r["code"] for r in out["items"]] == ["TC-000003", "TC-000004"]
-    assert (out["total"], out["limit"], out["offset"]) == (6, 2, 2)
+    assert (out["total"], out["limit"], out["offset"]) == (7, 2, 2)
     names_args = [args for sql, args in conn.calls if sql is close_queue.NAMES_SQL]
     assert names_args == [(["id-TC-000003", "id-TC-000004"],)]
 
@@ -161,6 +176,7 @@ def test_the_filters_are_the_close_rule_reasons_plus_ready() -> None:
     # every reason the close refuses with on a completed B2B case (case_not_completed never reaches the queue)
     assert set(close_queue.REASONS) == {
         "supplier_bills_open",
+        "supplier_not_billed",
         "agency_invoices_open",
         "agency_not_invoiced",
         "agency_not_fully_invoiced",

@@ -151,7 +151,7 @@ async def test_evaluate_converts_a_second_currency_case_with_its_own_rate() -> N
     assert (s["currency"], s["received"], s["margin"]) == ("GBP", D("800.00"), D("300.00"))
     assert s["fx_basis"]["rates_per_usd"]["EUR"]["source"] == "quote"
     assert s["fx_basis"]["rates_per_usd"]["GBP"]["source"] == "fx_rates"
-    assert set(ev) == {"reasons", "open_bills", "open_invoices", "fx_missing", "settlement"}
+    assert set(ev) == {*case_close.BLOCKER_KEYS, "settlement"}
 
 
 @pytest.mark.asyncio

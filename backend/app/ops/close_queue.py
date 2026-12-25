@@ -6,6 +6,8 @@ close action runs), never a second copy: a row's ``reasons`` are exactly the cod
 with right now, and its open supplier bills and agency invoices name their number.
 
 - ``supplier_bills_open``: a supplier bill of the trip is not paid yet (``open_bills``: code, supplier, amount, due);
+- ``supplier_not_billed``: a supplier booking AA owes money for has no supplier bill (``unbilled_bookings``: code,
+  supplier, amount);
 - ``agency_invoices_open``: an agency invoice that bills the trip is not paid yet (``open_invoices``: number);
 - ``agency_not_invoiced`` / ``agency_not_fully_invoiced``: the agency is not invoiced for the (whole) booking;
 - ``fx_missing`` / ``case_currency_missing``: the final margin cannot be worked out (no approved rate for a currency,
@@ -34,6 +36,7 @@ from app.ops.trip_checks import MAX_PAGE  # the page size cap of the staff board
 
 REASONS = (
     "supplier_bills_open",
+    "supplier_not_billed",
     "agency_invoices_open",
     "agency_not_invoiced",
     "agency_not_fully_invoiced",
@@ -76,6 +79,7 @@ def row_out(case: Any, ev: dict[str, Any]) -> dict[str, Any]:
         "currency": (case["currency"] or "").strip() or None,
         "reasons": list(ev["reasons"]),
         "open_bills": ev["open_bills"],
+        "unbilled_bookings": ev["unbilled_bookings"],
         "open_invoices": ev["open_invoices"],
         "fx_missing": ev["fx_missing"],
         "ready": ready,

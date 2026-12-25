@@ -26,8 +26,8 @@ only the agency's cancel moves it), and a declined line is final (no replacement
 :mod:`app.b2b.auto_accept`): a line the system accepted on the supplier request's yes (no staff member on it) is not
 answered by a person yet, so a pending / requested booking of it may still be cancelled (the line stays confirmed,
 nothing new reaches the agency) and the booking's decline still declines it (the agency then gets ``line.declined``
-after ``line.confirmed``). B2B cases take no uploaded voucher or
-document (DM-6.8, ``app.ops.files``); their agency vouchers are generated (AA-1075, ``app.b2b.vouchers``).
+after ``line.confirmed``). B2B cases take no uploaded voucher or document (DM-6.8, ``app.ops.files``); their agency
+vouchers are generated (``app.b2b.vouchers``).
 
 **Case cancel cascade** (critic B2, B9, AA-1075 bk-14, :func:`on_case_cancelled`): when a case is cancelled (staff,
 or the agency's ``POST /bookings/{id}/cancel``), its pending and requested bookings are cancelled in the same
@@ -56,7 +56,7 @@ from app.auth.staff import Staff
 from app.b2b import auto_accept, desk, supplier_cancels
 from app.errors import Conflict, Forbidden, Invalid, NotFound
 from app.notifications import service as notifications
-from app.ops import component_bookings, item_bookings, request_answers, track
+from app.ops import closed_case, component_bookings, item_bookings, request_answers, track
 from app.ops import files as ops_files
 from app.ops.item_bookings import from_item as _from_item
 from app.ops.item_bookings import item_skip_reason as _item_skip_reason
@@ -551,9 +551,9 @@ async def waive_part(conn: asyncpg.Connection, staff: Staff, ref: str, part_id: 
 # ── Transitions ──────────────────────────────────────────────────────────────
 
 
-async def _lock_for_write(conn: asyncpg.Connection, booking_id: str) -> tuple[Any, Any]:
+async def _lock_for_write(conn: asyncpg.Connection, booking_id: str, *, owes: bool = False) -> tuple[Any, Any]:
     """Lock order: the B2B hold (if linked), the case, the booking. Returns (case, booking). A departure-level booking
-    (AA-1074, bk-045) has no case: its departure row is locked instead and the case is None."""
+    has no case: its departure row is locked instead. ``owes``: AA will owe the supplier, so not on a closed case."""
     first = await _get(conn, booking_id)
     if first["b2b_hold_id"]:
         await conn.execute("SELECT 1 FROM booking.b2b_holds WHERE id = $1::uuid FOR UPDATE", first["b2b_hold_id"])
@@ -562,8 +562,8 @@ async def _lock_for_write(conn: asyncpg.Connection, booking_id: str) -> tuple[An
         case = None
     else:
         case = await lock_case(conn, first["trip_case_id"])
-    row = await _get(conn, first["id"], lock=True)
-    return case, row
+        await closed_case.refuse_cost(conn, case["id"], owes=owes)
+    return case, await _get(conn, first["id"], lock=True)
 
 
 def _ensure_open_or_departure(case: Any) -> None:
@@ -696,7 +696,7 @@ async def confirm(
     ref = (confirmation_ref or "").strip()
     if not ref or len(ref) > 100:
         raise Invalid("confirmation_ref_required", "enter the supplier's confirmation ref (1-100 characters)")
-    case, row = await _lock_for_write(conn, booking_id)
+    case, row = await _lock_for_write(conn, booking_id, owes=True)
     if (
         row["status"] == "confirmed"
         and row["confirmation_ref"] == ref
@@ -804,7 +804,7 @@ async def record_cancel_fee(
     confirmed with it, None = 0). Only on a cancelled booking; ``pricing.read`` too (a net amount)."""
     _need(staff, "pricing.read")
     _check_fee(fee, currency)
-    _case, row = await _lock_for_write(conn, booking_id)
+    _case, row = await _lock_for_write(conn, booking_id, owes=bool(fee))
     if row["status"] != "cancelled":
         raise Conflict(
             "not_cancelled", f"{row['code']} is {row['status']}; a cancellation fee needs a cancelled booking"
@@ -852,7 +852,7 @@ async def cancel(
     _check_fee(fee, currency)
     if fee is not None:
         _need(staff, "pricing.read")
-    case, row = await _lock_for_write(conn, booking_id)
+    case, row = await _lock_for_write(conn, booking_id, owes=bool(fee))
     if row["status"] == "cancelled":
         return await _one_out(conn, staff, row["id"])
     if _b2b_linked(row) and row["b2b_line_status"] == "confirmed" and not await auto_accept.withdrawable(conn, row):

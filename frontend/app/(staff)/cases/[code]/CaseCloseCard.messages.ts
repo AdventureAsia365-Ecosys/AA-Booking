@@ -17,6 +17,9 @@ export const MSG = phrasebook(
       "The final margin of this trip, stored when it was closed.": "The final margin of this trip, stored when it was closed.",
       "What still blocks the close": "What still blocks the close",
       "Supplier bill {0} ({1}) is not paid yet": (...a: unknown[]) => `Supplier bill ${a[0]} (${a[1]}) is not paid yet`,
+      "Supplier booking {0} ({1}) has no supplier bill yet": (...a: unknown[]) => `Supplier booking ${a[0]} (${a[1]}) has no supplier bill yet`,
+      "The cancellation fee of booking {0} ({1}) has no supplier bill yet": (...a: unknown[]) =>
+        `The cancellation fee of booking ${a[0]} (${a[1]}) has no supplier bill yet`,
       "Agency invoice {0} is not paid yet": (...a: unknown[]) => `Agency invoice ${a[0]} is not paid yet`,
       "A draft agency invoice is not issued yet": "A draft agency invoice is not issued yet",
       "The agency has not been invoiced for this booking": "The agency has not been invoiced for this booking",
@@ -51,6 +54,10 @@ export const MSG = phrasebook(
       "The final margin of this trip, stored when it was closed.": "Biên lợi nhuận cuối cùng của chuyến, lưu lúc đóng chuyến.",
       "What still blocks the close": "Những gì còn chặn việc đóng chuyến",
       "Supplier bill {0} ({1}) is not paid yet": (...a: unknown[]) => `Hoá đơn nhà cung cấp ${a[0]} (${a[1]}) chưa thanh toán`,
+      "Supplier booking {0} ({1}) has no supplier bill yet": (...a: unknown[]) =>
+        `Đặt dịch vụ ${a[0]} (${a[1]}) chưa có hoá đơn nhà cung cấp`,
+      "The cancellation fee of booking {0} ({1}) has no supplier bill yet": (...a: unknown[]) =>
+        `Phí huỷ của đặt dịch vụ ${a[0]} (${a[1]}) chưa có hoá đơn nhà cung cấp`,
       "Agency invoice {0} is not paid yet": (...a: unknown[]) => `Hoá đơn đại lý ${a[0]} chưa được thanh toán`,
       "A draft agency invoice is not issued yet": "Một hoá đơn đại lý còn ở dạng nháp, chưa phát hành",
       "The agency has not been invoiced for this booking": "Đại lý chưa được xuất hoá đơn cho booking này",

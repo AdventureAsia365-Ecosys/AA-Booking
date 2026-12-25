@@ -45071,6 +45071,7 @@
                   "enum": [
                     "ready",
                     "supplier_bills_open",
+                    "supplier_not_billed",
                     "agency_invoices_open",
                     "agency_not_invoiced",
                     "agency_not_fully_invoiced",
@@ -45515,7 +45516,7 @@
         ]
       },
       "post": {
-        "description": "AA-1364 (PR-33 step 10): close a completed case once every supplier bill and agency invoice of it is paid; the\nfinal margin is stored with its FX basis and audited. 409 ``case_close_blocked`` lists the open bills.",
+        "description": "AA-1364 (PR-33 step 10): close a completed case once every supplier booking AA owes for is billed and\nevery supplier bill and agency invoice of it is paid; the final margin is stored with its FX basis and audited.\n409 ``case_close_blocked`` lists the open bills and the unbilled supplier bookings.",
         "operationId": "close_case_booking_trip_cases__case_ref__close_post",
         "parameters": [
           {

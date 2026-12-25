@@ -1,7 +1,8 @@
 "use client";
 // app/(staff)/cases/_parts/CloseQueue.tsx — the "To close" tab of the trip case list (Jira PR-33 step 10): every
 // completed agency trip that is not closed yet, oldest end date first, with what still blocks its close (the close's
-// own check, GET /booking/trip-cases/close-queue): a supplier bill not paid yet (its code), an agency invoice not paid
+// own check, GET /booking/trip-cases/close-queue): a supplier bill not paid yet (its code), a
+// supplier booking without a bill (its code), an agency invoice not paid
 // yet (its number), the agency not invoiced for the whole booking, or a missing FX rate or currency, so the final margin
 // cannot be recorded. A row with nothing blocking shows "Close trip" (the same close as the case's Suppliers tab card).
 // Finance and the administrator only (trip_case.approve_close, the close's own permission).
@@ -25,6 +26,7 @@ type Key = keyof typeof MSG.en;
 export const FILTER_LABELS: Record<CloseQueueFilter, Key> = {
   ready: "Ready to close",
   supplier_bills_open: "Supplier bill not paid",
+  supplier_not_billed: "Supplier bill missing",
   agency_invoices_open: "Agency invoice not paid",
   agency_not_invoiced: "Agency not invoiced",
   agency_not_fully_invoiced: "Balance not invoiced",
@@ -33,7 +35,7 @@ export const FILTER_LABELS: Record<CloseQueueFilter, Key> = {
   not_a_b2b_booking: "No confirmed agency booking",
 };
 
-/** The sentence of a reason that has no list of its own (bills, invoices and FX rates are named one by one). */
+/** The sentence of a reason that has no list of its own (bills, bookings, invoices and FX rates are named one by one). */
 const REASON_TEXT: Partial<Record<CloseReason, Key>> = {
   agency_not_invoiced: "The agency has not been invoiced for this booking",
   agency_not_fully_invoiced: "The balance is not invoiced yet",
@@ -56,6 +58,16 @@ function Blockers({ row }: { row: CloseQueueRow }) {
         <li key={b.id} className="flex flex-wrap items-center gap-1.5">
           <span>{t("Supplier bill {0} ({1}) is not paid yet", b.code, b.supplier_name)}</span>
           <Money amount={b.amount} currency={b.currency} className="text-muted" />
+        </li>
+      ))}
+      {row.unbilled_bookings.map((s) => (
+        <li key={s.id} className="flex flex-wrap items-center gap-1.5">
+          <span>
+            {s.status === "cancelled"
+              ? t("The cancellation fee of booking {0} ({1}) has no supplier bill yet", s.code, s.supplier_name)
+              : t("Supplier booking {0} ({1}) has no supplier bill yet", s.code, s.supplier_name)}
+          </span>
+          {s.amount !== null && s.currency !== null && <Money amount={s.amount} currency={s.currency} className="text-muted" />}
         </li>
       ))}
       {row.open_invoices.map((i) => (
