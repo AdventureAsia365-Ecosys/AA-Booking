@@ -110,6 +110,11 @@ def test_summary(created: bool, new: dict[str, Any], changed: list[str], summary
     assert trip_plans._summary(created, new, changed) == summary
 
 
+def first_photo() -> dict[str, Any]:
+    urls = {f"cover_url_{size}": f"https://photos.example/first-{size}" for size in ("large", "medium", "small")}
+    return {"key": "t-1", "path": "/p/first", **urls}
+
+
 DESTINATIONS = "FROM catalog.v_tour_place_name"
 FIRST_PHOTO = "FROM catalog.v_tour_photo"
 FROM_PRICES = "AS u(plan_id)"
@@ -286,15 +291,17 @@ def test_shape_hides_the_supplier_and_from_price_without_pricing_read() -> None:
 def test_list_item_falls_back_to_the_first_photo_and_caps_destinations() -> None:
     extras = {
         "destinations": {"t-1": [f"P{i}" for i in range(12)]},
-        "cover_photo": {"t-1": {"key": "t-1", "path": "/p/first"}},
+        "cover_photo": {"t-1": first_photo()},
         "from_price": {"p-1": {"key": "p-1", "amount": "1450.00", "currency": "USD", "season": None}},
     }
     item = trip_plans._list_item(tour_row(), SALES, extras)
+    assert item["cover_url_small"] == "https://photos.example/first-small"  # the URLs of the photo the path names
     assert item["cover_photo_path"] == "/p/first" and item["destinations"] == [f"P{i}" for i in range(8)]
     assert item["from_price"] == {"amount": "1450.00", "currency": "USD", "basis": "per_person", "season": None}
     assert "first_photo_path" not in item and "from_amount" not in item
-    kept = trip_plans._list_item(tour_row(cover_photo_path="/p/cover"), SALES, extras)
-    assert kept["cover_photo_path"] == "/p/cover"
+    own = {f"cover_url_{size}": f"https://photos.example/own-{size}" for size in ("large", "medium", "small")}
+    kept = trip_plans._list_item(tour_row(cover_photo_path="/p/cover", **own), SALES, extras)
+    assert kept["cover_photo_path"] == "/p/cover" and own.items() <= kept.items()
     bare = trip_plans._list_item(tour_row(), SALES, {"destinations": {}, "cover_photo": {}, "from_price": {}})
     assert bare["destinations"] == [] and bare["cover_photo_path"] is None and bare["from_price"] is None
     unread = trip_plans._list_item(tour_row(), SALES, {"destinations": {"t-1": None}, "cover_photo": {}})
@@ -317,7 +324,7 @@ async def test_list_reads_the_extras_by_tour_id_once_per_page_not_per_row() -> N
         rows,
         total=2,
         destinations=[{"key": "t-1", "places": ["Paro", "Thimphu"]}],
-        photos=[{"key": "t-1", "path": "/p/first"}],
+        photos=[first_photo()],
         prices=[{"key": "p-1", "amount": "1450.00", "currency": "USD", "season": "Low"}],
     )
     out = await trip_plans.list_plans(conn, SALES)

@@ -49,10 +49,6 @@ export const CIS_REVIEW_PATH = "/admin/review";
 /** AA-1394: CIS Tenant 360 of one agency (`/admin/tenants/<tenant id>`), linked from the pilot agencies of her Today. */
 export const cisTenantPath = (tenantId: string) => `/admin/tenants/${encodeURIComponent(tenantId)}`;
 
-/** CIS public API base for catalog photos (contract catalog.tour.v1: GET {base}{path}?size=small|large, no auth).
- *  A constant on Dev; it becomes configurable together with the production hostnames (AA-818). */
-export const CIS_MEDIA_URL = DEV_CIS_API_URL;
-
 /** CIS Platform → Staff: where Booking roles are granted (booking-* Cognito groups, ADR 0006a A1). Staff never sign
  *  in with Google (ADR 0006a A9), so the old NEXT_PUBLIC_GOOGLE_SIGNIN_URL placeholder is gone (AA-680). */
 export const CIS_STAFF_PATH = "/admin/platform/staff";

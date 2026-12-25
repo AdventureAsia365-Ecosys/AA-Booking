@@ -20,6 +20,7 @@ ADMIN = Staff("a-1", None, "Admin", "admin", True, "admin")
 SALES = Staff("u-1", None, "Sales One", "sales", True, "reviewer")
 CONTENT = Staff("u-9", None, "Writer", "content_creator", True, "content")
 PLACE = "d0000000-0000-4000-8000-000000000001"
+TOUR = "aa148000-0000-4000-8000-00000000000a"
 
 
 def place_row(**over: Any) -> dict[str, Any]:
@@ -195,7 +196,8 @@ async def test_list_countries_args_and_areas() -> None:
         ScriptedConn()
         .on("ORDER BY c.name", [country_row(area="Indochina"), country_row(country_code="KH", name="Cambodia")])
         .on("d.country_iso2 IS NULL GROUP BY d.country", [{"name": "Nowhere", "destinations": 1}])
-        .on("count(DISTINCT path) AS photos", [{"iso2": "VN", "photos": 7, "cover_photo_path": "/content/photos/v"}])
+        .on("count(DISTINCT path) AS photos", [cover_row("VN", 7, "/content/photos/v", tour_id=TOUR)])
+        .on("SELECT path, url_large", asyncpg.UndefinedColumnError("no url"))
     )
     out = await geo.list_countries(conn, q="viet", status="inactive", area="Indochina")
     assert out["total"] == 2 and out["areas"] == ["Indochina"] and out["unmapped"][0]["name"] == "Nowhere"
@@ -203,6 +205,8 @@ async def test_list_countries_args_and_areas() -> None:
         ("VN", 7, "/content/photos/v"),
         ("KH", 0, None),
     ]
+    # A failed read of the URLs keeps the counts and paths; the page shows its neutral tile.
+    assert [i["cover_url_small"] for i in out["items"]] == [None, None]
     _, args = next((s, a) for s, a in conn.calls if "ORDER BY c.name" in s)
     assert args == ("%viet%", "inactive", "Indochina")
     sql, _ = next((s, a) for s, a in conn.calls if "ORDER BY c.name" in s)
@@ -297,16 +301,27 @@ async def test_countries_come_from_cis_iso_codes_not_booking_country_names() -> 
     assert "d.country_iso2 IS NULL" in unmapped_sql and "booking.countries" not in unmapped_sql
 
 
+def cover_row(iso: str, photos: int, path: str, **owner: str) -> dict[str, Any]:
+    ids = {"cover_destination_id": owner.get("destination_id"), "cover_tour_id": owner.get("tour_id")}
+    return {"iso2": iso, "photos": photos, "cover_photo_path": path, **ids}
+
+
 @pytest.mark.asyncio
 async def test_country_images_count_distinct_cis_photo_paths_of_places_and_tours() -> None:
-    gallery = [{"path": "/content/photos/p1", "caption": "Paro", "destination_id": PLACE}]
+    photo = {"path": "/content/photos/p1", "caption": "Paro", "destination_id": PLACE}
+    gallery = [{**photo, "tour_id": None}]
+    urls = {f"url_{size}": f"https://photos.example/p1-{size}" for size in geo.URL_SIZES}
     conn = (
         country_conn(country_row(country_code="BT", name="Bhutan"))
-        .on("count(DISTINCT path) AS photos", [{"iso2": "BT", "photos": 12, "cover_photo_path": "/content/photos/p1"}])
+        .on("count(DISTINCT path) AS photos", [cover_row("BT", 12, "/content/photos/p1", destination_id=PLACE)])
         .on("SELECT DISTINCT ON (path)", gallery)
+        .on("SELECT path, url_large", [{"path": "/content/photos/p1", **urls}])
     )
     out = await geo.get_country(conn, "bt")
-    assert out["photos"] == 12 and out["cover_photo_path"] == "/content/photos/p1" and out["photo_items"] == gallery
+    assert out["photos"] == 12 and out["cover_photo_path"] == "/content/photos/p1"
+    assert out["photo_items"] == [{**photo, **urls}] and out["cover_url_small"] == urls["url_small"]
+    # The URLs are read by owner, never while ranking every photo (CIS builds a URL per row it returns).
+    assert [a for s, a in conn.calls if "url_" in s and "catalog.v_destination_photo" in s] == [([PLACE], [])] * 2
     sql, args = next((s, a) for s, a in conn.calls if "count(DISTINCT path)" in s)
     assert args == ("BT",) and "AND iso2 = $1" in sql
     assert "FROM catalog.v_destination_photo dp JOIN catalog.v_destination d" in sql

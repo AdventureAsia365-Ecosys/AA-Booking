@@ -29,7 +29,7 @@ const DEST_COLUMNS: ColumnDef<DestinationItem, unknown>[] = [
     accessorKey: "name",
     cell: ({ row }) => (
       <span className="flex min-w-0 items-center gap-3">
-        <CisPhoto path={row.original.cover_photo_path} alt="" className="h-9 w-12 shrink-0 rounded-md" />
+        <CisPhoto url={row.original.cover_url_small} path={row.original.cover_photo_path} alt="" className="h-9 w-12 shrink-0 rounded-md" />
         <span className="truncate text-[13.5px] font-medium text-ink">{row.original.name}</span>
       </span>
     ),
@@ -52,7 +52,7 @@ const TOUR_COLUMNS: ColumnDef<CountryTour, unknown>[] = [
     accessorFn: (r) => r.title ?? "",
     cell: ({ row }) => (
       <span className="flex min-w-0 items-center gap-3">
-        <CisPhoto path={row.original.cover_photo_path} alt="" className="h-9 w-12 shrink-0 rounded-md" />
+        <CisPhoto url={row.original.cover_url_small} path={row.original.cover_photo_path} alt="" className="h-9 w-12 shrink-0 rounded-md" />
         <Link href={`/catalog/trip-plans/${encodeURIComponent(row.original.source_id)}`} className="truncate text-[13.5px] font-medium text-ink hover:underline">
           {row.original.title ?? row.original.source_id}
         </Link>

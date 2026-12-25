@@ -345,7 +345,7 @@ export function TripPlanDetailView({ sourceId, editOnOpen = false }: { sourceId:
               <>
                 <Section title={t("About this tour")} actions={<FromCisTag />}>
                   <div className="flex flex-col gap-4">
-                    <CisPhoto path={p.cover_photo_path} alt={t("{0} cover photo", p.title)} size="large" className="aspect-[16/7] w-full rounded-md" />
+                    <CisPhoto url={p.cover_url_large} path={p.cover_photo_path} alt={t("{0} cover photo", p.title)} className="aspect-[16/7] w-full rounded-md" />
                     {p.subtitle && <p className="text-[15px] font-medium text-ink">{tx(p.subtitle)}</p>}
                     <Prose text={p.summary || p.description} />
                     {highlights.length > 0 && (
@@ -409,7 +409,7 @@ export function TripPlanDetailView({ sourceId, editOnOpen = false }: { sourceId:
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                     {p.photos.map((ph) => (
                       <figure key={ph.photo_id} className="flex min-w-0 flex-col gap-1">
-                        <CisPhoto path={ph.path} alt={ph.place_label ? `${ph.place_label}, ${p.title}` : p.title} className="aspect-[4/3] w-full rounded-md" />
+                        <CisPhoto url={ph.url_small} path={ph.path} alt={ph.place_label ? `${ph.place_label}, ${p.title}` : p.title} className="aspect-[4/3] w-full rounded-md" />
                         {ph.place_label && <figcaption className="truncate text-xs text-muted">{tx(ph.place_label)}</figcaption>}
                       </figure>
                     ))}

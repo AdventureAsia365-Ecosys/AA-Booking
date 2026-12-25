@@ -1,9 +1,10 @@
 "use client";
 // ui/booking/CisPhoto.tsx
-// AA-679 — a CIS catalog photo (catalog.v_tour.cover_photo_path / v_tour_photo.path / v_destination_photo.path), served
-// by the CIS public API: GET {CIS_MEDIA_URL}{path}?size=small|large (contract catalog.tour.v1), which redirects to the
-// CIS photos CDN. A plain lazy <img>: the image is already sized by CIS, so next/image optimisation (and a
-// remotePatterns entry) would only add a hop.
+// AA-679 — a CIS catalog photo. AA-1480: `url` is the finished address of one size as CIS publishes it (API fields
+// `url_small` / `url_large` of a photo, `cover_url_small` / `cover_url_large` of a cover) and is used as sent: which host
+// serves the photos is a CIS setting, so nothing here joins a host and a path. The caller picks the size by the field it
+// passes. `path` is only the photo's identity. A plain lazy <img>: the image is already sized by CIS, so next/image
+// optimisation (and a remotePatterns entry) would only add a hop.
 // AA-996 (Figma audit items 2 and 3): no photo, or a photo that fails to load, renders the same neutral tile of the
 // same box (a soft panel with an optional short label such as an ISO code), never the browser's broken-image glyph or
 // an "image off" icon.
@@ -13,25 +14,22 @@
 // shown (e.g. switch a caption that describes it).
 
 import { useState } from "react";
-import { CIS_MEDIA_URL } from "@/lib/config";
 import { useTx } from "@/ui/local/useTx";
 
-export function cisPhotoUrl(path: string, size: "small" | "large" = "small"): string {
-  return `${CIS_MEDIA_URL}${path.startsWith("/") ? "" : "/"}${path}?size=${size}`;
-}
-
 export function CisPhoto({
+  url,
   path,
   alt,
-  size = "small",
   className = "",
   fallbackLabel,
   fit = "cover",
   onLoadError,
 }: {
+  /** The finished URL of the size to show; no URL = the neutral tile. */
+  url: string | null | undefined;
+  /** The photo's identity (CIS path), remembered when it fails to load; a hand-made cover has none. */
   path: string | null | undefined;
   alt: string;
-  size?: "small" | "large";
   className?: string;
   /** Short text on the neutral tile when there is no photo (an ISO code, "No photo"); empty tile when omitted. */
   fallbackLabel?: string;
@@ -41,9 +39,10 @@ export function CisPhoto({
   onLoadError?: () => void;
 }) {
   const tx = useTx();
-  // The path that failed to load, so a new path (a re-render with another photo) is tried again without an effect.
+  // The photo that failed to load, so another photo (a re-render with a new path) is tried again without an effect.
   const [failed, setFailed] = useState<string | null>(null);
-  if (!path || failed === path) {
+  const id = path || url;
+  if (!url || failed === id) {
     return (
       <span
         role={fallbackLabel ? "img" : undefined}
@@ -59,12 +58,12 @@ export function CisPhoto({
   return (
     // eslint-disable-next-line @next/next/no-img-element -- CIS-served, already sized (see header)
     <img
-      src={tx(cisPhotoUrl(path, size))}
+      src={url}
       alt={alt}
       loading="lazy"
       decoding="async"
       onError={() => {
-        setFailed(path);
+        setFailed(id ?? null);
         onLoadError?.();
       }}
       className={`bg-panel ${fit === "contain" ? "object-contain" : "object-cover"} ${className}`}

@@ -24,7 +24,7 @@ function PlanLine({ plan }: { plan: TripPlanListItem }) {
   const meta = [plan.country, daysNights(plan.duration_days)].filter(Boolean).join(" · ");
   return (
     <span className="flex min-w-0 items-center gap-3">
-      <CisPhoto path={plan.cover_photo_path} alt="" className="h-9 w-12 shrink-0 rounded-md" />
+      <CisPhoto url={plan.cover_url_small} path={plan.cover_photo_path} alt="" className="h-9 w-12 shrink-0 rounded-md" />
       <span className="min-w-0">
         <span className="block truncate text-[13px] font-medium text-ink" title={tx(plan.title)}>
           {tx(plan.title)}

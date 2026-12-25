@@ -18,16 +18,16 @@ export const CIS_PHOTOS_PATH = "/admin/photos";
 
 export function CountryHero({ c }: { c: CountryDetail }) {
   const t = useT(MSG);
-  // The cover path that failed to load: the caption then says there is no photo instead of naming one not on screen.
+  // The cover (its path) that failed to load: the caption then says there is no photo instead of naming one not on screen.
   // Kept per path (like CisPhoto), so a new cover after a refetch is described again without an effect.
   const [failedCover, setFailedCover] = useState<string | null>(null);
-  const cover = c.cover_photo_path && failedCover !== c.cover_photo_path ? c.cover_photo_path : null;
+  const cover = c.cover_url_large && c.cover_photo_path && failedCover !== c.cover_photo_path ? c.cover_photo_path : null;
   const coverCaption = cover ? c.photo_items.find((p) => p.path === cover)?.caption : undefined;
   return (
     <figure className="flex flex-col gap-1.5">
       <CisPhoto
+        url={c.cover_url_large}
         path={c.cover_photo_path}
-        size="large"
         alt={t("{0} cover photo", c.name)}
         fallbackLabel={c.country_code}
         onLoadError={() => setFailedCover(c.cover_photo_path)}
@@ -73,7 +73,7 @@ export function CountryGallery({ c, canOpenCis, onPlace }: { c: CountryDetail; c
                 className="overflow-hidden rounded-md"
                 aria-label={t("Open photo {0}{1}", i + 1, p.caption ? `: ${p.caption}` : "")}
               >
-                <CisPhoto path={p.path} alt="" className="aspect-[4/3] w-full transition-transform hover:scale-[1.03]" />
+                <CisPhoto url={p.url_small} path={p.path} alt="" className="aspect-[4/3] w-full transition-transform hover:scale-[1.03]" />
               </Pressable>
               {p.caption && <p className="mt-1 truncate text-xs text-muted">{tx(p.caption)}</p>}
             </li>
@@ -132,8 +132,8 @@ function Lightbox({
         <div className="relative">
           <CisPhoto
             key={p.path}
+            url={p.url_large}
             path={p.path}
-            size="large"
             alt={p.caption ? `${p.caption}, ${name}` : t("{0} photo {1}", name, index + 1)}
             fallbackLabel={t("No photo")}
             fit="contain"
