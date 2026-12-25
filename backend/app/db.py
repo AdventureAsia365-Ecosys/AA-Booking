@@ -124,6 +124,7 @@ REQUIRED_SCHEMA_VERSIONS: tuple[str, ...] = (
     "bk-107",  # AA-1466: b2b_quote_lines.operating_supplier_id (the DMC of the sale as quoted); MIG-4
     "bk-108",  # AA-1364: trip_case_closures (case close and settlement), closed-case supplier bill guard; MIG-4
     "bk-109",  # AA-1443: subject erasure opening, scope, guards and the archived money rows; MIG-4
+    "bk-110",  # AA-1364: a supplier bill line may name a cancelled booking with a cancellation fee; MIG-4
 )
 REQUIRED_SCHEMA_VERSION = max(REQUIRED_SCHEMA_VERSIONS)
 

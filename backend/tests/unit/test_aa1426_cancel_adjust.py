@@ -428,7 +428,8 @@ async def test_only_the_suppliers_own_fee_confirms_the_line_at_the_cancel(
         calls.append(args)
 
     monkeypatch.setattr(supplier_cancels, "sync_from_booking", _sync)
-    conn = flows.write_conn(flows.booking_row(status="confirmed"), flows.case_row(channel="b2b"), live=0)
+    row = flows.booking_row(status="confirmed", supplier_cancel_fee=None)
+    conn = flows.write_conn(row, flows.case_row(channel="b2b"), live=0)
     await supplier_bookings.cancel(
         conn, ADMIN, flows.SB_ID, reason="Told the DMC", supplier_cancel_fee=fee,
         supplier_cancel_fee_currency=None if fee is None else "USD", fee_confirmed=answered,

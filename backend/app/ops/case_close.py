@@ -6,6 +6,13 @@ an administrator (``trip_case.approve_close``) once its money has moved:
 - every supplier bill of the case (bills of the case, or with a line on one of its supplier bookings; cancelled ones
   aside) is ``paid``: a bill still ``received`` or ``approved`` blocks the close (409 ``case_close_blocked``, the open
   bills listed);
+- every supplier booking of the case whose cost AA owes is billed, else ``supplier_not_billed`` lists them
+  (:data:`UNBILLED_SQL`). Owed: a ``confirmed`` booking (its net), or a ``cancelled`` one with a recorded
+  ``supplier_cancel_fee`` (the fee); a zero amount owes nothing, an unknown net (null) still blocks. Billed: a line of
+  a bill not cancelled names the booking (the notion of the cost panel, :mod:`app.ops.case_costs`). A bill of the case
+  with no line never counts for a booking; it cannot be approved without a line either (bk-030 guard). A booking billed
+  in part counts as billed: the amounts are not compared. A departure's shared booking belongs to no case and never
+  blocks one: its share is the ``shared_cost`` below;
 - the agency is invoiced for the whole booking (a live ``full`` line, or both ``deposit`` and ``balance`` lines, or
   live lines adding up to the booking total as the booking invoices job counts it: the sale less its refunded part)
   and every agency invoice line that bills the case's hold is on a ``paid`` invoice: no line at all blocks with
@@ -103,6 +110,26 @@ SELECT b.id::text AS id, b.code, b.status, b.currency::text AS currency, b.amoun
 """
 BILLS_LOCK_SQL = BILLS_SQL.rstrip() + " FOR SHARE OF b\n"
 
+# The supplier bookings of the case AA owes money for and no live bill names. Read after the case row and the bills are
+# locked: a confirm, a cancel fee and a new bill line all lock the case row first, so the close sees them or they wait
+# for it (and are then refused, app.ops.closed_case).
+UNBILLED_SQL = """
+SELECT x.id, x.code, x.status, x.supplier_name, x.amount, x.currency
+  FROM (SELECT sb.id::text AS id, sb.code, sb.status, s.company_name AS supplier_name,
+               CASE WHEN sb.status = 'cancelled' THEN sb.supplier_cancel_fee ELSE sb.net_amount END AS amount,
+               CASE WHEN sb.status = 'cancelled' THEN sb.supplier_cancel_fee_currency ELSE sb.net_currency END::text
+                   AS currency
+          FROM booking.supplier_bookings sb
+          JOIN booking.suppliers s ON s.id = sb.supplier_id
+         WHERE sb.trip_case_id = $1::uuid
+           AND (sb.status = 'confirmed' OR (sb.status = 'cancelled' AND sb.supplier_cancel_fee IS NOT NULL))
+           AND NOT EXISTS (SELECT 1 FROM booking.supplier_bill_items it
+                             JOIN booking.supplier_bills b ON b.id = it.bill_id
+                            WHERE it.supplier_booking_id = sb.id AND b.status <> 'cancelled')) x
+ WHERE x.amount IS DISTINCT FROM 0
+ ORDER BY x.code
+"""
+
 INVOICE_LINES_SQL = """
 SELECT i.id::text AS invoice_id, i.number, i.status, i.currency::text AS currency, i.due_date, l.line_no,
        l.line_role, l.amount
@@ -125,6 +152,9 @@ INSERT INTO booking.trip_case_closures (trip_case_id, currency, received, suppli
                                         closed_by)
 VALUES ($1::uuid, $2, $3, $4, $5, $6, $7::jsonb, $8)
 """
+
+
+BLOCKER_KEYS = ("reasons", "open_bills", "unbilled_bookings", "open_invoices", "fx_missing")
 
 
 class FxMissing(Exception):
@@ -379,22 +409,27 @@ def _quote_rate(profit: Any) -> dict[str, Rate]:
     return {cur: (Decimal(profit["fx_rate_per_usd"]), None, "quote")}
 
 
+def _case_reasons(case: Any, found: dict[str, Any], unbilled: list[dict[str, Any]]) -> list[str]:
+    """The reasons to refuse the close, the currency and FX ones aside."""
+    not_invoiced = found["not_invoiced"][0]["reason"] if found["not_invoiced"] else ""
+    checks = (
+        ("not_a_b2b_booking", case["channel"] != "b2b" or not case["hold_id"]),
+        ("case_not_completed", case["status"] != "completed"),
+        ("supplier_bills_open", found["open_bills"]),
+        ("supplier_not_billed", unbilled),
+        ("agency_invoices_open", found["open_invoices"]),
+        (not_invoiced, not_invoiced and case["hold_id"]),
+    )
+    return [reason for reason, blocked in checks if blocked]
+
+
 async def _evaluate(conn: asyncpg.Connection, case: Any, *, lock: bool = False) -> dict[str, Any]:
     """Blockers and, when nothing blocks, the settlement of an open case (``lock``: the bills read FOR SHARE)."""
     bills = [dict(r) for r in await conn.fetch(BILLS_LOCK_SQL if lock else BILLS_SQL, case["id"])]
+    unbilled = [dict(r) for r in await conn.fetch(UNBILLED_SQL, case["id"])]
     lines = [dict(r) for r in await conn.fetch(INVOICE_LINES_SQL, case["hold_id"])] if case["hold_id"] else []
     found = blockers(bills, lines, case["billable_total"])
-    reasons: list[str] = []
-    if case["channel"] != "b2b" or not case["hold_id"]:
-        reasons.append("not_a_b2b_booking")
-    if case["status"] != "completed":
-        reasons.append("case_not_completed")
-    if found["open_bills"]:
-        reasons.append("supplier_bills_open")
-    if found["open_invoices"]:
-        reasons.append("agency_invoices_open")
-    if found["not_invoiced"] and case["hold_id"]:
-        reasons.append(found["not_invoiced"][0]["reason"])
+    reasons = _case_reasons(case, found, unbilled)
     profit = await conn.fetchrow(PROFIT_SQL, case["id"])
     currency = (case["currency"] or (profit["currency"] if profit else None) or "").strip() or None
     settlement = None
@@ -420,6 +455,7 @@ async def _evaluate(conn: asyncpg.Connection, case: Any, *, lock: bool = False) 
     return {
         "reasons": reasons,
         "open_bills": found["open_bills"],
+        "unbilled_bookings": unbilled,
         "open_invoices": found["open_invoices"],
         "fx_missing": missing,
         "settlement": settlement,
@@ -443,19 +479,24 @@ async def preview(conn: asyncpg.Connection, staff: Staff, ref: str) -> dict[str,
             "closed": False,
             "closure": None,
             "can_close": not ev["reasons"] and staff.can(CLOSE_PERMISSION),
-            "blockers": {k: ev[k] for k in ("reasons", "open_bills", "open_invoices", "fx_missing")},
+            "blockers": {k: ev[k] for k in BLOCKER_KEYS},
             "preview": ev["settlement"],
         }
     )
 
 
 def _refusal(ev: dict[str, Any]) -> Conflict:
-    """409 ``case_close_blocked`` in staff wording, with the open bills and invoices."""
+    """409 ``case_close_blocked`` in staff wording, with the open bills, the unbilled bookings and the open
+    invoices."""
     parts: list[str] = []
     if ev["open_bills"]:
         n = len(ev["open_bills"])
         codes = ", ".join(b["code"] for b in ev["open_bills"])
         parts.append(f"{n} supplier bill{'s are' if n > 1 else ' is'} not paid yet ({codes})")
+    if ev["unbilled_bookings"]:
+        n = len(ev["unbilled_bookings"])
+        names = ", ".join(f"{b['code']} {b['supplier_name']}" for b in ev["unbilled_bookings"])
+        parts.append(f"{n} supplier booking{'s have' if n > 1 else ' has'} no supplier bill yet ({names})")
     if ev["open_invoices"]:
         n = len(ev["open_invoices"])
         names = ", ".join(i["number"] or "draft" for i in ev["open_invoices"])
@@ -474,6 +515,7 @@ def _refusal(ev: dict[str, Any]) -> Conflict:
         message,
         reasons=ev["reasons"],
         open_bills=_wire(ev["open_bills"]),
+        unbilled_bookings=_wire(ev["unbilled_bookings"]),
         open_invoices=_wire(ev["open_invoices"]),
         fx_missing=ev["fx_missing"],
     )

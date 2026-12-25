@@ -142,6 +142,7 @@ def test_the_refusal_names_the_open_bills_in_staff_words() -> None:
     ev = {
         "reasons": ["supplier_bills_open"],
         "open_bills": [{"code": "BIL-000010"}, {"code": "BIL-000011"}],
+        "unbilled_bookings": [],
         "open_invoices": [],
         "fx_missing": [],
     }
@@ -149,6 +150,19 @@ def test_the_refusal_names_the_open_bills_in_staff_words() -> None:
     assert err.status_code == 409 and err.code == "case_close_blocked"
     assert err.message == "This trip cannot be closed yet: 2 supplier bills are not paid yet (BIL-000010, BIL-000011)."
     assert err.body()["open_bills"] == ev["open_bills"]
+
+
+def test_the_refusal_names_the_unbilled_supplier_bookings() -> None:
+    booking = {"id": "sb-1", "code": "SB-000031", "status": "confirmed", "supplier_name": "Juniper Cove Tours",
+               "amount": D("30.00"), "currency": "USD"}  # fmt: skip
+    ev = {"reasons": ["supplier_not_billed"], "open_bills": [], "unbilled_bookings": [booking], "open_invoices": [],
+          "fx_missing": []}  # fmt: skip
+    err = case_close._refusal(ev)
+    assert err.code == "case_close_blocked" and err.body()["reasons"] == ["supplier_not_billed"]
+    assert err.message == (
+        "This trip cannot be closed yet: 1 supplier booking has no supplier bill yet (SB-000031 Juniper Cove Tours)."
+    )
+    assert err.body()["unbilled_bookings"] == [{**booking, "amount": "30.00"}]
 
 
 @pytest.mark.parametrize("role", ["admin", "finance"])
@@ -217,7 +231,13 @@ def test_a_paid_deposit_alone_blocks_with_its_own_reason_and_staff_words() -> No
     found = case_close.blockers([], [_line("AAT-2026-000030", "300", role="deposit")], D("1000"))
     assert found["open_invoices"] == []
     assert found["not_invoiced"] == [{"reason": "agency_not_fully_invoiced", "billed": D("300"), "total": D("1000")}]
-    ev = {"reasons": ["agency_not_fully_invoiced"], "open_bills": [], "open_invoices": [], "fx_missing": []}
+    ev = {
+        "reasons": ["agency_not_fully_invoiced"],
+        "open_bills": [],
+        "unbilled_bookings": [],
+        "open_invoices": [],
+        "fx_missing": [],
+    }
     assert case_close._refusal(ev).message == (
         "This trip cannot be closed yet: the agency has not been invoiced for the whole booking yet (the balance is not"
         " billed)."

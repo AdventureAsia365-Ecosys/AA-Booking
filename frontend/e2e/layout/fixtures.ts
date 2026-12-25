@@ -1998,9 +1998,11 @@ function closeQueueRow(i: number): CloseQueueRow {
     agency_name: i % 7 === 3 ? null : `${AGENCY_NAMES[i % 4]} International Partner Office ${i}`,
     sales_name: i % 6 === 5 ? null : `${PERSON_NAMES[i % 4]} ${i}`,
     reasons: (
-      [["supplier_bills_open"], ["agency_invoices_open", "agency_not_fully_invoiced"], ["agency_not_invoiced"], ["fx_missing"], []] as const
+      [["supplier_bills_open", "supplier_not_billed"], ["agency_invoices_open", "agency_not_fully_invoiced"], ["agency_not_invoiced"], ["fx_missing"], []] as const
     )[kind].slice(),
     open_bills: kind === 0 ? [bill(0), bill(1)] : [],
+    unbilled_bookings: kind === 0 ? [{ id: uuid("s", i), code: `SB-${pad(6100 + i, 6)}`, status: i % 2 ? "confirmed" : "cancelled",
+      supplier_name: `${AGENCY_NAMES[i % 4]} Ground Handling and Transport Services`, amount: "640.00", currency: "USD" }] : [],
     open_invoices: kind === 1 ? [{ id: uuid("v", i), number: i % 2 ? `AINV-2026-${pad(300 + i, 5)}` : null, status: i % 2 ? "issued" : "draft",
       currency: "USD", amount: "2450.00", due_date: i % 2 ? "2026-12-05" : null }] : [],
     fx_missing: kind === 3 ? ["NZD", "SGD"] : [],
@@ -2014,7 +2016,7 @@ function closeQueue(query: URLSearchParams): CloseQueuePage {
   const picked = reason ? rows.filter((r) => (reason === "ready" ? r.ready : (r.reasons as string[]).includes(reason))) : rows;
   const limit = Number(query.get("limit") || ROWS);
   const count = (key: string) => rows.filter((r) => (key === "ready" ? r.ready : (r.reasons as string[]).includes(key))).length;
-  const keys = ["ready", "supplier_bills_open", "agency_invoices_open", "agency_not_invoiced", "agency_not_fully_invoiced", "fx_missing",
+  const keys = ["ready", "supplier_bills_open", "supplier_not_billed", "agency_invoices_open", "agency_not_invoiced", "agency_not_fully_invoiced", "fx_missing",
     "case_currency_missing", "not_a_b2b_booking"] as const;
   return { items: picked.slice(0, limit), total: picked.length, limit, offset: 0,
     counts: { all: rows.length, ...Object.fromEntries(keys.map((k) => [k, count(k)])) } as CloseQueuePage["counts"] };

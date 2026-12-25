@@ -1,7 +1,7 @@
 "use client";
 // app/(staff)/cases/[code]/CaseCloseCard.tsx — bk-108 (Jira PR-33 step 10): the close and settlement of a completed B2B
-// trip on its Suppliers tab. Before the close: what still blocks it (supplier bills and agency invoices not paid yet, a
-// missing FX rate) and the margin a close would store; finance and the administrator (trip_case.approve_close) close
+// trip on its Suppliers tab. Before the close: what still blocks it (supplier bills and agency invoices not paid yet, supplier
+// bookings without a bill, a missing FX rate) and the margin a close would store; finance and the administrator (trip_case.approve_close) close
 // it once nothing blocks. After the close: the stored final margin (received from the agency, paid to suppliers, the
 // share of departure costs) and who closed it. Shown only with profit.read (finance, admin). Kept out of
 // SuppliersTab.tsx (file size limit).
@@ -16,7 +16,7 @@ import { Button, ConfirmDialog, DateText, Money, Pill, Section, useCan, useToast
 import { useT } from "@/ui/core/useI18n";
 import { MSG } from "./CaseCloseCard.messages";
 
-// The sentence of each reason that has no list of its own (bills and invoices are listed one by one).
+// The sentence of each reason that has no list of its own (bills, bookings and invoices are listed one by one).
 const REASON_KEY: Partial<Record<CloseReason, keyof typeof MSG.en>> = {
   not_a_b2b_booking: "This trip is not a confirmed agency booking: it has nothing to settle.",
   agency_not_invoiced: "The agency has not been invoiced for this booking",
@@ -80,11 +80,11 @@ function ClosedCard({ d }: { d: CaseClose & { closure: NonNullable<CaseClose["cl
 
 type Blockers = NonNullable<CaseClose["blockers"]>;
 
-/** How many things block the close: each open bill and invoice, a missing FX rate, each other reason. */
+/** How many things block the close: each open bill and invoice, each unbilled booking, a missing FX rate, each other reason. */
 function openCount(b: Blockers | null): number {
   if (!b) return 0;
   const others = b.reasons.filter((r) => REASON_KEY[r]).length;
-  return b.open_bills.length + b.open_invoices.length + (b.fx_missing.length ? 1 : 0) + others;
+  return b.open_bills.length + b.unbilled_bookings.length + b.open_invoices.length + (b.fx_missing.length ? 1 : 0) + others;
 }
 
 function BlockerList({ b }: { b: Blockers }) {
@@ -100,6 +100,16 @@ function BlockerList({ b }: { b: Blockers }) {
               {t("due")} <DateText value={bill.due_date} />
             </span>
           </span>
+        </li>
+      ))}
+      {b.unbilled_bookings.map((s) => (
+        <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
+          <span>
+            {s.status === "cancelled"
+              ? t("The cancellation fee of booking {0} ({1}) has no supplier bill yet", s.code, s.supplier_name)
+              : t("Supplier booking {0} ({1}) has no supplier bill yet", s.code, s.supplier_name)}
+          </span>
+          {s.amount !== null && s.currency !== null && <Money amount={s.amount} currency={s.currency} className="text-muted" />}
         </li>
       ))}
       {b.open_invoices.map((inv) => (

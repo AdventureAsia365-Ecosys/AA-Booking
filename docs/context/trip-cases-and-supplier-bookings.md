@@ -44,13 +44,15 @@
 - **Case close and settlement** (AA-1364, bk-108; PR-33 step 10; `app.ops.case_close`): a `completed` B2B case with a
   confirmed hold is **closed** by finance or the administrator (`trip_case.approve_close`, approve class: never a custom
   role) once every supplier bill of the case (by `trip_case_id` or a line on one of its supplier bookings; cancelled
-  aside) is `paid`, the agency is invoiced for the whole booking (a `full` line, `deposit` + `balance`, or lines adding
+  aside) is `paid`, every supplier booking AA owes money for is billed (else `supplier_not_billed`: a `confirmed`
+  booking, or a `cancelled` one with a `supplier_cancel_fee`, that no line of a live bill names; the fee is billed by a line on the
+  cancelled booking, bk-110; a zero amount owes nothing, an unknown net blocks, a departure's shared booking belongs to no case), the agency is invoiced for the whole booking (a `full` line, `deposit` + `balance`, or lines adding
   up to the booking total; else `agency_not_invoiced` / `agency_not_fully_invoiced`) and every agency invoice line of
   its hold is on a `paid` invoice. `POST
   /booking/trip-cases/{ref}/close` stores one row of `booking.trip_case_closures` (append-only, one per case) and an
   audit row `trip_case.closed` without the money (the case activity feed is `trip_case.read`; the amounts stay
   behind `profit.read`); a new supplier bill on a closed case (or a line on one of its bookings) is 409
-  `trip_case_closed`; otherwise 409 `case_close_blocked` in staff wording with `open_bills`,
+  `trip_case_closed`, and so is confirming a supplier booking of it or recording a supplier's cancellation fee; otherwise 409 `case_close_blocked` in staff wording with `open_bills`, `unbilled_bookings`,
   `open_invoices`, `fx_missing` and `reasons` (or `case_not_completed`, `case_already_closed`, `not_a_b2b_booking`).
   The margin is computed from stored money in the case currency: `received` (paid agency invoice lines of the hold,
   before tax) - `supplier_cost` (paid bills, in full: AA never absorbs a supplier fee, so a loss is stored as a loss;
@@ -66,7 +68,7 @@
 - **Trips waiting to close** (AA-1364 scope item 2; `app.ops.close_queue`): `GET /booking/trip-cases/close-queue`
   (`trip_case.approve_close`, the close's own permission; `reason`, `q` part of the case code, paged) lists every
   completed B2B case without a closure, oldest end date first, each with the close's own check (`case_close._evaluate`,
-  no second copy of the rule): `reasons`, `open_bills` (code, supplier, amount), `open_invoices` (number), `fx_missing`
+  no second copy of the rule): `reasons`, `open_bills` and `unbilled_bookings` (code, supplier, amount), `open_invoices` (number), `fx_missing`
   and `ready` (nothing blocks); `counts` = all, ready and each reason under `q`. Every waiting case is evaluated per
   call (a few reads each), so the filter and the counts see the whole queue. No age threshold. UI: the "To close" tab
   of `/cases` (finance, admin), with the close button on a ready row.

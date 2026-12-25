@@ -10,6 +10,7 @@ export const MSG = phrasebook(
       "To close": "To close",
       "Ready to close": "Ready to close",
       "Supplier bill not paid": "Supplier bill not paid",
+      "Supplier bill missing": "Supplier bill missing",
       "Agency invoice not paid": "Agency invoice not paid",
       "Agency not invoiced": "Agency not invoiced",
       "Balance not invoiced": "Balance not invoiced",
@@ -21,6 +22,9 @@ export const MSG = phrasebook(
       "The trip has no currency, so the margin cannot be recorded": "The trip has no currency, so the margin cannot be recorded",
       "No confirmed agency booking: nothing to settle": "No confirmed agency booking: nothing to settle",
       "Supplier bill {0} ({1}) is not paid yet": (...a: unknown[]) => `Supplier bill ${a[0]} (${a[1]}) is not paid yet`,
+      "Supplier booking {0} ({1}) has no supplier bill yet": (...a: unknown[]) => `Supplier booking ${a[0]} (${a[1]}) has no supplier bill yet`,
+      "The cancellation fee of booking {0} ({1}) has no supplier bill yet": (...a: unknown[]) =>
+        `The cancellation fee of booking ${a[0]} (${a[1]}) has no supplier bill yet`,
       "Agency invoice {0} is not paid yet": (...a: unknown[]) => `Agency invoice ${a[0]} is not paid yet`,
       "A draft agency invoice is not issued yet": "A draft agency invoice is not issued yet",
       "No approved FX rate for {0}, so the margin cannot be recorded": (...a: unknown[]) =>
@@ -51,6 +55,7 @@ export const MSG = phrasebook(
       "To close": "Cần đóng",
       "Ready to close": "Sẵn sàng đóng",
       "Supplier bill not paid": "Hoá đơn nhà cung cấp chưa trả",
+      "Supplier bill missing": "Thiếu hoá đơn nhà cung cấp",
       "Agency invoice not paid": "Hoá đơn đại lý chưa thu",
       "Agency not invoiced": "Chưa xuất hoá đơn cho đại lý",
       "Balance not invoiced": "Chưa xuất hoá đơn phần còn lại",
@@ -63,6 +68,10 @@ export const MSG = phrasebook(
         "Chuyến chưa có tiền tệ nên chưa ghi được biên lợi nhuận",
       "No confirmed agency booking: nothing to settle": "Không có đặt chỗ đại lý đã xác nhận: không có gì để quyết toán",
       "Supplier bill {0} ({1}) is not paid yet": (...a: unknown[]) => `Hoá đơn nhà cung cấp ${a[0]} (${a[1]}) chưa được trả`,
+      "Supplier booking {0} ({1}) has no supplier bill yet": (...a: unknown[]) =>
+        `Đặt dịch vụ ${a[0]} (${a[1]}) chưa có hoá đơn nhà cung cấp`,
+      "The cancellation fee of booking {0} ({1}) has no supplier bill yet": (...a: unknown[]) =>
+        `Phí huỷ của đặt dịch vụ ${a[0]} (${a[1]}) chưa có hoá đơn nhà cung cấp`,
       "Agency invoice {0} is not paid yet": (...a: unknown[]) => `Hoá đơn đại lý ${a[0]} chưa được thanh toán`,
       "A draft agency invoice is not issued yet": "Một hoá đơn đại lý nháp chưa được phát hành",
       "No approved FX rate for {0}, so the margin cannot be recorded": (...a: unknown[]) =>

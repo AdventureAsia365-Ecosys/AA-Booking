@@ -395,8 +395,9 @@ async def get_case_close(case_ref: CaseRef, staff: CanReadClose, pool: Pool) -> 
 
 @router.post("/trip-cases/{case_ref}/close", responses=b2c.GONE_RESPONSE)
 async def close_case(case_ref: CaseRef, staff: CanClose, pool: Pool) -> dict[str, Any]:
-    """AA-1364 (PR-33 step 10): close a completed case once every supplier bill and agency invoice of it is paid; the
-    final margin is stored with its FX basis and audited. 409 ``case_close_blocked`` lists the open bills."""
+    """AA-1364 (PR-33 step 10): close a completed case once every supplier booking AA owes for is billed and
+    every supplier bill and agency invoice of it is paid; the final margin is stored with its FX basis and audited.
+    409 ``case_close_blocked`` lists the open bills and the unbilled supplier bookings."""
     async with pool.acquire() as conn, conn.transaction():
         await b2c.refuse_b2c_case_write(conn, case_ref)  # AA-1037: a b2c case is read-only
         return await case_close.close(conn, staff, case_ref)

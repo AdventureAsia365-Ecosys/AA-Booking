@@ -345,9 +345,16 @@ interface LineState {
   amount: string;
 }
 
+/** What AA owes for the booking: its net, or the cancellation fee of a cancelled one. */
+function owed(b: BillableBooking): { amount?: string | null; currency?: string | null } {
+  if (b.status === "cancelled") return { amount: b.supplier_cancel_fee, currency: b.supplier_cancel_fee_currency };
+  return { amount: b.net_amount, currency: b.net_currency };
+}
+
 function suggested(b: BillableBooking, currency: string): string {
-  if (!b.net_amount || (b.net_currency ?? "").trim() !== currency) return "";
-  const net = toCents(b.net_amount);
+  const { amount, currency: own } = owed(b);
+  if (!amount || (own ?? "").trim() !== currency) return "";
+  const net = toCents(amount);
   const billed = toCents(b.billed.find((x) => x.currency === currency)?.amount ?? "0");
   if (net === null || billed === null) return "";
   const left = net - billed;
@@ -355,7 +362,8 @@ function suggested(b: BillableBooking, currency: string): string {
 }
 
 /** Enter a bill (supplier fixed when opened from a supplier) or edit a received one (facts and lines; notes only once
- *  approved). Lines are the supplier's confirmed bookings; their total must reach the bill amount before approval. */
+ *  approved). Lines are the supplier's confirmed bookings and
+ *  cancelled ones with a cancellation fee; their total must reach the bill amount before approval. */
 export function BillForm({
   open,
   supplier,
@@ -565,13 +573,13 @@ export function BillForm({
 
         {!locked && (
           <div className="flex flex-col gap-2 rounded-md border border-line2 p-3">
-            <span className="text-xs font-semibold text-muted">{t("Bookings this bill covers (confirmed, this supplier)")}</span>
+            <span className="text-xs font-semibold text-muted">{t("Bookings this bill covers (confirmed, or cancelled with a fee, this supplier)")}</span>
             {!supplierId ? (
               <p className="text-xs text-muted">{t("Choose the supplier first.")}</p>
             ) : billable.isLoading ? (
               <p className="text-xs text-muted">{t("Loading bookings…")}</p>
             ) : options.length === 0 ? (
-              <p className="text-xs text-muted">{t("No confirmed booking with this supplier{0}.", caseRef ? ` on ${caseRef}` : "")}</p>
+              <p className="text-xs text-muted">{t("No booking to bill with this supplier{0}.", caseRef ? ` on ${caseRef}` : "")}</p>
             ) : (
               <ul className="flex flex-col divide-y divide-line2">
                 {options.map((o) => {
@@ -595,7 +603,11 @@ export function BillForm({
                         <span className="text-xs text-muted">
                           {o.code} · {o.trip_case_code}
                           {o.service_date ? ` · ${formatDay(o.service_date)}` : ""}
-                          {o.net_amount ? t(" · net {0}", formatMoney(o.net_amount, o.net_currency)) : ""}
+                          {o.status === "cancelled"
+                            ? o.supplier_cancel_fee
+                              ? t(" · cancelled, fee {0}", formatMoney(o.supplier_cancel_fee, o.supplier_cancel_fee_currency ?? null))
+                              : t(" · cancelled, with a fee")
+                            : o.net_amount ? t(" · net {0}", formatMoney(o.net_amount, o.net_currency)) : ""}
                           {o.billed.length ? t(" · already billed {0}", o.billed.map((x) => formatMoney(x.amount, x.currency)).join(" + ")) : ""}
                         </span>
                       </span>
