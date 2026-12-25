@@ -551,9 +551,9 @@ async def waive_part(conn: asyncpg.Connection, staff: Staff, ref: str, part_id: 
 # ── Transitions ──────────────────────────────────────────────────────────────
 
 
-async def _lock_for_write(conn: asyncpg.Connection, booking_id: str, *, owes: bool = False) -> tuple[Any, Any]:
+async def _lock_for_write(conn: asyncpg.Connection, booking_id: str) -> tuple[Any, Any]:
     """Lock order: the B2B hold (if linked), the case, the booking. Returns (case, booking). A departure-level booking
-    has no case: its departure row is locked instead. ``owes``: AA will owe the supplier, so not on a closed case."""
+    has no case: its departure row is locked instead."""
     first = await _get(conn, booking_id)
     if first["b2b_hold_id"]:
         await conn.execute("SELECT 1 FROM booking.b2b_holds WHERE id = $1::uuid FOR UPDATE", first["b2b_hold_id"])
@@ -562,7 +562,6 @@ async def _lock_for_write(conn: asyncpg.Connection, booking_id: str, *, owes: bo
         case = None
     else:
         case = await lock_case(conn, first["trip_case_id"])
-        await closed_case.refuse_cost(conn, case["id"], owes=owes)
     return case, await _get(conn, first["id"], lock=True)
 
 
@@ -696,13 +695,14 @@ async def confirm(
     ref = (confirmation_ref or "").strip()
     if not ref or len(ref) > 100:
         raise Invalid("confirmation_ref_required", "enter the supplier's confirmation ref (1-100 characters)")
-    case, row = await _lock_for_write(conn, booking_id, owes=True)
+    case, row = await _lock_for_write(conn, booking_id)
     if (
         row["status"] == "confirmed"
         and row["confirmation_ref"] == ref
         and voucher_file_id in (None, row["voucher_file_id"])
     ):
         return await _one_out(conn, staff, row["id"])  # the same answer again
+    await closed_case.refuse_cost(conn, case)
     if _b2b_linked(row):
         _need(staff, "b2b_desk.write")
     if voucher_file_id is not None:
@@ -804,7 +804,9 @@ async def record_cancel_fee(
     confirmed with it, None = 0). Only on a cancelled booking; ``pricing.read`` too (a net amount)."""
     _need(staff, "pricing.read")
     _check_fee(fee, currency)
-    _case, row = await _lock_for_write(conn, booking_id, owes=bool(fee))
+    case, row = await _lock_for_write(conn, booking_id)
+    if fee:
+        await closed_case.refuse_cost(conn, case)
     if row["status"] != "cancelled":
         raise Conflict(
             "not_cancelled", f"{row['code']} is {row['status']}; a cancellation fee needs a cancelled booking"
@@ -852,9 +854,11 @@ async def cancel(
     _check_fee(fee, currency)
     if fee is not None:
         _need(staff, "pricing.read")
-    case, row = await _lock_for_write(conn, booking_id, owes=bool(fee))
+    case, row = await _lock_for_write(conn, booking_id)
     if row["status"] == "cancelled":
         return await _one_out(conn, staff, row["id"])
+    if fee:
+        await closed_case.refuse_cost(conn, case)
     if _b2b_linked(row) and row["b2b_line_status"] == "confirmed" and not await auto_accept.withdrawable(conn, row):
         raise Conflict("b2b_line_answered", "the agency was told this line is confirmed; only its cancel moves it")
     if row["status"] not in LIVE:

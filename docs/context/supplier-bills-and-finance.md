@@ -10,7 +10,8 @@
   (unique per supplier among bills not cancelled), currency, amount, issue / due date, optionally one trip case (a
   statement bill spans several), the supplier's document (`POST /booking/ops-files` kind `supplier_bill`, entity the
   bill, while received; never on a bill that touches a B2B case, DM-6.8), and **lines**
-  (`supplier_bill_items`, one per CONFIRMED supplier booking of that supplier, and of the bill's case when it has one).
+  (`supplier_bill_items`, one per CONFIRMED supplier booking of that supplier, or a
+  cancelled one with a cancellation fee above 0 (bk-110), and of the bill's case when it has one).
 - Life: `received` (working draft: facts, lines and document change freely) → `approved` by **another person** than
   the creator and than `facts_edited_by` (the last person who changed the money facts or the lines; set by the guard,
   checked on every line insert, CHECK + guard at approval) (≥ 1 line, lines = amount; checked at once by `supplier_bills_guard`, no deferred trigger) → `paid`, **derived by the
