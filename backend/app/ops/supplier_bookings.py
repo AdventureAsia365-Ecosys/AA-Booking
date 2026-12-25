@@ -557,11 +557,9 @@ async def _lock_for_write(conn: asyncpg.Connection, booking_id: str) -> tuple[An
     first = await _get(conn, booking_id)
     if first["b2b_hold_id"]:
         await conn.execute("SELECT 1 FROM booking.b2b_holds WHERE id = $1::uuid FOR UPDATE", first["b2b_hold_id"])
-    if first["trip_case_id"] is None:
+    case = await lock_case(conn, first["trip_case_id"]) if first["trip_case_id"] else None
+    if case is None:
         await conn.execute("SELECT 1 FROM booking.departures WHERE id = $1::uuid FOR UPDATE", first["departure_id"])
-        case = None
-    else:
-        case = await lock_case(conn, first["trip_case_id"])
     return case, await _get(conn, first["id"], lock=True)
 
 
@@ -805,8 +803,7 @@ async def record_cancel_fee(
     _need(staff, "pricing.read")
     _check_fee(fee, currency)
     case, row = await _lock_for_write(conn, booking_id)
-    if fee:
-        await closed_case.refuse_cost(conn, case)
+    await closed_case.refuse_cost(conn, case, owes=bool(fee))
     if row["status"] != "cancelled":
         raise Conflict(
             "not_cancelled", f"{row['code']} is {row['status']}; a cancellation fee needs a cancelled booking"
@@ -857,8 +854,7 @@ async def cancel(
     case, row = await _lock_for_write(conn, booking_id)
     if row["status"] == "cancelled":
         return await _one_out(conn, staff, row["id"])
-    if fee:
-        await closed_case.refuse_cost(conn, case)
+    await closed_case.refuse_cost(conn, case, owes=bool(fee))
     if _b2b_linked(row) and row["b2b_line_status"] == "confirmed" and not await auto_accept.withdrawable(conn, row):
         raise Conflict("b2b_line_answered", "the agency was told this line is confirmed; only its cancel moves it")
     if row["status"] not in LIVE:
