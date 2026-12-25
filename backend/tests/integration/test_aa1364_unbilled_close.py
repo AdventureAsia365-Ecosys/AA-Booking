@@ -310,4 +310,9 @@ async def test_a_booking_confirmed_during_the_close_cannot_slip_through(
     body = {"reason": "Not needed", "supplier_cancel_fee": "10.00", "supplier_cancel_fee_currency": "USD"}
     fee = await c.post(f"{path}/cancel", json=body, headers=_as(cis, MAKER))
     assert fee.status_code == 409 and fee.json()["detail"] == "trip_case_closed", fee.text
+
+    # a cancel without a fee is allowed on the closed trip; a new fee after it is refused, never dropped silently
+    await _ok(await c.post(f"{path}/cancel", json={"reason": "Not needed"}, headers=_as(cis, MAKER)))
+    dropped = await c.post(f"{path}/cancel", json=body, headers=_as(cis, MAKER))
+    assert dropped.status_code == 409 and dropped.json()["detail"] == "trip_case_closed", dropped.text
     await _ok(await c.post(f"{path}/cancel", json={"reason": "Not needed"}, headers=_as(cis, MAKER)))

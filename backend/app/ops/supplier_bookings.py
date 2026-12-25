@@ -803,7 +803,7 @@ async def record_cancel_fee(
     _need(staff, "pricing.read")
     _check_fee(fee, currency)
     case, row = await _lock_for_write(conn, booking_id)
-    await closed_case.refuse_cost(conn, case, owes=bool(fee))
+    await closed_case.refuse_cost(conn, case, owes=bool(fee) and fee != row["supplier_cancel_fee"])
     if row["status"] != "cancelled":
         raise Conflict(
             "not_cancelled", f"{row['code']} is {row['status']}; a cancellation fee needs a cancelled booking"
@@ -852,9 +852,9 @@ async def cancel(
     if fee is not None:
         _need(staff, "pricing.read")
     case, row = await _lock_for_write(conn, booking_id)
+    await closed_case.refuse_cost(conn, case, owes=bool(fee) and fee != row["supplier_cancel_fee"])
     if row["status"] == "cancelled":
         return await _one_out(conn, staff, row["id"])
-    await closed_case.refuse_cost(conn, case, owes=bool(fee))
     if _b2b_linked(row) and row["b2b_line_status"] == "confirmed" and not await auto_accept.withdrawable(conn, row):
         raise Conflict("b2b_line_answered", "the agency was told this line is confirmed; only its cancel moves it")
     if row["status"] not in LIVE:
