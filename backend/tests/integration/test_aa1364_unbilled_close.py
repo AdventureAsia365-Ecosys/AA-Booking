@@ -282,6 +282,7 @@ async def test_a_booking_confirmed_during_the_close_cannot_slip_through(
     c, cis = client
     case_id, code, sid = paid_trip
     booking = await _booking(world, sid, case_id, "30.00", confirm=False)
+    free = await _booking(world, sid, case_id, "0.00")
 
     # the confirm holds the case row first: the close waits for it, then sees the booking
     async with pool.acquire() as other:
@@ -300,15 +301,8 @@ async def test_a_booking_confirmed_during_the_close_cannot_slip_through(
     await _set(world, booking["id"], "status = 'requested', confirmation_ref = NULL, confirmed_at = NULL")
     await _ok(await c.post(f"/trip-cases/{code}/close", headers=_as(cis, FIN_A)))
     path = f"/supplier-bookings/{booking['id']}"
-    paid = await world.fetchrow(
-        "SELECT id::text AS id, confirmation_ref FROM booking.supplier_bookings"
-        " WHERE trip_case_id = $1::uuid AND status = 'confirmed' LIMIT 1",
-        case_id,
-    )
     again = await c.post(
-        f"/supplier-bookings/{paid['id']}/confirm",
-        json={"confirmation_ref": paid["confirmation_ref"]},
-        headers=_as(cis, MAKER),
+        f"/supplier-bookings/{free['id']}/confirm", json={"confirmation_ref": "JC-9"}, headers=_as(cis, MAKER)
     )
     assert again.status_code == 200, again.text  # a repeat of an answer given before the close adds no cost
     late = await c.post(f"{path}/confirm", json={"confirmation_ref": "JC-10"}, headers=_as(cis, MAKER))
