@@ -149,7 +149,7 @@ function CountryCard({ c, menu }: { c: CountryItem; menu: React.ReactNode }) {
     <li className="flex min-w-0 flex-col rounded-lg border border-line bg-card">
       {/* The cover repeats the title link for the pointer; keyboard and screen readers use the name link below. */}
       <Link href={`/catalog/countries/${c.country_code}`} className="relative block overflow-hidden rounded-t-lg" tabIndex={-1} aria-hidden="true">
-        <CisPhoto path={c.cover_photo_path} alt="" fallbackLabel={c.country_code} className="aspect-[16/7] w-full" />
+        <CisPhoto url={c.cover_url_small} path={c.cover_photo_path} alt="" fallbackLabel={c.country_code} className="aspect-[16/7] w-full" />
         <span className="bk-tabular absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-[11.5px] font-medium text-white">
           <ImageIcon size={12} /> {c.photos === 1 ? t("1 image") : t("{0} images", c.photos)}
         </span>

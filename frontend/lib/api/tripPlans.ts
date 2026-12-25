@@ -16,6 +16,7 @@
 // `source_id` is the stable CIS catalog key (contract catalog.tour.v1), never the CIS `tour_id`.
 
 import { bkGet, bkSend } from "./client";
+import type { CisCoverUrls, CisPhotoUrls } from "./geo";
 import type { Channel } from "./proposals";
 import type { CatalogKeyState, DecimalString, IsoDateTime, OffsetPage, TripCaseDetail, VersionWithItems } from "./types";
 
@@ -44,7 +45,7 @@ export interface PlanSupplier {
   status: "pending" | "active" | "inactive" | null;
 }
 
-export interface TripPlanListItem {
+export interface TripPlanListItem extends CisCoverUrls {
   source_system: "cis";
   source_id: string;
   tour_id: string;
@@ -78,7 +79,7 @@ export interface TripPlanDay {
   places: string[];
 }
 
-export interface TripPlanPhoto {
+export interface TripPlanPhoto extends CisPhotoUrls {
   photo_id: string;
   path: string;
   place_label: string | null;

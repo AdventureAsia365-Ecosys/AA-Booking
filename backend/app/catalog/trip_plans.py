@@ -97,15 +97,19 @@ PLAN_COLUMNS = """
     p.price_hint_amount::text AS price_hint_amount, p.price_hint_currency::text AS price_hint_currency,
     p.price_hint_basis, p.supplier_id::text AS supplier_id
 """
+# The finished URL of each size of the tour's cover (CIS 566): shown as sent, the host is a CIS setting (AA-1480).
+COVER_URLS = ("cover_url_large", "cover_url_medium", "cover_url_small")
+COVER_URL_COLUMNS = ", ".join(f"t.{c}" for c in COVER_URLS)
 LIST_COLUMNS = f"""
     t.source_system, t.source_id, t.tour_id::text AS tour_id, t.sku, t.title, t.country, t.duration_days,
-    t.cover_photo_path, t.photo_count, t.lifecycle_stage, t.updated_at, {PLAN_COLUMNS}
+    t.cover_photo_path, {COVER_URL_COLUMNS}, t.photo_count, t.lifecycle_stage, t.updated_at, {PLAN_COLUMNS}
 """
 DETAIL_COLUMNS = f"""
     t.source_system, t.source_id, t.tour_id::text AS tour_id, t.source_version, t.sku, t.slug, t.title, t.subtitle,
     t.summary, t.description, t.highlights::text AS highlights, t.country, t.duration_raw, t.duration_days,
     t.inclusions, t.exclusions, t.best_time_to_go, t.group_size, t.lifecycle_stage, t.itinerary_text,
-    t.cover_photo_path, t.photo_count, t.published_at, t.updated_at, t.content_hash, {PLAN_COLUMNS},
+    t.cover_photo_path, {COVER_URL_COLUMNS}, t.photo_count, t.published_at, t.updated_at, t.content_hash,
+    {PLAN_COLUMNS},
     p.commercial_notes, p.created_by, cb.name AS created_by_name, p.created_at AS commercial_created_at,
     p.updated_by, ub.name AS updated_by_name, p.updated_at AS commercial_updated_at,
     p.child_age_max, p.infant_age_max
@@ -134,7 +138,8 @@ GROUP BY x.tour_id
 """  # noqa: S608 — constants only, no input
 # The first tour photo of each page row without a CIS cover.
 FIRST_PHOTO_SQL = """
-SELECT DISTINCT ON (ph.tour_id) ph.tour_id::text AS key, ph.path
+SELECT DISTINCT ON (ph.tour_id) ph.tour_id::text AS key, ph.path,
+       ph.url_large AS cover_url_large, ph.url_medium AS cover_url_medium, ph.url_small AS cover_url_small
 FROM catalog.v_tour_photo ph
 WHERE ph.tour_id = ANY($1::uuid[]) AND ph.path IS NOT NULL
 ORDER BY ph.tour_id, ph.position NULLS LAST, ph.path
@@ -410,7 +415,9 @@ def _list_item(row: dict[str, Any], staff: Staff, extras: dict[str, dict[str, An
     raw = dict(row)
     dst, photo, price = extras.get("destinations"), extras.get("cover_photo"), extras.get("from_price")
     found = (photo or {}).get(raw["tour_id"])
-    raw["cover_photo_path"] = raw["cover_photo_path"] or (found["path"] if found else None)
+    if found and not raw["cover_photo_path"]:  # path and URLs of the same photo
+        raw["cover_photo_path"] = found["path"]
+        raw.update({c: found[c] for c in COVER_URLS})
     fp = (price or {}).get(raw["plan_id"]) if raw["plan_id"] else None
     raw.update(
         from_amount=fp["amount"] if fp else None,
@@ -496,6 +503,7 @@ def _orphan_shape(row: Any, staff: Staff) -> dict[str, Any]:
             "country": None,
             "duration_days": None,
             "cover_photo_path": None,
+            **dict.fromkeys(COVER_URLS),
             "photo_count": 0,
             "lifecycle_stage": None,
             "orphaned": True,
@@ -593,11 +601,12 @@ async def get_plan(conn: asyncpg.Connection, staff: Staff, source_id: str) -> di
     tour = await _tour(conn, source_id)
     days = await _days(conn, tour)
     async with catalog_reads():
+        # By tour_id, like the days: only that filter reaches the numbering of the view, so the URLs of the other
+        # tours' photos are not built.
         photos = await conn.fetch(
-            "SELECT photo_id::text AS photo_id, path, place_label, position FROM catalog.v_tour_photo"
-            " WHERE source_system = $1 AND source_id = $2 ORDER BY position LIMIT $3",
-            SOURCE_SYSTEM,
-            source_id,
+            "SELECT photo_id::text AS photo_id, path, place_label, position, url_large, url_medium, url_small"
+            " FROM catalog.v_tour_photo WHERE tour_id = $1::uuid ORDER BY position LIMIT $2",
+            tour["tour_id"],
             MAX_PHOTOS,
         )
     cases = await conn.fetchval(

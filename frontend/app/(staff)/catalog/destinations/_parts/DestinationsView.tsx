@@ -73,7 +73,7 @@ export function DestinationsView() {
       accessorFn: (r) => r.name,
       cell: ({ row }) => (
         <span className="flex min-w-0 items-center gap-3">
-          <CisPhoto path={row.original.cover_photo_path} alt="" className="h-10 w-14 shrink-0 rounded-md" />
+          <CisPhoto url={row.original.cover_url_small} path={row.original.cover_photo_path} alt="" className="h-10 w-14 shrink-0 rounded-md" />
           <span className="min-w-0">
             <span className="block max-w-[260px] truncate text-[13.5px] font-medium text-ink" title={row.original.name}>
               {row.original.name}

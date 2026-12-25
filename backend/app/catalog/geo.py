@@ -12,8 +12,10 @@
   (``v_destination_photo``) plus the photos of its tours that are not tied to a place, or tied to a place without a
   resolved country (``v_tour_photo``). Its ``cover_photo_path`` is the cover of its best-covered place (else of its
   best-covered tour); the detail adds ``photo_items``, the first ``MAX_COUNTRY_PHOTOS`` distinct photos, cover first.
-  All of it fails soft (0, no cover, no items; logged) when CIS does not serve those views. A country without a CIS
-  Drive photo folder (Dev: Vietnam, Japan, India…) has 0 here: CIS has no photo for it (AA-996 fix slice 3 notes).
+  Every photo and cover also carries the URL of each size as CIS publishes it (``url_*`` / ``cover_url_*``, CIS 566):
+  no code here or in the admin joins a host and a path (AA-1480). All of it fails soft (0, no cover, no items; logged)
+  when CIS does not serve those views. A country without a CIS Drive photo folder (Dev: Vietnam, Japan, India…) has 0
+  here: CIS has no photo for it (AA-996 fix slice 3 notes).
 - **Booking state** (bk-029): ``booking.destination_profiles`` and ``booking.country_profiles`` hold the status
   (``active`` | ``inactive``), area (countries), internal notes and the deactivation reason. No row = active.
   Deactivate / Activate is the soft replacement of the Figma "Delete / Unpublish" dialogs: nothing is ever deleted.
@@ -75,6 +77,7 @@ HIDDEN_SQL = "(rd.keeper_id IS NOT NULL OR d.geo_status = 'suspect')"
 DEST_COLUMNS = f"""
     d.destination_id::text AS destination_id, d.name, d.country, d.country_iso2::text AS country_code,
     d.lat::float8 AS lat, d.lng::float8 AS lng, d.cover_photo_path, d.cover_image_url, d.photo_count,
+    d.cover_url_large, d.cover_url_medium, d.cover_url_small,
     coalesce(p.status, 'active') AS status, p.status_reason, p.internal_notes, p.updated_at AS profile_updated_at,
     p.updated_by AS profile_updated_by, ub.name AS profile_updated_by_name,
     coalesce({HIDDEN_SQL}, false) AS hidden_from_customers, {HIDDEN_REASON_SQL} AS hidden_reason,
@@ -182,7 +185,8 @@ async def _destination_photos(conn: asyncpg.Connection, destination_id: str) -> 
     try:
         async with conn.transaction():
             rows = await conn.fetch(
-                "SELECT photo_id::text AS photo_id, path, position FROM catalog.v_destination_photo"
+                "SELECT photo_id::text AS photo_id, path, position, url_large, url_medium, url_small"
+                " FROM catalog.v_destination_photo"
                 " WHERE destination_id = $1::uuid ORDER BY position NULLS LAST, photo_id LIMIT $2",
                 destination_id,
                 MAX_PHOTOS,
@@ -288,11 +292,11 @@ COUNTRY_LISTED = "(dest.iso2 IS NOT NULL OR tours.iso2 IS NOT NULL OR p.country_
 PHOTO_UNION = """
     SELECT d.country_iso2::text AS iso2, dp.path, 0 AS kind,
            count(*) OVER (PARTITION BY dp.destination_id) AS owner_photos, dp.destination_id::text AS owner,
-           dp.position, d.name AS caption, dp.destination_id::text AS destination_id
+           dp.position, d.name AS caption, dp.destination_id::text AS destination_id, NULL::text AS tour_id
     FROM catalog.v_destination_photo dp JOIN catalog.v_destination d ON d.destination_id = dp.destination_id
     UNION ALL
     SELECT c.iso2::text, tp.path, 1, count(*) OVER (PARTITION BY tp.source_system, tp.source_id), tp.source_id,
-           tp.position, coalesce(tp.place_label, t.title), NULL
+           tp.position, coalesce(tp.place_label, t.title), NULL, tp.tour_id::text
     FROM catalog.v_tour_photo tp
     JOIN catalog.v_tour t ON t.source_system = tp.source_system AND t.source_id = tp.source_id
     JOIN catalog.v_country c ON lower(c.name) = lower(t.country)
@@ -302,10 +306,12 @@ PHOTO_UNION = """
 """
 PHOTO_RANK = "kind, owner_photos DESC, owner, position NULLS LAST, path"
 
-# Distinct photo files per country (CIS 290 points every copy of one file at one path) and its cover path. ``{only}``
-# narrows it to one country (``AND iso2 = $1``) or is empty.
+# Distinct photo files per country (CIS 290 points every copy of one file at one path), its cover path and the place or
+# tour the cover belongs to. ``{only}`` narrows it to one country (``AND iso2 = $1``) or is empty.
 COUNTRY_PHOTOS = f"""
-SELECT iso2, count(DISTINCT path) AS photos, (array_agg(path ORDER BY {PHOTO_RANK}))[1] AS cover_photo_path
+SELECT iso2, count(DISTINCT path) AS photos, (array_agg(path ORDER BY {PHOTO_RANK}))[1] AS cover_photo_path,
+       (array_agg(destination_id ORDER BY {PHOTO_RANK}))[1] AS cover_destination_id,
+       (array_agg(tour_id ORDER BY {PHOTO_RANK}))[1] AS cover_tour_id
 FROM ({PHOTO_UNION}) ph
 WHERE iso2 IS NOT NULL AND path IS NOT NULL {{only}}
 GROUP BY iso2
@@ -313,8 +319,8 @@ GROUP BY iso2
 
 # The first ``$2`` distinct photos of one country, cover first (the country page gallery and drawer strip).
 COUNTRY_PHOTO_ITEMS = f"""
-SELECT path, caption, destination_id FROM (
-    SELECT DISTINCT ON (path) path, caption, destination_id, kind, owner_photos, owner, position
+SELECT path, caption, destination_id, tour_id FROM (
+    SELECT DISTINCT ON (path) path, caption, destination_id, tour_id, kind, owner_photos, owner, position
     FROM ({PHOTO_UNION}) ph
     WHERE iso2 = $1 AND path IS NOT NULL
     ORDER BY path, kind, owner_photos DESC, owner, position NULLS LAST
@@ -323,12 +329,42 @@ ORDER BY {PHOTO_RANK}
 LIMIT $2
 """  # noqa: S608 — constant fragments only
 
+# The URLs of the photos of some places ($1) and tours ($2). The two reads above rank every photo CIS has; the URLs are
+# read after, by the key that reaches the views' numbering, so CIS builds them only for the photos of the owners shown.
+PHOTO_URLS = """
+SELECT path, url_large, url_medium, url_small FROM catalog.v_destination_photo WHERE destination_id = ANY($1::uuid[])
+UNION ALL
+SELECT path, url_large, url_medium, url_small FROM catalog.v_tour_photo WHERE tour_id = ANY($2::uuid[])
+"""
+URL_SIZES = ("large", "medium", "small")
+
 PHOTO_ERRORS = (*CATALOG_ERRORS, asyncpg.UndefinedColumnError)
 
 
+async def _photo_urls(
+    conn: asyncpg.Connection, destination_ids: list[str | None], tour_ids: list[str | None]
+) -> dict[str, asyncpg.Record]:
+    """``{path: row with url_*}`` of the photos of these places and tours, or ``{}`` when it cannot be read (the photos
+    then have no URL and the page shows its neutral tile). One path is one file, so any owner gives the same URLs."""
+    places, tours = sorted({i for i in destination_ids if i}), sorted({i for i in tour_ids if i})
+    if not places and not tours:
+        return {}
+    try:
+        async with conn.transaction():
+            rows = await conn.fetch(PHOTO_URLS, places, tours)
+    except PHOTO_ERRORS as exc:
+        log.warning("catalog photo URLs unreadable, photos sent without a URL: %s", type(exc).__name__)
+        return {}
+    return {r["path"]: r for r in rows}
+
+
+def _urls(row: Any, prefix: str = "url") -> dict[str, str | None]:
+    return {f"{prefix}_{size}": row[f"url_{size}"] if row else None for size in URL_SIZES}
+
+
 async def _country_photos(conn: asyncpg.Connection, iso: str | None = None) -> dict[str, dict[str, Any]]:
-    """``{iso2: {"photos": n, "cover_photo_path": path}}``; ``{}`` (every country 0, no cover) when CIS does not serve
-    the photo views."""
+    """``{iso2: {"photos": n, "cover_photo_path": path, "cover_url_*": url}}``; ``{}`` (every country 0, no
+    cover) when CIS does not serve the photo views."""
     try:
         async with conn.transaction():
             if iso is None:
@@ -338,7 +374,15 @@ async def _country_photos(conn: asyncpg.Connection, iso: str | None = None) -> d
     except PHOTO_ERRORS as exc:
         log.warning("catalog photo views unreadable, country photo counts omitted: %s", type(exc).__name__)
         return {}
-    return {r["iso2"]: {"photos": r["photos"], "cover_photo_path": r["cover_photo_path"]} for r in rows}
+    urls = await _photo_urls(conn, [r["cover_destination_id"] for r in rows], [r["cover_tour_id"] for r in rows])
+    return {
+        r["iso2"]: {
+            "photos": r["photos"],
+            "cover_photo_path": r["cover_photo_path"],
+            **_urls(urls.get(r["cover_photo_path"]), "cover_url"),
+        }
+        for r in rows
+    }
 
 
 async def _country_photo_items(conn: asyncpg.Connection, iso: str) -> list[dict[str, Any]]:
@@ -349,12 +393,14 @@ async def _country_photo_items(conn: asyncpg.Connection, iso: str) -> list[dict[
     except PHOTO_ERRORS as exc:
         log.warning("catalog photo views unreadable, country photos omitted: %s", type(exc).__name__)
         return []
-    return [dict(r) for r in rows]
+    urls = await _photo_urls(conn, [r["destination_id"] for r in rows], [r["tour_id"] for r in rows])
+    return [{**{k: r[k] for k in ("path", "caption", "destination_id")}, **_urls(urls.get(r["path"]))} for r in rows]
 
 
 def _with_photos(row: dict[str, Any], photos: dict[str, dict[str, Any]]) -> dict[str, Any]:
     found = photos.get(row["country_code"]) or {}
-    return {**row, "photos": found.get("photos", 0), "cover_photo_path": found.get("cover_photo_path")}
+    cover = {k: found.get(k) for k in ("cover_photo_path", *(f"cover_url_{size}" for size in URL_SIZES))}
+    return {**row, "photos": found.get("photos", 0), **cover}
 
 
 async def list_countries(
@@ -423,6 +469,7 @@ async def get_country(conn: asyncpg.Connection, iso: str) -> dict[str, Any]:
         tours = await conn.fetch(
             """
             SELECT t.source_id, t.title, t.sku, t.duration_days, t.cover_photo_path,
+                   t.cover_url_large, t.cover_url_medium, t.cover_url_small,
                    coalesce(tp.sellable, false) AS sellable
             FROM catalog.v_tour t
             LEFT JOIN booking.trip_plans tp ON tp.source_system = t.source_system AND tp.source_id = t.source_id

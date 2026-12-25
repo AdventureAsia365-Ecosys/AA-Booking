@@ -181,10 +181,10 @@ async def test_countries_list_detail_and_update(
     assert [d["name"] for d in vn["destination_items"]] == ["Hanoi", "Hoi An"] and vn["photos"] == 3
     # Gallery: each path once, cover first (places by coverage, then tours), captioned by place or tour.
     assert vn["cover_photo_path"] == "/content/photos/a"
-    assert vn["photo_items"] == [
-        {"path": "/content/photos/a", "caption": "Hanoi", "destination_id": HANOI},
-        {"path": "/content/photos/b", "caption": "Hanoi", "destination_id": HANOI},
-        {"path": "/content/photos/c", "caption": "Northern Vietnam", "destination_id": None},
+    assert [(p["path"], p["caption"], p["destination_id"]) for p in vn["photo_items"]] == [
+        ("/content/photos/a", "Hanoi", HANOI),
+        ("/content/photos/b", "Hanoi", HANOI),
+        ("/content/photos/c", "Northern Vietnam", None),
     ]
     la_detail = (await c.get("/catalog/geo/countries/LA", headers=content)).json()
     assert [p["path"] for p in la_detail["photo_items"]] == ["/content/photos/d", "/content/photos/e"]

@@ -20,6 +20,20 @@ export type GeoStatus = "active" | "inactive";
 export type HiddenReason = "location_unconfirmed" | "merged";
 export type CustomerVisibility = "shown" | "hidden";
 
+/** AA-1480: the finished URL of each size of a cover, as CIS publishes it. Use it as sent; null = no photo to show. */
+export interface CisCoverUrls {
+  cover_url_large: string | null;
+  cover_url_medium: string | null;
+  cover_url_small: string | null;
+}
+
+/** AA-1480: the same for one photo of a gallery. */
+export interface CisPhotoUrls {
+  url_large: string | null;
+  url_medium: string | null;
+  url_small: string | null;
+}
+
 /** Booking state, shared by countries and destinations. */
 export interface GeoState {
   status: GeoStatus;
@@ -30,7 +44,7 @@ export interface GeoState {
   profile_updated_by_name: string | null;
 }
 
-export interface DestinationItem extends GeoState {
+export interface DestinationItem extends GeoState, CisCoverUrls {
   destination_id: string;
   name: string;
   /** CIS country name (text, not ISO). */
@@ -49,7 +63,7 @@ export interface DestinationItem extends GeoState {
   merged_into: string | null;
 }
 
-export interface DestinationPhoto {
+export interface DestinationPhoto extends CisPhotoUrls {
   photo_id: string;
   path: string;
   position: number | null;
@@ -86,7 +100,7 @@ export interface DestinationQuery {
   offset?: number;
 }
 
-export interface CountryItem extends GeoState {
+export interface CountryItem extends GeoState, CisCoverUrls {
   country_code: string;
   name: string;
   destinations: number;
@@ -101,7 +115,7 @@ export interface CountryItem extends GeoState {
   booking_reference: boolean;
 }
 
-export interface CountryTour {
+export interface CountryTour extends CisCoverUrls {
   source_id: string;
   title: string | null;
   sku: string | null;
@@ -110,8 +124,8 @@ export interface CountryTour {
   sellable: boolean;
 }
 
-/** One CIS photo of a country (gallery order: the cover first). Build the URL with `cisPhotoUrl(path)`. */
-export interface CountryPhoto {
+/** One CIS photo of a country (gallery order: the cover first). `path` is its identity. */
+export interface CountryPhoto extends CisPhotoUrls {
   path: string;
   /** Place name, else the tour photo's place label or the tour title. */
   caption: string | null;

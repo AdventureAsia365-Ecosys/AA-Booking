@@ -116,7 +116,8 @@
   KPIs, add / edit form with the CIS place typeahead, detail with Profile + Contracts + Rates tabs (AA-823: rates per
   contract, editable while the contract is a draft); Bookings / Bills tabs are frames), `/catalog/trip-plans` (S237,
   AA-679: list, detail with CIS days / photos tagged "From CIS", commercial drawer, "Use for trip case" modal; CIS
-  photos load from the CIS public API, `lib/config.ts` `CIS_MEDIA_URL`), `/hotels` (S237, AA-823; AA-1325: the table
+  photos load from the URL the API passes on from CIS, whose photo host is a CIS setting (AA-1480: no code joins a host
+  and a path, guard `tests/unit/test_aa1480_photo_host_guard.py`)), `/hotels` (S237, AA-823; AA-1325: the table
   by default with a Sellable column, the photo grid at `?view=grid`, the drawer `?hotel=HTL-…` a one-screen quick look,
   and the hotel page `/hotels/{HTL-…}` with tabs Overview (facts, CIS content, supplier photos, recent activity),
   Rooms, Suppliers and Rates) and `/services` + `/services/{SVC-…}` (S237, AA-823; AA-1326: a Sellable column and the

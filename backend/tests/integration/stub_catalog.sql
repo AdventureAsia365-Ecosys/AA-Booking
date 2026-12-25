@@ -46,6 +46,9 @@ CREATE TABLE IF NOT EXISTS catalog.v_tour (
 );
 -- AA-1473: CIS 359 appends text_updated_at (the last Master publish of the served text); a tour sync check reads it.
 ALTER TABLE catalog.v_tour ADD COLUMN IF NOT EXISTS text_updated_at TIMESTAMPTZ;
+-- AA-1480: CIS 566 appends the finished URLs of the cover (and url_* on the photo views below). A test writes them.
+ALTER TABLE catalog.v_tour ADD COLUMN IF NOT EXISTS cover_url_large TEXT,
+    ADD COLUMN IF NOT EXISTS cover_url_medium TEXT, ADD COLUMN IF NOT EXISTS cover_url_small TEXT;
 
 -- The parsed itinerary days. ord keeps insertion order: a repeated (tour, day) keeps the LAST block, like CIS 289.
 CREATE TABLE IF NOT EXISTS catalog.stub_parsed_day (
@@ -91,7 +94,10 @@ CREATE TABLE IF NOT EXISTS catalog.v_tour_photo (
     width           INTEGER,
     height          INTEGER,
     position        BIGINT,
-    updated_at      TIMESTAMPTZ
+    updated_at      TIMESTAMPTZ,
+    url_large       TEXT,
+    url_medium      TEXT,
+    url_small       TEXT
 );
 
 CREATE TABLE IF NOT EXISTS catalog.v_destination_photo (
@@ -103,7 +109,10 @@ CREATE TABLE IF NOT EXISTS catalog.v_destination_photo (
     width           INTEGER,
     height          INTEGER,
     position        BIGINT,
-    updated_at      TIMESTAMPTZ
+    updated_at      TIMESTAMPTZ,
+    url_large       TEXT,
+    url_medium      TEXT,
+    url_small       TEXT
 );
 
 -- CIS 279: catalog.v_country (every ISO 3166-1 entry; a few rows here) and v_destination.country_iso2 (CIS resolves a
@@ -137,20 +146,30 @@ CREATE TABLE IF NOT EXISTS catalog.stub_destination_state (
     geo_status      TEXT NOT NULL DEFAULT 'ok',
     duplicate_of    UUID
 );
+-- AA-1480: a cover URL a person typed by hand in CIS (destinations.cover_image_url on another host).
+ALTER TABLE catalog.stub_destination_state ADD COLUMN IF NOT EXISTS hand_made_cover TEXT;
 
+-- The cover is the photo at position 1; its URLs are a hand-made cover when there is one (CIS 566).
 CREATE OR REPLACE VIEW catalog.v_destination AS
 SELECT 'cis'::text AS source_system, d.id::text AS source_id, d.id AS destination_id, d.name, d.country,
-       d.lat, d.lng, NULL::text AS cover_photo_path, NULL::text AS cover_image_url, 0::bigint AS photo_count,
+       d.lat, d.lng, ph.path AS cover_photo_path, st.hand_made_cover AS cover_image_url, 0::bigint AS photo_count,
        now() AS created_at, now() AS updated_at, d.country_iso2,
-       coalesce((SELECT s.geo_status FROM catalog.stub_destination_state s WHERE s.destination_id = d.id), 'ok')
-           AS geo_status
+       coalesce(st.geo_status, 'ok') AS geo_status,
+       coalesce(st.hand_made_cover, ph.url_large) AS cover_url_large,
+       coalesce(st.hand_made_cover, ph.url_medium) AS cover_url_medium,
+       coalesce(st.hand_made_cover, ph.url_small) AS cover_url_small
 FROM (VALUES
     ('d0000000-0000-4000-8000-000000000001'::uuid, 'Hanoi', 'Vietnam', 21.03::float8, 105.85::float8, 'VN'::char(2)),
     ('d0000000-0000-4000-8000-000000000002'::uuid, 'Luang Prabang', 'Laos', 19.89::float8, 102.13::float8, 'LA'),
     ('d0000000-0000-4000-8000-000000000003'::uuid, 'Hoi An', 'Vietnam', 15.88::float8, 108.33::float8, 'VN'),
     ('d0000000-0000-4000-8000-000000000004'::uuid, 'Atlantis', 'Nowhere', 0::float8, 0::float8, NULL),
     ('d0000000-0000-4000-8000-000000000005'::uuid, 'Lahore', 'Pakistan', 31.55::float8, 74.34::float8, 'PK')
-) AS d (id, name, country, lat, lng, country_iso2);
+) AS d (id, name, country, lat, lng, country_iso2)
+LEFT JOIN catalog.stub_destination_state st ON st.destination_id = d.id
+LEFT JOIN LATERAL (
+    SELECT p.path, p.url_large, p.url_medium, p.url_small FROM catalog.v_destination_photo p
+    WHERE p.destination_id = d.id AND p.position = 1 LIMIT 1
+) ph ON true;
 
 -- CIS 257: a merged destination id -> its keeper (the merged row stays in v_destination).
 CREATE OR REPLACE VIEW catalog.v_destination_redirect AS

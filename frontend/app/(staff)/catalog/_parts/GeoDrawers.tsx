@@ -63,17 +63,20 @@ function apiMessage(err: unknown): string | null {
   return (err as Error).message;
 }
 
+/** One photo of a drawer: its identity (CIS path; none for a hand-made cover) and the finished URL of the small size. */
+type StripPhoto = { path: string | null; url: string | null };
+
 /** A read-only strip of CIS photo thumbnails (first `max`, then a "+N" tile up to `total`). Empty = nothing. */
-export function PhotoStrip({ paths, total, name, max = 6 }: { paths: string[]; total: number; name: string; max?: number }) {
+export function PhotoStrip({ photos, total, name, max = 6 }: { photos: StripPhoto[]; total: number; name: string; max?: number }) {
   const t = useT(MSG);
-  if (paths.length === 0) return null;
-  const shown = paths.slice(0, max);
-  const more = Math.max(total, paths.length) - shown.length;
+  if (photos.length === 0) return null;
+  const shown = photos.slice(0, max);
+  const more = Math.max(total, photos.length) - shown.length;
   return (
     <ul className="grid grid-cols-6 gap-1.5" aria-label={t("{0} photos from CIS", name)} data-testid="geo-photo-strip">
-      {shown.map((path, i) => (
+      {shown.map(({ path, url }, i) => (
         <li key={`${path}-${i}`} className="relative min-w-0">
-          <CisPhoto path={path} alt={t("{0} photo {1}", name, i + 1)} className="aspect-square w-full rounded-md" />
+          <CisPhoto url={url} path={path} alt={t("{0} photo {1}", name, i + 1)} className="aspect-square w-full rounded-md" />
           {more > 0 && i === shown.length - 1 && (
             <span className="bk-tabular absolute inset-0 grid place-items-center rounded-md bg-black/55 text-[12px] font-semibold text-white">
               +{more}
@@ -198,8 +201,9 @@ export function DestinationDrawer({ id, startEditing = false, onClose }: { id: s
   );
 }
 
-function destinationPaths(d: DestinationDetail): string[] {
-  return d.photos.length ? d.photos.map((p) => p.path) : d.cover_photo_path ? [d.cover_photo_path] : [];
+function destinationPhotos(d: DestinationDetail): StripPhoto[] {
+  if (d.photos.length) return d.photos.map((p) => ({ path: p.path, url: p.url_small }));
+  return d.cover_photo_path || d.cover_url_small ? [{ path: d.cover_photo_path, url: d.cover_url_small }] : [];
 }
 
 function DestinationView({ d }: { d: DestinationDetail }) {
@@ -207,15 +211,15 @@ function DestinationView({ d }: { d: DestinationDetail }) {
   const tx = useTx();
   const me = useStaff();
   const point = coords(d.lat, d.lng);
-  const photos = destinationPaths(d);
+  const photos = destinationPhotos(d);
   return (
     <div className="flex flex-col gap-5">
       <CisFieldset title={t("Media")} editPath={CIS_EDITOR_ROLES.has(me.role) ? CIS_PLACES_PATH : null} editLabel={t("Open in CIS")}>
         {photos.length === 0 ? (
           <p className="text-[13px] text-muted2 sm:col-span-2">{t("No photos in CIS for this place yet.")}</p>
         ) : (
-          photos.slice(0, 6).map((path, i) => (
-            <CisPhoto key={`${path}-${i}`} path={path} alt={t("{0} photo {1}", d.name, i + 1)} className="aspect-[4/3] w-full rounded-md" />
+          photos.slice(0, 6).map(({ path, url }, i) => (
+            <CisPhoto key={`${path}-${i}`} url={url} path={path} alt={t("{0} photo {1}", d.name, i + 1)} className="aspect-[4/3] w-full rounded-md" />
           ))
         )}
       </CisFieldset>
@@ -336,7 +340,7 @@ function DestinationForm({ d, onClose }: { d: DestinationDetail; onClose: () => 
           {d.photo_count ? t("{0} photo{1} in CIS", d.photo_count, d.photo_count === 1 ? "" : "s") : null}
         </CisField>
         <div className="sm:col-span-2">
-          <PhotoStrip paths={destinationPaths(d)} total={d.photo_count} name={d.name} />
+          <PhotoStrip photos={destinationPhotos(d)} total={d.photo_count} name={d.name} />
         </div>
       </CisFieldset>
       <StateFields form={form} setForm={setForm} withArea={false} fe={fe} />
@@ -422,7 +426,7 @@ export function CountryDrawer({ iso, listed = [], onClose }: { iso: string | nul
           <CisField label={t("Images")}>{c ? t("{0} CIS photo{1}", c.photos, c.photos === 1 ? "" : "s") : null}</CisField>
           {c && c.photo_items.length > 0 && (
             <div className="sm:col-span-2">
-              <PhotoStrip paths={c.photo_items.map((p) => p.path)} total={c.photos} name={c.name} />
+              <PhotoStrip photos={c.photo_items.map((p) => ({ path: p.path, url: p.url_small }))} total={c.photos} name={c.name} />
             </div>
           )}
         </CisFieldset>

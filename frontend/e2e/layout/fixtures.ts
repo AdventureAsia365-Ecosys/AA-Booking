@@ -1431,6 +1431,18 @@ const RATE_CARDS: Listed<RateCardRow> = {
   })),
 };
 
+// ── CIS photos (AA-1480) ─────────────────────────────────────────────────────
+// The API sends the finished URL of each size next to the photo's path. These name the photos CDN, the host CIS hands
+// out once its photo host setting is on the CDN, with the width of the size in the file name.
+const PHOTO_CDN = "https://img.lumiguides.it.com/testland";
+const photoFile = (name: string, width: number) => `${PHOTO_CDN}/${name}-${width}.webp?v=0a1b2c3d4e5f`;
+const photoUrls = (name: string) => ({ url_large: photoFile(name, 1600), url_medium: photoFile(name, 960), url_small: photoFile(name, 600) });
+const coverUrls = (name: string | null) => ({
+  cover_url_large: name && photoFile(name, 1600),
+  cover_url_medium: name && photoFile(name, 960),
+  cover_url_small: name && photoFile(name, 600),
+});
+
 // ── Catalog trip plans ───────────────────────────────────────────────────────
 function tripPlan(i: number): TripPlanListItem {
   return {
@@ -1441,7 +1453,8 @@ function tripPlan(i: number): TripPlanListItem {
     title: `Grand Indochina Discovery: Hanoi, Ha Long Bay, Hoi An, Angkor and the Mekong Delta ${i}`,
     country: (["Vietnam", "Cambodia", "Laos", "Thailand"] as const)[i % 4],
     duration_days: 14 + (i % 8),
-    cover_photo_path: `/media/photos/layout-${i}.jpg`,
+    cover_photo_path: `/content/photos/layout-tour-${i}`,
+    ...coverUrls(`layout-tour-${i}`),
     photo_count: 24,
     lifecycle_stage: "published",
     updated_at: NOW,
@@ -1512,7 +1525,9 @@ function tripPlanDetail(sourceId: string): TripPlanDetail {
     content_hash: "h",
     commercial_notes: "DMC net rates 2027, 2 pax minimum, child policy as per contract",
     days: range(15).map((d) => ({ day_number: d + 1, title: `Day ${d + 1} title`, body: "Body", places: ["Hanoi"] })),
-    photos: [],
+    photos: range(3).map((i) => ({
+      photo_id: uuid("f", i), path: `/content/photos/layout-plan-${i}`, ...photoUrls(`layout-plan-${i}`), place_label: PLACE_NAMES[i], position: i + 1,
+    })),
     cases_started: 3,
     commercial: { created_at: EARLIER, updated_at: NOW, created_by: { id: "u-001", name: PERSON_NAMES[1] }, updated_by: null },
   };
@@ -1855,6 +1870,7 @@ function destination(i: number): DestinationItem {
     lat: -8.4095 + i * 1.111111,
     lng: 115.1889 - i * 0.733333,
     cover_photo_path: null,
+    ...coverUrls(null),
     cover_image_url: null,
     photo_count: (i * 7) % 130,
     status: inactive ? "inactive" : "active",
@@ -1888,6 +1904,7 @@ function countryItem(i: number): CountryItem {
     destinations: 120 + i * 37,
     photos: i % 4 === 2 ? 0 : 1400 + i * 211,
     cover_photo_path: i % 4 === 2 ? null : `/content/photos/layout-country-${i}`,
+    ...coverUrls(i % 4 === 2 ? null : `layout-country-${i}`),
     tours: 30 + i * 9,
     active_suppliers: 4 + i,
     area: i % 2 ? "Indochina and the Mekong region" : null,
@@ -1919,10 +1936,12 @@ function countryDetail(iso: string): CountryDetail {
       sku: `LA-${10 + i}D`,
       duration_days: 10 + i,
       cover_photo_path: null,
+      ...coverUrls(null),
       sellable: i % 3 === 0,
     })),
     photo_items: range(24).map((i) => ({
       path: `/content/photos/layout-gallery-${i}`,
+      ...photoUrls(`layout-gallery-${i}`),
       caption: i % 5 === 4 ? null : `${PLACE_NAMES[i % PLACE_NAMES.length]} ${i}`,
       destination_id: i % 3 === 2 ? null : uuid("d", i),
     })),
