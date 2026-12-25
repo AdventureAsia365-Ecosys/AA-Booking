@@ -144,6 +144,20 @@ FROM catalog.v_tour_photo ph
 WHERE ph.tour_id = ANY($1::uuid[]) AND ph.path IS NOT NULL
 ORDER BY ph.tour_id, ph.position NULLS LAST, ph.path
 """
+# The gallery of one plan. By tour_id, like the days: only that filter reaches the numbering of the view, so the URLs of
+# the other tours' photos are not built. One file saved twice is two rows with the same path (CIS 290): shown once, at
+# its first position.
+PLAN_PHOTOS_SQL = """
+SELECT x.* FROM (
+    SELECT DISTINCT ON (coalesce(ph.path, ph.photo_id::text)) ph.photo_id::text AS photo_id, ph.path, ph.place_label,
+           ph.position, ph.url_large, ph.url_medium, ph.url_small
+    FROM catalog.v_tour_photo ph
+    WHERE ph.tour_id = $1::uuid
+    ORDER BY coalesce(ph.path, ph.photo_id::text), ph.position NULLS LAST, ph.photo_id
+) x
+ORDER BY x.position NULLS LAST, x.photo_id
+LIMIT $2
+"""
 FROM_PRICES_SQL = f"""
 SELECT u.plan_id::text AS key, fp.amount, fp.currency, fp.season
 FROM unnest($1::uuid[]) AS u(plan_id)
@@ -601,14 +615,7 @@ async def get_plan(conn: asyncpg.Connection, staff: Staff, source_id: str) -> di
     tour = await _tour(conn, source_id)
     days = await _days(conn, tour)
     async with catalog_reads():
-        # By tour_id, like the days: only that filter reaches the numbering of the view, so the URLs of the other
-        # tours' photos are not built.
-        photos = await conn.fetch(
-            "SELECT photo_id::text AS photo_id, path, place_label, position, url_large, url_medium, url_small"
-            " FROM catalog.v_tour_photo WHERE tour_id = $1::uuid ORDER BY position LIMIT $2",
-            tour["tour_id"],
-            MAX_PHOTOS,
-        )
+        photos = await conn.fetch(PLAN_PHOTOS_SQL, tour["tour_id"], MAX_PHOTOS)
     cases = await conn.fetchval(
         "SELECT count(*) FROM booking.trip_cases WHERE source_system = $1 AND source_id = $2 AND deleted_at IS NULL",
         SOURCE_SYSTEM,
