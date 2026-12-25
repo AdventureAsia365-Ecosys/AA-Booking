@@ -1054,3 +1054,11 @@ scope; 42501 for any other value or with a tenant bound). `audit_logs_erase_guar
 `trip_case_status_history_erase_guard` keep the bk-057 tenant path and gain a subject path (rows of the opened scope
 only; audit marker `{"redacted": "subject_erased"}`). `booking.retired_b2c_record` stays owner-only (its redaction is
 the runbook's bk_owner run-script). No new table or column.
+
+### `bk-110` (AA-1364: a supplier's cancellation fee can be billed — needs `bk-045`, `bk-047`)
+
+A **contract** file (MIG-4; the code PR raises readiness to it). Replaces `booking.supplier_bill_items_guard()` with one
+condition changed: a supplier bill line names a `confirmed` supplier booking, or a `cancelled` one whose
+`supplier_cancel_fee` is above 0 (the supplier bills its fee after the cancel). A cancelled booking without a fee, or
+with 0, stays refused; every other rule of the guard (bill received and locked, no line update, maker-checker,
+supplier, trip case, departure, DM-6.8) is the bk-045 one. No new table or column, no personal data.

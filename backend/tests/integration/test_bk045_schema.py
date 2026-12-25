@@ -233,8 +233,9 @@ async def test_registered_and_rerunnable(migrated_admin_dsn: str) -> None:
         await c.execute("SET ROLE bk_owner")
         await c.execute(BK045.read_text(encoding="utf-8"))
         await c.execute("RESET ROLE")
-        # bk-064 replaces bk-045 CHECKs and guards, bk-099 its profit view (bk-047 too): put them back.
-        await apply_migrations(c, only=[64, 99])
+        # bk-064 replaces bk-045 CHECKs and guards, bk-099 its profit view (bk-047 too), bk-110 its bill line guard:
+        # put them back.
+        await apply_migrations(c, only=[64, 99, 110])
         assert await c.fetchval("SELECT count(*) FROM shared.schema_versions WHERE version = 'bk-045'") == 1
     finally:
         await c.close()
