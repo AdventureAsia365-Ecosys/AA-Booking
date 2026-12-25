@@ -42,3 +42,32 @@ Migration-only PR of the MIG-4 chain (lane l2, S321). The code PR's note is `AA-
   `backend/app/db.py` and `mig_number.py --map` takes numbers only). If it moves: file name, header, guard,
   registration, `backend/app/db.py` of the code PR and the tests that name it (`git grep '108_'`, `'bk-108'`).
 - DM-7.1: the table's retention row is in a root PR, merged before the Infra bot copy.
+
+# AA-1364: migration bk-110 (a supplier's cancellation fee can be billed)
+
+Migration-only PR of a second MIG-4 chain (S322). The code PR's note is `AA-1364.md`.
+
+## Decisions
+
+- **The bk-045 line guard takes a cancelled booking with a fee above 0.** The close waits for a bill of every supplier
+  booking AA owes for, a cancellation fee included, but the guard took confirmed bookings only and a supplier bills its
+  fee after the cancel: such a trip could never close.
+- **One condition changed, the function replaced as a whole**: every other rule keeps the bk-045 text. A cancelled
+  booking without a fee (NULL or 0) stays refused: record the fee first, so a bill never brings a cost nobody recorded.
+- **The line amount is not compared with the fee**, as it is not compared with the net of a confirmed booking.
+
+## Changed
+
+- `migrations/110_supplier_cancel_fee_billable.sql` (contract class: it replaces the guard of an existing table),
+  `backend/tests/integration/test_bk110_schema.py`, `docs/context/migrations.md`; `test_bk045_schema.py` puts bk-110
+  back after it replays bk-045.
+
+## Tradeoffs
+
+- A fee set back to 0 after its bill was entered leaves the line in place (the guard fires on a line change only); the
+  bill is then approved or cancelled by a person as any other.
+
+## Should know
+
+- Number bk-110, right after bk-109 (a real number: the code PR names the key in `backend/app/db.py`). If it moves:
+  file name, header, guard, registration, `backend/app/db.py` of the code PR and the tests that name it.
