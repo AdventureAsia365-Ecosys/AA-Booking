@@ -234,9 +234,9 @@ async def test_an_agency_only_ends_the_unpaid_invoices_of_its_own_bookings(
     two_agencies: dict[str, Any],  # noqa: F811
 ) -> None:
     """The write its cancel needs (void an issued booking invoice with its lines, delete a draft one) and no other."""
-    holds = [two_agencies["booking"]["hold_id"], two_agencies["open_hold"]["hold_id"]]
+    hold = two_agencies["booking"]["hold_id"]
     ids = []
-    for hold, key in zip(holds, ("issued", "draft"), strict=True):
+    for key, role in (("issued", "deposit"), ("draft", "balance")):
         inv = await admin.fetchval(
             "INSERT INTO booking.agency_invoice (party_tenant_id, invoice_kind, period_start, period_end, currency,"
             " subtotal, total, source, created_by, idempotency_key, source_hold_id)"
@@ -248,8 +248,8 @@ async def test_an_agency_only_ends_the_unpaid_invoices_of_its_own_bookings(
         await admin.execute(
             "INSERT INTO booking.agency_invoice_line (invoice_id, invoice_kind, line_no, line_role, description,"
             " unit_price, amount, source_hold_id, created_by)"
-            " VALUES ($1::uuid, 'settlement', 1, 'deposit', 'Deposit', 120, 120, $2::uuid, 'job:test')",
-            inv, hold,
+            " VALUES ($1::uuid, 'settlement', 1, $3, 'Deposit', 120, 120, $2::uuid, 'job:test')",
+            inv, hold, role,
         )  # fmt: skip
         ids.append(inv)
     issued, draft = ids
@@ -275,17 +275,15 @@ async def test_an_agency_only_ends_the_unpaid_invoices_of_its_own_bookings(
     await app.execute(SCOPE_SQL, "agency", TENANT)
     # A booking that is not cancelled keeps its invoices, whatever the query forgets.
     assert [await app.execute(sql) for sql in (void, delete)] == ["UPDATE 0", "DELETE 0"]
-    async with admin.transaction():
-        await admin.execute("SET LOCAL session_replication_role = replica")  # an open hold has no trip case to name
-        await admin.execute(
-            "INSERT INTO booking.b2b_cancellations (hold_id, trip_case_id, partner_id, m2m_client_id, policy_id,"
-            " reason_code, idempotency_key, departure_date, days_before_departure, fee_pct, currency,"
-            " total_b2b_price, fee_amount, refundable_amount)"
-            " SELECT h.id, gen_random_uuid(), h.partner_id, 'it1479', gen_random_uuid(), 'agency_cancelled',"
-            " 'it-1479-' || h.id, current_date + 60, 60, 0, 'USD', 0, 0, 0"
-            " FROM booking.b2b_holds h WHERE h.id = ANY($1::uuid[])",
-            holds,
-        )
+    await admin.execute(
+        "INSERT INTO booking.b2b_cancellations (hold_id, trip_case_id, partner_id, m2m_client_id, policy_id,"
+        " reason_code, idempotency_key, departure_date, days_before_departure, fee_pct, currency, total_b2b_price,"
+        " fee_amount, refundable_amount)"
+        " SELECT h.id, h.trip_case_id, h.partner_id, h.m2m_client_id, p.id, 'agency_cancelled', 'it-1479-cancel',"
+        " current_date + 60, 60, 0, 'USD', 0, 0, 0"
+        " FROM booking.b2b_holds h, (SELECT id FROM booking.cancellation_policies LIMIT 1) p WHERE h.id = $1::uuid",
+        hold,
+    )
     assert await app.execute(lines) == "UPDATE 0"  # not while the invoice still counts
     for sql in (
         "UPDATE booking.agency_invoice SET staff_note = 'x'",
