@@ -106,7 +106,7 @@ export const MSG = phrasebook(
     "Website": "Website",
     "Internal notes": "Ghi chú nội bộ",
     "Recent activity": "Hoạt động gần đây",
-    "{0} sections": (...a: unknown[]) => `${a[0]} mục`,
+    "{0} sections": (...a: unknown[]) => `Các mục của ${a[0]}`,
     "Location": "Vị trí",
     "Street address": "Địa chỉ",
     "City / place": "Thành phố / địa điểm",
