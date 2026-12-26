@@ -22,7 +22,11 @@ pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
 MIGRATION = Path(__file__).resolve().parents[3] / "migrations" / "049_b2b_partners_rls.sql"
 # bk-053 (AA-1092) widens b2b_partners_tenant to bk_owner after it; a replay of bk-049 is a replay of the chain.
-AMENDED_BY = Path(__file__).resolve().parents[3] / "migrations" / "053_b2b_partners_tenant_read_owner.sql"
+# bk-111 (AA-1479) makes the back office policy refuse a session with an agency scope.
+AMENDED_BY = [
+    Path(__file__).resolve().parents[3] / "migrations" / name
+    for name in ("053_b2b_partners_tenant_read_owner.sql", "111_agency_row_level_security.sql")
+]
 
 
 @pytest_asyncio.fixture
@@ -75,7 +79,8 @@ async def test_registered_and_rerun_is_a_no_op(admin: asyncpg.Connection) -> Non
     )
     await admin.execute("SET ROLE bk_owner")
     await admin.execute(MIGRATION.read_text(encoding="utf-8"))
-    await admin.execute(AMENDED_BY.read_text(encoding="utf-8"))
+    for later in AMENDED_BY:
+        await admin.execute(later.read_text(encoding="utf-8"))
     await admin.execute("RESET ROLE")
     after = await admin.fetch(
         "SELECT polname, polcmd, polroles::regrole[]::text[] AS roles FROM pg_policy"
