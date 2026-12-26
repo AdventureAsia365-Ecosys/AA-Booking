@@ -38,7 +38,7 @@ AGENCY_KEYS = ("partner_id", "tenant_id", "party_tenant_id")
 # AA's own records about an agency's trip or a supplier: an agency session reads none (back office policy only).
 BACK_OFFICE_ONLY = {
     "agency_invoice_reminder", "supplier_request_links", "staff_assignments", "ops_files", "supplier_bills",
-    "supplier_bill_items", "supplier_payouts", "departure_costs",
+    "supplier_bill_items", "supplier_payouts", "departure_costs", "trip_case_closures",
 }  # fmt: skip
 # AA's defaults are visible to every agency: rows with party_tenant_id NULL, and the approvals of tier discounts.
 WITH_DEFAULTS = {"billing_terms", "trip_plan_billing_terms", "cancellation_policies", "partner_price_approvals"}
@@ -273,6 +273,19 @@ async def test_an_agency_only_ends_the_unpaid_invoices_of_its_own_bookings(
     assert await admin.fetchval("SELECT count(*) AS n FROM booking.agency_invoice WHERE id = ANY($1::uuid[])", ids) == 2
 
     await app.execute(SCOPE_SQL, "agency", TENANT)
+    # A booking that is not cancelled keeps its invoices, whatever the query forgets.
+    assert [await app.execute(sql) for sql in (void, delete)] == ["UPDATE 0", "DELETE 0"]
+    async with admin.transaction():
+        await admin.execute("SET LOCAL session_replication_role = replica")  # an open hold has no trip case to name
+        await admin.execute(
+            "INSERT INTO booking.b2b_cancellations (hold_id, trip_case_id, partner_id, m2m_client_id, policy_id,"
+            " reason_code, idempotency_key, departure_date, days_before_departure, fee_pct, currency,"
+            " total_b2b_price, fee_amount, refundable_amount)"
+            " SELECT h.id, gen_random_uuid(), h.partner_id, 'it1479', gen_random_uuid(), 'agency_cancelled',"
+            " 'it-1479-' || h.id, current_date + 60, 60, 0, 'USD', 0, 0, 0"
+            " FROM booking.b2b_holds h WHERE h.id = ANY($1::uuid[])",
+            holds,
+        )
     assert await app.execute(lines) == "UPDATE 0"  # not while the invoice still counts
     for sql in (
         "UPDATE booking.agency_invoice SET staff_note = 'x'",
@@ -280,7 +293,7 @@ async def test_an_agency_only_ends_the_unpaid_invoices_of_its_own_bookings(
     ):
         with pytest.raises(asyncpg.InsufficientPrivilegeError):
             await app.execute(sql)
-    # With no filter: only the booking's invoice, never the agency's monthly one.
+    # With no filter: only the cancelled booking's invoice, never the agency's monthly one.
     assert await app.execute(void) == "UPDATE 1"
     assert await app.execute(lines) == "UPDATE 1"
     with pytest.raises(asyncpg.RestrictViolationError):  # the bk-042 guard answers before the policy

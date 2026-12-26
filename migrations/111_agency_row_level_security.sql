@@ -14,7 +14,7 @@
 --        no scope               AA's back office (staff admin, jobs, migrations, the contract views other apps read):
 --                               every row, read and write, as before.
 --        scope + a tenant       that agency's rows only.
---        scope + no tenant      nothing (fail closed).
+--        scope + no tenant      no agency's row (fail closed); AA's shared defaults (section 2d) stay readable.
 --      The two older tables follow the same rule: their back office policies now also need "no scope".
 --   2. ENABLE + FORCE on 47 tables, each with <table>_back_office and, unless it is AA's own record, <table>_agency.
 --      agency_invoice and agency_invoice_line add the one write an agency's cancel needs: its booking's unpaid invoice
@@ -30,7 +30,8 @@
 -- Tables with no policy, on purpose: audit_logs, notifications and job (no agency key; an agency session only appends),
 -- supplier_orders (AA's purchase order to a supplier, no agency key), partner_tiers, partner_tier_discounts and
 -- partner_terms_clause (AA's own reference data), departures and their incidents and price adjustments (shared stock),
--- retired_b2c_record (B2C history, no agency). booking.outbox also carries the supply stream (partner_id NULL): an
+-- retired_b2c_record (B2C history, no agency), policy_approvals and policy_row_closures (ids of an approval or an end of a
+-- price rule, FX rate or cancellation policy: no agency key, no amount). booking.outbox also carries the supply stream (partner_id NULL): an
 -- agency session never sees those rows.
 --
 -- Class: contract (root ADR 0017 d3: it alters existing tables and adds policies). MIG-4: shipped alone in a
@@ -322,20 +323,23 @@ CREATE POLICY agency_invoice_agency ON booking.agency_invoice
     USING (party_tenant_id = (SELECT NULLIF(current_setting('app.tenant_id', true), '')::uuid));
 -- An agency cancels its booking on its own connection, and the cancel ends the booking's unpaid invoices
 -- (booking_invoices.release_cancelled): an issued one becomes void, a draft is deleted. Nothing else is written: not a
--- monthly invoice (no source_hold_id), not a paid one, and an update can only end in 'void'. The UPDATE policy also
--- covers the row lock (FOR UPDATE) taken before either step, hence 'draft' in it.
+-- monthly invoice (no source_hold_id), not one of a booking that is not cancelled (the cancel writes its
+-- b2b_cancellations row first), not a paid one, and an update can only end in 'void'. The UPDATE policy also covers the
+-- row lock (FOR UPDATE) taken before either step, hence 'draft' in it.
 DROP POLICY IF EXISTS agency_invoice_agency_void ON booking.agency_invoice;
 CREATE POLICY agency_invoice_agency_void ON booking.agency_invoice
     AS PERMISSIVE FOR UPDATE TO booking, bk_owner
     USING (party_tenant_id = (SELECT NULLIF(current_setting('app.tenant_id', true), '')::uuid)
-           AND source_hold_id IS NOT NULL AND status IN ('draft', 'issued'))
+           AND status IN ('draft', 'issued')
+           AND EXISTS (SELECT 1 FROM booking.b2b_cancellations c WHERE c.hold_id = agency_invoice.source_hold_id))
     WITH CHECK (party_tenant_id = (SELECT NULLIF(current_setting('app.tenant_id', true), '')::uuid)
                 AND source_hold_id IS NOT NULL AND status = 'void');
 DROP POLICY IF EXISTS agency_invoice_agency_delete ON booking.agency_invoice;
 CREATE POLICY agency_invoice_agency_delete ON booking.agency_invoice
     AS PERMISSIVE FOR DELETE TO booking, bk_owner
     USING (party_tenant_id = (SELECT NULLIF(current_setting('app.tenant_id', true), '')::uuid)
-           AND source_hold_id IS NOT NULL AND status = 'draft');
+           AND status = 'draft'
+           AND EXISTS (SELECT 1 FROM booking.b2b_cancellations c WHERE c.hold_id = agency_invoice.source_hold_id));
 
 -- ── 2d. party_tenant_id, NULL = AA's default for every agency: its own rows and the defaults, read only ─────────────
 ALTER TABLE booking.billing_terms ENABLE ROW LEVEL SECURITY;
@@ -624,19 +628,6 @@ CREATE POLICY agency_payment_agency ON booking.agency_payment
     USING ((SELECT NULLIF(current_setting('app.agency_scope', true), '') IS NOT NULL)
            AND EXISTS (SELECT 1 FROM booking.agency_invoice o WHERE o.id = agency_payment.invoice_id));
 
-ALTER TABLE booking.trip_case_closures ENABLE ROW LEVEL SECURITY;
-ALTER TABLE booking.trip_case_closures FORCE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS trip_case_closures_back_office ON booking.trip_case_closures;
-CREATE POLICY trip_case_closures_back_office ON booking.trip_case_closures
-    AS PERMISSIVE FOR ALL TO booking, bk_owner
-    USING ((SELECT NULLIF(current_setting('app.agency_scope', true), '') IS NULL))
-    WITH CHECK ((SELECT NULLIF(current_setting('app.agency_scope', true), '') IS NULL));
-DROP POLICY IF EXISTS trip_case_closures_agency ON booking.trip_case_closures;
-CREATE POLICY trip_case_closures_agency ON booking.trip_case_closures
-    AS PERMISSIVE FOR SELECT TO booking, bk_owner
-    USING ((SELECT NULLIF(current_setting('app.agency_scope', true), '') IS NOT NULL)
-           AND EXISTS (SELECT 1 FROM booking.trip_cases o WHERE o.id = trip_case_closures.trip_case_id));
-
 ALTER TABLE booking.trip_case_part_waivers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE booking.trip_case_part_waivers FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS trip_case_part_waivers_back_office ON booking.trip_case_part_waivers;
@@ -668,6 +659,16 @@ CREATE POLICY partner_price_approvals_agency ON booking.partner_price_approvals
                             WHERE o.id = partner_price_approvals.partner_assortment_rule_id)));
 
 -- ── 2f. AA's own records about a trip or a supplier: no agency request reads them, so an agency session sees none ───
+-- trip_case_closures: AA's settlement of a case, with its margin. Its bk-108 guards read it only in a write of
+-- supplier_bills or supplier_bill_items, which an agency session cannot make either.
+ALTER TABLE booking.trip_case_closures ENABLE ROW LEVEL SECURITY;
+ALTER TABLE booking.trip_case_closures FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS trip_case_closures_back_office ON booking.trip_case_closures;
+CREATE POLICY trip_case_closures_back_office ON booking.trip_case_closures
+    AS PERMISSIVE FOR ALL TO booking, bk_owner
+    USING ((SELECT NULLIF(current_setting('app.agency_scope', true), '') IS NULL))
+    WITH CHECK ((SELECT NULLIF(current_setting('app.agency_scope', true), '') IS NULL));
+
 ALTER TABLE booking.agency_invoice_reminder ENABLE ROW LEVEL SECURITY;
 ALTER TABLE booking.agency_invoice_reminder FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS agency_invoice_reminder_back_office ON booking.agency_invoice_reminder;

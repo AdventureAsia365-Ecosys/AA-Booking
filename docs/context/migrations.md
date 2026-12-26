@@ -1085,13 +1085,14 @@ A **contract** file (MIG-4; the code PR sets the scope and raises readiness to i
   `supplier_request_items`, `supplier_cancel_requests`, `b2b_cancel_adjustments`, `supplier_bookings`,
   `trip_case_versions`, `trip_case_version_itinerary`, `version_item_costs`, `trip_case_checks`,
   `trip_case_status_history`, `trip_case_countries`, `trip_case_legs`. **Read only**:
-  `agency_payment`, `trip_case_closures`, `trip_case_part_waivers`, `partner_price_approvals`.
+  `agency_payment`, `trip_case_part_waivers`, `partner_price_approvals`.
 - **Read its own, and end a cancelled booking's** (`agency_invoice`, `agency_invoice_line`): the agency's own cancel
   voids the booking's unpaid issued invoice, marks its lines voided, and deletes its draft
   (`booking_invoices.release_cancelled`). Policies `<table>_agency_void` and `agency_invoice_agency_delete` allow only
-  that: per-booking invoices (`source_hold_id`), an update that ends in `void`, a delete of a draft.
+  that: per-booking invoices (`source_hold_id`) of a booking with a `b2b_cancellations` row, an update that ends in `void`, a delete of a draft.
 - **Back office only** (AA's own records): `agency_invoice_reminder`, `supplier_request_links`, `staff_assignments`,
-  `ops_files`, `supplier_bills`, `supplier_bill_items`, `supplier_payouts`, `departure_costs`.
+  `ops_files`, `supplier_bills`, `supplier_bill_items`, `supplier_payouts`, `departure_costs`, `trip_case_closures` (AA's
+  margin on a case).
 
 `b2b_partners` and `tenant_erasure_log` keep their policies; their back office condition now also needs no scope. The
 tables without a policy and why are in the file header. A new agency table without one fails `test_bk111_schema.py`.
