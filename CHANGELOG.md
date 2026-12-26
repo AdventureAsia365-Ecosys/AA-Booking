@@ -1,5 +1,41 @@
 # Changelog
 
+## [0.27.0](https://github.com/AdventureAsia365-Ecosys/AA-Booking/compare/v0.26.0...v0.27.0) (2026-12-26)
+
+
+### Features
+
+* a sale cannot change under a hold ([#526](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/526)) ([1d61cb3](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/1d61cb3940ec8733fbf3c8869fd8d16d0ac4ea8b))
+* agency requests carry the scope the database enforces on every Booking table ([#544](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/544)) ([13756f5](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/13756f596c009fdf401145d6be1a131694bb0337))
+* Booking accepts the Dev-only E2E owner with crm-platform-admin (A10h-2 group set) ([#528](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/528)) ([50631b8](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/50631b8d23055a2b229e1c687c42d16d34fec4a3))
+* Booking runs its tour sync checks as the scheduled job bk_tour_sync_check, with soft-key orphan checks ([#532](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/532)) ([ec6afc9](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/ec6afc94b905de8a3c3b7f72688f92d6c2560fe6))
+* Booking traveller erase command by trip case and by customer (DRY RUN first) ([#534](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/534)) ([ce43af5](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/ce43af5ba171c25b9c47ea7b4ec6d119ebb84075))
+* catalog photos load the finished URL CIS publishes, none is built on the CIS host ([#540](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/540)) ([966c7ef](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/966c7efc8db76e2911eb3a5adb7997bc847df5fe))
+* close a completed trip case once its supplier bills and agency invoices are paid, storing the final margin ([#531](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/531)) ([5807c19](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/5807c19b249f9954994e3a6b31fd4d2d69efaf83))
+* Dev-only E2E finance pair may pay a synthetic supplier bill and close a synthetic case ([#537](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/537)) ([0a624f7](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/0a624f7665ed0aef551b343d192c5a16388d363c))
+* E2E pricing maker writes tour DMC and hotel choices on SYNTHETIC tours only ([#513](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/513)) ([8b80856](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/8b80856145df76d1693e326501fff763878102b7))
+* endpoint with the tours sellable today per country and what each plan misses ([#520](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/520)) ([8feee3f](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/8feee3f56fcce66cfc324cd910ff12f838ae97f7))
+* migration bk-109 opens a scoped write path for one traveller's erasure ([#533](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/533)) ([62e5ee3](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/62e5ee305e7fc2785f10b74474a14f25a7a9f3bc))
+* migration bk-110 lets a supplier bill line name a cancelled booking with a cancellation fee ([#538](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/538)) ([db90d43](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/db90d435e84d01162dbd4b108059e979b12138a5))
+* migration for the pilot rehearsal set and its cap ([#521](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/521)) ([73892d3](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/73892d3d08c071510a43b7dbb98f65a82ad70fc3))
+* one bad plan never fails the agency tariff; open-ended prices shown as no end date ([#527](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/527)) ([a65d973](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/a65d9730fa5bd69775cd60acc520d87219fdea2f))
+* pilot rehearsal set for simulated prices, their label and their removal ([#522](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/522)) ([39fdde0](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/39fdde0b9b295cc9c642e9bcdb91d8a3207cf30e))
+* quote lines keep the operating DMC of the sale (bk-107) ([#525](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/525)) ([8ffa55b](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/8ffa55b84262e856533ffe05215bf415e6b15682))
+* row level security on every Booking table that carries an agency's rows (bk-111) ([#543](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/543)) ([9c45b8c](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/9c45b8c0b01a6e996163e939f1e0eee799e4f1ad))
+* staff list of completed trips waiting to close, with what blocks each ([#535](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/535)) ([677568b](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/677568be4e6a667ef13ca6708d2518b5216368bb))
+* staff screens for a tour's DMCs and hotels per night; N3 also needs the operating DMC active ([#517](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/517)) ([de4560c](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/de4560c66a1995444c95cc81d7dc577125aa3a19))
+* supplier detail on the kit RecordLayout, one Fact component ([#542](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/542)) ([ccd7ca2](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/ccd7ca275143821b6f3094055a9192bc13839cd9))
+
+
+### Bug Fixes
+
+* a completed trip does not close while a supplier booking AA owes money for has no bill ([#539](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/539)) ([ee1d079](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/ee1d07971ca7fbb56c7cd8df110d6e8dd835d7c4))
+* a price without an end date no longer breaks the agency tariff ([#524](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/524)) ([178100e](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/178100eb6e23fcc9547ee551cffad4c39c0ced60))
+* a tour photo saved twice shows once in the trip plan gallery ([#541](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/541)) ([f7f8a72](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/f7f8a7251512f1cfbaf259ba3b37f759e34b0912))
+* DMC suggestion confirm keeps the SYNTHETIC fence and a one-off script repoints mixed plans ([#518](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/518)) ([74a5b5f](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/74a5b5f1c5832004234dcab0d429b3263940a48d))
+* E2E pricing maker may remove a synthetic tour's night hotel and a synthetic agency's override ([#519](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/519)) ([dc18073](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/dc18073c86ab080f57f8e363ebdc013a176fef5d))
+* the case close converts each currency at its own rate, the quote's locked rate only for the quote currency ([#536](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/536)) ([f8fc6c6](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/f8fc6c65d2f24f19528b4eb7a2bfd44b7d50c414))
+
 ## [0.26.0](https://github.com/AdventureAsia365-Ecosys/AA-Booking/compare/v0.25.0...v0.26.0) (2026-12-20)
 
 
