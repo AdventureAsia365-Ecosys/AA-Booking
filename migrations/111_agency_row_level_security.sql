@@ -17,6 +17,8 @@
 --        scope + no tenant      nothing (fail closed).
 --      The two older tables follow the same rule: their back office policies now also need "no scope".
 --   2. ENABLE + FORCE on 47 tables, each with <table>_back_office and, unless it is AA's own record, <table>_agency.
+--      agency_invoice and agency_invoice_line add the one write an agency's cancel needs: its booking's unpaid invoice
+--      is voided (a draft deleted).
 --      FORCE: a view reads with the row level security of its owner (bk_owner), so a view read by an agency session is
 --      fenced too; with no scope bk_owner sees every row, so the views cis_app and tripplanner read keep their rows.
 --   3. Five functions count shared stock across agencies: seats and allotments of a departure, rooms and seats of a
@@ -318,6 +320,22 @@ DROP POLICY IF EXISTS agency_invoice_agency ON booking.agency_invoice;
 CREATE POLICY agency_invoice_agency ON booking.agency_invoice
     AS PERMISSIVE FOR SELECT TO booking, bk_owner
     USING (party_tenant_id = (SELECT NULLIF(current_setting('app.tenant_id', true), '')::uuid));
+-- An agency cancels its booking on its own connection, and the cancel ends the booking's unpaid invoices
+-- (booking_invoices.release_cancelled): an issued one becomes void, a draft is deleted. Nothing else is written: not a
+-- monthly invoice (no source_hold_id), not a paid one, and an update can only end in 'void'. The UPDATE policy also
+-- covers the row lock (FOR UPDATE) taken before either step, hence 'draft' in it.
+DROP POLICY IF EXISTS agency_invoice_agency_void ON booking.agency_invoice;
+CREATE POLICY agency_invoice_agency_void ON booking.agency_invoice
+    AS PERMISSIVE FOR UPDATE TO booking, bk_owner
+    USING (party_tenant_id = (SELECT NULLIF(current_setting('app.tenant_id', true), '')::uuid)
+           AND source_hold_id IS NOT NULL AND status IN ('draft', 'issued'))
+    WITH CHECK (party_tenant_id = (SELECT NULLIF(current_setting('app.tenant_id', true), '')::uuid)
+                AND source_hold_id IS NOT NULL AND status = 'void');
+DROP POLICY IF EXISTS agency_invoice_agency_delete ON booking.agency_invoice;
+CREATE POLICY agency_invoice_agency_delete ON booking.agency_invoice
+    AS PERMISSIVE FOR DELETE TO booking, bk_owner
+    USING (party_tenant_id = (SELECT NULLIF(current_setting('app.tenant_id', true), '')::uuid)
+           AND source_hold_id IS NOT NULL AND status = 'draft');
 
 -- ── 2d. party_tenant_id, NULL = AA's default for every agency: its own rows and the defaults, read only ─────────────
 ALTER TABLE booking.billing_terms ENABLE ROW LEVEL SECURITY;
@@ -582,6 +600,16 @@ CREATE POLICY agency_invoice_line_agency ON booking.agency_invoice_line
     AS PERMISSIVE FOR SELECT TO booking, bk_owner
     USING ((SELECT NULLIF(current_setting('app.agency_scope', true), '') IS NOT NULL)
            AND EXISTS (SELECT 1 FROM booking.agency_invoice o WHERE o.id = agency_invoice_line.invoice_id));
+-- The lines of a booking invoice that has just been voided are marked voided (a deleted draft takes its lines by cascade).
+DROP POLICY IF EXISTS agency_invoice_line_agency_void ON booking.agency_invoice_line;
+CREATE POLICY agency_invoice_line_agency_void ON booking.agency_invoice_line
+    AS PERMISSIVE FOR UPDATE TO booking, bk_owner
+    USING ((SELECT NULLIF(current_setting('app.agency_scope', true), '') IS NOT NULL)
+           AND EXISTS (SELECT 1 FROM booking.agency_invoice o WHERE o.id = agency_invoice_line.invoice_id
+                          AND o.source_hold_id IS NOT NULL AND o.status = 'void'))
+    WITH CHECK ((SELECT NULLIF(current_setting('app.agency_scope', true), '') IS NOT NULL) AND voided
+           AND EXISTS (SELECT 1 FROM booking.agency_invoice o WHERE o.id = agency_invoice_line.invoice_id
+                          AND o.source_hold_id IS NOT NULL AND o.status = 'void'));
 
 ALTER TABLE booking.agency_payment ENABLE ROW LEVEL SECURITY;
 ALTER TABLE booking.agency_payment FORCE ROW LEVEL SECURITY;

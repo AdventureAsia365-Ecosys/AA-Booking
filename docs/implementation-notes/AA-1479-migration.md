@@ -18,7 +18,12 @@ Lane l2 of S323. The code part (scope binding, counts through the functions, rea
   The owner needs nothing else: with no scope (`cis_app`, `tripplanner`, migrations) it sees every row.
 - **Children follow the parent's policy** (`EXISTS` on the parent) instead of a copied agency key: no new column, no
   backfill, and one definition of "whose row is it".
-- **Read only where an agency never writes** (invoices, prices, allotments): a write is refused or touches no row.
+- **Read only where an agency never writes** (payments, prices, allotments): an insert is refused, and an update or
+  delete touches no row **without an error**. So every write a B2B request reaches needs its policy.
+- **Invoices: read, plus the cancel's own write.** An agency's cancel voids the booking's unpaid invoice in the same
+  transaction (AA-1361), on the agency connection. Three narrow policies allow exactly that (own tenant, per-booking
+  invoice, issued to void, draft deleted, lines marked voided). A job on the plain pool was the other option: it would
+  leave the invoice open between the commit and the run, and lose the all-or-nothing cancel.
 
 ## Changed
 

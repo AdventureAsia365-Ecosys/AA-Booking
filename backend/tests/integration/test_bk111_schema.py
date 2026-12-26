@@ -47,6 +47,11 @@ NO_POLICY = {
     "policy_approvals": "approval of a price rule, FX rate or cancellation policy: ids, no agency key or amount",
     "policy_row_closures": "end of a price rule, FX rate or cancellation policy: ids, no agency key or amount",
 }
+# The agency's own cancel ends its booking's unpaid invoices: one more policy per write, beside the read.
+CANCEL_WRITES = {
+    "agency_invoice": ["agency_invoice_agency_void", "agency_invoice_agency_delete"],
+    "agency_invoice_line": ["agency_invoice_line_agency_void"],
+}
 OLDER = {"b2b_partners", "tenant_erasure_log"}  # bk-049 / bk-053 and bk-057: policy names <table>_tenant
 
 REACHED_SQL = """
@@ -122,7 +127,7 @@ async def test_every_agency_table_is_fenced_or_named_with_a_reason(admin: asyncp
             continue
         assert r["enabled"] and r["forced"], f"booking.{name} carries an agency's rows and has no row level security"
         agency = [] if name in BACK_OFFICE_ONLY else [f"{name}_tenant" if name in OLDER else f"{name}_agency"]
-        assert r["policies"] == sorted([f"{name}_back_office", *agency]), name
+        assert r["policies"] == sorted([f"{name}_back_office", *agency, *CANCEL_WRITES.get(name, [])]), name
         assert r["both_roles"], name
 
 
@@ -198,7 +203,7 @@ async def test_an_unfiltered_write_never_touches_the_other_agency(
         "UPDATE booking.trip_cases SET pax = 1",
         "UPDATE booking.trip_case_versions SET notes = 'x'",
         "UPDATE booking.outbox SET sequenced_at = now()",
-        "UPDATE booking.agency_invoice SET currency = 'EUR'",  # read only for every agency session
+        "UPDATE booking.agency_invoice SET currency = 'EUR'",
     ):
         assert await app.execute(sql) == "UPDATE 0", sql
     refused = (
@@ -221,6 +226,70 @@ async def test_an_unfiltered_write_never_touches_the_other_agency(
         await app.execute(*(refused[1][0], *refused[1][1]))
     finally:
         await tx.rollback()
+
+
+async def test_an_agency_only_ends_the_unpaid_invoices_of_its_own_bookings(
+    app: asyncpg.Connection,
+    admin: asyncpg.Connection,  # noqa: F811
+    two_agencies: dict[str, Any],  # noqa: F811
+) -> None:
+    """The write its cancel needs (void an issued booking invoice with its lines, delete a draft one) and no other."""
+    holds = [two_agencies["booking"]["hold_id"], two_agencies["open_hold"]["hold_id"]]
+    ids = []
+    for hold, key in zip(holds, ("issued", "draft"), strict=True):
+        inv = await admin.fetchval(
+            "INSERT INTO booking.agency_invoice (party_tenant_id, invoice_kind, period_start, period_end, currency,"
+            " subtotal, total, source, created_by, idempotency_key, source_hold_id)"
+            " SELECT party_tenant_id, invoice_kind, period_start, period_end, currency, subtotal, total, 'job',"
+            " 'job:test', $2, $3::uuid FROM booking.agency_invoice WHERE party_tenant_id = $1::uuid"
+            " AND source_hold_id IS NULL RETURNING id::text",
+            TENANT, f"it-1479:{key}", hold,
+        )  # fmt: skip
+        await admin.execute(
+            "INSERT INTO booking.agency_invoice_line (invoice_id, invoice_kind, line_no, line_role, description,"
+            " unit_price, amount, source_hold_id, created_by)"
+            " VALUES ($1::uuid, 'settlement', 1, 'deposit', 'Deposit', 120, 120, $2::uuid, 'job:test')",
+            inv, hold,
+        )  # fmt: skip
+        ids.append(inv)
+    issued, draft = ids
+    await admin.execute(
+        "UPDATE booking.agency_invoice i SET status = 'issued', number = 'AAT-2026-991479', issued_at = now(),"
+        " issued_by = 'it-1479', issued_on = m.issued_on, due_date = m.due_date,"
+        " billing_entity_id = m.billing_entity_id, issuer = m.issuer, bill_to = m.bill_to"
+        " FROM booking.agency_invoice m"
+        " WHERE i.id = $1::uuid AND m.party_tenant_id = i.party_tenant_id AND m.source_hold_id IS NULL",
+        issued,
+    )
+    void = ("UPDATE booking.agency_invoice SET status = 'void', voided_at = now(), voided_by = 'it-1479',"
+            " void_reason = 'cancelled' WHERE status = 'issued'")  # fmt: skip
+    lines = "UPDATE booking.agency_invoice_line SET voided = true"
+    delete = "DELETE FROM booking.agency_invoice"
+    monthly = "SELECT count(*) AS n FROM booking.agency_invoice WHERE source_hold_id IS NULL AND status = 'issued'"
+    office = await admin.fetchval(monthly)
+
+    await app.execute(SCOPE_SQL, "agency", TENANT_B)
+    assert [await app.execute(sql) for sql in (void, lines, delete)] == ["UPDATE 0", "UPDATE 0", "DELETE 0"]
+    assert await admin.fetchval("SELECT count(*) AS n FROM booking.agency_invoice WHERE id = ANY($1::uuid[])", ids) == 2
+
+    await app.execute(SCOPE_SQL, "agency", TENANT)
+    assert await app.execute(lines) == "UPDATE 0"  # not while the invoice still counts
+    for sql in (
+        "UPDATE booking.agency_invoice SET staff_note = 'x'",
+        "UPDATE booking.agency_invoice SET status = 'issued', number = 'AAT-2026-991480' WHERE status = 'draft'",
+    ):
+        with pytest.raises(asyncpg.InsufficientPrivilegeError):
+            await app.execute(sql)
+    # With no filter: only the booking's invoice, never the agency's monthly one.
+    assert await app.execute(void) == "UPDATE 1"
+    assert await app.execute(lines) == "UPDATE 1"
+    with pytest.raises(asyncpg.RestrictViolationError):  # the bk-042 guard answers before the policy
+        await app.execute("UPDATE booking.agency_invoice_line SET voided = false")
+    assert await app.execute(delete) == "DELETE 1"
+    assert await admin.fetchval("SELECT status FROM booking.agency_invoice WHERE id = $1::uuid", issued) == "void"
+    assert not await admin.fetchval("SELECT count(*) AS n FROM booking.agency_invoice_line WHERE invoice_id = $1::uuid",
+                                    draft)  # fmt: skip
+    assert await admin.fetchval(monthly) == office
 
 
 async def test_the_running_code_before_the_code_pr_is_unchanged(
