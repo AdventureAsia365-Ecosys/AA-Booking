@@ -10,7 +10,6 @@
 // AA-1434: only the queues whose list page the viewer may open (capabilities and the role's tabs, lib/rbac.ts
 // canSeePage); `only` draws one part of the page on its own (the case writer's own cases, "Your cases").
 
-import Link from "next/link";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { CIS_MY_WORK_PATH } from "@/lib/config";
@@ -19,19 +18,11 @@ import { tileHref, tileLabel, tileSpec, type MyWorkTileSpec } from "@/lib/myWork
 import { canSeePage } from "@/lib/rbac";
 import { countsTakenAt, pickTiles, todayRows } from "@/lib/todayRows";
 import { Button, ManagedInCisLink, useStaff } from "@/ui";
-import type { KitLinkComponent, KitLinkProps } from "@/ui/core/KitLink";
 import { NeedsYouNow } from "@/ui/core/NeedsYouNow";
 import type { NeedsSource } from "@/ui/core/needsYouNow";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
 import { MSG } from "./TodayInbox.messages";
-
-/** The kit's links as Next links (client navigation, prefetch). */
-const NextKitLink: KitLinkComponent = ({ href, children, ...rest }: KitLinkProps) => (
-  <Link href={href} {...rest}>
-    {children}
-  </Link>
-);
 
 /** The one source of this list (the Booking API): its state, check time and Retry. */
 function bookingSource(q: UseQueryResult<MyWorkSummary, unknown>): NeedsSource[] {
@@ -77,7 +68,7 @@ export function TodayInbox({
       ? []
       : undefined;
   if (only) {
-    return <NeedsYouNow testId={testId} title={title} rows={rows} now={now} reserveRows={1} linkAs={NextKitLink} />;
+    return <NeedsYouNow testId={testId} title={title} rows={rows} now={now} reserveRows={1} />;
   }
   const sources = bookingSource(q);
   return (
@@ -88,7 +79,6 @@ export function TodayInbox({
       now={now}
       sources={sources}
       reserveRows={RESERVED_ROWS}
-      linkAs={NextKitLink}
       actions={
         <span className="flex flex-wrap items-center gap-3">
           {staff.cis_role ? <ManagedInCisLink path={CIS_MY_WORK_PATH} label="CIS: My work" /> : null}

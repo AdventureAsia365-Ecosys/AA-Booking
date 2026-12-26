@@ -109,21 +109,6 @@ export function MetaItem({ icon, children }: { icon: React.ReactNode; children: 
   );
 }
 
-/** Label-above facts in a card (Figma "Contact Information": uppercase label, value below). */
-export function FactGrid({ children }: { children: React.ReactNode }) {
-  return <dl className="grid grid-cols-1 gap-x-8 gap-y-5 sm:grid-cols-2">{children}</dl>;
-}
-
-export function Fact({ label, children, wide }: { label: string; children: React.ReactNode; wide?: boolean }) {
-  const tx = useTx();
-  return (
-    <div className={`min-w-0 ${wide ? "sm:col-span-2" : ""}`}>
-      <dt className="text-[11.5px] font-medium uppercase tracking-[0.06em] text-muted">{tx(label)}</dt>
-      <dd className="mt-1 break-words text-[14px] text-ink">{children}</dd>
-    </div>
-  );
-}
-
 /** Loading state of a person detail page: the header band and two cards as shimmer bars. */
 export function DetailSkeleton({ label }: { label: string }) {
   const tx = useTx();

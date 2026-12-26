@@ -8,8 +8,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BedDouble, Pencil, Plus } from "lucide-react";
 import { supplyApi, type HotelDetail, type RoomType } from "@/lib/api/supply";
-import { Button, FromCisTag, Pill, Section, useToast } from "@/ui";
-import { Fact, FactGrid } from "@/app/(staff)/_parts/DetailHeader";
+import { Button, FromCisTag, Pill, Section, useToast, Fact, FactList } from "@/ui";
 import { RatesTable, Stars, supplyError } from "@/app/(staff)/_parts/supply";
 import { hotelStyleText } from "@/app/(staff)/_parts/supplyLabels";
 import { RoomTypeDrawer } from "./RoomTypeDrawer";
@@ -23,8 +22,8 @@ export function HotelFacts({ h }: { h: HotelDetail }) {
   const time = (t: string | null) => (t ? t.slice(0, 5) : "—");
   return (
     <Section title={tr("Facts")}>
-        <FactGrid>
-          <Fact label={tr("Style")}>{h.hotel_style ? tx(hotelStyleText(h.hotel_style)) : "—"}</Fact>
+        <FactList>
+          <Fact label={tr("Style")}>{h.hotel_style ? tx(hotelStyleText(h.hotel_style)) : null}</Fact>
           <Fact label={tr("Star rating")}>
             <Stars value={h.star_rating} />
           </Fact>
@@ -39,11 +38,11 @@ export function HotelFacts({ h }: { h: HotelDetail }) {
               "—"
             )}
           </Fact>
-          <Fact label={tr("Country")}>{h.country_name ?? "—"}</Fact>
+          <Fact label={tr("Country")}>{h.country_name}</Fact>
           <Fact label={tr("Street address")} wide>
             {h.address ?? "—"}
           </Fact>
-          <Fact label={tr("Geo point")}>{h.latitude != null ? `${h.latitude}, ${h.longitude}` : "—"}</Fact>
+          <Fact label={tr("Geo point")}>{h.latitude != null ? `${h.latitude}, ${h.longitude}` : null}</Fact>
           <Fact label={tr("Check-in / check-out")}>
             {time(h.check_in_time)} / {time(h.check_out_time)}
           </Fact>
@@ -79,7 +78,7 @@ export function HotelFacts({ h }: { h: HotelDetail }) {
           <Fact label={tr("Description")} wide>
             <span className="text-muted">{tr("Written in CIS from these facts and the rights-cleared photos (not in Booking).")}</span>
           </Fact>
-        </FactGrid>
+        </FactList>
     </Section>
   );
 }

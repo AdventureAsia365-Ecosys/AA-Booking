@@ -23,6 +23,8 @@ import pytest_asyncio
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
 MIGRATION = Path(__file__).resolve().parents[3] / "migrations" / "057_tenant_erasure_log.sql"
+# bk-111 (AA-1479) amends the back office policy of the log: a replay of bk-057 is a replay of the chain.
+AMENDED_BY = MIGRATION.with_name("111_agency_row_level_security.sql")
 HASH = "a" * 64
 MARKER = '{"redacted": "tenant_erased"}'
 MINE, OTHER = (
@@ -95,6 +97,7 @@ async def test_registered_and_rerun_is_a_no_op(admin: asyncpg.Connection) -> Non
     assert len(before) == 3
     await admin.execute("SET ROLE bk_owner")
     await admin.execute(MIGRATION.read_text(encoding="utf-8"))
+    await admin.execute(AMENDED_BY.read_text(encoding="utf-8"))
     await admin.execute("RESET ROLE")
     assert [dict(r) for r in await admin.fetch(query)] == before
 

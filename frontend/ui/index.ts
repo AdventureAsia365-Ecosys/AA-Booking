@@ -64,6 +64,10 @@ export {
 export { ConfirmModal as ConfirmDialog } from "./core/Modal";
 // AA-1239 (S300 UI audit P2-06): the kit 404 (app/not-found.tsx through app/NotFoundView.tsx).
 export { PageNotFound, type PageNotFoundProps } from "./core/PageNotFound";
+// AA-1246 / AA-1244 (S300 UI audit P2-11 / P2-13): the record page frame, its label / value rows and the link looks.
+export { RecordLayout, type RecordLayoutProps } from "./core/RecordLayout";
+export { Fact, FactList } from "./core/FactList";
+export { KitLink } from "./core/KitLink";
 // AA-1241 (S300 UI audit P2-08): one propose / approve style — the kit drawer that proposes a change and the band of
 // the proposals waiting for a second person. Pricing pages use the Booking form of the drawer (ProposeFormDrawer).
 export { ProposeDrawer, proposeWritable, type ProposeAnswer, type ProposeDrawerProps } from "./core/ProposeDrawer";

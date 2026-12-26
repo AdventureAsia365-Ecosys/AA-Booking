@@ -67,6 +67,13 @@ test.describe("1440 x 900 desktop (supply records)", () => {
     const rows = page.getByTestId("recent-activity-rows").locator("li");
     await expect(rows).toHaveCount(5);
     await expect(page.getByText("Showing the latest 5")).toBeVisible();
+    // AA-1246: the kit RecordLayout, facts left, tab in the middle, activity right.
+    const record = page.getByTestId("supplier-record");
+    const facts = (await record.locator('[data-kit-record-part="facts"]').boundingBox())!;
+    const tab = (await record.getByRole("tabpanel").boundingBox())!;
+    const side = (await record.locator('[data-kit-record-part="side"]').boundingBox())!;
+    expect(facts.x + facts.width).toBeLessThan(tab.x);
+    expect(tab.x + tab.width).toBeLessThan(side.x);
     await page.screenshot({ path: path.join(OUT, "s309-supply-supplier-1440.png"), fullPage: false });
     // the strip stays on every tab
     await page.goto("/suppliers/SUP-000001?tab=contracts", { waitUntil: "domcontentloaded" });
@@ -145,7 +152,14 @@ test.describe("390 x 844 phone (supply records)", () => {
     const top = (await strip.boundingBox())!.y;
     expect(top, "the strip starts on the first screen").toBeLessThan(844);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+    // AA-1246: the facts are folded, so the tabs come right after the strips; "Show all facts" opens them.
+    const record = page.getByTestId("supplier-record");
+    await expect(record.getByText("Street address")).toBeHidden();
     await page.screenshot({ path: path.join(OUT, "s309-supply-supplier-390.png"), fullPage: false });
+    const nav = (await page.getByText("More", { exact: true }).last().boundingBox())!;
+    expect((await record.getByRole("tabpanel").boundingBox())!.y, "the open tab starts above the bottom bar").toBeLessThan(nav.y);
+    await record.getByRole("button", { name: "Show all facts" }).click();
+    await expect(record.getByText("Street address")).toBeVisible();
     expect(clean(errors)).toEqual([]);
   });
 });

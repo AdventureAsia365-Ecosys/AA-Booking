@@ -134,6 +134,13 @@ def test_trigger_event_lists_are_not_dml() -> None:
     assert "create-target" in _rules(GOOD.replace("COMMIT;", elsewhere + "COMMIT;"))
 
 
+def test_a_policy_for_update_is_not_dml() -> None:
+    policy = "CREATE POLICY t_agency ON booking.t AS PERMISSIVE FOR UPDATE TO booking USING (true);\n"
+    assert _rules(GOOD.replace("COMMIT;", policy + "COMMIT;")) == set()
+    dml = policy + "UPDATE shared.tenants SET name = 'x';\n"
+    assert "dml-target" in _rules(GOOD.replace("COMMIT;", dml + "COMMIT;"))
+
+
 def test_views_must_be_read_only_for_the_app() -> None:
     view = "CREATE OR REPLACE VIEW booking.v AS SELECT 1 AS one;\n"
     assert "view-read-only" in _rules(GOOD.replace("COMMIT;", view + "COMMIT;"))

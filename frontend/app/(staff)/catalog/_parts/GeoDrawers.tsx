@@ -15,12 +15,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Building2, ExternalLink, MapPin, Pencil, Store, Truck } from "lucide-react";
 import { ApiError } from "@/lib/api/client";
 import { geoApi, type DestinationDetail, type GeoStatus, type HiddenReason } from "@/lib/api/geo";
-import { Input, Select, Textarea, Button, CisPhoto, DateText, Drawer, FormDrawer, Pill, useCan, useStaff, useToast } from "@/ui";
+import { Input, Select, Textarea, Button, CisPhoto, DateText, Drawer, FormDrawer, Pill, useCan, useStaff, useToast, Fact, FactList } from "@/ui";
 import { FormField, errorFor, inputCls } from "@/app/(staff)/_parts/FormField";
 import { textareaCls } from "@/app/(staff)/cases/_parts/fields";
 import { useCountries } from "@/app/(staff)/cases/_parts/CountryPicker";
 import { CisField, CisFieldset } from "@/app/(staff)/_parts/CisFields";
-import { Fact, FactGrid } from "@/app/(staff)/_parts/DetailHeader";
 import { CIS_EDITOR_ROLES } from "../trip-plans/_parts/shared";
 import { useGeoStatus } from "./useGeoStatus";
 import { useT } from "@/ui/core/useI18n";
@@ -223,9 +222,9 @@ function DestinationView({ d }: { d: DestinationDetail }) {
           ))
         )}
       </CisFieldset>
-      <FactGrid>
+      <FactList>
         <Fact label={t("Name")}>{d.name}</Fact>
-        <Fact label={t("Country")}>{d.country ?? "—"}</Fact>
+        <Fact label={t("Country")}>{d.country}</Fact>
         <Fact label={t("Booking status")}>
           <span className="inline-flex flex-wrap items-center gap-2">
             <GeoStatusBadge status={d.status} />
@@ -262,7 +261,7 @@ function DestinationView({ d }: { d: DestinationDetail }) {
             t("Never changed (active by default)")
           )}
         </Fact>
-      </FactGrid>
+      </FactList>
       <section className="grid grid-cols-3 gap-3" aria-label={t("Booking supply at this place")}>
         <SupplyCount icon={<Store size={15} />} label={t("Suppliers")} value={d.active_suppliers} />
         <SupplyCount icon={<Building2 size={15} />} label={t("Hotels")} value={d.active_hotels} />
