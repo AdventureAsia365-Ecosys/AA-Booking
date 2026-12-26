@@ -291,3 +291,14 @@ async def test_shared_stock_counts_every_agency_and_names_none(
         assert await app.fetchval("SELECT count(*) AS n FROM booking.b2b_holds") == 0
     assert await app.fetchval("SELECT current_setting('app.agency_scope') AS v") == "agency"
     assert await app.fetchval("SELECT count(*) AS n FROM booking.b2b_holds") == 0
+
+
+async def test_a_booking_of_an_allotment_line_is_counted_by_its_line_only(admin: asyncpg.Connection) -> None:  # noqa: F811
+    """The rule the application SQL held before bk-111 (AA-1153): the booking of a B2B line held from the allotment is
+    left out of the rooms booked, because the rooms held count that line with its real room count."""
+    body = await admin.fetchval(
+        "SELECT pg_get_functiondef('booking.supply_rooms_booked(uuid[], date, date)'::regprocedure)"
+    )
+    flat = " ".join(body.split())
+    assert "AND NOT EXISTS ( SELECT 1 FROM booking.trip_case_version_itinerary" in flat
+    assert "l.held_as = 'available' AND l.status = 'confirmed'" in flat
