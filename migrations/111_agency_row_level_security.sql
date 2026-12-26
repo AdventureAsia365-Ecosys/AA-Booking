@@ -30,9 +30,9 @@
 -- Tables with no policy, on purpose: audit_logs, notifications and job (no agency key; an agency session only appends),
 -- supplier_orders (AA's purchase order to a supplier, no agency key), partner_tiers, partner_tier_discounts and
 -- partner_terms_clause (AA's own reference data), departures and their incidents and price adjustments (shared stock),
--- retired_b2c_record (B2C history, no agency), policy_approvals and policy_row_closures (ids of an approval or an end of a
--- price rule, FX rate or cancellation policy: no agency key, no amount). booking.outbox also carries the supply stream (partner_id NULL): an
--- agency session never sees those rows.
+-- retired_b2c_record (B2C history, no agency), policy_approvals and policy_row_closures (ids of an approval or an end
+-- of a price rule, FX rate or cancellation policy: no agency key, no amount). booking.outbox also carries the supply
+-- stream (partner_id NULL): an agency session never sees those rows.
 --
 -- Class: contract (root ADR 0017 d3: it alters existing tables and adds policies). MIG-4: shipped alone in a
 -- migration-only PR, applied on Dev, then the AA-1479 code PR sets the scope, reads the counts through the functions and
@@ -664,6 +664,7 @@ CREATE POLICY partner_price_approvals_agency ON booking.partner_price_approvals
 ALTER TABLE booking.trip_case_closures ENABLE ROW LEVEL SECURITY;
 ALTER TABLE booking.trip_case_closures FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS trip_case_closures_back_office ON booking.trip_case_closures;
+DROP POLICY IF EXISTS trip_case_closures_agency ON booking.trip_case_closures;  -- an earlier draft of this file had it
 CREATE POLICY trip_case_closures_back_office ON booking.trip_case_closures
     AS PERMISSIVE FOR ALL TO booking, bk_owner
     USING ((SELECT NULLIF(current_setting('app.agency_scope', true), '') IS NULL))
