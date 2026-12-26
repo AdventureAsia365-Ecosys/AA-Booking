@@ -1,4 +1,5 @@
-"""AA-1092 residual: ``app.b2b.access.TenantBoundPool`` binds ``app.tenant_id`` on every connection it hands out.
+"""AA-1092 residual: ``app.b2b.access.TenantBoundPool`` binds ``app.tenant_id`` on every connection it hands out, and
+since AA-1479 ``app.agency_scope`` with it (bk-111: a scope without a tenant reads nothing).
 
 Each path (acquire, fetch, fetchrow, fetchval, execute) binds before the caller's statement and clears after it, also
 when the caller raises; a connection whose clearing fails is terminated (never returned bound); the pool exposes no
@@ -67,6 +68,14 @@ async def test_acquire_binds_first_and_clears_last() -> None:
     assert conn.calls == [(BIND_SQL, (TENANT_A,)), ("SELECT 1", ()), (UNBIND_SQL, ())]
     assert "set_config('app.tenant_id', $1, false)" in BIND_SQL
     assert "set_config('app.tenant_id', '', false)" in UNBIND_SQL
+    assert "set_config('app.agency_scope', 'agency', false)" in BIND_SQL
+    assert "set_config('app.agency_scope', '', false)" in UNBIND_SQL
+
+
+@pytest.mark.parametrize("tenant", ["", "None", "not-a-tenant"])
+def test_a_pool_without_an_agency_is_refused(tenant: str) -> None:
+    with pytest.raises(ValueError):
+        TenantBoundPool(RecordingPool(RecordingConn()), tenant)  # type: ignore[arg-type]
 
 
 @pytest.mark.asyncio

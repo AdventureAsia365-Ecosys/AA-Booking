@@ -358,7 +358,7 @@ def test_list_departures_merges_seats_partners_incident_and_title() -> None:
     conn = (
         ScriptedConn()
         .on("FROM booking.departures d JOIN booking.trip_plans", [departure_row(), departure_row(id="d-2")])
-        .on("FROM booking.b2b_hold_lines l JOIN booking.b2b_holds h", [{"departure_id": DEP, "held": 1, "sold": 2}])
+        .on("FROM booking.departure_seat_usage(", [{"departure_id": DEP, "held": 1, "sold": 2}])
         .on("count(DISTINCT h.partner_id)", [{"departure_id": DEP, "partners": 2}])
         .on("i.cleared_at IS NULL", [incident_row()])
         .on("FROM catalog.v_tour", [{"source_id": "src-1", "title": "Hanoi 1D"}])

@@ -12,13 +12,18 @@ Order of checks (each refusal in the contract's Problem shape, ``app.b2b.errors`
 
 Authentication comes before any partner lookup, so an unauthenticated caller learns nothing about partners.
 
-**Tenant binding (AA-1092, the database fence of bk-049).** Every connection a B2B request takes, from the partner
-lookup on, comes from a :class:`TenantBoundPool`: ``app.tenant_id`` is set to the agency's tenant for as long as the
-connection is held and cleared before it goes back to the pool. Under the bk-049 policies such a connection reads only
-that tenant's ``booking.b2b_partners`` row and writes none, so a partner-facing query that forgets its ``partner_id``
-filter still cannot see another agency's registry row. The lookup binds the ``X-AA-Tenant-Id`` it was given (it reads
-only that row anyway); the handlers bind the tenant of the partner the token was proven to act for (the same value).
-The back office (staff routes, jobs) takes connections from the plain pool and binds nothing, as bk-049 designed.
+**Tenant binding (AA-1092 and AA-1479, the database fence of bk-049 and bk-111).** Every connection a B2B request takes,
+from the partner lookup on, comes from a :class:`TenantBoundPool`: ``app.agency_scope`` (this session acts for an
+agency) and ``app.tenant_id`` (which one) are set for as long as the connection is held and cleared before it goes back
+to the pool. Under row level security such a connection reads and writes only that agency's quotes, holds, trip cases,
+supplier requests and events, and everything reached through them; the partner registry, prices and invoices it reads
+only. So a partner-facing query that forgets its ``partner_id`` filter still cannot see or change another agency's rows.
+A scope without a tenant reads nothing. What an agency must know about shared stock (free seats, rooms left) comes from
+the bk-111 counting functions, which answer totals only.
+
+The lookup binds the ``X-AA-Tenant-Id`` it was given (it reads only that row anyway); the handlers bind the tenant of
+the partner the token was proven to act for (the same value). The back office (staff routes, jobs) takes connections
+from the plain pool and binds nothing, as bk-049 designed.
 
 The binding is session level (``set_config(..., false)``) for the time the connection is held, not transaction local:
 most B2B reads run single statements outside an explicit transaction, where a transaction-local setting would end
@@ -55,12 +60,14 @@ SELECT id::text AS id, tenant_id::text AS tenant_id, agency_name, status, billin
        m2m_client_id
 FROM booking.b2b_partners WHERE tenant_id = $1::uuid
 """
-BIND_SQL = "SELECT set_config('app.tenant_id', $1, false)"
-UNBIND_SQL = "SELECT set_config('app.tenant_id', '', false)"
+# bk-111 (AA-1479): the scope says "this session acts for an agency", the tenant says which one. With the scope and no
+# tenant every policy answers no row, so a broken binding reads nothing instead of everything.
+BIND_SQL = "SELECT set_config('app.agency_scope', 'agency', false), set_config('app.tenant_id', $1, false)"
+UNBIND_SQL = "SELECT set_config('app.agency_scope', '', false), set_config('app.tenant_id', '', false)"
 
 
 class TenantBoundPool:
-    """The pool a B2B request uses: each connection it hands out has ``app.tenant_id`` bound to one tenant.
+    """The pool a B2B request uses: each connection it hands out acts for one agency only.
 
     The asyncpg pool methods the B2B code calls (``acquire`` as an async context manager, ``fetch``, ``fetchrow``,
     ``fetchval``, ``execute``); anything else is not there on purpose, so no code path reaches the plain pool by a
@@ -69,7 +76,7 @@ class TenantBoundPool:
 
     def __init__(self, pool: asyncpg.Pool, tenant_id: str) -> None:
         self._pool = pool
-        self.tenant_id = str(tenant_id)
+        self.tenant_id = str(uuid.UUID(str(tenant_id)))  # never an empty or malformed tenant (ValueError)
 
     @asynccontextmanager
     async def acquire(self) -> AsyncIterator[asyncpg.Connection]:
@@ -109,7 +116,7 @@ async def _unbind(conn: asyncpg.Connection) -> None:
 class B2BContext:
     caller: M2MCaller
     partner: dict[str, Any]
-    pool: TenantBoundPool  # every connection bound to the partner's tenant (AA-1092)
+    pool: TenantBoundPool  # every connection acts for the partner's agency only (AA-1092, AA-1479)
 
     @property
     def partner_id(self) -> str:
