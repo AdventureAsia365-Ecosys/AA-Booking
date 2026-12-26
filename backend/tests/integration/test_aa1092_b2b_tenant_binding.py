@@ -213,7 +213,11 @@ async def test_no_pooled_connection_stays_bound_and_staff_see_every_agency(
     pool = await db.pool()
     conns = [await pool.acquire() for _ in range(pool.get_size())]
     try:
-        values = [await conn.fetchval("SELECT current_setting('app.tenant_id', true) AS ok") for conn in conns]
+        values = [
+            await conn.fetchval(f"SELECT current_setting('{name}', true) AS ok")  # noqa: S608 — fixed names
+            for conn in conns
+            for name in ("app.tenant_id", "app.agency_scope")
+        ]
     finally:
         for conn in conns:
             await pool.release(conn)

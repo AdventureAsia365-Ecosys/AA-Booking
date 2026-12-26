@@ -78,67 +78,31 @@ WHERE (r.hotel_room_type_id = ANY($1::uuid[]) OR r.service_id = ANY($2::uuid[]))
   AND ((r.inventory_kind = 'stop_sale' AND r.status IN ('pending', 'approved') AND r.ended_at IS NULL)
        OR (r.inventory_kind <> 'stop_sale' AND k.status = 'published'))
 """
-# A supplier booking of a B2B line held from an allotment: the hold line counts it (HELD_ROOMS_SQL), not the booking.
-_HELD_LINE_BOOKING = """
-EXISTS (SELECT 1 FROM booking.trip_case_version_itinerary i
-        JOIN booking.trip_case_versions v ON v.id = i.trip_case_version_id
-        JOIN booking.b2b_holds h ON h.trip_case_id = v.trip_case_id
-        JOIN booking.b2b_hold_lines l ON l.hold_id = h.id AND l.line_no = i.position
-        WHERE i.id = b.version_item_id AND l.held_as = 'available' AND l.status = 'confirmed')
+# The use of an allotment is counted over every agency by three database functions (bk-111, AA-1479): an agency
+# connection sees only its own holds and bookings under row level security, but the rooms left depend on all of them.
+# They answer totals per component, supplier and day, nothing else.
+# Rooms booked per room type, supplier and night (quantity rooms per supplier booking, requested or confirmed). A
+# booking of a B2B line held from an allotment is not counted here: HELD_ROOMS_SQL counts its hold line.
+USED_ROOMS_SQL = """
+SELECT id::text AS id, supplier_id::text AS supplier_id, day, used
+FROM booking.supply_rooms_booked($1::uuid[], $2::date, $3::date)
 """
-# Rooms booked per room type, supplier and night (quantity rooms per supplier booking, requested or confirmed).
-USED_ROOMS_SQL = f"""
-SELECT b.hotel_room_type_id::text AS id, b.supplier_id::text AS supplier_id, d.night::date AS day,
-       sum(greatest(coalesce(b.quantity, 1), 1))::int AS used
-FROM booking.supplier_bookings b
-CROSS JOIN LATERAL generate_series(
-    b.service_date::timestamp, (b.service_date + greatest(coalesce(b.nights, 1), 1) - 1)::timestamp, interval '1 day'
-) AS d(night)
-WHERE b.hotel_room_type_id = ANY($1::uuid[]) AND b.status IN ('requested', 'confirmed')
-  AND b.service_date <= $3::date AND b.service_date + greatest(coalesce(b.nights, 1), 1) - 1 >= $2::date
-  AND NOT {_HELD_LINE_BOOKING}
-GROUP BY 1, 2, 3
-"""  # noqa: S608 — constant fragment
 # Seats booked per service, supplier and day (the booking's pax, requested or confirmed).
 USED_SEATS_SQL = """
-SELECT b.service_id::text AS id, b.supplier_id::text AS supplier_id, b.service_date AS day,
-       sum(greatest(coalesce(b.pax, 1), 1))::int AS used
-FROM booking.supplier_bookings b
-WHERE b.service_id = ANY($1::uuid[]) AND b.status IN ('requested', 'confirmed')
-  AND b.service_date BETWEEN $2::date AND $3::date
-GROUP BY 1, 2, 3
+SELECT id::text AS id, supplier_id::text AS supplier_id, day, used
+FROM booking.supply_seats_booked($1::uuid[], $2::date, $3::date)
 """
 # The rooms of a B2B quote line q: the room mix asked, else the default mix (party // 2 doubles + one single when odd,
 # app.b2b.components.room_mix).
 ROOMS_OF_LINE = """CASE WHEN jsonb_array_length(q.rooms) > 0
     THEN (SELECT sum(greatest(coalesce((e ->> 'count')::int, 1), 1)) FROM jsonb_array_elements(q.rooms) e)
     ELSE (q.pax_adult + q.pax_child + 1) / 2 END"""
-# Rooms of live B2B rt: lines held available, per room type, DMC (the supplier of the line's first rate) and night.
-HELD_ROOMS_SQL = f"""
-WITH held AS (
-    SELECT substr(q.component_id, 4)::uuid AS room_type_id, k.supplier_id, q.service_date,
-           greatest(coalesce(q.nights, 1), 1) AS nights,
-           {ROOMS_OF_LINE} AS rooms
-    FROM booking.b2b_hold_lines l
-    JOIN booking.b2b_holds h ON h.id = l.hold_id
-    JOIN booking.b2b_quote_lines q ON q.quote_id = h.quote_id AND q.line_no = l.line_no
-    JOIN booking.supplier_rates x ON x.id = q.supplier_rate_ids[1]
-    JOIN booking.supplier_contracts k ON k.id = x.supplier_contract_id
-    WHERE l.held_as = 'available' AND q.component_id LIKE 'rt:%'
-      AND ((h.status = 'active' AND h.expires_at > now() AND l.status = 'available')
-           OR (h.status = 'confirmed' AND l.status = 'confirmed'))
-      AND h.id IS DISTINCT FROM $4::uuid
-      AND q.service_date <= $3::date AND q.service_date + greatest(coalesce(q.nights, 1), 1) - 1 >= $2::date
-)
-SELECT held.room_type_id::text AS id, held.supplier_id::text AS supplier_id, d.night::date AS day,
-       sum(held.rooms)::int AS used
-FROM held
-CROSS JOIN LATERAL generate_series(
-    held.service_date::timestamp, (held.service_date + held.nights - 1)::timestamp, interval '1 day'
-) AS d(night)
-WHERE held.room_type_id = ANY($1::uuid[])
-GROUP BY 1, 2, 3
-"""  # noqa: S608 — constant fragment
+# Rooms of live B2B rt: lines held available, per room type, DMC (the supplier of the line's first rate) and night; $4
+# is a hold left out of the count.
+HELD_ROOMS_SQL = """
+SELECT id::text AS id, supplier_id::text AS supplier_id, day, used
+FROM booking.supply_rooms_held($1::uuid[], $2::date, $3::date, $4::uuid)
+"""
 
 Key = tuple[str, str | None, date]
 

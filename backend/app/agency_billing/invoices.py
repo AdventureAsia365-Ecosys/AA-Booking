@@ -374,11 +374,19 @@ async def patch(conn: asyncpg.Connection, ref: str, changes: dict[str, Any], act
     return await get(conn, inv["id"])
 
 
+def _written(status: str, what: str) -> None:
+    """The row was read and locked just before, so a write that touches none was hidden by row level security (bk-111:
+    an update without a policy matches 0 rows and raises nothing). Fail the transaction, never report it as done."""
+    if status in ("UPDATE 0", "DELETE 0"):
+        raise RuntimeError(f"{what}: the statement changed no row")
+
+
 async def delete_draft(conn: asyncpg.Connection, ref: str, actor: str) -> None:
     async with conn.transaction():
         inv = await _row(conn, ref, lock=True)
         _draft_only(inv)
-        await conn.execute("DELETE FROM booking.agency_invoice WHERE id = $1::uuid", inv["id"])
+        gone = await conn.execute("DELETE FROM booking.agency_invoice WHERE id = $1::uuid", inv["id"])
+        _written(gone, f"delete draft agency invoice {inv['id']}")
         await _audit(conn, actor, "agency_invoice.draft_deleted", inv,
                      {"total": inv["total"], "period_start": inv["period_start"]})  # fmt: skip
 
@@ -479,16 +487,18 @@ async def void(conn: asyncpg.Connection, ref: str, reason: str, actor: str) -> d
             raise Conflict("invoice_has_payments", "an invoice with an approved payment is not voided")
         if Decimal(inv["waiting"]) > 0:
             raise Conflict("payments_waiting", "approve or reject the waiting payments first")
-        await conn.execute(
+        done = await conn.execute(
             "UPDATE booking.agency_invoice SET status = 'void', voided_at = now(), voided_by = $2, void_reason = $3"
             " WHERE id = $1::uuid",
             inv["id"],
             actor,
             reason.strip(),
         )
-        await conn.execute(
+        _written(done, f"void agency invoice {inv['id']}")
+        done = await conn.execute(
             "UPDATE booking.agency_invoice_line SET voided = true WHERE invoice_id = $1::uuid", inv["id"]
         )
+        _written(done, f"void the lines of agency invoice {inv['id']}")
         await _audit(conn, actor, "agency_invoice.voided", inv, {"reason": reason.strip()})
     return await get(conn, inv["id"])
 

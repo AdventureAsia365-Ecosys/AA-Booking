@@ -13,13 +13,16 @@
   `unauthorized`; a validly signed token of another client, a missing scope or a client that is not the partner's
   `m2m_client_id` 403 `forbidden`; no active `b2b_partners` row for `X-AA-Tenant-Id` 403 `unknown_partner`; not
   configured, JWKS never loaded or pricing data missing 503 `unavailable`; bad input 422 `invalid`.
-- **Tenant binding (AA-1092, bk-049 + bk-053)**: every connection a B2B request takes comes from
-  `app.b2b.access.TenantBoundPool`, which sets `app.tenant_id` (session level, while the connection is held; cleared
-  before it returns to the pool, the connection terminated if that fails) to the agency's tenant: the partner lookup
-  binds `X-AA-Tenant-Id`, the handlers the tenant of the partner the token was proven to act for. Under the
-  `b2b_partners` policies such a connection reads only its own registry row (also through the `bk_owner` view
-  `v_tenant_billing_status`) and writes none, so a partner query that forgets its `partner_id` filter still cannot
-  see another agency's row. Staff routes and jobs use the plain pool and bind nothing.
+- **Tenant binding (AA-1092, AA-1479; bk-049, bk-053, bk-111)**: every connection a B2B request takes comes from
+  `app.b2b.access.TenantBoundPool`, which sets `app.agency_scope` (the session acts for an agency) and `app.tenant_id`
+  (which one) at session level while the connection is held; they are cleared before it returns to the pool, the
+  connection terminated if that fails. The partner lookup binds `X-AA-Tenant-Id`, the handlers the tenant of the partner
+  the token was proven to act for. Under row level security such a connection sees only its own agency's rows in every
+  table that carries them (also through the `bk_owner` views), so a partner query that forgets its `partner_id` filter
+  still cannot see or change another agency's; a scope without a tenant reads nothing. **Shared stock** (free seats,
+  allotments, rooms left) is counted over every agency by the bk-111 functions (`app.b2b.departures`,
+  `app.supply.availability`), which answer totals only: never count it with a query of your own on a B2B connection.
+  Staff routes and jobs use the plain pool, bind nothing and see every agency.
 - **Routes (AA-972)**: `GET /products` (sellable trip plans still in `catalog.v_tour`, with their bookable components
   `rt:<room type>`, `sv:<service>`, and `tp:<plan>` for the whole plan), `POST /quotes`, `GET /fx-rates` (approved
   rates in force on a date, plain), `GET /price-parity` (the public "from" price per person: since AA-1029 the

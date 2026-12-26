@@ -14,8 +14,9 @@ and only if its change committed. What this module adds is the **feed order**:
   ``event_id``, which never changes.
 
 Who stamps: the B2B feed (``GET /booking/b2b/v1/events``) stamps before it reads, so a poll is never staler than the
-last commit; the worker maintenance hook :class:`OutboxSequencer` stamps on every pass, so rows also become visible
-to readers that do not stamp (AA-835's supply consumer will read a view). A stamper that finds the lock taken skips:
+last commit; it stamps the calling agency's rows only (row level security, bk-111), which is all it reads. The worker
+maintenance hook :class:`OutboxSequencer` stamps every row on every pass, so rows also become visible to readers that do
+not stamp (AA-835's supply consumer reads a view). A stamper that finds the lock taken skips:
 the holder stamps those rows.
 
 Cursors are opaque to consumers: ``bk1.<feed_seq>`` (``bk1.0`` = before the first event).

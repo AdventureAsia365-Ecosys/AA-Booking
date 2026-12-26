@@ -72,19 +72,14 @@ MAX_DECISION_DAYS = 365
 DECISION_DEFAULT_KEY = "departure_decision_days_default"
 OFFERED_PARAM = "b2b_fixed_departures_offered"  # AA-1356 (bk-080): fixed departures offered to agencies
 
-# Seats per departure: held (live holds) and sold (confirmed holds, line not declined / cancelled). ``$2`` is the
-# instant "live" is judged at (NULL = the transaction's now(), which only ever counts a hold MORE than the wall clock
-# would: safe for places and quotes); ``$3`` leaves one hold out (confirm's own re-count).
+# Seats per departure over every agency: held (live holds) and sold (confirmed holds, line not declined / cancelled).
+# ``$2`` is the instant "live" is judged at (NULL = the transaction's now(), which only ever counts a hold MORE than
+# the wall clock would: safe for places and quotes); ``$3`` leaves one hold out (confirm's own re-count). A database
+# function (bk-111, AA-1479): an agency connection sees only its own holds under row level security, but the free seats
+# depend on every agency's; the function answers the totals and nothing else.
 USAGE_SQL = """
-SELECT l.departure_id::text AS departure_id,
-       coalesce(sum(l.seats) FILTER (
-           WHERE h.status = 'active' AND h.expires_at > coalesce($2::timestamptz, now())), 0)::int AS held,
-       coalesce(sum(l.seats) FILTER (
-           WHERE h.status = 'confirmed' AND l.status NOT IN ('declined', 'cancelled')), 0)::int AS sold
-FROM booking.b2b_hold_lines l
-JOIN booking.b2b_holds h ON h.id = l.hold_id
-WHERE l.departure_id = ANY($1::uuid[]) AND ($3::uuid IS NULL OR h.id <> $3::uuid)
-GROUP BY l.departure_id
+SELECT departure_id::text AS departure_id, held, sold
+FROM booking.departure_seat_usage($1::uuid[], $2::timestamptz, $3::uuid)
 """
 
 INSERT_SQL = (
@@ -107,17 +102,11 @@ WHERE id = $1::uuid
     + RETURNING
 )
 # Allotments in force and not released, with the agency's own seats on the departure (held live + sold): what each
-# agency's allotment still holds back from the others (AA-1073, bk-046). Same "live" rule as USAGE_SQL.
+# agency's allotment still holds back from the others (AA-1073, bk-046). Same "live" rule as USAGE_SQL, and a database
+# function for the same reason: on an agency connection ``partner_id`` is NULL for another agency's allotment.
 ALLOTMENTS_SQL = """
-SELECT a.departure_id::text AS departure_id, a.partner_id::text AS partner_id, a.seats::int AS seats,
-       a.release_days_before::int AS release_days_before,
-       coalesce((
-           SELECT sum(hl.seats) FROM booking.b2b_hold_lines hl JOIN booking.b2b_holds hh ON hh.id = hl.hold_id
-            WHERE hl.departure_id = a.departure_id AND hh.partner_id = a.partner_id
-              AND ((hh.status = 'active' AND hh.expires_at > coalesce($2::timestamptz, now()))
-                   OR (hh.status = 'confirmed' AND hl.status NOT IN ('declined', 'cancelled')))), 0)::int AS used
-FROM booking.departure_allotments a
-WHERE a.departure_id = ANY($1::uuid[]) AND a.approved_at IS NOT NULL AND a.ended_at IS NULL AND a.released_at IS NULL
+SELECT departure_id::text AS departure_id, partner_id::text AS partner_id, seats, release_days_before, used
+FROM booking.departure_allotment_usage($1::uuid[], $2::timestamptz)
 """
 BY_IDS_SQL = f"SELECT {DEPARTURE_COLUMNS} FROM booking.departures d WHERE d.id = ANY($1::uuid[])"  # noqa: S608
 LOCK_SQL = (
@@ -178,7 +167,7 @@ def free_seats(row: Any, held: int, sold: int, reserved: int = 0) -> int:
 class Allotment:
     """One agency's allotment in force and not released, with its own seats on the departure."""
 
-    partner_id: str
+    partner_id: str | None  # None: another agency's, read on an agency connection (bk-111)
     seats: int
     used: int
     release_days_before: int = 0

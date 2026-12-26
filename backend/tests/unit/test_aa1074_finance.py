@@ -42,7 +42,7 @@ ORDER = "00000000-0000-4000-8000-000000000a01"
 DAY = date(2026, 12, 14)
 
 DEPARTURE = "FROM booking.departures d JOIN booking.trip_plans tp ON tp.id = d.trip_plan_id WHERE d.id"
-USAGE = "FROM booking.b2b_hold_lines l JOIN booking.b2b_holds h"
+USAGE = "FROM booking.departure_seat_usage("
 SERVICE_ROW = "FROM booking.services WHERE id"
 RATES = "FROM unnest($1::uuid[]"
 COST_ROW = "FROM booking.departure_costs dc JOIN booking.suppliers s"

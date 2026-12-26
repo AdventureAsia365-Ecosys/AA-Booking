@@ -40,8 +40,8 @@ CREATOR = Staff("w-1", None, "Writer", "content_creator", True, "reviewer")
 # admin only; same key as CONTRACTING, so a row CONTRACTING made is this checker's own).
 DESK_CHECKER = Staff("c-1", None, "Desk Checker", "admin", True, "admin")
 
-ALLOTMENTS_FRAGMENT = "FROM booking.departure_allotments a WHERE a.departure_id = ANY"
-USAGE_FRAGMENT = "FROM booking.b2b_hold_lines l"
+ALLOTMENTS_FRAGMENT = "FROM booking.departure_allotment_usage("
+USAGE_FRAGMENT = "FROM booking.departure_seat_usage("
 LOCK_FRAGMENT = "ORDER BY d.id FOR UPDATE"
 BY_IDS_FRAGMENT = "FROM booking.departures d WHERE d.id = ANY"
 ROW_FRAGMENT = "JOIN booking.b2b_partners p ON p.id = a.partner_id"

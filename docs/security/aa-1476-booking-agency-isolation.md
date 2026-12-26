@@ -7,9 +7,9 @@ status: active
 owner: nghiep
 audience: [engineer, agent]
 applies_to: [aa-booking-api]
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-26
 review_every_days: 90
-linear: [AA-1476]
+linear: [AA-1476, AA-1479]
 related: [ARCH-06-booking, APP-05-booking]
 ---
 
@@ -17,12 +17,13 @@ related: [ARCH-06-booking, APP-05-booking]
 
 Go-live line DATA-05: before real agency data, every Booking read and write on agency-scoped data (trip cases,
 quotes, holds, bookings, travellers, invoices, events) must be scoped to the agency. This page is the review of the
-whole route table as of 24/12/2026 and names the guards that keep it true.
+whole route table as of 24/12/2026 (row level security added on 26/12/2026) and names the guards that keep it true.
 
 **Result: no leak found.** Every agency-facing route scopes its SQL by the partner (or the partner's tenant) that
 `app.b2b.access` resolved from the authenticated caller, never by a value in the body or the path. Every other route
 is reachable only by AA staff (who see every agency by design: AA's back office), or by a narrow non-agency caller
-listed below. Three defence-in-depth findings are open (end of page); none is a leak today.
+listed below. Since AA-1479 the database holds the same boundary a second time (see "Database fence"). Two
+defence-in-depth findings are open (end of page); none is a leak today.
 
 ## Principals
 
@@ -39,9 +40,8 @@ routes (`tests/unit/test_b2b_api.py::test_m2m_token_is_refused_on_staff_routes`)
 
 ## Agency-facing routes (`/booking/b2b/v1`)
 
-Every connection these routes take is bound to the agency's tenant (`TenantBoundPool`, AA-1092): under the row level
-security of `booking.b2b_partners` it reads only its own partner row and writes none. The other agency-keyed tables
-have no row level security (finding F1), so for them the SQL filter named in the table is the control.
+Every connection these routes take acts for one agency only (`TenantBoundPool`, AA-1092 and AA-1479): the SQL filter
+named in the table is the first control, row level security the second.
 
 | Route | Scope | Scoping evidence |
 |---|---|---|
@@ -94,6 +94,29 @@ need not be; what keeps agencies out is the token: WORKFORCE pool only, never an
 | `GET /booking/supplier-link/v1` | A supplier with its one-request link token: that request only (AA-1411) |
 | `POST /booking/supplier-link/v1/answer` | The same token: the answer to that request only |
 
+## Database fence (AA-1479, migrations bk-049, bk-053, bk-111)
+
+| Caller | Connection | Rows it sees |
+|---|---|---|
+| Every `/booking/b2b/v1` route, the partner lookup included | `TenantBoundPool`: `app.agency_scope` = `agency` and `app.tenant_id` = the agency | Its own agency's rows |
+| The same with no agency set (a broken binding) | scope without a tenant; the pool also refuses to be built without an agency | None (AA's shared defaults aside) |
+| Staff routes, every `booking.job` kind, the supplier link, ops routes | The plain pool, nothing set | Every agency, as before |
+| Other apps (`cis_app`, `tripplanner`) | Their own sessions, through the contract views only | Every row of the view, as before |
+
+- 49 tables have row level security enabled and forced: every `booking` table with an agency key and every table reached
+  only through one. The list by kind of access, and the tables without a policy with the reason, are in
+  [the migrations page](../context/migrations.md) (`bk-111`) and the header of the migration.
+- An agency connection writes only what a B2B request writes (quotes, holds, trip cases, supplier requests, events). AA's
+  registry, prices, allotments and payments are read only for it. Of its invoices it can only end the unpaid ones of its
+  own cancelled bookings, which its cancel does (issued to void, a draft deleted); supplier bills, payouts, the
+  settlement of a closed case (AA's margin), files, staff assignments and link tokens are not visible at all.
+- Shared stock (free seats, allotments, rooms left) is counted over every agency by five database functions that answer
+  totals; another agency's allotment comes back without its name.
+- Limit: `audit_logs`, `notifications`, `job` and `supplier_orders` have no agency key and no policy, so an agency
+  connection could still read them; no B2B route does.
+- Limit: the application role sets the scope itself. The fence stops a forgotten filter, not somebody who can run SQL as
+  `booking`.
+
 ## Guards
 
 - `backend/tests/unit/test_aa1476_route_isolation.py` walks every router: a `/booking/b2b/v1` route must depend on
@@ -105,24 +128,27 @@ need not be; what keeps agencies out is the token: WORKFORCE pool only, never an
   the same 404 an unknown id gets on every get by id (holds, confirmation by id and by case code, vouchers, JSON and
   HTML), every update (release, extend, confirm, a hold on A's quote, cancel and reduce, dry run and real), and sees
   nothing of A's in the event feed or the invoice list; nothing of A's changes, and A still reads all of it.
+- `backend/tests/integration/test_aa1479_agency_rls.py`: a **planted fault** cuts every agency filter out of the API's
+  SQL; agency B still gets 404 on A's ids, lists only its own rows and changes nothing. Agency A's own cancel through
+  the route still voids its booking's unpaid invoice. The control run without the
+  scope does leak, so the test proves the fence and not the filter.
+- `backend/tests/integration/test_bk111_schema.py`: a new `booking` table with an agency key, or a foreign key that
+  leads to one, fails CI until it has its policies or a written reason; unfiltered reads and writes of two agencies
+  never meet.
 - Existing: `tests/integration/test_aa1092_b2b_tenant_binding.py` (every B2B statement runs on a tenant-bound
   connection), `tests/integration/test_aa1037_b2b_invoices.py` (invoice fields and cross-agency 404s),
   `tests/unit/test_b2b_api.py` (auth chain, M2M refused on staff routes).
 
-## Findings (open, defence in depth; none is a leak today)
+## Findings (defence in depth; none is a leak today)
 
-- **F1: row level security covers only `booking.b2b_partners`.** The other agency-keyed tables (`b2b_quotes`,
-  `b2b_holds`, `b2b_cancellations`, `b2b_line_reductions`, `b2b_amendments`, `b2b_final_quotes`, `agency_invoice`,
-  `outbox` rows of stream `b2b`, `supplier_requests`, the partner price and assortment tables) rely on the SQL filter
-  in each query. A future query that forgets its filter would not be caught by the database. Proposed go-live line:
-  tenant policies on the agency-keyed tables, the `b2b_partners` pattern (bound connection reads its own rows, the
-  unbound back office reads all), with the two guards above as the regression net.
-- **F2: one M2M client serves every agency.** Booking trusts the AA-Partner API server to send the tenant its
+- **F1: row level security covered only `booking.b2b_partners`. Closed on 26/12/2026 (AA-1479, bk-111)**: see "Database
+  fence". Go-live line GL-30.
+- **F2 (open): one M2M client serves every agency.** Booking trusts the AA-Partner API server to send the tenant its
   member was proven to belong to (AA-Partner checks membership per request in `app.tenancy.tenant_tx` before it
   calls Booking with `X-AA-Tenant-Id`). A leaked CRM client secret would reach every agency's B2B data. Proposed
   go-live line: keep the CRM client secret on the secret rotation register and confirm the AA-Partner side in its own
   isolation review.
-- **F3: shared loaders take `partner_id: str | None`, where `None` means "staff, every agency".** `confirmation.load`,
-  `vouchers.load`, `dmc_choice` and `assortment` read `($n IS NULL OR partner_id = $n)`. Every B2B handler passes
-  `ctx.partner_id`, which is always set, and the integration test proves the routes; a future B2B handler must never
-  pass `None`. Code review rule until F1 lands.
+- **F3 (open, fenced by F1): shared loaders take `partner_id: str | None`, where `None` means "staff, every agency".**
+  `confirmation.load`, `vouchers.load`, `dmc_choice` and `assortment` read `($n IS NULL OR partner_id = $n)`. Every B2B
+  handler passes `ctx.partner_id`, which is always set, and the integration test proves the routes; a future B2B handler
+  must never pass `None`. Since F1 closed, `None` on an agency connection still answers that agency's rows only.

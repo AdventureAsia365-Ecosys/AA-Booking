@@ -435,6 +435,28 @@ async def test_invoice_edits_and_lists() -> None:
     assert voiding.sql("SET voided = true")
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("hidden", ["SET status = 'void'", "SET voided = true", "DELETE FROM booking.agency_invoice "])
+async def test_a_write_that_changes_no_row_fails_and_is_never_audited(hidden: str) -> None:
+    """AA-1479: row level security hides a row from an update without an error; the void or delete must not pass as
+    done (the cancel's transaction rolls back)."""
+
+    class Hidden(ScriptedConn):
+        async def execute(self, sql: str, *args: Any) -> str:
+            await super().execute(sql, *args)
+            verb = sql.split()[0]
+            return f"{verb} 0" if hidden in " ".join(sql.split()) else f"{verb} 1"
+
+    status = "draft" if hidden.startswith("DELETE") else "issued"
+    conn = Hidden([(ROW, inv_row(status=status, number=None if status == "draft" else "AAS-2026-000004"))])
+    with pytest.raises(RuntimeError, match="changed no row"):
+        if status == "draft":
+            await invoices.delete_draft(conn, INV, "fin-1")
+        else:
+            await invoices.void(conn, INV, "wrong plan", "fin-1")
+    assert not conn.sql("INSERT INTO booking.audit_logs")
+
+
 # ── Payments ─────────────────────────────────────────────────────────────────
 
 ISSUED = inv_row(status="issued", number="AAS-2026-000001")

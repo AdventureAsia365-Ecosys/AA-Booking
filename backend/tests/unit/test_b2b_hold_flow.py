@@ -154,7 +154,7 @@ def place_conn(**over: Any) -> ScriptedConn:
     conn.on("FROM booking.b2b_quotes WHERE id", over.get("quote", quote_row()))
     conn.on("FROM booking.b2b_quote_lines", over.get("lines", quote_lines()))
     conn.on("FROM booking.departures d WHERE d.id = ANY", [over.get("dep", dep_row())])
-    conn.on("FROM booking.b2b_hold_lines l", [{"departure_id": DEP, "held": over.get("held", 0), "sold": 0}])
+    conn.on("FROM booking.departure_seat_usage(", [{"departure_id": DEP, "held": over.get("held", 0), "sold": 0}])
     conn.on("FROM booking.b2b_hold_lines WHERE hold_id", HELD_LINES)
     conn.on("FROM booking.settings", over.get("hours", "48"))
     conn.on("INSERT INTO booking.b2b_holds", HOLD)
@@ -435,7 +435,7 @@ def confirm_conn(hold: dict[str, Any] | None = None, **over: Any) -> ScriptedCon
     conn.on("FROM booking.departures d WHERE d.id = ANY", [over.get("dep", dep_row())])
     conn.on("SELECT clock_timestamp()", over.get("clock", NOW))
     conn.on("FROM booking.v_supplier_request_lines", over.get("supplier_states", [])).on(ASK, over.get("askable", []))
-    conn.on("FROM booking.b2b_hold_lines l", [{"departure_id": DEP, "held": over.get("others", 0), "sold": 0}])
+    conn.on("FROM booking.departure_seat_usage(", [{"departure_id": DEP, "held": over.get("others", 0), "sold": 0}])
     conn.on("FROM booking.trip_plans p", [{"id": PLAN, "source_id": "BT-7D", "days": 3}])
     conn.on("INSERT INTO booking.trip_cases", {"id": CASE, "code": "TC-000042"})
     conn.on("INSERT INTO booking.trip_case_versions", "9d000000-0000-4000-8000-000000000001")
@@ -574,7 +574,7 @@ async def test_confirm_recounts_seats_without_this_hold() -> None:
     with pytest.raises(B2BError) as exc:
         await confirm(conn)
     assert exc.value.error == "hold_expired" and "no longer has this hold's seats" in exc.value.message
-    [usage] = conn.sql("FROM booking.b2b_hold_lines l")
+    [usage] = conn.sql("FROM booking.departure_seat_usage(")
     assert usage == ([DEP], NOW, HOLD)
     # 7 others + 3 of this hold fit a capacity of 10.
     assert (await confirm(confirm_conn(others=7)))["booking_id"] == CASE
@@ -587,7 +587,7 @@ async def test_confirm_of_an_on_request_only_hold_takes_no_lock() -> None:
     conn.on("FROM booking.b2b_hold_lines WHERE hold_id", held)
     out = await confirm(conn)
     assert out["lines"] == [{"line_ref": "L2", "status": "on_request"}]
-    assert not conn.sql("FROM booking.departures d") and not conn.sql("FROM booking.b2b_hold_lines l")
+    assert not conn.sql("FROM booking.departures d") and not conn.sql("FROM booking.departure_seat_usage(")
     assert not conn.sql("FROM booking.trip_plans p")
     [case] = conn.sql("INSERT INTO booking.trip_cases")
     assert case[2:5] == (START + timedelta(days=3), date(2027, 3, 5), 2)
@@ -619,7 +619,7 @@ async def test_availability_rejects_a_malformed_departure_or_component() -> None
 def listing_conn(rows: Any) -> ScriptedConn:
     conn = ScriptedConn()
     conn.on("JOIN booking.trip_plans p ON p.id = d.trip_plan_id", rows)
-    conn.on("FROM booking.b2b_hold_lines l", [{"departure_id": DEP, "held": 3, "sold": 2}])
+    conn.on("FROM booking.departure_seat_usage(", [{"departure_id": DEP, "held": 3, "sold": 2}])
     return conn
 
 
@@ -701,7 +701,7 @@ async def test_staff_list_needs_a_saved_plan() -> None:
 async def test_staff_list_shows_seats() -> None:
     conn = staff_conn()
     conn.on("FROM booking.departures d WHERE d.trip_plan_id", [dep_row()])
-    conn.on("FROM booking.b2b_hold_lines l", [{"departure_id": DEP, "held": 4, "sold": 1}])
+    conn.on("FROM booking.departure_seat_usage(", [{"departure_id": DEP, "held": 4, "sold": 1}])
     out = await departures.list_departures(conn, "BT-7D", start=START, end=None)
     assert out["trip_plan_id"] == PLAN and out["source_id"] == "BT-7D"
     assert {k: out["items"][0][k] for k in ("held", "sold", "available")} == {"held": 4, "sold": 1, "available": 5}
@@ -757,7 +757,7 @@ async def test_create_departure_twice_on_a_date_is_a_conflict() -> None:
 def update_conn(before: dict[str, Any] | None = None, held: int = 0, sold: int = 0) -> ScriptedConn:
     conn = ScriptedConn()
     conn.on("ORDER BY d.id FOR UPDATE", [before or dep_row()])
-    conn.on("FROM booking.b2b_hold_lines l", [{"departure_id": DEP, "held": held, "sold": sold}])
+    conn.on("FROM booking.departure_seat_usage(", [{"departure_id": DEP, "held": held, "sold": sold}])
     conn.on(
         "UPDATE booking.departures",
         lambda _id, cap, status, auto, by, *_rules: dep_row(capacity=cap or 10, status=status or "scheduled"),

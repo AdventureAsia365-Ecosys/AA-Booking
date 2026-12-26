@@ -36,9 +36,12 @@ def _row(rid: str, supplier: str, kind: str = "allotment", **kw: Any) -> dict[st
 def _conn(rows: list[dict[str, Any]], booked: int = 0, held: int = 0) -> ScriptedConn:
     conn = ScriptedConn()
     conn.on("FROM booking.supply_restrictions r", rows)
-    conn.on("FROM booking.supplier_bookings b CROSS JOIN", [{"id": ROOM, "supplier_id": DMC_B, "day": NIGHT,
-                                                             "used": booked}] if booked else [])  # fmt: skip
-    conn.on("WITH held AS", [{"id": ROOM, "supplier_id": DMC_B, "day": NIGHT, "used": held}] if held else [])
+    conn.on("FROM booking.supply_rooms_booked(", [{"id": ROOM, "supplier_id": DMC_B, "day": NIGHT,
+                                                   "used": booked}] if booked else [])  # fmt: skip
+    conn.on(
+        "FROM booking.supply_rooms_held(",
+        [{"id": ROOM, "supplier_id": DMC_B, "day": NIGHT, "used": held}] if held else [],
+    )
     return conn
 
 
@@ -84,12 +87,10 @@ async def test_booked_and_held_rooms_count_and_the_own_hold_is_left_out() -> Non
     conn = _conn([_row("a", DMC_B, units=2, release_days=7)], booked=1, held=1)
     [verdict] = await availability.many(conn, [_ask(1)], today=TODAY, exclude_hold="h-own")
     assert verdict.reason == "allotment_full"
-    [held_args] = conn.sql("WITH held AS")
+    [held_args] = conn.sql("FROM booking.supply_rooms_held(")
     assert held_args[-1] == "h-own"  # the quote's own proposal-version hold is not counted
-    # The supplier booking of a B2B line held from the allotment is counted by the line (its real room count) only.
-    flat = " ".join(availability.USED_ROOMS_SQL.split())
-    assert "AND NOT EXISTS (SELECT 1 FROM booking.trip_case_version_itinerary" in flat
-    assert "l.held_as = 'available' AND l.status = 'confirmed'" in flat
+    # A supplier booking of a B2B line held from the allotment is counted by its line only: a rule of the database
+    # function now, tests/integration/test_bk111_schema.py.
 
 
 @pytest.mark.asyncio
