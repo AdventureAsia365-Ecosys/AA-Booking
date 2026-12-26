@@ -40,6 +40,8 @@ import {
   useCan,
   useToast,
   DateField,
+  Fact,
+  FactList,
 } from "@/ui";
 import { fromCents, sumCents, toCents } from "./money";
 import { errorText, fieldCls, today } from "./evidence";
@@ -51,7 +53,7 @@ import { MSG } from "./BillDrawer.messages";
 import { AddFile, Files, uploadFor } from "./BillFiles";
 import { BillKindField, initialKind } from "./BillKindField";
 import { PayoutGateNotice } from "./PayoutGateNotice";
-import { Fact, Field } from "./BillFields";
+import { Field } from "./BillFields";
 
 const AMOUNT_RE = /^\d{1,14}(\.\d{1,2})?$/;
 
@@ -153,7 +155,7 @@ export function BillDrawer({ billRef, onClose }: { billRef: string | null; onClo
               </Link>
             )}
           </div>
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">
+          <FactList minColumn={130}>
             <Fact label={t("Amount")}>
               <Money amount={b.amount} currency={b.currency} strong />
             </Fact>
@@ -169,13 +171,13 @@ export function BillDrawer({ billRef, onClose }: { billRef: string | null; onClo
             <Fact label={t("Due")}>
               <DateText value={b.due_date} className={b.overdue ? "font-semibold text-danger" : ""} />
             </Fact>
-            <Fact label={t("Entered by")}>{b.created_by?.name ?? b.created_by?.id ?? "—"}</Fact>
+            <Fact label={t("Entered by")}>{b.created_by?.name ?? b.created_by?.id}</Fact>
             {b.facts_edited_by && b.facts_edited_by.id !== b.created_by?.id && (
               <Fact label={t("Amounts last changed by")}>{b.facts_edited_by.name ?? b.facts_edited_by.id}</Fact>
             )}
             {b.approved_by && <Fact label={t("Approved by")}>{b.approved_by.name ?? b.approved_by.id}</Fact>}
             {b.cancel_reason && <Fact label={t("Cancelled because")}>{tx(b.cancel_reason)}</Fact>}
-          </dl>
+          </FactList>
           {b.notes && <p className="whitespace-pre-wrap rounded-md bg-surface px-3 py-2 text-[13px]">{tx(b.notes)}</p>}
 
           <div className="flex flex-wrap gap-2">

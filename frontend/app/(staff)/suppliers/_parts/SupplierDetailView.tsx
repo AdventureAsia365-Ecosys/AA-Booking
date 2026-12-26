@@ -10,6 +10,8 @@
 // AA-1324 (UI audit S300 P3-B08 a, supplier 360): the readiness strip (contract, rates, bank, bookings to send) sits
 // under the header on every tab; Recent activity shows the newest 5 rows with "Open in audit log"; the header actions
 // are kit buttons only.
+// AA-1246: the page is the kit RecordLayout: contact and location on the left on every tab, the tabs in the middle,
+// recent activity on the right. A table tab gets the whole width, and a phone one column, with the facts folded above the tabs.
 
 import { useState } from "react";
 import Link from "next/link";
@@ -19,9 +21,9 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { Ban, CalendarDays, CheckCircle2, FileSpreadsheet, FileText, Hash, MapPin, Pencil, Plus, Power, Scale, Store, Tag } from "lucide-react";
 import { ApiError } from "@/lib/api/client";
 import { suppliersApi, type PublishedPackages, type SupplierContract, type SupplierDetail } from "@/lib/api/suppliers";
-import { Button, Code, ConfirmDialog, DataTable, PageFrame, DateText, EmptyState, ErrorState, FromCisTag, Section, useCan, useStaff, useToast, RowMenu, type RowMenuItem } from "@/ui";
+import { Button, Code, ConfirmDialog, DataTable, PageFrame, DateText, EmptyState, ErrorState, FromCisTag, Section, useCan, useStaff, useToast, RowMenu, type RowMenuItem, Fact, FactList, KitLink, PageHeader, RecordLayout } from "@/ui";
 import { RecentActivity } from "@/app/(staff)/_parts/RecentActivity";
-import { DetailHeader, DetailSkeleton, Fact, FactGrid, MetaItem, useDetailTab } from "@/app/(staff)/_parts/DetailHeader";
+import { DetailSkeleton, MetaItem, useDetailTab } from "@/app/(staff)/_parts/DetailHeader";
 import { ContractDrawer } from "./ContractDrawer";
 import { ContractPaymentCell } from "./ContractPaymentCell";
 import { CommercialRulesDrawer, CommercialRulesSummary } from "./ContractCommercialRules";
@@ -45,7 +47,6 @@ import { MSG } from "./SupplierDetailView.messages";
 
 export function SupplierDetailView({ refParam }: { refParam: string }) {
   const t = useT(MSG);
-  const tx = useTx();
   const ref = decodeURIComponent(refParam);
   const q = useQuery({ queryKey: ["supplier", ref], queryFn: () => suppliersApi.get(ref) });
   const actions = useSupplierActions();
@@ -83,56 +84,144 @@ export function SupplierDetailView({ refParam }: { refParam: string }) {
   }
 
   const s = q.data;
-  const where = locationText(s);
   return (
-    <PageFrame bleed>
-      <DetailHeader
-        back={{ href: "/suppliers", label: t("Suppliers") }}
-        name={s.company_name}
-        badges={<SupplierStatusBadge status={s.status} />}
-        meta={
-          <>
-            <MetaItem icon={<Hash size={14} />}>
-              <Code>{s.code}</Code>
-            </MetaItem>
-            <MetaItem icon={<Tag size={14} />}>{s.categories.map((c) => tx(CATEGORY_LABEL[c] ?? c)).join(", ")}</MetaItem>
-            {where && <MetaItem icon={<MapPin size={14} />}>{where}</MetaItem>}
-            <MetaItem icon={<CalendarDays size={14} />}>
-              {t("Added on")} <DateText value={s.created_at} />
-            </MetaItem>
-          </>
+    <PageFrame>
+      <RecordLayout
+        testId="supplier-record"
+        header={
+          <PageHeader
+            back={{ href: "/suppliers", label: t("Suppliers") }}
+            documentTitle={s.company_name}
+            title={
+              <span className="flex flex-wrap items-center gap-2">
+                <span className="min-w-0 break-words">{s.company_name}</span>
+                <SupplierStatusBadge status={s.status} />
+              </span>
+            }
+            description={<SupplierMeta s={s} />}
+            actions={
+              actions.canWrite && (
+                <>
+                  <Button variant="secondary" onClick={() => router.push(supplierHref(s, "/edit"))}>
+                    <Pencil size={14} /> {t("Edit profile")}
+                  </Button>
+                  <StatusButton s={s} actions={actions} />
+                  <HideButton s={s} />
+                </>
+              )
+            }
+          />
         }
-        actions={
-          actions.canWrite && (
-            <>
-              <Button variant="secondary" onClick={() => router.push(supplierHref(s, "/edit"))}>
-                <Pencil size={14} /> {t("Edit profile")}
-              </Button>
-              <StatusButton s={s} actions={actions} />
-              <HideButton s={s} />
-            </>
-          )
+        band={
+          <div className="flex min-w-0 flex-col gap-5">
+            <SupplierReadiness s={s} />
+            <StatusNotice status={s.status} />
+          </div>
         }
-        tabs={tabs}
-        activeTab={tab}
-        onTab={setTab}
-      />
-      <div className="mx-auto max-w-[1440px] py-6 md:px-8">
-        <SupplierReadiness s={s} />
-        {s.status === "inactive" && (
-          <div role="status" className="mb-5 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-panel px-4 py-3 text-type-small text-body">
-            <Ban size={15} /> {t("This supplier is inactive: it stays on record, but no new contract can be added or published.")}
-          </div>
-        )}
-        {s.status === "pending" && (
-          <div role="status" className="mb-5 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-panel px-4 py-3 text-type-small text-body">
-            <Power size={15} /> {t("This supplier waits for approval: a second person activates it before contracts can be added.")}
-          </div>
-        )}
+        factsSummary={[
+          { label: t("Primary contact"), value: s.contact_name },
+          { label: t("Phone"), value: s.contact_phone },
+        ]}
+        facts={<SupplierFacts s={s} />}
+        // useDetailTab reads and writes ?tab= through the router, so the readiness links to a tab work too (no urlParam).
+        tabs={{ tabs, active: tab, onChange: setTab, ariaLabel: t("{0} sections", s.company_name) }}
+        wideTab={tab !== "profile"}
+        side={
+          <RecentActivity
+            items={s.recent_activity}
+            auditEntityId={s.id}
+            labelTypes={["supplier_contract", "supplier_rate"]}
+            icon={(a) => (a.entity_type === "supplier_contract" ? <FileText size={14} /> : a.entity_type === "supplier_rate" ? <Tag size={14} /> : <Store size={14} />)}
+          />
+        }
+        sideLabel={t("Recent activity")}
+      >
         <TabPane tab={tab} s={s} canWrite={actions.canWrite} />
-      </div>
+      </RecordLayout>
       {actions.dialogs}
     </PageFrame>
+  );
+}
+
+/** The line under the name: code, categories, place, when it was added. */
+function SupplierMeta({ s }: { s: SupplierDetail }) {
+  const t = useT(MSG);
+  const tx = useTx();
+  const where = locationText(s);
+  return (
+    <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+      <MetaItem icon={<Hash size={14} />}>
+        <Code>{s.code}</Code>
+      </MetaItem>
+      <MetaItem icon={<Tag size={14} />}>{s.categories.map((c) => tx(CATEGORY_LABEL[c] ?? c)).join(", ")}</MetaItem>
+      {where && <MetaItem icon={<MapPin size={14} />}>{where}</MetaItem>}
+      <span className="hidden sm:inline-flex">
+        <MetaItem icon={<CalendarDays size={14} />}>
+          {t("Added on")} <DateText value={s.created_at} />
+        </MetaItem>
+      </span>
+    </span>
+  );
+}
+
+/** Why an inactive or a pending supplier takes no contract. */
+function StatusNotice({ status }: { status: SupplierDetail["status"] }) {
+  const t = useT(MSG);
+  if (status !== "inactive" && status !== "pending") return null;
+  return (
+    <div role="status" className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-panel px-4 py-3 text-type-small text-body">
+      {status === "inactive" ? (
+        <>
+          <Ban size={15} /> {t("This supplier is inactive: it stays on record, but no new contract can be added or published.")}
+        </>
+      ) : (
+        <>
+          <Power size={15} /> {t("This supplier waits for approval: a second person activates it before contracts can be added.")}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** The facts column: who to contact and where they are. */
+function SupplierFacts({ s }: { s: SupplierDetail }) {
+  const t = useT(MSG);
+  return (
+    <>
+      <Section title={t("Contact details")}>
+        <FactList layout="rows">
+          <Fact label={t("Primary contact")}>{s.contact_name}</Fact>
+          <Fact label={t("Job title")}>{s.contact_title}</Fact>
+          <Fact label="E-mail" copy={s.contact_email}>
+            {s.contact_email && (
+              <KitLink look="inline" href={`mailto:${s.contact_email}`}>
+                {s.contact_email}
+              </KitLink>
+            )}
+          </Fact>
+          <Fact label={t("Phone")} copy={s.contact_phone}>
+            {s.contact_phone}
+          </Fact>
+        </FactList>
+      </Section>
+      <Section title={t("Location")}>
+        <FactList layout="rows">
+          <Fact label={t("Street address")}>{s.address}</Fact>
+          <Fact label={t("City / place")}>
+            {s.destination ? (
+              <span className="inline-flex flex-wrap items-center gap-2">
+                {s.destination.name} <FromCisTag />
+              </span>
+            ) : s.destination_id ? (
+              <span className="text-muted">{t("Set, but the CIS catalog cannot be read right now")}</span>
+            ) : null}
+          </Fact>
+          <Fact label={t("Country")}>{s.country_name}</Fact>
+          <Fact label={t("State / province")}>{s.region}</Fact>
+          <Fact label={t("Postal code")}>{s.postal_code}</Fact>
+        </FactList>
+      </Section>
+    </>
   );
 }
 
@@ -173,73 +262,24 @@ function Profile({ s }: { s: SupplierDetail }) {
   const t = useT(MSG);
   const tx = useTx();
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-      <div className="flex min-w-0 flex-col gap-5">
-        <Section title={t("Basic information")}>
-          <FactGrid>
-            <Fact label={t("Categories")}>{s.categories.map((c) => tx(CATEGORY_LABEL[c] ?? c)).join(", ")}</Fact>
-            <Fact label={t("Website")}>
-              {s.website ? (
-                <a href={s.website} target="_blank" rel="noopener noreferrer" className="break-all text-accent-deep hover:underline">
-                  {s.website}
-                </a>
-              ) : (
-                "—"
-              )}
-            </Fact>
-            <Fact label={t("Internal notes")} wide>
-              {s.internal_notes ? <span className="whitespace-pre-line">{tx(s.internal_notes)}</span> : <span className="text-muted">{t("None")}</span>}
-            </Fact>
-          </FactGrid>
-        </Section>
-        <Section title={t("Location")}>
-          <FactGrid>
-            <Fact label={t("Street address")} wide>
-              {s.address ?? "—"}
-            </Fact>
-            <Fact label={t("City / place")}>
-              {s.destination ? (
-                <span className="inline-flex flex-wrap items-center gap-2">
-                  {s.destination.name} <FromCisTag />
-                </span>
-              ) : s.destination_id ? (
-                <span className="text-muted">{t("Set, but the CIS catalog cannot be read right now")}</span>
-              ) : (
-                "—"
-              )}
-            </Fact>
-            <Fact label={t("Country")}>{s.country_name ?? "—"}</Fact>
-            <Fact label={t("State / province")}>{s.region ?? "—"}</Fact>
-            <Fact label={t("Postal code")}>{s.postal_code ?? "—"}</Fact>
-          </FactGrid>
-        </Section>
-      </div>
-      <div className="flex min-w-0 flex-col gap-5">
-        <DmcListFacts s={s} />
-        <LegalTermsFacts s={s} />
-        <Section title={t("Contact details")}>
-          <FactGrid>
-            <Fact label={t("Primary contact")}>{s.contact_name ?? "—"}</Fact>
-            <Fact label={t("Job title")}>{s.contact_title ?? "—"}</Fact>
-            <Fact label="E-mail">
-              {s.contact_email ? (
-                <a href={`mailto:${s.contact_email}`} className="break-all text-accent-deep hover:underline">
-                  {s.contact_email}
-                </a>
-              ) : (
-                "—"
-              )}
-            </Fact>
-            <Fact label={t("Phone")}>{s.contact_phone ?? "—"}</Fact>
-          </FactGrid>
-        </Section>
-        <RecentActivity
-          items={s.recent_activity}
-          auditEntityId={s.id}
-          labelTypes={["supplier_contract", "supplier_rate"]}
-          icon={(a) => (a.entity_type === "supplier_contract" ? <FileText size={14} /> : a.entity_type === "supplier_rate" ? <Tag size={14} /> : <Store size={14} />)}
-        />
-      </div>
+    <div className="flex min-w-0 flex-col gap-5">
+      <Section title={t("Basic information")}>
+        <FactList>
+          <Fact label={t("Categories")}>{s.categories.map((c) => tx(CATEGORY_LABEL[c] ?? c)).join(", ")}</Fact>
+          <Fact label={t("Website")}>
+            {s.website && (
+              <KitLink look="external" href={s.website}>
+                {s.website}
+              </KitLink>
+            )}
+          </Fact>
+          <Fact label={t("Internal notes")} wide>
+            {s.internal_notes && <span className="whitespace-pre-line">{tx(s.internal_notes)}</span>}
+          </Fact>
+        </FactList>
+      </Section>
+      <DmcListFacts s={s} />
+      <LegalTermsFacts s={s} />
     </div>
   );
 }

@@ -14,8 +14,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Activity as ActivityIcon, Ban, CalendarDays, Hash, MapPin, Pencil, Tag } from "lucide-react";
 import { ApiError } from "@/lib/api/client";
 import { supplyApi, type ServiceDetail } from "@/lib/api/supply";
-import { PageFrame, Button, Code, DateText, EmptyState, ErrorState, FromCisTag, Section } from "@/ui";
-import { DetailHeader, DetailSkeleton, Fact, FactGrid, MetaItem, useDetailTab } from "@/app/(staff)/_parts/DetailHeader";
+import { PageFrame, Button, Code, DateText, EmptyState, ErrorState, FromCisTag, Section, Fact, FactList } from "@/ui";
+import { DetailHeader, DetailSkeleton, MetaItem, useDetailTab } from "@/app/(staff)/_parts/DetailHeader";
 import { RatesTable, SERVICE_TYPE_LABEL, UNIT_LABEL } from "@/app/(staff)/_parts/supply";
 import { useRecordStatus } from "@/app/(staff)/_parts/useRecordStatus";
 import { RecordStatusButton } from "@/app/(staff)/_parts/RecordStatusButton";
@@ -129,7 +129,7 @@ function Overview({ s, canWrite }: { s: ServiceDetail; canWrite: boolean }) {
     <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <div className="flex min-w-0 flex-col gap-5">
         <Section title={t("Overview")}>
-          <FactGrid>
+          <FactList>
             <Fact label={t("Type")}>{tx(SERVICE_TYPE_LABEL[s.service_type])}</Fact>
             <Fact label={t("Rates are")}>{tx(UNIT_LABEL[s.unit])}</Fact>
             <Fact label={t("City / place")}>
@@ -143,34 +143,34 @@ function Overview({ s, canWrite }: { s: ServiceDetail; canWrite: boolean }) {
                 "—"
               )}
             </Fact>
-            <Fact label={t("Country")}>{s.country_name ?? "—"}</Fact>
-            <Fact label={t("Max group size")}>{s.max_group_size ?? "—"}</Fact>
+            <Fact label={t("Country")}>{s.country_name}</Fact>
+            <Fact label={t("Max group size")}>{s.max_group_size}</Fact>
             <Fact label={t("Duration")}>{duration}</Fact>
             <Fact label={t("Inclusions")} wide>
               {s.inclusions.length ? s.inclusions.join(", ") : "—"}
             </Fact>
-            <Fact label={t("CIS catalog reference")}>{s.source_id ? <Code>{s.source_id}</Code> : "—"}</Fact>
+            <Fact label={t("CIS catalog reference")}>{s.source_id ? <Code>{s.source_id}</Code> : null}</Fact>
             <Fact label={t("Customer-facing text")}>
               <span className="text-muted">{t("Written in CIS (not in Booking).")}</span>
             </Fact>
             <Fact label={t("Internal notes")} wide>
               {s.internal_notes ? <span className="whitespace-pre-line">{tx(s.internal_notes)}</span> : <span className="text-muted">{t("None")}</span>}
             </Fact>
-          </FactGrid>
+          </FactList>
         </Section>
         <CisContentPanel content={s.content} />
         <SupplierPhotos kind="service" recordRef={s.code} recordActive={s.status === "active"} canWrite={canWrite} />
       </div>
       <div className="flex min-w-0 flex-col gap-5">
         <Section title={t("Supplier")}>
-          <FactGrid>
+          <FactList>
             <Fact label={t("Supplier")} wide>
               <Link href={`/suppliers/${encodeURIComponent(s.supplier_code)}`} className="font-medium text-accent-deep hover:underline">
                 {s.supplier_name}
               </Link>{" "}
               <Code>{s.supplier_code}</Code>
             </Fact>
-          </FactGrid>
+          </FactList>
         </Section>
         <RecentActivity items={s.recent_activity} auditEntityId={s.id} labelTypes={["supplier_rate"]} testId="service-activity" />
       </div>

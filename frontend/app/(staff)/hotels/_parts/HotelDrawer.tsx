@@ -12,8 +12,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Pencil } from "lucide-react";
 import { supplyApi, type HotelDetail } from "@/lib/api/supply";
 import { recordSellable } from "@/lib/supplyReadiness";
-import { Button, Code, Drawer, ErrorState, FromCisTag, Skeleton } from "@/ui";
-import { Fact, FactGrid } from "@/app/(staff)/_parts/DetailHeader";
+import { Button, Code, Drawer, ErrorState, FromCisTag, Skeleton, Fact, FactList } from "@/ui";
 import { Stars, supplyError } from "@/app/(staff)/_parts/supply";
 import { hotelStyleText } from "@/app/(staff)/_parts/supplyLabels";
 import { SellableCell } from "@/app/(staff)/_parts/Sellable";
@@ -90,7 +89,7 @@ function QuickLook({ h }: { h: HotelDetail }) {
         </span>
       </div>
       <SellableCell {...recordSellable({ status: h.status, rates_in_force: h.rates_in_force, room_type_count: h.room_type_count })} />
-      <FactGrid>
+      <FactList>
         <Fact label={tr("City / place")}>
           {h.destination ? (
             <span className="inline-flex flex-wrap items-center gap-2">
@@ -100,7 +99,7 @@ function QuickLook({ h }: { h: HotelDetail }) {
             (h.country_name ?? "—")
           )}
         </Fact>
-        <Fact label={tr("Style")}>{h.hotel_style ? tx(hotelStyleText(h.hotel_style)) : "—"}</Fact>
+        <Fact label={tr("Style")}>{h.hotel_style ? tx(hotelStyleText(h.hotel_style)) : null}</Fact>
         <Fact label={tr("Check-in / check-out")}>
           {time(h.check_in_time)} / {time(h.check_out_time)}
         </Fact>
@@ -113,7 +112,7 @@ function QuickLook({ h }: { h: HotelDetail }) {
         <Fact label={tr("Suppliers")}>
           <span className="bk-tabular">{h.suppliers?.length ?? 1}</span>
         </Fact>
-      </FactGrid>
+      </FactList>
       <p className="text-xs text-muted">{tr("Facts, rooms, suppliers, rates and activity are on the hotel page.")}</p>
     </div>
   );
