@@ -1062,3 +1062,42 @@ condition changed: a supplier bill line names a `confirmed` supplier booking, or
 `supplier_cancel_fee` is above 0 (the supplier bills its fee after the cancel). A cancelled booking without a fee, or
 with 0, stays refused; every other rule of the guard (bill received and locked, no line update, maker-checker,
 supplier, trip case, departure, DM-6.8) is the bk-045 one. No new table or column, no personal data.
+
+### `bk-111` (AA-1479: row level security on every table that carries an agency's rows — needs `bk-049`, `bk-053`, `bk-057`, `bk-110`)
+
+A **contract** file (MIG-4; the code PR sets the scope and raises readiness to it). Closes finding F1 of
+[the isolation review](../security/aa-1476-booking-agency-isolation.md). Two session settings decide what a query sees:
+
+| `app.agency_scope` | `app.tenant_id` | Session | Sees |
+|---|---|---|---|
+| unset / empty | any | AA's back office: staff admin, jobs, migrations, contract views read by other apps | every row, read and write |
+| `agency` | an agency | the B2B API (`app/b2b/access.py`) | that agency's rows |
+| `agency` | empty / unknown | a broken binding | nothing (AA's shared defaults aside) |
+
+`ENABLE` + `FORCE` on 47 tables with `<table>_back_office` and `<table>_agency` (roles `booking`, `bk_owner`):
+
+- **Read and write its own** (`partner_id` / `party_tenant_id`): `b2b_quotes`, `b2b_holds`, `b2b_cancellations`,
+  `b2b_line_reductions`, `b2b_amendments`, `b2b_final_quotes`, `supplier_requests`, `outbox`, `trip_cases`.
+- **Read its own**: `b2b_desk_bookings`, `departure_allotments`, `departure_fees`, `partner_rate_cards`,
+  `partner_assortment_rules`, `partner_dmc_display`, `partner_hotel_display`; its own and AA's
+  defaults (`party_tenant_id` NULL): `billing_terms`, `trip_plan_billing_terms`, `cancellation_policies`.
+- **Through the parent, read and write**: `b2b_quote_lines`, `b2b_quote_line_parts`, `b2b_hold_lines`,
+  `supplier_request_items`, `supplier_cancel_requests`, `b2b_cancel_adjustments`, `supplier_bookings`,
+  `trip_case_versions`, `trip_case_version_itinerary`, `version_item_costs`, `trip_case_checks`,
+  `trip_case_status_history`, `trip_case_countries`, `trip_case_legs`. **Read only**:
+  `agency_payment`, `trip_case_part_waivers`, `partner_price_approvals`.
+- **Read its own, and end a cancelled booking's** (`agency_invoice`, `agency_invoice_line`): the agency's own cancel
+  voids the booking's unpaid issued invoice, marks its lines voided, and deletes its draft
+  (`booking_invoices.release_cancelled`). Policies `<table>_agency_void` and `agency_invoice_agency_delete` allow only
+  that: per-booking invoices (`source_hold_id`) of a booking with a `b2b_cancellations` row, an update that ends in `void`, a delete of a draft.
+- **Back office only** (AA's own records): `agency_invoice_reminder`, `supplier_request_links`, `staff_assignments`,
+  `ops_files`, `supplier_bills`, `supplier_bill_items`, `supplier_payouts`, `departure_costs`, `trip_case_closures` (AA's
+  margin on a case).
+
+`b2b_partners` and `tenant_erasure_log` keep their policies; their back office condition now also needs no scope. The
+tables without a policy and why are in the file header. A new agency table without one fails `test_bk111_schema.py`.
+
+**Shared stock.** The free seats of a departure and the rooms left of an allotment depend on every agency's holds. Five
+functions (`departure_seat_usage`, `departure_allotment_usage`, `supply_rooms_booked`, `supply_rooms_held`,
+`supply_seats_booked`) lift the scope for one query, put it back and answer totals only. They are the only place where an
+agency session counts another agency's rows: count shared stock through them, never through a new cross-agency query.
