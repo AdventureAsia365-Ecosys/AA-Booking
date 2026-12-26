@@ -30,6 +30,9 @@ Lane l2 of S323. The code part (scope binding, counts through the functions, rea
 - `migrations/111_agency_row_level_security.sql`, `backend/tests/integration/test_bk111_schema.py`,
   `docs/context/migrations.md`. The bk-049 and bk-057 replay tests replay bk-111 after their file (it amends their policy).
 
+- `backend/tests/migration_guard.py`: `FOR UPDATE TO <role>` in a policy is no longer read as an `UPDATE` of a table named
+  `to` (a reserved word, like the `of` / `on` / `or` it already skips). An `UPDATE` of a real table is checked as before.
+
 ## Tradeoffs
 
 - The scope is set by the application role itself: this stops a forgotten filter, not a person who can run SQL as
