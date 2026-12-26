@@ -16,10 +16,11 @@ Authentication comes before any partner lookup, so an unauthenticated caller lea
 from the partner lookup on, comes from a :class:`TenantBoundPool`: ``app.agency_scope`` (this session acts for an
 agency) and ``app.tenant_id`` (which one) are set for as long as the connection is held and cleared before it goes back
 to the pool. Under row level security such a connection reads and writes only that agency's quotes, holds, trip cases,
-supplier requests and events, and everything reached through them; the partner registry and prices it reads
-only, and of its invoices it can only end the unpaid ones of a booking it cancels. So a partner-facing query that forgets its ``partner_id`` filter still cannot see or change another agency's rows.
-A scope without a tenant reads nothing. What an agency must know about shared stock (free seats, rooms left) comes from
-the bk-111 counting functions, which answer totals only.
+supplier requests and events, and everything reached through them; the partner registry and prices it reads only, and
+of its invoices it can only end the unpaid ones of its bookings (its cancel does). So a partner-facing query that
+forgets its ``partner_id`` filter still cannot see or change another agency's rows. A scope without a tenant reads
+nothing. What an agency must know about shared stock (free seats, rooms left) comes from the bk-111 counting functions,
+which answer totals only.
 
 The lookup binds the ``X-AA-Tenant-Id`` it was given (it reads only that row anyway); the handlers bind the tenant of
 the partner the token was proven to act for (the same value). The back office (staff routes, jobs) takes connections
