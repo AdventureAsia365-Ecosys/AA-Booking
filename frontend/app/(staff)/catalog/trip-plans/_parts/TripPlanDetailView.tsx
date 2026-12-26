@@ -25,9 +25,9 @@ import { Briefcase, CalendarDays, EyeOff, Globe, Hash, Pencil, Store, Wrench } f
 import { CHANNELS } from "@/lib/api/proposals";
 import { tripPlansApi, type TripPlanDetail } from "@/lib/api/tripPlans";
 import { daysNights, marginLabel, paxBandLabel } from "@/ui/booking/tripPlans";
-import { PageFrame, Button, CisPhoto, DateText, FromCisTag, ManagedInCisLink, Money, Section, useCan, useStaff } from "@/ui";
+import { PageFrame, Button, CisPhoto, DateText, FromCisTag, ManagedInCisLink, Money, Section, useCan, useStaff, Fact, FactList } from "@/ui";
 import { PageError, PageSkeleton } from "@/ui/booking/PageState";
-import { DetailHeader, Fact, FactGrid, MetaItem, useDetailTab } from "../../../_parts/DetailHeader";
+import { DetailHeader, MetaItem, useDetailTab } from "../../../_parts/DetailHeader";
 import { AgencyTermsPanel } from "./AgencyTermsPanel";
 import { CommercialDrawer } from "./CommercialDrawer";
 import { ComponentsPanel } from "./ComponentsPanel";
@@ -216,11 +216,11 @@ export function TripPlanDetailView({ sourceId, editOnOpen = false }: { sourceId:
                 )
               }
             >
-              <FactGrid>
+              <FactList>
                 <Fact label={t("Status")}>
                   <SellableBadge sellable={p.sellable} />
                 </Fact>
-                <Fact label={t("Trip style")}>{p.trip_style || "—"}</Fact>
+                <Fact label={t("Trip style")}>{p.trip_style}</Fact>
                 {canPrice && (
                   <>
                     <Fact label={t("Operations contact")}>
@@ -243,7 +243,7 @@ export function TripPlanDetailView({ sourceId, editOnOpen = false }: { sourceId:
                         "—"
                       )}
                     </Fact>
-                    <Fact label={t("Default channel")}>{p.default_channel ? tx(CHANNEL_LABEL[p.default_channel] ?? p.default_channel) : "—"}</Fact>
+                    <Fact label={t("Default channel")}>{p.default_channel ? tx(CHANNEL_LABEL[p.default_channel] ?? p.default_channel) : null}</Fact>
                     <Fact label={t("Price hint")}>
                       {p.price_hint ? (
                         <span>
@@ -273,7 +273,7 @@ export function TripPlanDetailView({ sourceId, editOnOpen = false }: { sourceId:
                     <span className="text-muted">{t("Never edited in Booking")}</span>
                   )}
                 </Fact>
-              </FactGrid>
+              </FactList>
               {canPrice && (
                 <p className="mt-4 text-xs text-muted">
                   {t("The price matrix is the published per-person price list; the hint is a free guide. A proposal is still priced from its own cost lines.")}
@@ -358,11 +358,11 @@ export function TripPlanDetailView({ sourceId, editOnOpen = false }: { sourceId:
                   </div>
                 </Section>
                 <Section title={t("Facts")} actions={<FromCisTag />}>
-                  <FactGrid>
+                  <FactList>
                     <Fact label={t("Duration")}>{p.duration_raw || (p.duration_days ? daysText(p.duration_days) : "—")}</Fact>
-                    <Fact label={t("Group size")}>{p.group_size || "—"}</Fact>
-                    <Fact label={t("Best time to go")}>{p.best_time_to_go || "—"}</Fact>
-                    <Fact label={t("Lifecycle")}>{p.lifecycle_stage || "—"}</Fact>
+                    <Fact label={t("Group size")}>{p.group_size}</Fact>
+                    <Fact label={t("Best time to go")}>{p.best_time_to_go}</Fact>
+                    <Fact label={t("Lifecycle")}>{p.lifecycle_stage}</Fact>
                     <Fact label={t("Included")} wide>
                       <Prose text={p.inclusions} />
                     </Fact>
@@ -372,7 +372,7 @@ export function TripPlanDetailView({ sourceId, editOnOpen = false }: { sourceId:
                     <Fact label={t("CIS source id")} wide>
                       <span className="break-all font-mono text-[12.5px] text-muted">{p.source_id}</span>
                     </Fact>
-                  </FactGrid>
+                  </FactList>
                 </Section>
               </>
             )}

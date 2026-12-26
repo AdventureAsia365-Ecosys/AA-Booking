@@ -12,9 +12,9 @@ import { useQuery } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { CheckCircle2, Globe, Hash, ImageIcon, MapPin, Pencil, Power, Store } from "lucide-react";
 import { geoApi, type CountryTour, type DestinationItem } from "@/lib/api/geo";
-import { PageFrame, Button, CisPhoto, DataTable, DateText, FromCisTag, KpiTile, ManagedInCisLink, Section, useCan, useStaff, useUrlFilters } from "@/ui";
+import { PageFrame, Button, CisPhoto, DataTable, DateText, FromCisTag, KpiTile, ManagedInCisLink, Section, useCan, useStaff, useUrlFilters, Fact, FactList } from "@/ui";
 import { PageError, PageSkeleton } from "@/ui/booking/PageState";
-import { DetailHeader, Fact, FactGrid, MetaItem, useDetailTab } from "@/app/(staff)/_parts/DetailHeader";
+import { DetailHeader, MetaItem, useDetailTab } from "@/app/(staff)/_parts/DetailHeader";
 import { CIS_EDITOR_ROLES, SellableBadge } from "@/app/(staff)/catalog/trip-plans/_parts/shared";
 import { CIS_PLACES_PATH, CountryDrawer, DestinationDrawer, GeoStatusBadge, coords } from "../../_parts/GeoDrawers";
 import { useGeoStatus } from "../../_parts/useGeoStatus";
@@ -135,12 +135,12 @@ export function CountryDetailView({ iso }: { iso: string }) {
             </div>
             <CountryGallery c={c} canOpenCis={CIS_EDITOR_ROLES.has(me.role)} onPlace={(id) => setMany({ place: id })} />
             <Section title={t("Booking state")} description={t("Owned by Booking; an admin changes it.")}>
-              <FactGrid>
+              <FactList>
                 <Fact label={t("Status")}>
                   <GeoStatusBadge status={c.status} />
                 </Fact>
-                <Fact label={t("Area")}>{c.area ?? "—"}</Fact>
-                <Fact label={t("Reason")}>{c.status_reason ?? "—"}</Fact>
+                <Fact label={t("Area")}>{c.area}</Fact>
+                <Fact label={t("Reason")}>{c.status_reason}</Fact>
                 <Fact label={t("Updated")}>
                   {c.profile_updated_at ? (
                     <>
@@ -153,7 +153,7 @@ export function CountryDetailView({ iso }: { iso: string }) {
                 <Fact label={t("Internal notes")} wide>
                   <span className="whitespace-pre-line">{c.internal_notes ?? "—"}</span>
                 </Fact>
-              </FactGrid>
+              </FactList>
             </Section>
             <Section title={t("Country information")} actions={<FromCisTag />}>
               <p className="text-[13px] text-muted">

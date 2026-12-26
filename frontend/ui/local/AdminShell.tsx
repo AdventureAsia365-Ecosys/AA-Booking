@@ -22,7 +22,9 @@ import { BottomNav } from "./BottomNav";
 import { CommandPalette } from "./CommandPalette";
 import { EmptyState } from "../core/primitives";
 import { MAIN_ID, PageFrame } from "../booking/PageFrame";
+import { KitLinkProvider } from "../core/KitLink";
 import { ShellFrame } from "../core/ShellFrame";
+import { NextKitLink } from "./NextKitLink";
 import { useStaff } from "./StaffContext";
 import { ViewAsBanner } from "./ViewAsBanner";
 import { canSeePage } from "@/lib/rbac";
@@ -36,7 +38,9 @@ import "./phrases";
 export function AdminShell({ children, initialLang }: { children: React.ReactNode; initialLang?: Lang }) {
   return (
     <I18nProvider store={langStore} initialLang={initialLang}>
-      <ShellBody>{children}</ShellBody>
+      <KitLinkProvider component={NextKitLink}>
+        <ShellBody>{children}</ShellBody>
+      </KitLinkProvider>
     </I18nProvider>
   );
 }

@@ -36,9 +36,11 @@ import {
   useCan,
   useDiffFormat,
   useStaff,
+  Fact,
+  FactList,
 } from "@/ui";
 import { auditValueLabel } from "@/ui/booking/auditLabels";
-import { DetailHeader, DetailSkeleton, Fact, FactGrid, MetaItem, useDetailTab } from "@/app/(staff)/_parts/DetailHeader";
+import { DetailHeader, DetailSkeleton, MetaItem, useDetailTab } from "@/app/(staff)/_parts/DetailHeader";
 import { useStaffActions } from "../_parts/useStaffActions";
 import { casePartyLabel } from "@/ui/booking/caseFacts";
 import { useT } from "@/ui/core/useI18n";
@@ -163,7 +165,7 @@ function Overview({ s, roleLabel }: { s: StaffDetail; roleLabel: string }) {
   return (
     <div className="grid gap-5 lg:grid-cols-2">
       <Section title={t("Booking access")} description={t("Set in Booking by an admin.")}>
-        <FactGrid>
+        <FactList>
           <Fact label={t("Booking role")}>{tx(roleLabel)}</Fact>
           <Fact label={t("Status")}>{s.active ? t("Active") : t("Not active")}</Fact>
           <Fact label={t("Open assignments")}>
@@ -173,7 +175,7 @@ function Overview({ s, roleLabel }: { s: StaffDetail; roleLabel: string }) {
           <Fact label={t("Last seen")}><DateText value={s.last_seen_at} withTime /></Fact>
           <Fact label={t("Profile created")}><DateText value={s.created_at} withTime /></Fact>
           <Fact label={t("Last updated")}><DateText value={s.updated_at} withTime /></Fact>
-        </FactGrid>
+        </FactList>
       </Section>
       <Section
         title={
@@ -184,13 +186,13 @@ function Overview({ s, roleLabel }: { s: StaffDetail; roleLabel: string }) {
         description={t("The account, its company e-mail sign-in and the Booking role are managed in CIS → Platform → Staff.")}
         actions={<ManagedInCisLink path={`${CIS_STAFF_PATH}/${encodeURIComponent(s.cis_user_id)}`} label={t("Open CIS → Platform → Staff")} />}
       >
-        <FactGrid>
-          <Fact label={t("Name")}>{s.name ?? "—"}</Fact>
+        <FactList>
+          <Fact label={t("Name")}>{s.name}</Fact>
           <Fact label="E-mail"><span className="break-all">{s.email ?? "—"}</span></Fact>
-          <Fact label={t("CIS role")}>{s.cis_role ? tx(cisRoleLabel(s.cis_role)) : "—"}</Fact>
+          <Fact label={t("CIS role")}>{s.cis_role ? tx(cisRoleLabel(s.cis_role)) : null}</Fact>
           <Fact label={t("Sign-in")}>{s.managed_in_directory ? t("Company e-mail (role from CIS)") : t("CIS password (legacy)")}</Fact>
           <Fact label={t("Staff key")}><span className="font-mono text-xs text-muted">{s.cis_user_id}</span></Fact>
-        </FactGrid>
+        </FactList>
       </Section>
     </div>
   );

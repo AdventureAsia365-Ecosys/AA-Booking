@@ -20,8 +20,7 @@ import {
   type SupplierBody,
   type SupplierDetail,
 } from "@/lib/api/suppliers";
-import { Button, Field, Input, Section, Select } from "@/ui";
-import { Fact, FactGrid } from "@/app/(staff)/_parts/DetailHeader";
+import { Button, Field, Input, Section, Select, Fact, FactList } from "@/ui";
 import { inputCls } from "@/app/(staff)/_parts/FormField";
 import { useLang, useT } from "@/ui/core/useI18n";
 import { MSG } from "./SupplierLegalTerms.messages";
@@ -71,18 +70,16 @@ export function LegalTermsFacts({ s }: { s: SupplierDetail }) {
   const contacts = s.role_contacts ?? [];
   return (
     <Section title={t("Legal and payment")}>
-      <FactGrid>
-        <Fact label={t("Legal entity")}>{s.legal_entity ?? "—"}</Fact>
-        <Fact label={t("Tax code")}>{s.tax_code ?? "—"}</Fact>
+      <FactList>
+        <Fact label={t("Legal entity")}>{s.legal_entity}</Fact>
+        <Fact label={t("Tax code")}>{s.tax_code}</Fact>
         {s.payment_terms && (
           <Fact label={t("Former payment terms (now on each contract)")} wide>
             {termsText(s.payment_terms)}
           </Fact>
         )}
         <Fact label={t("Contacts by role")} wide>
-          {contacts.length === 0 ? (
-            "—"
-          ) : (
+          {contacts.length > 0 && (
             <ul className="flex flex-col gap-1">
               {contacts.map((c, i) => (
                 <li key={i}>
@@ -92,7 +89,7 @@ export function LegalTermsFacts({ s }: { s: SupplierDetail }) {
             </ul>
           )}
         </Fact>
-      </FactGrid>
+      </FactList>
     </Section>
   );
 }

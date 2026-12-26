@@ -11,8 +11,7 @@ import Link from "next/link";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { EyeOff, Eye } from "lucide-react";
 import { suppliersApi, type SupplierBody, type SupplierDetail } from "@/lib/api/suppliers";
-import { Button, Drawer, Field, Input, Section, Select, useToast } from "@/ui";
-import { Fact, FactGrid } from "@/app/(staff)/_parts/DetailHeader";
+import { Button, Drawer, Field, Input, Section, Select, useToast, Fact, FactList, KitLink } from "@/ui";
 import { inputCls } from "@/app/(staff)/_parts/FormField";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
@@ -45,25 +44,23 @@ export function DmcListFacts({ s }: { s: SupplierDetail }) {
           )}
         </p>
       )}
-      <FactGrid>
-        <Fact label={t("Countries served")}>{s.countries_served?.length ? s.countries_served.join(", ") : "—"}</Fact>
+      <FactList>
+        <Fact label={t("Countries served")}>{s.countries_served?.length ? s.countries_served.join(", ") : null}</Fact>
         <Fact label={t("Contact source")}>
           {label("lead_source", s.lead_source)}
           {s.lead_source_note ? ` · ${s.lead_source_note}` : ""}
         </Fact>
         <Fact label={t("Contact stage")}>{label("contact_stage", s.contact_stage)}</Fact>
-        <Fact label={t("Specialties")}>{s.specialties?.length ? s.specialties.join(", ") : "—"}</Fact>
-        <Fact label={t("Second channel")}>{s.contact_channel2 ?? "—"}</Fact>
+        <Fact label={t("Specialties")}>{s.specialties?.length ? s.specialties.join(", ") : null}</Fact>
+        <Fact label={t("Second channel")}>{s.contact_channel2}</Fact>
         <Fact label={t("Documents")}>
-          {s.document_url ? (
-            <a className="break-all text-accent-deep hover:underline" href={s.document_url} target="_blank" rel="noreferrer noopener">
+          {s.document_url && (
+            <KitLink look="external" href={s.document_url}>
               {s.document_url}
-            </a>
-          ) : (
-            "—"
+            </KitLink>
           )}
         </Fact>
-      </FactGrid>
+      </FactList>
     </Section>
   );
 }

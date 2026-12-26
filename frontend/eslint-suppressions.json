@@ -11,7 +11,7 @@
   },
   "app/(staff)/_parts/DetailHeader.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 4
+      "count": 2
     }
   },
   "app/(staff)/_parts/SupplyContent.tsx": {
@@ -61,7 +61,7 @@
   },
   "app/(staff)/agency-billing/invoices/[ref]/page.tsx": {
     "aa-kit/no-raw-font-size": {
-      "count": 8
+      "count": 6
     }
   },
   "app/(staff)/audit-log/AuditLogView.tsx": {
@@ -112,11 +112,6 @@
   "app/(staff)/billing/_parts/BillDrawer.tsx": {
     "aa-kit/no-raw-font-size": {
       "count": 10
-    }
-  },
-  "app/(staff)/billing/_parts/BillFields.tsx": {
-    "aa-kit/no-raw-font-size": {
-      "count": 1
     }
   },
   "app/(staff)/billing/_parts/BillFiles.tsx": {
