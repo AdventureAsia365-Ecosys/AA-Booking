@@ -108,10 +108,12 @@ need not be; what keeps agencies out is the token: WORKFORCE pool only, never an
   [the migrations page](../context/migrations.md) (`bk-111`) and the header of the migration.
 - An agency connection writes only what a B2B request writes (quotes, holds, trip cases, supplier requests, events). AA's
   registry, prices, allotments and payments are read only for it. Of its invoices it can only end the unpaid ones of its
-  own bookings, which its cancel does (issued to void, a draft deleted); supplier bills, payouts, files, staff assignments and
-  link tokens are not visible at all.
+  own cancelled bookings, which its cancel does (issued to void, a draft deleted); supplier bills, payouts, the
+  settlement of a closed case (AA's margin), files, staff assignments and link tokens are not visible at all.
 - Shared stock (free seats, allotments, rooms left) is counted over every agency by five database functions that answer
   totals; another agency's allotment comes back without its name.
+- Limit: `audit_logs`, `notifications`, `job` and `supplier_orders` have no agency key and no policy, so an agency
+  connection could still read them; no B2B route does.
 - Limit: the application role sets the scope itself. The fence stops a forgotten filter, not somebody who can run SQL as
   `booking`.
 
