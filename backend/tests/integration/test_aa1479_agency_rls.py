@@ -6,6 +6,9 @@ each answer is still 404, its lists still hold its own rows only, and nothing of
 same fault without the agency scope (the binding before AA-1479) and does read A's hold, so the fault is real and row
 level security is what stops it.
 
+An agency's own cancel, through the real route, still ends the unpaid invoice of its booking: the policies must
+let through what a B2B request writes, not only refuse the other agency.
+
 Shared stock is still counted over every agency on an agency connection, and the back office still sees every agency.
 All names are invented.
 """
@@ -18,6 +21,7 @@ from typing import Any
 import asyncpg
 import pytest
 
+from app.agency_billing import booking_invoices, invoices
 from app.b2b import access, departures
 from app.b2b.access import TenantBoundPool
 from app.pg_connection import StableSavepointConnection
@@ -120,6 +124,42 @@ async def test_the_planted_fault_leaks_without_the_agency_scope(
     open_id = two_agencies["open_hold"]["hold_id"]
     leaked = await _ok(await c.get(f"/b2b/v1/holds/{open_id}", headers=_as_b(m2m)))
     assert leaked["hold_id"] == open_id
+
+
+@pytest.mark.parametrize("draft", [False, True], ids=["issued", "draft"])
+async def test_an_agencys_own_cancel_ends_the_unpaid_invoice_of_its_booking(
+    client: Client,  # noqa: F811
+    admin: asyncpg.Connection,  # noqa: F811
+    migrated_booking_dsn: str,
+    two_agencies: dict[str, Any],  # noqa: F811
+    draft: bool,
+) -> None:
+    """Confirm (the seed, through the route), the invoice job, then the agency's cancel through the route: the issued
+    invoice is void with its lines. ``draft``: finance voided the first one, so the job left a draft: it is deleted."""
+    c, _, m2m, _ = client
+    booking = two_agencies["booking"]
+    mine = "SELECT id::text AS id, status FROM booking.agency_invoice WHERE source_hold_id = $1::uuid ORDER BY status"
+    await admin.execute("UPDATE booking.billing_entity SET is_default = true WHERE code = 'ITGX76'")
+    async with asyncpg.create_pool(migrated_booking_dsn, min_size=1, max_size=1) as pool:
+        await booking_invoices.run(pool, hold_id=booking["hold_id"], actor="job:it1479")
+        [first] = await admin.fetch(mine, booking["hold_id"])
+        if draft:
+            async with pool.acquire() as conn:
+                await invoices.void(conn, first["id"], "wrong amount", "it-1479-fin")
+            await booking_invoices.run(pool, hold_id=booking["hold_id"], actor="job:it1479")
+    before = [r["status"] for r in await admin.fetch(mine, booking["hold_id"])]
+    assert before == (["draft", "void"] if draft else ["issued"])
+
+    url = f"/b2b/v1/bookings/{booking['booking_id']}/cancel"
+    await _ok(await c.post(url, json=REASON, headers=_m2m(m2m, "it1479-own-cancel")))
+    assert [tuple(r) for r in await admin.fetch(mine, booking["hold_id"])] == [(first["id"], "void")]
+    lines = await admin.fetch(
+        "SELECT l.voided FROM booking.agency_invoice_line l WHERE l.source_hold_id = $1::uuid", booking["hold_id"]
+    )
+    assert lines and all(r["voided"] for r in lines)
+    # The monthly invoices of both agencies are as they were.
+    monthly = "SELECT number, status FROM booking.agency_invoice WHERE source_hold_id IS NULL ORDER BY number"
+    assert [tuple(r) for r in await admin.fetch(monthly)] == [(NUMBER_A, "issued"), (NUMBER_B, "issued")]
 
 
 async def test_shared_seats_and_the_back_office_still_count_every_agency(

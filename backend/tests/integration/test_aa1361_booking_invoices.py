@@ -31,6 +31,7 @@ import pytest
 from app.agency_billing import booking_invoices as bi
 from app.agency_billing import drafts, reminders
 from app.b2b import cancellation, desk
+from app.b2b.access import TenantBoundPool
 from tests.integration import ops
 from tests.integration import test_aa1037_agency_billing as base
 from tests.integration.test_aa1037_agency_billing import FIN_A, Client, _as, _entity, _err, _hold, _ok, _partner
@@ -143,9 +144,11 @@ async def test_a_booking_found_late_and_a_voided_balance(
     assert issued["status"] == "issued" and issued["booking_role"] == "balance"
 
 
-async def _cancel(admin: asyncpg.Connection, pool: asyncpg.Pool, pid: str, hold: str) -> dict[str, object]:
+async def _cancel(admin: asyncpg.Connection, pool: asyncpg.Pool, pid: str, tid: str, hold: str) -> dict[str, object]:
+    """The agency's cancel, on the agency connection the route uses (AA-1479: row level security applies)."""
     case = await admin.fetchval("SELECT trip_case_id::text FROM booking.b2b_holds WHERE id = $1::uuid", hold)
-    return await cancellation.cancel_booking(pool, partner_id=pid, client_id=base.CLIENT, booking_id=case,
+    return await cancellation.cancel_booking(TenantBoundPool(pool, tid), partner_id=pid,
+                                             client_id=base.CLIENT, booking_id=case,
                                              reason_code="client_cancelled", dry_run=False,
                                              idempotency_key=f"cancel-it1361-{hold[:8]}")  # fmt: skip
 
@@ -178,17 +181,17 @@ async def test_a_cancelled_booking_keeps_no_open_booking_invoice(
     await _ok(await c.post(f"/agency-payments/{pay['id']}/approve", headers=_as(cis, base.FIN_B)))
 
     # the free window (120 days out, fee 0): the deposit invoice is voided by the cancel, by the system
-    assert (await _cancel(admin, pool, pid, free))["fee"]["amount"] == "0.00"
+    assert (await _cancel(admin, pool, pid, tid, free))["fee"]["amount"] == "0.00"
     [dep] = await _invoices(admin, free)
     assert (dep["line_role"], dep["status"]) == ("deposit", "void")
     voided = await admin.fetchrow("SELECT voided_by, void_reason FROM booking.agency_invoice WHERE id = $1::uuid",
                                   dep["id"])  # fmt: skip
     assert (voided["voided_by"], voided["void_reason"]) == (bi.ACTOR, bi.CANCEL_VOID_REASON)
     # inside the fee window (50 days out, 25 %): the deposit is voided too, the monthly draft bills the whole fee
-    assert (await _cancel(admin, pool, pid, feed))["fee"]["amount"] == "250.00"
+    assert (await _cancel(admin, pool, pid, tid, feed))["fee"]["amount"] == "250.00"
     assert [r["status"] for r in await _invoices(admin, feed)] == ["void"]
     # partly paid: finance decides, the invoice stays issued and the fee line nets what it billed
-    assert (await _cancel(admin, pool, pid, paid))["fee"]["amount"] == "250.00"
+    assert (await _cancel(admin, pool, pid, tid, paid))["fee"]["amount"] == "250.00"
     assert [r["status"] for r in await _invoices(admin, paid)] == ["issued"]
 
     # nothing more is written for a cancelled booking, and no reminder ever picks up a voided invoice

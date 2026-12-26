@@ -107,7 +107,8 @@ need not be; what keeps agencies out is the token: WORKFORCE pool only, never an
   only through one. The list by kind of access, and the tables without a policy with the reason, are in
   [the migrations page](../context/migrations.md) (`bk-111`) and the header of the migration.
 - An agency connection writes only what a B2B request writes (quotes, holds, trip cases, supplier requests, events). AA's
-  registry, prices, allotments and invoices are read only for it; supplier bills, payouts, files, staff assignments and
+  registry, prices, allotments and payments are read only for it. Of its invoices it can only end the unpaid ones of its
+  own bookings, which its cancel does (issued to void, a draft deleted); supplier bills, payouts, files, staff assignments and
   link tokens are not visible at all.
 - Shared stock (free seats, allotments, rooms left) is counted over every agency by five database functions that answer
   totals; another agency's allotment comes back without its name.
@@ -126,7 +127,8 @@ need not be; what keeps agencies out is the token: WORKFORCE pool only, never an
   HTML), every update (release, extend, confirm, a hold on A's quote, cancel and reduce, dry run and real), and sees
   nothing of A's in the event feed or the invoice list; nothing of A's changes, and A still reads all of it.
 - `backend/tests/integration/test_aa1479_agency_rls.py`: a **planted fault** cuts every agency filter out of the API's
-  SQL; agency B still gets 404 on A's ids, lists only its own rows and changes nothing. The control run without the
+  SQL; agency B still gets 404 on A's ids, lists only its own rows and changes nothing. Agency A's own cancel through
+  the route still voids its booking's unpaid invoice. The control run without the
   scope does leak, so the test proves the fence and not the filter.
 - `backend/tests/integration/test_bk111_schema.py`: a new `booking` table with an agency key, or a foreign key that
   leads to one, fails CI until it has its policies or a written reason; unfiltered reads and writes of two agencies
