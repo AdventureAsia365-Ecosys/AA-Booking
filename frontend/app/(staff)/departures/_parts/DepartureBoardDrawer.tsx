@@ -183,7 +183,7 @@ function OpsSection({ data, onChanged }: { data: BoardDetail; onChanged: Report 
   const [who, setWho] = useState("");
   const sheet = { point, time, note };
   const [saved, setSaved] = useState(sheet);
-  useReportChanged(!!who || JSON.stringify(sheet) !== JSON.stringify(saved), onChanged);
+  useReportChanged(JSON.stringify([who, sheet]) !== JSON.stringify(["", saved]), onChanged);
   const refresh = () => qc.invalidateQueries({ queryKey: ["departure-board"] });
   const save = useMutation({
     mutationFn: (s: typeof sheet) => departureBoardApi.updateOps(d.id, { meeting_point: s.point.trim() || null, meeting_time: s.time || null, ops_note: s.note.trim() || null }),
@@ -404,7 +404,7 @@ function PriceSection({ data, onChanged }: { data: BoardDetail; onChanged: Repor
   const [value, setValue] = useState("");
   const [currency, setCurrency] = useState("USD");
   const [reason, setReason] = useState("");
-  useReportChanged(!!value || !!reason, onChanged);
+  useReportChanged(value + reason !== "", onChanged);
   const refresh = () => qc.invalidateQueries({ queryKey: ["departure-board"] });
   const propose = useMutation({
     mutationFn: () =>
