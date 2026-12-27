@@ -12,7 +12,6 @@ name: CI
 # UI kit core (AA-994 S4b, root ADR 0016): frontend/ui/core is checked inside Frontend Build (integrity + provenance
 # against frontend/kit.lock.json, kit lint at error with a suppressions file that only shrinks), not by "Vendored CIS
 # copies".
-
 # "Layout mock" (AA-1289) runs the Playwright project layout-mock (frontend/e2e/layout: page widths and page behaviour on
 # the mocked API) in four shards, on a pull request that touches frontend/ and on the queue; non-required.
 #
@@ -24,8 +23,9 @@ name: CI
 #     Frontend Build without `next build`: kit checks, lint, type check, unit tests). The heavy jobs (Integration
 #     Tests, Docker Build Check, the frontend build; Visual in visual.yml) run on the queue, unless the PR touches
 #     their area (Lint step Scope, .github/scripts/ci_scope.py): migrations or integration tests -> Integration Tests,
-#     the API image inputs -> Docker Build Check. Frontend Build is skipped for a PR that does not touch frontend/; a
-#     docs-only PR (every path under docs/ or *.md) skips the test jobs; a PR that changes .github/ runs everything.
+#     the API image inputs -> Docker Build Check. Frontend Build and Layout mock (which builds the app)
+#     are skipped for a PR that does not touch frontend/; a docs-only PR (every path under docs/ or *.md) skips the
+#     test jobs; a PR that changes .github/ runs everything.
 #   A skipped job reports "skipped", which counts as passed for a required check, so every required check still
 #   reports on a PR and it can enter the queue. Trade-off: a heavy failure is found in the queue (the group fails, the
 #   PR leaves the queue) instead of on the PR. To see the heavy jobs before queueing, dispatch this workflow on the PR
@@ -753,8 +753,9 @@ jobs:
 
   # Non-required (AA-1289): the Playwright project `layout-mock` (frontend/e2e/layout/*.spec.ts) against `next start` with
   # the Booking API mocked: no Dev call, no secret. Same gate as Frontend Build; it runs on the pull request too, so a
-  # page change that breaks a layout test is seen there. Each shard builds the app itself; --fully-parallel splits the
-  # tests one by one (layout.spec.ts alone is half of the run, a split by file would leave one shard with it).
+  # page change that breaks a layout test is seen there. Each shard builds the app itself; --fully-parallel splits
+  # inside a file (layout.spec.ts alone is half of the run): one by one, or in large chunks where the file has an
+  # afterAll (layout.spec.ts), so the shards are near, not equal.
   layout-mock-shard:
     name: Layout mock (${{ matrix.shard }}/4)
     needs: lint
