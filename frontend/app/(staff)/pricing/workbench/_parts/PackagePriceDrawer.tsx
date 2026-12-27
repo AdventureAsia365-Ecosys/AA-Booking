@@ -193,31 +193,37 @@ export function PackagePriceDrawer({ tourKey, title, onClose }: { tourKey: strin
       submitLabel={t("Save draft")}
       onSubmit={() => save.mutate()}
       busy={save.isPending}
-      dirty={!!state}
+      dirty={!!q.data && !!state && JSON.stringify(state) !== JSON.stringify(initialState(q.data))}
       error={line}
       width={640}
     >
-      <p className="text-sm text-muted">
-        {t("The DMC's net price per person for this whole tour, by group size, sharing a twin room, with the single supplement and the child price. Saving puts it in the DMC's draft of package prices; a second person publishes that draft under Suppliers and the tour prices from it at once.")}
-      </p>
-      <DmcField
-        value={dmc}
-        onChange={(code) => {
-          setDmc(code);
-          setState(null);
-          save.reset();
-        }}
-      />
-      {dmc && (
-        <Link className="self-start text-xs text-muted underline" href={`/suppliers/${encodeURIComponent(dmc)}`}>
-          {t("Open the DMC")}
-        </Link>
-      )}
-      {dmc && q.isPending && <p className="text-xs text-muted">{t("Loading the tour's prices…")}</p>}
-      {q.data && state && (
+      {(ifClean) => (
         <>
-          <DraftLine form={q.data} />
-          <PriceFields form={q.data} state={state} set={(patch) => setState({ ...state, ...patch })} errors={byField} />
+          <p className="text-sm text-muted">
+            {t("The DMC's net price per person for this whole tour, by group size, sharing a twin room, with the single supplement and the child price. Saving puts it in the DMC's draft of package prices; a second person publishes that draft under Suppliers and the tour prices from it at once.")}
+          </p>
+          <DmcField
+            value={dmc}
+            onChange={(code) =>
+              ifClean(() => {
+                setDmc(code);
+                setState(null);
+                save.reset();
+              })
+            }
+          />
+          {dmc && (
+            <Link className="self-start text-xs text-muted underline" href={`/suppliers/${encodeURIComponent(dmc)}`}>
+              {t("Open the DMC")}
+            </Link>
+          )}
+          {dmc && q.isPending && <p className="text-xs text-muted">{t("Loading the tour's prices…")}</p>}
+          {q.data && state && (
+            <>
+              <DraftLine form={q.data} />
+              <PriceFields form={q.data} state={state} set={(patch) => setState({ ...state, ...patch })} errors={byField} />
+            </>
+          )}
         </>
       )}
     </FormDrawer>

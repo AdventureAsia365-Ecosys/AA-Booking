@@ -51,6 +51,7 @@ import {
   useToast,
   useUrlFilters,
   type ColumnDef,
+  useChanged,
 } from "@/ui";
 import { CHANGE_TONE, SEASON_TONE, changeActions, personText } from "@/ui/booking/priceVersions";
 import { REASON_MAX, changeItems } from "@/ui/booking/proposePricing";
@@ -223,6 +224,7 @@ function RangeForm({ calendarId, calendarName, onDone }: { calendarId: string; c
       onDone();
     },
   });
+  const changed = useChanged({ kind, code, first, last, byEvent, country, event, before, after });
   const incomplete = rangeIncomplete(followEvent, { country, event, first, last });
   const codes = [...new Set((events.data?.items ?? []).filter((e) => !country || e.country_iso2 === country).map((e) => e.code))];
   return (
@@ -233,7 +235,7 @@ function RangeForm({ calendarId, calendarName, onDone }: { calendarId: string; c
       object={calendarName}
       reason={{ required: true, label: t("note"), placeholder: t("noteHint"), maxLength: REASON_MAX }}
       busy={propose.isPending}
-      dirty={!!(first || last || event)}
+      dirty={changed}
       error={rangeError(missing && incomplete, propose.error, t)}
       onSubmit={({ reason }) => {
         setMissing(incomplete);
@@ -539,6 +541,7 @@ function NewCalendarDrawer({ onClose, onMade }: { onClose: () => void; onMade: (
       onMade(c.id);
     },
   });
+  const changed = useChanged({ kind, destination, contract, name });
   return (
     <FormDrawer
       open
@@ -546,6 +549,7 @@ function NewCalendarDrawer({ onClose, onMade }: { onClose: () => void; onMade: (
       title={t("newCalendar")}
       submitLabel={t("create")}
       busy={create.isPending}
+      dirty={changed}
       error={create.error ? errorText(create.error, t("failed")) : null}
       onSubmit={() => create.mutate()}
     >

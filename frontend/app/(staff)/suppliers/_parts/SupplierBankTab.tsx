@@ -12,7 +12,7 @@ import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tan
 import { Eye, Landmark, Lock, Plus } from "lucide-react";
 import { supplierBankApi, type BankDecision, type BankDetails, type NewBankAccount, type PayoutLock, type SupplierBankAccount, type SupplierBankList } from "@/lib/api/supplierBank";
 import { ContactChanges } from "./SupplierBankContactChanges";
-import { Button, ConfirmDialog, DateText, Field, FormDrawer, Input, Modal, Pill, Section, type BookingTone, useToast } from "@/ui";
+import { Button, ConfirmDialog, DateText, Field, FormDrawer, Input, Modal, Pill, Section, type BookingTone, useToast, useChanged } from "@/ui";
 import { inputCls } from "@/app/(staff)/_parts/FormField";
 import { supplierError } from "./shared";
 import { useT } from "@/ui/core/useI18n";
@@ -291,6 +291,7 @@ function EnterDrawer({ supplierRef, onClose, onDone }: { supplierRef: string; on
   const tx = useTx();
   const toast = useToast();
   const [form, setForm] = useState<NewBankAccount>(EMPTY);
+  const changed = useChanged(form);
   const send = useMutation({
     mutationFn: () => {
       const body = Object.fromEntries(Object.entries(form).map(([k, v]) => [k, (v ?? "").trim() || null])) as unknown as NewBankAccount;
@@ -303,7 +304,7 @@ function EnterDrawer({ supplierRef, onClose, onDone }: { supplierRef: string; on
     },
   });
   return (
-    <FormDrawer open onClose={onClose} title={t("Enter bank account")} submitLabel={t("Send for approval")} onSubmit={() => send.mutate()} busy={send.isPending} dirty={form !== EMPTY} error={tx(supplierError(send.error))}>
+    <FormDrawer open onClose={onClose} title={t("Enter bank account")} submitLabel={t("Send for approval")} onSubmit={() => send.mutate()} busy={send.isPending} dirty={changed} error={tx(supplierError(send.error))}>
       <div className="flex flex-col gap-3">
         <p className="text-type-small text-muted">{t("The account is stored encrypted. It is used for payouts only after a second person approves it after a call-back, and once the payout pause has passed.")}</p>
         {FIELDS.map((f) => (

@@ -7,12 +7,10 @@ import { phrasebook } from "@/ui/local/phrasebook";
 export const MSG = phrasebook(
   defineMessages(
   {
-    "Discard your unsaved changes?": "Discard your unsaved changes?",
     "Cancel": "Cancel",
     "Saving…": "Saving…",
   },
   {
-    "Discard your unsaved changes?": "Bỏ các thay đổi chưa lưu?",
     "Cancel": "Huỷ",
     "Saving…": "Đang lưu…",
   },

@@ -10,7 +10,7 @@
 // fixed English sentence (stored and audited the same whatever the viewer's language).
 
 import { useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery } from "@tanstack/react-query";
 import { ApiError } from "@/lib/api/client";
 import { operabilityApi, type Operability } from "@/lib/api/operability";
 import { Button, Checkbox, DateText, FormDrawer, Input, Textarea, useToast } from "@/ui";
@@ -26,13 +26,22 @@ function errorText(e: unknown): string | null {
   return e instanceof ApiError || e instanceof Error ? e.message : null;
 }
 
+/** The two writes of the drawer: it does not close while one runs. */
+const sending = (tourKey: string) => ["sell-exception", tourKey];
+
 export function SellExceptionDrawer({ tourKey, onClose, onChanged }: { tourKey: string; onClose: () => void; onChanged: () => void }) {
   const t = useT(MSG);
   const q = useQuery({ queryKey: ["operability", tourKey], queryFn: () => operabilityApi.get(tourKey) });
+  const [reason, setReason] = useState("");
+  const [typedDays, setDays] = useState<string | null>(null);
+  const days = typedDays ?? String(q.data?.exception_default_days ?? "");
+  const dirty = !!reason || (!!q.data && days !== String(q.data.exception_default_days));
+  const busy = useIsMutating({ mutationKey: sending(tourKey) }) > 0;
   return (
-    <FormDrawer open onClose={onClose} title={t("Sale exception")} submitLabel={t("Close")} onSubmit={onClose}>
+    <FormDrawer open onClose={onClose} title={t("Sale exception")} submitLabel={t("Close")} busy={busy} dirty={dirty}>
       {q.data ? (
-        <ExceptionBody data={q.data} tourKey={tourKey} onChanged={onChanged} onClose={onClose} />
+        <ExceptionBody data={q.data} tourKey={tourKey} onChanged={onChanged} onClose={onClose}
+          reason={reason} setReason={setReason} days={days} setDays={setDays} />
       ) : (
         <p className="text-type-small text-muted">{q.isError ? errorText(q.error) : t("Loading…")}</p>
       )}
@@ -45,24 +54,31 @@ function ExceptionBody({
   tourKey,
   onChanged,
   onClose,
+  reason,
+  setReason,
+  days,
+  setDays,
 }: {
   data: Operability;
   tourKey: string;
   onChanged: () => void;
   onClose: () => void;
+  reason: string;
+  setReason: (v: string) => void;
+  days: string;
+  setDays: (v: string) => void;
 }) {
   const t = useT(MSG);
   const toast = useToast();
   const rules = (Object.keys(data.overridable) as ("N1" | "N3")[]).filter((r) => data.overridable[r]?.length);
   const [chosen, setChosen] = useState<("N1" | "N3")[]>(rules);
-  const [reason, setReason] = useState("");
-  const [days, setDays] = useState(String(data.exception_default_days));
   const done = (message: string, tone: "success" | "info" = "success") => {
     toast[tone](message);
     onChanged();
     onClose();
   };
   const allow = useMutation({
+    mutationKey: sending(tourKey),
     mutationFn: () => operabilityApi.allow(tourKey, { rules: chosen, reason: reason.trim(), days: Number(days) }),
     onSuccess: (next: Operability) => {
       const outcome = allowOutcome(next.status);
@@ -70,6 +86,7 @@ function ExceptionBody({
     },
   });
   const revoke = useMutation({
+    mutationKey: sending(tourKey),
     mutationFn: () => operabilityApi.revoke(tourKey, REVOKE_REASON),
     onSuccess: () => done(t("Exception revoked")),
   });

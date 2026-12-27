@@ -9,7 +9,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/lib/api/client";
 import { FEE_REASON_LABEL, departureBoardApi, type FeeReason } from "@/lib/api/departureBoard";
-import { Button, Input, Modal, Select, Textarea, useToast } from "@/ui";
+import { Button, Input, Modal, Select, Textarea, useToast, useChanged, useUnsavedClose } from "@/ui";
 import { FormField, errorFor, inputCls } from "../../_parts/FormField";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
@@ -72,14 +72,20 @@ export function ChargeFeeModal({
   });
   const errors = propose.error instanceof ApiError ? propose.error.fieldErrors : [];
   const total = (Number.parseInt(seatValue, 10) || 0) * (Number.parseFloat(price) || 0);
+  const changed = useChanged({ reason, partner, seats, price, currency, note });
+  const { ifClean, unsavedDialog } = useUnsavedClose(changed, { saving: propose.isPending });
+  const close = () => {
+    if (!propose.isPending) ifClean(onClose);
+  };
   return (
+    <>
     <Modal
       open
-      onClose={onClose}
+      onClose={close}
       title={t("Charge departure fee")}
       footer={
         <>
-          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button onClick={close} disabled={propose.isPending}>{t("Cancel")}</Button>
           <Button variant="primary" disabled={!partner || !price || !seatValue || propose.isPending} onClick={() => propose.mutate()}>
             {propose.isPending ? t("Proposing…") : t("Propose fee")}
           </Button>
@@ -141,5 +147,7 @@ export function ChargeFeeModal({
         )}
       </div>
     </Modal>
+    {unsavedDialog}
+    </>
   );
 }

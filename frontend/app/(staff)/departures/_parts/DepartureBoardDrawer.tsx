@@ -34,6 +34,8 @@ import { MSG } from "./DepartureBoardDrawer.messages";
 import { useBookingFormat } from "@/ui/local/useBookingFormat";
 import { CurrencySelect } from "@/ui/core/CurrencySelect";
 import { useSelfApproval } from "@/lib/useSelfApproval";
+import { useReportChanged } from "@/ui/booking/useChanged";
+import { useUnsavedClose } from "@/ui/core/useUnsavedClose";
 
 function errorText(e: unknown): string {
   return e instanceof ApiError || e instanceof Error ? e.message : "Something went wrong";
@@ -45,10 +47,16 @@ export function DepartureBoardDrawer({ departureId, onClose }: { departureId: st
   const tx = useTx();
   const detail = useQuery({ queryKey: ["departure-board", "detail", departureId], queryFn: () => departureBoardApi.detail(departureId) });
   const d = detail.data?.departure;
+  // AA-1238: the ops sheet and the price adjustment are saved on their own; the drawer asks for both.
+  const [opsChanged, setOpsChanged] = useState(false);
+  const [priceChanged, setPriceChanged] = useState(false);
+  const { ifClean, unsavedDialog } = useUnsavedClose(opsChanged || priceChanged);
+  const close = () => ifClean(onClose);
   return (
+    <>
     <Drawer
       open
-      onClose={onClose}
+      onClose={close}
       width={640}
       title={d ? t("Departure {0}", formatDay(d.start_date)) : t("Departure")}
       footer={
@@ -69,7 +77,7 @@ export function DepartureBoardDrawer({ departureId, onClose }: { departureId: st
               {t("Manifest")}
             </Link>
           )}
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" onClick={close}>
             {t("Close")}
           </Button>
         </div>
@@ -77,16 +85,20 @@ export function DepartureBoardDrawer({ departureId, onClose }: { departureId: st
     >
       {detail.isLoading ? (
         <p className="text-type-small text-muted">{t("Loading…")}</p>
-      ) : detail.isError || !detail.data ? (
+      ) : !detail.data ? (
         <p className="text-type-small text-danger">{tx(errorText(detail.error))}</p>
       ) : (
-        <Body data={detail.data} />
+        <Body data={detail.data} onOps={setOpsChanged} onPrice={setPriceChanged} />
       )}
     </Drawer>
+    {unsavedDialog}
+    </>
   );
 }
 
-function Body({ data }: { data: BoardDetail }) {
+type Report = (changed: boolean) => void;
+
+function Body({ data, onOps, onPrice }: { data: BoardDetail; onOps: Report; onPrice: Report }) {
   const t = useT(MSG);
   const d = data.departure;
   return (
@@ -103,9 +115,9 @@ function Body({ data }: { data: BoardDetail }) {
         <SeatsBar d={d} />
       </div>
       <AgenciesSection data={data} />
-      <OpsSection data={data} />
+      <OpsSection data={data} onChanged={onOps} />
       <FeesSection data={data} />
-      <PriceSection data={data} />
+      <PriceSection data={data} onChanged={onPrice} />
     </div>
   );
 }
@@ -155,7 +167,7 @@ function AgenciesSection({ data }: { data: BoardDetail }) {
   );
 }
 
-function OpsSection({ data }: { data: BoardDetail }) {
+function OpsSection({ data, onChanged }: { data: BoardDetail; onChanged: Report }) {
   const t = useT(MSG);
   const tx = useTx();
   // B2C history gate: ops.write here writes a departure ops sheet (fixed departures are B2B only), never a case.
@@ -169,10 +181,14 @@ function OpsSection({ data }: { data: BoardDetail }) {
   const [note, setNote] = useState(ops.ops_note ?? "");
   const [role, setRole] = useState<StaffRole>("guide");
   const [who, setWho] = useState("");
+  const sheet = { point, time, note };
+  const [saved, setSaved] = useState(sheet);
+  useReportChanged(JSON.stringify([who, sheet]) !== JSON.stringify(["", saved]), onChanged);
   const refresh = () => qc.invalidateQueries({ queryKey: ["departure-board"] });
   const save = useMutation({
-    mutationFn: () => departureBoardApi.updateOps(d.id, { meeting_point: point.trim() || null, meeting_time: time || null, ops_note: note.trim() || null }),
-    onSuccess: () => {
+    mutationFn: (s: typeof sheet) => departureBoardApi.updateOps(d.id, { meeting_point: s.point.trim() || null, meeting_time: s.time || null, ops_note: s.note.trim() || null }),
+    onSuccess: (_, s) => {
+      setSaved(s);
       toast.success(d.agencies_count ? t("Ops sheet saved; the agencies on it see the new meeting point") : t("Ops sheet saved"));
       refresh();
     },
@@ -213,7 +229,7 @@ function OpsSection({ data }: { data: BoardDetail }) {
             </FormField>
           </div>
           <div className="sm:col-span-2">
-            <Button size="sm" variant="primary" disabled={save.isPending} onClick={() => save.mutate()}>
+            <Button size="sm" variant="primary" disabled={save.isPending} onClick={() => save.mutate(sheet)}>
               {save.isPending ? t("Saving…") : t("Save ops sheet")}
             </Button>
           </div>
@@ -366,7 +382,7 @@ function FeesSection({ data }: { data: BoardDetail }) {
   );
 }
 
-function PriceSection({ data }: { data: BoardDetail }) {
+function PriceSection({ data, onChanged }: { data: BoardDetail; onChanged: Report }) {
   const t = useT(MSG);
   const tx = useTx();
   const canPrice = useCan("pricing.write");
@@ -388,6 +404,7 @@ function PriceSection({ data }: { data: BoardDetail }) {
   const [value, setValue] = useState("");
   const [currency, setCurrency] = useState("USD");
   const [reason, setReason] = useState("");
+  useReportChanged(value + reason !== "", onChanged);
   const refresh = () => qc.invalidateQueries({ queryKey: ["departure-board"] });
   const propose = useMutation({
     mutationFn: () =>

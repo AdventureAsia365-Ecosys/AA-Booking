@@ -46,6 +46,8 @@ import {
   useStaff,
   useToast,
   useUrlFilters,
+  useChanged,
+  useUnsavedClose,
 } from "@/ui";
 import { isPastDay, localToday } from "@/ui/booking/dates";
 import { FormField, errorFor, inputCls } from "../../../_parts/FormField";
@@ -292,6 +294,7 @@ function NewDepartureDrawer({
   const toast = useToast();
   const [start, setStart] = useState(dayFromToday(30));
   const [rules, setRules] = useState<DepartureRules>(() => newRules(defaults));
+  const changed = useChanged({ start, rules });
   const save = useMutation({
     mutationFn: () => departuresApi.create(sourceId, { start_date: start, ...rules }),
     onSuccess: (d) => {
@@ -307,7 +310,7 @@ function NewDepartureDrawer({
       title={t("Add departure")}
       onSubmit={() => save.mutate()}
       busy={save.isPending}
-      dirty
+      dirty={changed}
       error={save.isError ? errorText(save.error) : null}
       fieldErrors={fieldErrors(save.error)}
     >
@@ -360,6 +363,7 @@ function GenerateDrawer({
     },
   });
   const changed = () => setPreview(null);
+  const dirty = useChanged({ from, to, kind, weekdays, monthDay, rules });
   const errors = fieldErrors(run.error);
   return (
     <FormDrawer
@@ -370,7 +374,7 @@ function GenerateDrawer({
       onSubmit={() => run.mutate(preview === null)}
       submitLabel={preview === null ? t("Preview dates") : t("Create {0} departures", preview.created_count)}
       busy={run.isPending}
-      dirty
+      dirty={dirty}
       error={run.isError ? errorText(run.error) : null}
       fieldErrors={errors}
     >
@@ -457,6 +461,9 @@ function GenerateDrawer({
   );
 }
 
+/** The allotment row of the departure record as it opens. */
+const NEW_ALLOTMENT = { partner: "", seats: 4, release: 14 };
+
 function DepartureDrawer({ departure, sourceId, onClose }: { departure: Departure; sourceId: string; onClose: () => void }) {
   const t = useT(MSG);
   const { formatDay } = useBookingFormat();
@@ -474,27 +481,38 @@ function DepartureDrawer({ departure, sourceId, onClose }: { departure: Departur
   });
   const [status, setStatus] = useState<DepartureStatus>(departure.status);
   const cancelled = departure.status === "cancelled";
+  const values = { ...rules, status };
+  // AA-1238: what was opened, then what was last saved (the drawer stays open after a save).
+  const [saved, setSaved] = useState(values);
+  const [allotment, setAllotment] = useState(NEW_ALLOTMENT);
+  const [proposed, setProposed] = useState(NEW_ALLOTMENT);
   const save = useMutation({
-    mutationFn: () => departuresApi.update(departure.id, { ...rules, status }),
-    onSuccess: () => {
+    mutationFn: (body: typeof values) => departuresApi.update(departure.id, body),
+    onSuccess: (_, body) => {
+      setSaved(body);
       toast.success(t("Departure saved"));
       qc.invalidateQueries({ queryKey: ["departures", sourceId] });
       qc.invalidateQueries({ queryKey: ["allotments", departure.id] });
     },
   });
+  const { ifClean, unsavedDialog } = useUnsavedClose(JSON.stringify([values, allotment]) !== JSON.stringify([saved, proposed]), { saving: save.isPending });
+  const close = () => {
+    if (!save.isPending) ifClean(onClose);
+  };
   return (
+    <>
     <Drawer
       open
-      onClose={onClose}
+      onClose={close}
       width={600}
       title={t("Departure {0}", formatDay(departure.start_date))}
       footer={
         <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" onClick={close} disabled={save.isPending}>
             {t("Close")}
           </Button>
           {canWrite && !cancelled && (
-            <Button variant="primary" disabled={save.isPending} onClick={() => save.mutate()}>
+            <Button variant="primary" disabled={save.isPending} onClick={() => save.mutate(values)}>
               {save.isPending ? t("Saving…") : t("Save departure")}
             </Button>
           )}
@@ -539,13 +557,31 @@ function DepartureDrawer({ departure, sourceId, onClose }: { departure: Departur
             {t("Minimum {0} · cutoff {1} days · decision {2} days before · {3}", departure.min_to_operate || "none", departure.sales_cutoff_days, departure.decision_days_before, departure.auto_confirm ? t("instant confirm") : t("on request"))}
           </p>
         )}
-        {canDesk && <AllotmentsSection departure={departure} sourceId={sourceId} />}
+        {canDesk && <AllotmentsSection departure={departure} sourceId={sourceId} draft={allotment} setDraft={setAllotment} onProposed={(next) => {
+          setAllotment(next);
+          setProposed(next);
+        }} />}
       </div>
     </Drawer>
+    {unsavedDialog}
+    </>
   );
 }
 
-function AllotmentsSection({ departure, sourceId }: { departure: Departure; sourceId: string }) {
+function AllotmentsSection({
+  departure,
+  sourceId,
+  draft,
+  setDraft,
+  onProposed,
+}: {
+  departure: Departure;
+  sourceId: string;
+  draft: typeof NEW_ALLOTMENT;
+  setDraft: (v: typeof NEW_ALLOTMENT) => void;
+  /** The row after a proposal: the agency is cleared, seats and release days stay for the next one. */
+  onProposed: (next: typeof NEW_ALLOTMENT) => void;
+}) {
   const t = useT(MSG);
   const { formatDay } = useBookingFormat();
   const tx = useTx();
@@ -555,10 +591,8 @@ function AllotmentsSection({ departure, sourceId }: { departure: Departure; sour
   const qc = useQueryClient();
   const toast = useToast();
   const list = useQuery({ queryKey: ["allotments", departure.id], queryFn: () => departuresApi.allotments(departure.id) });
-  const [partner, setPartner] = useState("");
+  const { partner, seats, release } = draft;
   const [charging, setCharging] = useState<Allotment | null>(null);
-  const [seats, setSeats] = useState(4);
-  const [release, setRelease] = useState(14);
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["allotments", departure.id] });
     qc.invalidateQueries({ queryKey: ["departures", sourceId] });
@@ -567,7 +601,7 @@ function AllotmentsSection({ departure, sourceId }: { departure: Departure; sour
     mutationFn: () => departuresApi.proposeAllotment(departure.id, { partner_id: partner, seats, release_days_before: release }),
     onSuccess: () => {
       toast.success(t("Allotment proposed; another person approves it"));
-      setPartner("");
+      onProposed({ ...draft, partner: "" });
       refresh();
     },
   });
@@ -615,7 +649,7 @@ function AllotmentsSection({ departure, sourceId }: { departure: Departure; sour
       {canWrite && !cancelled && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
           <FormField label={t("Agency")} error={errorFor(fieldErrors(propose.error), "partner_id")}>
-            <Select className={inputCls} value={partner} onChange={(e) => setPartner(e.target.value)}>
+            <Select className={inputCls} value={partner} onChange={(e) => setDraft({ ...draft, partner: e.target.value })}>
               <option value="">{t("Choose an agency")}</option>
               {(list.data?.partner_options ?? []).map((p) => (
                 <option key={p.id} value={p.id}>
@@ -625,10 +659,10 @@ function AllotmentsSection({ departure, sourceId }: { departure: Departure; sour
             </Select>
           </FormField>
           <FormField label={t("Seats")} error={errorFor(fieldErrors(propose.error), "seats")}>
-            <Input className={inputCls} type="number" min={1} max={departure.capacity} value={seats} onChange={(e) => setSeats(toInt(e.target.value))} />
+            <Input className={inputCls} type="number" min={1} max={departure.capacity} value={seats} onChange={(e) => setDraft({ ...draft, seats: toInt(e.target.value) })} />
           </FormField>
           <FormField label={t("Release (days before)")} error={errorFor(fieldErrors(propose.error), "release_days_before")}>
-            <Input className={inputCls} type="number" min={0} max={365} value={release} onChange={(e) => setRelease(toInt(e.target.value))} />
+            <Input className={inputCls} type="number" min={0} max={365} value={release} onChange={(e) => setDraft({ ...draft, release: toInt(e.target.value) })} />
           </FormField>
           <div className="sm:col-span-3 flex flex-wrap items-center gap-3">
             <Button size="sm" disabled={!partner || propose.isPending} onClick={() => propose.mutate()}>

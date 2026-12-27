@@ -19,7 +19,7 @@ import {
   type UnbookedPart,
 } from "@/lib/api/supplierBookings";
 import type { TripCaseDetail } from "@/lib/api/types";
-import { Button, FormDrawer, Input, Pill, Section, Select, Textarea, useToast } from "@/ui";
+import { Button, FormDrawer, Input, Pill, Section, Select, Textarea, useToast, useChanged } from "@/ui";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
 import { MSG } from "./SupplierGroups.messages";
@@ -230,6 +230,7 @@ function BookPart({ c, part, onClose, onDone }: { c: TripCaseDetail; part: Unboo
   const suppliers = useQuery({ queryKey: ["suppliers", "active-options"], queryFn: () => suppliersApi.list({ status: "active", limit: 100 }) });
   const [supplier, setSupplier] = useState(part.bookable && part.supplier ? part.supplier.id : "");
   const [what, setWhat] = useState(part.supply_label ?? "");
+  const changed = useChanged({ supplier, what });
   const other = isOtherSupplier(part, supplier);
   const run = useMutation({
     mutationFn: () => supplierBookingsApi.create(c.code, partBooking(part, supplier, other ? what : null)),
@@ -246,6 +247,7 @@ function BookPart({ c, part, onClose, onDone }: { c: TripCaseDetail; part: Unboo
       title={t("Book a tour component")}
       submitLabel={t("Add booking")}
       busy={run.isPending}
+      dirty={changed}
       error={run.isError ? errorText(run.error) : null}
       fieldErrors={run.error instanceof ApiError ? run.error.fieldErrors : undefined}
       onSubmit={() => run.mutate()}
@@ -291,7 +293,8 @@ function WaivePart({ c, part, onClose, onDone }: { c: TripCaseDetail; part: Unbo
       onClose={onClose}
       title={t("No booking needed")}
       submitLabel={t("Save")}
-      busy={run.isPending || short}
+      busy={run.isPending}
+      submitDisabled={short}
       dirty={reason.length > 0}
       error={run.isError ? errorText(run.error) : null}
       onSubmit={() => run.mutate()}

@@ -36,6 +36,7 @@ import {
   useToast,
   type BookingTone,
   type ColumnDef,
+  useChanged,
 } from "@/ui";
 import { ClosedNote, PolicyPendingBand } from "../../_shared/CloseRow";
 import { M, type MessageKey } from "./messages";
@@ -109,6 +110,7 @@ function NewScheduleDrawer({ copyOf, onClose }: { copyOf: CancellationPolicyRow 
     ],
   );
   const [note, setNote] = useState("");
+  const changed = useChanged({ title, sourceId, agency, validFrom, rows, note });
   const [error, setError] = useState<string | null>(null);
   const save = useMutation({
     mutationFn: () => {
@@ -142,7 +144,7 @@ function NewScheduleDrawer({ copyOf, onClose }: { copyOf: CancellationPolicyRow 
         save.mutate();
       }}
       busy={save.isPending}
-      dirty={!!title.trim()}
+      dirty={changed}
       error={error}
       width={560}
     >

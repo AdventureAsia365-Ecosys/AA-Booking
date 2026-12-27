@@ -38,7 +38,9 @@ import {
   PayoutStateBadge,
   SupplierBillStatusBadge,
   useCan,
+  useChanged,
   useToast,
+  useUnsavedClose,
   DateField,
   Fact,
   FactList,
@@ -502,6 +504,7 @@ export function BillForm({
         !!due &&
         due >= issue &&
         picked.every(([, v]) => AMOUNT_RE.test(v.amount.trim()) && Number(v.amount) > 0)));
+  const changed = useChanged({ supplierId, caseRef, number, currency, amount, issue, due, notes, kind, file, picked });
   const error = save.isError ? errorText(save.error) : null;
   const fieldErrors = save.error instanceof ApiError ? save.error.fieldErrors : [];
 
@@ -513,6 +516,7 @@ export function BillForm({
       onSubmit={() => valid && save.mutate()}
       submitLabel={editing ? t("Save") : t("Enter bill")}
       busy={save.isPending}
+      dirty={changed}
       error={tx(error)}
       fieldErrors={fieldErrors}
       width={600}
@@ -696,8 +700,14 @@ export function PayoutModal({ bill, onClose, onDone }: { bill: SupplierBillDetai
   });
   const duplicate = run.error instanceof ApiError && run.error.code === "duplicate_reference";
   const valid = AMOUNT_RE.test(amount.trim()) && Number(amount) > 0 && !!paidOn;
+  const changed = useChanged({ amount, method, paidOn, reference, note, file });
+  const { ifClean, unsavedDialog } = useUnsavedClose(changed, { saving: run.isPending });
+  const close = () => {
+    if (!run.isPending) ifClean(onClose);
+  };
   return (
-    <Modal open onClose={onClose} title={t("Record a payout on {0}", bill.code)} width={560}>
+    <>
+    <Modal open onClose={close} title={t("Record a payout on {0}", bill.code)} width={560}>
       <div className="flex flex-col gap-3 text-type-small text-body">
         <p className="text-xs text-muted">
           {t("{0} · bill {1}. Left to pay:", bill.supplier.name, bill.bill_number)} <Money amount={bill.balance} currency={bill.currency} />{t(". The bill reads Paid once the payouts reach its amount.")}
@@ -743,7 +753,7 @@ export function PayoutModal({ bill, onClose, onDone }: { bill: SupplierBillDetai
           </div>
         )}
         <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={onClose} disabled={run.isPending}>
+          <Button variant="ghost" onClick={close} disabled={run.isPending}>
             {t("Cancel")}
           </Button>
           <Button variant="primary" disabled={run.isPending || !valid} onClick={() => run.mutate()}>
@@ -752,5 +762,7 @@ export function PayoutModal({ bill, onClose, onDone }: { bill: SupplierBillDetai
         </div>
       </div>
     </Modal>
+    {unsavedDialog}
+    </>
   );
 }

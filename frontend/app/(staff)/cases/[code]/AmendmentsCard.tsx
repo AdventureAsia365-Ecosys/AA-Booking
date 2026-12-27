@@ -17,7 +17,7 @@ import {
   type AmendReason,
   type Amendment,
 } from "@/lib/api/bookingChanges";
-import { Button, DateField, DateText, Field, FormDrawer, Input, Pill, Select, Textarea, useToast } from "@/ui";
+import { Button, DateField, DateText, Field, FormDrawer, Input, Pill, Select, Textarea, useToast, useChanged } from "@/ui";
 import { useT } from "@/ui/core/useI18n";
 import { useBookingFormat } from "@/ui/local/useBookingFormat";
 import { useTx } from "@/ui/local/useTx";
@@ -169,6 +169,7 @@ function AmendDrawer({ code, onClose, onDone }: { code: string; onClose: () => v
   });
   const err = dry.error ?? run.error;
   const reset = () => setPreview(null);
+  const changed = useChanged({ start, adults, children, infants, ages, reason, note });
   return (
     <FormDrawer
       open
@@ -177,7 +178,7 @@ function AmendDrawer({ code, onClose, onDone }: { code: string; onClose: () => v
       submitLabel={preview ? t("Ask the suppliers") : t("Preview the new price")}
       onSubmit={() => (preview ? run.mutate() : dry.mutate())}
       busy={dry.isPending || run.isPending}
-      dirty={!!start || !!adults}
+      dirty={changed}
       error={err ? errorText(err) : null}
     >
       <div className="flex flex-col gap-4">

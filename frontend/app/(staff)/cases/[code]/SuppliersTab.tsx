@@ -55,6 +55,8 @@ import {
   type RowMenuItem,
   DateField,
   Field,
+  useChanged,
+  useUnsavedClose,
 } from "@/ui";
 import { prepareUpload } from "../../_parts/SupplyContent";
 import { useT } from "@/ui/core/useI18n";
@@ -417,15 +419,20 @@ function ConfirmBooking({ b, documents, onClose, onDone }: { b: SupplierBooking;
       onClose();
     },
   });
+  const { ifClean, unsavedDialog } = useUnsavedClose(useChanged({ ref, hotelRef, file, kind }), { saving: run.isPending });
+  const close = () => {
+    if (!run.isPending) ifClean(onClose);
+  };
   return (
+    <>
     <Modal
       open
-      onClose={run.isPending ? () => {} : onClose}
+      onClose={close}
       title={t("Confirm {0}", b.code)}
       width={520}
       footer={
         <>
-          <Button onClick={onClose} disabled={run.isPending}>
+          <Button onClick={close} disabled={run.isPending}>
             {t("Cancel")}
           </Button>
           <Button variant="primary" disabled={run.isPending || !ref.trim()} onClick={() => run.mutate()}>
@@ -476,6 +483,8 @@ function ConfirmBooking({ b, documents, onClose, onDone }: { b: SupplierBooking;
         {run.isError && <p className="text-danger">{tx(errorText(run.error))}</p>}
       </div>
     </Modal>
+    {unsavedDialog}
+    </>
   );
 }
 
@@ -620,6 +629,7 @@ function AddBooking({
       onClose();
     },
   });
+  const changed = useChanged(form);
   const bookable = versionItems(data).filter((i) => i.bookable);
   return (
     <FormDrawer
@@ -628,7 +638,7 @@ function AddBooking({
       title={item ? t("Book item {0}", item.position) : t("Add supplier booking")}
       submitLabel={t("Add booking")}
       busy={run.isPending}
-      dirty
+      dirty={changed}
       error={run.isError ? errorText(run.error) : null}
       fieldErrors={run.error instanceof ApiError ? run.error.fieldErrors : undefined}
       onSubmit={() => run.mutate()}
@@ -695,6 +705,7 @@ function VoucherDetails({ b, onClose, onDone }: { b: SupplierBooking; onClose: (
   const [pickup, setPickup] = useState(b.pickup_point ?? "");
   const [dropoff, setDropoff] = useState(b.dropoff_point ?? "");
   const [note, setNote] = useState(b.voucher_note ?? "");
+  const changed = useChanged({ time, pickup, dropoff, note });
   const save = useMutation({
     mutationFn: () =>
       supplierBookingsApi.update(b.id, {
@@ -715,7 +726,7 @@ function VoucherDetails({ b, onClose, onDone }: { b: SupplierBooking; onClose: (
       title={t("Voucher details · {0}", b.code)}
       onSubmit={() => save.mutate()}
       busy={save.isPending}
-      dirty
+      dirty={changed}
       error={save.isError ? errorText(save.error) : null}
     >
       <div className="flex flex-col gap-4">
@@ -742,6 +753,7 @@ function CancelFee({ b, onClose, onDone }: { b: SupplierBooking; onClose: () => 
   const t = useT(MSG);
   const [fee, setFee] = useState(b.supplier_cancel_fee ?? "");
   const [currency, setCurrency] = useState(b.supplier_cancel_fee_currency ?? b.net_currency ?? "USD");
+  const changed = useChanged({ fee, currency });
   const save = useMutation({
     mutationFn: () => agencyOpsApi.supplierCancelFee(b.id, fee.trim() || null, fee.trim() ? currency : null),
     onSuccess: () => {
@@ -756,7 +768,7 @@ function CancelFee({ b, onClose, onDone }: { b: SupplierBooking; onClose: () => 
       title={t("Supplier's cancellation fee · {0}", b.code)}
       onSubmit={() => save.mutate()}
       busy={save.isPending}
-      dirty
+      dirty={changed}
       error={save.isError ? errorText(save.error) : null}
     >
       <div className="flex flex-col gap-4">

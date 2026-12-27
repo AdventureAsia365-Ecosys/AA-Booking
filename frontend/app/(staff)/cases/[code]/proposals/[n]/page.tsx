@@ -17,7 +17,7 @@
 // AA-1037: on a b2c case while the B2C part is closed, the case layout (../../layout.tsx) takes version.write out, so
 // the builder is read-only and says why.
 
-import { use, useEffect, useMemo, useState } from "react";
+import { use, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -76,6 +76,7 @@ import {
   VersionBadgePill,
   useCan,
   useToast,
+  useUnsavedClose,
 } from "@/ui";
 import { B2C_READ_ONLY_NOTE, isFrozenCase } from "@/ui/booking/b2cFrozen";
 import { PageError, PageSkeleton } from "@/ui/booking/PageState";
@@ -162,19 +163,9 @@ function Builder({ c, v }: { c: TripCaseDetail; v: VersionWithItems }) {
   const dirty = itemsDirty;
   const costError = firstCostError(items);
 
-  // Unsaved-changes guard on reload / tab close (UI spec §4.8).
-  useEffect(() => {
-    if (!dirty) return;
-    const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-    };
-    window.addEventListener("beforeunload", onBeforeUnload);
-    return () => window.removeEventListener("beforeunload", onBeforeUnload);
-  }, [dirty]);
-
-  const leave = (href: string) => {
-    if (!dirty || window.confirm(tr("You have unsaved item or cost changes. Leave without saving?"))) router.push(href);
-  };
+  // Unsaved-changes guard (UI spec §4.8, AA-1238): links, Back, reload and the page's own buttons ask in the page.
+  const { ifClean, unsavedDialog } = useUnsavedClose(dirty);
+  const leave = (href: string) => ifClean(() => router.push(href));
 
   const versionKey = ["trip-case", c.code, "version", v.version_number];
   const refreshCase = () =>
@@ -631,7 +622,7 @@ function Builder({ c, v }: { c: TripCaseDetail; v: VersionWithItems }) {
                 </LinkButton>
               )}
             </Section>
-            <Link href={`/cases/${encodeURIComponent(c.code)}`} className="text-type-small font-medium text-accent-deep hover:underline" onClick={(e) => { if (dirty) { e.preventDefault(); leave(`/cases/${encodeURIComponent(c.code)}`); } }}>
+            <Link href={`/cases/${encodeURIComponent(c.code)}`} className="text-type-small font-medium text-accent-deep hover:underline">
               {tr("Open case {0}", c.code)}
             </Link>
           </div>
@@ -686,6 +677,7 @@ function Builder({ c, v }: { c: TripCaseDetail; v: VersionWithItems }) {
         busy={approve.isPending}
         error={tx(approve.error?.message)}
       />
+      {unsavedDialog}
       {detailsOpen && <DetailsDrawer code={c.code} n={v.version_number} title={v.title} notes={v.notes} onClose={() => setDetailsOpen(false)} />}
     </PageFrame>
   );

@@ -44,6 +44,7 @@ import {
   Fact,
   FactList,
 } from "@/ui";
+import { ApiError } from "@/lib/api/client";
 import { InvoiceStatusPill, PaymentStatusPill, errorText, newKey } from "../../_parts/shared";
 import { TermsBasisNote } from "../../_parts/TermsBasisNote";
 import { useLang, useT } from "@/ui/core/useI18n";
@@ -59,7 +60,8 @@ export default function AgencyInvoicePage() {
   const { ref } = useParams<{ ref: string }>();
   const q = useQuery({ queryKey: ["agency-billing", "invoice", ref], queryFn: () => agencyBillingApi.invoice(ref) });
   if (q.isLoading) return <PageFrame title={t("Agency invoice")}><p className="text-type-small">{t("Loading…")}</p></PageFrame>;
-  if (q.isError || !q.data) {
+  // A failed reload keeps the invoice on screen: an open payment form holds the key of its retry.
+  if (!q.data) {
     return (
       <PageFrame title={t("Agency invoice")} breadcrumbs={[{ label: t("Agency billing"), href: "/agency-billing" }]}>
         <p className="text-type-small">{q.isError ? errorText(q.error) : t("Not found")}</p>
@@ -406,7 +408,9 @@ function RecordPaymentDrawer({ inv, open, onClose, onDone }: { inv: AgencyInvoic
   const toast = useToast();
   const left = (Number(inv.balance) - Number(inv.waiting)).toFixed(2);
   const empty = { amount: left, method: "bank_transfer" as AgencyPaymentMethod, received_on: new Date().toISOString().slice(0, 10), reference: "", document_ref: "", note: "" };
-  const [form, setForm] = useState(empty);
+  // AA-1238: null until something is typed, so each opening starts from the invoice as it is now.
+  const [typed, setForm] = useState<typeof empty | null>(null);
+  const form = typed ?? empty;
   const [key, setKey] = useState(newKey);
   const save = useMutation({
     mutationFn: () =>
@@ -424,21 +428,34 @@ function RecordPaymentDrawer({ inv, open, onClose, onDone }: { inv: AgencyInvoic
       ),
     onSuccess: () => {
       toast.success(t("Payment recorded; a second person approves it"));
-      setForm(empty);
+      setForm(null);
       setKey(newKey());
       onDone();
       onClose();
     },
+    onError: (e) => {
+      // The answer of an earlier try may have been lost after it was recorded: show the invoice as it is now. The key
+      // stays (an exact retry is a replay) until the server says it belongs to another payment.
+      onDone();
+      if (e instanceof ApiError && e.code === "idempotency_conflict") setKey(newKey());
+    },
   });
+  const conflict = save.error instanceof ApiError && save.error.code === "idempotency_conflict";
+  const failed = save.isError ? errorText(save.error) : null;
   return (
     <FormDrawer
       open={open}
-      onClose={onClose}
+      onClose={() => {
+        setForm(null);
+        save.reset();
+        onClose();
+      }}
       title={t("Record payment · {0}", inv.number ?? "")}
       onSubmit={() => save.mutate()}
       submitLabel={t("Record payment")}
       busy={save.isPending}
-      error={save.isError ? errorText(save.error) : null}
+      dirty={typed !== null && JSON.stringify(typed) !== JSON.stringify(empty)}
+      error={conflict ? t("An earlier payment from this form was recorded. Check the payments of this invoice before you record this one too.") : failed}
     >
       <div className="flex flex-col gap-3">
         <Field label={t("Amount ({0})", inv.currency)} required hint={t("At most {0} is left to record", left)}>

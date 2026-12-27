@@ -45,6 +45,8 @@ import {
   useCan,
   useToast,
   useUrlFilters,
+  useChanged,
+  useUnsavedClose,
 } from "@/ui";
 import { useT } from "@/ui/core/useI18n";
 import { Phrase } from "@/ui/local/Phrase";
@@ -197,14 +199,19 @@ export function ReasonDialog({
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const { ifClean, unsavedDialog } = useUnsavedClose(useChanged(reason), { saving: busy });
+  const close = () => {
+    if (!busy) ifClean(onClose);
+  };
   return (
+    <>
     <Modal
       open
-      onClose={onClose}
+      onClose={close}
       title={tx(title)}
       footer={
         <div className="flex justify-end gap-2">
-          <Button onClick={onClose}>{tr("Back")}</Button>
+          <Button onClick={close} disabled={busy}>{tr("Back")}</Button>
           <Button
             variant="danger"
             disabled={!reason.trim() || busy}
@@ -229,6 +236,8 @@ export function ReasonDialog({
         <Textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={3} maxLength={500} />
       </Field>
     </Modal>
+    {unsavedDialog}
+    </>
   );
 }
 
@@ -510,15 +519,21 @@ function AddCostModal({
     },
     onError: (e) => setError(errorText(e)),
   });
+  const changed = useChanged({ pricing, serviceId, supplierId, basis, quantity, unit, currency, description, day });
+  const { ifClean, unsavedDialog } = useUnsavedClose(changed, { saving: save.isPending });
+  const close = () => {
+    if (!save.isPending) ifClean(onClose);
+  };
   return (
+    <>
     <Modal
       open
-      onClose={onClose}
+      onClose={close}
       title={tr("Add shared cost")}
       width={520}
       footer={
         <div className="flex justify-end gap-2">
-          <Button onClick={onClose}>{tr("Cancel")}</Button>
+          <Button onClick={close} disabled={save.isPending}>{tr("Cancel")}</Button>
           <Button variant="primary" onClick={() => save.mutate()} disabled={save.isPending}>
             {tr("Add")}
           </Button>
@@ -577,6 +592,8 @@ function AddCostModal({
         {error && <p className="text-type-small text-danger">{tx(error)}</p>}
       </div>
     </Modal>
+    {unsavedDialog}
+    </>
   );
 }
 

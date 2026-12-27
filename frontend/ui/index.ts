@@ -104,6 +104,9 @@ export { useBookingFormat, type BookingFormat } from "./local/useBookingFormat";
 export * from "./booking/StatusBadge";
 export * from "./booking/Stepper";
 export * from "./booking/FormDrawer";
+// AA-1238: an editor asks before typed text is lost (the kit question) and what counts as changed.
+export { useUnsavedClose } from "./core/useUnsavedClose";
+export { useChanged } from "./booking/useChanged";
 export * from "./booking/ProposeFormDrawer";
 export * from "./booking/ExportCsvButton";
 export * from "./booking/WaveFrame";
