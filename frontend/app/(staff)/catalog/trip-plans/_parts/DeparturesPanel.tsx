@@ -485,6 +485,7 @@ function DepartureDrawer({ departure, sourceId, onClose }: { departure: Departur
   // AA-1238: what was opened, then what was last saved (the drawer stays open after a save).
   const [saved, setSaved] = useState(values);
   const [allotment, setAllotment] = useState(NEW_ALLOTMENT);
+  const [proposed, setProposed] = useState(NEW_ALLOTMENT);
   const save = useMutation({
     mutationFn: (body: typeof values) => departuresApi.update(departure.id, body),
     onSuccess: (_, body) => {
@@ -494,7 +495,7 @@ function DepartureDrawer({ departure, sourceId, onClose }: { departure: Departur
       qc.invalidateQueries({ queryKey: ["allotments", departure.id] });
     },
   });
-  const { ifClean, unsavedDialog } = useUnsavedClose(JSON.stringify([values, allotment]) !== JSON.stringify([saved, NEW_ALLOTMENT]), { saving: save.isPending });
+  const { ifClean, unsavedDialog } = useUnsavedClose(JSON.stringify([values, allotment]) !== JSON.stringify([saved, proposed]), { saving: save.isPending });
   const close = () => {
     if (!save.isPending) ifClean(onClose);
   };
@@ -556,7 +557,10 @@ function DepartureDrawer({ departure, sourceId, onClose }: { departure: Departur
             {t("Minimum {0} · cutoff {1} days · decision {2} days before · {3}", departure.min_to_operate || "none", departure.sales_cutoff_days, departure.decision_days_before, departure.auto_confirm ? t("instant confirm") : t("on request"))}
           </p>
         )}
-        {canDesk && <AllotmentsSection departure={departure} sourceId={sourceId} draft={allotment} setDraft={setAllotment} />}
+        {canDesk && <AllotmentsSection departure={departure} sourceId={sourceId} draft={allotment} setDraft={setAllotment} onProposed={(next) => {
+          setAllotment(next);
+          setProposed(next);
+        }} />}
       </div>
     </Drawer>
     {unsavedDialog}
@@ -569,11 +573,14 @@ function AllotmentsSection({
   sourceId,
   draft,
   setDraft,
+  onProposed,
 }: {
   departure: Departure;
   sourceId: string;
   draft: typeof NEW_ALLOTMENT;
   setDraft: (v: typeof NEW_ALLOTMENT) => void;
+  /** The row after a proposal: the agency is cleared, seats and release days stay for the next one. */
+  onProposed: (next: typeof NEW_ALLOTMENT) => void;
 }) {
   const t = useT(MSG);
   const { formatDay } = useBookingFormat();
@@ -594,7 +601,7 @@ function AllotmentsSection({
     mutationFn: () => departuresApi.proposeAllotment(departure.id, { partner_id: partner, seats, release_days_before: release }),
     onSuccess: () => {
       toast.success(t("Allotment proposed; another person approves it"));
-      setDraft(NEW_ALLOTMENT);
+      onProposed({ ...draft, partner: "" });
       refresh();
     },
   });

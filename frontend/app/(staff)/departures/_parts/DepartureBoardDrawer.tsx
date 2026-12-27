@@ -85,7 +85,7 @@ export function DepartureBoardDrawer({ departureId, onClose }: { departureId: st
     >
       {detail.isLoading ? (
         <p className="text-type-small text-muted">{t("Loading…")}</p>
-      ) : detail.isError || !detail.data ? (
+      ) : !detail.data ? (
         <p className="text-type-small text-danger">{tx(errorText(detail.error))}</p>
       ) : (
         <Body data={detail.data} onOps={setOpsChanged} onPrice={setPriceChanged} />

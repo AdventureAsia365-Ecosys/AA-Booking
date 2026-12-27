@@ -65,6 +65,9 @@ function asB2b(body: unknown): unknown {
   return JSON.parse(JSON.stringify(body).replaceAll('"channel":"b2c"', '"channel":"b2b"'));
 }
 
+/** Returned by an `extra` that answered the call itself. */
+const HANDLED: Json = {};
+
 type Seen = { writes: string[]; nativeDialogs: string[]; pageErrors: string[] };
 
 async function prepare(page: Page, baseURL: string, extra: Extra = () => null): Promise<Seen> {
@@ -85,6 +88,7 @@ async function prepare(page: Page, baseURL: string, extra: Extra = () => null): 
     const p = url.pathname.slice("/api/booking/".length);
     if (req.method() !== "GET") seen.writes.push(`${req.method()} ${p}`);
     const special = await extra(req.method(), p, route);
+    if (special === HANDLED) return;
     if (special) return route.fulfill({ status: 200, json: special });
     const mine = own(req.method(), p);
     if (mine) return route.fulfill({ status: 200, json: mine });
@@ -344,10 +348,18 @@ test("record payment: the key stays for a retry and changes once the server says
     { status: 409, json: { detail: "idempotency_conflict", message: "this Idempotency-Key was already used for another payment" } },
     { status: 502, json: { detail: "bad_gateway", message: "No answer." } },
   ];
-  const seen = await prepare(page, baseURL!);
+  let down = false;
+  let reloads = 0;
+  const seen = await prepare(page, baseURL!, async (method, p, route) => {
+    if (!down || method !== "GET" || !p.startsWith("agency-invoices/")) return null;
+    reloads += 1;
+    await route.fulfill({ status: 502, json: { detail: "bad_gateway", message: "No answer." } });
+    return HANDLED;
+  });
   await page.route("**/api/booking/agency-invoices/*/payments", async (route) => {
     if (route.request().method() !== "POST") return route.fallback();
     keys.push(route.request().headers()["idempotency-key"] ?? "");
+    down = keys.length === 1; // the API is down: the reload of the invoice fails too
     return route.fulfill(replies[keys.length - 1]!);
   });
   await page.goto("/agency-billing/invoices/AAS-2026-000001", { waitUntil: "domcontentloaded" });
@@ -358,6 +370,9 @@ test("record payment: the key stays for a retry and changes once the server says
   await send.click();
   await expect.poll(() => keys.length).toBe(1);
   await expect(drawer.getByRole("alert")).toBeVisible();
+  await expect.poll(() => reloads, { timeout: 15_000 }).toBeGreaterThan(1);
+  await page.waitForTimeout(300);
+  await expect(drawer.getByLabel(/^Evidence/)).toHaveValue("Slip 77");
   await drawer.getByLabel("Note").fill("Second instalment");
   await send.click();
   await expect(drawer.getByText("An earlier payment from this form was recorded.", { exact: false })).toBeVisible();

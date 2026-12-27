@@ -60,7 +60,8 @@ export default function AgencyInvoicePage() {
   const { ref } = useParams<{ ref: string }>();
   const q = useQuery({ queryKey: ["agency-billing", "invoice", ref], queryFn: () => agencyBillingApi.invoice(ref) });
   if (q.isLoading) return <PageFrame title={t("Agency invoice")}><p className="text-type-small">{t("Loading…")}</p></PageFrame>;
-  if (q.isError || !q.data) {
+  // A failed reload keeps the invoice on screen: an open payment form holds the key of its retry.
+  if (!q.data) {
     return (
       <PageFrame title={t("Agency invoice")} breadcrumbs={[{ label: t("Agency billing"), href: "/agency-billing" }]}>
         <p className="text-type-small">{q.isError ? errorText(q.error) : t("Not found")}</p>
