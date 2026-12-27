@@ -13,7 +13,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Download, FileSpreadsheet } from "lucide-react";
 import { supplierListApi, type ListDecision, type ListResult, type ListRow, type ListRowStatus } from "@/lib/api/supplierList";
 import { decisionsFrom, initialChoices, reportLines, rowsToConfirm, type Choices, type ReportLine } from "@/lib/dmcList";
-import { Button, Drawer, LightTable, LinkButton, Pill, downloadCsv, toCsv, useToast, type LightColumn } from "@/ui";
+import { Button, Drawer, LightTable, LinkButton, Pill, downloadCsv, toCsv, useToast, useUnsavedClose, type LightColumn } from "@/ui";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
 import { DmcListBatches } from "./DmcListBatches";
@@ -197,6 +197,7 @@ function useDmcListRun(file: File | null) {
   const [counted, setCounted] = useState<ListResult | null>(null);
   const [choices, setChoices] = useState<Choices>({});
   const [confirming, setConfirming] = useState(false);
+  const [applied, setApplied] = useState(false);
   const send = useMutation({
     mutationFn: async (decisions: ListDecision[] | null) => {
       if (!file) throw new Error(t("Pick the filled DMC list first."));
@@ -212,6 +213,7 @@ function useDmcListRun(file: File | null) {
       }
       setConfirming(false);
       setCounted(null);
+      setApplied(true);
       for (const key of ["suppliers", "supplier", "supplier-list-batches"]) qc.invalidateQueries({ queryKey: [key] });
       const a = out.counts.applied;
       toast.success(t("DMC list applied: {0} new, {1} updated, {2} old suppliers hidden.", a?.created ?? 0, a?.updated ?? 0, a?.hidden ?? 0));
@@ -222,9 +224,10 @@ function useDmcListRun(file: File | null) {
   };
   const reset = () => {
     setCounted(null);
+    setApplied(false);
     send.reset();
   };
-  return { send, counted, choices, setChoices, confirming, setConfirming, apply, reset };
+  return { send, applied, counted, choices, setChoices, confirming, setConfirming, apply, reset };
 }
 
 export function DmcListDrawer({ onClose, canApply = true }: { onClose: () => void; canApply?: boolean }) {
@@ -233,10 +236,16 @@ export function DmcListDrawer({ onClose, canApply = true }: { onClose: () => voi
   const [file, setFile] = useState<File | null>(null);
   const run = useDmcListRun(file);
   const { send, counted } = run;
+  // AA-1484: closing with a picked list that is not applied asks first.
+  const { ifClean, unsavedDialog } = useUnsavedClose(!!file && !run.applied, { saving: send.isPending });
+  const close = () => {
+    if (!send.isPending) ifClean(onClose);
+  };
   return (
+    <>
     <Drawer
       open
-      onClose={() => !send.isPending && onClose()}
+      onClose={close}
       title={t("Import DMC list")}
       width={760}
       footer={
@@ -245,7 +254,7 @@ export function DmcListDrawer({ onClose, canApply = true }: { onClose: () => voi
           canCount={!!file}
           canApply={canApply}
           counted={!!counted}
-          onClose={onClose}
+          onClose={close}
           onCount={() => send.mutate(null)}
           onApply={run.apply}
         />
@@ -283,5 +292,7 @@ export function DmcListDrawer({ onClose, canApply = true }: { onClose: () => voi
         />
       )}
     </Drawer>
+    {unsavedDialog}
+    </>
   );
 }

@@ -12,7 +12,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Download, FileSpreadsheet } from "lucide-react";
 import { ApiError } from "@/lib/api/client";
 import { supplierPackApi, type PackAction, type PackProblem, type PackResult, type PackResultRow } from "@/lib/api/supplierPack";
-import { Button, Drawer, LightTable, LinkButton, Pill, useToast, type LightColumn } from "@/ui";
+import { Button, Drawer, LightTable, LinkButton, Pill, useToast, useUnsavedClose, type LightColumn } from "@/ui";
 import { AdvancedTemplateNote } from "@/app/(staff)/_parts/AdvancedTemplateNote";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
@@ -91,6 +91,12 @@ export function SupplierPackDrawer({ onClose }: { onClose: () => void }) {
     },
   });
 
+  // AA-1484: closing with a picked pack that is not imported asks first.
+  const { ifClean, unsavedDialog } = useUnsavedClose(!!file, { saving: send.isPending });
+  const close = () => {
+    if (!send.isPending) ifClean(onClose);
+  };
+
   async function downloadTemplate() {
     setLocalError(null);
     try {
@@ -138,14 +144,15 @@ export function SupplierPackDrawer({ onClose }: { onClose: () => void }) {
   const problems = problemsOf(send.error);
   const error = localError ?? (send.error && !problems.length ? (send.error as Error).message : null);
   return (
+    <>
     <Drawer
       open
-      onClose={() => !send.isPending && onClose()}
+      onClose={close}
       title={t("Import supplier pack")}
       width={720}
       footer={
         <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={onClose} disabled={send.isPending}>
+          <Button variant="ghost" onClick={close} disabled={send.isPending}>
             {t("Cancel")}
           </Button>
           <Button variant="secondary" disabled={!file || send.isPending} onClick={() => send.mutate(true)}>
@@ -190,6 +197,8 @@ export function SupplierPackDrawer({ onClose }: { onClose: () => void }) {
         {preview && <PackPreview preview={preview} columns={columns} />}
       </div>
     </Drawer>
+    {unsavedDialog}
+    </>
   );
 }
 

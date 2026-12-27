@@ -91,6 +91,7 @@ import { casePartyLabel, lockedPriceText } from "@/ui/booking/caseFacts";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
 import { MSG } from "./page.messages";
+import { priceInput, useAppliedPrice } from "./appliedPrice";
 import { useBookingFormat } from "@/ui/local/useBookingFormat";
 
 const TERMINAL = ["completed", "cancelled"];
@@ -158,13 +159,14 @@ function Builder({ c, v }: { c: TripCaseDetail; v: VersionWithItems }) {
     overrideReason: "",
   });
 
+
   const ordered = useMemo(() => normalise(items), [items]);
   const itemsDirty = itemsSignature(items) !== savedSig;
-  const dirty = itemsDirty;
+  const applied = useAppliedPrice(price, itemsDirty);
   const costError = firstCostError(items);
 
   // Unsaved-changes guard (UI spec §4.8, AA-1238): links, Back, reload and the page's own buttons ask in the page.
-  const { ifClean, unsavedDialog } = useUnsavedClose(dirty);
+  const { ifClean, unsavedDialog } = useUnsavedClose(applied.unsaved);
   const leave = (href: string) => ifClean(() => router.push(href));
 
   const versionKey = ["trip-case", c.code, "version", v.version_number];
@@ -185,6 +187,7 @@ function Builder({ c, v }: { c: TripCaseDetail; v: VersionWithItems }) {
       qc.invalidateQueries({ queryKey: ["versions"] });
       qc.invalidateQueries({ queryKey: ["trip-case", c.code] });
       const cleared = v.total_price != null && res.total_price == null;
+      applied.afterSave(res.total_price);
       toast.success(
         tr("{0} V{1}: {2} item(s) saved", c.code, v.version_number, res.items.length) + (cleared ? tr("; apply the price again before sending") : ""),
       );
@@ -222,7 +225,7 @@ function Builder({ c, v }: { c: TripCaseDetail; v: VersionWithItems }) {
   const reasonMissing = !!fresh?.below_floor && !price.overrideReason.trim();
   const applyBlocked = !canWrite
     ? tr("Your role cannot change proposals.")
-    : dirty
+    : itemsDirty
       ? tr("Save your item and cost changes first: the price is computed from the saved lines.")
       : ordered.length === 0
         ? tr("Add at least one item.")
@@ -234,15 +237,9 @@ function Builder({ c, v }: { c: TripCaseDetail; v: VersionWithItems }) {
               ? tr("Give a reason for pricing below the floor.")
               : null;
   const applyPrice = useMutation({
-    mutationFn: () =>
-      proposalsApi.price(c.code, v.version_number, {
-        channel: price.channel,
-        currency: price.currency,
-        peak: price.peak,
-        ...(price.override.trim() ? { override_total: price.override.trim() } : {}),
-        ...(price.overrideReason.trim() ? { override_reason: price.overrideReason.trim() } : {}),
-      }),
-    onSuccess: (res) => {
+    mutationFn: (sent: PriceSettingsValue) => proposalsApi.price(c.code, v.version_number, priceInput(sent)),
+    onSuccess: (res, sent) => {
+      applied.afterApply(sent);
       qc.setQueryData<VersionWithItems>(versionKey, (old) => (old ? { ...old, ...res.version, items: old.items } : old));
       refreshCase();
       toast.success(tr("V{0} priced at {1}", v.version_number, formatMoney(res.version.total_price, res.version.currency)));
@@ -572,7 +569,7 @@ function Builder({ c, v }: { c: TripCaseDetail; v: VersionWithItems }) {
                     <div className="flex flex-col gap-1.5">
                       <Button
                         variant={v.total_price == null ? "primary" : "secondary"}
-                        onClick={() => applyPrice.mutate()}
+                        onClick={() => applyPrice.mutate(price)}
                         disabled={!!applyBlocked || applyPrice.isPending}
                         title={applyBlocked ?? undefined}
                       >

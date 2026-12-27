@@ -8,12 +8,14 @@
 // from the trip plan's Components tab; the text follows the page's language (messages.ts; English outside a provider).
 // AA-1091: on Price setup it shows the tour's tabs (Hotels & services | Versions, VersionsDrawer.tsx).
 // AA-1258: with the tabs it has the Versions tab's width and title (no jump between tabs), Close with unsaved changes
-// asks through the kit confirm (useConfirm), and Save counts the changes it sends.
+// asks, and Save counts the changes it sends.
 // AA-1259: an unmatched need is resolved in the drawer (UnmatchedNeed.tsx: choose an existing room type or service, or
 // create the hotel or service in a sheet); the item joins the set on Save like an accepted suggestion.
+// AA-1484: the question is the kit's (useUnsavedClose). It also covers a create sheet with something typed, nights
+// marked but not saved, the Versions tab, and Save while one of those two would be dropped with the drawer.
 
-import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useState } from "react";
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Undo2, X } from "lucide-react";
 import {
   priceWorkbenchApi,
@@ -23,13 +25,14 @@ import {
   type SuggestionNeed,
 } from "@/lib/api/priceWorkbench";
 import { itemForOption, mergeComponents, type ItemRef } from "@/ui/booking/priceWorkbench";
-import { Button, Drawer, Pill, Select, useCan, useConfirm, useT, useToast } from "@/ui";
+import { Button, Drawer, Pill, Select, useCan, useT, useToast, useUnsavedClose } from "@/ui";
+import { useChangedSections } from "@/ui/booking/useChanged";
 import { M, type MessageKey } from "./messages";
 import { NoHotelNights } from "./NoHotelNights";
 import { PlanTabs, TOUR_DRAWER_WIDTH } from "./VersionsDrawer";
 import { V } from "./versions.messages";
 import { UnmatchedNeed } from "./UnmatchedNeed";
-import type { CreatedItem } from "./CreateSupplySheet";
+import { SHEET_WRITE, type CreatedItem } from "./CreateSupplySheet";
 
 type Choice = { index: number; roomTypeId?: string };
 
@@ -143,20 +146,28 @@ function CandidateCard({
   );
 }
 
-/** AA-1258: Close asks through the kit confirm while accepted or removed items are not saved; resolves true to close. */
-function useDiscardGuard(): { ask: (dirty: boolean) => Promise<boolean>; dialog: React.ReactNode } {
-  const t = useT(M);
-  const { confirm, confirmDialog } = useConfirm();
-  const ask = async (dirty: boolean) =>
-    !dirty ||
-    (await confirm({
-      title: t("discard"),
-      consequence: t("discardBody"),
-      confirmLabel: t("discardConfirm"),
-      cancelLabel: t("discardKeep"),
-      destructive: true,
-    })) !== null;
-  return { ask, dialog: confirmDialog };
+/** What the drawer asks before it drops: the items of its own Save, and the forms inside it (create sheets, nights). */
+function useDrawerGuard(itemsChanged: boolean, saving: boolean) {
+  const { anyChanged, reportSection } = useChangedSections();
+  const all = useUnsavedClose(itemsChanged || anyChanged, { saving });
+  // The drawer's Save closes it without saving the forms inside it.
+  const forms = useUnsavedClose(anyChanged, { saving });
+  const busy = useIsMutating({ mutationKey: SHEET_WRITE }) > 0 || saving;
+  return {
+    reportSection,
+    busy,
+    /** Close, or another tab. */
+    leave: (go: () => void) => {
+      if (!busy) all.ifClean(go);
+    },
+    beforeSave: forms.ifClean,
+    dialog: <>{all.unsavedDialog}{forms.unsavedDialog}</>,
+  };
+}
+
+/** A need with its report callback kept stable (its section key is the day and the kind). */
+function NeedRow({ id, report, ...need }: Omit<React.ComponentProps<typeof UnmatchedNeed>, "onChanged"> & { id: string; report: (key: string, changed: boolean) => void }) {
+  return <UnmatchedNeed {...need} onChanged={useCallback((changed: boolean) => report(id, changed), [report, id])} />;
 }
 
 /** AA-1258 (J-07): with the tour tabs, the Versions tab's title and width, so switching tabs moves nothing. */
@@ -182,7 +193,6 @@ export function ComponentsDrawer({
   const t = useT(M);
   const toast = useToast();
   const qc = useQueryClient();
-  const guard = useDiscardGuard();
   const frame = useFrame(sourceId, title, !!onVersions);
   const canEdit = useCan("trip_plan.write");
   const [accepted, setAccepted] = useState<Record<string, Choice>>({});
@@ -230,14 +240,14 @@ export function ComponentsDrawer({
   });
 
   const changes = Object.keys(accepted).length + Object.keys(removed).length + Object.keys(resolved).length;
-  const dirty = changes > 0;
-  async function close() {
-    if (!save.isPending && (await guard.ask(dirty))) onClose();
-  }
+  const { reportSection, ...guard } = useDrawerGuard(changes > 0, save.isPending);
+  const close = () => guard.leave(onClose);
+  const reportNights = useCallback((changed: boolean) => reportSection("nights", changed), [reportSection]);
 
   const data = suggestions.data;
   const items = current.data?.items ?? [];
   return (
+    <>
     <Drawer
       open
       onClose={close}
@@ -245,20 +255,19 @@ export function ComponentsDrawer({
       width={frame.width}
       footer={
         <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={close} disabled={save.isPending}>
+          <Button variant="ghost" onClick={close} disabled={guard.busy}>
             {t("cancel")}
           </Button>
           {canEdit && (
-            <Button variant="primary" onClick={() => save.mutate()} disabled={save.isPending || !changes}>
+            <Button variant="primary" onClick={() => guard.beforeSave(() => save.mutate())} disabled={guard.busy || !changes}>
               {save.isPending ? t("saving") : t("compSave", changes)}
             </Button>
           )}
         </div>
       }
     >
-      {guard.dialog}
       <div className="flex min-w-0 flex-col gap-4" data-testid="components-drawer">
-        {onVersions && <PlanTabs active="components" onTab={(tab) => tab === "versions" && onVersions()} />}
+        {onVersions && <PlanTabs active="components" onTab={(tab) => tab === "versions" && guard.leave(onVersions)} />}
         <p className="text-type-small text-muted">{t("compIntro")}</p>
         {save.error && (
           <p className="rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-type-small text-body" role="alert">
@@ -291,7 +300,7 @@ export function ComponentsDrawer({
             })}
           </ul>
         </section>
-        <NoHotelNights sourceId={sourceId} canEdit={canEdit} />
+        <NoHotelNights sourceId={sourceId} canEdit={canEdit} onChanged={reportNights} />
         {suggestions.isLoading && <p className="text-type-small text-muted">{t("compLoading")}</p>}
         {suggestions.isError && (
           <p className="text-type-small text-body" role="alert">
@@ -340,8 +349,10 @@ export function ComponentsDrawer({
                   {kindLabel(need.kind)} · {t("compCovered")}: {need.current.map((c) => c.label).join(", ")}
                 </p>
               ) : (
-                <UnmatchedNeed
+                <NeedRow
                   key={need.kind}
+                  id={needId(day.day_no, need)}
+                  report={reportSection}
                   need={need}
                   tourCountry={data.country}
                   canEdit={canEdit}
@@ -357,5 +368,7 @@ export function ComponentsDrawer({
         ))}
       </div>
     </Drawer>
+    {guard.dialog}
+    </>
   );
 }

@@ -10,15 +10,19 @@
 // the drawer stays open. Create is offered only to a holder of supply.write and supplier.activate (canCreateInDrawer):
 // a maker's new record starts inactive and could not join the tour, so other roles keep Choose existing and a line
 // says why.
+// AA-1484: Cancel, "Choose existing" and the create button itself close the sheet, so they ask while it holds something
+// typed; the drawer around it hears it too (onChanged) and asks on its own ways to close.
 
 import { useState } from "react";
 import Link from "next/link";
+import { useIsMutating } from "@tanstack/react-query";
 import { Undo2 } from "lucide-react";
 import type { SuggestionNeed } from "@/lib/api/priceWorkbench";
 import { canCreateInDrawer, optionKindFor } from "@/ui/booking/priceWorkbench";
-import { Button, Pill, useStaff, useT } from "@/ui";
+import { Button, Pill, useStaff, useT, useUnsavedClose } from "@/ui";
+import { useReportChanged } from "@/ui/booking/useChanged";
 import { SupplyPicker } from "../../../cases/[code]/proposals/[n]/SupplyPicker";
-import { CreateHotelSheet, CreateServiceSheet, type CreatedItem } from "./CreateSupplySheet";
+import { CreateHotelSheet, CreateServiceSheet, SHEET_WRITE, type CreatedItem } from "./CreateSupplySheet";
 import { M, type MessageKey } from "./messages";
 
 type Mode = "pick" | "create" | null;
@@ -76,14 +80,19 @@ function NeedPanel({
   canCreate,
   tourCountry,
   onMode,
+  onUseExisting,
   onDone,
+  onChanged,
 }: {
   need: SuggestionNeed;
   mode: Mode;
   canCreate: boolean;
   tourCountry: string | null | undefined;
   onMode: (m: Mode) => void;
+  /** The answer to "this hotel is already in Booking": to the picker, with no question. */
+  onUseExisting: () => void;
   onDone: (item: CreatedItem) => void;
+  onChanged: (changed: boolean) => void;
 }) {
   const t = useT(M);
   const kind = optionKindFor(need.kind);
@@ -99,9 +108,9 @@ function NeedPanel({
   }
   if (mode !== "create" || !canCreate) return null;
   return kind === "room_type" ? (
-    <CreateHotelSheet tourCountry={tourCountry} onCreated={onDone} onCancel={() => onMode(null)} onUseExisting={() => onMode("pick")} />
+    <CreateHotelSheet tourCountry={tourCountry} onCreated={onDone} onCancel={() => onMode(null)} onUseExisting={onUseExisting} onChanged={onChanged} />
   ) : (
-    <CreateServiceSheet needKind={need.kind} tourCountry={tourCountry} onCreated={onDone} onCancel={() => onMode(null)} />
+    <CreateServiceSheet needKind={need.kind} tourCountry={tourCountry} onCreated={onDone} onCancel={() => onMode(null)} onChanged={onChanged} />
   );
 }
 
@@ -111,6 +120,7 @@ export function UnmatchedNeed({
   canEdit,
   resolved,
   onResolve,
+  onChanged,
 }: {
   need: SuggestionNeed;
   /** The tour's country name (the suggestions answer it), to prefill a new hotel or service. */
@@ -118,12 +128,21 @@ export function UnmatchedNeed({
   canEdit: boolean;
   resolved: CreatedItem | null;
   onResolve: (item: CreatedItem | null) => void;
+  /** Stable: whether the open sheet holds something not created yet. */
+  onChanged: (changed: boolean) => void;
 }) {
   const t = useT(M);
   const [mode, setMode] = useState<Mode>(null);
+  const [changed, setChanged] = useState(false);
+  useReportChanged(changed, onChanged);
+  const { ifClean, unsavedDialog } = useUnsavedClose(changed);
+  const creating = useIsMutating({ mutationKey: SHEET_WRITE }) > 0;
   const canCreate = canCreateInDrawer(useStaff().permissions);
   const hotel = optionKindFor(need.kind) === "room_type";
   if (resolved) return <Resolved need={need} item={resolved} canEdit={canEdit} onUndo={() => onResolve(null)} />;
+  const switchMode = (next: Mode) => {
+    if (!creating) ifClean(() => setMode(next));
+  };
   const done = (item: CreatedItem) => {
     setMode(null);
     onResolve(item);
@@ -133,14 +152,24 @@ export function UnmatchedNeed({
       <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-body">
         <Pill tone="warning">{t("compUnmatched")}</Pill>
         <NeedLine need={need} />
-        {canEdit && <Actions hotel={hotel} canCreate={canCreate} mode={mode} onMode={setMode} />}
+        {canEdit && <Actions hotel={hotel} canCreate={canCreate} mode={mode} onMode={switchMode} />}
       </div>
       {canEdit && !canCreate && (
         <p className="text-xs text-muted" data-testid="need-create-right">
           {hotel ? t("needCreateRightHotel") : t("needCreateRightService")}
         </p>
       )}
-      <NeedPanel need={need} mode={mode} canCreate={canCreate} tourCountry={tourCountry} onMode={setMode} onDone={done} />
+      <NeedPanel
+        need={need}
+        mode={mode}
+        canCreate={canCreate}
+        tourCountry={tourCountry}
+        onMode={switchMode}
+        onUseExisting={() => setMode("pick")}
+        onDone={done}
+        onChanged={setChanged}
+      />
+      {unsavedDialog}
     </div>
   );
 }

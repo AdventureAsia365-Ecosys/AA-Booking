@@ -10,6 +10,8 @@
 // Address, place, photos and the rest stay on the hotel and service pages. A created record that is not active (its
 // maker lacks supplier.activate, or the supplier is not active) waits for a second person: the sheet says so and links
 // the record (new tab) instead of adding a room type or handing it back, so nothing inactive joins the tour.
+// AA-1484: a sheet tells the row around it (onChanged) whether it holds something typed or picked, and its writes carry
+// SHEET_WRITE, so the row and the drawer ask before it is lost and do not close while it is being created.
 
 import { useState } from "react";
 import Link from "next/link";
@@ -24,6 +26,7 @@ import {
   type ServiceType,
   type ServiceUnit,
 } from "@/lib/api/supply";
+import { useChanged, useReportChanged } from "@/ui/booking/useChanged";
 import { countryCodeFor, serviceTypeFor, waitsForActivation } from "@/ui/booking/priceWorkbench";
 import { Button, Input, Select, Textarea, useT, useToast } from "@/ui";
 import { useTx } from "@/ui/local/useTx";
@@ -32,6 +35,9 @@ import { CATEGORY_FOR, SERVICE_TYPE_LABEL, SERVICE_UNIT_OPTIONS, SupplierSelect,
 import { useCountries } from "@/app/(staff)/cases/_parts/CountryPicker";
 import { DEFAULT_UNIT } from "@/app/(staff)/services/_parts/ServiceFormDrawer";
 import { M } from "./messages";
+
+/** Every create of a sheet: neither the sheet nor its drawer closes while one runs. */
+export const SHEET_WRITE = ["create-supply-sheet"];
 
 export interface CreatedItem {
   kind: "room_type" | "service";
@@ -63,6 +69,11 @@ function failureText(err: Error | null, tx: (text: string) => string): string | 
 function useTourCountry(tourCountry: string | null | undefined): string {
   const countries = useCountries();
   return countryCodeFor(tourCountry, countries.data?.items ?? []);
+}
+
+/** The country staff picked, "" while it is still the tour's own (prefilled once the list is loaded: not a change). */
+function pickedCountry(picked: string, prefilled: string): string {
+  return picked === prefilled ? "" : picked;
 }
 
 function CountrySelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
@@ -192,8 +203,11 @@ export function CreateHotelSheet({
   onCreated,
   onCancel,
   onUseExisting,
+  onChanged,
 }: {
   tourCountry: string | null | undefined;
+  /** Stable: whether the sheet holds something not created yet. */
+  onChanged: (changed: boolean) => void;
   onCreated: (item: CreatedItem) => void;
   onCancel: () => void;
   onUseExisting: () => void;
@@ -209,7 +223,10 @@ export function CreateHotelSheet({
   const [local, setLocal] = useState<string | null>(null);
   const [waiting, setWaiting] = useState<Waiting | null>(null);
   const countryCode = form.country || country;
+  const changed = useChanged({ ...form, country: pickedCountry(form.country, country), reason });
+  useReportChanged(changed && !waiting, onChanged);
   const save = useMutation({
+    mutationKey: SHEET_WRITE,
     mutationFn: () => createHotelAndRoom(hotel, hotelBody(form, countryCode, reason), form.room.trim(), setHotel),
     onSuccess: (out) => {
       qc.invalidateQueries({ queryKey: ["hotels"] });
@@ -256,9 +273,12 @@ export function CreateServiceSheet({
   tourCountry,
   onCreated,
   onCancel,
+  onChanged,
 }: {
   needKind: string;
   tourCountry: string | null | undefined;
+  /** Stable: whether the sheet holds something not created yet. */
+  onChanged: (changed: boolean) => void;
   onCreated: (item: CreatedItem) => void;
   onCancel: () => void;
 }) {
@@ -278,7 +298,10 @@ export function CreateServiceSheet({
   const [local, setLocal] = useState<string | null>(null);
   const [waiting, setWaiting] = useState<Waiting | null>(null);
   const countryCode = form.country || country;
+  const changed = useChanged({ ...form, country: pickedCountry(form.country, country) });
+  useReportChanged(changed && !waiting, onChanged);
   const save = useMutation({
+    mutationKey: SHEET_WRITE,
     mutationFn: () =>
       supplyApi.createService({
         supplier_id: form.supplier_id,

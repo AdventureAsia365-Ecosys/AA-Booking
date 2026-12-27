@@ -8,6 +8,7 @@
 // Pricing > Policy (section Operations). Trips sold under it get a trip check to book the gap by hand. The toast
 // follows the returned status: a tour with a missing rate or an inactive item stays blocked. The revoke reason is a
 // fixed English sentence (stored and audited the same whatever the viewer's language).
+// AA-1484: every rule starts ticked; an unticked one is a change, like the reason and the days, so closing asks.
 
 import { useState } from "react";
 import { useIsMutating, useMutation, useQuery } from "@tanstack/react-query";
@@ -20,10 +21,16 @@ import { allowOutcome, findingText } from "./operableText";
 
 const REASON_MIN = 20;
 const REVOKE_REASON = "Revoked by the administrator";
+type Rule = "N1" | "N3";
 const RULE_LABEL = { N1: "A night without a hotel (N1)", N3: "A supplier not active (N3)" } as const;
 
 function errorText(e: unknown): string | null {
   return e instanceof ApiError || e instanceof Error ? e.message : null;
+}
+
+/** The failing rules an administrator may override now. */
+function overridableRules(data: Operability): Rule[] {
+  return (Object.keys(data.overridable) as Rule[]).filter((r) => data.overridable[r]?.length);
 }
 
 /** The two writes of the drawer: it does not close while one runs. */
@@ -35,13 +42,14 @@ export function SellExceptionDrawer({ tourKey, onClose, onChanged }: { tourKey: 
   const [reason, setReason] = useState("");
   const [typedDays, setDays] = useState<string | null>(null);
   const days = typedDays ?? String(q.data?.exception_default_days ?? "");
-  const dirty = !!reason || (!!q.data && days !== String(q.data.exception_default_days));
+  const [unticked, setUnticked] = useState<Rule[]>([]);
+  const dirty = !!reason || (!!q.data && (days !== String(q.data.exception_default_days) || overridableRules(q.data).some((r) => unticked.includes(r))));
   const busy = useIsMutating({ mutationKey: sending(tourKey) }) > 0;
   return (
     <FormDrawer open onClose={onClose} title={t("Sale exception")} submitLabel={t("Close")} busy={busy} dirty={dirty}>
       {q.data ? (
         <ExceptionBody data={q.data} tourKey={tourKey} onChanged={onChanged} onClose={onClose}
-          reason={reason} setReason={setReason} days={days} setDays={setDays} />
+          reason={reason} setReason={setReason} days={days} setDays={setDays} unticked={unticked} setUnticked={setUnticked} />
       ) : (
         <p className="text-type-small text-muted">{q.isError ? errorText(q.error) : t("Loading…")}</p>
       )}
@@ -58,6 +66,8 @@ function ExceptionBody({
   setReason,
   days,
   setDays,
+  unticked,
+  setUnticked,
 }: {
   data: Operability;
   tourKey: string;
@@ -67,11 +77,13 @@ function ExceptionBody({
   setReason: (v: string) => void;
   days: string;
   setDays: (v: string) => void;
+  unticked: Rule[];
+  setUnticked: React.Dispatch<React.SetStateAction<Rule[]>>;
 }) {
   const t = useT(MSG);
   const toast = useToast();
-  const rules = (Object.keys(data.overridable) as ("N1" | "N3")[]).filter((r) => data.overridable[r]?.length);
-  const [chosen, setChosen] = useState<("N1" | "N3")[]>(rules);
+  const rules = overridableRules(data);
+  const chosen = rules.filter((r) => !unticked.includes(r));
   const done = (message: string, tone: "success" | "info" = "success") => {
     toast[tone](message);
     onChanged();
@@ -121,7 +133,7 @@ function ExceptionBody({
               key={r}
               label={t(RULE_LABEL[r])}
               checked={chosen.includes(r)}
-              onChange={(e) => setChosen((c) => (e.target.checked ? [...c, r] : c.filter((x) => x !== r)))}
+              onChange={(e) => setUnticked((u) => (e.target.checked ? u.filter((x) => x !== r) : [...u, r]))}
             />
           ))}
           <label className="flex flex-col gap-1">
