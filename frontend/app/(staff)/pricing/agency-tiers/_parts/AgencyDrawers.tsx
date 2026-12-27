@@ -13,7 +13,7 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/lib/api/client";
 import { agencyPricingApi, type PartnerTerms, type PartnerTier } from "@/lib/api/agencyPricing";
-import { DateField, FormDrawer, Input, ProposeFormDrawer, Select, useToast } from "@/ui";
+import { DateField, FormDrawer, Input, ProposeFormDrawer, Select, useToast, useChanged } from "@/ui";
 import { FormField, errorFor, inputCls } from "../../../_parts/FormField";
 import { PercentInput, percentToFraction } from "../../rules/_parts/PolicyDrawers";
 import { useT } from "@/ui/core/useI18n";
@@ -41,6 +41,7 @@ export function NewTierDrawer({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [form, setForm] = useState({ code: "", label: "", sort: "40" });
+  const changed = useChanged(form);
   const [localError, setLocalError] = useState<string | null>(null);
   const create = useMutation({
     mutationFn: agencyPricingApi.createTier,
@@ -68,7 +69,7 @@ export function NewTierDrawer({ onClose }: { onClose: () => void }) {
       submitLabel={tr("Add tier")}
       onSubmit={submit}
       busy={create.isPending}
-      dirty={!!(form.code || form.label)}
+      dirty={changed}
       error={localError ?? errorText(create.error)}
       fieldErrors={fe}
     >
@@ -91,6 +92,7 @@ export function NewTierDiscountDrawer({ tiers, initialTier, onClose }: { tiers: 
   const qc = useQueryClient();
   const toast = useToast();
   const [form, setForm] = useState({ tier: initialTier ?? tiers[0]?.code ?? "", pct: "", valid_from: todayUtc(), note: "" });
+  const changed = useChanged(form);
   const [localError, setLocalError] = useState<string | null>(null);
   const create = useMutation({
     mutationFn: agencyPricingApi.createDiscount,
@@ -119,7 +121,7 @@ export function NewTierDiscountDrawer({ tiers, initialTier, onClose }: { tiers: 
       intro={tr("A discount is never edited. This adds a dated row for the tier; once a second person approves it, it is taken off the agency price of every quote from its date.")}
       onSubmit={submit}
       busy={create.isPending}
-      dirty={!!(form.pct || form.note)}
+      dirty={changed}
       error={localError ?? errorText(create.error)}
       fieldErrors={fe}
     >
@@ -173,6 +175,7 @@ export function NewRateCardDrawer({
     ref: "",
     note: "",
   });
+  const changed = useChanged(form);
   const [localError, setLocalError] = useState<string | null>(null);
   const create = useMutation({
     mutationFn: agencyPricingApi.createRateCard,
@@ -216,7 +219,7 @@ export function NewRateCardDrawer({
       intro={tr("A rate card gives one agency its contract discount instead of the tier discount, for every tour or for one tour. A card for one tour wins over a card for every tour. An end card stops the contract rate of the same agency and tours from its first day, and the agency is back on its tier. A second person approves either before quotes use it.")}
       onSubmit={submit}
       busy={create.isPending}
-      dirty={!!(form.pct || form.tour || form.ref || form.note) || form.kind !== initialKind}
+      dirty={changed}
       error={localError ?? errorText(create.error)}
       fieldErrors={fe}
     >

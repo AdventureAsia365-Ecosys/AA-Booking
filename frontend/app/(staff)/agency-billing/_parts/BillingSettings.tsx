@@ -37,6 +37,7 @@ import {
   useStaff,
   useToast,
   useUrlFilters,
+  useChanged,
 } from "@/ui";
 import { CLAUSES_TO_APPROVE, clausesToApprove } from "@/lib/ownerDecisions";
 import { errorText } from "./shared";
@@ -130,6 +131,7 @@ function EntitiesSection() {
     },
   ];
   const f = form;
+  const changed = useChanged(f, f !== null);
   return (
     <Section
       title={t("Issuing entity")}
@@ -155,6 +157,7 @@ function EntitiesSection() {
         title={t("Add billing entity")}
         onSubmit={() => f && create.mutate(f)}
         busy={create.isPending}
+        dirty={changed}
         error={create.isError ? errorText(create.error) : null}
       >
         {f && (
@@ -244,6 +247,7 @@ function TaxRulesSection() {
     },
   ];
   const f = form;
+  const changed = useChanged(f, f !== null);
   return (
     <Section
       title={t("Tax rules")}
@@ -268,6 +272,7 @@ function TaxRulesSection() {
         title={t("Add tax rule")}
         onSubmit={() => f && create.mutate(f)}
         busy={create.isPending}
+        dirty={changed}
         error={create.isError ? errorText(create.error) : null}
       >
         {f && (
@@ -424,6 +429,7 @@ function TermsClausesSection() {
     },
   ];
   const f = form;
+  const changed = useChanged(f, f !== null);
   return (
     <Section
       title={t("Terms clauses")}
@@ -449,6 +455,7 @@ function TermsClausesSection() {
         title={f?.isNew ? t("Add terms clause") : t("Edit terms clause")}
         onSubmit={() => f && save.mutate(f)}
         busy={save.isPending}
+        dirty={changed}
         error={save.isError ? errorText(save.error) : null}
       >
         {f && (

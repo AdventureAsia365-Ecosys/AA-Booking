@@ -406,7 +406,9 @@ function RecordPaymentDrawer({ inv, open, onClose, onDone }: { inv: AgencyInvoic
   const toast = useToast();
   const left = (Number(inv.balance) - Number(inv.waiting)).toFixed(2);
   const empty = { amount: left, method: "bank_transfer" as AgencyPaymentMethod, received_on: new Date().toISOString().slice(0, 10), reference: "", document_ref: "", note: "" };
-  const [form, setForm] = useState(empty);
+  // AA-1238: null until something is typed, so each opening starts from the invoice as it is now.
+  const [typed, setForm] = useState<typeof empty | null>(null);
+  const form = typed ?? empty;
   const [key, setKey] = useState(newKey);
   const save = useMutation({
     mutationFn: () =>
@@ -424,7 +426,7 @@ function RecordPaymentDrawer({ inv, open, onClose, onDone }: { inv: AgencyInvoic
       ),
     onSuccess: () => {
       toast.success(t("Payment recorded; a second person approves it"));
-      setForm(empty);
+      setForm(null);
       setKey(newKey());
       onDone();
       onClose();
@@ -433,11 +435,16 @@ function RecordPaymentDrawer({ inv, open, onClose, onDone }: { inv: AgencyInvoic
   return (
     <FormDrawer
       open={open}
-      onClose={onClose}
+      onClose={() => {
+        setForm(null);
+        save.reset();
+        onClose();
+      }}
       title={t("Record payment · {0}", inv.number ?? "")}
       onSubmit={() => save.mutate()}
       submitLabel={t("Record payment")}
       busy={save.isPending}
+      dirty={typed !== null && JSON.stringify(typed) !== JSON.stringify(empty)}
       error={save.isError ? errorText(save.error) : null}
     >
       <div className="flex flex-col gap-3">

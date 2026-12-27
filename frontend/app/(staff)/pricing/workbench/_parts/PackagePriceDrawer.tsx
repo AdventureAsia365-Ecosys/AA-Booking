@@ -193,7 +193,7 @@ export function PackagePriceDrawer({ tourKey, title, onClose }: { tourKey: strin
       submitLabel={t("Save draft")}
       onSubmit={() => save.mutate()}
       busy={save.isPending}
-      dirty={!!state}
+      dirty={!!q.data && !!state && JSON.stringify(state) !== JSON.stringify(initialState(q.data))}
       error={line}
       width={640}
     >

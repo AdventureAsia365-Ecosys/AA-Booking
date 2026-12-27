@@ -21,7 +21,7 @@ import {
   type SupplierRequestAction,
   type SupplierRequestRow,
 } from "@/lib/api/supplierRequests";
-import { Button, Drawer, Field, Input, Money, Pill, Radio, Select, useToast } from "@/ui";
+import { Button, Drawer, Field, Input, Money, Pill, Radio, Select, useToast, useUnsavedClose } from "@/ui";
 import { CurrencySelect } from "@/ui/core/CurrencySelect";
 import { useT } from "@/ui/core/useI18n";
 import { AskedLine, DueChip } from "./SupplierRequestCells";
@@ -248,6 +248,7 @@ export function RecordAnswerDrawer({
     setShownFor(request.code); // a new request opens with an empty draft
     setDraft(EMPTY);
   }
+  if (!request && shownFor !== null) setShownFor(null); // closed: the same request opens empty again
   const update = (p: Partial<Draft>) => setDraft((d) => ({ ...d, ...p }));
   const save = useMutation<SupplierRequestAction, Error, boolean>({
     mutationFn: () => supplierRequestsApi.answer(request!.code, answerBody(draft)),
@@ -258,16 +259,22 @@ export function RecordAnswerDrawer({
     },
   });
   const ready = answerReady(draft) && !save.isPending;
+  const changed = JSON.stringify(draft) !== JSON.stringify(EMPTY);
+  const { ifClean, unsavedDialog } = useUnsavedClose(changed, { saving: save.isPending, open: !!request });
+  const close = () => {
+    if (!save.isPending) ifClean(onClose);
+  };
   return (
+    <>
     <Drawer
       open={!!request}
-      onClose={onClose}
+      onClose={close}
       width={520}
       title={t("Record answer")}
       testId="record-answer-drawer"
       footer={
         <div className="flex w-full flex-wrap justify-end gap-2">
-          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button onClick={close} disabled={save.isPending}>{t("Cancel")}</Button>
           <Button disabled={!ready || !next} onClick={() => save.mutate(true)} title={next ? undefined : t("No other overdue request")}>
             {t("Save & next")}
           </Button>
@@ -287,5 +294,7 @@ export function RecordAnswerDrawer({
         </div>
       )}
     </Drawer>
+    {unsavedDialog}
+    </>
   );
 }

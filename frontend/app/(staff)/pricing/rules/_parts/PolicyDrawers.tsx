@@ -19,7 +19,7 @@ import { pricingPolicyApi, type FxRateRow, type PricingRuleRow } from "@/lib/api
 import { pct } from "@/lib/proposalDraft";
 import { ruleInForce, rulePreview, typedPct } from "@/ui/booking/proposePricing";
 import { earlyBookingAllowed, earlyBookingBody, earlyBookingError, type EarlyField } from "@/ui/booking/earlyBooking";
-import { Input, Select, ProposeFormDrawer, useT, useToast, DateField } from "@/ui";
+import { Input, Select, ProposeFormDrawer, useT, useToast, DateField, useChanged } from "@/ui";
 import { FormField, errorFor, inputCls } from "../../../_parts/FormField";
 import { R, type RKey } from "./messages";
 import { apiErrorText, channelLabel, type RT } from "./rulesText";
@@ -111,7 +111,7 @@ export function NewRuleDrawer({ onClose, rules }: { onClose: () => void; rules: 
   const [localError, setLocalError] = useState<string | null>(null);
   const [earlyError, setEarlyError] = useState<{ field: EarlyField; message: string } | null>(null);
   const set = (k: keyof typeof form) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
-  const dirty = !!(form.target || form.floor || form.note || form.early_days || form.early_pts);
+  const dirty = useChanged(form);
 
   const create = useMutation({
     mutationFn: pricingPolicyApi.createRule,
@@ -271,7 +271,7 @@ export function NewFxRateDrawer({ onClose, rates = [] }: { onClose: () => void; 
   const [form, setForm] = useState({ currency: "", rate: "", buffer: "2", as_of: todayUtc(), source: "" });
   const [localError, setLocalError] = useState<string | null>(null);
   const set = (k: keyof typeof form) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
-  const dirty = !!(form.currency || form.rate || form.source);
+  const dirty = useChanged(form);
 
   const create = useMutation({
     mutationFn: pricingPolicyApi.createFxRate,

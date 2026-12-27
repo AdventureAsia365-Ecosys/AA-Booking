@@ -22,7 +22,7 @@ import { agencyOpsApi } from "@/lib/api/agencyOps";
 import {
   DAY_RANGE, enabledCurrencies, parseTerms, pctText, termsToText, type DayKey, type TermsBody, type TermsErrors, type TermsText,
 } from "@/lib/billingTermsForm";
-import { Button, ConfirmDialog, Field, FormDrawer, Input, Section, Select, useCan, useToast } from "@/ui";
+import { Button, ConfirmDialog, Field, FormDrawer, Input, Section, Select, useCan, useToast, useChanged } from "@/ui";
 import { errorText } from "./shared";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
@@ -94,6 +94,7 @@ function AgencyTermsDrawer({ editing, taken, currencyShown, onClose }: {
   const toast = useToast();
   const qc = useQueryClient();
   const [form, setForm] = useState(editing);
+  const changed = useChanged(form);
   const [errors, setErrors] = useState<TermsErrors>({});
   const [missing, setMissing] = useState(false);
   const agencies = useQuery({ queryKey: ["b2b-desk", "agencies"], queryFn: agencyOpsApi.agencies, enabled: editing.isNew, retry: false });
@@ -120,6 +121,7 @@ function AgencyTermsDrawer({ editing, taken, currencyShown, onClose }: {
       onSubmit={submit}
       submitLabel={tr("Save terms")}
       busy={save.isPending}
+      dirty={changed}
       error={save.isError ? errorText(save.error) : missing ? tr("Pick an agency.") : null}
       width={640}
     >

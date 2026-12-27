@@ -46,6 +46,8 @@ import {
   useStaff,
   useToast,
   useUrlFilters,
+  useChanged,
+  useUnsavedClose,
 } from "@/ui";
 import { isPastDay, localToday } from "@/ui/booking/dates";
 import { FormField, errorFor, inputCls } from "../../../_parts/FormField";
@@ -292,6 +294,7 @@ function NewDepartureDrawer({
   const toast = useToast();
   const [start, setStart] = useState(dayFromToday(30));
   const [rules, setRules] = useState<DepartureRules>(() => newRules(defaults));
+  const changed = useChanged({ start, rules });
   const save = useMutation({
     mutationFn: () => departuresApi.create(sourceId, { start_date: start, ...rules }),
     onSuccess: (d) => {
@@ -307,7 +310,7 @@ function NewDepartureDrawer({
       title={t("Add departure")}
       onSubmit={() => save.mutate()}
       busy={save.isPending}
-      dirty
+      dirty={changed}
       error={save.isError ? errorText(save.error) : null}
       fieldErrors={fieldErrors(save.error)}
     >
@@ -360,6 +363,7 @@ function GenerateDrawer({
     },
   });
   const changed = () => setPreview(null);
+  const dirty = useChanged({ from, to, kind, weekdays, monthDay, rules });
   const errors = fieldErrors(run.error);
   return (
     <FormDrawer
@@ -370,7 +374,7 @@ function GenerateDrawer({
       onSubmit={() => run.mutate(preview === null)}
       submitLabel={preview === null ? t("Preview dates") : t("Create {0} departures", preview.created_count)}
       busy={run.isPending}
-      dirty
+      dirty={dirty}
       error={run.isError ? errorText(run.error) : null}
       fieldErrors={errors}
     >
@@ -474,27 +478,36 @@ function DepartureDrawer({ departure, sourceId, onClose }: { departure: Departur
   });
   const [status, setStatus] = useState<DepartureStatus>(departure.status);
   const cancelled = departure.status === "cancelled";
+  const values = { ...rules, status };
+  // AA-1238: what was opened, then what was last saved (the drawer stays open after a save).
+  const [saved, setSaved] = useState(values);
   const save = useMutation({
-    mutationFn: () => departuresApi.update(departure.id, { ...rules, status }),
-    onSuccess: () => {
+    mutationFn: (body: typeof values) => departuresApi.update(departure.id, body),
+    onSuccess: (_, body) => {
+      setSaved(body);
       toast.success(t("Departure saved"));
       qc.invalidateQueries({ queryKey: ["departures", sourceId] });
       qc.invalidateQueries({ queryKey: ["allotments", departure.id] });
     },
   });
+  const { ifClean, unsavedDialog } = useUnsavedClose(JSON.stringify(values) !== JSON.stringify(saved), { saving: save.isPending });
+  const close = () => {
+    if (!save.isPending) ifClean(onClose);
+  };
   return (
+    <>
     <Drawer
       open
-      onClose={onClose}
+      onClose={close}
       width={600}
       title={t("Departure {0}", formatDay(departure.start_date))}
       footer={
         <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" onClick={close} disabled={save.isPending}>
             {t("Close")}
           </Button>
           {canWrite && !cancelled && (
-            <Button variant="primary" disabled={save.isPending} onClick={() => save.mutate()}>
+            <Button variant="primary" disabled={save.isPending} onClick={() => save.mutate(values)}>
               {save.isPending ? t("Saving…") : t("Save departure")}
             </Button>
           )}
@@ -542,6 +555,8 @@ function DepartureDrawer({ departure, sourceId, onClose }: { departure: Departur
         {canDesk && <AllotmentsSection departure={departure} sourceId={sourceId} />}
       </div>
     </Drawer>
+    {unsavedDialog}
+    </>
   );
 }
 

@@ -299,6 +299,11 @@ function CheckDrawerBody({
 }
 
 export function NewCheckDrawer({ caseCode, open, onClose }: { caseCode: string; open: boolean; onClose: () => void }) {
+  // Mounted per opening, so a check left without saving opens empty the next time.
+  return open ? <NewCheckForm caseCode={caseCode} onClose={onClose} /> : null;
+}
+
+function NewCheckForm({ caseCode, onClose }: { caseCode: string; onClose: () => void }) {
   const tr = useT(MSG);
   const tx = useTx();
   const qc = useQueryClient();
@@ -314,17 +319,13 @@ export function NewCheckDrawer({ caseCode, open, onClose }: { caseCode: string; 
       toast.success(tr("Check \"{0}\" added to {1}", r.title, caseCode));
       qc.invalidateQueries({ queryKey: ["trip-checks"] });
       qc.invalidateQueries({ queryKey: ["trip-case", caseCode] });
-      setTitle("");
-      setDue("");
-      setOwner("");
-      setNote("");
       onClose();
     },
   });
   const err = errorParts(add.error);
   return (
     <FormDrawer
-      open={open}
+      open
       onClose={onClose}
       title={tr("Add a check")}
       onSubmit={() => (title.trim() ? add.mutate() : undefined)}

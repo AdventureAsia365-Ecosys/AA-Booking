@@ -32,7 +32,7 @@ import {
 } from "@/lib/api/agencyOps";
 import { bkGet } from "@/lib/api/client";
 import type { TripCaseDetail } from "@/lib/api/types";
-import { Button, DateText, Field, FormDrawer, Input, Pill, Section, Select, Textarea, useCan, useToast } from "@/ui";
+import { Button, DateText, Field, FormDrawer, Input, Pill, Section, Select, Textarea, useCan, useToast, useChanged } from "@/ui";
 import { useT } from "@/ui/core/useI18n";
 import { useBookingFormat } from "@/ui/local/useBookingFormat";
 import { useTx } from "@/ui/local/useTx";
@@ -315,6 +315,7 @@ function CancelDrawer({ code, onClose, onDone }: { code: string; onClose: () => 
     },
   });
   const err = dry.error ?? run.error;
+  const changed = useChanged({ reason, lower, why });
   return (
     <FormDrawer
       open
@@ -323,7 +324,7 @@ function CancelDrawer({ code, onClose, onDone }: { code: string; onClose: () => 
       submitLabel={preview ? t("Cancel the booking") : t("Preview the fee")}
       onSubmit={() => (preview ? run.mutate() : dry.mutate())}
       busy={dry.isPending || run.isPending}
-      dirty={!!preview}
+      dirty={changed}
       error={err ? errorText(err) : null}
     >
       <div className="flex flex-col gap-4">
@@ -363,6 +364,7 @@ function OverrideDrawer({ code, x, onClose, onDone }: { code: string; x: Cancell
   const money = useMoneyText();
   const [pct, setPct] = useState("0");
   const [why, setWhy] = useState("");
+  const changed = useChanged({ pct, why });
   const save = useMutation({ mutationFn: () => agencyOpsApi.requestOverride(code, { fee_override_pct: pct, waive_reason: why.trim() }), onSuccess: onDone });
   return (
     <FormDrawer
@@ -372,7 +374,7 @@ function OverrideDrawer({ code, x, onClose, onDone }: { code: string; x: Cancell
       submitLabel={t("Ask for approval")}
       onSubmit={() => save.mutate()}
       busy={save.isPending}
-      dirty={!!why}
+      dirty={changed}
       error={save.isError ? errorText(save.error) : null}
     >
       <div className="flex flex-col gap-4">
@@ -418,6 +420,7 @@ function ReduceDrawer({ code, onClose, onDone }: { code: string; onClose: () => 
     },
   });
   const err = dry.error ?? run.error;
+  const changed = useChanged({ lineRef, adult, child, infant, reason });
   const current = options.find((l) => l.line_ref === ref);
   return (
     <FormDrawer
@@ -427,7 +430,7 @@ function ReduceDrawer({ code, onClose, onDone }: { code: string; onClose: () => 
       submitLabel={preview ? t("Remove the travellers") : t("Preview the fee")}
       onSubmit={() => (preview ? run.mutate() : dry.mutate())}
       busy={dry.isPending || run.isPending}
-      dirty={!!preview}
+      dirty={changed}
       error={err ? errorText(err) : null}
     >
       <div className="flex flex-col gap-4">

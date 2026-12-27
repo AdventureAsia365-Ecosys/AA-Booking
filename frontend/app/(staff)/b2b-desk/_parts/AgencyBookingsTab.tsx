@@ -50,6 +50,7 @@ import {
   useToast,
   useUrlFilters,
   type BookingTone,
+  useChanged,
 } from "@/ui";
 import { TripPlanPicker } from "../../cases/_parts/TripPlanPicker";
 import { SupplyPicker } from "../../cases/[code]/proposals/[n]/SupplyPicker";
@@ -301,6 +302,7 @@ function NewBookingDrawer({ onClose, onDone }: { onClose: () => void; onDone: (e
   );
   // AA-1358: the supplier step (ask first, or an administrator's reason to book before they confirm).
   const [supplierReason, setSupplierReason] = useState("");
+  const changed = useChanged({ partner, agencyRef, currency, plan: plan?.source_id, departure, serviceDate, adult, child, infant, rooms, extras, override, reason, supplierReason });
   const drawer: DrawerLines = { plan, departure, upcoming, serviceDate, adult, child, infant, rooms, extras };
   const askBody = (): AskSuppliersBody => ({ partner_id: partner, agency_ref: agencyRef.trim(), currency, lines: entryLines(drawer) });
   const save = useMutation({
@@ -331,7 +333,7 @@ function NewBookingDrawer({ onClose, onDone }: { onClose: () => void; onDone: (e
       submitLabel={override.trim() ? t("Hold and ask for approval") : t("Book")}
       onSubmit={() => (ready ? save.mutate() : undefined)}
       busy={save.isPending}
-      dirty={!!(partner || agencyRef || plan)}
+      dirty={changed}
       error={save.isError ? errorText(save.error) : null}
       fieldErrors={fieldErrors}
       width={560}

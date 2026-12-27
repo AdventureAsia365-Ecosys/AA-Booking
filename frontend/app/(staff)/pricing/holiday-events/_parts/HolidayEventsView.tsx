@@ -76,7 +76,7 @@ function NewEventDrawer({ countries, onClose }: { countries: { iso2: string; nam
       object={countries.find((c) => c.iso2 === country)?.name}
       reason={{ required: true, label: t("reasonLabel"), placeholder: t("reasonBody"), maxLength: REASON_MAX }}
       busy={propose.isPending}
-      dirty={!!(name || first || last)}
+      dirty={!!(country || name || code || first || last)}
       error={propose.error ? errorText(propose.error, t("failed")) : null}
       onSubmit={({ reason }) => propose.mutate(reason)}
     >

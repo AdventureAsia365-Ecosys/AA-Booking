@@ -42,6 +42,7 @@ import {
   useUrlFilters,
   type BookingTone,
   type ColumnDef,
+  useChanged,
 } from "@/ui";
 import { FormField, errorFor, inputCls } from "../../../_parts/FormField";
 import { approvableItems } from "@/ui/booking/proposePricing";
@@ -428,6 +429,7 @@ function NewRuleDrawer({ partnerId, agencyName, onClose }: { partnerId: string; 
   const qc = useQueryClient();
   const toast = useToast();
   const [form, setForm] = useState<RuleForm>({ scope: "country", effect: "deny", country: "", tour: "", note: "" });
+  const changed = useChanged(form);
   const [localError, setLocalError] = useState<string | null>(null);
   const create = useMutation({
     mutationFn: agencyPricingApi.createAssortmentRule,
@@ -455,7 +457,7 @@ function NewRuleDrawer({ partnerId, agencyName, onClose }: { partnerId: string; 
       object={agencyName}
       onSubmit={submit}
       busy={create.isPending}
-      dirty={!!(form.country || form.tour || form.note)}
+      dirty={changed}
       error={localError ?? apiErrorText(create.error)}
       fieldErrors={fe}
     >

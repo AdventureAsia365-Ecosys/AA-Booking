@@ -11,7 +11,7 @@ import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { DEPOSIT_BASIS, packagePriceApi, type QuickAddBody } from "@/lib/api/packagePrice";
-import { Button, Field, FormDrawer, Input, Select, fieldName, useCan, useToast } from "@/ui";
+import { Button, Field, FormDrawer, Input, Select, fieldName, useCan, useToast, useChanged } from "@/ui";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
 import { ApiError } from "@/lib/api/client";
@@ -104,6 +104,7 @@ export function QuickAddDmcDrawer({ onClose, onAdded }: { onClose: () => void; o
   const countries = useCountries();
   const options = useQuery({ queryKey: ["suppliers", "quick-add", "options"], queryFn: packagePriceApi.quickAddOptions, staleTime: 60_000 });
   const [s, setS] = useState<QuickState>(EMPTY);
+  const changed = useChanged(s);
   const set = (p: Partial<QuickState>) => setS({ ...s, ...p });
   const currencies = options.data?.currencies ?? [];
   const currency = s.currency || currencies[0] || "";
@@ -117,7 +118,7 @@ export function QuickAddDmcDrawer({ onClose, onAdded }: { onClose: () => void; o
       submitLabel={t("Add DMC")}
       onSubmit={() => add.mutate()}
       busy={add.isPending}
-      dirty={s !== EMPTY}
+      dirty={changed}
       error={errors.message}
       fieldErrors={errors.fields}
       width={520}

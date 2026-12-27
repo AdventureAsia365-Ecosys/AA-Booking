@@ -11,7 +11,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { ApiError } from "@/lib/api/client";
 import { ORDER_STATE_LABEL, financeApi, type OrderLine, type OrderState, type SupplierOrder } from "@/lib/api/finance";
-import { Button, DataTable, DateText, Drawer, Field, FilterBar, Input, Modal, Money, Pill, Section, Textarea, useCan, useToast, useUrlFilters } from "@/ui";
+import { Button, DataTable, DateText, Drawer, Field, FilterBar, Input, Modal, Money, Pill, Section, Textarea, useCan, useToast, useUrlFilters, useChanged, useUnsavedClose } from "@/ui";
 import { ReasonDialog } from "./DeparturesTab";
 import { useT } from "@/ui/core/useI18n";
 import { Phrase } from "@/ui/local/Phrase";
@@ -150,14 +150,19 @@ function CreateOrdersModal({ onClose, onCreated }: { onClose: () => void; onCrea
     },
     onError: (e) => setError(errorText(e)),
   });
+  const { ifClean, unsavedDialog } = useUnsavedClose(useChanged(cases), { saving: create.isPending });
+  const close = () => {
+    if (!create.isPending) ifClean(onClose);
+  };
   return (
+    <>
     <Modal
       open
-      onClose={onClose}
+      onClose={close}
       title={t("Create purchase orders")}
       footer={
         <div className="flex justify-end gap-2">
-          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button onClick={close} disabled={create.isPending}>{t("Cancel")}</Button>
           <Button variant="primary" onClick={() => create.mutate()} disabled={!cases.trim() || create.isPending}>
             {t("Create")}
           </Button>
@@ -172,6 +177,8 @@ function CreateOrdersModal({ onClose, onCreated }: { onClose: () => void; onCrea
         <Input value={cases} onChange={(e) => setCases(e.target.value)} placeholder={t("TC-000123, TC-000124")} />
       </Field>
     </Modal>
+    {unsavedDialog}
+    </>
   );
 }
 

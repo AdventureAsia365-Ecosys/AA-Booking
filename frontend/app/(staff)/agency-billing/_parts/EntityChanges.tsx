@@ -175,10 +175,17 @@ export function ChangeDetailsDrawer({ entity, onClose, onChanged }: { entity: Bi
   return (
     <FormDrawer
       open={entity !== null}
-      onClose={onClose}
+      onClose={() => {
+        // the drawer stays mounted: text left without saving must not show on the next entity
+        setText("");
+        setReason("");
+        ask.reset();
+        onClose();
+      }}
       title={t("Change payment details")}
       onSubmit={() => entity && ask.mutate(entity)}
       busy={ask.isPending}
+      dirty={!!(text || reason)}
       error={ask.isError ? errorText(ask.error) : null}
     >
       {entity && (
