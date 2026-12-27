@@ -234,7 +234,7 @@ function CaseListSection({
 
 // AA-910 (S250): fits the list frame at 1400 and 1440 px with 20 px to spare: customer 180 px, trip 170 px, sales 90 px
 // on desktop (full text in the tooltips); a date never breaks inside itself, and the status pill never shrinks.
-// AA-996: compact density (768-1199 px, ui/booking/DataTable.tsx): customer 140 px, trip 130 px, and Sales opens in the
+// AA-996: compact density (768-1199 px, ui/booking/DataTable.tsx): customer 140 px, trip 120 px, and Sales opens in the
 // row's details drawer, so the list fits a 960 px window (a 1440 px laptop at 150 % zoom) with 20 px to spare.
 // AA-1236 (S300 UI audit P2-03): a phone card (< 768 px) shows the case code as its title, then at most four labelled
 // fields by `meta.priority` (status 1, trip 2, dates 3, customer 4) and the unlabelled open button; Sales has no
@@ -261,7 +261,7 @@ const CASE_COLUMNS: ColumnDef<TripCaseListItem, unknown>[] = [
     meta: { priority: 2 },
     accessorKey: "trip_title",
     cell: ({ row }) => (
-      <span className="block max-w-[280px] text-type-small text-body md:max-w-[130px] min-[1200px]:max-w-[170px]">
+      <span className="block max-w-[280px] text-type-small text-body md:max-w-[120px] min-[1200px]:max-w-[170px]">
         <span className="block truncate" title={row.original.trip_title ?? undefined}>
           {row.original.trip_title ?? <Phrase text="Custom trip" />}
         </span>

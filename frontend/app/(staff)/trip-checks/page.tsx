@@ -163,7 +163,9 @@ const COLUMNS: ColumnDef<TripCheck, unknown>[] = [
       const t = row.original.trip_case;
       if (t.channel === "b2b") return <Pill tone="accent" dot={false}><Phrase text="B2B agency" /></Pill>;
       return (
-        <span className="block max-w-[180px] truncate text-type-small text-body md:max-w-[110px]">{casePartyLabel(t)}</span>
+        <span className="block max-w-[180px] truncate text-type-small text-body md:max-w-[96px]" title={casePartyLabel(t)}>
+          {casePartyLabel(t)}
+        </span>
       );
     },
   },

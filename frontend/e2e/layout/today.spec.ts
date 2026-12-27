@@ -260,7 +260,8 @@ function recorder(page: Page, origin: string) {
     restartQuiet() { last = Date.now(); },
     async settle(): Promise<string[]> {
       const t0 = Date.now();
-      while (Date.now() - t0 < SETTLE_CAP_MS && (inflight > 0 || Date.now() - last < QUIET_MS)) await page.waitForTimeout(100);
+      // Nothing seen yet = the page has not hydrated (a slow load alone can outlast the quiet window), not "no reads".
+      while (Date.now() - t0 < SETTLE_CAP_MS && (seen.length === 0 || inflight > 0 || Date.now() - last < QUIET_MS)) await page.waitForTimeout(100);
       on = false;
       return [...seen];
     },

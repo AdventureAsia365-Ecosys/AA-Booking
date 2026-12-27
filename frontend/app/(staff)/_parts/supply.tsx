@@ -188,7 +188,7 @@ export function RatesTable({
             header: t("Contract"),
             accessorKey: "contract_title",
             cell: ({ row }: { row: { original: SupplierRate } }) => (
-              <span className={`block break-words text-type-small text-body md:truncate ${compact ? "md:max-w-[90px]" : "md:max-w-[140px]"}`} title={tx(row.original.contract_title)}>
+              <span className={`block break-words text-type-small text-body md:truncate ${compact ? "md:max-w-[90px]" : "md:max-w-[130px]"}`} title={tx(row.original.contract_title)}>
                 {tx(row.original.contract_title)}
               </span>
             ),

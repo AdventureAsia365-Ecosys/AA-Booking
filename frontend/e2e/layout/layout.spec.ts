@@ -151,10 +151,6 @@ function fakeAccessToken(): string {
 
 type Collected = { unmocked: string[]; consoleErrors: string[]; blockedExternal: string[] };
 
-// Google Fonts answers, fetched once per worker and replayed: 88 tests then make a handful of font requests, not
-// hundreds, so a network hiccup is far less likely to fail a test.
-const fontCache = new Map<string, { status: number; headers: Record<string, string>; body: Buffer }>();
-
 async function prepare(page: Page, baseURL: string): Promise<Collected> {
   const c: Collected = { unmocked: [], consoleErrors: [], blockedExternal: [] };
   const origin = new URL(baseURL).origin;
@@ -176,16 +172,6 @@ async function prepare(page: Page, baseURL: string): Promise<Collected> {
         return route.fulfill({ status: 501, json: { detail: "layout_mock_unmocked", message: "No fixture for this call." } });
       }
       return route.fulfill({ status: a.status, json: a.body });
-    }
-    // The real brand fonts: table widths depend on them, so the check loads them like a browser does.
-    if (url.hostname === "fonts.googleapis.com" || url.hostname === "fonts.gstatic.com") {
-      let hit = fontCache.get(req.url());
-      if (!hit) {
-        const res = await route.fetch();
-        hit = { status: res.status(), headers: res.headers(), body: await res.body() };
-        if (res.ok()) fontCache.set(req.url(), hit);
-      }
-      return route.fulfill(hit);
     }
     c.blockedExternal.push(`${req.resourceType()} ${url.hostname}${url.pathname}`);
     if (req.resourceType() === "image") return route.fulfill({ status: 200, contentType: "image/png", body: PIXEL });
@@ -366,7 +352,10 @@ async function bringListIntoView(page: Page, pc: PageCase, selector: string, whi
 function save(testInfo: TestInfo, pc: PageCase, width: number, scheme: string, m: Measure, c: Collected) {
   fs.mkdirSync(MEASURE_DIR, { recursive: true });
   const row = { name: pc.name, path: pc.path, width, scheme, ...m, ...c };
-  fs.writeFileSync(path.join(MEASURE_DIR, `${pc.name}-${width}-${scheme}.json`), JSON.stringify(row, null, 1));
+  // Written whole (temporary name, then rename): with two workers the other one's afterAll may read the folder meanwhile.
+  const file = path.join(MEASURE_DIR, `${pc.name}-${width}-${scheme}.json`);
+  fs.writeFileSync(`${file}.tmp`, JSON.stringify(row, null, 1));
+  fs.renameSync(`${file}.tmp`, file);
   void testInfo.attach("measure", { body: JSON.stringify(row, null, 1), contentType: "application/json" });
 }
 
@@ -590,7 +579,13 @@ test.describe("compact 960: the details drawer and the sidebar key", () => {
 //   - Filters and the table tools (Columns, CSV) share ONE row at 1440 px, and every filter bar has "Reset filters".
 //   - Export CSV on every list (the Countries grid has it in the filter bar's tools slot).
 //   - Dates: no browser date input shows its locale text; the en-GB DateField reads day-first input.
-type ListCase = { name: string; path: string; filters: boolean };
+type ListCase = {
+  name: string;
+  path: string;
+  filters: boolean;
+  /** The rows fit one smallest page, so the kit draws no Columns button (AA-1236 light chrome, dataTableView.ts). */
+  short?: boolean;
+};
 const LIST_PAGES: ListCase[] = [
   { name: "cases", path: "/cases", filters: true },
   { name: "proposals", path: "/proposals", filters: true },
@@ -600,9 +595,9 @@ const LIST_PAGES: ListCase[] = [
   { name: "suppliers", path: "/suppliers", filters: true },
   { name: "hotels", path: "/hotels?view=table", filters: true },
   { name: "services", path: "/services", filters: true },
-  { name: "billing-supplier-bills", path: "/billing", filters: true },
+  { name: "billing-supplier-bills", path: "/billing", filters: true, short: true },
   { name: "trip-checks", path: "/trip-checks", filters: true },
-  { name: "staff", path: "/staff", filters: true },
+  { name: "staff", path: "/staff", filters: true, short: true },
 ];
 
 /** The Figma shape of the list toolbar (ui/booking/FilterBar.tsx): row 1 = search box + table tools (Columns, CSV),
@@ -640,7 +635,9 @@ test.describe("AA-996 audit slice 1: filters and tools on one row at 1440, CSV o
         expect(row.inToolbar, "the FilterBar is in the table toolbar (DataTable `filters`)").toBe(true);
         await expect(page.locator('main [data-testid="kit-filterbar-reset"]').first(), "Reset filters is on the bar").toBeVisible();
         const spread = (xs: { mid: number }[]) => Math.max(...xs.map((x) => x.mid)) - Math.min(...xs.map((x) => x.mid));
-        expect(row.row1.length, "row 1 has the search box and the tools").toBeGreaterThanOrEqual(3);
+        const tools = row.row1.map((x) => x.text).filter((x) => x === "CSV" || x === "Columns");
+        expect(tools, "the tools on row 1 (Columns only when the list is longer than one page)").toEqual(lc.short ? ["CSV"] : ["CSV", "Columns"]);
+        expect(row.row1.length, "row 1 has the search box and the tools").toBe(tools.length + 1);
         expect(spread(row.row1), `search box and Columns / CSV on one line: ${JSON.stringify(row.row1)}`).toBeLessThanOrEqual(4);
         expect(spread(row.row2), `every filter and Reset filters on one line: ${JSON.stringify(row.row2)}`).toBeLessThanOrEqual(4);
         expect(Math.min(...row.row2.map((x) => x.top)), "the filter row is under the search row").toBeGreaterThan(Math.max(...row.row1.map((x) => x.top)));

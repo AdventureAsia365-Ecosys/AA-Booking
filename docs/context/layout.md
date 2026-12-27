@@ -271,7 +271,8 @@ docs/implementation-notes/ per-issue decisions (AA-678.md, AA-679.md, AA-680.md,
                            AA-683.md, AA-751.md, AA-751-release.md, AA-751-metrics.md, AA-751-B3-B4.md, AA-810.md,
                            AA-811.md, AA-822.md, AA-823.md, AA-825.md, AA-871.md, AA-891.md, AA-972.md, AA-973.md,
                            AA-974.md, AA-835.md, AA-682.md, AA-993.md)
-.github/workflows/         ci.yml (5 required checks + non-required Frontend Build, Vendored CIS copies and Migration
+.github/workflows/         ci.yml (5 required checks + non-required Frontend Build, Layout mock (AA-1289: the Playwright
+                           project layout-mock, four shards), Vendored CIS copies and Migration
                            preflight, AA-993 M4b: expand / contract class, number = main max + 1, no edit of a copied
                            file, AA-1024 l22: no added line naming a migration by an old number after a renumber,
                            .github/scripts/migration_refs.py), deploy-dev.yml (its Schema gate job waits until /booking/health/ready lists every
