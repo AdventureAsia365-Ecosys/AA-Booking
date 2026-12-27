@@ -91,7 +91,7 @@ export function TripPlansView() {
         <span className="flex min-w-0 items-center gap-3">
           <CisPhoto url={row.original.cover_url_small} path={row.original.cover_photo_path} alt="" className="h-10 w-14 shrink-0 rounded-md" />
           <span className="min-w-0">
-            <span className="block max-w-[236px] truncate text-[13.5px] font-medium text-ink" title={tx(row.original.title)}>
+            <span className="block max-w-[236px] truncate text-type-body font-medium text-ink" title={tx(row.original.title)}>
               {tx(row.original.title)}
             </span>
             <span className="block max-w-[236px] truncate text-xs text-muted" title={tx(planSubtitle(row.original))}>
@@ -101,7 +101,7 @@ export function TripPlansView() {
         </span>
       ),
     },
-    { id: "country", header: t("Country"), accessorFn: (r) => r.country ?? "", cell: ({ row }) => <span className="text-[13px] text-body">{row.original.country ?? "—"}</span> },
+    { id: "country", header: t("Country"), accessorFn: (r) => r.country ?? "", cell: ({ row }) => <span className="text-type-small text-body">{row.original.country ?? "—"}</span> },
     {
       id: "days",
       header: t("Duration"),
@@ -110,7 +110,7 @@ export function TripPlansView() {
       cell: ({ row }) => {
         const [days, nights] = (daysNights(row.original.duration_days) ?? "—").split(" / ");
         return (
-          <span className="bk-tabular whitespace-nowrap text-[13px]" title={daysNights(row.original.duration_days) ?? undefined}>
+          <span className="bk-tabular whitespace-nowrap text-type-small" title={daysNights(row.original.duration_days) ?? undefined}>
             {days}
             {nights && <span className="block text-xs text-muted">{nights}</span>}
           </span>
@@ -124,7 +124,7 @@ export function TripPlansView() {
       meta: { compact: "drawer" }, // AA-996: with the price hint, in the details drawer below 1200 px
       accessorFn: (r) => r.trip_style ?? "",
       cell: ({ row }) => (
-        <span className="block max-w-[120px] truncate text-[13px] text-body" title={row.original.trip_style ?? undefined}>
+        <span className="block max-w-[120px] truncate text-type-small text-body" title={row.original.trip_style ?? undefined}>
           {row.original.trip_style ?? "—"}
         </span>
       ),
@@ -138,17 +138,17 @@ export function TripPlansView() {
             accessorFn: (r: TripPlanListItem) => Number(r.from_price?.amount ?? r.price_hint?.amount ?? 0),
             cell: ({ row }: { row: { original: TripPlanListItem } }) =>
               row.original.from_price ? (
-                <span className="text-[13px]" title={t("Per person, from the price matrix")}>
+                <span className="text-type-small" title={t("Per person, from the price matrix")}>
                   <Money amount={row.original.from_price.amount} currency={row.original.from_price.currency} />
                   <span className="block text-xs text-muted">{t("per person")}</span>
                 </span>
               ) : row.original.price_hint ? (
-                <span className="text-[13px]" title={t("Price hint (no price matrix yet)")}>
+                <span className="text-type-small" title={t("Price hint (no price matrix yet)")}>
                   <Money amount={row.original.price_hint.amount} currency={row.original.price_hint.currency} />
                   <span className="block text-xs text-muted">{tx(priceBasisLabel(row.original.price_hint.basis))} {t("· hint")}</span>
                 </span>
               ) : (
-                <span className="text-[13px] text-muted2">—</span>
+                <span className="text-type-small text-muted2">—</span>
               ),
           } satisfies ColumnDef<TripPlanListItem, unknown>,
         ]

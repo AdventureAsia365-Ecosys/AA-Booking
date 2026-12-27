@@ -51,17 +51,17 @@ export function CisContentPanel({ content }: { content: SupplyContent | null | u
   return (
     <section className="min-w-0" aria-labelledby="cis-content-title">
       <header className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <h3 id="cis-content-title" className="flex items-center gap-2 text-[13px] font-semibold uppercase tracking-[0.04em] text-muted">
+        <h3 id="cis-content-title" className="flex items-center gap-2 text-type-small font-semibold uppercase tracking-[0.04em] text-muted">
           {tr("Customer content")} <FromCisTag />
         </h3>
         {edit && (
-          <a href={edit} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[12px] font-medium text-accent-deep hover:underline">
+          <a href={edit} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-type-caption font-medium text-accent-deep hover:underline">
             {tr("Edit in CIS")} <ExternalLink size={12} />
           </a>
         )}
       </header>
       <div className="flex flex-col gap-3 rounded-lg border border-line bg-card p-4">
-        <p className="flex flex-wrap items-center gap-2 text-[13px] text-muted">
+        <p className="flex flex-wrap items-center gap-2 text-type-small text-muted">
           <Pill tone={meta.tone}>{tx(meta.label)}</Pill>
           {content.content_version != null && <span>{tr("Version")} {content.content_version}</span>}
           {/* AA-1040: drafted by the CIS writer model and reviewed in CIS; machine mark on the text below */}
@@ -70,14 +70,14 @@ export function CisContentPanel({ content }: { content: SupplyContent | null | u
         </p>
         {content.description && (
           <p
-            className="whitespace-pre-line text-[13.5px] leading-relaxed text-body"
+            className="whitespace-pre-line text-type-body leading-relaxed text-body"
             {...aiTextAttrs(content.description, content.ai)}
           >
             {tx(content.description)}
           </p>
         )}
         {content.highlights.length > 0 && (
-          <ul className="list-disc pl-5 text-[13px] text-body">
+          <ul className="list-disc pl-5 text-type-small text-body">
             {content.highlights.map((h) => (
               <li key={h}>{h}</li>
             ))}
@@ -215,7 +215,7 @@ export function SupplierPhotos({
   return (
     <section className="min-w-0" aria-labelledby={`${kind}-photos-title`}>
       <header className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <h3 id={`${kind}-photos-title`} className="text-[13px] font-semibold uppercase tracking-[0.04em] text-muted">
+        <h3 id={`${kind}-photos-title`} className="text-type-small font-semibold uppercase tracking-[0.04em] text-muted">
           {tr("Supplier photos ({0})", items.length)}
         </h3>
         {canWrite && recordActive && (
@@ -244,11 +244,11 @@ export function SupplierPhotos({
       {q.isLoading ? (
         <Skeleton h={96} />
       ) : q.isError ? (
-        <p role="alert" className="text-[13px] text-danger">
+        <p role="alert" className="text-type-small text-danger">
           {tx(supplyError(q.error, tr("Could not load the photos.")))}
         </p>
       ) : items.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-line px-4 py-5 text-center text-[13px] text-muted">
+        <p className="rounded-lg border border-dashed border-line px-4 py-5 text-center text-type-small text-muted">
           {tr("No photos yet.{0}", canWrite && recordActive ? tr(" Add the photos the supplier sent (JPEG, PNG or WebP).") : "")}
         </p>
       ) : (

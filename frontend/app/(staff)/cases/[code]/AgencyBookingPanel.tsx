@@ -112,7 +112,7 @@ export function VouchersButton({ code }: { code: string }) {
       <Button variant="ghost" disabled={busy} onClick={() => open(false)}>
         <FileText size={14} /> {busy ? t("Preparing…") : t("Vouchers")}
       </Button>
-      {failed && <span className="text-[12px] text-danger">{failed}</span>}
+      {failed && <span className="text-type-caption text-danger">{failed}</span>}
     </span>
   );
 }
@@ -178,7 +178,7 @@ export function AgencyBookingPanel({ c }: { c: TripCaseDetail }) {
       {x ? (
         <CancellationCard x={x} canAsk={canBook} onAsk={() => setDrawer("override")} decide={decide} />
       ) : (
-        <p className="text-[13px] text-muted">{t("Confirmed. No cancellation.")}</p>
+        <p className="text-type-small text-muted">{t("Confirmed. No cancellation.")}</p>
       )}
       <SupplierCancelsCard code={c.code} data={cancellation.data} onChange={refresh} />
       <AmendmentsCard code={c.code} canBook={canBook} live={live} />
@@ -187,7 +187,7 @@ export function AgencyBookingPanel({ c }: { c: TripCaseDetail }) {
           <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted">{t("Fewer travellers")}</p>
           <ul className="flex flex-col gap-2">
             {reductions.data!.items.map((r, i) => (
-              <li key={`${r.line_ref}-${i}`} className="text-[13px] text-body">
+              <li key={`${r.line_ref}-${i}`} className="text-type-small text-body">
                 {t("Line {0}: {1} removed, fee {2}, refundable {3}", r.line_ref, tx(paxText(r.removed)), money(r.fee), money(r.refundable_b2b_amount))}
                 {r.reduced_at && (
                   <span className="text-xs text-muted">
@@ -244,11 +244,11 @@ function CancellationCard({
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <Pill tone="neutral">{t("Cancelled")}</Pill>
-        <span className="text-[13px] text-body">
+        <span className="text-type-small text-body">
           {tx(CANCEL_REASON_LABEL[x.reason_code])} · <DateText value={x.cancelled_at} /> · {x.entered_via === "staff" ? t("entered by AA") : t("by the agency")}
         </span>
       </div>
-      <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-[13px] sm:grid-cols-[180px_1fr]">
+      <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-type-small sm:grid-cols-[180px_1fr]">
         <dt className="text-muted">{t("Booking total")}</dt>
         <dd>{money(x.total)}</dd>
         <dt className="text-muted">{t("Policy fee ({0} %)", x.fee_pct)}</dt>
@@ -260,7 +260,7 @@ function CancellationCard({
         <dd>{money(x.refundable)}</dd>
       </dl>
       {x.override && (
-        <div className="rounded-lg border border-line2 p-3 text-[13px]">
+        <div className="rounded-lg border border-line2 p-3 text-type-small">
           <p className="flex flex-wrap items-center gap-2">
             <Pill tone={pending ? "warning" : "success"}>{pending ? t("Lower fee waiting for approval") : t("Lower fee approved")}</Pill>
             <span>{x.override.fee_pct} %</span>
@@ -327,7 +327,7 @@ function CancelDrawer({ code, onClose, onDone }: { code: string; onClose: () => 
       error={err ? errorText(err) : null}
     >
       <div className="flex flex-col gap-4">
-        <p className="text-[13px] text-muted">
+        <p className="text-type-small text-muted">
           {t("The fee follows the cancellation policy locked on the booking. The seats go back on sale and the agency is told.")}
         </p>
         <Field label={t("Reason")} required>
@@ -346,7 +346,7 @@ function CancelDrawer({ code, onClose, onDone }: { code: string; onClose: () => 
           </Field>
         )}
         {preview && (
-          <div className="rounded-lg border border-line2 p-3 text-[13px]">
+          <div className="rounded-lg border border-line2 p-3 text-type-small">
             <p>
               {t("Fee {0} ({1} %, {2} days before departure); refundable {3}.", money(preview.fee), preview.fee_basis.fee_pct, preview.fee_basis.days_before_departure, money(preview.refundable_b2b_amount))}
             </p>
@@ -376,7 +376,7 @@ function OverrideDrawer({ code, x, onClose, onDone }: { code: string; x: Cancell
       error={save.isError ? errorText(save.error) : null}
     >
       <div className="flex flex-col gap-4">
-        <p className="text-[13px] text-muted">
+        <p className="text-type-small text-muted">
           {t("The policy fee is {0} % ({1}). A second person approves the lower fee; the agency is told then.", x.fee_pct, money(x.policy_fee))}
         </p>
         <Field label={t("New fee %")} required hint={t("Below the policy fee; 0 waives it")}>
@@ -431,7 +431,7 @@ function ReduceDrawer({ code, onClose, onDone }: { code: string; onClose: () => 
       error={err ? errorText(err) : null}
     >
       <div className="flex flex-col gap-4">
-        <p className="text-[13px] text-muted">
+        <p className="text-type-small text-muted">
           {t("Tours, activities, entrances and meals only (rooms and transfers are re-quoted). At least one adult stays.")}
         </p>
         <Field label={t("Line")} required>
@@ -462,7 +462,7 @@ function ReduceDrawer({ code, onClose, onDone }: { code: string; onClose: () => 
           />
         </Field>
         {preview && (
-          <div className="rounded-lg border border-line2 p-3 text-[13px]">
+          <div className="rounded-lg border border-line2 p-3 text-type-small">
             {t("Their share {0}; fee {1} ({2} %); refundable {3}. {4} seat(s) stay on the line.", money(preview.removed_b2b_amount), money(preview.fee), preview.fee_basis.fee_pct, money(preview.refundable_b2b_amount), preview.seats_after)}
           </div>
         )}

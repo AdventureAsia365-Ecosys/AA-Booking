@@ -96,7 +96,7 @@ export function SupplierGroups({
       description={t("The tour sold to the agency, split into its components as priced. Later edits of the tour do not change them.")}
     >
       {byGroup.length > 0 && (
-        <ul className="mb-3 flex flex-col divide-y divide-line2 text-[13px]" aria-label={t("Bookings by supplier")}>
+        <ul className="mb-3 flex flex-col divide-y divide-line2 text-type-small" aria-label={t("Bookings by supplier")}>
           {byGroup.map((g) => (
             <li key={g.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
               <span className="font-medium text-ink">{g.name}</span>
@@ -130,7 +130,7 @@ function PartList({
 }) {
   const t = useT(MSG);
   return (
-    <ul className="flex flex-col divide-y divide-line2 text-[13px]" aria-label={t("Components without a live booking")}>
+    <ul className="flex flex-col divide-y divide-line2 text-type-small" aria-label={t("Components without a live booking")}>
       {parts.map((p) => (
         <PartRow key={p.quote_part_id ?? `line-${p.position}`} p={p} writable={writable} onBook={onBook} onWaive={onWaive} />
       ))}
@@ -250,7 +250,7 @@ function BookPart({ c, part, onClose, onDone }: { c: TripCaseDetail; part: Unboo
       fieldErrors={run.error instanceof ApiError ? run.error.fieldErrors : undefined}
       onSubmit={() => run.mutate()}
     >
-      <div className="flex flex-col gap-4 text-[13px]">
+      <div className="flex flex-col gap-4 text-type-small">
         <p className="text-body">{part.supply_label}</p>
         <label className="flex flex-col gap-1">
           <span className="text-xs font-semibold text-muted">
@@ -296,7 +296,7 @@ function WaivePart({ c, part, onClose, onDone }: { c: TripCaseDetail; part: Unbo
       error={run.isError ? errorText(run.error) : null}
       onSubmit={() => run.mutate()}
     >
-      <div className="flex flex-col gap-3 text-[13px]">
+      <div className="flex flex-col gap-3 text-type-small">
         <p className="text-body">{part.supply_label}</p>
         <label className="flex flex-col gap-1">
           <span className="text-xs font-semibold text-muted">{t("Why does it need no supplier booking?")}</span>

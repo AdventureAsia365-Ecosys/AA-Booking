@@ -32,7 +32,7 @@ export const CATEGORY_FOR: Record<ServiceType | "hotel", SupplierCategory> = {
 
 export function Stars({ value }: { value: number | null }) {
   const tx = useTx();
-  if (!value) return <span className="text-[13px] text-muted">—</span>;
+  if (!value) return <span className="text-type-small text-muted">—</span>;
   const label = tx(starsLabel(value));
   return (
     // AA-1325 (UI audit S300, axe aria-prohibited-attr): a label needs a role; the stars are one image.
@@ -48,7 +48,7 @@ export function Stars({ value }: { value: number | null }) {
 export function RatesInForce({ count }: { count: number }) {
   const tx = useTx();
   return (
-    <span className="bk-tabular text-[13px]" title={tx("Rates in force")}>
+    <span className="bk-tabular text-type-small" title={tx("Rates in force")}>
       {count}
     </span>
   );
@@ -168,7 +168,7 @@ export function RatesTable({
               const what = r.hotel_room_type_id ? r.room_type_name : r.service_title;
               return (
                 <span className={`flex min-w-0 flex-col ${compact ? "max-w-[130px]" : "max-w-[240px]"}`} title={rateTarget(r)}>
-                  <span className="truncate text-[13.5px] font-medium text-ink">{what ?? "—"}</span>
+                  <span className="truncate text-type-body font-medium text-ink">{what ?? "—"}</span>
                   {!compact && (
                     <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
                       <Code>{r.hotel_code ?? r.service_code}</Code>
@@ -188,7 +188,7 @@ export function RatesTable({
             header: t("Contract"),
             accessorKey: "contract_title",
             cell: ({ row }: { row: { original: SupplierRate } }) => (
-              <span className={`block break-words text-[13px] text-body md:truncate ${compact ? "md:max-w-[90px]" : "md:max-w-[140px]"}`} title={tx(row.original.contract_title)}>
+              <span className={`block break-words text-type-small text-body md:truncate ${compact ? "md:max-w-[90px]" : "md:max-w-[140px]"}`} title={tx(row.original.contract_title)}>
                 {tx(row.original.contract_title)}
               </span>
             ),
@@ -200,7 +200,7 @@ export function RatesTable({
       header: t("Season / valid"),
       accessorKey: "valid_from",
       cell: ({ row }) => (
-        <span className={`flex min-w-0 flex-col text-[13px] text-body ${compact ? "md:max-w-[120px]" : "md:max-w-[200px]"}`}>
+        <span className={`flex min-w-0 flex-col text-type-small text-body ${compact ? "md:max-w-[120px]" : "md:max-w-[200px]"}`}>
           <span className="md:truncate" title={row.original.season ?? undefined}>
             {row.original.season ?? "—"}
           </span>
@@ -220,7 +220,7 @@ export function RatesTable({
       header: t("Meal / pax"),
       accessorFn: (r) => r.meal_plan ?? "",
       cell: ({ row }) => (
-        <span className="flex flex-col whitespace-nowrap text-[13px] text-body">
+        <span className="flex flex-col whitespace-nowrap text-type-small text-body">
           {row.original.meal_plan ?? "—"}
           <span className="text-xs text-muted">{tx(paxText(row.original))} {t("pax")}</span>
         </span>
@@ -232,7 +232,7 @@ export function RatesTable({
       accessorFn: (r) => Number(r.net_amount),
       cell: ({ row }) => (
         <span className="flex flex-col">
-          <span className="bk-tabular whitespace-nowrap text-[13px] font-medium text-ink">
+          <span className="bk-tabular whitespace-nowrap text-type-small font-medium text-ink">
             {amountText(row.original.net_amount, row.original.currency, lang)}
           </span>
           <span className="text-xs text-muted">{tx(UNIT_LABEL[row.original.unit])}</span>

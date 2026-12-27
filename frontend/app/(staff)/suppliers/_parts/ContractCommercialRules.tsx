@@ -87,7 +87,7 @@ export function useCommercialRules(contract: { id: string } | undefined) {
 export function CommercialRulesFields({ rules, fe }: { rules: Pick<CommercialRulesState, "form" | "set" | "ready" | "answer">; fe: FieldErrors }) {
   const t = useT(MSG);
   const { form, set, answer } = rules;
-  if (!rules.ready) return <p className="text-[13px] text-muted">{t("Loading the commercial rules…")}</p>;
+  if (!rules.ready) return <p className="text-type-small text-muted">{t("Loading the commercial rules…")}</p>;
   const hint = (key: CommercialRuleKey) => {
     const d = answer?.resolved[key]?.default ?? null;
     if (key === "price_hold_hours") {
@@ -107,8 +107,8 @@ export function CommercialRulesFields({ rules, fe }: { rules: Pick<CommercialRul
   return (
     <div className="flex flex-col gap-3" data-testid="contract-commercial-rules">
       <div>
-        <p className="text-[13.5px] font-medium text-ink">{t("Commercial rules")}</p>
-        <p className="text-[13px] text-muted">
+        <p className="text-type-body font-medium text-ink">{t("Commercial rules")}</p>
+        <p className="text-type-small text-muted">
           {t("What this DMC signed for answers, price changes and surcharges. Empty fields use the AA default; a second person publishes them with the contract.")}
         </p>
       </div>
@@ -161,7 +161,7 @@ export function CommercialRulesSummary({ contract }: { contract: { id: string } 
   const r = q.data;
   return (
     <div className="mt-3 flex flex-col gap-2" data-testid="commercial-rules-summary">
-      <p className="text-[13px] font-medium text-ink">{t("Commercial rules")}</p>
+      <p className="text-type-small font-medium text-ink">{t("Commercial rules")}</p>
       <dl className="grid grid-cols-1 gap-x-4 gap-y-1.5 rounded-md border border-line p-3 text-xs sm:grid-cols-[1fr_auto]">
         {RULE_KEYS.map((key) => {
           const rule = r.resolved[key];
@@ -195,7 +195,7 @@ export function CommercialRulesDrawer({ contract, onClose }: { contract: { id: s
   if (!contract) return null;
   return (
     <Drawer open onClose={onClose} title={t("Commercial rules: {0}", tx(contract.title))} testId="commercial-rules-drawer">
-      <p className="text-[13px] text-muted">
+      <p className="text-type-small text-muted">
         {t("The rules that apply to booking requests sent to this DMC under this contract. A request keeps the rules it was sent under.")}
       </p>
       <CommercialRulesSummary contract={contract} />

@@ -112,7 +112,7 @@ function StopSalesList() {
       id: "closes",
       header: t("Closes"),
       cell: ({ row }) => (
-        <span className="block max-w-[180px] truncate text-[13px] text-body" title={componentLabel(row.original)}>
+        <span className="block max-w-[180px] truncate text-type-small text-body" title={componentLabel(row.original)}>
           {componentLabel(row.original)}
         </span>
       ),
@@ -121,7 +121,7 @@ function StopSalesList() {
       id: "dates",
       header: t("Dates"),
       cell: ({ row }) => (
-        <span className="whitespace-nowrap text-[13px]">
+        <span className="whitespace-nowrap text-type-small">
           <DateText value={row.original.date_from} /> – <DateText value={row.original.date_to} />
         </span>
       ),
@@ -132,7 +132,7 @@ function StopSalesList() {
       cell: ({ row }) => {
         const why = waitsFor(row.original) === "review" ? row.original.note : row.original.end_reason;
         return (
-          <span className="block max-w-[200px] truncate text-[13px] text-body" title={why ?? ""}>
+          <span className="block max-w-[200px] truncate text-type-small text-body" title={why ?? ""}>
             {why ?? "—"}
           </span>
         );
@@ -151,7 +151,7 @@ function StopSalesList() {
       header: t("Asked by"),
       cell: ({ row }) => (
         <span className="flex min-w-0 flex-col">
-          <span className="block max-w-[140px] truncate text-[13px] text-body">{requester(row.original).name}</span>
+          <span className="block max-w-[140px] truncate text-type-small text-body">{requester(row.original).name}</span>
           <DateText className="whitespace-nowrap text-xs text-muted" value={waitingSince(row.original)} />
         </span>
       ),
@@ -162,7 +162,7 @@ function StopSalesList() {
       cell: ({ row }) => {
         const s = row.original;
         if (!canApprove) return null;
-        if (requester(s).id === me.cis_user_id) return <span className="text-[12px] text-muted">{t("Another person decides")}</span>;
+        if (requester(s).id === me.cis_user_id) return <span className="text-type-caption text-muted">{t("Another person decides")}</span>;
         if (waitsFor(s) === "end") {
           return (
             <Button size="sm" variant="primary" disabled={approve.isPending} onClick={() => approve.mutate(s)}>

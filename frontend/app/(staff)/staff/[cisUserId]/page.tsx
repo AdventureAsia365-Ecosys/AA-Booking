@@ -75,14 +75,14 @@ export default function StaffDetailPage({ params }: { params: Promise<{ cisUserI
             icon={<UserRound size={30} />}
             title={t("Staff profile not found")}
             description={t("A profile exists only after the person has signed in to Booking once.")}
-            action={isAdmin ? <Link href="/staff" className="text-[13px] font-semibold text-accent-deep hover:underline">{t("Back to staff")}</Link> : undefined}
+            action={isAdmin ? <Link href="/staff" className="text-type-small font-semibold text-accent-deep hover:underline">{t("Back to staff")}</Link> : undefined}
           />
         ) : status === 403 ? (
           <EmptyState
             icon={<ShieldOff size={30} />}
             title={t("Only an admin can view another staff profile")}
             description={t("You can still open your own profile.")}
-            action={<Link href={`/staff/${encodeURIComponent(me.cis_user_id)}`} className="text-[13px] font-semibold text-accent-deep hover:underline">{t("Open my profile")}</Link>}
+            action={<Link href={`/staff/${encodeURIComponent(me.cis_user_id)}`} className="text-type-small font-semibold text-accent-deep hover:underline">{t("Open my profile")}</Link>}
           />
         ) : (
           <ErrorState message={(q.error as Error)?.message ?? t("Could not load the profile.")} onRetry={() => q.refetch()} />
@@ -142,7 +142,7 @@ export default function StaffDetailPage({ params }: { params: Promise<{ cisUserI
       />
       <div className="mx-auto max-w-[1440px] py-6 md:px-8">
         {!s.active && (
-          <div role="status" className="mb-5 rounded-lg border border-warning bg-warning-soft px-4 py-3 text-[13px] text-body">
+          <div role="status" className="mb-5 rounded-lg border border-warning bg-warning-soft px-4 py-3 text-type-small text-body">
             {isAdmin && !self
               ? managed
                 ? t("This profile is not active: the person cannot use Booking. Their role comes from CIS; activate the profile here.")
@@ -204,11 +204,11 @@ function AssignedCases({ rows, total }: { rows: StaffAssignmentRow[]; total: num
   const router = useRouter();
   const columns: ColumnDef<StaffAssignmentRow, unknown>[] = [
     { id: "code", header: t("Case"), accessorKey: "code", cell: ({ row }) => <Code>{row.original.code}</Code> },
-    { id: "customer", header: t("For"), accessorFn: (r) => casePartyLabel(r), cell: ({ row }) => <span className="text-[13px] text-body">{tx(casePartyLabel(row.original))}</span> },
-    { id: "role", header: t("Assigned as"), accessorKey: "role", cell: ({ row }) => <span className="text-[13px] capitalize text-body">{row.original.role}</span> },
+    { id: "customer", header: t("For"), accessorFn: (r) => casePartyLabel(r), cell: ({ row }) => <span className="text-type-small text-body">{tx(casePartyLabel(row.original))}</span> },
+    { id: "role", header: t("Assigned as"), accessorKey: "role", cell: ({ row }) => <span className="text-type-small capitalize text-body">{row.original.role}</span> },
     { id: "status", header: t("Status"), accessorKey: "status", cell: ({ row }) => <TripCaseStatusBadge status={row.original.status} /> },
-    { id: "start", header: t("Trip starts"), accessorKey: "start_date", cell: ({ row }) => <DateText value={row.original.start_date} className="text-[13px] text-body" /> },
-    { id: "since", header: t("Assigned"), accessorKey: "assigned_at", cell: ({ row }) => <DateText value={row.original.assigned_at} className="text-[13px] text-muted" /> },
+    { id: "start", header: t("Trip starts"), accessorKey: "start_date", cell: ({ row }) => <DateText value={row.original.start_date} className="text-type-small text-body" /> },
+    { id: "since", header: t("Assigned"), accessorKey: "assigned_at", cell: ({ row }) => <DateText value={row.original.assigned_at} className="text-type-small text-muted" /> },
   ];
   return (
     <Section
@@ -272,7 +272,7 @@ function Activity({ id }: { id: string }) {
                 <li key={a.id} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 border-b border-line2 py-3 first:pt-0 last:border-b-0">
                   <span className="flex min-w-0 flex-wrap items-center gap-2">
                     <Pill tone={auditActionTone(a)} dot={false} upper>{tx(auditActionLabel(a))}</Pill>
-                    <span className="min-w-0 text-[13px] text-ink">
+                    <span className="min-w-0 text-type-small text-ink">
                       {a.summary ? words(a, a.summary) : tx(auditActionLabel(a))}
                       {name && <span className="text-muted"> · {words(a, name)}</span>}
                     </span>

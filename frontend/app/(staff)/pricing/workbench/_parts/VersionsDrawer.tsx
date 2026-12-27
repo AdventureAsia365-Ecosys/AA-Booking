@@ -113,7 +113,7 @@ export function DiffView({ detail }: { detail: Pick<VersionDetail, "diff" | "imp
   if (diff.migrated) {
     return (
       <section className="flex flex-col gap-2" data-testid="version-diff">
-        <h3 className="text-[13px] font-semibold text-ink">{t("diffTitle")}</h3>
+        <h3 className="text-type-small font-semibold text-ink">{t("diffTitle")}</h3>
         <p className="text-xs text-muted" data-testid="version-diff-migrated">{t("migratedDiff")}</p>
       </section>
     );
@@ -122,7 +122,7 @@ export function DiffView({ detail }: { detail: Pick<VersionDetail, "diff" | "imp
   const impact = safeImpact(detail.impact);
   return (
     <section className="flex flex-col gap-2" data-testid="version-diff">
-      <h3 className="text-[13px] font-semibold text-ink">{t("diffTitle")}</h3>
+      <h3 className="text-type-small font-semibold text-ink">{t("diffTitle")}</h3>
       {s && <p className="text-xs text-muted">{t("diffSummary", s.up, s.down, s.added, s.removed)}</p>}
       {diff.highlightPct !== null && <p className="text-xs text-muted">{t("highlighted", diff.highlightPct)}</p>}
       {diff.componentBasis !== undefined && (
@@ -199,7 +199,7 @@ function RowsView({ detail }: { detail: VersionDetail }) {
   const { formatDay } = useBookingFormat();
   return (
     <section className="flex flex-col gap-2">
-      <h3 className="text-[13px] font-semibold text-ink">{t("rowsTitle")}</h3>
+      <h3 className="text-type-small font-semibold text-ink">{t("rowsTitle")}</h3>
       <div className="rounded-md border border-line">
         <LightTable
           label={t("rowsTitle")}
@@ -273,13 +273,13 @@ function VersionPanel({ id, onBack, onOpen }: { id: string; onBack: () => void; 
       <LinkButton className="self-start" onClick={onBack}>
         <ArrowLeft size={14} /> {t("back")}
       </LinkButton>
-      {q.isLoading && <p className="text-[13px] text-muted">{t("loading")}</p>}
-      {q.isError && <p className="text-[13px] text-danger">{errorText(q.error, t("loadFailed"))}</p>}
+      {q.isLoading && <p className="text-type-small text-muted">{t("loading")}</p>}
+      {q.isError && <p className="text-type-small text-danger">{errorText(q.error, t("loadFailed"))}</p>}
       {d && (
         <>
           <div className="flex min-w-0 flex-col gap-1">
             <span className="flex min-w-0 flex-wrap items-center gap-2">
-              <span className="text-[15px] font-semibold text-ink">
+              <span className="text-type-body font-semibold text-ink">
                 v{d.version_no} · {d.label}
               </span>
               <Pill tone={VERSION_TONE[d.status] ?? "neutral"}>{t(`status_${d.status}` as VersionMessage) as string}</Pill>
@@ -292,7 +292,7 @@ function VersionPanel({ id, onBack, onOpen }: { id: string; onBack: () => void; 
               {t("madeBy", who(d.created_by))}
               {d.approved_by ? ` · ${t("approvedBy", who(d.approved_by))}` : ""}
             </span>
-            {d.reason && <span className="break-words text-[13px] text-body">{d.reason}</span>}
+            {d.reason && <span className="break-words text-type-small text-body">{d.reason}</span>}
             {d.rejected_by && <span className="text-xs text-danger">{t("rejectedBy", who(d.rejected_by), d.reject_reason ?? "")}</span>}
             {d.withdrawn_by && <span className="text-xs text-muted">{t("withdrawnBy", who(d.withdrawn_by), d.withdraw_reason ?? "")}</span>}
           </div>
@@ -368,7 +368,7 @@ function PlanCalendarField({ sourceId, tourTitle }: { sourceId: string; tourTitl
     // reachable by role (S310 live check). The button keeps its own name.
     <Field as="div" label={t("calendar")} hint={t("calendarHint")}>
       <div className="flex min-w-0 flex-col gap-2" data-testid="plan-calendar">
-        <span className="flex min-w-0 flex-wrap items-center gap-2 text-[13px] text-body">
+        <span className="flex min-w-0 flex-wrap items-center gap-2 text-type-small text-body">
           <span className="min-w-0 break-words font-medium text-ink">{data ? nameOf(current) : "…"}</span>
           {canAsk && data && !request && (
             <Button size="sm" variant="secondary" disabled={ask.isPending} testId="plan-calendar-propose" onClick={() => {
@@ -503,27 +503,27 @@ export function VersionsDrawer({
           <VersionPanel key={selected} id={selected} onBack={() => setSelected(null)} onOpen={setSelected} />
         ) : (
           <>
-            <p className="text-[13px] text-body">{t("intro")}</p>
-            {list.isLoading && <p className="text-[13px] text-muted">{t("loading")}</p>}
-            {list.isError && <p className="text-[13px] text-danger">{errorText(list.error, t("loadFailed"))}</p>}
+            <p className="text-type-small text-body">{t("intro")}</p>
+            {list.isLoading && <p className="text-type-small text-muted">{t("loading")}</p>}
+            {list.isError && <p className="text-type-small text-danger">{errorText(list.error, t("loadFailed"))}</p>}
             {data && (
               <>
                 <section className="flex flex-col gap-1">
-                  <h3 className="text-[13px] font-semibold text-ink">{t("inForce")}</h3>
+                  <h3 className="text-type-small font-semibold text-ink">{t("inForce")}</h3>
                   {data.in_force.length ? (
                     data.in_force.map((s) => (
-                      <span key={`${s.version_id}-${s.from}`} className="text-[13px] text-body">
+                      <span key={`${s.version_id}-${s.from}`} className="text-type-small text-body">
                         {t("span", s.version_no, formatDay(s.from), formatDay(s.to))}
                       </span>
                     ))
                   ) : (
-                    <span className="text-[13px] text-muted">{t("inForceNone")}</span>
+                    <span className="text-type-small text-muted">{t("inForceNone")}</span>
                   )}
                 </section>
                 <PlanCalendarField sourceId={sourceId} tourTitle={title} />
                 <section className="flex flex-col gap-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-[13px] font-semibold text-ink">{t("versions")}</h3>
+                    <h3 className="text-type-small font-semibold text-ink">{t("versions")}</h3>
                     {canWrite && (
                       <Button size="sm" variant="primary" disabled={create.isPending} onClick={() => create.mutate()}>
                         <Plus size={13} /> {t("newDraft")}
@@ -531,7 +531,7 @@ export function VersionsDrawer({
                     )}
                   </div>
                   <ListPendingBand items={data.items} onOpen={setSelected} />
-                  {data.items.length === 0 && <p className="text-[13px] text-muted">{t("empty")}</p>}
+                  {data.items.length === 0 && <p className="text-type-small text-muted">{t("empty")}</p>}
                   {data.items.map((v) => (
                     <VersionCard key={v.id} v={v} onOpen={() => setSelected(v.id)} />
                   ))}

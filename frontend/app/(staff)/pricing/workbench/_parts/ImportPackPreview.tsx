@@ -89,7 +89,7 @@ export function PackChanges({ tours }: { tours: ImportTour[] }) {
   if (!listed.length) return null;
   return (
     <div className="flex min-w-0 flex-col gap-2" data-testid="price-import-pack-changes">
-      <p className="text-[13px] font-medium text-ink">{t("packChangesTitle")}</p>
+      <p className="text-type-small font-medium text-ink">{t("packChangesTitle")}</p>
       <ul className="flex min-w-0 flex-col gap-3">
         {listed.map((r) => (
           <TourPack key={r.tour_key} r={r} t={t} />

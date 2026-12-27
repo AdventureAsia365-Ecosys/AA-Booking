@@ -52,7 +52,7 @@ export function ServiceDetailView({ refParam }: { refParam: string }) {
             icon={<ActivityIcon size={30} />}
             title={t("Service not found")}
             description={t("The link may be wrong, or the code was mistyped.")}
-            action={<Link href="/services" className="text-[13px] font-semibold text-accent-deep hover:underline">{t("Back to services")}</Link>}
+            action={<Link href="/services" className="text-type-small font-semibold text-accent-deep hover:underline">{t("Back to services")}</Link>}
           />
         ) : code === 403 ? (
           <EmptyState title={t("You do not have access to services")} description={t("Your Booking role cannot read supply records.")} />
@@ -107,7 +107,7 @@ export function ServiceDetailView({ refParam }: { refParam: string }) {
       />
       <div className="mx-auto max-w-[1440px] py-6 md:px-8">
         {s.status === "inactive" && (
-          <div role="status" className="mb-5 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-panel px-4 py-3 text-[13px] text-body">
+          <div role="status" className="mb-5 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-panel px-4 py-3 text-type-small text-body">
             <Ban size={15} /> {t("This service is inactive: it stays on record, but proposals cannot newly book it.")}
           </div>
         )}

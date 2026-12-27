@@ -30,7 +30,7 @@ export function CisUpdatedNotice({
     <div
       role="status"
       data-testid="cis-updated-notice"
-      className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-warning bg-warning-soft px-4 py-3 text-[13px] text-body"
+      className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-warning bg-warning-soft px-4 py-3 text-type-small text-body"
     >
       <div className="flex min-w-0 flex-1 gap-2">
         <RefreshCw size={15} className="mt-0.5 shrink-0 text-warning" aria-hidden="true" />

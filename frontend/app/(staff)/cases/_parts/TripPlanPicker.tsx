@@ -26,7 +26,7 @@ function PlanLine({ plan }: { plan: TripPlanListItem }) {
     <span className="flex min-w-0 items-center gap-3">
       <CisPhoto url={plan.cover_url_small} path={plan.cover_photo_path} alt="" className="h-9 w-12 shrink-0 rounded-md" />
       <span className="min-w-0">
-        <span className="block truncate text-[13px] font-medium text-ink" title={tx(plan.title)}>
+        <span className="block truncate text-type-small font-medium text-ink" title={tx(plan.title)}>
           {tx(plan.title)}
         </span>
         <span className="block truncate text-xs text-muted">{[meta, planSubtitle(plan)].filter(Boolean).join(" · ")}</span>
@@ -94,9 +94,9 @@ export function TripPlanPicker({
       {open && (
         <div className="max-h-72 overflow-y-auto rounded-md border border-line" aria-live="polite" role="listbox" aria-label={t("Sellable trip plans")}>
           {results.isLoading ? (
-            <p className="px-3 py-3 text-[13px] text-muted">{t("Searching…")}</p>
+            <p className="px-3 py-3 text-type-small text-muted">{t("Searching…")}</p>
           ) : results.isError ? (
-            <p className="px-3 py-3 text-[13px] text-danger">{tx((results.error as Error).message)}</p>
+            <p className="px-3 py-3 text-type-small text-danger">{tx((results.error as Error).message)}</p>
           ) : results.data?.items.length ? (
             results.data.items.map((p, i, all) => (
               <ListButton
@@ -113,7 +113,7 @@ export function TripPlanPicker({
               </ListButton>
             ))
           ) : (
-            <p className="flex items-center gap-2 px-3 py-3 text-[13px] text-muted">
+            <p className="flex items-center gap-2 px-3 py-3 text-type-small text-muted">
               <MapIcon size={14} /> {t("No sellable trip plan matches. Mark a plan sellable in Catalog → Trip plans first.")}
             </p>
           )}

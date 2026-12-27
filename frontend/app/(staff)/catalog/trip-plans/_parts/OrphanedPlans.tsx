@@ -30,7 +30,7 @@ export function OrphanedPlansTable({ filters }: { filters?: React.ReactNode }) {
       id: "tour",
       header: t("CIS tour key"),
       accessorFn: (r) => r.source_id,
-      cell: ({ row }) => <span className="break-all font-mono text-[12px] text-ink">{row.original.source_id}</span>,
+      cell: ({ row }) => <span className="break-all font-mono text-type-caption text-ink">{row.original.source_id}</span>,
     },
     {
       id: "state",
@@ -56,7 +56,7 @@ export function OrphanedPlansTable({ filters }: { filters?: React.ReactNode }) {
         row.original.catalog.changed_at ? (
           <DateText value={row.original.catalog.changed_at} />
         ) : (
-          <span className="text-[13px] text-muted2">—</span>
+          <span className="text-type-small text-muted2">—</span>
         ),
     },
     { id: "status", header: t("Status"), accessorFn: (r) => (r.sellable ? 1 : 0), cell: ({ row }) => <SellableBadge sellable={row.original.sellable} /> },
@@ -65,7 +65,7 @@ export function OrphanedPlansTable({ filters }: { filters?: React.ReactNode }) {
       header: t("Still attached"),
       accessorFn: (r) => r.open_cases + r.future_departures + r.confirmed_holds,
       cell: ({ row }) => (
-        <span className="bk-tabular text-[13px] text-body">
+        <span className="bk-tabular text-type-small text-body">
           {t("{0} open case{1} · {2} future departure{3} · {4} confirmed hold{5}", row.original.open_cases, row.original.open_cases === 1 ? "" : "s", row.original.future_departures, row.original.future_departures === 1 ? "" : "s", row.original.confirmed_holds, row.original.confirmed_holds === 1 ? "" : "s")}
         </span>
       ),

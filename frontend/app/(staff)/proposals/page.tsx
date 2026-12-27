@@ -319,7 +319,7 @@ function CasePickerBody({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="flex flex-col gap-3 font-sans">
-      <p className="text-[13px] text-muted">
+      <p className="text-type-small text-muted">
         {tr("A proposal belongs to a trip case. Pick the case: its latest version opens, or V1 is created from its trip legs when it has none.")}
       </p>
       <label className="relative block">
@@ -334,15 +334,15 @@ function CasePickerBody({ onClose }: { onClose: () => void }) {
         />
       </label>
       {cases.isLoading ? (
-        <div className="flex items-center gap-2 py-6 text-[13px] text-muted">
+        <div className="flex items-center gap-2 py-6 text-type-small text-muted">
           <Spinner /> {tr("Loading trip cases…")}
         </div>
       ) : cases.isError ? (
-        <p role="alert" className="text-[13px] text-danger">
+        <p role="alert" className="text-type-small text-danger">
           {tx((cases.error as Error).message)}
         </p>
       ) : (cases.data?.items.length ?? 0) === 0 ? (
-        <p className="py-6 text-center text-[13px] text-muted">{debounced ? tr("No trip case matches.") : tr("No trip cases yet. Create one from Trip cases first.")}</p>
+        <p className="py-6 text-center text-type-small text-muted">{debounced ? tr("No trip case matches.") : tr("No trip cases yet. Create one from Trip cases first.")}</p>
       ) : (
         <ul className="flex max-h-[360px] flex-col divide-y divide-line2 overflow-y-auto rounded-md border border-line">
           {cases.data!.items.map((c) => {
@@ -358,7 +358,7 @@ function CasePickerBody({ onClose }: { onClose: () => void }) {
                   style={{ gap: 12, padding: "10px 12px", borderRadius: 0 }}
                 >
                   <span className="min-w-0">
-                    <span className="block truncate text-[13px] font-medium text-ink">{tx(casePartyLabel(c))}</span>
+                    <span className="block truncate text-type-small font-medium text-ink">{tx(casePartyLabel(c))}</span>
                     <span className="text-xs text-muted">
                       <Code>{c.code}</Code>
                       {c.start_date ? ` · ${formatDay(c.start_date)}` : ""}
@@ -376,7 +376,7 @@ function CasePickerBody({ onClose }: { onClose: () => void }) {
         </ul>
       )}
       {error && (
-        <p role="alert" className="text-[13px] text-danger">
+        <p role="alert" className="text-type-small text-danger">
           {tx(error)}
         </p>
       )}
@@ -424,7 +424,7 @@ const COLUMNS: ColumnDef<VersionListItem, unknown>[] = [
       const customer = row.original.trip_case_channel === "b2b" ? "B2B agency" : "Traveller (B2C history)";
       return (
         <FlexCell min={200}>
-          <span title={title} className={`${CLAMP} text-[13px] font-medium text-ink`}>
+          <span title={title} className={`${CLAMP} text-type-small font-medium text-ink`}>
             <span className="font-semibold text-accent-deep">V{row.original.version_number}</span> {title}
           </span>
           <span title={customer} className={`${CLAMP} text-xs text-muted`}>
@@ -443,7 +443,7 @@ const COLUMNS: ColumnDef<VersionListItem, unknown>[] = [
       const { leg_titles: legs, start_date, duration_days } = row.original;
       return (
         <FlexCell min={160}>
-          <span title={legs.length ? legs.join("\n") : undefined} className="flex min-w-0 text-[13px] text-body">
+          <span title={legs.length ? legs.join("\n") : undefined} className="flex min-w-0 text-type-small text-body">
             <span className="break-words md:line-clamp-1">{legs[0] ?? "Custom"}</span>
             {legs.length > 1 && <span className="shrink-0 pl-1 text-muted">+{legs.length - 1}</span>}
           </span>
@@ -472,7 +472,7 @@ const COLUMNS: ColumnDef<VersionListItem, unknown>[] = [
     accessorFn: (r) => r.updated_at,
     enableSorting: false,
     cell: ({ row }) => (
-      <span className="text-[13px] text-muted">
+      <span className="text-type-small text-muted">
         <DateText value={row.original.updated_at} relative />
         {row.original.updated_by?.name && <UpdatedBy name={row.original.updated_by.name} />}
       </span>

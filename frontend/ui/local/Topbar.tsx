@@ -14,7 +14,7 @@
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { ChevronDown, ExternalLink, LogOut, Menu as MenuIcon, Monitor, Moon, Search, Settings, Sun } from "lucide-react";
-import { K, sans, serif } from "../core/tokens";
+import { K, sans, serif, TYPE } from "../core/tokens";
 import { useThemeChoice } from "./useTheme";
 import type { ThemeChoice } from "./theme";
 import { pageTitle } from "./nav";
@@ -78,15 +78,15 @@ export function Topbar({ onOpenSearch, onOpenMenu }: { onOpenSearch: () => void;
         className="aa-topbar-crumb"
         style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0, flexShrink: 1, overflow: "hidden" }}
       >
-        <span className="aa-topbar-crumb-root" style={{ fontSize: 13, color: K.muted2, flexShrink: 0 }}>
+        <span className="aa-topbar-crumb-root" style={{ fontSize: TYPE.small, color: K.muted2, flexShrink: 0 }}>
           {t("Booking")}
         </span>
-        <span className="aa-topbar-crumb-root" style={{ fontSize: 13, color: K.muted2, flexShrink: 0 }}>
+        <span className="aa-topbar-crumb-root" style={{ fontSize: TYPE.small, color: K.muted2, flexShrink: 0 }}>
           /
         </span>
         <span
           style={{
-            fontSize: 13,
+            fontSize: TYPE.small,
             fontWeight: 600,
             color: K.ink,
             overflow: "hidden",
@@ -117,7 +117,7 @@ export function Topbar({ onOpenSearch, onOpenMenu }: { onOpenSearch: () => void;
           color: K.muted,
           cursor: "pointer",
           fontFamily: sans,
-          fontSize: 13,
+          fontSize: TYPE.small,
         }}
       >
         <Search size={15} style={{ flexShrink: 0 }} />
@@ -126,7 +126,7 @@ export function Topbar({ onOpenSearch, onOpenMenu }: { onOpenSearch: () => void;
         </span>
         <kbd
           style={{
-            fontSize: 11,
+            fontSize: TYPE.caption,
             color: K.muted,
             border: `1px solid ${K.line}`,
             borderRadius: 6,
@@ -178,7 +178,7 @@ export function Topbar({ onOpenSearch, onOpenMenu }: { onOpenSearch: () => void;
             padding: "0 10px",
             borderRadius: 8,
             color: K.ink3,
-            fontSize: 12.5,
+            fontSize: TYPE.small,
             fontWeight: 600,
             textDecoration: "none",
             whiteSpace: "nowrap",
@@ -300,7 +300,7 @@ function AccountMenu() {
       >
         <span
           className="aa-topbar-account-name"
-          style={{ fontSize: 12.5, fontWeight: 600, color: K.ink3, paddingLeft: 6, whiteSpace: "nowrap" }}
+          style={{ fontSize: TYPE.small, fontWeight: 600, color: K.ink3, paddingLeft: 6, whiteSpace: "nowrap" }}
         >
           {tx(roleLabel)}
         </span>
@@ -314,7 +314,7 @@ function AccountMenu() {
             placeItems: "center",
             color: "var(--aa-on-accent)",
             fontWeight: 700,
-            fontSize: 11.5,
+            fontSize: TYPE.caption,
           }}
         >
           {initials}
@@ -344,7 +344,7 @@ function AccountMenu() {
           <div style={{ padding: "10px 14px", borderBottom: `1px solid ${K.line}` }}>
             <div
               style={{
-                fontSize: 13,
+                fontSize: TYPE.small,
                 fontWeight: 600,
                 color: K.ink,
                 fontFamily: serif,
@@ -355,7 +355,7 @@ function AccountMenu() {
             >
               {name}
             </div>
-            <div style={{ fontSize: 11, color: K.muted }}>
+            <div style={{ fontSize: TYPE.caption, color: K.muted }}>
               {tx(roleLabel)}
               {staff.email ? ` · ${staff.email}` : ""}
             </div>
@@ -397,7 +397,7 @@ const menuRowStyle: React.CSSProperties = {
   background: "transparent",
   cursor: "pointer",
   color: K.ink3,
-  fontSize: 13,
+  fontSize: TYPE.small,
   fontFamily: sans,
   textAlign: "left",
 };

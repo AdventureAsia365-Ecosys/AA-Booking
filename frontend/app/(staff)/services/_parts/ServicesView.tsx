@@ -163,7 +163,7 @@ const COLUMNS: ColumnDef<Service, unknown>[] = [
     accessorFn: (r) => r.title,
     cell: ({ row }) => (
       <span className="flex min-w-0 max-w-[190px] flex-col">
-        <span className="truncate text-[13.5px] font-medium text-ink" title={row.original.title}>
+        <span className="truncate text-type-body font-medium text-ink" title={row.original.title}>
           {row.original.title}
         </span>
         <Code>{row.original.code}</Code>
@@ -175,7 +175,7 @@ const COLUMNS: ColumnDef<Service, unknown>[] = [
     header: "Type",
     accessorKey: "service_type",
     cell: ({ row }) => (
-      <span className="flex flex-col whitespace-nowrap text-[13px] text-body">
+      <span className="flex flex-col whitespace-nowrap text-type-small text-body">
         <Phrase text={SERVICE_TYPE_LABEL[row.original.service_type] ?? row.original.service_type} />
         <span className="max-w-[120px] whitespace-normal text-xs text-muted">
           <Phrase text={UNIT_LABEL[row.original.unit]} />
@@ -197,7 +197,7 @@ const COLUMNS: ColumnDef<Service, unknown>[] = [
     cell: ({ row }) => {
       const text = row.original.destination?.name ?? row.original.country_name ?? "—";
       return (
-        <span className="flex min-w-0 items-center text-[13px] text-body md:max-w-[130px]">
+        <span className="flex min-w-0 items-center text-type-small text-body md:max-w-[130px]">
           <span className="md:truncate" title={text}>
             {text}
           </span>
@@ -210,7 +210,7 @@ const COLUMNS: ColumnDef<Service, unknown>[] = [
     header: "Supplier",
     accessorKey: "supplier_name",
     cell: ({ row }) => (
-      <span className="block break-words text-[13px] text-body md:max-w-[120px] md:truncate" title={row.original.supplier_name}>
+      <span className="block break-words text-type-small text-body md:max-w-[120px] md:truncate" title={row.original.supplier_name}>
         {row.original.supplier_name}
       </span>
     ),

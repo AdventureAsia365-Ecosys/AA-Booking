@@ -110,7 +110,7 @@ export function AgencyBookingsTab() {
       accessorFn: (r) => r.agency.name,
       cell: ({ row }) => (
         <span className="flex min-w-0 flex-col">
-          <span className="max-w-[220px] truncate text-[13.5px] font-medium text-ink" title={row.original.agency.name}>
+          <span className="max-w-[220px] truncate text-type-body font-medium text-ink" title={row.original.agency.name}>
             {row.original.agency.name}
           </span>
           <span className="text-xs text-muted">{t("Ref")} {row.original.agency_ref}</span>
@@ -123,7 +123,7 @@ export function AgencyBookingsTab() {
       accessorFn: (r) => r.trip_case?.code ?? "",
       cell: ({ row }) =>
         row.original.trip_case ? (
-          <a className="text-[13px] font-medium text-accent-deep hover:underline" href={`/cases/${encodeURIComponent(row.original.trip_case.code)}`}>
+          <a className="text-type-small font-medium text-accent-deep hover:underline" href={`/cases/${encodeURIComponent(row.original.trip_case.code)}`}>
             {row.original.trip_case.code}
           </a>
         ) : (
@@ -139,7 +139,7 @@ export function AgencyBookingsTab() {
       cell: ({ row }) => {
         const e = row.original;
         return (
-          <span className="flex flex-col text-[13px] text-body">
+          <span className="flex flex-col text-type-small text-body">
             {/* UI/UX audit 01/12/2026: the kit Money format ("4221000.00 VND" was printed raw). */}
             <Money amount={e.total} currency={e.currency} strong />
             {e.override_total && (
@@ -262,7 +262,7 @@ function OffAssortmentNote({ partner, plan }: { partner: string; plan: TripPlanL
   const hidden = preview.data?.hidden.find((h) => h.source_id === sourceId);
   if (!hidden) return null;
   return (
-    <div role="status" className="rounded-lg border border-warning bg-warning-soft px-3 py-2 text-[13px] text-body" data-testid="desk-off-assortment">
+    <div role="status" className="rounded-lg border border-warning bg-warning-soft px-3 py-2 text-type-small text-body" data-testid="desk-off-assortment">
       {t("This tour is outside the agency's AA assortment. You may still book it for the agency; the booking is flagged in the audit log.")}
     </div>
   );
@@ -336,7 +336,7 @@ function NewBookingDrawer({ onClose, onDone }: { onClose: () => void; onDone: (e
       fieldErrors={fieldErrors}
       width={560}
     >
-      <p className="mb-4 text-[13px] text-muted">
+      <p className="mb-4 text-type-small text-muted">
         {t("For an agency that sent its booking by e-mail or chat. The agency's rules apply (seats, allotment, credit stop, cancellation policy) and its CRM imports the booking. Enter counts only, never traveller names.")}
       </p>
       <div className="flex flex-col gap-4">
@@ -507,7 +507,7 @@ function ExtrasEditor({ extras, onChange }: { extras: Extra[]; onChange: (x: Ext
       <div className="flex flex-col gap-2" data-testid="desk-extras">
         {extras.map((x) => (
           <div key={x.key} className="flex flex-col gap-2 rounded-lg border border-line2 p-2">
-            <div className="flex items-center justify-between gap-2 text-[13px]">
+            <div className="flex items-center justify-between gap-2 text-type-small">
               <span className="min-w-0 truncate text-ink">
                 <span className="text-muted">{x.option.kind === "room_type" ? t("Room · ") : t("Service · ")}</span>
                 {tx(x.option.label)}

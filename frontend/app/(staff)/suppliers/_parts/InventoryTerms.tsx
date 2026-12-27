@@ -158,7 +158,7 @@ export function InventoryTerms({ supplierId, contract, canWrite }: { supplierId:
           description={editable ? t("Every booking is asked of the supplier. Add an allotment or a free sale, or fill the Inventory sheet of the rate sheet.") : t("Every booking of this contract is asked of the supplier (on request).")}
         />
       ) : (
-        <ul className="flex flex-col divide-y divide-line text-[13px]" data-testid="inventory-terms">
+        <ul className="flex flex-col divide-y divide-line text-type-small" data-testid="inventory-terms">
           {terms.map((term) => {
             const release = releaseOf(term);
             return (
@@ -247,7 +247,7 @@ function TermDrawer({ supplierId, contract, onClose }: { supplierId: string; con
       fieldErrors={fe}
       width={520}
     >
-      <p className="text-[13px] text-muted">
+      <p className="text-type-small text-muted">
         {t("Under")} <strong className="text-ink">{tx(contract.title)}</strong>
         {t(". Saving makes you this draft's maker: another person publishes it with its terms.")}
       </p>

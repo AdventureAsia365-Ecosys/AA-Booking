@@ -77,20 +77,20 @@ function AccountList({ q, onDecide }: { q: UseQueryResult<SupplierBankList>; onD
   const tx = useTx();
   const [revealed, setRevealed] = useState<BankDetails | null>(null);
   const reveal = useMutation({ mutationFn: (id: string) => supplierBankApi.reveal(id), onSuccess: setRevealed });
-  if (q.isLoading) return <p className="text-[13px] text-muted">{t("Loading bank accounts")}</p>;
-  if (q.isError || !q.data) return <p className="text-[13px] text-danger">{tx(supplierError(q.error))}</p>;
+  if (q.isLoading) return <p className="text-type-small text-muted">{t("Loading bank accounts")}</p>;
+  if (q.isError || !q.data) return <p className="text-type-small text-danger">{tx(supplierError(q.error))}</p>;
   const data = q.data;
   return (
     <>
       <LockNotice lock={data.payout_lock} />
       <ContactChanges changes={data.contact_changes} />
-      {data.items.length === 0 && <p className="text-[13px] text-muted">{t("No bank account on file.")}</p>}
+      {data.items.length === 0 && <p className="text-type-small text-muted">{t("No bank account on file.")}</p>}
       <ul className="flex flex-col gap-3">
         {data.items.map((a) => (
           <AccountCard key={a.id} account={a} onDecide={(action) => onDecide({ account: a, action })} onReveal={() => reveal.mutate(a.id)} revealing={reveal.isPending} />
         ))}
       </ul>
-      {reveal.isError && <p role="alert" className="mt-2 text-[13px] text-danger">{tx(supplierError(reveal.error))}</p>}
+      {reveal.isError && <p role="alert" className="mt-2 text-type-small text-danger">{tx(supplierError(reveal.error))}</p>}
       <Modal open={revealed !== null} onClose={() => setRevealed(null)} title={t("Bank details")}>
         {revealed && <DetailsList d={revealed} />}
       </Modal>
@@ -148,7 +148,7 @@ function LockNotice({ lock }: { lock: PayoutLock }) {
   const t = useT(MSG);
   if (lock.state !== "pending" && lock.state !== "locked") return null;
   return (
-    <div role="status" className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-warning-border bg-warning-soft px-4 py-3 text-[13px] text-body">
+    <div role="status" className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-warning-border bg-warning-soft px-4 py-3 text-type-small text-body">
       <Lock size={15} />
       {lock.state === "pending" ? (
         t("Payouts to this supplier are paused until the bank account change is decided.")
@@ -174,7 +174,7 @@ function AccountCard({
 }) {
   const t = useT(MSG);
   return (
-    <li className="flex flex-col gap-2 rounded-lg border border-line bg-card px-4 py-3 text-[13px] text-body">
+    <li className="flex flex-col gap-2 rounded-lg border border-line bg-card px-4 py-3 text-type-small text-body">
       <AccountHead a={a} />
       <AccountHistory a={a} />
       {a.approve_blocked === "contacts_recently_changed" && <p className="text-warning">{t("Approval closed: the person who entered this account, or you, changed the supplier's contacts recently. Another person checks the contacts against the contract and approves.")}</p>}
@@ -261,7 +261,7 @@ function DetailsList({ d }: { d: BankDetails }) {
     ["Bank address", d.bank_address],
   ] as const;
   return (
-    <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-x-3 gap-y-2 text-[13px]">
+    <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-x-3 gap-y-2 text-type-small">
       {rows.map(([label, value]) => (
         <div key={label} className="contents">
           <dt className="text-muted">{t(label)}</dt>
@@ -305,7 +305,7 @@ function EnterDrawer({ supplierRef, onClose, onDone }: { supplierRef: string; on
   return (
     <FormDrawer open onClose={onClose} title={t("Enter bank account")} submitLabel={t("Send for approval")} onSubmit={() => send.mutate()} busy={send.isPending} dirty={form !== EMPTY} error={tx(supplierError(send.error))}>
       <div className="flex flex-col gap-3">
-        <p className="text-[13px] text-muted">{t("The account is stored encrypted. It is used for payouts only after a second person approves it after a call-back, and once the payout pause has passed.")}</p>
+        <p className="text-type-small text-muted">{t("The account is stored encrypted. It is used for payouts only after a second person approves it after a call-back, and once the payout pause has passed.")}</p>
         {FIELDS.map((f) => (
           <Field key={f.key} label={t(f.label)} required={"required" in f && f.required}>
             <Input className={inputCls} maxLength={f.max} autoComplete="off" value={form[f.key] ?? ""} onChange={(e) => setForm((cur) => ({ ...cur, [f.key]: e.target.value }))} />

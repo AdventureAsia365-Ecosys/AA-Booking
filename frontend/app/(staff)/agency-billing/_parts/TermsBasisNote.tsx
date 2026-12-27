@@ -28,7 +28,7 @@ export function TermsBasisNote({ basis, className = "" }: { basis: TermsBasis | 
     ? t("Balance due {0} ({1} days before departure)", formatDay(basis.balance_due_on), basis.balance_days_before_departure)
     : t("Balance due {0} days before departure", basis.balance_days_before_departure);
   return (
-    <div className={`text-[13px] text-body ${className}`} data-testid="terms-basis">
+    <div className={`text-type-small text-body ${className}`} data-testid="terms-basis">
       <p className="text-xs font-medium uppercase tracking-wide text-muted">{t("Payment terms")}</p>
       <ul className="mt-1 flex flex-col gap-0.5">
         <li>

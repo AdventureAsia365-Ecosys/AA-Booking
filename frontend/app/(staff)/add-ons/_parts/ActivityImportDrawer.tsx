@@ -165,7 +165,7 @@ export function ActivityImportDrawer({ onClose }: { onClose: () => void }) {
       )}
       width={560}
     >
-      <p className="text-[13px] text-muted">
+      <p className="text-type-small text-muted">
         {t("A Contract sheet and one Activities row per activity: places, sale rules and net prices. Each row becomes an activity, a draft add-on and its rates in one draft contract.")}
       </p>
       <ActivitySupplierField
@@ -179,7 +179,7 @@ export function ActivityImportDrawer({ onClose }: { onClose: () => void }) {
       <LinkButton className="self-start" onClick={downloadTemplate}>
         <Download size={14} /> {t("Download the template")}
       </LinkButton>
-      <label className="flex flex-col gap-1.5 text-[13px] font-medium text-ink">
+      <label className="flex flex-col gap-1.5 text-type-small font-medium text-ink">
         {t("Filled activity sheet (.xlsx)")}
         <input
           type="file"

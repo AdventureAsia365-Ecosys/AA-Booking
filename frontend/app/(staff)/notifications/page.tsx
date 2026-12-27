@@ -142,7 +142,7 @@ export default function NotificationsPage() {
           </ul>
         )}
         {items.length > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line2 px-4 py-3 text-[13px] text-muted sm:px-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line2 px-4 py-3 text-type-small text-muted sm:px-5">
             <span>
               {t("Showing {0} notification{1}{2}", items.length, items.length === 1 ? "" : "s", q.hasNextPage ? t(", newest first") : "")}
             </span>
@@ -174,7 +174,7 @@ function NotificationRow({ n, onRead, busy }: { n: StaffNotification; onRead: (i
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <span className={`text-[14px] text-ink ${n.read ? "font-medium" : "font-semibold"}`}>{n.title ? localizeIsoDates(n.title) : tx(label)}</span>
+            <span className={`text-type-body text-ink ${n.read ? "font-medium" : "font-semibold"}`}>{n.title ? localizeIsoDates(n.title) : tx(label)}</span>
             {n.title && n.title !== label && <Pill dot={false}>{tx(label)}</Pill>}
             {!n.read && <span className="sr-only">{t("Unread")}</span>}
           </div>
@@ -182,7 +182,7 @@ function NotificationRow({ n, onRead, busy }: { n: StaffNotification; onRead: (i
             <DateText value={n.created_at} withTime />
           </span>
         </div>
-        {n.message && <NotificationMessage text={tx(n.message)} className="mt-1 block text-[13px] text-body" />}
+        {n.message && <NotificationMessage text={tx(n.message)} className="mt-1 block text-type-small text-body" />}
         {(target || !n.read) && (
           <div className="mt-3 flex flex-wrap gap-2">
             {target && (

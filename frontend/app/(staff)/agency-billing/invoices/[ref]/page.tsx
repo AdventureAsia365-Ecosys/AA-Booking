@@ -58,11 +58,11 @@ export default function AgencyInvoicePage() {
   const t = useT(MSG);
   const { ref } = useParams<{ ref: string }>();
   const q = useQuery({ queryKey: ["agency-billing", "invoice", ref], queryFn: () => agencyBillingApi.invoice(ref) });
-  if (q.isLoading) return <PageFrame title={t("Agency invoice")}><p className="text-[13px]">{t("Loading…")}</p></PageFrame>;
+  if (q.isLoading) return <PageFrame title={t("Agency invoice")}><p className="text-type-small">{t("Loading…")}</p></PageFrame>;
   if (q.isError || !q.data) {
     return (
       <PageFrame title={t("Agency invoice")} breadcrumbs={[{ label: t("Agency billing"), href: "/agency-billing" }]}>
-        <p className="text-[13px]">{q.isError ? errorText(q.error) : t("Not found")}</p>
+        <p className="text-type-small">{q.isError ? errorText(q.error) : t("Not found")}</p>
       </PageFrame>
     );
   }
@@ -163,13 +163,13 @@ function InvoiceView({ inv }: { inv: AgencyInvoiceDetail }) {
           <Fact label={t("Waiting approval")}><Money amount={inv.waiting} currency={inv.currency} /></Fact>
         </FactList>
         {inv.bill_to && (
-          <p className="mt-3 text-[13px]">
+          <p className="mt-3 text-type-small">
             {t("Bill to: {0}{1}{2}", inv.bill_to.legal_entity_name ?? inv.bill_to.agency_name ?? "", inv.bill_to.tax_id ? `, tax ID ${inv.bill_to.tax_id}` : "", inv.bill_to.billing_country ? `, ${inv.bill_to.billing_country}` : "")}
           </p>
         )}
         <TermsBasisNote basis={inv.terms_basis} className="mt-3" />
-        {inv.footer_wording && <p className="mt-2 text-[12px] text-muted">{inv.footer_wording}</p>}
-        {inv.void_reason && <p className="mt-2 text-[13px]">{t("Voided: {0}", inv.void_reason)}</p>}
+        {inv.footer_wording && <p className="mt-2 text-type-caption text-muted">{inv.footer_wording}</p>}
+        {inv.void_reason && <p className="mt-2 text-type-small">{t("Voided: {0}", inv.void_reason)}</p>}
         {draft && canWrite && (
           <div className="mt-3 flex flex-wrap items-end gap-3">
             <Field label={t("Due date (optional)")} hint={t("Empty: the agency's terms decide")}>
@@ -364,7 +364,7 @@ function PaymentsSection({ inv, onChange }: { inv: AgencyInvoiceDetail; onChange
       cell: ({ row }) => {
         const p = row.original;
         if (!canApprove || p.status !== "recorded") return p.reject_reason ?? null;
-        if (p.recorded_by === me.cis_user_id) return <span className="text-[12px] text-muted">{t("Another person approves")}</span>;
+        if (p.recorded_by === me.cis_user_id) return <span className="text-type-caption text-muted">{t("Another person approves")}</span>;
         return (
           <span className="flex gap-2">
             <Button size="sm" variant="primary" disabled={approve.isPending} onClick={() => approve.mutate(p)}>{t("Approve")}</Button>

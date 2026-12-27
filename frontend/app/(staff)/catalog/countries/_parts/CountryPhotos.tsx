@@ -61,7 +61,7 @@ export function CountryGallery({ c, canOpenCis, onPlace }: { c: CountryDetail; c
       }
     >
       {items.length === 0 ? (
-        <p className="text-[13px] text-muted2" data-testid="country-photos-empty">
+        <p className="text-type-small text-muted2" data-testid="country-photos-empty">
           {t("No CIS photos for {0} yet. Photos are added and matched to places in CIS; they show here as soon as CIS publishes them.", c.name)}
         </p>
       ) : (
@@ -150,7 +150,7 @@ function Lightbox({
             </>
           )}
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-type-small">
           <span className="min-w-0 truncate text-body">{p.caption ?? t("Tour photo")}</span>
           {p.destination_id && (
             <LinkButton onClick={() => onPlace(p.destination_id!)} style={{ gap: 4 }}>

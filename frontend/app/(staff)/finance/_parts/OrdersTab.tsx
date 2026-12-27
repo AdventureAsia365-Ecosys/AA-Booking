@@ -51,14 +51,14 @@ const COLUMNS: ColumnDef<SupplierOrder, unknown>[] = [
       </span>
     ),
   },
-  { id: "supplier", header: "Supplier", cell: ({ row }) => <span className="block max-w-[220px] truncate text-[13px]">{row.original.supplier.name}</span> },
+  { id: "supplier", header: "Supplier", cell: ({ row }) => <span className="block max-w-[220px] truncate text-type-small">{row.original.supplier.name}</span> },
   { id: "lines", header: "Lines", cell: ({ row }) => (typeof row.original.lines === "number" ? row.original.lines : row.original.lines.length) },
   {
     id: "net",
     header: "Net",
     cell: ({ row }) => {
       const amount = row.original.total_net ?? row.original.live_net;
-      return amount ? <Money amount={amount} currency={row.original.currency} className="text-[13px]" /> : "—";
+      return amount ? <Money amount={amount} currency={row.original.currency} className="text-type-small" /> : "—";
     },
   },
   { id: "sent", header: "Sent", cell: ({ row }) => (row.original.sent_at ? <DateText value={row.original.sent_at} /> : "—") },
@@ -186,19 +186,19 @@ const LINE_COLUMNS: ColumnDef<OrderLine, unknown>[] = [
       </span>
     ),
   },
-  { id: "what", header: "Service", cell: ({ row }) => <span className="block max-w-[220px] truncate text-[13px]">{row.original.item_description}</span> },
+  { id: "what", header: "Service", cell: ({ row }) => <span className="block max-w-[220px] truncate text-type-small">{row.original.item_description}</span> },
   { id: "day", header: "Day", cell: ({ row }) => (row.original.service_date ? <DateText value={row.original.service_date} /> : "—") },
   { id: "pax", header: "Pax", cell: ({ row }) => row.original.pax ?? "—" },
   {
     id: "net",
     header: "Net",
-    cell: ({ row }) => (row.original.net_amount ? <Money amount={row.original.net_amount} currency={row.original.net_currency ?? "USD"} className="text-[13px]" /> : "—"),
+    cell: ({ row }) => (row.original.net_amount ? <Money amount={row.original.net_amount} currency={row.original.net_currency ?? "USD"} className="text-type-small" /> : "—"),
   },
   {
     id: "answer",
     header: "Supplier answer",
     cell: ({ row }) => (
-      <span className="text-[13px]">
+      <span className="text-type-small">
         {row.original.status}
         {row.original.confirmation_ref ? ` · ${row.original.confirmation_ref}` : ""}
       </span>
@@ -228,11 +228,11 @@ function OrderDrawer({ orderRef, onClose }: { orderRef: string | null; onClose: 
   const o = q.data;
   return (
     <Drawer open={!!orderRef} onClose={onClose} width={760} title={o ? `${o.code} · ${o.supplier.name}` : t("Purchase order")}>
-      {q.isLoading && <p className="text-[13px] text-muted">{t("Loading…")}</p>}
-      {q.isError && <p className="text-[13px] text-danger">{tx(errorText(q.error, t("Could not load the order")))}</p>}
+      {q.isLoading && <p className="text-type-small text-muted">{t("Loading…")}</p>}
+      {q.isError && <p className="text-type-small text-danger">{tx(errorText(q.error, t("Could not load the order")))}</p>}
       {o && (
         <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-center gap-3 text-[13px] text-body">
+          <div className="flex flex-wrap items-center gap-3 text-type-small text-body">
             <StatePill state={o.state} />
             <span>{t("Service month")} {o.service_month.slice(0, 7)}</span>
             <span>
@@ -255,7 +255,7 @@ function OrderDrawer({ orderRef, onClose }: { orderRef: string | null; onClose: 
             </Pill>
           )}
           <div className="flex flex-wrap gap-2">
-            <a href={financeApi.documentHref(o.code)} target="_blank" rel="noreferrer" className="text-[13px] font-semibold text-accent-deep hover:underline">
+            <a href={financeApi.documentHref(o.code)} target="_blank" rel="noreferrer" className="text-type-small font-semibold text-accent-deep hover:underline">
               {t("Printable order")}
             </a>
             {canWrite && o.actions.send && (

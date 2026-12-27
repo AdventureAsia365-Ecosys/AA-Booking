@@ -89,10 +89,10 @@ export function DestinationPicker({
           role="listbox"
           className="absolute left-0 right-0 top-[calc(100%+4px)] z-20 max-h-64 overflow-y-auto rounded-md border border-line bg-card py-1 shadow-lg"
         >
-          {places.isLoading && <li className="px-3 py-2 text-[13px] text-muted">{t("Searching…")}</li>}
-          {places.isError && <li className="px-3 py-2 text-[13px] text-danger">{tx((places.error as Error).message)}</li>}
+          {places.isLoading && <li className="px-3 py-2 text-type-small text-muted">{t("Searching…")}</li>}
+          {places.isError && <li className="px-3 py-2 text-type-small text-danger">{tx((places.error as Error).message)}</li>}
           {!places.isLoading && !places.isError && items.length === 0 && (
-            <li className="px-3 py-2 text-[13px] text-muted">{t("No CIS place matches{0}.", country ? t(" in this country") : "")}</li>
+            <li className="px-3 py-2 text-type-small text-muted">{t("No CIS place matches{0}.", country ? t(" in this country") : "")}</li>
           )}
           {items.map((p) => (
             <li key={p.destination_id} role="presentation">

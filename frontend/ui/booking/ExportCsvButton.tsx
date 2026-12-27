@@ -8,7 +8,7 @@
 import { Download } from "lucide-react";
 import { downloadCsv, toCsv } from "../core/csv";
 import { safeCsvColumns } from "./csvCell";
-import { K, RADIUS, sans } from "../core/tokens";
+import { K, RADIUS, sans, TYPE } from "../core/tokens";
 
 export function ExportCsvButton<T>({
   rows,
@@ -37,7 +37,7 @@ export function ExportCsvButton<T>({
         border: `1px solid ${K.line}`,
         background: K.card,
         color: K.ink3,
-        fontSize: 12,
+        fontSize: TYPE.caption,
         fontWeight: 600,
         cursor: off ? "default" : "pointer",
         opacity: off ? 0.5 : 1,

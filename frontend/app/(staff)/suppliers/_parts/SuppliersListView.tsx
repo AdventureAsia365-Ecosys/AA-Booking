@@ -186,7 +186,7 @@ const COLUMNS: ColumnDef<Supplier, unknown>[] = [
       // a full date ("28 Sept 2026": rows older than 7 days, most of Dev). Full name and e-mail in the tooltips.
       return (
         <span className="flex min-w-0 max-w-[240px] flex-col md:max-w-[200px]">
-          <span className="truncate text-[13.5px] font-medium text-ink" title={row.original.company_name}>
+          <span className="truncate text-type-body font-medium text-ink" title={row.original.company_name}>
             {row.original.company_name}
           </span>
           <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
@@ -214,7 +214,7 @@ const COLUMNS: ColumnDef<Supplier, unknown>[] = [
           sub={row.original.contact_name ? row.original.contact_email : null}
         />
       ) : (
-        <span className="text-[13px] text-muted">—</span>
+        <span className="text-type-small text-muted">—</span>
       ),
   },
   {
@@ -222,10 +222,10 @@ const COLUMNS: ColumnDef<Supplier, unknown>[] = [
     header: "Contracts",
     meta: { compact: "drawer" }, // AA-996: a count, in the details drawer below 1200 px (with Updated)
     accessorKey: "contracts_in_force",
-    cell: ({ row }) => <span className="bk-tabular text-[13px]">{row.original.contracts_in_force}</span>,
+    cell: ({ row }) => <span className="bk-tabular text-type-small">{row.original.contracts_in_force}</span>,
   },
   { id: "status", header: "Status", accessorKey: "status", cell: ({ row }) => <SupplierStatusBadge status={row.original.status} /> },
-  { id: "updated", header: "Updated", meta: { compact: "drawer" }, accessorKey: "updated_at", cell: ({ row }) => <DateText value={row.original.updated_at} relative className="whitespace-nowrap text-[13px] text-muted" /> },
+  { id: "updated", header: "Updated", meta: { compact: "drawer" }, accessorKey: "updated_at", cell: ({ row }) => <DateText value={row.original.updated_at} relative className="whitespace-nowrap text-type-small text-muted" /> },
 ];
 
 /** AA-1158 My work "Suppliers to activate": `approvable=me` lists the pending ones the caller may activate now. */
@@ -282,7 +282,7 @@ function ListActions({ canWrite }: { canWrite: boolean }) {
       {canWrite && (
         <Link
           href="/suppliers/new"
-          className="inline-flex items-center gap-1.5 rounded-full border border-accent bg-accent px-4 py-2 text-[13px] font-semibold uppercase tracking-[0.04em] text-on-accent hover:bg-accent-deep"
+          className="inline-flex items-center gap-1.5 rounded-full border border-accent bg-accent px-4 py-2 text-type-small font-semibold uppercase tracking-[0.04em] text-on-accent hover:bg-accent-deep"
         >
           <Plus size={15} /> {t("Add supplier")}
         </Link>

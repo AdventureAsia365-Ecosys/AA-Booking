@@ -170,11 +170,11 @@ function RoleDrawer({
       dirty={role !== staff.role}
       error={tx(error)}
     >
-      <p className="text-[13px] text-muted">
+      <p className="text-type-small text-muted">
         {t("Role of")} <span className="font-medium text-ink">{staff.name ?? staff.email ?? staff.cis_user_id}</span> {t("in Booking. Their CIS role ({0}) is managed in CIS and does not change here.", staff.cis_role ? tx(cisRoleLabel(staff.cis_role)) : t("unknown"))}
       </p>
       <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1 text-[13px] font-medium text-ink">{t("Booking role")}</legend>
+        <legend className="mb-1 text-type-small font-medium text-ink">{t("Booking role")}</legend>
         {roleChoices(staff.role).map((r) => {
           const disabled = self && r !== "admin";
           return (
@@ -186,7 +186,7 @@ function RoleDrawer({
             >
               <Radio name="role" value={r} checked={role === r} disabled={disabled} onChange={() => setRole(r)} style={{ marginTop: 4 }} />
               <span>
-                <span className="block text-[13px] font-semibold text-ink">{tx(ROLE_LABEL[r])}</span>
+                <span className="block text-type-small font-semibold text-ink">{tx(ROLE_LABEL[r])}</span>
                 <span className="block text-xs text-muted">{tx(ROLE_HELP[r])}</span>
               </span>
             </label>

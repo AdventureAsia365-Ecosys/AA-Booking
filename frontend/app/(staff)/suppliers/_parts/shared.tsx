@@ -53,7 +53,7 @@ export function CategoryChips({ categories }: { categories: SupplierCategory[] }
   return (
     <span className="inline-flex flex-wrap gap-1">
       {categories.map((c) => (
-        <span key={c} className="rounded-full border border-line bg-panel px-2 py-0.5 text-[11.5px] font-medium text-body">
+        <span key={c} className="rounded-full border border-line bg-panel px-2 py-0.5 text-type-caption font-medium text-body">
           {tx(CATEGORY_LABEL[c] ?? c)}
         </span>
       ))}

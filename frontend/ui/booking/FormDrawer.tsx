@@ -73,7 +73,7 @@ export function FormDrawer({
       >
         {children}
         {(error || fieldErrors.length > 0) && (
-          <div role="alert" className="rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-[13px] text-danger">
+          <div role="alert" className="rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-type-small text-danger">
             {error && <p>{tx(error)}</p>}
             {fieldErrors.length > 0 && (
               <ul className="mt-1 list-disc pl-4">

@@ -147,7 +147,7 @@ function useCustomColumns(
       id: "capabilities",
       header: t("Capabilities"),
       cell: ({ row }) => (
-        <span className="block max-w-[320px] truncate text-[13px] text-body" title={row.original.capabilities.join(", ")}>
+        <span className="block max-w-[320px] truncate text-type-small text-body" title={row.original.capabilities.join(", ")}>
           {t("{0} capabilities", row.original.capabilities.length)}
         </span>
       ),
@@ -190,7 +190,7 @@ function BuiltInTable({ roles, loading }: { roles: BuiltIn[]; loading: boolean }
       id: "capabilities",
       header: t("Capabilities"),
       cell: ({ row }) => (
-        <span className="block max-w-[480px] truncate text-[13px] text-body" title={row.original.capabilities.join(", ")}>
+        <span className="block max-w-[480px] truncate text-type-small text-body" title={row.original.capabilities.join(", ")}>
           {row.original.capabilities.join(", ")}
         </span>
       ),

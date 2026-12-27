@@ -41,7 +41,7 @@ function AssignBody({ c, onClose }: { c: TripCaseDetail; onClose: () => void }) 
       <Field label={t("Sales rep")} hint={t("The new rep gets a notification. Choose Unassigned to release the case.")}>
         <StaffSelect value={rep} onChange={setRep} />
       </Field>
-      {assign.isError && <p className="text-[13px] text-danger">{tx(friendlyError(assign.error))}</p>}
+      {assign.isError && <p className="text-type-small text-danger">{tx(friendlyError(assign.error))}</p>}
       <div className="flex justify-end gap-2">
         <Button variant="ghost" onClick={onClose} disabled={assign.isPending}>
           {t("Cancel")}

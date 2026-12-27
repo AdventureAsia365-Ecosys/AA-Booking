@@ -46,12 +46,12 @@ export function DetailsDrawer({ code, n, title, notes, onClose }: { code: string
       fieldErrors={err?.fieldErrors ?? []}
     >
       <label className="flex flex-col gap-1.5">
-        <span className="text-[13px] font-medium text-ink">{tr("Proposal title")}</span>
+        <span className="text-type-small font-medium text-ink">{tr("Proposal title")}</span>
         <Input value={t} maxLength={200} onChange={(e) => setT(e.target.value)} placeholder={tr("e.g. Vietnam north to south, family pace")} className={cls} />
         <span className="text-xs text-muted">{tr("Shown to the customer as the proposal name. A title cannot be cleared once set.")}</span>
       </label>
       <label className="flex flex-col gap-1.5">
-        <span className="text-[13px] font-medium text-ink">{tr("Internal notes")}</span>
+        <span className="text-type-small font-medium text-ink">{tr("Internal notes")}</span>
         <Textarea value={nt} rows={6} maxLength={10_000} onChange={(e) => setNt(e.target.value)} className={cls} />
       </label>
     </FormDrawer>

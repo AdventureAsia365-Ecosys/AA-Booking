@@ -31,9 +31,9 @@ function Field({ label, error, children, className = "" }: { label: string; erro
   const tx = useTx();
   return (
     <label className={`flex min-w-0 flex-col gap-1 ${className}`}>
-      <span className="text-[12px] font-medium text-ink">{tx(label)}</span>
+      <span className="text-type-caption font-medium text-ink">{tx(label)}</span>
       {children}
-      {error && <span className="text-[11.5px] text-danger">{tx(error)}</span>}
+      {error && <span className="text-type-caption text-danger">{tx(error)}</span>}
     </label>
   );
 }
@@ -68,7 +68,7 @@ export function PriceMatrixEditor({
   return (
     <fieldset className="flex flex-col gap-3" aria-label={t("Price matrix")}>
       <legend className="mb-1 flex w-full items-baseline justify-between gap-3">
-        <span className="text-[13px] font-medium text-ink">{t("Price matrix")}</span>
+        <span className="text-type-small font-medium text-ink">{t("Price matrix")}</span>
         <span className="text-xs text-muted">{t("Per person")}</span>
       </legend>
       <p className="-mt-1 text-xs text-muted">
@@ -78,7 +78,7 @@ export function PriceMatrixEditor({
         <p className="-mt-1 text-xs text-muted">{t("The dates of a row stay between {0} and {1}, the travel dates of this version.", formatDay(firstDay), formatDay(lastDay))}</p>
       )}
       {rows.length === 0 && (
-        <p className="rounded-md border border-dashed border-line px-3 py-4 text-center text-[13px] text-muted">{t("No prices yet. Add the first row.")}</p>
+        <p className="rounded-md border border-dashed border-line px-3 py-4 text-center text-type-small text-muted">{t("No prices yet. Add the first row.")}</p>
       )}
       {rows.map((r, i) => {
         const last = saved.find((x) => `row-${x.position}` === r.key);
@@ -87,7 +87,7 @@ export function PriceMatrixEditor({
         return (
           <div key={r.key} className={`rounded-md border bg-card p-3 ${rowError ? "border-danger-border" : "border-line"}`} data-testid="price-row">
             <div className="mb-2 flex items-center justify-between gap-2">
-              <span className="min-w-0 truncate text-[12.5px] font-semibold text-ink">
+              <span className="min-w-0 truncate text-type-small font-semibold text-ink">
                 {t("Row {0}", i + 1)}
                 <span className="font-normal text-muted">
                   {" "}

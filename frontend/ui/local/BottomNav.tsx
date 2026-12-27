@@ -7,7 +7,7 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { Bell, Briefcase, Handshake, LayoutGrid, Menu } from "lucide-react";
-import { K } from "../core/tokens";
+import { K, TYPE } from "../core/tokens";
 import { navActive } from "./nav";
 import { useStaff } from "./StaffContext";
 import { canSeePage } from "@/lib/rbac";
@@ -43,13 +43,13 @@ export function BottomNav({ onOpenMore }: { onOpenMore: () => void }) {
             style={bnBtn(active)}
           >
             <Icon size={20} />
-            <span style={{ fontSize: 10.5, fontWeight: active ? 600 : 500 }}>{tx(it.label)}</span>
+            <span style={{ fontSize: TYPE.caption, fontWeight: active ? 600 : 500 }}>{tx(it.label)}</span>
           </button>
         );
       })}
       <button onClick={onOpenMore} aria-label={t("More navigation")} style={bnBtn(false)}>
         <Menu size={20} />
-        <span style={{ fontSize: 10.5, fontWeight: 500 }}>{t("More")}</span>
+        <span style={{ fontSize: TYPE.caption, fontWeight: 500 }}>{t("More")}</span>
       </button>
     </nav>
   );

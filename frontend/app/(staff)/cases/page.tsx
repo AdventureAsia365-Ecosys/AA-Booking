@@ -261,7 +261,7 @@ const CASE_COLUMNS: ColumnDef<TripCaseListItem, unknown>[] = [
     meta: { priority: 2 },
     accessorKey: "trip_title",
     cell: ({ row }) => (
-      <span className="block max-w-[280px] text-[13px] text-body md:max-w-[130px] min-[1200px]:max-w-[170px]">
+      <span className="block max-w-[280px] text-type-small text-body md:max-w-[130px] min-[1200px]:max-w-[170px]">
         <span className="block truncate" title={row.original.trip_title ?? undefined}>
           {row.original.trip_title ?? <Phrase text="Custom trip" />}
         </span>
@@ -285,7 +285,7 @@ const CASE_COLUMNS: ColumnDef<TripCaseListItem, unknown>[] = [
       const sub = [r.duration_days ? daysText(r.duration_days) : null, r.pax ? `${r.pax} pax` : null].filter(Boolean).join(" · ");
       if (!r.start_date) {
         return (
-          <span className="text-[13px] text-muted">
+          <span className="text-type-small text-muted">
             {r.duration_days ? <span className="whitespace-nowrap"><Phrase text={daysText(r.duration_days)} /></span> : "—"}
             {r.duration_days ? <span className="block text-xs"><Phrase text="no date yet" /></span> : null}
             {r.pax ? <span className="block text-xs"><Phrase text={`${r.pax} pax`} /></span> : null}
@@ -293,7 +293,7 @@ const CASE_COLUMNS: ColumnDef<TripCaseListItem, unknown>[] = [
         );
       }
       return (
-        <span className="text-[13px] text-body">
+        <span className="text-type-small text-body">
           <DateText value={r.start_date} className="whitespace-nowrap" />
           {r.trip_end_date && (
             <>
@@ -330,10 +330,10 @@ const CASE_COLUMNS: ColumnDef<TripCaseListItem, unknown>[] = [
     accessorFn: (r) => r.assignees.find((a) => a.role === "sales")?.name ?? "",
     cell: ({ row }) => {
       const sales = row.original.assignees.find((a) => a.role === "sales");
-      if (!sales) return <span className="text-[13px] text-muted"><Phrase text="Unassigned" /></span>;
+      if (!sales) return <span className="text-type-small text-muted"><Phrase text="Unassigned" /></span>;
       const name = sales.name ?? sales.cis_user_id;
       return (
-        <span className="block text-[13px] text-body md:max-w-[90px] md:truncate" title={name}>
+        <span className="block text-type-small text-body md:max-w-[90px] md:truncate" title={name}>
           {name}
         </span>
       );

@@ -37,7 +37,7 @@ export function NoHotelNights({ sourceId, canEdit }: { sourceId: string; canEdit
   const meta = OPERABLE_META[data.status];
   return (
     <section className="flex flex-col gap-2 border-t border-line pt-3" data-testid="no-hotel-nights">
-      <h3 className="flex flex-wrap items-center gap-2 text-[13px] font-semibold text-ink">
+      <h3 className="flex flex-wrap items-center gap-2 text-type-small font-semibold text-ink">
         {t("Can agencies buy it?")} <Pill tone={meta.tone} dot={false}>{tx(meta.label)}</Pill>
       </h3>
       <ul className="flex flex-col gap-0.5 text-xs" data-testid="operability-findings">
@@ -146,7 +146,7 @@ function NightsForm({ data, sourceId, canEdit }: { data: Operability; sourceId: 
   const changed = !sameNights(draft, data.no_hotel_nights);
   const shown = open || changed;
   return (
-    <div className="flex flex-col gap-2 text-[13px]">
+    <div className="flex flex-col gap-2 text-type-small">
       {!changed && (
         <NightsSummary marked={nightsText(data.no_hotel_nights)} canEdit={canEdit} shown={shown} onToggle={() => setOpen((o) => !o)} />
       )}

@@ -119,7 +119,7 @@ export function ServiceFormDrawer({
       fieldErrors={fe}
       width={560}
     >
-      <p className="text-[13px] text-muted">
+      <p className="text-type-small text-muted">
         {tr("What Booking buys from the supplier. The title is for staff; the text customers read is written in CIS.")}
       </p>
       <ServiceCisContent service={service} />
@@ -170,7 +170,7 @@ export function ServiceFormDrawer({
       </FormField>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-1.5">
-          <span className="text-[13px] font-medium text-ink">{tr("City / place")}</span>
+          <span className="text-type-small font-medium text-ink">{tr("City / place")}</span>
           <DestinationPicker
             value={place ?? (placeId ? { id: placeId, name: tr("Place not readable now"), country: "CIS" } : null)}
             country={form.country_code}

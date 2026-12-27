@@ -204,7 +204,7 @@ function Price({ row }: { row: WorkbenchItem }) {
     );
   }
   return (
-    <span className="flex flex-col gap-0.5 text-[13px] text-muted">
+    <span className="flex flex-col gap-0.5 text-type-small text-muted">
       {t("noPrice")}
       {row.reference && (
         <span className="break-words text-xs">
@@ -340,7 +340,7 @@ function Workbench() {
         return (
           <span className="flex flex-col items-start gap-1">
             <Pill tone={STEP_TONE[r.next_step] ?? "warning"}>{t(`step_${r.next_step}` as MessageKey) as string}</Pill>
-            <span className="flex flex-wrap gap-x-3 gap-y-2 text-[13px]">
+            <span className="flex flex-wrap gap-x-3 gap-y-2 text-type-small">
               {served && (
                 <LinkButton
                   onClick={(e) => {
@@ -427,7 +427,7 @@ function Workbench() {
       {/* AA-1446: the versions ending soon (?ending_versions=all, the Today row "Price versions ending"). */}
       <EndingVersions onOpen={(tourKey, version) => setMany({ ...drawerQuery({ tourKey, tab: "versions", version }), ...keepPage })} />
       {data && data.rules.length === 0 && (
-        <div className="rounded-lg border border-danger-border bg-danger-soft px-4 py-3 text-[13px] text-body" role="status">
+        <div className="rounded-lg border border-danger-border bg-danger-soft px-4 py-3 text-type-small text-body" role="status">
           {t("noRule")}{" "}
           <Link href="/pricing/rules" className="font-semibold text-accent-deep hover:underline">
             {t("openRules")}
@@ -435,7 +435,7 @@ function Workbench() {
         </div>
       )}
       {!!data?.degraded.length && (
-        <div className="rounded-lg border border-accent-border bg-accent-tint px-4 py-3 text-[13px] text-body" role="status">
+        <div className="rounded-lg border border-accent-border bg-accent-tint px-4 py-3 text-type-small text-body" role="status">
           {t("degraded")}
         </div>
       )}
@@ -503,7 +503,7 @@ function Workbench() {
               act.mutate({ action, keys }, { onSuccess: () => clearSelection() });
             return (
               <div className="flex flex-wrap items-center gap-2" data-testid="workbench-bulk">
-                <span className="text-[13px] text-muted">{t("selected", keys.length)}</span>
+                <span className="text-type-small text-muted">{t("selected", keys.length)}</span>
                 <Button size="sm" variant="primary" disabled={act.isPending} onClick={() => run("make_sellable")}>
                   {t("actMakeSellable")}
                 </Button>

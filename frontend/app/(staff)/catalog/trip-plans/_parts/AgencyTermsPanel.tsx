@@ -119,11 +119,11 @@ function TourTermsList({ sourceId }: { sourceId: string }) {
     <div>
       <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted">{tr("Deposit and balance")}</p>
       {q.isError ? (
-        <p className="text-[13px] text-danger">{tr("The tour terms could not be loaded.")}</p>
+        <p className="text-type-small text-danger">{tr("The tour terms could not be loaded.")}</p>
       ) : !q.data?.items.length ? (
-        <p className="text-[13px] text-muted">{tr("No tour terms: the agency's terms or AA's default apply.")}</p>
+        <p className="text-type-small text-muted">{tr("No tour terms: the agency's terms or AA's default apply.")}</p>
       ) : (
-        <ul className="flex flex-col divide-y divide-line2 text-[13px]">
+        <ul className="flex flex-col divide-y divide-line2 text-type-small">
           {q.data.items.map((t) => (
             <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
               <span>

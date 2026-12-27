@@ -51,7 +51,7 @@ export function CisPhoto({
         data-cis-photo="none"
         className={`grid place-items-center overflow-hidden bg-panel bg-gradient-to-br from-panel to-line/60 text-muted2 ${className}`}
       >
-        {fallbackLabel && <span className="select-none px-1 text-center text-[11px] font-semibold uppercase tracking-[0.08em]">{tx(fallbackLabel)}</span>}
+        {fallbackLabel && <span className="select-none px-1 text-center text-type-caption font-semibold uppercase tracking-[0.08em]">{tx(fallbackLabel)}</span>}
       </span>
     );
   }

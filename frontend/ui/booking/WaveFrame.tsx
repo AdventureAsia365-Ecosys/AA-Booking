@@ -33,7 +33,7 @@ export interface WaveFrameProps {
 function Ghost({ label }: { label: string }) {
   const tx = useTx();
   return (
-    <span className="inline-flex h-9 items-center rounded-md border border-dashed border-line px-3 text-[13px] text-muted2">
+    <span className="inline-flex h-9 items-center rounded-md border border-dashed border-line px-3 text-type-small text-muted2">
       {tx(label)}
     </span>
   );
@@ -59,7 +59,7 @@ export function WaveFrame(p: WaveFrameProps) {
         <span
           key={a}
           aria-disabled="true"
-          className="inline-flex cursor-not-allowed items-center rounded-full border border-line px-4 py-2 text-[12px] font-semibold uppercase tracking-[0.06em] text-muted2"
+          className="inline-flex cursor-not-allowed items-center rounded-full border border-line px-4 py-2 text-type-caption font-semibold uppercase tracking-[0.06em] text-muted2"
         >
           {a}
         </span>
@@ -74,8 +74,8 @@ export function WaveFrame(p: WaveFrameProps) {
         <div className="aa-kpi-grid grid grid-cols-2 gap-4 md:grid-cols-4">
           {p.kpis.map((k) => (
             <div key={k} className="rounded-lg border border-dashed border-line bg-card p-5">
-              <p className="text-[13px] text-muted">{k}</p>
-              <p className="mt-2 font-display text-[28px] font-semibold leading-none text-muted2">—</p>
+              <p className="text-type-small text-muted">{k}</p>
+              <p className="mt-2 font-display text-type-metric font-semibold leading-none text-muted2">—</p>
             </div>
           ))}
         </div>
@@ -85,7 +85,7 @@ export function WaveFrame(p: WaveFrameProps) {
           {p.tabs.map((t, i) => (
             <span
               key={t}
-              className={`-mb-px border-b-2 pb-2 text-[13px] ${
+              className={`-mb-px border-b-2 pb-2 text-type-small ${
                 i === 0 ? "border-accent font-semibold text-accent-deep" : "border-transparent text-muted2"
               }`}
             >
@@ -107,7 +107,7 @@ export function WaveFrame(p: WaveFrameProps) {
             <div className="overflow-x-auto border-b border-line2 bg-panel">
               <div className="flex min-w-max gap-6 px-5 py-2.5">
                 {p.columns.map((c) => (
-                  <span key={c} className="min-w-[96px] text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">
+                  <span key={c} className="min-w-[96px] text-type-caption font-semibold uppercase tracking-[0.06em] text-muted">
                     {c}
                   </span>
                 ))}
@@ -126,7 +126,7 @@ export function WaveFrame(p: WaveFrameProps) {
             <div className="flex flex-col gap-5">
               {p.sections.slice(1).map((s) => (
                 <Section key={s} title={s}>
-                  <p className="text-[13px] text-muted2">{tr("Available in wave {0}.", p.wave)}</p>
+                  <p className="text-type-small text-muted2">{tr("Available in wave {0}.", p.wave)}</p>
                 </Section>
               ))}
             </div>

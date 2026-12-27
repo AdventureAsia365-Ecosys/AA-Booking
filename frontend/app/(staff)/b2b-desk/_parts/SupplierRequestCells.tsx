@@ -36,7 +36,7 @@ export function AskedLine({ r }: { r: SupplierRequestRow }) {
     a.more > 0 && <span key="more">{t("+{0} more", a.more)}</span>,
   ].filter(Boolean);
   return (
-    <span className="flex flex-wrap items-center gap-x-1 text-[13px] text-body [overflow-wrap:anywhere]" data-testid="supplier-request-asked">
+    <span className="flex flex-wrap items-center gap-x-1 text-type-small text-body [overflow-wrap:anywhere]" data-testid="supplier-request-asked">
       {parts.map((p, i) => (
         <Fragment key={i}>
           {i > 0 && <span aria-hidden="true" className="text-muted2">·</span>}

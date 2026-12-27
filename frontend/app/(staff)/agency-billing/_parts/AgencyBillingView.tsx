@@ -471,7 +471,7 @@ function PaymentsTab() {
       cell: ({ row }) => {
         const p = row.original;
         if (!canApprove || p.status !== "recorded") return null;
-        if (p.recorded_by === me.cis_user_id && !self.approve) return <span className="text-[12px] text-muted">{t("Another person approves")}</span>;
+        if (p.recorded_by === me.cis_user_id && !self.approve) return <span className="text-type-caption text-muted">{t("Another person approves")}</span>;
         if (p.recorded_by === me.cis_user_id) {
           // AA-1158: the business owner approves a payment she recorded (flagged); a rejection stays two-person.
           return <Button size="sm" variant="primary" disabled={approve.isPending} title={t("Recorded as a business-owner self-approval")} onClick={() => approve.mutate(p)}>{t("Approve")}</Button>;

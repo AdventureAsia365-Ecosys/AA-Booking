@@ -28,13 +28,13 @@ export function CisField({
   const empty = children === null || children === undefined || children === "";
   return (
     <div className={`flex min-w-0 flex-col gap-1.5 ${wide ? "sm:col-span-2" : ""}`}>
-      <span className="flex items-center gap-1.5 text-[13px] font-medium text-ink">
+      <span className="flex items-center gap-1.5 text-type-small font-medium text-ink">
         {tx(label)}
         <Lock size={12} className="text-muted2" aria-label={t("Read-only, from CIS")} />
       </span>
       <div
         aria-readonly="true"
-        className={`rounded-md border border-line bg-panel px-3 text-[13px] text-body ${
+        className={`rounded-md border border-line bg-panel px-3 text-type-small text-body ${
           multiline ? "max-h-40 overflow-y-auto whitespace-pre-line break-words py-2" : "flex min-h-10 items-center truncate"
         }`}
       >
@@ -68,7 +68,7 @@ export function CisFieldset({
     <section className="flex flex-col gap-3 rounded-lg border border-line p-4" aria-label={t("{0} from CIS", title)}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="flex items-center gap-2">
-          <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">{tx(title)}</span>
+          <span className="text-type-caption font-semibold uppercase tracking-[0.08em] text-muted">{tx(title)}</span>
           <FromCisTag />
         </span>
         {editPath && <ManagedInCisLink path={editPath} label={tx(editLabel)} />}

@@ -41,7 +41,7 @@ export function SupplierBookingsTab({ s }: { s: SupplierDetail }) {
       cell: ({ row }) => (
         <Link
           href={`/cases/${encodeURIComponent(row.original.trip_case.code)}?tab=suppliers`}
-          className="text-[13px] font-medium text-accent-deep hover:underline"
+          className="text-type-small font-medium text-accent-deep hover:underline"
         >
           {row.original.trip_case.code}
         </Link>
@@ -53,7 +53,7 @@ export function SupplierBookingsTab({ s }: { s: SupplierDetail }) {
       accessorFn: (r) => r.item_description,
       cell: ({ row }) => (
         <span className="flex min-w-0 flex-col md:max-w-[280px]">
-          <span className="truncate text-[13px] text-ink" title={tx(row.original.item_description)}>
+          <span className="truncate text-type-small text-ink" title={tx(row.original.item_description)}>
             {tx(row.original.item_description)}
           </span>
           <span className="text-xs text-muted">{row.original.code}</span>
@@ -65,7 +65,7 @@ export function SupplierBookingsTab({ s }: { s: SupplierDetail }) {
       header: t("Service date"),
       accessorFn: (r) => r.service_date ?? "",
       cell: ({ row }) =>
-        row.original.service_date ? <DateText value={row.original.service_date} className="text-[13px]" /> : <span className="text-muted">—</span>,
+        row.original.service_date ? <DateText value={row.original.service_date} className="text-type-small" /> : <span className="text-muted">—</span>,
     },
     {
       id: "net",

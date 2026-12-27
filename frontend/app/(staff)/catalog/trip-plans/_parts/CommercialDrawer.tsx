@@ -156,7 +156,7 @@ export function CommercialDrawer({ plan, onClose }: { plan: TripPlanDetail; onCl
       fieldErrors={fe}
       width={640}
     >
-      <p className="text-[13px] text-muted">
+      <p className="text-type-small text-muted">
         {t("Booking-owned fields of")} <span className="font-medium text-ink">{tx(plan.title)}</span>{t(". The tour itself (title, days, photos, inclusions) is edited in CIS.")}
       </p>
       <CisFieldset
@@ -188,7 +188,7 @@ export function CommercialDrawer({ plan, onClose }: { plan: TripPlanDetail; onCl
           onChange={(e) => setForm({ ...form, sellable: e.target.checked })}
         />
         <span>
-          <span className="block text-[13px] font-medium text-ink">{t("Sellable")}</span>
+          <span className="block text-type-small font-medium text-ink">{t("Sellable")}</span>
           <span className="block text-xs text-muted">{t("Sales can start trip cases from this plan. Untick to mark it not for sale.")}</span>
         </span>
       </label>
@@ -248,13 +248,13 @@ export function CommercialDrawer({ plan, onClose }: { plan: TripPlanDetail; onCl
       </FormField>
       {canPrice &&
         (prices.isLoading ? (
-          <p className="text-[13px] text-muted">{t("Loading the price matrix…")}</p>
+          <p className="text-type-small text-muted">{t("Loading the price matrix…")}</p>
         ) : prices.isError ? (
-          <p className="text-[13px] text-danger">{t("The price matrix could not be loaded. Save the other fields, then reopen.")}</p>
+          <p className="text-type-small text-danger">{t("The price matrix could not be loaded. Save the other fields, then reopen.")}</p>
         ) : (
           <>
           {prices.data && <PriceChainPanel sourceId={plan.source_id} matrix={prices.data} dirty={false} />}
-          <p className="text-[13px] text-body" data-testid="price-versions-link">
+          <p className="text-type-small text-body" data-testid="price-versions-link">
             {t("Prices change through price versions: a draft, a reason, and a second person approves it.")}{" "}
             <Link
               href={drawerHref(plan.source_id, "versions")}
@@ -266,7 +266,7 @@ export function CommercialDrawer({ plan, onClose }: { plan: TripPlanDetail; onCl
           </>
         ))}
       <fieldset className="flex flex-col gap-1.5">
-        <legend className="mb-1.5 text-[13px] font-medium text-ink">{t("Price hint")}</legend>
+        <legend className="mb-1.5 text-type-small font-medium text-ink">{t("Price hint")}</legend>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_96px_132px]">
           <Input
             aria-label={t("Price hint amount")}

@@ -20,7 +20,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ChevronsLeft, ChevronsRight, LogOut } from "lucide-react";
-import { K, alpha, sans, serif } from "../core/tokens";
+import { K, alpha, sans, serif, TYPE } from "../core/tokens";
 import { LOGO_SRC } from "../core/brand";
 import { SETTINGS_ENTRY, navActive, visibleGroups, type NavEntry } from "./nav";
 import { useNavGroups, useSidebarCollapsed } from "../core/useSidebar";
@@ -139,7 +139,7 @@ export function Sidebar({ onNavigate, drawerOpen = false }: { onNavigate?: () =>
               style={{
                 display: "block",
                 fontFamily: serif,
-                fontSize: 14,
+                fontSize: TYPE.body,
                 fontWeight: 500,
                 color: "var(--aa-side-title)",
                 letterSpacing: "-0.01em",
@@ -154,7 +154,7 @@ export function Sidebar({ onNavigate, drawerOpen = false }: { onNavigate?: () =>
             <span
               style={{
                 display: "block",
-                fontSize: 9.5,
+                fontSize: TYPE.caption,
                 textTransform: "uppercase",
                 letterSpacing: "0.18em",
                 color: K.accent,
@@ -236,7 +236,7 @@ export function Sidebar({ onNavigate, drawerOpen = false }: { onNavigate?: () =>
               // sideTitle, not the accent: accent on its own 22 % tint over the dark sidebar was 4.04:1 in the light
               // theme (axe color-contrast).
               color: K.sideTitle,
-              fontSize: 12,
+              fontSize: TYPE.caption,
               fontWeight: 700,
               fontFamily: sans,
             }}
@@ -247,7 +247,7 @@ export function Sidebar({ onNavigate, drawerOpen = false }: { onNavigate?: () =>
             <span
               style={{
                 display: "block",
-                fontSize: 12.5,
+                fontSize: TYPE.small,
                 fontWeight: 600,
                 color: "var(--aa-side-title)",
                 whiteSpace: "nowrap",
@@ -257,7 +257,7 @@ export function Sidebar({ onNavigate, drawerOpen = false }: { onNavigate?: () =>
             >
               {name}
             </span>
-            <span style={{ display: "block", fontSize: 11, color: "var(--aa-side-text2)" }}>{tx(roleLabel)}</span>
+            <span style={{ display: "block", fontSize: TYPE.caption, color: "var(--aa-side-text2)" }}>{tx(roleLabel)}</span>
           </span>
           <button
             className="aa-sidebar-label"
@@ -296,7 +296,7 @@ export function Sidebar({ onNavigate, drawerOpen = false }: { onNavigate?: () =>
             background: "transparent",
             color: "var(--aa-side-text2)",
             cursor: "pointer",
-            fontSize: 12,
+            fontSize: TYPE.caption,
             fontFamily: sans,
           }}
         >
@@ -326,7 +326,7 @@ function NavItem({ entry, active, onClick }: { entry: NavEntry; active: boolean;
         border: active ? "1px solid rgba(255,255,255,0.06)" : "1px solid transparent",
         background: active ? "var(--aa-side-panel)" : "transparent",
         color: active ? K.accent : "var(--aa-side-text)",
-        fontSize: 13,
+        fontSize: TYPE.small,
         fontWeight: active ? 600 : 500,
         cursor: "pointer",
         textAlign: "left",

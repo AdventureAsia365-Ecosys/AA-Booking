@@ -34,9 +34,9 @@ function OptionList({
       role="listbox"
       className="absolute left-0 right-0 top-[calc(100%+4px)] z-20 max-h-64 overflow-y-auto rounded-md border border-line bg-card py-1 shadow-lg"
     >
-      {query.isLoading && <li className="px-3 py-2 text-[13px] text-muted">{t("Searching…")}</li>}
-      {query.isError && <li className="px-3 py-2 text-[13px] text-danger">{tx((query.error as Error).message)}</li>}
-      {empty && <li className="px-3 py-2 text-[13px] text-muted">{t("No active room type or service matches.")}</li>}
+      {query.isLoading && <li className="px-3 py-2 text-type-small text-muted">{t("Searching…")}</li>}
+      {query.isError && <li className="px-3 py-2 text-type-small text-danger">{tx((query.error as Error).message)}</li>}
+      {empty && <li className="px-3 py-2 text-type-small text-muted">{t("No active room type or service matches.")}</li>}
       {items.map((o) => (
         <li key={`${o.kind}:${o.id}`} role="presentation">
           <ListButton

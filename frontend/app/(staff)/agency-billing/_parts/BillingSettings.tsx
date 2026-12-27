@@ -374,7 +374,7 @@ function TermsClausesSection() {
         <div className="flex max-w-[640px] flex-col gap-1">
           {/* Clause text is data (the wording agencies read), shown exactly as stored, never through the phrasebook. */}
           <span className="font-semibold">{row.original.title}</span>
-          <span className="whitespace-pre-line text-[13px] text-body">{row.original.body}</span>
+          <span className="whitespace-pre-line text-type-small text-body">{row.original.body}</span>
         </div>
       ),
     },

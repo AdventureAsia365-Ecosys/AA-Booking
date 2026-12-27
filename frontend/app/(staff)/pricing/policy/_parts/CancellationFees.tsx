@@ -170,7 +170,7 @@ function NewScheduleDrawer({ copyOf, onClose }: { copyOf: CancellationPolicyRow 
                   inputMode="numeric"
                   className="w-24"
                 />
-                <span className="text-[13px] text-muted">{t("cxDaysOrMore")}</span>
+                <span className="text-type-small text-muted">{t("cxDaysOrMore")}</span>
                 <Input
                   aria-label={t("cxFeePct") as string}
                   value={row.fee_pct}
@@ -178,7 +178,7 @@ function NewScheduleDrawer({ copyOf, onClose }: { copyOf: CancellationPolicyRow 
                   inputMode="decimal"
                   className="w-24"
                 />
-                <span className="text-[13px] text-muted">%</span>
+                <span className="text-type-small text-muted">%</span>
                 <Button
                   size="sm"
                   variant="ghost"
@@ -250,7 +250,7 @@ export function CancellationFees() {
       id: "tiers",
       header: t("cxColTiers"),
       cell: ({ row }) => (
-        <span className="block max-w-[420px] break-words text-[13px] text-body" data-testid={`cancellation-tiers-${row.original.id}`}>
+        <span className="block max-w-[420px] break-words text-type-small text-body" data-testid={`cancellation-tiers-${row.original.id}`}>
           {tiersText(row.original.tiers, days)}
         </span>
       ),

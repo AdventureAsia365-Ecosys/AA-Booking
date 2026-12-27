@@ -145,7 +145,7 @@ export function ContractDrawer({
       error={localError ?? (fe.length ? null : supplierError(save.error))}
       fieldErrors={fe}
     >
-      <p className="text-[13px] text-muted">
+      <p className="text-type-small text-muted">
         {t("The supplier's terms for a period. It stays a draft until a second person publishes it; once published it is fixed, so new terms are a new contract.")}
       </p>
       <FormField label={t("Title")} required error={errorFor(fe, "title")}>

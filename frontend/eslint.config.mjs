@@ -19,6 +19,7 @@ import { BRAND_RULES, DATE_FIELD_RULES, SCALE_RULES, STAGED_RULES, brandConfig, 
 // AA-1201 (S306): the staged scale rules 12 `no-raw-font-size` and 13 `no-raw-spacing` (SCALE_RULES) are on too: a
 // raw font size or spacing length (`fontSize: 13`, `text-[13px]`, `p-[10px]`) is refused in new code; the uses that
 // existed when they were switched on are frozen in eslint-suppressions.json and only shrink (the codemod slices).
+// AA-1289 (S325): no font size is frozen any more (lib/kitScaleRules.test.mjs keeps it so); spacing still has frozen uses.
 // CI's "Suppressions do not grow" lets a rule this change switches on start its baseline once (scripts/kit-new-rules.mjs).
 // AA-1227 / AA-1228 (S309, S300 UI audit P1-01 / P1-04): every path that renders UI is in the kit lint. The shell
 // (ui/local/**: sidebar, topbar, command palette, view-as banner) takes the `inline` preset, as the CIS shell does: it

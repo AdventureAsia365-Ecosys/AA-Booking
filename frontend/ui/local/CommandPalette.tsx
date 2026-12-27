@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { Search, Briefcase, Users, CornerDownLeft } from "lucide-react";
-import { K, RADIUS, sans, serif, alpha } from "../core/tokens";
+import { K, RADIUS, sans, serif, alpha, TYPE } from "../core/tokens";
 import { allEntries, type NavEntry } from "./nav";
 import { useStaff } from "./StaffContext";
 import { api } from "@/lib/api/client";
@@ -141,28 +141,28 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
             aria-label={t("Search pages and trip cases")}
             style={{
               flex: 1, border: "none", outline: "none", background: "transparent",
-              fontSize: 15, color: K.ink, fontFamily: sans,
+              fontSize: TYPE.body, color: K.ink, fontFamily: sans,
             }}
           />
           <kbd style={{
-            fontSize: 11, color: K.muted, border: `1px solid ${K.line}`, borderRadius: 6,
+            fontSize: TYPE.caption, color: K.muted, border: `1px solid ${K.line}`, borderRadius: 6,
             padding: "2px 6px", background: K.bg,
           }}>{t("Esc")}</kbd>
         </div>
 
         <div style={{ overflowY: "auto", padding: 6 }}>
           {debounced.length < 2 ? (
-            <div style={{ padding: "22px 14px", fontSize: 13, color: K.muted, textAlign: "center" }}>
+            <div style={{ padding: "22px 14px", fontSize: TYPE.small, color: K.muted, textAlign: "center" }}>
               {t("Type at least 2 characters to search.")}
             </div>
           ) : flat.length === 0 ? (
-            <div style={{ padding: "22px 14px", fontSize: 13, color: K.muted, textAlign: "center" }}>
+            <div style={{ padding: "22px 14px", fontSize: TYPE.small, color: K.muted, textAlign: "center" }}>
               {t("No results for “{0}”.", debounced)}
             </div>
           ) : (
             groups.map((g) => (
               <div key={g.title} style={{ marginBottom: 4 }}>
-                <div style={{ fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.1em", color: K.muted2, padding: "8px 10px 4px" }}>
+                <div style={{ fontSize: TYPE.caption, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.1em", color: K.muted2, padding: "8px 10px 4px" }}>
                   {tx(g.title)}
                 </div>
                 {g.rows.map((row) => {
@@ -187,11 +187,11 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
                           : <Users size={16} />}
                       </span>
                       <span style={{ flex: 1, minWidth: 0 }}>
-                        <span style={{ display: "block", fontSize: 13.5, fontWeight: 500, color: K.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        <span style={{ display: "block", fontSize: TYPE.body, fontWeight: 500, color: K.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                           {tx(row.label)}
                         </span>
                         {"sub" in row && row.sub && (
-                          <span style={{ display: "block", fontSize: 11.5, color: K.muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                          <span style={{ display: "block", fontSize: TYPE.caption, color: K.muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                             {row.sub}
                           </span>
                         )}
@@ -205,7 +205,7 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
           )}
         </div>
 
-        <div style={{ display: "flex", gap: 14, padding: "8px 14px", borderTop: `1px solid ${K.line}`, fontSize: 11, color: K.muted2 }}>
+        <div style={{ display: "flex", gap: 14, padding: "8px 14px", borderTop: `1px solid ${K.line}`, fontSize: TYPE.caption, color: K.muted2 }}>
           <span style={{ fontFamily: serif }}>{t("↑ ↓ navigate")}</span>
           <span>{t("↵ open")}</span>
           <span>{t("esc close")}</span>

@@ -64,7 +64,7 @@ function lineColumns(currency: string, canPricing: boolean): ColumnDef<SupplierB
       header: "Booking",
       cell: ({ row }) => (
         <span className="flex min-w-0 flex-col">
-          <span className="block max-w-[220px] truncate text-[13px] text-ink" title={row.original.item_description}>
+          <span className="block max-w-[220px] truncate text-type-small text-ink" title={row.original.item_description}>
             {row.original.item_description}
           </span>
           <span className="text-xs text-muted">
@@ -81,17 +81,17 @@ function lineColumns(currency: string, canPricing: boolean): ColumnDef<SupplierB
         </span>
       ),
     },
-    { id: "case", header: "Trip case", cell: ({ row }) => <span className="text-[13px]">{row.original.trip_case_code}</span> },
+    { id: "case", header: "Trip case", cell: ({ row }) => <span className="text-type-small">{row.original.trip_case_code}</span> },
     ...(canPricing
       ? [
           {
             id: "net",
             header: "Expected net",
-            cell: ({ row }) => <Money amount={row.original.net_amount} currency={row.original.net_currency} className="text-[13px]" />,
+            cell: ({ row }) => <Money amount={row.original.net_amount} currency={row.original.net_currency} className="text-type-small" />,
           } satisfies ColumnDef<SupplierBillLine, unknown>,
         ]
       : []),
-    { id: "billed", header: "Billed", cell: ({ row }) => <Money amount={row.original.amount} currency={currency} className="text-[13px]" /> },
+    { id: "billed", header: "Billed", cell: ({ row }) => <Money amount={row.original.amount} currency={currency} className="text-type-small" /> },
   ];
 }
 
@@ -140,10 +140,10 @@ export function BillDrawer({ billRef, onClose }: { billRef: string | null; onClo
 
   return (
     <Drawer open={!!billRef} onClose={onClose} title={b ? `${b.code} · ${b.supplier.name}` : t("Supplier bill")} width={640}>
-      {q.isLoading && <p className="text-[13px] text-muted">{t("Loading…")}</p>}
-      {q.isError && <p className="text-[13px] text-danger">{tx(errorText(q.error))}</p>}
+      {q.isLoading && <p className="text-type-small text-muted">{t("Loading…")}</p>}
+      {q.isError && <p className="text-type-small text-danger">{tx(errorText(q.error))}</p>}
       {b && (
-        <div className="flex flex-col gap-5 text-[13px] text-body">
+        <div className="flex flex-col gap-5 text-type-small text-body">
           <div className="flex flex-wrap items-center gap-2">
             <SupplierBillStatusBadge status={b.status} overdue={b.overdue} />
             <span className="text-muted">
@@ -178,7 +178,7 @@ export function BillDrawer({ billRef, onClose }: { billRef: string | null; onClo
             {b.approved_by && <Fact label={t("Approved by")}>{b.approved_by.name ?? b.approved_by.id}</Fact>}
             {b.cancel_reason && <Fact label={t("Cancelled because")}>{tx(b.cancel_reason)}</Fact>}
           </FactList>
-          {b.notes && <p className="whitespace-pre-wrap rounded-md bg-surface px-3 py-2 text-[13px]">{tx(b.notes)}</p>}
+          {b.notes && <p className="whitespace-pre-wrap rounded-md bg-surface px-3 py-2 text-type-small">{tx(b.notes)}</p>}
 
           <div className="flex flex-wrap gap-2">
             {b.actions.edit && (
@@ -517,7 +517,7 @@ export function BillForm({
       fieldErrors={fieldErrors}
       width={600}
     >
-      <div className="flex flex-col gap-3 text-[13px] text-body">
+      <div className="flex flex-col gap-3 text-type-small text-body">
         {locked && <p className="text-xs text-muted">{t("This bill is approved: only its notes change. Cancel it to enter a corrected one.")}</p>}
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label={t("Supplier")} required>
@@ -698,7 +698,7 @@ export function PayoutModal({ bill, onClose, onDone }: { bill: SupplierBillDetai
   const valid = AMOUNT_RE.test(amount.trim()) && Number(amount) > 0 && !!paidOn;
   return (
     <Modal open onClose={onClose} title={t("Record a payout on {0}", bill.code)} width={560}>
-      <div className="flex flex-col gap-3 text-[13px] text-body">
+      <div className="flex flex-col gap-3 text-type-small text-body">
         <p className="text-xs text-muted">
           {t("{0} · bill {1}. Left to pay:", bill.supplier.name, bill.bill_number)} <Money amount={bill.balance} currency={bill.currency} />{t(". The bill reads Paid once the payouts reach its amount.")}
         </p>

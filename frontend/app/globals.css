@@ -63,9 +63,9 @@
 
   /* AA-1201 (S306): the kit's productive type scale (ui/core/tokens.css --aa-type-* / --aa-leading-*, the TS TYPE /
      TEXT) as Tailwind text classes, size and line height together: text-type-caption 12/16, text-type-small 13/18,
-     text-type-body 14/20, text-type-h3 16/24, text-type-h2 20/28, text-type-h1 24/32, text-type-metric 28/36. The
+     text-type-body 14/20, text-type-h3 16/24, text-type-h2 20/28, text-type-h1 24/32, text-type-metric 30/36. The
      `type-` prefix keeps them apart from the colour utilities (text-body is a colour here). The lint rule
-     no-raw-font-size refuses a new text-[Npx]; the codemod moves the frozen ones onto these classes. Spacing needs no
+     no-raw-font-size refuses a new text-[Npx], and no file is excused from it (AA-1289, lib/kitScaleRules.test.mjs). Spacing needs no
      mapping: Tailwind's own 4 px scale classes (p-3 = 12 px) are the kit spacing steps. */
   --text-type-caption: var(--aa-type-caption);
   --text-type-caption--line-height: var(--aa-leading-caption);
@@ -81,6 +81,8 @@
   --text-type-h1--line-height: var(--aa-leading-h1);
   --text-type-metric: var(--aa-type-metric);
   --text-type-metric--line-height: var(--aa-leading-metric);
+  /* AA-1289: one step of the kit's fluid scale for public pages (28 -> 40 px), for the greeting of the sign-in page. */
+  --text-h1: var(--aa-text-h1);
 
   /* Kit radii (ui/core/tokens.ts RADIUS): sm 6, md 8, lg 12. */
   --radius-sm: 6px;

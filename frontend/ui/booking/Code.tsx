@@ -5,5 +5,5 @@
 
 export function Code({ children, wrap = false }: { children: React.ReactNode; wrap?: boolean }) {
   const fit = wrap ? "min-w-0 [overflow-wrap:anywhere]" : "shrink-0 whitespace-nowrap";
-  return <span className={`${fit} font-mono text-[12.5px] font-medium tracking-tight text-ink`}>{children}</span>;
+  return <span className={`${fit} font-mono text-type-small font-medium tracking-tight text-ink`}>{children}</span>;
 }

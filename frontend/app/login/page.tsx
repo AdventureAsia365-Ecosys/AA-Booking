@@ -59,18 +59,18 @@ export default async function LoginPage({
         <div className="mb-6 text-center">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/assets/adventure-asia-logo.png" alt="Adventure Asia" width={72} height={46} className="mx-auto h-auto w-[72px]" />
-          <p className="mt-3 font-script text-[40px] leading-none text-accent">Welcome back</p>
+          <p className="mt-3 font-script text-h1 leading-none text-accent">Welcome back</p>
         </div>
         <div className="rounded-lg border border-line bg-card px-7 py-8 shadow-kit-lg sm:px-9">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-accent-deep">Booking · staff</p>
-          <h1 className="mt-1 font-display text-[26px] font-semibold leading-tight text-ink">Sign in to Booking</h1>
-          <p className="mt-1.5 text-[13px] text-muted">
+          <p className="text-type-caption font-semibold uppercase tracking-[0.18em] text-accent-deep">Booking · staff</p>
+          <h1 className="mt-1 font-display text-type-h1 font-semibold leading-tight text-ink">Sign in to Booking</h1>
+          <p className="mt-1.5 text-type-small text-muted">
             Use your company e-mail. Trip cases, proposals and customers in one place.
           </p>
           {reason && (
             <p
               role={reason.tone === "error" ? "alert" : "status"}
-              className={`mt-5 rounded-md border px-3 py-2 text-[13px] ${
+              className={`mt-5 rounded-md border px-3 py-2 text-type-small ${
                 reason.tone === "error"
                   ? "border-danger-border bg-danger-soft text-danger"
                   : "border-accent-border bg-accent-tint text-accent-deep"
@@ -83,7 +83,7 @@ export default async function LoginPage({
             <>
               <a
                 href={signInHref}
-                className="mt-6 inline-flex h-11 w-full items-center justify-center rounded-full bg-accent px-6 text-[13px] font-semibold uppercase tracking-[0.06em] text-on-accent transition hover:bg-accent-deep"
+                className="mt-6 inline-flex h-11 w-full items-center justify-center rounded-full bg-accent px-6 text-type-small font-semibold uppercase tracking-[0.06em] text-on-accent transition hover:bg-accent-deep"
               >
                 Sign in with company email
               </a>
@@ -92,7 +92,7 @@ export default async function LoginPage({
               </p>
             </>
           ) : (
-            <p role="alert" className="mt-6 rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-[13px] text-danger">
+            <p role="alert" className="mt-6 rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-type-small text-danger">
               Company e-mail sign-in is not set up on this address. Open Booking on its staff address to sign in.
             </p>
           )}

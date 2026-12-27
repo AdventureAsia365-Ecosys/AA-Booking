@@ -49,17 +49,17 @@ export function LightTable<T>({
   return (
     <div className="px-5 py-4" data-testid="light-table">
       {rows.length === 0 ? (
-        <div className="py-3 text-[13px] text-muted">{empty ?? t("Nothing yet.")}</div>
+        <div className="py-3 text-type-small text-muted">{empty ?? t("Nothing yet.")}</div>
       ) : (
         <>
-          <div role="table" aria-label={tx(label)} className="hidden text-[13px] sm:block">
+          <div role="table" aria-label={tx(label)} className="hidden text-type-small sm:block">
             <div role="rowgroup">
               <div role="row" className="grid gap-x-4 border-b border-line pb-2.5" style={{ gridTemplateColumns: tracks }}>
                 {columns.map((c) => (
                   <span
                     key={c.id}
                     role="columnheader"
-                    className={`min-w-0 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted ${align(c)}`}
+                    className={`min-w-0 text-type-caption font-semibold uppercase tracking-[0.06em] text-muted ${align(c)}`}
                   >
                     {tx(c.header)}
                   </span>
@@ -85,7 +85,7 @@ export function LightTable<T>({
           </div>
           <ul aria-label={tx(label)} className="flex flex-col gap-3 sm:hidden">
             {rows.map((r) => (
-              <li key={rowKey(r)} className="flex flex-col gap-1.5 rounded-md border border-line2 bg-panel px-3 py-2.5 text-[13px]">
+              <li key={rowKey(r)} className="flex flex-col gap-1.5 rounded-md border border-line2 bg-panel px-3 py-2.5 text-type-small">
                 {columns.map((c) =>
                   c.phoneLabel === false ? (
                     <div key={c.id} className="min-w-0">
@@ -93,7 +93,7 @@ export function LightTable<T>({
                     </div>
                   ) : (
                     <div key={c.id} className="flex min-w-0 items-baseline justify-between gap-3">
-                      <span className="shrink-0 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">{tx(c.header)}</span>
+                      <span className="shrink-0 text-type-caption font-semibold uppercase tracking-[0.06em] text-muted">{tx(c.header)}</span>
                       <span className="min-w-0 text-right">{c.cell(r)}</span>
                     </div>
                   ),

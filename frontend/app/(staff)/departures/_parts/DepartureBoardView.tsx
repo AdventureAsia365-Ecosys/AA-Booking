@@ -140,7 +140,7 @@ function Board({ month, current }: { month: string; current: string | null }) {
             <Button size="sm" variant="ghost" ariaLabel={tr("Previous month")} onClick={() => setMany({ month: shiftMonth(month, -1), departure: null })}>
               <ChevronLeft size={16} />
             </Button>
-            <h2 className="min-w-[150px] text-center text-[15px] font-semibold text-ink" data-testid="board-month">
+            <h2 className="min-w-[150px] text-center text-type-body font-semibold text-ink" data-testid="board-month">
               {monthLabel(month, lang)}
             </h2>
             <Button size="sm" variant="ghost" ariaLabel={tr("Next month")} onClick={() => setMany({ month: shiftMonth(month, 1), departure: null })}>
@@ -198,7 +198,7 @@ function Board({ month, current }: { month: string; current: string | null }) {
           />
         </div>
         {board.isError ? (
-          <p role="alert" className="text-[13px] text-danger">
+          <p role="alert" className="text-type-small text-danger">
             {board.error instanceof ApiError ? board.error.message : tr("Could not load the departures")}
           </p>
         ) : view === "timeline" ? (
@@ -233,7 +233,7 @@ function BoardTable({
       accessorFn: (r) => r.start_date,
       cell: ({ row }) => (
         <span className="flex min-w-0 flex-col">
-          <span className="text-[13.5px] font-medium text-ink">{formatDay(row.original.start_date)}</span>
+          <span className="text-type-body font-medium text-ink">{formatDay(row.original.start_date)}</span>
           <span className="max-w-[260px] truncate text-xs text-muted" title={tourName(row.original)}>
             {tourName(row.original)}
             {row.original.country ? ` · ${row.original.country}` : ""}
@@ -248,7 +248,7 @@ function BoardTable({
       accessorFn: (r) => r.sold,
       cell: ({ row }) => (
         <span className="flex flex-col gap-1">
-          <span className="bk-tabular whitespace-nowrap text-[13px] text-body">
+          <span className="bk-tabular whitespace-nowrap text-type-small text-body">
             {tr("{0} sold · {1} held · {2} free / {3}", row.original.sold, row.original.held, row.original.free, row.original.capacity)}
           </span>
           <SeatsBar d={row.original} />
@@ -260,14 +260,14 @@ function BoardTable({
       header: tr("Minimum"),
       accessorFn: (r) => r.min_to_operate,
       cell: ({ row }) => (
-        <span className="bk-tabular text-[13px] text-body">{row.original.min_to_operate ? `${row.original.sold} / ${row.original.min_to_operate}` : "—"}</span>
+        <span className="bk-tabular text-type-small text-body">{row.original.min_to_operate ? `${row.original.sold} / ${row.original.min_to_operate}` : "—"}</span>
       ),
     },
     {
       id: "agencies",
       header: tr("Agencies"),
       accessorFn: (r) => r.agencies_count,
-      cell: ({ row }) => <span className="bk-tabular text-[13px] text-body">{row.original.agencies_count}</span>,
+      cell: ({ row }) => <span className="bk-tabular text-type-small text-body">{row.original.agencies_count}</span>,
     },
     {
       id: "price",

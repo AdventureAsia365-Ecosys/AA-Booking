@@ -26,7 +26,7 @@ export function DoubleDinnerNote({ code }: { code: string }) {
   const rows = warningRows(doc.data?.line_warnings);
   if (!rows.length) return null;
   return (
-    <div className="mb-4 rounded-lg border border-warning-border bg-warning-soft px-4 py-3 text-[13px] text-body" role="status" data-testid="double-dinner">
+    <div className="mb-4 rounded-lg border border-warning-border bg-warning-soft px-4 py-3 text-type-small text-body" role="status" data-testid="double-dinner">
       <p className="font-semibold text-ink">{t("Possible double dinner")}</p>
       <ul className="mt-1 flex flex-col gap-0.5">
         {rows.map(([ref, w]) => (

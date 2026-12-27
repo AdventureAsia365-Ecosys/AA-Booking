@@ -227,7 +227,7 @@ export function AgencyTiersView() {
     },
     { id: "entered", header: tr("Entered by"), accessorFn: (r) => r.created_by?.name ?? r.created_by?.id ?? "", cell: ({ row }) => personText(row.original.created_by) },
     { id: "approved", header: tr("Approved by"), accessorFn: (r) => r.approved_by?.name ?? r.approved_by?.id ?? "", cell: ({ row }) => personText(row.original.approved_by) },
-    { id: "note", header: tr("Note"), accessorFn: (r) => r.note ?? "", cell: ({ row }) => <span className="text-[13px] text-muted">{row.original.note ?? "—"}</span> },
+    { id: "note", header: tr("Note"), accessorFn: (r) => r.note ?? "", cell: ({ row }) => <span className="text-type-small text-muted">{row.original.note ?? "—"}</span> },
   ];
 
   const partnerColumns: ColumnDef<PartnerTerms, unknown>[] = [
@@ -298,7 +298,7 @@ export function AgencyTiersView() {
         <Link
           href={`/pricing/agency-tiers/tariff?partner=${encodeURIComponent(row.original.id)}`}
           onClick={(e) => e.stopPropagation()}
-          className="whitespace-nowrap text-[13px] font-semibold text-accent-deep hover:underline"
+          className="whitespace-nowrap text-type-small font-semibold text-accent-deep hover:underline"
         >
           {tr("View tariff")}
         </Link>
@@ -313,7 +313,7 @@ export function AgencyTiersView() {
         <Link
           href={`/pricing/agency-tiers/commercial?partner=${encodeURIComponent(row.original.id)}`}
           onClick={(e) => e.stopPropagation()}
-          className="whitespace-nowrap text-[13px] font-semibold text-accent-deep hover:underline"
+          className="whitespace-nowrap text-type-small font-semibold text-accent-deep hover:underline"
         >
           {tr("Assortment")}
         </Link>
@@ -341,14 +341,14 @@ export function AgencyTiersView() {
       header: tr("Discount"),
       accessorFn: (r) => (r.discount_pct === null ? -1 : Number(r.discount_pct)),
       cell: ({ row }) =>
-        row.original.discount_pct === null ? <span className="text-[13px] text-muted">{tx(cardTerms(row.original))}</span> : cardTerms(row.original),
+        row.original.discount_pct === null ? <span className="text-type-small text-muted">{tx(cardTerms(row.original))}</span> : cardTerms(row.original),
     },
     {
       id: "validity",
       header: tr("Valid"),
       accessorKey: "valid_from",
       cell: ({ row }) => (
-        <span className="flex flex-col whitespace-nowrap text-[13px]">
+        <span className="flex flex-col whitespace-nowrap text-type-small">
           <DateText value={row.original.valid_from} />
           <span className="text-xs text-muted">{row.original.valid_to ? <>{tr("to")} <DateText value={row.original.valid_to} /></> : tr("no end date")}</span>
         </span>
@@ -360,7 +360,7 @@ export function AgencyTiersView() {
       accessorKey: "status",
       cell: ({ row }) => statusCell(row.original),
     },
-    { id: "ref", header: tr("Contract"), accessorFn: (r) => r.contract_ref ?? "", cell: ({ row }) => <span className="text-[13px] text-muted">{row.original.contract_ref ?? "—"}</span> },
+    { id: "ref", header: tr("Contract"), accessorFn: (r) => r.contract_ref ?? "", cell: ({ row }) => <span className="text-type-small text-muted">{row.original.contract_ref ?? "—"}</span> },
     { id: "entered", header: tr("Entered by"), accessorFn: (r) => r.created_by?.name ?? "", cell: ({ row }) => personText(row.original.created_by) },
     {
       id: "end",
@@ -411,7 +411,7 @@ export function AgencyTiersView() {
         ) : undefined
       }
     >
-      <div className="rounded-lg border border-accent-border bg-accent-tint px-4 py-3 text-[13px] text-body">
+      <div className="rounded-lg border border-accent-border bg-accent-tint px-4 py-3 text-type-small text-body">
         <strong className="text-ink">{tr("Maker-checker.")}</strong> {tr("A new discount or rate card starts as")} <em>{tr("Pending")}</em> {tr("and is not used until another staff member approves it. Rows are never edited: enter a new row with a later date.")}{" "}
         {rule && (
           <>
@@ -561,7 +561,7 @@ function AgencyPendingBand({ items, objectLabel, onApprove, testId }: {
 }
 
 function personText(person: { id: string; name: string | null } | null) {
-  if (!person) return <span className="text-[13px] text-muted">—</span>;
+  if (!person) return <span className="text-type-small text-muted">—</span>;
   const label = person.id.startsWith("seed") ? "Migration seed" : (person.name ?? person.id);
-  return <span className="text-[13px] text-ink">{label}</span>;
+  return <span className="text-type-small text-ink">{label}</span>;
 }

@@ -39,7 +39,7 @@ export function HotelSuppliers({ h, canWrite }: { h: HotelDetail; canWrite: bool
   const links = h.suppliers ?? [];
   return (
     <section className="flex min-w-0 flex-col gap-3" data-testid="hotel-suppliers">
-      <h3 className="text-[13px] font-semibold uppercase tracking-[0.04em] text-muted">{t("Suppliers that sell this hotel")}</h3>
+      <h3 className="text-type-small font-semibold uppercase tracking-[0.04em] text-muted">{t("Suppliers that sell this hotel")}</h3>
       <p className="text-xs text-muted">
         {t("AA books the hotel through these suppliers (DMCs), each under its own contract. A quote takes the preferred supplier's price first, then the lowest one for the same board; the booking goes to the supplier of the price used.")}
       </p>
@@ -62,7 +62,7 @@ function LinkRow({ h, link, canWrite }: { h: HotelDetail; link: HotelSupplierLin
     t("Supplier link saved."),
   );
   return (
-    <li className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-[13px]">
+    <li className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-type-small">
       <span className="flex min-w-0 flex-wrap items-center gap-2">
         <span className="font-medium text-ink">{link.supplier_name}</span>
         <span className="text-xs text-muted">{link.supplier_code}</span>
@@ -141,12 +141,12 @@ function RoomNames({ h, canWrite }: { h: HotelDetail; canWrite: boolean }) {
       {named.length === 0 ? (
         <p className="text-xs text-muted">{t("None yet: a rate sheet matches the AA room type name only.")}</p>
       ) : (
-        <ul className="flex flex-col gap-1 text-[13px]">
+        <ul className="flex flex-col gap-1 text-type-small">
           {named.map((r) => (
             <li key={r.id} className="flex flex-wrap items-center gap-1.5">
               <span className="font-medium text-ink">{r.name}:</span>
               {(r.aliases ?? []).map((a) => (
-                <span key={a.id} className="inline-flex items-center gap-1 rounded-full border border-line bg-panel px-2 py-0.5 text-[11.5px]">
+                <span key={a.id} className="inline-flex items-center gap-1 rounded-full border border-line bg-panel px-2 py-0.5 text-type-caption">
                   {tx(a.alias)}
                   {a.supplier_code && <span className="text-muted">({a.supplier_code})</span>}
                   {canWrite && (
@@ -196,7 +196,7 @@ function FactsConfirmation({ h, canWrite }: { h: HotelDetail; canWrite: boolean 
     site_visit: t("Site visit"),
   };
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-line bg-card p-3 text-[13px]">
+    <div className="flex flex-col gap-2 rounded-lg border border-line bg-card p-3 text-type-small">
       <FactsSummary h={h} label={label} />
       {canWrite && <FactsForm h={h} label={label} />}
     </div>

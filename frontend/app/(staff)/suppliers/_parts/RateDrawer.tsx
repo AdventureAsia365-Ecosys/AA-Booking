@@ -114,7 +114,7 @@ export function RateDrawer({
       fieldErrors={fe}
       width={520}
     >
-      <p className="text-[13px] text-muted">
+      <p className="text-type-small text-muted">
         {t("Under")} <strong className="text-ink">{tx(contract.title)}</strong> {t("in")} <strong className="text-ink">{contract.currency}</strong>{t(". Saving makes you this draft's maker: another person publishes it, and then its rates are fixed.")}
       </p>
       {rate ? (

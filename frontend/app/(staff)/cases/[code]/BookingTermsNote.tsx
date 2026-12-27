@@ -33,7 +33,7 @@ export function BookingTermsNote({ code }: { code: string }) {
     <div className="mb-4">
       <TermsBasisNote basis={terms} />
       {canSeeInvoices && terms.invoices.length > 0 && (
-        <ul className="mt-2 flex flex-col gap-0.5 text-[13px] text-body" data-testid="booking-invoices">
+        <ul className="mt-2 flex flex-col gap-0.5 text-type-small text-body" data-testid="booking-invoices">
           {terms.invoices.map((inv) => {
             const label = `${tx(LINE_ROLE_LABEL[inv.role ?? ""] ?? t("Invoice"))} ${inv.number ?? t("(draft)")}`;
             return (

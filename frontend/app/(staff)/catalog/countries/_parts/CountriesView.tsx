@@ -150,14 +150,14 @@ function CountryCard({ c, menu }: { c: CountryItem; menu: React.ReactNode }) {
       {/* The cover repeats the title link for the pointer; keyboard and screen readers use the name link below. */}
       <Link href={`/catalog/countries/${c.country_code}`} className="relative block overflow-hidden rounded-t-lg" tabIndex={-1} aria-hidden="true">
         <CisPhoto url={c.cover_url_small} path={c.cover_photo_path} alt="" fallbackLabel={c.country_code} className="aspect-[16/7] w-full" />
-        <span className="bk-tabular absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-[11.5px] font-medium text-white">
+        <span className="bk-tabular absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-type-caption font-medium text-white">
           <ImageIcon size={12} /> {c.photos === 1 ? t("1 image") : t("{0} images", c.photos)}
         </span>
       </Link>
       <div className="flex min-w-0 flex-col gap-3 p-4">
         <div className="flex items-start justify-between gap-2">
           <Link href={`/catalog/countries/${c.country_code}`} className="min-w-0 hover:underline">
-            <span className="block truncate text-[15px] font-semibold text-ink">{c.name}</span>
+            <span className="block truncate text-type-body font-semibold text-ink">{c.name}</span>
             <span className="font-mono text-xs text-muted">{c.country_code}</span>
           </Link>
           <span className="flex shrink-0 items-center gap-2">
@@ -165,7 +165,7 @@ function CountryCard({ c, menu }: { c: CountryItem; menu: React.ReactNode }) {
             {menu}
           </span>
         </div>
-        <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[12.5px]">
+        <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-type-small">
           <Count icon={<MapPin size={13} />} label={t("Destinations")} value={c.destinations} />
           <Count icon={<Globe size={13} />} label={t("Tours")} value={c.tours} />
           <Count icon={<ImageIcon size={13} />} label={t("Images")} value={c.photos} />

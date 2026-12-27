@@ -47,7 +47,7 @@ export function Files({
       onChanged();
     },
   });
-  if (files.length === 0) return <p className="text-[13px] text-muted">{t("No file yet.")}</p>;
+  if (files.length === 0) return <p className="text-type-small text-muted">{t("No file yet.")}</p>;
   return (
     <>
     <ul className="flex flex-col gap-1">

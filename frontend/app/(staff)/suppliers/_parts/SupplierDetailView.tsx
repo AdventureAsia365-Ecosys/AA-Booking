@@ -392,7 +392,7 @@ function Contracts({ s, canWrite }: { s: SupplierDetail; canWrite: boolean }) {
       accessorKey: "title",
       cell: ({ row }) => (
         <span className="flex min-w-0 max-w-[200px] flex-col">
-          <span className="truncate text-[13.5px] font-medium text-ink" title={tx(row.original.title)}>
+          <span className="truncate text-type-body font-medium text-ink" title={tx(row.original.title)}>
             {tx(row.original.title)}
           </span>
           {row.original.reference && (

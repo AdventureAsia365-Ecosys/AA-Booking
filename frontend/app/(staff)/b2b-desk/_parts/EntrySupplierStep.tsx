@@ -49,7 +49,7 @@ function AskedLines({ answer }: { answer: AskSuppliersAnswer }) {
       {answer.lines.map((line) => {
         const pill = stepPill(t, line);
         return (
-          <li key={line.line_ref} className="flex flex-wrap items-center gap-2 text-[13px] text-body">
+          <li key={line.line_ref} className="flex flex-wrap items-center gap-2 text-type-small text-body">
             <span className="font-medium text-ink">{t("Line {0}", line.line_ref)}</span>
             <Pill tone={pill.tone}>{pill.label}</Pill>
             {line.supplier_request?.due_at && (
@@ -74,7 +74,7 @@ export function EntrySupplierStep({ ready, body, reason, onReason }: {
   const ask = useMutation({ mutationFn: () => agencyOpsApi.askSuppliers(body()) });
   return (
     <div className="flex flex-col gap-3 rounded-md border border-line p-3">
-      <p className="text-[13px] text-body">
+      <p className="text-type-small text-body">
         {t("AA books only once every supplier of the booking confirmed. Ask them first, record their answers on the Supplier requests tab, then book with the same agency reference.")}
       </p>
       <div>
@@ -82,7 +82,7 @@ export function EntrySupplierStep({ ready, body, reason, onReason }: {
           {t("Ask suppliers first")}
         </Button>
         {ask.data && <AskedLines answer={ask.data} />}
-        {ask.isError && <p className="mt-2 text-[13px] text-danger">{errorText(ask.error)}</p>}
+        {ask.isError && <p className="mt-2 text-type-small text-danger">{errorText(ask.error)}</p>}
       </div>
       <SupplierOverrideField value={reason} onChange={onReason} action="book" />
     </div>

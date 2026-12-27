@@ -110,7 +110,7 @@ export function HotelFormDrawer({ hotel, onClose, onSaved }: { hotel?: HotelDeta
       fieldErrors={fe}
       width={560}
     >
-      <p className="text-[13px] text-muted">
+      <p className="text-type-small text-muted">
         {tr("The hotel's facts as contracted. Descriptions and photos shown to customers are written in CIS from these facts.")}
       </p>
       {hotel ? (
@@ -143,7 +143,7 @@ export function HotelFormDrawer({ hotel, onClose, onSaved }: { hotel?: HotelDeta
       </div>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-1.5">
-          <span className="text-[13px] font-medium text-ink">{tr("City / place")}</span>
+          <span className="text-type-small font-medium text-ink">{tr("City / place")}</span>
           <DestinationPicker
             value={place ?? (placeId ? { id: placeId, name: tr("Place not readable now"), country: "CIS" } : null)}
             country={form.country_code}
@@ -225,7 +225,7 @@ function DuplicateNotice({
 }) {
   const tr = useT(MSG);
   return (
-    <div role="alert" className="flex flex-col gap-2 rounded-md border border-warning bg-warning-soft p-3 text-[13px] text-body" data-testid="hotel-duplicates">
+    <div role="alert" className="flex flex-col gap-2 rounded-md border border-warning bg-warning-soft p-3 text-type-small text-body" data-testid="hotel-duplicates">
       <p className="font-medium text-ink">
         {dup.code === "hotel_duplicate"
           ? tr("This is the same hotel as one already in Booking. Open it and link this supplier to it instead.")

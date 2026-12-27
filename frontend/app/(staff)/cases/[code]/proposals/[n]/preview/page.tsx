@@ -124,7 +124,7 @@ export default function VersionPreviewPage({ params }: { params: Promise<{ code:
           >
             <ArrowLeft size={16} />
           </Link>
-          <p className="text-[15px] font-medium text-ink">{t("Proposal preview")}</p>
+          <p className="text-type-body font-medium text-ink">{t("Proposal preview")}</p>
           <VersionBadgePill badge={v.badge} />
         </div>
 
@@ -137,7 +137,7 @@ export default function VersionPreviewPage({ params }: { params: Promise<{ code:
               </h1>
               <TripCaseStatusBadge status={c.status} />
             </div>
-            <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted">
+            <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-type-small text-muted">
               <span className="inline-flex items-center gap-1.5">
                 <CalendarDays size={14} /> {dates}
               </span>
@@ -165,7 +165,7 @@ export default function VersionPreviewPage({ params }: { params: Promise<{ code:
         </div>
 
         {locked && (
-          <div role="status" className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-panel px-4 py-3 text-[13px] text-body">
+          <div role="status" className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-panel px-4 py-3 text-type-small text-body">
             <Lock size={15} className="shrink-0 text-accent-deep" />
             {v.is_approved ? (
               <span>{tx(approvedByText(c.channel))}{t(": this version is locked.")}</span>
@@ -214,18 +214,18 @@ export default function VersionPreviewPage({ params }: { params: Promise<{ code:
                   <article key={d.day} className="overflow-hidden rounded-lg border border-line bg-card">
                     <header className="flex items-start justify-between gap-3 bg-panel px-5 py-4">
                       <div className="min-w-0">
-                        <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">{t("Day")} {d.day}</p>
-                        <h2 className="mt-0.5 break-words text-[17px] font-medium text-ink">{headline}</h2>
+                        <p className="text-type-caption font-semibold uppercase tracking-[0.12em] text-muted">{t("Day")} {d.day}</p>
+                        <h2 className="mt-0.5 break-words text-type-h3 font-medium text-ink">{headline}</h2>
                       </div>
-                      {date && <span className="shrink-0 text-[13px] text-muted">{formatDay(date.toISOString().slice(0, 10))}</span>}
+                      {date && <span className="shrink-0 text-type-small text-muted">{formatDay(date.toISOString().slice(0, 10))}</span>}
                     </header>
                     <div className="flex gap-4 px-5 py-4">
                       <div className="hidden w-10 shrink-0 text-center sm:block" aria-hidden="true">
                         <p className="font-display text-2xl font-semibold text-accent">{d.day}</p>
-                        <p className="text-[11px] uppercase tracking-[0.08em] text-muted">{t("Day")}</p>
+                        <p className="text-type-caption uppercase tracking-[0.08em] text-muted">{t("Day")}</p>
                       </div>
                       <div className="flex min-w-0 flex-1 flex-col gap-2">
-                        {date && <p className="text-[13px] text-muted">{formatLongDay(date)}</p>}
+                        {date && <p className="text-type-small text-muted">{formatLongDay(date)}</p>}
                         {d.items.length === 0 ? (
                           <p className="text-sm text-muted">{t("A free day to explore at your own pace.")}</p>
                         ) : (
@@ -240,10 +240,10 @@ export default function VersionPreviewPage({ params }: { params: Promise<{ code:
                                 )}
                                 {it.source_tour_id && <FromCisTag />}
                               </div>
-                              {cisTourName(it) && <p className="mt-1 break-words text-[13px] text-muted">{tx(cisTourName(it))}</p>}
-                              {it.notes && <p className="mt-1 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-body">{tx(it.notes)}</p>}
+                              {cisTourName(it) && <p className="mt-1 break-words text-type-small text-muted">{tx(cisTourName(it))}</p>}
+                              {it.notes && <p className="mt-1 whitespace-pre-wrap break-words text-type-small leading-relaxed text-body">{tx(it.notes)}</p>}
                               {it.supply?.description && (
-                                <div className="mt-1.5 text-[13px] leading-relaxed text-body">
+                                <div className="mt-1.5 text-type-small leading-relaxed text-body">
                                   {showsAiBadge(it.supply.description, it.supply.ai) && (
                                     <AiNotice form="badge" testId="proposal-preview-ai-badge" style={{ marginBottom: 4 }} />
                                   )}
@@ -278,7 +278,7 @@ export default function VersionPreviewPage({ params }: { params: Promise<{ code:
           {/* ── Side panels ── */}
           <div className="flex min-w-0 flex-col gap-5">
             <Section title={t("Overview")}>
-              <dl className="flex flex-col gap-3 text-[13px]">
+              <dl className="flex flex-col gap-3 text-type-small">
                 <div>
                   <dt className="text-xs text-muted">{t("Trip case")}</dt>
                   <dd className="mt-0.5 text-ink">
@@ -319,7 +319,7 @@ export default function VersionPreviewPage({ params }: { params: Promise<{ code:
             </Section>
             <Section title={t("Price")}>
               {v.total_price == null ? (
-                <p className="text-[13px] text-muted">
+                <p className="text-type-small text-muted">
                   {t("No price on this version yet. Enter the net costs in the builder, save, then use Apply price.")}
                 </p>
               ) : (

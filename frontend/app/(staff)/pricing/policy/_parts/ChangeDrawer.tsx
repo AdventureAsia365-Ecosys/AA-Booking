@@ -85,7 +85,7 @@ function ScheduledNotes({ param, day }: { param: PolicyParam; day: string }) {
   if (!param.scheduled.length) return null;
   const later = scheduledAfter(param, day)[0];
   return (
-    <div className="flex flex-col gap-1 text-[13px]" data-testid="policy-change-scheduled">
+    <div className="flex flex-col gap-1 text-type-small" data-testid="policy-change-scheduled">
       <span className="font-medium text-ink">{t("scheduledListTitle")}</span>
       <ul className="flex flex-col gap-0.5 text-body">
         {scheduledAfter(param, "").map((v) => (
@@ -160,7 +160,7 @@ export function ChangeDrawer({ param, items, onClose }: { param: PolicyParam; it
     >
       <div className="flex flex-col gap-4" data-testid="policy-change-drawer">
         <GuideDetails param={param} testId="policy-change-guide" />
-        <p className="text-[13px] text-body" data-testid="policy-change-current">
+        <p className="text-type-small text-body" data-testid="policy-change-current">
           {t("currentIs", show(param, param.current?.value))}
           {onDay && onDay.id !== param.current?.id ? ` · ${t("valueOnDay", effective, show(param, onDay.value))}` : ""}
         </p>

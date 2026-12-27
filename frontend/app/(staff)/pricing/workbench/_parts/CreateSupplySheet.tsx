@@ -102,11 +102,11 @@ function SheetFrame({
   const t = useT(M);
   return (
     <div className="flex min-w-0 flex-col gap-3 rounded-md border border-line bg-bg p-3" data-testid="create-supply-sheet">
-      <p className="text-[13px] font-semibold text-ink">{title}</p>
+      <p className="text-type-small font-semibold text-ink">{title}</p>
       <p className="text-xs text-muted">{intro}</p>
       {children}
       {error && (
-        <p className="rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-[13px] text-body" role="alert">
+        <p className="rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-type-small text-body" role="alert">
           {error}
         </p>
       )}
@@ -125,7 +125,7 @@ function SheetFrame({
 function DuplicateNotice({ dup, reason, onReason, onUseExisting }: { dup: Dup; reason: string; onReason: (v: string) => void; onUseExisting: () => void }) {
   const t = useT(M);
   return (
-    <div role="alert" className="flex flex-col gap-2 rounded-md border border-warning bg-warning-soft p-3 text-[13px] text-body" data-testid="sheet-duplicates">
+    <div role="alert" className="flex flex-col gap-2 rounded-md border border-warning bg-warning-soft p-3 text-type-small text-body" data-testid="sheet-duplicates">
       <p className="font-medium text-ink">{dup.code === "hotel_duplicate" ? t("sheetDupBlock") : t("sheetDupWarn")}</p>
       <ul className="flex flex-col gap-0.5 text-xs">
         {dup.candidates.map((c) => (
@@ -150,7 +150,7 @@ function DuplicateNotice({ dup, reason, onReason, onUseExisting }: { dup: Dup; r
 function WaitingNotice({ waiting, onClose }: { waiting: Waiting; onClose: () => void }) {
   const t = useT(M);
   return (
-    <div role="status" className="flex min-w-0 flex-col gap-2 rounded-md border border-warning bg-warning-soft p-3 text-[13px] text-body" data-testid="sheet-waits">
+    <div role="status" className="flex min-w-0 flex-col gap-2 rounded-md border border-warning bg-warning-soft p-3 text-type-small text-body" data-testid="sheet-waits">
       <p className="break-words">{t("sheetWaits", waiting.label)}</p>
       <span className="flex flex-wrap items-center gap-3">
         <Link href={waiting.href} target="_blank" rel="noopener" className="font-semibold text-accent-deep hover:underline">

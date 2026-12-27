@@ -261,7 +261,7 @@ function RangeForm({ calendarId, calendarName, onDone }: { calendarId: string; c
         )}
       </div>
       {kind === "season" && code === "festive" && (
-        <label className="flex items-center gap-2 text-[13px] text-body">
+        <label className="flex items-center gap-2 text-type-small text-body">
           <Checkbox checked={byEvent} onChange={(e) => setByEvent(e.target.checked)} />
           {t("useEvent")}
         </label>
@@ -355,12 +355,12 @@ function CalendarDrawer({ id, onClose }: { id: string; onClose: () => void }) {
     <>
     <Drawer open onClose={onClose} title={d?.name ?? t("title")} width={720}>
       <div className="flex min-w-0 flex-col gap-4" data-testid="calendar-drawer">
-        {q.isError && <p className="text-[13px] text-danger">{errorText(q.error, t("failed"))}</p>}
+        {q.isError && <p className="text-type-small text-danger">{errorText(q.error, t("failed"))}</p>}
         {d && (
           <>
             <section className="flex flex-col gap-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-[13px] font-semibold text-ink">{t("seasonsOfYear", year)}</h3>
+                <h3 className="text-type-small font-semibold text-ink">{t("seasonsOfYear", year)}</h3>
                 <Select aria-label={t("year")} value={String(year)} onChange={(e) => setYear(Number(e.target.value))}>
                   {[thisYear - 1, thisYear, thisYear + 1, thisYear + 2].map((y) => (
                     <option key={y} value={y}>
@@ -371,13 +371,13 @@ function CalendarDrawer({ id, onClose }: { id: string; onClose: () => void }) {
               </div>
               <ul className="flex flex-col gap-1" data-testid="season-segments">
                 {(d.segments ?? []).map((s) => (
-                  <li key={s.from} className="flex flex-wrap items-center gap-2 text-[13px] text-body">
+                  <li key={s.from} className="flex flex-wrap items-center gap-2 text-type-small text-body">
                     <SeasonPill code={s.season} />
                     {t("fromTo", formatDay(s.from), formatDay(s.to))}
                   </li>
                 ))}
                 {(d.stop_sales ?? []).map((s) => (
-                  <li key={`stop-${s.from}`} className="flex flex-wrap items-center gap-2 text-[13px] text-body">
+                  <li key={`stop-${s.from}`} className="flex flex-wrap items-center gap-2 text-type-small text-body">
                     <Pill tone="danger">{t("stopSale")}</Pill>
                     {t("fromTo", formatDay(s.from), formatDay(s.to))}
                   </li>
@@ -385,7 +385,7 @@ function CalendarDrawer({ id, onClose }: { id: string; onClose: () => void }) {
               </ul>
             </section>
             <section className="flex flex-col gap-2">
-              <h3 className="text-[13px] font-semibold text-ink">{t("defaultSeason")}</h3>
+              <h3 className="text-type-small font-semibold text-ink">{t("defaultSeason")}</h3>
               <span className="flex flex-wrap items-center gap-2">
                 <SeasonPill code={d.default_season} />
               </span>
@@ -422,14 +422,14 @@ function CalendarDrawer({ id, onClose }: { id: string; onClose: () => void }) {
             </section>
             <section className="flex flex-col gap-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-[13px] font-semibold text-ink">{t("ranges")}</h3>
+                <h3 className="text-type-small font-semibold text-ink">{t("ranges")}</h3>
                 {canWrite && !adding && (
                   <Button size="sm" variant="dashed" onClick={() => setAdding(true)}>
                     <Plus size={13} /> {t("proposeRange")}
                   </Button>
                 )}
               </div>
-              {!d.ranges.length && <p className="text-[13px] text-muted">{t("noRanges")}</p>}
+              {!d.ranges.length && <p className="text-type-small text-muted">{t("noRanges")}</p>}
               <ChangePendingBand
                 testId="range-pending"
                 objectLabel={t("rangeLabel") as string}
@@ -440,7 +440,7 @@ function CalendarDrawer({ id, onClose }: { id: string; onClose: () => void }) {
               <ul className="flex flex-col gap-2">
                 {d.ranges.map((r) => (
                   <li key={r.id} className="flex min-w-0 flex-col gap-1.5 rounded-md border border-line px-3 py-2.5" data-testid="season-range">
-                    <span className="flex min-w-0 flex-wrap items-center gap-2 text-[13px]">
+                    <span className="flex min-w-0 flex-wrap items-center gap-2 text-type-small">
                       {r.kind === "stop_sale" ? <Pill tone="danger">{t("stopSale")}</Pill> : <SeasonPill code={r.season_code ?? "low"} />}
                       <span className="min-w-0 break-words text-body">
                         {r.holiday_code
@@ -601,12 +601,12 @@ function SyncDeferred({ count }: { count: number | undefined }) {
 function SyncPanel({ sync }: { sync: SeasonSync | null }) {
   const t = useT(S);
   const { formatDay } = useBookingFormat();
-  if (!sync) return <p className="text-[13px] text-muted">{t("syncNone")}</p>;
+  if (!sync) return <p className="text-type-small text-muted">{t("syncNone")}</p>;
   const when = sync.finished_at ? formatDay(sync.finished_at.slice(0, 10)) : "—";
   return (
     <div
       role="status"
-      className={`flex flex-col gap-1 rounded-lg border px-4 py-3 text-[13px] text-body ${sync.degraded ? "border-warning bg-warning-soft" : "border-line bg-panel"}`}
+      className={`flex flex-col gap-1 rounded-lg border px-4 py-3 text-type-small text-body ${sync.degraded ? "border-warning bg-warning-soft" : "border-line bg-panel"}`}
     >
       <span className="flex flex-wrap items-center gap-2">
         <span className="font-semibold text-ink">{t("syncTitle")}</span>

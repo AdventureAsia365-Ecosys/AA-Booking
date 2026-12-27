@@ -81,7 +81,7 @@ function ItemForm({
       }}
     >
       <label className="flex flex-col gap-1.5">
-        <span className="text-[13px] font-medium text-ink">
+        <span className="text-type-small font-medium text-ink">
           {t("Title")} <span className="text-danger">*</span>
         </span>
         <Input autoFocus value={title} maxLength={TITLE_MAX} onChange={(e) => setTitle(e.target.value)} placeholder={t("e.g. Hanoi city walk and street food evening")} className={inputCls} />
@@ -89,18 +89,18 @@ function ItemForm({
       </label>
       <div className="grid grid-cols-2 gap-3">
         <label className="flex flex-col gap-1.5">
-          <span className="text-[13px] font-medium text-ink">{t("From day")}</span>
+          <span className="text-type-small font-medium text-ink">{t("From day")}</span>
           <Input type="number" min={1} max={MAX_DAY} value={from} onChange={(e) => setFrom(e.target.value)} className={inputCls} />
         </label>
         <label className="flex flex-col gap-1.5">
-          <span className="text-[13px] font-medium text-ink">{t("To day")}</span>
+          <span className="text-type-small font-medium text-ink">{t("To day")}</span>
           <Input type="number" min={1} max={MAX_DAY} value={to} onChange={(e) => setTo(e.target.value)} className={inputCls} />
         </label>
         {touched && errors.days && <span className="col-span-2 text-xs text-danger">{errors.days}</span>}
         <span className="col-span-2 text-xs text-muted">{t("An item can span several days, e.g. a 3-day trek on days 4–6.")}</span>
       </div>
       <label className="flex flex-col gap-1.5">
-        <span className="text-[13px] font-medium text-ink">{t("Note to the customer")}</span>
+        <span className="text-type-small font-medium text-ink">{t("Note to the customer")}</span>
         <Textarea
           value={notes}
           rows={5}
@@ -114,10 +114,10 @@ function ItemForm({
         </span>
       </label>
       <div className="flex flex-col gap-1.5">
-        <span className="text-[13px] font-medium text-ink">{t("Hotel room or service")}</span>
+        <span className="text-type-small font-medium text-ink">{t("Hotel room or service")}</span>
         {supply ? (
           <div className="flex items-center justify-between gap-2 rounded-md border border-line bg-panel px-3 py-2">
-            <span className="min-w-0 text-[13px] text-body">
+            <span className="min-w-0 text-type-small text-body">
               <span className="font-medium text-ink">{supply.kind === "room_type" ? t("Room") : t("Service")}</span> · {tx(supply.label)}{" "}
               <span className="font-mono text-xs text-muted">{supply.code}</span>
               {!supply.active && <span className="ml-1 text-xs text-warning">{t("(inactive)")}</span>}
@@ -134,10 +134,10 @@ function ItemForm({
         </span>
       </div>
       <div className="flex flex-col gap-1.5">
-        <span className="text-[13px] font-medium text-ink">{t("CIS tour")}</span>
+        <span className="text-type-small font-medium text-ink">{t("CIS tour")}</span>
         {tour ? (
           <div className="flex items-center justify-between gap-2 rounded-md border border-line bg-panel px-3 py-2">
-            <span className="flex min-w-0 items-center gap-2 text-[13px] text-body">
+            <span className="flex min-w-0 items-center gap-2 text-type-small text-body">
               <FromCisTag /> <span className="truncate font-mono text-xs">{tour}</span>
             </span>
             <LinkButton tone="muted" size="sm" onClick={() => setTour(null)} style={{ gap: 4 }}>

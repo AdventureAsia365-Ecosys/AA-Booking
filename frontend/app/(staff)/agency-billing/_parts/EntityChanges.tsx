@@ -87,7 +87,7 @@ function ChangeCard({
   const c = entity.pending_change as EntityChange;
   const mine = c.requested_by === me;
   return (
-    <div role="status" className="flex flex-col gap-2 rounded-lg border border-line bg-panel px-4 py-3 text-[13px] text-body">
+    <div role="status" className="flex flex-col gap-2 rounded-lg border border-line bg-panel px-4 py-3 text-type-small text-body">
       <div className="flex flex-wrap items-center gap-2">
         <Pill tone="warning">{t("Change pending")}</Pill>
         <span className="font-semibold">{entity.code}</span>
@@ -183,7 +183,7 @@ export function ChangeDetailsDrawer({ entity, onClose, onChanged }: { entity: Bi
     >
       {entity && (
         <div className="flex flex-col gap-3">
-          <p className="text-[13px] text-muted">{t("The new details apply after a second person approves them; invoices keep the current details until then.")}</p>
+          <p className="text-type-small text-muted">{t("The new details apply after a second person approves them; invoices keep the current details until then.")}</p>
           <Field label={t("New payment details")} hint={t("Printed on the invoice: where and how the agency pays")}>
             <Textarea value={text} onChange={(ev) => setText(ev.target.value)} />
           </Field>
