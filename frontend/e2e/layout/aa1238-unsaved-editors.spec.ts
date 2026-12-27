@@ -234,6 +234,18 @@ const EDITORS: Editor[] = [
     open: async () => {}, dialog: named(/^Departure /), field: (d) => d.getByLabel("Minimum to operate"), text: "9", cancel: "Close",
   },
   {
+    name: "allotment row of a departure record", path: `${DEPARTURES}&departure=bbbb-0000-4000-8000-000000000000`,
+    open: async () => {}, dialog: named(/^Departure /), field: (d) => d.getByLabel("Release (days before)"), text: "30", cancel: "Close",
+  },
+  {
+    name: "ops sheet of a departure", path: "/departures?departure=cccc-0000-4000-8000-000000000001",
+    open: async () => {}, dialog: named(/^Departure /), field: (d) => d.getByLabel("Ops note"), text: "Coach at gate C", cancel: "Close",
+  },
+  {
+    name: "price adjustment of a departure", path: "/departures?departure=cccc-0000-4000-8000-000000000001",
+    open: async () => {}, dialog: named(/^Departure /), field: (d) => d.getByLabel("Reason"), text: "Low season", cancel: "Close",
+  },
+  {
     name: "confirm a supplier booking", path: `/cases/${CUSTOM_CASE}?tab=suppliers`,
     open: async (page) => {
       await page.getByRole("button", { name: "Actions for SB-000238" }).click({ timeout: 15_000 });
@@ -255,7 +267,7 @@ for (const e of EDITORS) {
     await expect(dialog).toHaveCount(0);
     await expect(question(page)).toHaveCount(0);
 
-    if (e.path.includes("&departure=bbbb")) await page.goto(e.path, { waitUntil: "domcontentloaded" });
+    if (/departure=(bbbb|cccc)/.test(e.path)) await page.goto(e.path, { waitUntil: "domcontentloaded" });
     await e.open(page);
     const field = e.field(dialog);
     await field.fill(e.text, { timeout: 15_000 });
@@ -322,5 +334,69 @@ test("proposal builder: leaving with unsaved items asks in the page", async ({ p
   await expect(linkQuestion).toBeVisible();
   await linkQuestion.getByRole("button", { name: "Leave without saving" }).click();
   await expect(page).toHaveURL(new RegExp(`/cases/${CUSTOM_CASE}$`));
+  expect(seen.nativeDialogs).toEqual([]);
+});
+
+test("record payment: the key stays for a retry and changes once the server says it belongs to another payment", async ({ page, baseURL }) => {
+  const keys: string[] = [];
+  const replies = [
+    { status: 502, json: { detail: "bad_gateway", message: "No answer." } },
+    { status: 409, json: { detail: "idempotency_conflict", message: "this Idempotency-Key was already used for another payment" } },
+    { status: 502, json: { detail: "bad_gateway", message: "No answer." } },
+  ];
+  const seen = await prepare(page, baseURL!);
+  await page.route("**/api/booking/agency-invoices/*/payments", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    keys.push(route.request().headers()["idempotency-key"] ?? "");
+    return route.fulfill(replies[keys.length - 1]!);
+  });
+  await page.goto("/agency-billing/invoices/AAS-2026-000001", { waitUntil: "domcontentloaded" });
+  await page.locator("main").getByRole("button", { name: "Record payment" }).click({ timeout: 15_000 });
+  const drawer = page.getByRole("dialog", { name: /^Record payment/ });
+  const send = drawer.getByRole("button", { name: "Record payment", exact: true });
+  await drawer.getByLabel(/^Evidence/).fill("Slip 77");
+  await send.click();
+  await expect.poll(() => keys.length).toBe(1);
+  await expect(drawer.getByRole("alert")).toBeVisible();
+  await drawer.getByLabel("Note").fill("Second instalment");
+  await send.click();
+  await expect(drawer.getByText("An earlier payment from this form was recorded.", { exact: false })).toBeVisible();
+  await expect(drawer.getByLabel("Note")).toHaveValue("Second instalment");
+  await send.click();
+  await expect.poll(() => keys.length).toBe(3);
+  expect(keys[0]).not.toBe("");
+  expect(keys[1]).toBe(keys[0]);
+  expect(keys[2]).not.toBe(keys[1]);
+  expect(seen.nativeDialogs).toEqual([]);
+});
+
+test("package price: picking another DMC asks before the typed prices go", async ({ page, baseURL }) => {
+  const seen = await prepare(page, baseURL!, (method, p) => {
+    if (method !== "GET" || !/^suppliers\/[^/]+\/package-price$/.test(p)) return null;
+    return {
+      supplier: { id: "s-1", code: p.split("/")[1]!, company_name: "Invented Lotus Bay DMC", status: "active" },
+      tour: { tour_key: "tour-00002", title: "Invented coast", package_status: null },
+      bands: [{ pax_min: 2, pax_max: 4, field: "net:2-4", column: "2-4" }], currencies: ["USD"], default_currency: "USD",
+      draft: null, new_draft: { title: "Package prices", valid_from: "2026-11-01" }, source: null, source_contract: null, values: null,
+    };
+  });
+  await page.goto("/pricing/workbench", { waitUntil: "domcontentloaded" });
+  await page.getByTestId("package-price-open").first().click({ timeout: 15_000 });
+  const drawer = page.getByRole("dialog", { name: /^DMC package price/ });
+  const dmc = drawer.getByRole("combobox", { name: "DMC", exact: true });
+  await expect(dmc.locator("option").nth(2)).toBeAttached();
+  await dmc.selectOption({ index: 1 });
+  const first = await dmc.inputValue();
+  const net = drawer.getByTestId("package-price-net:2-4");
+  await net.fill("540");
+  await dmc.selectOption({ index: 2 });
+  await stay(page).click();
+  await expect(dmc).toHaveValue(first);
+  await expect(net).toHaveValue("540");
+  await dmc.selectOption({ index: 2 });
+  await leave(page).click();
+  await expect(dmc).not.toHaveValue(first);
+  await expect(net).toHaveValue("");
+  expect(seen.writes).toEqual([]);
   expect(seen.nativeDialogs).toEqual([]);
 });

@@ -5,7 +5,7 @@
 // shown; an editor that stays mounted passes `open`, and the comparison starts again at each opening. Values are
 // compared as JSON (a picked File counts as a change).
 
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 
 export function useChanged(value: unknown, open = true): boolean {
   const now = JSON.stringify(value);
@@ -13,4 +13,9 @@ export function useChanged(value: unknown, open = true): boolean {
   if (open && start === null) setStart(now);
   if (!open && start !== null) setStart(null);
   return open && start !== null && now !== start;
+}
+
+/** A section with its own form state tells the drawer around it whether it holds unsaved changes (before the next key). */
+export function useReportChanged(changed: boolean, report: (changed: boolean) => void): void {
+  useLayoutEffect(() => report(changed), [changed, report]);
 }

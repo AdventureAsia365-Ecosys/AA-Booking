@@ -56,7 +56,8 @@ export function FormDrawer({
   onClose: () => void;
   title: string;
   onSubmit?: () => void;
-  children: React.ReactNode;
+  /** A function gets `ifClean`, for a choice in the form that would drop what was typed (another record). */
+  children: React.ReactNode | ((ifClean: (go: () => void) => void) => React.ReactNode);
   submitLabel?: string;
   /** A save runs: nothing can be sent or closed. */
   busy?: boolean;
@@ -101,7 +102,7 @@ export function FormDrawer({
         }}
         className="flex flex-col gap-4 font-sans"
       >
-        {children}
+        {typeof children === "function" ? children(ifClean) : children}
         <FormErrors error={error} fieldErrors={fieldErrors} />
         {/* Enter in a field submits; the footer Save button calls onSubmit directly (it sits outside the form). */}
         <button type="submit" hidden aria-hidden="true" tabIndex={-1} />

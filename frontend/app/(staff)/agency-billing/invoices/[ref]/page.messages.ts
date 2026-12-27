@@ -77,6 +77,8 @@ export const MSG = phrasebook(
     "Reject payment": "Reject payment",
     "The payment will not count. Say why.": "The payment will not count. Say why.",
     "Payment recorded; a second person approves it": "Payment recorded; a second person approves it",
+    "An earlier payment from this form was recorded. Check the payments of this invoice before you record this one too.":
+      "An earlier payment from this form was recorded. Check the payments of this invoice before you record this one too.",
     "Record payment · {0}": (...a: unknown[]) => `Record payment · ${a[0]}`,
     "Amount ({0})": (...a: unknown[]) => `Amount (${a[0]})`,
     "At most {0} is left to record": (...a: unknown[]) => `At most ${a[0]} is left to record`,
@@ -170,6 +172,8 @@ export const MSG = phrasebook(
     "Reject payment": "Từ chối thanh toán",
     "The payment will not count. Say why.": "Khoản thanh toán sẽ không được tính. Hãy nêu lý do.",
     "Payment recorded; a second person approves it": "Đã ghi nhận thanh toán; người thứ hai sẽ duyệt",
+    "An earlier payment from this form was recorded. Check the payments of this invoice before you record this one too.":
+      "Một khoản thanh toán trước từ ô này đã được ghi nhận. Hãy kiểm tra các khoản thanh toán của hoá đơn trước khi ghi thêm khoản này.",
     "Record payment · {0}": (...a: unknown[]) => `Ghi nhận thanh toán · ${a[0]}`,
     "Amount ({0})": (...a: unknown[]) => `Số tiền (${a[0]})`,
     "At most {0} is left to record": (...a: unknown[]) => `Còn tối đa ${a[0]} để ghi nhận`,

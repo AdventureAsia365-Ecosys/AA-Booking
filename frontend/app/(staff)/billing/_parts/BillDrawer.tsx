@@ -504,7 +504,7 @@ export function BillForm({
         !!due &&
         due >= issue &&
         picked.every(([, v]) => AMOUNT_RE.test(v.amount.trim()) && Number(v.amount) > 0)));
-  const changed = useChanged({ supplierId, caseRef, number, currency, amount, issue, due, notes, kind, file, lines });
+  const changed = useChanged({ supplierId, caseRef, number, currency, amount, issue, due, notes, kind, file, picked });
   const error = save.isError ? errorText(save.error) : null;
   const fieldErrors = save.error instanceof ApiError ? save.error.fieldErrors : [];
 

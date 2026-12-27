@@ -44,6 +44,7 @@ import {
   Fact,
   FactList,
 } from "@/ui";
+import { ApiError } from "@/lib/api/client";
 import { InvoiceStatusPill, PaymentStatusPill, errorText, newKey } from "../../_parts/shared";
 import { TermsBasisNote } from "../../_parts/TermsBasisNote";
 import { useLang, useT } from "@/ui/core/useI18n";
@@ -431,7 +432,15 @@ function RecordPaymentDrawer({ inv, open, onClose, onDone }: { inv: AgencyInvoic
       onDone();
       onClose();
     },
+    onError: (e) => {
+      // The answer of an earlier try may have been lost after it was recorded: show the invoice as it is now. The key
+      // stays (an exact retry is a replay) until the server says it belongs to another payment.
+      onDone();
+      if (e instanceof ApiError && e.code === "idempotency_conflict") setKey(newKey());
+    },
   });
+  const conflict = save.error instanceof ApiError && save.error.code === "idempotency_conflict";
+  const failed = save.isError ? errorText(save.error) : null;
   return (
     <FormDrawer
       open={open}
@@ -445,7 +454,7 @@ function RecordPaymentDrawer({ inv, open, onClose, onDone }: { inv: AgencyInvoic
       submitLabel={t("Record payment")}
       busy={save.isPending}
       dirty={typed !== null && JSON.stringify(typed) !== JSON.stringify(empty)}
-      error={save.isError ? errorText(save.error) : null}
+      error={conflict ? t("An earlier payment from this form was recorded. Check the payments of this invoice before you record this one too.") : failed}
     >
       <div className="flex flex-col gap-3">
         <Field label={t("Amount ({0})", inv.currency)} required hint={t("At most {0} is left to record", left)}>

@@ -45,5 +45,5 @@ test("no window.confirm or window.prompt outside comments", () => {
 test("every FormDrawer passes `dirty` as a value", () => {
   const tags = files.flatMap(({ rel, src }) => openingTags(src, "FormDrawer").map((tag) => ({ rel, tag })));
   assert.ok(tags.length > 30, `found ${tags.length} form drawers`);
-  assert.deepEqual(tags.filter(({ tag }) => !/\bdirty=\{/.test(tag)).map(({ rel }) => rel), []);
+  assert.deepEqual(tags.filter(({ tag }) => !/\bdirty=\{(?!\s*(true|false)\s*\})/.test(tag)).map(({ rel }) => rel), []);
 });
