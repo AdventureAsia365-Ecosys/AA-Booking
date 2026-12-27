@@ -366,7 +366,10 @@ async function bringListIntoView(page: Page, pc: PageCase, selector: string, whi
 function save(testInfo: TestInfo, pc: PageCase, width: number, scheme: string, m: Measure, c: Collected) {
   fs.mkdirSync(MEASURE_DIR, { recursive: true });
   const row = { name: pc.name, path: pc.path, width, scheme, ...m, ...c };
-  fs.writeFileSync(path.join(MEASURE_DIR, `${pc.name}-${width}-${scheme}.json`), JSON.stringify(row, null, 1));
+  // Written whole (temporary name, then rename): with two workers the other one's afterAll may read the folder meanwhile.
+  const file = path.join(MEASURE_DIR, `${pc.name}-${width}-${scheme}.json`);
+  fs.writeFileSync(`${file}.tmp`, JSON.stringify(row, null, 1));
+  fs.renameSync(`${file}.tmp`, file);
   void testInfo.attach("measure", { body: JSON.stringify(row, null, 1), contentType: "application/json" });
 }
 

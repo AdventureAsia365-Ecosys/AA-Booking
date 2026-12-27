@@ -11,7 +11,7 @@
 // verifies the Cognito signature (backend app/auth). The test's unsigned token is accepted only by the stub above.
 // Nothing in the app was changed or flagged for this check, so production auth is exactly as before.
 //
-// Run:   npm run build && npm run test:layout
+// Run:   npm run build && npm run test:layout   (CI: job "Layout mock" of ci.yml, four shards, two workers each)
 // Shots: LAYOUT_SHOTS_DIR=<dir> (default e2e/layout/results), measurements.json + measurements.md land there too
 //        (rebuilt from this run's tests only: e2e/layout/global-setup.ts clears the per-test files first).
 // Clock: the spec freezes the browser clock at fixtures.ts CLOCK, so the result does not depend on the day it runs.
@@ -75,7 +75,7 @@ export default defineConfig({
   timeout: 60_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,
-  workers: 1, // one Chromium at a time (WSL RAM budget); the whole run (88 tests) takes about 5 min
+  workers: 1, // one Chromium at a time (WSL RAM budget); CI passes --workers=2 --fully-parallel for layout-mock
   retries: 0, // the API is mocked: a failure is a real layout change, not a flake
   reporter: process.env.CI ? [["list"], ["github"]] : [["list"]],
   use: {

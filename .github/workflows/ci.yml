@@ -13,6 +13,8 @@ name: CI
 # against frontend/kit.lock.json, kit lint at error with a suppressions file that only shrinks), not by "Vendored CIS
 # copies".
 
+# "Layout mock" (AA-1289) runs the Playwright project layout-mock (frontend/e2e/layout: page widths and page behaviour on
+# the mocked API) in four shards, on a pull request that touches frontend/ and on the queue; non-required.
 #
 # S271 (CI minutes, AA-889 merge queue): what runs on which event. Main is protected by the merge queue: every commit
 # that lands on main is a queue group commit that passed the FULL run first, so the run on `push` to main (the same
@@ -748,3 +750,86 @@ jobs:
         env:
           NEXT_TELEMETRY_DISABLED: "1"
         run: npm run build
+
+  # Non-required (AA-1289): the Playwright project `layout-mock` (frontend/e2e/layout/*.spec.ts) against `next start` with
+  # the Booking API mocked: no Dev call, no secret. Same gate as Frontend Build; it runs on the pull request too, so a
+  # page change that breaks a layout test is seen there. Each shard builds the app itself; --fully-parallel splits the
+  # tests one by one (layout.spec.ts alone is half of the run, a split by file would leave one shard with it).
+  layout-mock-shard:
+    name: Layout mock (${{ matrix.shard }}/4)
+    needs: lint
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.lint.outputs.frontend != 'false') }}
+    # Pinned: ubuntu-latest became Ubuntu 26.04 (19/10/2026), where Playwright has no chromium build (S253).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node 22
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          package-manager-cache: false
+
+      # S273 (workflow_lint WL4): restore on every ref; only the default branch saves this cache
+      # (a pull request or merge-queue copy is readable only by that ref).
+      - name: Restore npm cache
+        id: npm-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('frontend/package-lock.json') }}
+          restore-keys: npm-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Install dependencies and Chromium
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: Build (next build)
+        run: npm run build
+
+      - name: Layout tests (mocked API)
+        env:
+          SHARD: ${{ matrix.shard }}/4
+        run: npm run test:layout -- --workers=2 --fully-parallel --shard="$SHARD"
+
+      - name: Upload traces and screenshots of a failed shard
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: layout-mock-${{ matrix.shard }}-${{ github.run_id }}
+          path: |
+            frontend/e2e/layout/results/*.png
+            frontend/e2e/layout/results/test-output/**/trace.zip
+            frontend/e2e/layout/results/test-output/**/error-context.md
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # One check for the four shards, with a name that is reported on every event (a skipped matrix reports only its
+  # unexpanded name), so it can be made a required check later. Skipped shards (no frontend change) pass.
+  layout-mock:
+    name: Layout mock
+    needs: layout-mock-shard
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every shard passed or was not needed
+        working-directory: .
+        env:
+          RESULT: ${{ needs.layout-mock-shard.result }}
+        run: |
+          echo "shards: $RESULT"
+          [ "$RESULT" = "success" ] || [ "$RESULT" = "skipped" ]
