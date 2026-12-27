@@ -90,10 +90,10 @@ function EditBody({ c, onClose }: { c: TripCaseDetail; onClose: () => void }) {
       fieldErrors={update.error instanceof ApiError ? update.error.fieldErrors : []}
       width={520}
     >
-      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">{t("For")}</p>
+      <p className="text-type-caption font-semibold uppercase tracking-[0.08em] text-muted">{t("For")}</p>
       <LockedValue value={casePartyLabel(c)} hint={t("A case keeps who it is for.")} />
 
-      <p className="mt-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">{t("Trip details")}</p>
+      <p className="mt-2 text-type-caption font-semibold uppercase tracking-[0.08em] text-muted">{t("Trip details")}</p>
       <Field label={t("Start date")} hint={t("Clear it if the dates are not fixed yet.")}>
         <DateField className={inputCls} value={f.start_date} onChange={(v) => setF({ ...f, start_date: v })} />
       </Field>
@@ -113,7 +113,7 @@ function EditBody({ c, onClose }: { c: TripCaseDetail; onClose: () => void }) {
         <CountryPicker value={f.countries} onChange={(countries) => setF({ ...f, countries })} />
       </Field>
 
-      <p className="mt-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">{t("Notes")}</p>
+      <p className="mt-2 text-type-caption font-semibold uppercase tracking-[0.08em] text-muted">{t("Notes")}</p>
       <Field label={t("Internal notes")} hint={t("Staff only. The customer never sees these.")}>
         <Textarea className={textareaCls} value={f.notes} maxLength={10000} onChange={(e) => setF({ ...f, notes: e.target.value })} />
       </Field>

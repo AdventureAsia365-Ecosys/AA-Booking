@@ -183,7 +183,7 @@ export function SuppliersTab({ c }: { c: TripCaseDetail }) {
         const b = row.original;
         return (
           <span className="flex min-w-0 flex-col md:max-w-[260px]">
-            <span className="truncate text-[13.5px] font-medium text-ink" title={tx(b.item_description)}>
+            <span className="truncate text-type-body font-medium text-ink" title={tx(b.item_description)}>
               {tx(b.item_description)}
             </span>
             <span className="text-xs text-muted">
@@ -199,7 +199,7 @@ export function SuppliersTab({ c }: { c: TripCaseDetail }) {
       header: t("Supplier"),
       accessorFn: (r) => r.supplier.name,
       cell: ({ row }) => (
-        <Link href={`/suppliers/${encodeURIComponent(row.original.supplier.code)}?tab=bookings`} className="text-[13px] text-accent-deep hover:underline">
+        <Link href={`/suppliers/${encodeURIComponent(row.original.supplier.code)}?tab=bookings`} className="text-type-small text-accent-deep hover:underline">
           {row.original.supplier.name}
         </Link>
       ),
@@ -211,7 +211,7 @@ export function SuppliersTab({ c }: { c: TripCaseDetail }) {
       cell: ({ row }) => {
         const b = row.original;
         return (
-          <span className="flex flex-col text-[13px] text-body">
+          <span className="flex flex-col text-type-small text-body">
             {b.service_date ? <DateText value={b.service_date} /> : <span className="text-muted">{t("Not set")}</span>}
             <span className="text-xs text-muted">
               {b.pax ? t("{0} pax", b.pax) : ""}
@@ -333,7 +333,7 @@ export function SuppliersTab({ c }: { c: TripCaseDetail }) {
 
       {data && versionItems(data).length > 0 && (
         <Section title={t("Items without a live booking")} description={t("Rooms and services of the approved version that no live supplier booking covers.")}>
-          <ul className="flex flex-col divide-y divide-line2 text-[13px]">
+          <ul className="flex flex-col divide-y divide-line2 text-type-small">
             {versionItems(data).map((i) => (
               <li key={i.version_item_id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                 <span className="min-w-0">
@@ -434,7 +434,7 @@ function ConfirmBooking({ b, documents, onClose, onDone }: { b: SupplierBooking;
         </>
       }
     >
-      <div className="flex flex-col gap-3 text-[13px] text-body">
+      <div className="flex flex-col gap-3 text-type-small text-body">
         <p>
           {t("{0} with", b.item_description)} <strong>{b.supplier.name}</strong>
           {b.service_date ? (
@@ -506,7 +506,7 @@ function DeclineBooking({ b, onClose, onDone }: { b: SupplierBooking; onClose: (
         </>
       }
     >
-      <div className="flex flex-col gap-3 text-[13px] text-body">
+      <div className="flex flex-col gap-3 text-type-small text-body">
         <p>
           {tx(b.item_description)} ({b.code}).{" "}
           {b.b2b_line ? t("The agency's line is declined too; a B2B line cannot be booked again.") : t("You can then book the item with another supplier.")}
@@ -633,7 +633,7 @@ function AddBooking({
       fieldErrors={run.error instanceof ApiError ? run.error.fieldErrors : undefined}
       onSubmit={() => run.mutate()}
     >
-      <div className="flex flex-col gap-4 text-[13px]">
+      <div className="flex flex-col gap-4 text-type-small">
         <label className="flex flex-col gap-1">
           <span className="text-xs font-semibold text-muted">
             {t("Supplier")} <span className="text-danger">*</span>
@@ -719,7 +719,7 @@ function VoucherDetails({ b, onClose, onDone }: { b: SupplierBooking; onClose: (
       error={save.isError ? errorText(save.error) : null}
     >
       <div className="flex flex-col gap-4">
-        <p className="text-[13px] text-muted">{t("Printed on the agency's voucher. Never write traveller names here.")}</p>
+        <p className="text-type-small text-muted">{t("Printed on the agency's voucher. Never write traveller names here.")}</p>
         <Field label={t("Time (local)")}>
           <Input type="time" value={time} onChange={(e) => setTime(e.target.value)} />
         </Field>
@@ -760,7 +760,7 @@ function CancelFee({ b, onClose, onDone }: { b: SupplierBooking; onClose: () => 
       error={save.isError ? errorText(save.error) : null}
     >
       <div className="flex flex-col gap-4">
-        <p className="text-[13px] text-muted">{t("What the supplier charges for this cancel. Leave it empty when it charges nothing.")}</p>
+        <p className="text-type-small text-muted">{t("What the supplier charges for this cancel. Leave it empty when it charges nothing.")}</p>
         <div className="grid grid-cols-[1fr_120px] gap-3">
           <Field label={t("Fee")}>
             <Input inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} />

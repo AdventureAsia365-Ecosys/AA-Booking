@@ -182,12 +182,12 @@ function StatusMenu({
       </Button>
       {open && (
         <div role="menu" className="absolute right-0 top-full z-30 mt-1 w-[260px] rounded-lg border border-line bg-card p-1.5 shadow-lg">
-          {moves.length === 0 && <p className="px-3 py-2 text-[13px] text-muted">{t("No other status is reachable from here.")}</p>}
+          {moves.length === 0 && <p className="px-3 py-2 text-type-small text-muted">{t("No other status is reachable from here.")}</p>}
           {moves.map((s) =>
             s === "confirmed" ? (
-              <div key={s} role="menuitem" aria-disabled="true" className="cursor-not-allowed rounded-md px-3 py-2 text-[13px] text-muted2">
+              <div key={s} role="menuitem" aria-disabled="true" className="cursor-not-allowed rounded-md px-3 py-2 text-type-small text-muted2">
                 {tx(TRIP_CASE_STATUS_META[s].label)}
-                <span className="block text-[11.5px]">{t("Approve a sent proposal version to confirm.")}</span>
+                <span className="block text-type-caption">{t("Approve a sent proposal version to confirm.")}</span>
               </div>
             ) : (
               <ListButton key={s} role="menuitem" onClick={pick(() => onMove(s))}>
@@ -277,7 +277,7 @@ function CancelModal({
         <Field label={needsNotes ? t("Notes") : t("Additional notes (optional)")} required={needsNotes}>
           <Textarea className={textareaCls} value={notes} maxLength={1900} onChange={(e) => setNotes(e.target.value)} placeholder={t("Shown in the case history.")} />
         </Field>
-        {error && <p className="text-[13px] text-danger">{tx(error)}</p>}
+        {error && <p className="text-type-small text-danger">{tx(error)}</p>}
       </div>
     </Modal>
   );
@@ -351,7 +351,7 @@ function ConvertModal({ c, onClose }: { c: TripCaseDetail; onClose: () => void }
         </Field>
         {canStartFromPlan && (
           <div className="flex min-w-0 flex-col gap-1.5" role="group" aria-label={t("Start from a trip plan")}>
-            <span className="text-[13px] font-medium text-ink">{t("Start from a trip plan (optional)")}</span>
+            <span className="text-type-small font-medium text-ink">{t("Start from a trip plan (optional)")}</span>
             <TripPlanPicker value={plan} onChange={setPlan} disabled={busy} />
             <span className="text-xs text-muted">{t("Adds a draft proposal from the plan's CIS days, unpriced.")}</span>
           </div>
@@ -359,7 +359,7 @@ function ConvertModal({ c, onClose }: { c: TripCaseDetail; onClose: () => void }
         <Field label={t("Note (optional)")} hint={t("Saved in the case history with the status change.")}>
           <Textarea className={textareaCls} value={note} maxLength={2000} onChange={(e) => setNote(e.target.value)} placeholder={t("Called the customer, they want a quieter pace.")} />
         </Field>
-        {err && <p className="text-[13px] text-danger">{tx(friendlyError(err))}</p>}
+        {err && <p className="text-type-small text-danger">{tx(friendlyError(err))}</p>}
       </div>
     </Modal>
   );

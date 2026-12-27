@@ -51,7 +51,7 @@ export function PriceChainPanel({ sourceId, matrix, dirty }: { sourceId: string;
   return (
     <section className="flex flex-col gap-2 rounded-md border border-line bg-card p-3" aria-label={t("Price chain")} data-testid="price-chain">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="text-[13px] text-ink">
+        <div className="text-type-small text-ink">
           <span className="font-medium">{t("From price")}</span>{" "}
           {from ? (
             <>

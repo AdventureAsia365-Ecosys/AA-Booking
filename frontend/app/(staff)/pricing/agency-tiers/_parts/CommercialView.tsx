@@ -130,7 +130,7 @@ function AgencyNotFound() {
           title={tr("Agency not found")}
           description={tr("The link may be wrong, or this agency is not a B2B partner in Booking.")}
           action={
-            <Link href="/pricing/agency-tiers?tab=agencies" className={`text-[13px] ${LINK}`}>
+            <Link href="/pricing/agency-tiers?tab=agencies" className={`text-type-small ${LINK}`}>
               {tr("Back to agencies")}
             </Link>
           }
@@ -148,7 +148,7 @@ function PickAnAgency() {
         title={tr("Pick an agency")}
         description={tr("Open the Commercial panel from the Agencies tab of Agency tiers.")}
         action={
-          <Link href="/pricing/agency-tiers?tab=agencies" className={`text-[13px] ${LINK}`}>
+          <Link href="/pricing/agency-tiers?tab=agencies" className={`text-type-small ${LINK}`}>
             {tr("Go to Agencies")}
           </Link>
         }
@@ -217,12 +217,12 @@ function PriceTerms({ partnerId, partner }: { partnerId: string; partner: Partne
   const live = (cards.data?.items ?? []).filter((c) => c.status === "in_force" || c.status === "pending").length;
   return (
     <Section title={tr("Price terms")} description={tr("What is taken off this agency's agency price today.")}>
-      <div className="grid grid-cols-1 gap-3 text-[13px] md:grid-cols-3" data-testid="commercial-terms">
+      <div className="grid grid-cols-1 gap-3 text-type-small md:grid-cols-3" data-testid="commercial-terms">
         <Tile label={tr("Tier")}>{`${partner.tier_label} (${pct(partner.tier_discount)})`}</Tile>
         <Tile label={tr("Contract rate cards")}>{live ? tr("{0} in force or pending", live) : tr("None")}</Tile>
         <Tile label={tr("Off the agency price")}>{pct(partner.effective_discount)}</Tile>
       </div>
-      <div className="mt-2 flex flex-wrap gap-4 text-[13px]">
+      <div className="mt-2 flex flex-wrap gap-4 text-type-small">
         <Link href="/pricing/agency-tiers?tab=cards" className={LINK}>
           {tr("Rate cards")}
         </Link>
@@ -249,7 +249,7 @@ function AssortmentPreviewSection({ partnerId }: { partnerId: string }) {
       title={tr("What the agency sees")}
       description={tr("A tour rule wins over a country rule; a country rule wins over the mode. The Content studio, the CRM, the tariff and quotes follow the rules in force.")}
     >
-      <div className="grid grid-cols-1 gap-3 text-[13px] md:grid-cols-3" data-testid="assortment-preview">
+      <div className="grid grid-cols-1 gap-3 text-type-small md:grid-cols-3" data-testid="assortment-preview">
         <Tile label={tr("Mode")}>{mode}</Tile>
         <Tile label={tr("Catalog tours offered")}>
           {p ? tr("{0} of {1}", p.offered_tours, p.catalog_tours) : "—"}
@@ -297,10 +297,10 @@ function HiddenTourCell({ title, sourceId }: { title: string | null; sourceId: s
   const tr = useT(MSG);
   return (
     <span className="flex min-w-0 flex-col">
-      <Link href={`/catalog/trip-plans/${encodeURIComponent(sourceId)}`} className={`text-[13px] ${LINK}`} data-testid="hidden-tour-title">
+      <Link href={`/catalog/trip-plans/${encodeURIComponent(sourceId)}`} className={`text-type-small ${LINK}`} data-testid="hidden-tour-title">
         {title || tr("Title not in the catalog")}
       </Link>
-      <span className="font-mono text-[11px] text-muted break-all">{sourceId}</span>
+      <span className="font-mono text-type-caption text-muted break-all">{sourceId}</span>
     </span>
   );
 }
@@ -355,9 +355,9 @@ function RulesSection({ partnerId }: { partnerId: string }) {
       accessorKey: "status",
       cell: ({ row }) => <StatusCell rule={row.original} />,
     },
-    { id: "entered", header: tr("Entered by"), accessorFn: (r) => person(r.created_by), cell: ({ row }) => <span className="text-[13px]">{person(row.original.created_by)}</span> },
-    { id: "approved", header: tr("Approved by"), accessorFn: (r) => person(r.approved_by), cell: ({ row }) => <span className="text-[13px]">{person(row.original.approved_by)}</span> },
-    { id: "note", header: tr("Note"), accessorFn: (r) => r.note ?? "", cell: ({ row }) => <span className="text-[13px] text-muted">{row.original.note ?? "—"}</span> },
+    { id: "entered", header: tr("Entered by"), accessorFn: (r) => person(r.created_by), cell: ({ row }) => <span className="text-type-small">{person(row.original.created_by)}</span> },
+    { id: "approved", header: tr("Approved by"), accessorFn: (r) => person(r.approved_by), cell: ({ row }) => <span className="text-type-small">{person(row.original.approved_by)}</span> },
+    { id: "note", header: tr("Note"), accessorFn: (r) => r.note ?? "", cell: ({ row }) => <span className="text-type-small text-muted">{row.original.note ?? "—"}</span> },
   ];
   return (
     <>

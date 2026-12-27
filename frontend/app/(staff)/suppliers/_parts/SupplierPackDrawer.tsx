@@ -159,16 +159,16 @@ export function SupplierPackDrawer({ onClose }: { onClose: () => void }) {
     >
       <div className="flex min-w-0 flex-col gap-4" data-testid="supplier-pack-drawer">
         <AdvancedTemplateNote />
-        <p className="text-[13px] text-muted">
+        <p className="text-type-small text-muted">
           {t("One workbook per supplier: Supplier, Hotels & room types, Services, Rates and Terms. Check first: nothing is saved and every problem is listed by sheet and row. Import then creates the supplier pending activation, its hotels, room types and services, and a draft contract with its rates. A second person activates the supplier and publishes the contract.")}
         </p>
-        <p className="text-[13px] text-muted">
+        <p className="text-type-small text-muted">
           {t("Importing the same file again duplicates nothing. Bank details are never imported: enter them on the supplier's Bank tab.")}
         </p>
         <LinkButton className="self-start" onClick={downloadTemplate}>
           <Download size={14} /> {t("Download the blank pack")}
         </LinkButton>
-        <label className="flex flex-col gap-1.5 text-[13px] font-medium text-ink">
+        <label className="flex flex-col gap-1.5 text-type-small font-medium text-ink">
           {t("Filled supplier pack (.xlsx)")}
           <input
             type="file"
@@ -182,7 +182,7 @@ export function SupplierPackDrawer({ onClose }: { onClose: () => void }) {
           />
         </label>
         {error && (
-          <p className="rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-[13px] text-body" role="alert">
+          <p className="rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-type-small text-body" role="alert">
             {tx(error)}
           </p>
         )}
@@ -200,7 +200,7 @@ function PackProblems({ problems }: { problems: PackProblem[] }) {
   const more = problems.length - MAX_PROBLEMS_SHOWN;
   return (
     <div className="flex flex-col gap-2 rounded-md border border-danger-border p-3" role="alert" data-testid="supplier-pack-problems">
-      <p className="text-[13px] font-medium text-ink">{t("{0} problem(s) in the pack: nothing was imported.", problems.length)}</p>
+      <p className="text-type-small font-medium text-ink">{t("{0} problem(s) in the pack: nothing was imported.", problems.length)}</p>
       <ul className="flex flex-col gap-0.5 text-xs text-body">
         {problems.slice(0, MAX_PROBLEMS_SHOWN).map((p, i) => (
           <li key={i} className="break-words">
@@ -221,7 +221,7 @@ function PackPreview({ preview, columns }: { preview: PackResult; columns: Light
   const k = preview.contract;
   return (
     <div className="flex min-w-0 flex-col gap-2 rounded-md border border-line" data-testid="supplier-pack-preview">
-      <div className="flex flex-col gap-1 px-5 pt-4 text-[13px] text-body">
+      <div className="flex flex-col gap-1 px-5 pt-4 text-type-small text-body">
         <p className="font-medium text-ink">{t("Check passed: nothing was saved. Import does the following.")}</p>
         {k ? (
           <p>

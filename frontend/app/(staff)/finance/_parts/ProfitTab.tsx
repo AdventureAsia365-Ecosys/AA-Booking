@@ -62,7 +62,7 @@ function Totals({ totals }: { totals: ProfitTotals | undefined }) {
 
 function ProfitCell({ value }: { value: string | null }) {
   if (value === null) return <span className="text-muted">—</span>;
-  return <Money amount={value} currency="USD" strong className={`text-[13px] ${Number(value) < 0 ? "text-danger" : ""}`} />;
+  return <Money amount={value} currency="USD" strong className={`text-type-small ${Number(value) < 0 ? "text-danger" : ""}`} />;
 }
 
 const CASE_COLUMNS: ColumnDef<CaseProfit, unknown>[] = [
@@ -83,7 +83,7 @@ const CASE_COLUMNS: ColumnDef<CaseProfit, unknown>[] = [
     id: "revenue",
     header: "Revenue",
     cell: ({ row }) => (
-      <span className="flex flex-col text-[13px]">
+      <span className="flex flex-col text-type-small">
         <Money amount={row.original.revenue_usd} currency="USD" />
         {row.original.currency !== "USD" && <Money amount={row.original.revenue} currency={row.original.currency} className="text-xs text-muted" />}
         {row.original.cancelled && (
@@ -94,13 +94,13 @@ const CASE_COLUMNS: ColumnDef<CaseProfit, unknown>[] = [
       </span>
     ),
   },
-  { id: "planned", header: "Planned cost", cell: ({ row }) => <Money amount={row.original.planned_cost_usd} currency="USD" className="text-[13px]" /> },
-  { id: "actual", header: "Billed cost", cell: ({ row }) => <Money amount={row.original.actual_cost_usd} currency="USD" className="text-[13px]" /> },
+  { id: "planned", header: "Planned cost", cell: ({ row }) => <Money amount={row.original.planned_cost_usd} currency="USD" className="text-type-small" /> },
+  { id: "actual", header: "Billed cost", cell: ({ row }) => <Money amount={row.original.actual_cost_usd} currency="USD" className="text-type-small" /> },
   {
     id: "cost",
     header: "Best cost",
     cell: ({ row }) => (
-      <span className="flex flex-col text-[13px]">
+      <span className="flex flex-col text-type-small">
         <Money amount={row.original.cost_usd} currency="USD" />
         <span className="text-xs text-muted">
           <Phrase text={row.original.cost_basis === "quote" ? "From the quote" : row.original.unbilled_bookings ? `${row.original.unbilled_bookings} not billed yet` : "Bookings"} />
@@ -109,7 +109,7 @@ const CASE_COLUMNS: ColumnDef<CaseProfit, unknown>[] = [
     ),
   },
   { id: "profit", header: "Profit", cell: ({ row }) => <ProfitCell value={row.original.profit_usd} /> },
-  { id: "margin", header: "Margin", cell: ({ row }) => <span className="text-[13px]">{marginLabel(row.original.margin)}</span> },
+  { id: "margin", header: "Margin", cell: ({ row }) => <span className="text-type-small">{marginLabel(row.original.margin)}</span> },
 ];
 
 const DEPARTURE_COLUMNS: ColumnDef<DepartureProfit, unknown>[] = [
@@ -118,15 +118,15 @@ const DEPARTURE_COLUMNS: ColumnDef<DepartureProfit, unknown>[] = [
     id: "tour",
     header: "Tour",
     cell: ({ row }) => (
-      <span className="block max-w-[200px] truncate text-[13px]" title={row.original.tour_title ?? row.original.trip_plan_source_id}>
+      <span className="block max-w-[200px] truncate text-type-small" title={row.original.tour_title ?? row.original.trip_plan_source_id}>
         {tourLabel(row.original.tour_title, row.original.trip_plan_source_id)}
       </span>
     ),
   },
   { id: "seats", header: "Sold seats", cell: ({ row }) => `${row.original.sold_seats} / ${row.original.capacity}` },
-  { id: "revenue", header: "Revenue", cell: ({ row }) => <Money amount={row.original.revenue_usd} currency="USD" className="text-[13px]" /> },
-  { id: "shared", header: "Shared cost", cell: ({ row }) => <Money amount={row.original.shared_cost_usd} currency="USD" className="text-[13px]" /> },
-  { id: "cost", header: "Total cost", cell: ({ row }) => <Money amount={row.original.cost_usd} currency="USD" className="text-[13px]" /> },
+  { id: "revenue", header: "Revenue", cell: ({ row }) => <Money amount={row.original.revenue_usd} currency="USD" className="text-type-small" /> },
+  { id: "shared", header: "Shared cost", cell: ({ row }) => <Money amount={row.original.shared_cost_usd} currency="USD" className="text-type-small" /> },
+  { id: "cost", header: "Total cost", cell: ({ row }) => <Money amount={row.original.cost_usd} currency="USD" className="text-type-small" /> },
   { id: "profit", header: "Profit", cell: ({ row }) => <ProfitCell value={row.original.profit_usd} /> },
   { id: "seat", header: "Per seat", cell: ({ row }) => <ProfitCell value={row.original.profit_per_seat_usd} /> },
   { id: "margin", header: "Margin", cell: ({ row }) => marginLabel(row.original.margin) },
@@ -140,8 +140,8 @@ const AGENCY_COLUMNS: ColumnDef<AgencyProfitMonth, unknown>[] = [
     header: "Trip cases",
     cell: ({ row }) => <Phrase text={`${row.original.cases}${row.original.cancelled_cases ? ` (${row.original.cancelled_cases} cancelled)` : ""}`} />,
   },
-  { id: "revenue", header: "Revenue", cell: ({ row }) => <Money amount={row.original.revenue_usd} currency="USD" className="text-[13px]" /> },
-  { id: "cost", header: "Cost", cell: ({ row }) => <Money amount={row.original.cost_usd} currency="USD" className="text-[13px]" /> },
+  { id: "revenue", header: "Revenue", cell: ({ row }) => <Money amount={row.original.revenue_usd} currency="USD" className="text-type-small" /> },
+  { id: "cost", header: "Cost", cell: ({ row }) => <Money amount={row.original.cost_usd} currency="USD" className="text-type-small" /> },
   { id: "profit", header: "Profit", cell: ({ row }) => <ProfitCell value={row.original.profit_usd} /> },
   { id: "margin", header: "Margin", cell: ({ row }) => marginLabel(row.original.margin) },
 ];

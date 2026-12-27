@@ -32,7 +32,7 @@ export function CountryPicker({ value, onChange }: { value: string[]; onChange: 
           {value.map((iso) => (
             <li
               key={iso}
-              className="inline-flex items-center gap-1 rounded-full border border-accent-border bg-accent-tint py-0.5 pl-2.5 pr-1 text-[12px] font-medium text-accent-deep"
+              className="inline-flex items-center gap-1 rounded-full border border-accent-border bg-accent-tint py-0.5 pl-2.5 pr-1 text-type-caption font-medium text-accent-deep"
             >
               {name(iso)}
               <IconButton

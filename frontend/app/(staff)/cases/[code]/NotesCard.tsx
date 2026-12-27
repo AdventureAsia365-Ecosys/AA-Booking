@@ -51,7 +51,7 @@ export function NotesCard({ c }: { c: TripCaseDetail }) {
           }}
         >
           <Textarea className={textareaCls} value={text} maxLength={10000} rows={6} onChange={(e) => setText(e.target.value)} aria-label={t("Internal notes")} autoFocus />
-          {update.isError && <p className="text-[13px] text-danger">{tx(friendlyError(update.error))}</p>}
+          {update.isError && <p className="text-type-small text-danger">{tx(friendlyError(update.error))}</p>}
           <div className="flex justify-end gap-2">
             <Button variant="ghost" size="sm" onClick={() => setEditing(false)} disabled={update.isPending}>
               {t("Cancel")}
@@ -62,9 +62,9 @@ export function NotesCard({ c }: { c: TripCaseDetail }) {
           </div>
         </form>
       ) : current ? (
-        <p className="whitespace-pre-wrap break-words text-[13px] text-body">{tx(c.notes)}</p>
+        <p className="whitespace-pre-wrap break-words text-type-small text-body">{tx(c.notes)}</p>
       ) : (
-        <p className="text-[13px] text-muted">{t("No notes yet.")}{canWrite && t(" Use the pencil to add one.")}</p>
+        <p className="text-type-small text-muted">{t("No notes yet.")}{canWrite && t(" Use the pencil to add one.")}</p>
       )}
     </Section>
   );

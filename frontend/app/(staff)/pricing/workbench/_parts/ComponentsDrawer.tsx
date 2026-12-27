@@ -98,7 +98,7 @@ function CandidateCard({
         <Pill tone="accent" dot={false}>
           {t(`kind_${need.kind}` as MessageKey) as string}
         </Pill>
-        <span className="min-w-0 break-words text-[13px] font-medium text-ink">{cand.label}</span>
+        <span className="min-w-0 break-words text-type-small font-medium text-ink">{cand.label}</span>
         <Pill tone={CONFIDENCE_TONE[cand.confidence]}>{t(`confidence_${cand.confidence}` as MessageKey) as string}</Pill>
       </div>
       {cands.length > 1 && (
@@ -259,21 +259,21 @@ export function ComponentsDrawer({
       {guard.dialog}
       <div className="flex min-w-0 flex-col gap-4" data-testid="components-drawer">
         {onVersions && <PlanTabs active="components" onTab={(tab) => tab === "versions" && onVersions()} />}
-        <p className="text-[13px] text-muted">{t("compIntro")}</p>
+        <p className="text-type-small text-muted">{t("compIntro")}</p>
         {save.error && (
-          <p className="rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-[13px] text-body" role="alert">
+          <p className="rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-type-small text-body" role="alert">
             {(save.error as Error).message}
           </p>
         )}
         <section className="flex flex-col gap-2">
-          <h3 className="text-[13px] font-semibold text-ink">{t("compCurrent")}</h3>
-          {!items.length && <p className="text-[13px] text-muted">{t("compNone")}</p>}
+          <h3 className="text-type-small font-semibold text-ink">{t("compCurrent")}</h3>
+          {!items.length && <p className="text-type-small text-muted">{t("compNone")}</p>}
           <ul className="flex flex-col gap-1.5">
             {items.map((c) => {
               const k = refKey(currentRef(c));
               const gone = !!removed[k];
               return (
-                <li key={c.component_id + c.day_no} className="flex min-w-0 items-center justify-between gap-2 text-[13px]">
+                <li key={c.component_id + c.day_no} className="flex min-w-0 items-center justify-between gap-2 text-type-small">
                   <span className={`min-w-0 break-words ${gone ? "text-muted line-through" : "text-body"}`}>
                     {t("compDay", c.day_no)} · {c.label}
                   </span>
@@ -292,20 +292,20 @@ export function ComponentsDrawer({
           </ul>
         </section>
         <NoHotelNights sourceId={sourceId} canEdit={canEdit} />
-        {suggestions.isLoading && <p className="text-[13px] text-muted">{t("compLoading")}</p>}
+        {suggestions.isLoading && <p className="text-type-small text-muted">{t("compLoading")}</p>}
         {suggestions.isError && (
-          <p className="text-[13px] text-body" role="alert">
+          <p className="text-type-small text-body" role="alert">
             {(suggestions.error as Error).message}
           </p>
         )}
         {!!data?.degraded.length && (
-          <p className="rounded-md border border-accent-border bg-accent-tint px-3 py-2 text-[13px] text-body" role="status">
+          <p className="rounded-md border border-accent-border bg-accent-tint px-3 py-2 text-type-small text-body" role="status">
             {t("compDegraded")}
           </p>
         )}
         {data?.days.map((day) => (
           <section key={day.day_no} className="flex min-w-0 flex-col gap-2 border-t border-line pt-3">
-            <h3 className="min-w-0 break-words text-[13px] font-semibold text-ink">
+            <h3 className="min-w-0 break-words text-type-small font-semibold text-ink">
               {t("compDay", day.day_no)}
               {day.title ? ` · ${day.title}` : ""}
             </h3>

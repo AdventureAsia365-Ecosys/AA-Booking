@@ -2,6 +2,7 @@
 // change switches on (scripts/kit-new-rules.mjs), so their existing uses are frozen once and then only shrink.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ESLint } from "eslint";
@@ -28,6 +29,17 @@ test("a raw font size or spacing in new page code fails lint with the kit messag
   );
   const hits = r.messages.filter((m) => SCALE.includes(m.ruleId ?? "")).map((m) => m.ruleId);
   assert.deepEqual(hits.sort(), ["aa-kit/no-raw-font-size", "aa-kit/no-raw-font-size", "aa-kit/no-raw-spacing"]);
+});
+
+test("AA-1289: no file is excused from the font size rule, so a new raw size fails lint anywhere", async () => {
+  const suppressed = JSON.parse(readFileSync(join(FRONTEND, "eslint-suppressions.json"), "utf8"));
+  const files = Object.keys(suppressed).filter((f) => suppressed[f]["aa-kit/no-raw-font-size"]);
+  assert.deepEqual(files, [], "use a text-type-* class or TYPE.<step> instead of a suppression");
+  // The shell (inline styles) is in the rule's scope too.
+  const eslint = new ESLint({ cwd: FRONTEND });
+  const [r] = await eslint.lintText(`export const X = () => <span style={{ fontSize: 13 }}>x</span>;\n`,
+    { filePath: join(FRONTEND, "ui", "local", "Example.tsx") });
+  assert.equal(r.messages.filter((m) => m.ruleId === "aa-kit/no-raw-font-size").length, 1);
 });
 
 test("a kit token class or variable passes both scale rules", async () => {

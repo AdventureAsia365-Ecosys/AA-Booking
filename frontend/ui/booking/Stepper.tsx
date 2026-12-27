@@ -75,7 +75,7 @@ export function Stepper({
         <XCircle size={18} className="mt-0.5 shrink-0" />
         <div className="min-w-0">
           <p className="text-sm font-semibold">{t("This trip case is cancelled.")}</p>
-          {cancelReason && <p className="mt-0.5 text-[13px] text-body">{t("Reason:")} {tx(cancelReason)}</p>}
+          {cancelReason && <p className="mt-0.5 text-type-small text-body">{t("Reason:")} {tx(cancelReason)}</p>}
         </div>
       </div>
     );
@@ -96,7 +96,7 @@ export function Stepper({
               }`}
             />
             <p
-              className={`mt-2 truncate text-[11px] font-semibold uppercase tracking-[0.08em] ${
+              className={`mt-2 truncate text-type-caption font-semibold uppercase tracking-[0.08em] ${
                 phaseState === "future" ? "text-muted2" : "text-accent-deep"
               }`}
               aria-current={phaseState === "current" ? "step" : undefined}

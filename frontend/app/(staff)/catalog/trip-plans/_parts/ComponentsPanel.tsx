@@ -31,23 +31,23 @@ export function ComponentsPanel({ sourceId, title }: { sourceId: string; title: 
       }
     >
       <div className="flex min-w-0 flex-col gap-2" data-testid="plan-components">
-        <p className="text-[13px] text-muted">
+        <p className="text-type-small text-muted">
           {t("The hotels and services an agency quote prices, day by day. Each needs a published supplier rate for the tour to price;")}
           <Link href="/pricing/workbench" className="font-semibold text-accent-deep hover:underline">
             {t("Price setup")}
           </Link>{" "}
           {t("shows what every tour still needs.")}
         </p>
-        {list.isLoading && <p className="text-[13px] text-muted">{t("Loading…")}</p>}
+        {list.isLoading && <p className="text-type-small text-muted">{t("Loading…")}</p>}
         {list.isError && (
-          <p className="text-[13px] text-body" role="alert">
+          <p className="text-type-small text-body" role="alert">
             {tx((list.error as Error).message)}
           </p>
         )}
-        {!list.isLoading && !items.length && <p className="text-[13px] text-muted2">{t("No hotels or services yet.")}</p>}
+        {!list.isLoading && !items.length && <p className="text-type-small text-muted2">{t("No hotels or services yet.")}</p>}
         <ul className="flex flex-col gap-1.5">
           {items.map((c) => (
-            <li key={`${c.day_no}-${c.component_id}`} className="flex min-w-0 flex-wrap items-center gap-2 text-[13px]">
+            <li key={`${c.day_no}-${c.component_id}`} className="flex min-w-0 flex-wrap items-center gap-2 text-type-small">
               <span className="w-14 shrink-0 text-muted">{t("Day")} {c.day_no}</span>
               <span className="min-w-0 break-words text-body">{tx(c.label)}</span>
               {!c.active && <Pill tone="danger">{t("Inactive")}</Pill>}

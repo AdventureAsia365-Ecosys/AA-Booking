@@ -143,7 +143,7 @@ export function useLegalTermsFields(s?: SupplierDetail): { section: React.ReactN
         </Field>
       </div>
       <div className="mt-4 flex flex-col gap-3">
-        <span className="text-[13px] font-medium text-ink">{t("Contacts by role")}</span>
+        <span className="text-type-small font-medium text-ink">{t("Contacts by role")}</span>
         {contacts.map((c, i) => (
           <div key={i} className="grid gap-2 sm:grid-cols-[150px_minmax(0,1fr)_minmax(0,1fr)_140px_auto]">
             <Select className={inputCls} aria-label={t("Role")} value={c.role} onChange={(e) => setContact(i, "role", e.target.value)}>

@@ -93,10 +93,10 @@ function HistoryDrawer({ param, onClose }: { param: PolicyParam; onClose: () => 
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-semibold text-ink">{t("version", v.version_no)}</span>
               <Pill tone={STATUS_TONE[v.status]}>{t(`status_${v.status}` as MessageKey) as string}</Pill>
-              <span className="text-[13px] text-body">{show(param, v.value)}</span>
+              <span className="text-type-small text-body">{show(param, v.value)}</span>
               <span className="text-xs text-muted">{t("since", v.effective_from)}</span>
             </div>
-            <p className="mt-1 break-words text-[13px] text-body">{v.reason}</p>
+            <p className="mt-1 break-words text-type-small text-body">{v.reason}</p>
             <p className="mt-1 text-xs text-muted">
               {t("histMadeBy", person(t, v.created_by))}
               {v.approved_by ? ` · ${t("histApprovedBy", person(t, v.approved_by))}` : ""}
@@ -128,18 +128,18 @@ function ChangeCell({ p }: { p: PolicyParam }) {
   const t = useT(M);
   const show = useShow();
   const open = p.open;
-  if (!open && !p.scheduled.length) return <span className="text-[13px] text-muted">—</span>;
+  if (!open && !p.scheduled.length) return <span className="text-type-small text-muted">—</span>;
   return (
     <span className="flex flex-col items-start gap-1.5" onClick={(e) => e.stopPropagation()}>
       {p.scheduled.map((s) => (
-        <span key={s.id} className="break-words text-[13px] text-body">
+        <span key={s.id} className="break-words text-type-small text-body">
           {t("scheduledChange", show(p, s.value), s.effective_from)}
         </span>
       ))}
       {open && (
         <>
           <Pill tone={STATUS_TONE[open.status]}>{t(`status_${open.status}` as MessageKey) as string}</Pill>
-          <span className="break-words text-[13px] text-body">{t("openChange", show(p, open.value), open.effective_from)}</span>
+          <span className="break-words text-type-small text-body">{t("openChange", show(p, open.value), open.effective_from)}</span>
           <span className="max-w-[320px] break-words text-xs text-muted">{open.reason}</span>
           <OpenNote p={p} open={open} t={t} />
         </>
@@ -172,7 +172,7 @@ function ParamCell({ p }: { p: PolicyParam }) {
 function ValueCell({ p }: { p: PolicyParam }) {
   const t = useT(M);
   const show = useShow();
-  if (!p.current) return <span className="text-[13px] text-danger">{t("noValue")}</span>;
+  if (!p.current) return <span className="text-type-small text-danger">{t("noValue")}</span>;
   return (
     <span className="flex flex-col whitespace-nowrap" data-testid={`policy-value-${p.key}`}>
       {/* A list or a map wraps (a phone card is narrower than "AUD 5, EUR 5, GBP 5, SGD 5, USD 5"). */}
@@ -191,7 +191,7 @@ function ActionsCell({ p, canWrite, onChange, onHistory }: { p: PolicyParam; can
   // Locked while a change is open (the API answers 409 open_version); the tooltip says why.
   const locked = p.open ? (t("lockedOpen", t(`status_${p.open.status}` as MessageKey) as string) as string) : undefined;
   return (
-    <span className="flex flex-wrap items-center gap-3 text-[13px]" onClick={(e) => e.stopPropagation()}>
+    <span className="flex flex-wrap items-center gap-3 text-type-small" onClick={(e) => e.stopPropagation()}>
       {canWrite && (
         <span title={locked} data-testid={`policy-change-${p.key}`}>
           <Button size="sm" variant="secondary" onClick={onChange} disabled={!!p.open} title={locked}>
@@ -472,7 +472,7 @@ function Related() {
   const t = useT(M);
   return (
     <Section title={t("sectionRelated")} description={t("relatedHint")}>
-      <ul className="flex flex-col gap-2 text-[13px]" data-testid="policy-related">
+      <ul className="flex flex-col gap-2 text-type-small" data-testid="policy-related">
         {RELATED.map((r) => (
           <li key={r.key} className="flex flex-wrap items-center gap-2">
             <span className="text-body">{t(r.key) as string}</span>
@@ -503,7 +503,7 @@ function Parameters() {
     {
       id: "approver",
       header: t("colApprover"),
-      cell: ({ row }) => <span className="whitespace-nowrap text-[13px] text-body">{approverLabel(t, row.original)}</span>,
+      cell: ({ row }) => <span className="whitespace-nowrap text-type-small text-body">{approverLabel(t, row.original)}</span>,
     },
     {
       id: "actions",

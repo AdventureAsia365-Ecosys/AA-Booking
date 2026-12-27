@@ -36,7 +36,7 @@ import { downloadCsv, toCsv } from "../core/csv";
 import { safeCsvColumns } from "./csvCell";
 import { DataTable as KitDataTable, type DataTableProps } from "../core/DataTable";
 import { Drawer } from "../core/Drawer";
-import { K, RADIUS, sans } from "../core/tokens";
+import { K, RADIUS, sans, TYPE } from "../core/tokens";
 import { useMediaQuery } from "../core/useMediaQuery";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
@@ -195,7 +195,7 @@ function CsvButton({ onClick }: { onClick: () => void }) {
         border: `1px solid ${K.line}`,
         background: K.card,
         color: K.ink3,
-        fontSize: 12,
+        fontSize: TYPE.caption,
         fontWeight: 600,
         cursor: "pointer",
         fontFamily: sans,
@@ -256,12 +256,12 @@ function RowDetails<T>({
   return (
     <Drawer open onClose={onClose} title={t("Details")} width={420}>
       <div data-testid="bk-dt-details-drawer" className="flex flex-col gap-4">
-        {head && <div className="text-[14px] font-semibold text-ink">{flexRender(head.column.columnDef.cell, head.getContext())}</div>}
+        {head && <div className="text-type-body font-semibold text-ink">{flexRender(head.column.columnDef.cell, head.getContext())}</div>}
         <dl className="flex flex-col gap-3">
           {body.map((cell) => (
             <div key={cell.id} className="flex items-baseline justify-between gap-4 border-b border-line2 pb-2">
-              <dt className="shrink-0 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">{tx(headerText(cell.column.columnDef))}</dt>
-              <dd className="min-w-0 text-right text-[13px] text-body">{flexRender(cell.column.columnDef.cell, cell.getContext())}</dd>
+              <dt className="shrink-0 text-type-caption font-semibold uppercase tracking-[0.06em] text-muted">{tx(headerText(cell.column.columnDef))}</dt>
+              <dd className="min-w-0 text-right text-type-small text-body">{flexRender(cell.column.columnDef.cell, cell.getContext())}</dd>
             </div>
           ))}
         </dl>

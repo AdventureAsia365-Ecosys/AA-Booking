@@ -146,20 +146,20 @@ export function SupplierBillsList({
           {
             id: "supplier",
             header: t("Supplier"),
-            cell: ({ row }) => <span className="block max-w-[200px] truncate text-[13px] text-body">{row.original.supplier.name}</span>,
+            cell: ({ row }) => <span className="block max-w-[200px] truncate text-type-small text-body">{row.original.supplier.name}</span>,
           } satisfies ColumnDef<SupplierBill, unknown>,
         ]),
     {
       id: "case",
       header: t("Trip case"),
-      cell: ({ row }) => <span className="text-[13px] text-body">{row.original.trip_case?.code ?? t("Several / none")}</span>,
+      cell: ({ row }) => <span className="text-type-small text-body">{row.original.trip_case?.code ?? t("Several / none")}</span>,
     },
     {
       id: "due",
       header: t("Due"),
-      cell: ({ row }) => <DateText value={row.original.due_date} className={`text-[13px] ${row.original.overdue ? "font-semibold text-danger" : ""}`} />,
+      cell: ({ row }) => <DateText value={row.original.due_date} className={`text-type-small ${row.original.overdue ? "font-semibold text-danger" : ""}`} />,
     },
-    { id: "amount", header: t("Amount"), cell: ({ row }) => <Money amount={row.original.amount} currency={row.original.currency} className="text-[13px]" /> },
+    { id: "amount", header: t("Amount"), cell: ({ row }) => <Money amount={row.original.amount} currency={row.original.currency} className="text-type-small" /> },
     {
       id: "balance",
       header: t("Left to pay"),
@@ -167,7 +167,7 @@ export function SupplierBillsList({
         row.original.status === "cancelled" ? (
           <span className="text-muted">—</span>
         ) : (
-          <Money amount={row.original.balance} currency={row.original.currency} strong className="text-[13px]" />
+          <Money amount={row.original.balance} currency={row.original.currency} strong className="text-type-small" />
         ),
     },
     {
@@ -190,7 +190,7 @@ export function SupplierBillsList({
       }
     >
       {caseFilter && (
-        <div className="mb-3 flex flex-wrap items-center gap-2 text-[13px] text-body">
+        <div className="mb-3 flex flex-wrap items-center gap-2 text-type-small text-body">
           <span>
             {t("Bills of trip case")} <strong className="text-ink">{caseFilter}</strong> {t("(its own bills and bills with a line of it)")}
           </span>

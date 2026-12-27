@@ -124,7 +124,7 @@ function AgencyTermsDrawer({ editing, taken, currencyShown, onClose }: {
       width={640}
     >
       <div className="flex flex-col gap-4" data-testid="agency-terms-drawer">
-        <p className="text-[13px] text-muted">{tr("These terms replace the default terms for this agency as a whole.")}</p>
+        <p className="text-type-small text-muted">{tr("These terms replace the default terms for this agency as a whole.")}</p>
         {editing.isNew && (
           <Field label={tr("Agency")} required hint={agencies.isError ? tr("The agency list could not be loaded.") : tr("Active B2B agencies without their own terms.")}>
             <Select
@@ -163,7 +163,7 @@ function Overrides({ overrides, defaults, canEdit, enabled }: {
   return (
     <div className="mt-4" data-testid="agency-terms">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-[13px] font-semibold">{tr("Agency terms")}</h3>
+        <h3 className="text-type-small font-semibold">{tr("Agency terms")}</h3>
         {canEdit && defaults && (
           <Button size="sm" variant="secondary" onClick={() => setEditing({ tenantId: "", name: null, text: termsToText(defaults), isNew: true })}>
             {tr("Add agency terms")}
@@ -171,11 +171,11 @@ function Overrides({ overrides, defaults, canEdit, enabled }: {
         )}
       </div>
       {overrides.length === 0 ? (
-        <p className="text-[13px] text-muted">{tr("Every agency follows the default terms.")}</p>
+        <p className="text-type-small text-muted">{tr("Every agency follows the default terms.")}</p>
       ) : (
         <ul className="flex flex-col gap-2">
           {overrides.map((o) => (
-            <li key={o.party_tenant_id ?? ""} className="flex flex-wrap items-center gap-3 text-[13px]">
+            <li key={o.party_tenant_id ?? ""} className="flex flex-wrap items-center gap-3 text-type-small">
               <span className="font-semibold">{o.agency_name ?? o.party_tenant_id}</span>
               <span className="min-w-0 break-words text-body">{termsLine(o, tx)}</span>
               {canEdit && (
@@ -254,7 +254,7 @@ export function TermsSection() {
       {shown ? (
         <TermsFields value={shown} errors={errors} disabled={!canEdit} currencyShown={enabled.length > 1} onChange={setDraft} />
       ) : (
-        <p className="text-[13px] text-muted">{list.isLoading ? tr("Loading…") : tr("No default terms row.")}</p>
+        <p className="text-type-small text-muted">{list.isLoading ? tr("Loading…") : tr("No default terms row.")}</p>
       )}
       <Overrides overrides={(list.data?.items ?? []).filter((t) => t.party_tenant_id)} defaults={current} canEdit={canEdit}
         enabled={enabled} />

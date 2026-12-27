@@ -30,7 +30,7 @@ const DEST_COLUMNS: ColumnDef<DestinationItem, unknown>[] = [
     cell: ({ row }) => (
       <span className="flex min-w-0 items-center gap-3">
         <CisPhoto url={row.original.cover_url_small} path={row.original.cover_photo_path} alt="" className="h-9 w-12 shrink-0 rounded-md" />
-        <span className="truncate text-[13.5px] font-medium text-ink">{row.original.name}</span>
+        <span className="truncate text-type-body font-medium text-ink">{row.original.name}</span>
       </span>
     ),
   },
@@ -39,9 +39,9 @@ const DEST_COLUMNS: ColumnDef<DestinationItem, unknown>[] = [
     header: "Coordinates",
     enableSorting: false,
     accessorFn: (r) => coords(r.lat, r.lng) ?? "",
-    cell: ({ row }) => <span className="bk-tabular whitespace-nowrap text-[12.5px] text-muted">{coords(row.original.lat, row.original.lng) ?? "—"}</span>,
+    cell: ({ row }) => <span className="bk-tabular whitespace-nowrap text-type-small text-muted">{coords(row.original.lat, row.original.lng) ?? "—"}</span>,
   },
-  { id: "photos", header: "Media", accessorKey: "photo_count", cell: ({ row }) => <span className="bk-tabular text-[13px]">{row.original.photo_count} files</span> },
+  { id: "photos", header: "Media", accessorKey: "photo_count", cell: ({ row }) => <span className="bk-tabular text-type-small">{row.original.photo_count} files</span> },
   { id: "status", header: "Booking status", accessorKey: "status", cell: ({ row }) => <GeoStatusBadge status={row.original.status} /> },
 ];
 
@@ -53,14 +53,14 @@ const TOUR_COLUMNS: ColumnDef<CountryTour, unknown>[] = [
     cell: ({ row }) => (
       <span className="flex min-w-0 items-center gap-3">
         <CisPhoto url={row.original.cover_url_small} path={row.original.cover_photo_path} alt="" className="h-9 w-12 shrink-0 rounded-md" />
-        <Link href={`/catalog/trip-plans/${encodeURIComponent(row.original.source_id)}`} className="truncate text-[13.5px] font-medium text-ink hover:underline">
+        <Link href={`/catalog/trip-plans/${encodeURIComponent(row.original.source_id)}`} className="truncate text-type-body font-medium text-ink hover:underline">
           {row.original.title ?? row.original.source_id}
         </Link>
       </span>
     ),
   },
   { id: "sku", header: "SKU", accessorFn: (r) => r.sku ?? "", cell: ({ row }) => <span className="font-mono text-xs text-muted">{row.original.sku ?? "—"}</span> },
-  { id: "days", header: "Days", accessorFn: (r) => r.duration_days ?? 0, cell: ({ row }) => <span className="bk-tabular text-[13px]">{row.original.duration_days ?? "—"}</span> },
+  { id: "days", header: "Days", accessorFn: (r) => r.duration_days ?? 0, cell: ({ row }) => <span className="bk-tabular text-type-small">{row.original.duration_days ?? "—"}</span> },
   { id: "sellable", header: "Status", accessorFn: (r) => (r.sellable ? 1 : 0), cell: ({ row }) => <SellableBadge sellable={row.original.sellable} /> },
 ];
 
@@ -156,7 +156,7 @@ export function CountryDetailView({ iso }: { iso: string }) {
               </FactList>
             </Section>
             <Section title={t("Country information")} actions={<FromCisTag />}>
-              <p className="text-[13px] text-muted">
+              <p className="text-type-small text-muted">
                 {t("CIS has no country description, FAQ or festival content yet. When CIS publishes it, it shows here read-only; Booking does not write it.")}
               </p>
             </Section>
@@ -216,7 +216,7 @@ function FirstOf({ shown, total, href, what }: { shown: number; total: number; h
   const t = useT(MSG);
   if (shown >= total) return null;
   return (
-    <p className="mb-3 text-[13px] text-muted" data-testid="country-first-of">
+    <p className="mb-3 text-type-small text-muted" data-testid="country-first-of">
       {t("Showing the first {0} of {1}.", shown, total)}{" "}
       <Link href={href} className="font-medium text-accent-deep hover:underline">
         {t("See all {0} {1} →", total, what)}

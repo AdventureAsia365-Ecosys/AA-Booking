@@ -265,7 +265,7 @@ const COLUMNS: ColumnDef<Hotel, unknown>[] = [
         <Link
           href={hotelHref(row.original)}
           onClick={(e) => e.stopPropagation()}
-          className="truncate text-[13.5px] font-medium text-ink hover:text-accent-deep hover:underline"
+          className="truncate text-type-body font-medium text-ink hover:text-accent-deep hover:underline"
           title={row.original.name}
         >
           {row.original.name}
@@ -286,7 +286,7 @@ const COLUMNS: ColumnDef<Hotel, unknown>[] = [
       const r = row.original;
       const text = r.destination ? `${r.destination.name}, ${r.country_name ?? r.destination.country}` : (r.country_name ?? "—");
       return (
-        <span className="flex min-w-0 items-center text-[13px] text-body md:max-w-[130px]">
+        <span className="flex min-w-0 items-center text-type-small text-body md:max-w-[130px]">
           <span className="md:truncate" title={text}>
             {text}
           </span>
@@ -299,7 +299,7 @@ const COLUMNS: ColumnDef<Hotel, unknown>[] = [
     header: "Supplier",
     accessorKey: "supplier_name",
     cell: ({ row }) => (
-      <span className="block break-words text-[13px] text-body md:max-w-[120px] md:truncate" title={row.original.supplier_name}>
+      <span className="block break-words text-type-small text-body md:max-w-[120px] md:truncate" title={row.original.supplier_name}>
         {row.original.supplier_name}
       </span>
     ),
@@ -382,7 +382,7 @@ function HotelCover({ url, name }: { url: string | null | undefined; name: strin
         role="img"
         aria-label={t("{0}: no photo", name)}
       >
-        <span className="select-none text-[11px] font-semibold uppercase tracking-[0.08em]">{t("No photo")}</span>
+        <span className="select-none text-type-caption font-semibold uppercase tracking-[0.08em]">{t("No photo")}</span>
       </span>
     );
   }
@@ -417,11 +417,11 @@ function HotelCard({ hotel: h, onOpen, menu }: { hotel: Hotel; onOpen: () => voi
         aria-hidden="true"
       >
         <HotelCover url={h.cover_photo_url} name={h.name} />
-        <span className="bk-tabular absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-[11.5px] font-medium text-white">
+        <span className="bk-tabular absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-type-caption font-medium text-white">
           <ImageIcon size={12} /> {photos === 1 ? t("1 photo") : t("{0} photos", photos)}
         </span>
         {place && (
-          <span className="absolute right-2 top-2 inline-flex max-w-[75%] items-center gap-1 rounded-full bg-card/90 px-2 py-0.5 text-[11.5px] font-medium text-ink">
+          <span className="absolute right-2 top-2 inline-flex max-w-[75%] items-center gap-1 rounded-full bg-card/90 px-2 py-0.5 text-type-caption font-medium text-ink">
             <MapPin size={12} className="shrink-0 text-accent-deep" />
             <span className="truncate">{place}</span>
           </span>
@@ -436,7 +436,7 @@ function HotelCard({ hotel: h, onOpen, menu }: { hotel: Hotel; onOpen: () => voi
                 e.preventDefault();
                 onOpen();
               }}
-              className="truncate text-[15px] font-semibold text-ink hover:underline"
+              className="truncate text-type-body font-semibold text-ink hover:underline"
               title={h.name}
             >
               {h.name}
@@ -448,7 +448,7 @@ function HotelCard({ hotel: h, onOpen, menu }: { hotel: Hotel; onOpen: () => voi
           </span>
           <span className="shrink-0">{menu}</span>
         </div>
-        <div className="flex items-center justify-between gap-2 text-[13px]">
+        <div className="flex items-center justify-between gap-2 text-type-small">
           <Stars value={h.star_rating} />
           <span className="min-w-0 truncate text-body" title={h.supplier_name}>
             {h.supplier_name}
@@ -486,7 +486,7 @@ function GridPager({
   const from = pageIndex * pageSize + 1;
   const to = Math.min(total, (pageIndex + 1) * pageSize);
   return (
-    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-[13px] text-muted" data-testid="hotel-grid-pager">
+    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-type-small text-muted" data-testid="hotel-grid-pager">
       <span className="bk-tabular">
         {t("{0}–{1} of {2}", from, to, total)}
       </span>

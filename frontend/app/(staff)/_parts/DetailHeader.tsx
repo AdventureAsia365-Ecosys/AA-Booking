@@ -56,7 +56,7 @@ export function DetailHeader({
             >
               <ArrowLeft size={16} />
             </Link>
-            <p className="min-w-0 truncate text-[14px] text-muted">
+            <p className="min-w-0 truncate text-type-body text-muted">
               <Link href={back.href} className="hover:text-ink">
                 {tx(back.label)}
               </Link>
@@ -77,7 +77,7 @@ export function DetailHeader({
                 <h1 className="min-w-0 break-words font-display text-2xl font-semibold text-ink">{name}</h1>
                 {badges}
               </div>
-              {meta && <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted">{meta}</div>}
+              {meta && <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-type-small text-muted">{meta}</div>}
             </div>
             {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
           </div>

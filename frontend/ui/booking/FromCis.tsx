@@ -26,7 +26,7 @@ export function ManagedInCisLink({ path = CIS_CONSOLE_PATH, label = "Edit in CIS
       href={`${CIS_ADMIN_URL}${path}`}
       target="_blank"
       rel="noopener noreferrer"
-      className="inline-flex items-center gap-1 text-[12px] font-medium text-accent-deep hover:underline"
+      className="inline-flex items-center gap-1 text-type-caption font-medium text-accent-deep hover:underline"
     >
       {tx(label)} <ExternalLink size={12} />
     </a>

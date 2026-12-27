@@ -111,8 +111,8 @@ function Block({ title, description, actions, children }: { title: string; descr
   return (
     <section className="grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)] lg:gap-8">
       <div>
-        <h2 className="text-[15px] font-semibold text-ink">{tx(title)}</h2>
-        <p className="mt-1 text-[13px] text-muted">{tx(description)}</p>
+        <h2 className="text-type-body font-semibold text-ink">{tx(title)}</h2>
+        <p className="mt-1 text-type-small text-muted">{tx(description)}</p>
         {actions && <div className="mt-3">{actions}</div>}
       </div>
       <div className="min-w-0 rounded-lg border border-line bg-card p-5 sm:p-6">{children}</div>
@@ -127,10 +127,10 @@ function ReadOnlyField({ label, help, children }: { label: string; help?: React.
   // 390 px phone (layout check, S254); the value truncates instead (full text in the field on wider screens).
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
-      <span className="text-[13px] font-medium text-ink">{tx(label)}</span>
+      <span className="text-type-small font-medium text-ink">{tx(label)}</span>
       <span
         aria-readonly="true"
-        className="flex min-h-11 items-center justify-between gap-2 rounded-md border border-line bg-panel px-3 text-[13px] text-body"
+        className="flex min-h-11 items-center justify-between gap-2 rounded-md border border-line bg-panel px-3 text-type-small text-body"
       >
         <span className="min-w-0 truncate">{children}</span>
         <Lock size={14} className="shrink-0 text-muted2" aria-label={tr("Read-only")} />
@@ -304,11 +304,11 @@ function SecurityTab() {
         actions={canManageStaff ? <ManagedInCisLink path={CIS_STAFF_PATH} label={tr("Manage staff & invites in CIS")} /> : undefined}
       >
         {canManageStaff ? (
-          <p className="text-[13px] text-body">
+          <p className="text-type-small text-body">
             {tr("To invite a colleague, give someone a Booking role or take access away, open CIS → Platform → Staff. The person appears on Booking's Staff page after their first sign-in here. Lost access to your mailbox? Ask an admin to check your account in CIS.")}
           </p>
         ) : (
-          <p className="text-[13px] text-body">
+          <p className="text-type-small text-body">
             {tr("Ask a Booking admin to invite a colleague, change a Booking role or restore access. The person appears on Booking's Staff page after their first sign-in here.")}
           </p>
         )}
@@ -447,7 +447,7 @@ function NotificationsTab() {
               <li key={type} className="flex items-center gap-3 rounded-md bg-panel px-4 py-3">
                 <NotificationIcon type={type} read={!on} size={32} />
                 <div className="min-w-0 flex-1">
-                  <p className="text-[13.5px] font-medium text-ink">{tx(label)}</p>
+                  <p className="text-type-body font-medium text-ink">{tx(label)}</p>
                   {TYPE_HELP[type] && <p className="mt-0.5 text-xs text-muted">{tx(TYPE_HELP[type])}</p>}
                 </div>
                 <Switch label={tx(label)} checked={on} disabled={save.isPending} onChange={(next) => save.mutate({ [type]: next })} />

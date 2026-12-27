@@ -49,8 +49,8 @@ const CHANNEL_LABEL: Record<string, string> = Object.fromEntries(CHANNELS.map((c
 function Prose({ text }: { text: string | null | undefined }) {
   const t = useT(MSG);
   const tx = useTx();
-  if (!text?.trim()) return <p className="text-[13px] text-muted2">{t("Not provided in CIS.")}</p>;
-  return <p className="whitespace-pre-line text-[14px] leading-relaxed text-body">{tx(text)}</p>;
+  if (!text?.trim()) return <p className="text-type-small text-muted2">{t("Not provided in CIS.")}</p>;
+  return <p className="whitespace-pre-line text-type-body leading-relaxed text-body">{tx(text)}</p>;
 }
 
 function highlightList(value: unknown): string[] {
@@ -295,16 +295,16 @@ export function TripPlanDetailView({ sourceId, editOnOpen = false }: { sourceId:
                 }
               >
                 {prices.isLoading ? (
-                  <p className="text-[13px] text-muted">{t("Loading…")}</p>
+                  <p className="text-type-small text-muted">{t("Loading…")}</p>
                 ) : prices.isError ? (
-                  <p className="text-[13px] text-danger">{t("The price matrix could not be loaded.")}</p>
+                  <p className="text-type-small text-danger">{t("The price matrix could not be loaded.")}</p>
                 ) : !prices.data?.items.length ? (
-                  <p className="text-[13px] text-muted2">{t("No prices yet.")}{canEdit ? t(" Add them in Edit.") : ""}</p>
+                  <p className="text-type-small text-muted2">{t("No prices yet.")}{canEdit ? t(" Add them in Edit.") : ""}</p>
                 ) : (
                   <ul className="flex flex-col divide-y divide-line2" data-testid="price-matrix">
                     {prices.data.items.map((r) => (
                       <li key={r.position} className="flex items-start justify-between gap-3 py-2 first:pt-0 last:pb-0">
-                        <span className="min-w-0 text-[13px]">
+                        <span className="min-w-0 text-type-small">
                           <span className="block font-medium text-ink">
                             {r.season || t("Any season")}
                             {r.peak && <span className="text-xs font-normal text-muted"> {t("· peak")}</span>}
@@ -327,7 +327,7 @@ export function TripPlanDetailView({ sourceId, editOnOpen = false }: { sourceId:
                             </span>
                           )}
                         </span>
-                        <Money amount={r.amount} currency={r.currency} strong className="shrink-0 text-[13px]" />
+                        <Money amount={r.amount} currency={r.currency} strong className="shrink-0 text-type-small" />
                       </li>
                     ))}
                   </ul>
@@ -346,10 +346,10 @@ export function TripPlanDetailView({ sourceId, editOnOpen = false }: { sourceId:
                 <Section title={t("About this tour")} actions={<FromCisTag />}>
                   <div className="flex flex-col gap-4">
                     <CisPhoto url={p.cover_url_large} path={p.cover_photo_path} alt={t("{0} cover photo", p.title)} className="aspect-[16/7] w-full rounded-md" />
-                    {p.subtitle && <p className="text-[15px] font-medium text-ink">{tx(p.subtitle)}</p>}
+                    {p.subtitle && <p className="text-type-body font-medium text-ink">{tx(p.subtitle)}</p>}
                     <Prose text={p.summary || p.description} />
                     {highlights.length > 0 && (
-                      <ul className="list-disc pl-5 text-[14px] text-body">
+                      <ul className="list-disc pl-5 text-type-body text-body">
                         {highlights.map((h) => (
                           <li key={h}>{h}</li>
                         ))}
@@ -370,7 +370,7 @@ export function TripPlanDetailView({ sourceId, editOnOpen = false }: { sourceId:
                       <Prose text={p.exclusions} />
                     </Fact>
                     <Fact label={t("CIS source id")} wide>
-                      <span className="break-all font-mono text-[12.5px] text-muted">{p.source_id}</span>
+                      <span className="break-all font-mono text-type-small text-muted">{p.source_id}</span>
                     </Fact>
                   </FactList>
                 </Section>
@@ -380,19 +380,19 @@ export function TripPlanDetailView({ sourceId, editOnOpen = false }: { sourceId:
               <Section title={t("Day by day")} actions={<FromCisTag />}>
                 {p.days.length === 0 ? (
                   <div className="flex flex-col gap-2">
-                    <p className="text-[13px] text-muted">{t("CIS has no day-by-day split for this tour; the itinerary text follows.")}</p>
+                    <p className="text-type-small text-muted">{t("CIS has no day-by-day split for this tour; the itinerary text follows.")}</p>
                     <Prose text={tx(p.itinerary_text)} />
                   </div>
                 ) : (
                   <ol className="flex flex-col divide-y divide-line2">
                     {p.days.map((d) => (
                       <li key={d.day_number} className="flex gap-4 py-3 first:pt-0 last:pb-0">
-                        <span className="bk-tabular w-14 shrink-0 text-[12px] font-semibold uppercase tracking-[0.06em] text-accent-deep">
+                        <span className="bk-tabular w-14 shrink-0 text-type-caption font-semibold uppercase tracking-[0.06em] text-accent-deep">
                           {t("Day {0}", d.day_number)}
                         </span>
                         <div className="min-w-0 flex-1">
-                          <p className="text-[14px] font-medium text-ink">{d.title?.trim() || t("Day {0}", d.day_number)}</p>
-                          {d.body && <p className="mt-1 whitespace-pre-line text-[13px] leading-relaxed text-body">{tx(d.body)}</p>}
+                          <p className="text-type-body font-medium text-ink">{d.title?.trim() || t("Day {0}", d.day_number)}</p>
+                          {d.body && <p className="mt-1 whitespace-pre-line text-type-small leading-relaxed text-body">{tx(d.body)}</p>}
                           {d.places.length > 0 && <p className="mt-1.5 text-xs text-muted">{d.places.join(" · ")}</p>}
                         </div>
                       </li>
@@ -404,7 +404,7 @@ export function TripPlanDetailView({ sourceId, editOnOpen = false }: { sourceId:
             {tab === "photos" && (
               <Section title={t("Photos")} actions={<FromCisTag />}>
                 {p.photos.length === 0 ? (
-                  <p className="text-[13px] text-muted2">{t("CIS has no photos for this tour yet.")}</p>
+                  <p className="text-type-small text-muted2">{t("CIS has no photos for this tour yet.")}</p>
                 ) : (
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                     {p.photos.map((ph) => (

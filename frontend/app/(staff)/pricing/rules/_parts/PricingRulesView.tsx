@@ -74,9 +74,9 @@ function PolicyStatusBadge({ status }: { status: PolicyStatus }) {
 /** Free-text note. Desktop table (Tailwind `md`, the kit DataTable's table mode): at most two lines with the full
  *  text in the tooltip, and never narrower than 110 px so it does not wrap word by word. Phone cards: the full text. */
 function NoteText({ note }: { note: string | null }) {
-  if (!note) return <span className="text-[13px] text-muted">—</span>;
+  if (!note) return <span className="text-type-small text-muted">—</span>;
   return (
-    <span title={note} className="block break-words text-[13px] text-muted md:line-clamp-2 md:min-w-[90px]">
+    <span title={note} className="block break-words text-type-small text-muted md:line-clamp-2 md:min-w-[90px]">
       {note}
     </span>
   );
@@ -84,11 +84,11 @@ function NoteText({ note }: { note: string | null }) {
 
 function Person({ person, at }: { person: PolicyPerson | null; at?: string | null }) {
   const t = useT(R);
-  if (!person) return <span className="text-[13px] text-muted">—</span>;
+  if (!person) return <span className="text-type-small text-muted">—</span>;
   const seed = person.id.includes(":");
   return (
     <span className="flex flex-col">
-      <span className="text-[13px] text-ink">{seed ? (person.id.startsWith("seed") ? t("seed") : t("backfilled")) : person.name ?? person.id}</span>
+      <span className="text-type-small text-ink">{seed ? (person.id.startsWith("seed") ? t("seed") : t("backfilled")) : person.name ?? person.id}</span>
       {at && <DateText value={at} relative className="text-xs text-muted" />}
     </span>
   );
@@ -183,7 +183,7 @@ function useFxColumns(canWrite: boolean): ColumnDef<FxRateRow, unknown>[] {
       accessorKey: "source",
       // AA-910: one line on desktop (the full text in the tooltip). S250: 140 px so the FX table fits 1400 px.
       cell: ({ row }) => (
-        <span title={row.original.source} className="block break-words text-[13px] text-muted md:max-w-[140px] md:truncate">
+        <span title={row.original.source} className="block break-words text-type-small text-muted md:max-w-[140px] md:truncate">
           {row.original.source}
         </span>
       ),
@@ -257,7 +257,7 @@ function ScheduledDropsBanner({ drops }: { drops: RuleDrop[] }) {
     <div
       role="status"
       data-testid="scheduled-rule-drops"
-      className="flex gap-2 rounded-lg border border-warning bg-warning-soft px-4 py-3 text-[13px] text-body"
+      className="flex gap-2 rounded-lg border border-warning bg-warning-soft px-4 py-3 text-type-small text-body"
     >
       <TriangleAlert size={15} className="mt-0.5 shrink-0 text-warning" aria-hidden="true" />
       <div className="min-w-0">
@@ -356,7 +356,7 @@ function RulesAndFx() {
       description={t("description")}
       actions={<PageActions canWrite={canWrite} onNew={setDrawer} />}
     >
-      <div className="rounded-lg border border-accent-border bg-accent-tint px-4 py-3 text-[13px] text-body">
+      <div className="rounded-lg border border-accent-border bg-accent-tint px-4 py-3 text-type-small text-body">
         <strong className="text-ink">{t("bannerLead")}</strong> {t("banner")}
       </div>
       <ScheduledDropsBanner drops={drops} />

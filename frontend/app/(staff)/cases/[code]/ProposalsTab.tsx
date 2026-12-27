@@ -62,17 +62,17 @@ export function ProposalsTab({ c }: { c: TripCaseDetail }) {
         </Link>
       ),
     },
-    { id: "title", header: t("Title / notes"), accessorFn: (r) => r.title ?? r.notes ?? "", enableSorting: false, cell: ({ row }) => <span className="text-[13px] text-body">{row.original.title ?? row.original.notes ?? "—"}</span> },
+    { id: "title", header: t("Title / notes"), accessorFn: (r) => r.title ?? r.notes ?? "", enableSorting: false, cell: ({ row }) => <span className="text-type-small text-body">{row.original.title ?? row.original.notes ?? "—"}</span> },
     { id: "badge", header: t("Status"), accessorKey: "badge", cell: ({ row }) => <VersionBadgePill badge={row.original.badge} /> },
-    { id: "items", header: t("Items"), accessorKey: "item_count", cell: ({ row }) => <span className="bk-tabular text-[13px]">{row.original.item_count}</span> },
+    { id: "items", header: t("Items"), accessorKey: "item_count", cell: ({ row }) => <span className="bk-tabular text-type-small">{row.original.item_count}</span> },
     { id: "total", header: t("Total"), accessorFn: (r) => csvMoney(r.total_price, r.currency), enableSorting: false, cell: ({ row }) => <Money amount={row.original.total_price} currency={row.original.currency} /> },
-    { id: "sent", header: t("Sent"), accessorFn: (r) => r.sent_at ?? "", enableSorting: false, cell: ({ row }) => <DateText value={row.original.sent_at} className="whitespace-nowrap text-[13px] text-muted" /> },
+    { id: "sent", header: t("Sent"), accessorFn: (r) => r.sent_at ?? "", enableSorting: false, cell: ({ row }) => <DateText value={row.original.sent_at} className="whitespace-nowrap text-type-small text-muted" /> },
     {
       id: "updated",
       header: t("Updated"),
       accessorFn: (r) => r.updated_at,
       enableSorting: false,
-      cell: ({ row }) => <DateText value={row.original.updated_at} relative className="whitespace-nowrap text-[13px] text-muted" />,
+      cell: ({ row }) => <DateText value={row.original.updated_at} relative className="whitespace-nowrap text-type-small text-muted" />,
     },
     // Row tools: the Booking DataTable leaves the "actions" column out of the CSV (NON_DATA_IDS).
     {

@@ -23,7 +23,7 @@ export function ContactChanges({ changes }: { changes: SupplierBankList["contact
   const tx = useTx();
   if (!changes || changes.items.length === 0) return null;
   return (
-    <div role="status" className="mb-3 flex flex-col gap-1 rounded-lg border border-warning-border bg-warning-soft px-4 py-3 text-[13px] text-body">
+    <div role="status" className="mb-3 flex flex-col gap-1 rounded-lg border border-warning-border bg-warning-soft px-4 py-3 text-type-small text-body">
       <span className="flex items-center gap-2 font-medium text-ink">
         <UserRoundPen size={15} /> {t("The supplier's contacts changed in the last {0} days. Call back on a number from the contract or earlier records.", changes.days ?? "")}
       </span>

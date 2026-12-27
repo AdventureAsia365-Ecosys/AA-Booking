@@ -46,10 +46,10 @@ export function usePaymentTerms(contract: { id: string } | undefined) {
 export function PaymentTermsFields({ pay, fe }: { pay: Pick<PaymentTerms, "form" | "set" | "ready">; fe: FieldErrors }) {
   const t = useT(MSG);
   const { form, set } = pay;
-  if (!pay.ready) return <p className="text-[13px] text-muted">{t("Loading the payment terms…")}</p>;
+  if (!pay.ready) return <p className="text-type-small text-muted">{t("Loading the payment terms…")}</p>;
   return (
     <div className="flex flex-col gap-2" data-testid="contract-payment-terms">
-      <p className="text-[13px] text-muted">
+      <p className="text-type-small text-muted">
         {t("When this contract prices a booking, the agency's deposit and balance dates follow these fields (the strictest when several suppliers). Empty: the AA default.")}
       </p>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

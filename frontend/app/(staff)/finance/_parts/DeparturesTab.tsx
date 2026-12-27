@@ -68,7 +68,7 @@ const LIST_COLUMNS: ColumnDef<FinanceDeparture, unknown>[] = [
     id: "tour",
     header: "Tour",
     cell: ({ row }) => (
-      <span className="block max-w-[220px] truncate text-[13px]" title={row.original.tour_title ?? row.original.trip_plan_source_id}>
+      <span className="block max-w-[220px] truncate text-type-small" title={row.original.tour_title ?? row.original.trip_plan_source_id}>
         {tourLabel(row.original.tour_title, row.original.trip_plan_source_id)}
       </span>
     ),
@@ -78,14 +78,14 @@ const LIST_COLUMNS: ColumnDef<FinanceDeparture, unknown>[] = [
   {
     id: "cost",
     header: "Cost (USD)",
-    cell: ({ row }) => (row.original.cost_usd ? <Money amount={row.original.cost_usd} currency="USD" className="text-[13px]" /> : "—"),
+    cell: ({ row }) => (row.original.cost_usd ? <Money amount={row.original.cost_usd} currency="USD" className="text-type-small" /> : "—"),
   },
   {
     id: "profit",
     header: "Profit (USD)",
     cell: ({ row }) =>
       row.original.profit_usd ? (
-        <Money amount={row.original.profit_usd} currency="USD" strong className={`text-[13px] ${Number(row.original.profit_usd) < 0 ? "text-danger" : ""}`} />
+        <Money amount={row.original.profit_usd} currency="USD" strong className={`text-type-small ${Number(row.original.profit_usd) < 0 ? "text-danger" : ""}`} />
       ) : (
         "—"
       ),
@@ -239,7 +239,7 @@ function costColumns(departureId: string): ColumnDef<DepartureCost, unknown>[] {
       header: "Cost",
       cell: ({ row }) => (
         <span className="flex min-w-0 flex-col">
-          <span className="block max-w-[220px] truncate text-[13px] text-ink" title={row.original.item_description}>
+          <span className="block max-w-[220px] truncate text-type-small text-ink" title={row.original.item_description}>
             {row.original.item_description}
           </span>
           <span className="text-xs text-muted">
@@ -254,7 +254,7 @@ function costColumns(departureId: string): ColumnDef<DepartureCost, unknown>[] {
       id: "net",
       header: "Net",
       cell: ({ row }) => (
-        <span className="flex flex-col text-[13px]">
+        <span className="flex flex-col text-type-small">
           <Money amount={row.original.net_amount} currency={row.original.currency} />
           {row.original.currency !== "USD" && row.original.planned_usd && (
             <Money amount={row.original.planned_usd} currency="USD" className="text-xs text-muted" />
@@ -267,7 +267,7 @@ function costColumns(departureId: string): ColumnDef<DepartureCost, unknown>[] {
       header: "Billed (USD)",
       cell: ({ row }) =>
         row.original.billed && row.original.billed_usd ? (
-          <Money amount={row.original.billed_usd} currency="USD" className="text-[13px]" />
+          <Money amount={row.original.billed_usd} currency="USD" className="text-type-small" />
         ) : (
           <span className="text-xs text-muted"><Phrase text={row.original.status === "cancelled" ? "Removed" : "Not billed yet"} /></span>
         ),
@@ -279,7 +279,7 @@ function costColumns(departureId: string): ColumnDef<DepartureCost, unknown>[] {
         const b = row.original.supplier_booking;
         if (!b) return <span className="text-xs text-muted"><Phrase text="Not ordered" /></span>;
         return (
-          <span className="flex flex-col text-[13px]">
+          <span className="flex flex-col text-type-small">
             <span>
               {b.code} · {b.status}
             </span>
@@ -310,14 +310,14 @@ const CASE_COLUMNS: ColumnDef<DepartureCaseRow, unknown>[] = [
   {
     id: "revenue",
     header: "Revenue",
-    cell: ({ row }) => (row.original.revenue_usd ? <Money amount={row.original.revenue_usd} currency="USD" className="text-[13px]" /> : "—"),
+    cell: ({ row }) => (row.original.revenue_usd ? <Money amount={row.original.revenue_usd} currency="USD" className="text-type-small" /> : "—"),
   },
-  { id: "own", header: "Own cost", cell: ({ row }) => <Money amount={String(Number(row.original.cost_usd) - Number(row.original.shared_cost_usd))} currency="USD" className="text-[13px]" /> },
-  { id: "share", header: "Shared share", cell: ({ row }) => <Money amount={row.original.shared_cost_usd} currency="USD" className="text-[13px]" /> },
+  { id: "own", header: "Own cost", cell: ({ row }) => <Money amount={String(Number(row.original.cost_usd) - Number(row.original.shared_cost_usd))} currency="USD" className="text-type-small" /> },
+  { id: "share", header: "Shared share", cell: ({ row }) => <Money amount={row.original.shared_cost_usd} currency="USD" className="text-type-small" /> },
   {
     id: "profit",
     header: "Profit",
-    cell: ({ row }) => (row.original.profit_usd ? <Money amount={row.original.profit_usd} currency="USD" strong className="text-[13px]" /> : "—"),
+    cell: ({ row }) => (row.original.profit_usd ? <Money amount={row.original.profit_usd} currency="USD" strong className="text-type-small" /> : "—"),
   },
 ];
 
@@ -346,11 +346,11 @@ function DepartureDrawer({ departureId, onClose }: { departureId: string | null;
   const t = d?.totals_usd;
   return (
     <Drawer open={!!departureId} onClose={onClose} width={880} title={d ? tr("Departure {0}", d.departure.start_date) : tr("Departure")}>
-      {q.isLoading && <p className="text-[13px] text-muted">{tr("Loading…")}</p>}
-      {q.isError && <p className="text-[13px] text-danger">{tx(errorText(q.error, tr("Could not load the departure")))}</p>}
+      {q.isLoading && <p className="text-type-small text-muted">{tr("Loading…")}</p>}
+      {q.isError && <p className="text-type-small text-danger">{tx(errorText(q.error, tr("Could not load the departure")))}</p>}
       {d && t && (
         <div className="flex flex-col gap-4">
-          <p className="text-[13px] text-body">
+          <p className="text-type-small text-body">
             {tr("{0} · {1} of {2} seats sold · {3}", tourLabel(d.departure.tour_title, d.departure.trip_plan_source_id), d.departure.sold_seats, d.departure.capacity, d.departure.status)}
           </p>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -404,7 +404,7 @@ function DepartureDrawer({ departureId, onClose }: { departureId: string | null;
           </Section>
           {d.bills.length > 0 && (
             <Section title={tr("Bills of this departure")}>
-              <ul className="flex flex-col gap-1 text-[13px]">
+              <ul className="flex flex-col gap-1 text-type-small">
                 {d.bills.map((b) => (
                   <li key={b.id}>
                     {b.code} · {b.supplier_name} · <Money amount={b.amount} currency={b.currency} /> · {b.status}
@@ -574,7 +574,7 @@ function AddCostModal({
         <Field label={tr("Description")} hint={tr("Defaults to the service name")}>
           <Input value={description} onChange={(e) => setDescription(e.target.value)} maxLength={500} />
         </Field>
-        {error && <p className="text-[13px] text-danger">{tx(error)}</p>}
+        {error && <p className="text-type-small text-danger">{tx(error)}</p>}
       </div>
     </Modal>
   );

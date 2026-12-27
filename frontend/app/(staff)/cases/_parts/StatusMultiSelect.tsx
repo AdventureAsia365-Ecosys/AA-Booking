@@ -46,7 +46,7 @@ export function StatusMultiSelect({ value, onChange }: { value: TripCaseStatus[]
   return (
     // AA-996: the FilterBar shape (inline label before a 36 px control), so it shares the bar's single row.
     <div ref={ref} className="relative flex items-center gap-1.5" data-kit-filter="">
-      <span className="shrink-0 whitespace-nowrap text-[12px] font-medium text-muted">{t("Status")}</span>
+      <span className="shrink-0 whitespace-nowrap text-type-caption font-medium text-muted">{t("Status")}</span>
       {/* A select-like trigger: the kit control look on a bare surface (the kit focus ring stays: no `outline`). */}
       <Pressable
         display="inline"
@@ -67,13 +67,13 @@ export function StatusMultiSelect({ value, onChange }: { value: TripCaseStatus[]
         >
           {groups.map((g) => (
             <div key={g.key} className="mb-1 last:mb-0">
-              <p className="px-2 pb-1 pt-1.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted2">{tx(g.label)}</p>
+              <p className="px-2 pb-1 pt-1.5 text-type-caption font-semibold uppercase tracking-[0.08em] text-muted2">{tx(g.label)}</p>
               {g.statuses.map((s) => (
                 <label
                   key={s}
                   role="option"
                   aria-selected={value.includes(s)}
-                  className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-[13px] text-body hover:bg-bg"
+                  className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-type-small text-body hover:bg-bg"
                 >
                   <Checkbox checked={value.includes(s)} onChange={() => toggle(s)} />
                   {tx(TRIP_CASE_STATUS_META[s].label)}

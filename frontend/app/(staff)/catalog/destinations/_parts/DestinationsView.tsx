@@ -75,7 +75,7 @@ export function DestinationsView() {
         <span className="flex min-w-0 items-center gap-3">
           <CisPhoto url={row.original.cover_url_small} path={row.original.cover_photo_path} alt="" className="h-10 w-14 shrink-0 rounded-md" />
           <span className="min-w-0">
-            <span className="block max-w-[260px] truncate text-[13.5px] font-medium text-ink" title={row.original.name}>
+            <span className="block max-w-[260px] truncate text-type-body font-medium text-ink" title={row.original.name}>
               {row.original.name}
             </span>
             {row.original.status_reason && <span className="block max-w-[260px] truncate text-xs text-muted">{tx(row.original.status_reason)}</span>}
@@ -88,17 +88,17 @@ export function DestinationsView() {
         </span>
       ),
     },
-    { id: "country", header: t("Country"), accessorFn: (r) => r.country ?? "", cell: ({ row }) => <span className="text-[13px] text-body">{row.original.country ?? "—"}</span> },
+    { id: "country", header: t("Country"), accessorFn: (r) => r.country ?? "", cell: ({ row }) => <span className="text-type-small text-body">{row.original.country ?? "—"}</span> },
     {
       id: "coords",
       header: t("Coordinates"),
       meta: { compact: "drawer" }, // AA-996: with Media, in the details drawer below 1200 px
       enableSorting: false,
       accessorFn: (r) => coords(r.lat, r.lng) ?? "",
-      cell: ({ row }) => <span className="bk-tabular whitespace-nowrap text-[12.5px] text-muted">{coords(row.original.lat, row.original.lng) ?? "—"}</span>,
+      cell: ({ row }) => <span className="bk-tabular whitespace-nowrap text-type-small text-muted">{coords(row.original.lat, row.original.lng) ?? "—"}</span>,
     },
     { id: "status", header: t("Booking status"), accessorKey: "status", cell: ({ row }) => <GeoStatusBadge status={row.original.status} /> },
-    { id: "photos", header: t("Media"), meta: { compact: "drawer" }, accessorKey: "photo_count", cell: ({ row }) => <span className="bk-tabular text-[13px]">{row.original.photo_count} {t("files")}</span> },
+    { id: "photos", header: t("Media"), meta: { compact: "drawer" }, accessorKey: "photo_count", cell: ({ row }) => <span className="bk-tabular text-type-small">{row.original.photo_count} {t("files")}</span> },
     {
       id: "actions",
       header: t("Actions"), // AA-996 audit: the column header was blank
@@ -224,7 +224,7 @@ function AddDestinationModal({ onClose, onPick }: { onClose: () => void; onPick:
   return (
     <Modal open onClose={onClose} title={t("Add destination")} width={520}>
       <div className="flex flex-col gap-3">
-        <p className="text-[13px] text-body">
+        <p className="text-type-small text-body">
           {t("Pick a CIS place to set its Booking status and notes. A place that is not in the list yet is created in CIS (Places), then appears here.")}
         </p>
         <DestinationPicker value={null} country="" onChange={(p) => p && onPick(p.destination_id)} />

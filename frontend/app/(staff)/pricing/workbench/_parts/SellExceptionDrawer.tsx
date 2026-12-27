@@ -34,7 +34,7 @@ export function SellExceptionDrawer({ tourKey, onClose, onChanged }: { tourKey: 
       {q.data ? (
         <ExceptionBody data={q.data} tourKey={tourKey} onChanged={onChanged} onClose={onClose} />
       ) : (
-        <p className="text-[13px] text-muted">{q.isError ? errorText(q.error) : t("Loading…")}</p>
+        <p className="text-type-small text-muted">{q.isError ? errorText(q.error) : t("Loading…")}</p>
       )}
     </FormDrawer>
   );
@@ -77,7 +77,7 @@ function ExceptionBody({
   const ready = chosen.length > 0 && reason.trim().length >= REASON_MIN && length >= 1 && length <= data.exception_max_days;
   const blockers = data.findings.filter((f) => f.level === "block");
   return (
-    <div className="flex flex-col gap-4 text-[13px]">
+    <div className="flex flex-col gap-4 text-type-small">
       <ul className="flex flex-col gap-1" aria-label={t("Why it cannot be sold")}>
         {blockers.map((f) => (
           <li key={f.key} className={f.covered ? "text-muted line-through" : "text-body"}>

@@ -91,7 +91,7 @@ function TripContext({ check }: { check: TripCheck }) {
   const fact = (label: string, value: React.ReactNode) => (
     <div className="min-w-0">
       <dt className="text-xs text-muted">{tx(label)}</dt>
-      <dd className="mt-0.5 truncate text-[13px] text-ink">{value}</dd>
+      <dd className="mt-0.5 truncate text-type-small text-ink">{value}</dd>
     </div>
   );
   return (
@@ -119,7 +119,7 @@ function TripContext({ check }: { check: TripCheck }) {
       </dl>
       {p && (
         <div className="mt-3 border-t border-line2 pt-2.5">
-          <div className="flex items-center justify-between gap-2 text-[12px]">
+          <div className="flex items-center justify-between gap-2 text-type-caption">
             <span className="text-body">{tx(p.label)}</span>
             <Link href={`/cases/${encodeURIComponent(t.code)}?tab=checks`} className="shrink-0 font-semibold text-accent-deep hover:underline">
               {tr("Open Checks tab")}
@@ -201,7 +201,7 @@ function CheckDrawerBody({
       error={tx(err.message)}
       fieldErrors={err.fields}
     >
-      <div className="flex flex-wrap items-center gap-2 text-[13px] text-muted">
+      <div className="flex flex-wrap items-center gap-2 text-type-small text-muted">
         <TripCheckStatusBadge status={check.status} overdue={isOverdue(check)} />
         {showCase ? (
           <Link href={`/cases/${encodeURIComponent(check.trip_case.code)}?tab=checks`} className="font-medium text-accent-deep hover:underline">
@@ -219,7 +219,7 @@ function CheckDrawerBody({
       </div>
       {showCase && <TripContext check={check} />}
       {!canWrite && (
-        <p className="rounded-md border border-line bg-panel px-3 py-2 text-[13px] text-muted">
+        <p className="rounded-md border border-line bg-panel px-3 py-2 text-type-small text-muted">
           {frozen
             ? B2C_READ_ONLY_NOTE
             : writable
@@ -263,7 +263,7 @@ function CheckDrawerBody({
       {check.code === "emergency_contact" &&
         (contactFields ? (
           <fieldset className="flex flex-col gap-3 rounded-md border border-line p-3">
-            <legend className="px-1 text-[13px] font-medium text-ink">{tr("Emergency contact")}</legend>
+            <legend className="px-1 text-type-small font-medium text-ink">{tr("Emergency contact")}</legend>
             <p className="text-xs text-muted">
               {tr("Someone at home to call if something happens on the trip. Needed to mark this check done. Removed automatically 90 days after the trip ends.")}
             </p>
@@ -285,7 +285,7 @@ function CheckDrawerBody({
             </div>
           </fieldset>
         ) : (
-          <p className="rounded-md border border-line bg-panel px-3 py-2 text-[13px] text-muted">
+          <p className="rounded-md border border-line bg-panel px-3 py-2 text-type-small text-muted">
             {check.cleared_at
               ? tr("The emergency contact was removed after the trip (kept 90 days after the end).")
               : tr("B2B trip: the agency keeps its travellers' emergency contacts. Nothing is stored in Booking.")}

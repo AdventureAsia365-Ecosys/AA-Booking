@@ -70,7 +70,7 @@ function TripProgress({ checks }: { checks: TripCheck["trip_case"]["checks"] }) 
       <span className="block h-1.5 w-14 overflow-hidden rounded-full bg-line2" aria-hidden="true">
         <span className={`block h-full rounded-full ${p.pct === 100 ? "bg-success" : "bg-accent"}`} style={{ width: `${p.pct}%` }} />
       </span>
-      <span className="bk-tabular text-[11px] text-muted">
+      <span className="bk-tabular text-type-caption text-muted">
         <span className="sr-only">{tx(p.label)}</span>
         <span aria-hidden="true">
           {p.resolved}/{p.total}
@@ -113,7 +113,7 @@ function CheckTitle({ check }: { check: TripCheck }) {
   const tx = useTx();
   const title = tx(checkTitle(check));
   return (
-    <span className="truncate text-[13.5px] font-medium text-ink" title={title}>
+    <span className="truncate text-type-body font-medium text-ink" title={title}>
       {title}
     </span>
   );
@@ -144,7 +144,7 @@ const COLUMNS: ColumnDef<TripCheck, unknown>[] = [
           <Link
             href={`/cases/${encodeURIComponent(t.code)}?tab=checks`}
             onClick={(e) => e.stopPropagation()}
-            className="text-[13px] font-medium text-accent-deep hover:underline"
+            className="text-type-small font-medium text-accent-deep hover:underline"
           >
             {t.code}
           </Link>
@@ -163,7 +163,7 @@ const COLUMNS: ColumnDef<TripCheck, unknown>[] = [
       const t = row.original.trip_case;
       if (t.channel === "b2b") return <Pill tone="accent" dot={false}><Phrase text="B2B agency" /></Pill>;
       return (
-        <span className="block max-w-[180px] truncate text-[13px] text-body md:max-w-[110px]">{casePartyLabel(t)}</span>
+        <span className="block max-w-[180px] truncate text-type-small text-body md:max-w-[110px]">{casePartyLabel(t)}</span>
       );
     },
   },
@@ -172,7 +172,7 @@ const COLUMNS: ColumnDef<TripCheck, unknown>[] = [
     header: "Trip starts",
     accessorFn: (r) => r.trip_case.start_date ?? "",
     cell: ({ row }) =>
-      row.original.trip_case.start_date ? <DateText value={row.original.trip_case.start_date} className="whitespace-nowrap text-[13px]" /> : <span className="text-muted">—</span>,
+      row.original.trip_case.start_date ? <DateText value={row.original.trip_case.start_date} className="whitespace-nowrap text-type-small" /> : <span className="text-muted">—</span>,
   },
   {
     id: "due",
@@ -180,7 +180,7 @@ const COLUMNS: ColumnDef<TripCheck, unknown>[] = [
     accessorFn: (r) => r.due_date ?? "",
     cell: ({ row }) =>
       row.original.due_date ? (
-        <DateText value={row.original.due_date} className={`whitespace-nowrap text-[13px] ${isOverdue(row.original) ? "font-semibold text-danger" : ""}`} />
+        <DateText value={row.original.due_date} className={`whitespace-nowrap text-type-small ${isOverdue(row.original) ? "font-semibold text-danger" : ""}`} />
       ) : (
         <span className="text-muted">—</span>
       ),
@@ -193,7 +193,7 @@ const COLUMNS: ColumnDef<TripCheck, unknown>[] = [
     cell: ({ row }) => {
       const name = row.original.assignee ? (row.original.assignee.name ?? row.original.assignee.id) : "Anyone";
       return (
-        <span className="block max-w-[180px] truncate text-[13px] text-body md:max-w-[100px]" title={name}>
+        <span className="block max-w-[180px] truncate text-type-small text-body md:max-w-[100px]" title={name}>
           {name}
         </span>
       );
@@ -391,13 +391,13 @@ function LifecycleRuns() {
       }
     >
       {runs.isLoading ? (
-        <p className="text-[13px] text-muted">{tr("Loading…")}</p>
+        <p className="text-type-small text-muted">{tr("Loading…")}</p>
       ) : runs.isError ? (
-        <p className="text-[13px] text-danger">{tr("Could not load the runs.")}</p>
+        <p className="text-type-small text-danger">{tr("Could not load the runs.")}</p>
       ) : items.length === 0 ? (
-        <p className="text-[13px] text-muted">{tr("No run yet.")}</p>
+        <p className="text-type-small text-muted">{tr("No run yet.")}</p>
       ) : (
-        <ul className="flex flex-col divide-y divide-line2 text-[13px]">
+        <ul className="flex flex-col divide-y divide-line2 text-type-small">
           {items.map((r) => (
             <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
               <span className="min-w-0 text-body">{tx(runSummary(r))}</span>

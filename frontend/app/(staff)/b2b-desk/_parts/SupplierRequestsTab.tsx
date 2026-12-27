@@ -88,7 +88,7 @@ function RequestCell({ r }: { r: SupplierRequestRow }) {
   return (
     <span className="flex min-w-0 flex-col gap-0.5" data-testid="supplier-request-row">
       <span className="flex flex-wrap items-center gap-2">
-        <span className="text-[14px] font-semibold text-ink [overflow-wrap:anywhere]">{r.supplier_name}</span>
+        <span className="text-type-body font-semibold text-ink [overflow-wrap:anywhere]">{r.supplier_name}</span>
         {r.test_data && <Pill tone="neutral">{t("Test data")}</Pill>}
       </span>
       <AskedLine r={r} />

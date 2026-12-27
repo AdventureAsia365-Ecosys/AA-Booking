@@ -131,7 +131,7 @@ export function B2BDeskView() {
       title={t("B2B desk")}
       description={t("What agencies wait on from AA, in one inbox, and the lists behind it: supplier requests, holds waiting for suppliers, on-request lines to answer within 1 business day, and departures. Agencies see every answer in their CRM.")}
       actions={
-        <span className="flex items-center gap-2 text-[13px] text-body">
+        <span className="flex items-center gap-2 text-type-small text-body">
           <Switch checked={includeTest} onChange={(on) => set("test", on ? "1" : null)} label={t("Show test data")} />
           <span aria-hidden="true">{t("Show test data")}</span>
         </span>
@@ -243,7 +243,7 @@ function OnRequestTab() {
         return (
           // AA-910: capped on desktop (full text in the tooltips) so the table fits 1400 px with the action buttons.
           <span className="flex min-w-0 flex-col md:max-w-[210px]">
-            <span className="max-w-[300px] truncate text-[13.5px] font-medium text-ink" title={l.component.label ?? l.component.id}>
+            <span className="max-w-[300px] truncate text-type-body font-medium text-ink" title={l.component.label ?? l.component.id}>
               {l.component.label ?? l.component.id}
             </span>
             <span
@@ -263,7 +263,7 @@ function OnRequestTab() {
       header: t("Service date"),
       accessorFn: (r) => r.service_date,
       cell: ({ row }) => (
-        <span className="flex flex-col text-[13px] text-body">
+        <span className="flex flex-col text-type-small text-body">
           <DateText value={row.original.service_date} />
           <span className="text-xs text-muted">
             {pax(row.original.pax)}
@@ -278,7 +278,7 @@ function OnRequestTab() {
       accessorFn: (r) => r.trip_case.code,
       cell: ({ row }) => (
         <span className="flex flex-col">
-          <a className="text-[13px] font-medium text-accent-deep hover:underline" href={`/cases/${encodeURIComponent(row.original.trip_case.code)}`}>
+          <a className="text-type-small font-medium text-accent-deep hover:underline" href={`/cases/${encodeURIComponent(row.original.trip_case.code)}`}>
             {row.original.trip_case.code}
           </a>
           <span className="max-w-[200px] truncate text-xs text-muted md:max-w-[160px]" title={row.original.partner.agency_name}>
@@ -495,7 +495,7 @@ function DeclineModal({ line, onClose, onDone }: { line: OnRequestLine | null; o
       }
     >
       {line && (
-        <div className="flex flex-col gap-3 text-[13px] text-body">
+        <div className="flex flex-col gap-3 text-type-small text-body">
           <p>
             {t("{0} on", line.component.label ?? line.component.id)} <DateText value={line.service_date} /> {t("for {0} ({1}). Its seats are released and the agency sees the line as declined.", line.trip_case.code, line.partner.agency_name)}
           </p>
@@ -552,7 +552,7 @@ function DeparturesTab() {
       cell: ({ row }) => (
         <span className="flex flex-col">
           <a
-            className="text-[13.5px] font-medium text-ink hover:underline"
+            className="text-type-body font-medium text-ink hover:underline"
             href={`/departures?month=${row.original.start_date.slice(0, 7)}&departure=${encodeURIComponent(row.original.id)}`}
             title={t("Open on the departure board")}
           >
@@ -587,7 +587,7 @@ function DeparturesTab() {
       accessorFn: (r) => r.sold,
       cell: ({ row }) => (
         <span className="flex flex-col">
-          <span className="bk-tabular text-[13px] text-body">
+          <span className="bk-tabular text-type-small text-body">
             {t("{0} sold · {1} held · {2} free / {3}", row.original.sold, row.original.held, row.original.available, row.original.capacity)}
           </span>
           {(minimumLabel(row.original) || row.original.allotted > 0) && (
@@ -602,7 +602,7 @@ function DeparturesTab() {
       id: "partners",
       header: t("Agencies"),
       accessorFn: (r) => r.partners,
-      cell: ({ row }) => <span className="bk-tabular text-[13px] text-body">{row.original.partners}</span>,
+      cell: ({ row }) => <span className="bk-tabular text-type-small text-body">{row.original.partners}</span>,
     },
     {
       id: "incident",
@@ -610,7 +610,7 @@ function DeparturesTab() {
       accessorFn: (r) => r.open_incident?.incident_code ?? "",
       cell: ({ row }) => {
         const inc = row.original.open_incident;
-        if (!inc) return <span className="text-[13px] text-muted2">—</span>;
+        if (!inc) return <span className="text-type-small text-muted2">—</span>;
         return (
           <span className="flex flex-col gap-1">
             <Pill tone="danger">{tx(INCIDENT_LABEL[inc.incident_code])}</Pill>
@@ -739,7 +739,7 @@ function FlagModal({ departure, onClose, onDone }: { departure: DeskDeparture | 
       }
     >
       {departure && (
-        <div className="flex flex-col gap-3 text-[13px] text-body">
+        <div className="flex flex-col gap-3 text-type-small text-body">
           <p>
             {t("{0}, departure", departure.tour_title ?? t("This tour"))} <DateText value={departure.start_date} />{t(". {0} agenc{1} on it and will see the incident in their CRM.", departure.partners, departure.partners === 1 ? "y is" : "ies are")}
           </p>

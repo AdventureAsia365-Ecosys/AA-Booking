@@ -141,7 +141,7 @@ function AddonsList() {
       cell: ({ row }) => {
         const names = row.original.places.map((p) => p.name ?? p.destination_id).join(", ");
         return (
-          <span className="block max-w-[180px] truncate text-[13px] text-body" title={names}>
+          <span className="block max-w-[180px] truncate text-type-small text-body" title={names}>
             {names || "—"}
           </span>
         );
@@ -154,7 +154,7 @@ function AddonsList() {
         const o = row.original;
         const times = o.start_times.length ? o.start_times.join(", ") : t("any time");
         return (
-          <span className="flex min-w-0 flex-col text-[13px] text-body">
+          <span className="flex min-w-0 flex-col text-type-small text-body">
             <span>{t("{0} · {1}", weekdaysLabel(o.operating_weekdays, (w) => weekday[w] ?? w), times)}</span>
             <span className="text-xs text-muted">{t("supplier usually from {0} pax (AA sells any party) · book {1} h ahead", o.min_pax, o.cutoff_hours)}</span>
           </span>
@@ -174,7 +174,7 @@ function AddonsList() {
     {
       id: "updated",
       header: t("Changed"),
-      cell: ({ row }) => <DateText className="whitespace-nowrap text-[13px]" value={row.original.updated_at} />,
+      cell: ({ row }) => <DateText className="whitespace-nowrap text-type-small" value={row.original.updated_at} />,
     },
     {
       id: "actions",
@@ -192,7 +192,7 @@ function AddonsList() {
                 </Button>
               )}
               {canApprove && wroteIt(o, me.cis_user_id) && (
-                <span className="text-[12px] text-muted">{t("Another person publishes")}</span>
+                <span className="text-type-caption text-muted">{t("Another person publishes")}</span>
               )}
               {canWrite && (
                 <Button size="sm" variant="ghost" disabled={busy} onClick={() => setConfirming({ offer: o, action: "retire" })}>

@@ -124,7 +124,7 @@ const COLUMNS: ColumnDef<Departure, unknown>[] = [
       const d = row.original;
       return (
         <span className="flex flex-col">
-          <span className="bk-tabular text-[13px] text-body">
+          <span className="bk-tabular text-type-small text-body">
             <Phrase text={`${d.sold} sold · ${d.held} held · ${d.available} free / ${d.capacity}`} />
           </span>
           {d.allotted > 0 && (
@@ -140,26 +140,26 @@ const COLUMNS: ColumnDef<Departure, unknown>[] = [
     id: "minimum",
     header: "Minimum",
     accessorFn: (r) => r.min_to_operate,
-    cell: ({ row }) => <span className="text-[13px] text-body">{minimumLabel(row.original) ?? <span className="text-muted2"><Phrase text="None" /></span>}</span>,
+    cell: ({ row }) => <span className="text-type-small text-body">{minimumLabel(row.original) ?? <span className="text-muted2"><Phrase text="None" /></span>}</span>,
   },
   {
     id: "sales",
     header: "Sales close",
     accessorFn: (r) => r.sales_close_date,
-    cell: ({ row }) => <DateText value={row.original.sales_close_date} className="text-[13px]" />,
+    cell: ({ row }) => <DateText value={row.original.sales_close_date} className="text-type-small" />,
   },
   {
     id: "decision",
     header: "Decision",
     accessorFn: (r) => r.decision_date,
     cell: ({ row }) =>
-      row.original.min_to_operate ? <DateText value={row.original.decision_date} className="text-[13px]" /> : <span className="text-muted2">—</span>,
+      row.original.min_to_operate ? <DateText value={row.original.decision_date} className="text-type-small" /> : <span className="text-muted2">—</span>,
   },
   {
     id: "auto",
     header: "Confirm",
     accessorFn: (r) => r.auto_confirm,
-    cell: ({ row }) => <span className="text-[13px] text-body">{row.original.auto_confirm ? "Instant" : "On request"}</span>,
+    cell: ({ row }) => <span className="text-type-small text-body">{row.original.auto_confirm ? "Instant" : "On request"}</span>,
   },
 ];
 
@@ -445,7 +445,7 @@ function GenerateDrawer({
         errors={errors}
       />
       {preview && (
-        <div className="rounded-md border border-line2 px-3 py-2 text-[13px]" data-testid="generate-preview">
+        <div className="rounded-md border border-line2 px-3 py-2 text-type-small" data-testid="generate-preview">
           <p className="font-medium text-ink">
             {t("{0} new departure{1}", preview.created_count, preview.created_count === 1 ? "" : "s")}
             {preview.skipped_count > 0 && <span className="font-normal text-muted"> {t("· {0} dates already have one", preview.skipped_count)}</span>}
@@ -502,7 +502,7 @@ function DepartureDrawer({ departure, sourceId, onClose }: { departure: Departur
       }
     >
       <div className="flex flex-col gap-5 font-sans">
-        <div className="flex flex-wrap items-center gap-3 text-[13px] text-body">
+        <div className="flex flex-wrap items-center gap-3 text-type-small text-body">
           <DepartureStatusPills d={departure} />
           <span className="bk-tabular">
             {t("{0} sold · {1} held · {2} free / {3}", departure.sold, departure.held, departure.available, departure.capacity)}
@@ -514,7 +514,7 @@ function DepartureDrawer({ departure, sourceId, onClose }: { departure: Departur
           )}
         </div>
         {departure.at_risk && (
-          <p role="status" className="rounded-md border border-line2 bg-warning-soft px-3 py-2 text-[13px] text-body">
+          <p role="status" className="rounded-md border border-line2 bg-warning-soft px-3 py-2 text-type-small text-body">
             {t("Short of its minimum on the decision date ({0} of {1} sold). Run it anyway (status Guaranteed) or cancel it; the agencies on it were told it is at risk.", departure.sold, departure.min_to_operate)}
           </p>
         )}
@@ -529,13 +529,13 @@ function DepartureDrawer({ departure, sourceId, onClose }: { departure: Departur
               </Select>
             </FormField>
             {save.isError && (
-              <p role="alert" className="text-[13px] text-danger">
+              <p role="alert" className="text-type-small text-danger">
                 {tx(errorText(save.error))}
               </p>
             )}
           </div>
         ) : (
-          <p className="text-[13px] text-muted">
+          <p className="text-type-small text-muted">
             {t("Minimum {0} · cutoff {1} days · decision {2} days before · {3}", departure.min_to_operate || "none", departure.sales_cutoff_days, departure.decision_days_before, departure.auto_confirm ? t("instant confirm") : t("on request"))}
           </p>
         )}
@@ -585,17 +585,17 @@ function AllotmentsSection({ departure, sourceId }: { departure: Departure; sour
   return (
     <section className="flex flex-col gap-3 border-t border-line2 pt-4" aria-label={t("Agency allotments")}>
       <div>
-        <h3 className="text-[14px] font-semibold text-ink">{t("Agency allotments")}</h3>
+        <h3 className="text-type-body font-semibold text-ink">{t("Agency allotments")}</h3>
         <p className="text-xs text-muted">
           {t("Seats kept for one agency until the release date; unused seats then go back on sale. A second person approves each one.")}
         </p>
       </div>
       {list.isLoading ? (
-        <p className="text-[13px] text-muted">{t("Loading…")}</p>
+        <p className="text-type-small text-muted">{t("Loading…")}</p>
       ) : list.isError ? (
-        <p className="text-[13px] text-danger">{tx(errorText(list.error, t("Could not load the allotments")))}</p>
+        <p className="text-type-small text-danger">{tx(errorText(list.error, t("Could not load the allotments")))}</p>
       ) : items.length === 0 ? (
-        <p className="text-[13px] text-muted2">{t("No allotment on this departure.")}</p>
+        <p className="text-type-small text-muted2">{t("No allotment on this departure.")}</p>
       ) : (
         <ul className="flex flex-col divide-y divide-line2" data-testid="allotments">
           {items.map((a) => (
@@ -634,7 +634,7 @@ function AllotmentsSection({ departure, sourceId }: { departure: Departure; sour
             <Button size="sm" disabled={!partner || propose.isPending} onClick={() => propose.mutate()}>
               <CalendarPlus size={14} /> {t("Propose allotment")}
             </Button>
-            {propose.isError && <span className="text-[13px] text-danger">{tx(errorText(propose.error))}</span>}
+            {propose.isError && <span className="text-type-small text-danger">{tx(errorText(propose.error))}</span>}
           </div>
         </div>
       )}
@@ -678,7 +678,7 @@ function AllotmentRow({
   const end = endAction(a.state, { canDecide, canWrite: canWithdrawOwn, isMaker });
   return (
     <li className="flex flex-wrap items-start justify-between gap-3 py-2 first:pt-0 last:pb-0">
-      <span className="flex min-w-0 flex-col text-[13px]">
+      <span className="flex min-w-0 flex-col text-type-small">
         <span className="font-medium text-ink">
           {t("{0} · {1} seats", a.partner.agency_name, a.seats)}
         </span>

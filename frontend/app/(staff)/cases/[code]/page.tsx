@@ -80,7 +80,7 @@ export default function CaseWorkspacePage({ params }: { params: Promise<{ code: 
             title={tr("Trip case {0} not found", ref)}
             description={tr("It may have been removed, or the code is wrong.")}
             action={
-              <Link href="/cases" className="text-[13px] font-semibold text-accent-deep">
+              <Link href="/cases" className="text-type-small font-semibold text-accent-deep">
                 {tr("Back to trip cases")}
               </Link>
             }
@@ -134,7 +134,7 @@ function Workspace({ c }: { c: TripCaseDetail }) {
                   )}
                 </div>
                 {/* Figma TRIP CASES DETAILS / Assigned Trips-1 meta: customer · agent · date range (N days) · pax. */}
-                <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted" data-testid="case-meta">
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-type-small text-muted" data-testid="case-meta">
                   <Code>{c.code}</Code>
                   <span className="inline-flex min-w-0 items-center gap-1">
                     <User size={14} className="shrink-0" />
@@ -265,13 +265,13 @@ function TourAlerts({ c }: { c: TripCaseDetail }) {
   const tx = useTx();
   const where = { leg: tr("a trip leg"), case: tr("the trip plan it started from"), item: tr("a proposal item") } as const;
   return (
-    <div role="alert" className="rounded-lg border border-danger-border bg-danger-soft px-4 py-3 text-[13px]">
+    <div role="alert" className="rounded-lg border border-danger-border bg-danger-soft px-4 py-3 text-type-small">
       <p className="font-semibold text-ink">{tr("AA no longer serves a tour in this case")}</p>
       <ul className="mt-1.5 flex flex-col gap-1 text-body">
         {(c.tour_alerts ?? []).map((a) => (
           <li key={a.source_id} className="min-w-0 break-words">
             <Pill tone={CATALOG_STATE_META[a.state].tone}>{tx(CATALOG_STATE_META[a.state].label)}</Pill>{" "}
-            <span className="break-all font-mono text-[11px] text-muted2">{a.source_id}</span>
+            <span className="break-all font-mono text-type-caption text-muted2">{a.source_id}</span>
             {" — "}
             {tx(catalogReasonLabel(a.reason))}
             {a.changed_at ? (
@@ -320,24 +320,24 @@ function Overview({
         <TripFacts c={c} canEdit={canEdit} onEdit={onEdit} />
         {c.source_system === "tripplanner" && (
           <Section title={tr("Inquiry")} description={tr("What the customer built in TripPlanner, as received. Read-only.")} actions={<Pill tone="info" dot={false}>{tr("TripPlanner")}</Pill>}>
-            <p className="mb-3 text-[13px] text-muted">
+            <p className="mb-3 text-type-small text-muted">
               {tr("Received")} <DateText value={c.created_at} withTime />
             </p>
             {prefs && <InquiryPrefsBlock prefs={prefs} />}
             {days.length ? (
               <ol className="flex flex-col divide-y divide-line2 rounded-md border border-line">
                 {days.map((d, i) => (
-                  <li key={i} className="flex gap-3 px-3 py-2 text-[13px]">
+                  <li key={i} className="flex gap-3 px-3 py-2 text-type-small">
                     <span className="w-14 shrink-0 font-semibold text-accent-deep">{tr("Day")} {d.day ?? i + 1}</span>
                     <span className="min-w-0 break-words text-body">{d.name ?? tr("Unnamed stop")}</span>
                   </li>
                 ))}
               </ol>
             ) : (
-              <p className="text-[13px] text-muted">{tr("The inquiry carried no day-by-day route.")}</p>
+              <p className="text-type-small text-muted">{tr("The inquiry carried no day-by-day route.")}</p>
             )}
             {customDays.length > 0 && (
-              <p className="mt-3 text-[13px] text-muted">
+              <p className="mt-3 text-type-small text-muted">
                 {tr("Plus {0} custom day{1} the customer added{2}.", customDays.length, customDays.length === 1 ? "" : "s", customDays.some((d) => d.kind) ? ` (${[...new Set(customDays.map((d) => (d.kind ?? "custom").replace(/_/g, " ")))].join(", ")})` : "")}
               </p>
             )}
@@ -349,7 +349,7 @@ function Overview({
               {c.legs.map((l, i) => (
                 <li key={`${l.source_tour_id}-${l.position}`} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-md border border-line px-3 py-2.5">
                   <span className="min-w-0">
-                    <span className="block break-words text-[13px] font-medium text-ink">{c.leg_titles[i] ?? l.source_tour_id}</span>
+                    <span className="block break-words text-type-small font-medium text-ink">{c.leg_titles[i] ?? l.source_tour_id}</span>
                     <span className="text-xs text-muted">
                       {tr("Days {0}–{1}", l.day_from, l.day_to)}
                     </span>
@@ -360,14 +360,14 @@ function Overview({
                         {tx(CATALOG_STATE_META[l.catalog.state].label)}
                       </Pill>
                     )}
-                    <span className="break-all font-mono text-[11px] text-muted2">{l.source_tour_id}</span>
+                    <span className="break-all font-mono text-type-caption text-muted2">{l.source_tour_id}</span>
                   </span>
                 </li>
               ))}
             </ol>
           </Section>
         ) : (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-line bg-card px-4 py-3 text-[13px]" data-testid="legs-empty">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-line bg-card px-4 py-3 text-type-small" data-testid="legs-empty">
             <span className="min-w-0 text-muted">
               <span className="font-semibold text-ink">{tr("Trip legs")}</span> ·{" "}
               {/* AA-1088 (M13): a B2B booking has no TripPlanner legs; its tours are the lines of its version */}
@@ -381,7 +381,7 @@ function Overview({
         <Section title={tr("People")}>
           <div className="flex flex-col gap-4">
             <div>
-              <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">
+              <p className="mb-1.5 text-type-caption font-semibold uppercase tracking-[0.06em] text-muted">
                 {c.channel === "b2b" ? tr("Agency") : tr("Traveller")}
               </p>
               {c.channel === "b2b" ? (
@@ -399,7 +399,7 @@ function Overview({
             </div>
             <div>
               <div className="mb-1.5 flex items-center justify-between gap-2">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">{tr("Assigned sales")}</p>
+                <p className="text-type-caption font-semibold uppercase tracking-[0.06em] text-muted">{tr("Assigned sales")}</p>
                 {canAssign && (
                   <LinkButton size="sm" onClick={onAssign}>
                     {sales.length ? tr("Change") : tr("Assign")}
@@ -409,7 +409,7 @@ function Overview({
               {sales.length ? (
                 sales.map((a) => <PersonCell key={a.cis_user_id} name={a.name ?? a.cis_user_id} sub={tr("Sales")} />)
               ) : (
-                <p className="text-[13px] text-muted">{tr("Unassigned")}</p>
+                <p className="text-type-small text-muted">{tr("Unassigned")}</p>
               )}
             </div>
           </div>
@@ -434,7 +434,7 @@ function TripFacts({ c, canEdit, onEdit }: { c: TripCaseDetail; canEdit: boolean
   const fact = (label: string, value: React.ReactNode, hint?: React.ReactNode) => (
     <div className="min-w-0">
       <dt className="text-xs text-muted">{tx(label)}</dt>
-      <dd className="mt-0.5 break-words text-[13px] text-ink">
+      <dd className="mt-0.5 break-words text-type-small text-ink">
         {value}
         {hint && <span className="mt-0.5 block text-xs text-muted">{hint}</span>}
       </dd>
@@ -510,9 +510,9 @@ function InquiryPrefsBlock({ prefs }: { prefs: NonNullable<ReturnType<typeof inq
   ].filter((f): f is [string, string] => !!f[1]);
   return (
     <div className="mb-4 flex flex-col gap-3" data-testid="inquiry-prefs">
-      <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">{tr("Client message & preferences")}</p>
+      <p className="text-type-caption font-semibold uppercase tracking-[0.06em] text-muted">{tr("Client message & preferences")}</p>
       {prefs.message && (
-        <blockquote className="whitespace-pre-wrap break-words rounded-md border-l-2 border-accent bg-panel px-3 py-2 text-[13px] italic text-body">
+        <blockquote className="whitespace-pre-wrap break-words rounded-md border-l-2 border-accent bg-panel px-3 py-2 text-type-small italic text-body">
           {tx(prefs.message)}
         </blockquote>
       )}
@@ -521,7 +521,7 @@ function InquiryPrefsBlock({ prefs }: { prefs: NonNullable<ReturnType<typeof inq
           {facts.map(([label, value]) => (
             <div key={label} className="min-w-0">
               <dt className="text-xs text-muted">{tx(label)}</dt>
-              <dd className="mt-0.5 break-words text-[13px] text-ink">{value}</dd>
+              <dd className="mt-0.5 break-words text-type-small text-ink">{value}</dd>
             </div>
           ))}
         </dl>
@@ -562,14 +562,14 @@ function Activity({ code }: { code: string }) {
       ) : q.isError ? (
         <QueryError error={q.error} onRetry={() => q.refetch()} what={tr("the case activity")} />
       ) : items.length === 0 ? (
-        <p className="text-[13px] text-muted">{tr("Nothing recorded yet.")}</p>
+        <p className="text-type-small text-muted">{tr("Nothing recorded yet.")}</p>
       ) : (
         <ol className="flex flex-col">
           {items.map((a) => (
             <li key={a.id} className="flex gap-3 border-b border-line2 py-3 last:border-b-0">
               <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${a.kind === "status" ? "bg-accent" : "bg-muted2"}`} />
               <div className="min-w-0 flex-1">
-                <p className="text-[13px] text-ink">{a.summary ?? a.action}</p>
+                <p className="text-type-small text-ink">{a.summary ?? a.action}</p>
                 <p className="text-xs text-muted">
                   {a.actor.name ?? tr("System")} · <DateText value={a.at} withTime />
                 </p>
@@ -610,7 +610,7 @@ function ConfirmationButton({ code }: { code: string }) {
       <Button variant="ghost" disabled={busy} onClick={download}>
         <FileText size={14} /> {busy ? tr("Preparing…") : tr("Confirmation")}
       </Button>
-      {failed && <span className="text-[12px] text-danger">{failed}</span>}
+      {failed && <span className="text-type-caption text-danger">{failed}</span>}
     </span>
   );
 }

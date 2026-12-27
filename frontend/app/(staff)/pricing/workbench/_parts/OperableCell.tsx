@@ -42,7 +42,7 @@ export function OperableCell({ tourKey, operable, onChanged }: { tourKey: string
   const more = operable.findings_total - shown.reduce((n, line) => n + weight(line), 0);
   const canAct = canAllow && (operable.status === "blocked" || operable.status === "exception");
   return (
-    <span className="flex min-w-0 flex-col items-start gap-1 text-[13px]" onClick={(e) => e.stopPropagation()}>
+    <span className="flex min-w-0 flex-col items-start gap-1 text-type-small" onClick={(e) => e.stopPropagation()}>
       <Pill tone={meta.tone} dot={false}>
         {tx(meta.label)}
         {operable.exception_until && (

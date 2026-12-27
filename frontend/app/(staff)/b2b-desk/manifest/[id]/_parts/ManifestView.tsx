@@ -89,7 +89,7 @@ export function ManifestView({ departureId }: { departureId: string }) {
           label={t("Bookings on the departure")}
           rows={m.bookings}
           rowKey={(b) => `${b.trip_case_id}:${b.line_ref}`}
-          empty={<p className="text-[13px] text-muted">{t("No confirmed booking on this departure.")}</p>}
+          empty={<p className="text-type-small text-muted">{t("No confirmed booking on this departure.")}</p>}
           columns={[
             {
               id: "agency",
@@ -124,7 +124,7 @@ export function ManifestView({ departureId }: { departureId: string }) {
           label={t("Supplier bookings of the departure")}
           rows={m.supplier_bookings}
           rowKey={(s) => s.code}
-          empty={<p className="text-[13px] text-muted">{t("No supplier booking yet.")}</p>}
+          empty={<p className="text-type-small text-muted">{t("No supplier booking yet.")}</p>}
           columns={[
             {
               id: "service",
@@ -132,7 +132,7 @@ export function ManifestView({ departureId }: { departureId: string }) {
               width: "minmax(0,1.8fr)",
               cell: (s) => (
                 <span className="flex min-w-0 flex-col">
-                  <span className="truncate font-medium text-ink">{s.service}</span>
+                  <span className="font-medium text-ink md:truncate">{s.service}</span>
                   <span className="text-xs text-muted">
                     {s.code} · {s.trip_case_code ?? t("whole departure")}
                   </span>

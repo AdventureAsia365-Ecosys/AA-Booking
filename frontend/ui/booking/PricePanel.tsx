@@ -18,6 +18,7 @@ import { CHANNELS, proposalsApi, type Channel, type QuotePreview, type QuotePrev
 import { costLineError, pct, type CostLine } from "@/lib/proposalDraft";
 import { EmptyState, Spinner } from "../core/primitives";
 import { Checkbox, Input, Select, Textarea } from "../core/FormControls";
+import { TYPE } from "../core/tokens";
 import { useBookingFormat } from "@/ui/local/useBookingFormat";
 import { Money } from "../core/Money";
 import { DateText } from "../core/DateText";
@@ -121,7 +122,7 @@ export function CostLinesEditor({
                 value={l.supplier_note}
                 disabled={disabled}
                 onChange={(e) => update(i, { supplier_note: e.target.value })}
-                className={inputCls} style={{ fontSize: 12, height: 32 }}
+                className={inputCls} style={{ fontSize: TYPE.caption, height: 32 }}
               />
               {sell != null && sellCurrency && (
                 <span className="text-right text-xs text-muted">
@@ -137,7 +138,7 @@ export function CostLinesEditor({
         <button
           type="button"
           onClick={() => onChange([...lines, newLine()])}
-          className="inline-flex cursor-pointer items-center gap-1.5 self-start rounded-md px-2 py-1 text-[12px] font-semibold text-accent-deep hover:bg-accent-tint"
+          className="inline-flex cursor-pointer items-center gap-1.5 self-start rounded-md px-2 py-1 text-type-caption font-semibold text-accent-deep hover:bg-accent-tint"
         >
           <Plus size={14} /> {tr("Add net cost")}
         </button>
@@ -179,7 +180,7 @@ export function PriceSettings({
   return (
     <div className="grid grid-cols-2 gap-3">
       <label className="flex flex-col gap-1">
-        <span className="text-[12px] font-medium text-ink">{tr("Channel")}</span>
+        <span className="text-type-caption font-medium text-ink">{tr("Channel")}</span>
         <Select size="sm" value={value.channel} disabled={disabled} onChange={(e) => set("channel", e.target.value as Channel)} className={inputCls}>
           {CHANNELS.map((c) => (
             <option key={c.value} value={c.value}>
@@ -189,15 +190,15 @@ export function PriceSettings({
         </Select>
       </label>
       <label className="flex flex-col gap-1">
-        <span className="text-[12px] font-medium text-ink">{tr("Selling currency")}</span>
+        <span className="text-type-caption font-medium text-ink">{tr("Selling currency")}</span>
         <CurrencySelect size="sm" value={value.currency} allowed={selling} notOfferedLabel={(c) => tr("{0} (no FX rate today)", c)} disabled={disabled} onChange={(e) => set("currency", e.target.value)} className={inputCls} />
       </label>
-      <label className="col-span-2 flex cursor-pointer items-center gap-2 text-[13px] text-ink">
+      <label className="col-span-2 flex cursor-pointer items-center gap-2 text-type-small text-ink">
         <Checkbox checked={value.peak} disabled={disabled} onChange={(e) => set("peak", e.target.checked)} />
         {tr("Peak season dates (adds the rule's peak uplift)")}
       </label>
       <label className="col-span-2 flex flex-col gap-1">
-        <span className="text-[12px] font-medium text-ink">
+        <span className="text-type-caption font-medium text-ink">
           {tr("Override total")} <span className="font-normal text-muted">{tr("(optional, in {0})", value.currency)}</span>
         </span>
         <Input size="sm"
@@ -212,7 +213,7 @@ export function PriceSettings({
       </label>
       {showReason && belowFloor && value.override.trim() && (
         <label className="col-span-2 flex flex-col gap-1">
-          <span className="text-[12px] font-medium text-danger">{tr("Reason for pricing below the floor *")}</span>
+          <span className="text-type-caption font-medium text-danger">{tr("Reason for pricing below the floor *")}</span>
           <Textarea
             rows={2}
             maxLength={500}
@@ -320,7 +321,7 @@ export function QuoteResult({
     const v = quoteErrorView(query.error, canManageRules);
     if (v.tone === "info") {
       return (
-        <div role="status" className="rounded-md border border-line bg-panel px-3 py-3 text-[13px]" data-testid="quote-read-only">
+        <div role="status" className="rounded-md border border-line bg-panel px-3 py-3 text-type-small" data-testid="quote-read-only">
           <p className="font-semibold text-ink">{tx(v.title)}</p>
           <p className="mt-0.5 text-body">
             {tx(v.body)}
@@ -330,7 +331,7 @@ export function QuoteResult({
       );
     }
     return (
-      <div role="alert" className="rounded-md border border-danger-border bg-danger-soft px-3 py-3 text-[13px] text-danger">
+      <div role="alert" className="rounded-md border border-danger-border bg-danger-soft px-3 py-3 text-type-small text-danger">
         <p className="font-semibold">{tx(v.title)}</p>
         <p className="mt-0.5 text-body">{tx(v.body)}</p>
         {v.link && (
@@ -344,7 +345,7 @@ export function QuoteResult({
   const q: QuotePreview | undefined = query.data;
   if (!q) {
     return (
-      <div className="flex items-center gap-2 py-6 text-[13px] text-muted" aria-live="polite">
+      <div className="flex items-center gap-2 py-6 text-type-small text-muted" aria-live="polite">
         <Spinner /> {tr("Pricing…")}
       </div>
     );
@@ -353,18 +354,18 @@ export function QuoteResult({
   return (
     <div className={`flex flex-col gap-3 transition-opacity ${busy ? "opacity-60" : ""}`} aria-live="polite" aria-busy={busy}>
       <div className="flex items-baseline justify-between gap-3">
-        <span className="text-[12px] font-medium uppercase tracking-[0.06em] text-muted">{tr("Total")}</span>
+        <span className="text-type-caption font-medium uppercase tracking-[0.06em] text-muted">{tr("Total")}</span>
         <span className="font-display text-2xl font-semibold text-ink bk-tabular">{formatMoney(q.final_total, q.currency)}</span>
       </div>
       {q.below_floor && (
-        <div role="alert" className="flex gap-2 rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-[13px] text-danger">
+        <div role="alert" className="flex gap-2 rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-type-small text-danger">
           <AlertTriangle size={16} className="mt-0.5 shrink-0" />
           <span>
             {tr("Below floor ({0} margin, floor {1}): a reason is required.", pct(q.effective_margin), pct(q.floor_margin))}
           </span>
         </div>
       )}
-      <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1.5 text-[13px]">
+      <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1.5 text-type-small">
         <dt className="text-muted">{tr("Net cost (USD)")}</dt>
         <dd className="text-right"><Money amount={q.net_total_usd} currency="USD" /></dd>
         <dt className="text-muted">{tr("Subtotal")}</dt>
@@ -391,7 +392,7 @@ export function QuoteResult({
         type="button"
         onClick={() => setDetails((d) => !d)}
         aria-expanded={details}
-        className="inline-flex cursor-pointer items-center gap-1 self-start text-[12px] font-semibold text-accent-deep"
+        className="inline-flex cursor-pointer items-center gap-1 self-start text-type-caption font-semibold text-accent-deep"
       >
         <ChevronDown size={14} className={`transition-transform ${details ? "rotate-180" : ""}`} /> {tr("Rule, FX and lines")}
       </button>

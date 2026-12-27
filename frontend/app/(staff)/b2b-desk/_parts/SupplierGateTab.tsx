@@ -147,7 +147,7 @@ function LineRow({ line }: { line: GateLine }) {
   const t = useT(MSG);
   const pill = linePill(t, line);
   return (
-    <li className="flex min-w-0 flex-col gap-1 text-left text-[13px] text-body" data-testid="supplier-gate-line">
+    <li className="flex min-w-0 flex-col gap-1 text-left text-type-small text-body" data-testid="supplier-gate-line">
       <span className="flex flex-wrap items-center gap-2">
         <span className="min-w-0 font-medium text-ink [overflow-wrap:anywhere]" title={line.line_ref}>
           {line.title ?? t("Line {0}", shortRef(line.line_ref))}
@@ -236,7 +236,7 @@ function HoldCell({ hold }: { hold: GateHold }) {
   const agency = hold.agency_name ?? t("Agency");
   return (
     <span className="flex min-w-0 flex-col gap-0.5" data-testid="supplier-gate-hold">
-      <span className="text-[13.5px] font-medium text-ink [overflow-wrap:anywhere]">{hold.title ?? agency}</span>
+      <span className="text-type-body font-medium text-ink [overflow-wrap:anywhere]">{hold.title ?? agency}</span>
       {hold.title && <span className="text-xs text-body">{agency}</span>}
       {hold.start_date && (
         <span className="text-xs text-body">

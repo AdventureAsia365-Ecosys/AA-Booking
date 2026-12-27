@@ -77,7 +77,7 @@ export function PhotoStrip({ photos, total, name, max = 6 }: { photos: StripPhot
         <li key={`${path}-${i}`} className="relative min-w-0">
           <CisPhoto url={url} path={path} alt={t("{0} photo {1}", name, i + 1)} className="aspect-square w-full rounded-md" />
           {more > 0 && i === shown.length - 1 && (
-            <span className="bk-tabular absolute inset-0 grid place-items-center rounded-md bg-black/55 text-[12px] font-semibold text-white">
+            <span className="bk-tabular absolute inset-0 grid place-items-center rounded-md bg-black/55 text-type-caption font-semibold text-white">
               +{more}
             </span>
           )}
@@ -110,7 +110,7 @@ function StateFields({
   const t = useT(MSG);
   return (
     <section className="flex flex-col gap-4" aria-label={t("Booking state")}>
-      <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">{t("Booking")}</span>
+      <span className="text-type-caption font-semibold uppercase tracking-[0.08em] text-muted">{t("Booking")}</span>
       <FormField label={t("Booking status")} hint={t("Inactive = Booking does not sell trips here. Nothing is deleted.")} error={errorFor(fe, "status")}>
         <Select className={inputCls} value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as GeoStatus })}>
           <option value="active">{t("Active")}</option>
@@ -188,9 +188,9 @@ export function DestinationDrawer({ id, startEditing = false, onClose }: { id: s
         }
       >
         {q.isLoading ? (
-          <p className="text-[13px] text-muted">{t("Loading…")}</p>
+          <p className="text-type-small text-muted">{t("Loading…")}</p>
         ) : q.isError || !d ? (
-          <p className="text-[13px] text-danger">{apiMessage(q.error) ?? t("This destination could not be loaded.")}</p>
+          <p className="text-type-small text-danger">{apiMessage(q.error) ?? t("This destination could not be loaded.")}</p>
         ) : (
           <DestinationView d={d} />
         )}
@@ -215,7 +215,7 @@ function DestinationView({ d }: { d: DestinationDetail }) {
     <div className="flex flex-col gap-5">
       <CisFieldset title={t("Media")} editPath={CIS_EDITOR_ROLES.has(me.role) ? CIS_PLACES_PATH : null} editLabel={t("Open in CIS")}>
         {photos.length === 0 ? (
-          <p className="text-[13px] text-muted2 sm:col-span-2">{t("No photos in CIS for this place yet.")}</p>
+          <p className="text-type-small text-muted2 sm:col-span-2">{t("No photos in CIS for this place yet.")}</p>
         ) : (
           photos.slice(0, 6).map(({ path, url }, i) => (
             <CisPhoto key={`${path}-${i}`} url={url} path={path} alt={t("{0} photo {1}", d.name, i + 1)} className="aspect-[4/3] w-full rounded-md" />
@@ -269,8 +269,8 @@ function DestinationView({ d }: { d: DestinationDetail }) {
       </section>
       {d.internal_notes && (
         <section>
-          <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">{t("Internal notes")}</span>
-          <p className="mt-1 whitespace-pre-line text-[13px] text-body">{tx(d.internal_notes)}</p>
+          <span className="text-type-caption font-semibold uppercase tracking-[0.08em] text-muted">{t("Internal notes")}</span>
+          <p className="mt-1 whitespace-pre-line text-type-small text-body">{tx(d.internal_notes)}</p>
         </section>
       )}
     </div>
@@ -285,8 +285,8 @@ function SupplyCount({ icon, label, value }: { icon: React.ReactNode; label: str
       <span className="flex items-center gap-1.5 text-xs text-muted">
         {icon} {tx(label)}
       </span>
-      <span className="bk-tabular text-[17px] font-semibold text-ink">{value}</span>
-      <span className="block text-[11px] text-muted2">{t("active in Booking")}</span>
+      <span className="bk-tabular text-type-h3 font-semibold text-ink">{value}</span>
+      <span className="block text-type-caption text-muted2">{t("active in Booking")}</span>
     </div>
   );
 }

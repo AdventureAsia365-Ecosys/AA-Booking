@@ -38,7 +38,7 @@ const COLUMNS: ColumnDef<CaseCostLine, unknown>[] = [
     header: "Booking",
     cell: ({ row }) => (
       <span className="flex min-w-0 flex-col">
-        <span className="block max-w-[240px] truncate text-[13px] text-ink" title={row.original.item_description}>
+        <span className="block max-w-[240px] truncate text-type-small text-ink" title={row.original.item_description}>
           {row.original.item_description}
         </span>
         <span className="text-xs text-muted">{row.original.supplier_booking.code}</span>
@@ -48,12 +48,12 @@ const COLUMNS: ColumnDef<CaseCostLine, unknown>[] = [
   {
     id: "supplier",
     header: "Supplier",
-    cell: ({ row }) => <span className="block max-w-[180px] truncate text-[13px]">{row.original.supplier.name}</span>,
+    cell: ({ row }) => <span className="block max-w-[180px] truncate text-type-small">{row.original.supplier.name}</span>,
   },
   {
     id: "net",
     header: "Expected net",
-    cell: ({ row }) => <Money amount={row.original.net_amount} currency={row.original.net_currency} className="text-[13px]" />,
+    cell: ({ row }) => <Money amount={row.original.net_amount} currency={row.original.net_currency} className="text-type-small" />,
   },
   {
     id: "billed",
@@ -69,7 +69,7 @@ const COLUMNS: ColumnDef<CaseCostLine, unknown>[] = [
           <span className="text-muted">—</span>
         );
       return (
-        <span className="flex flex-col text-[13px]">
+        <span className="flex flex-col text-type-small">
           {l.billed.map((b) => (
             <span key={b.currency} title={b.bills.join(", ")}>
               <Money amount={b.amount} currency={b.currency} />
@@ -90,7 +90,7 @@ const COLUMNS: ColumnDef<CaseCostLine, unknown>[] = [
             <Phrase text="Other currency" />
           </Pill>
         );
-      return <span className={`text-[13px] ${tone(l.variance)}`}>{l.variance === null ? "—" : <Money amount={l.variance} currency={l.net_currency} />}</span>;
+      return <span className={`text-type-small ${tone(l.variance)}`}>{l.variance === null ? "—" : <Money amount={l.variance} currency={l.net_currency} />}</span>;
     },
   },
   {
@@ -101,7 +101,7 @@ const COLUMNS: ColumnDef<CaseCostLine, unknown>[] = [
       const u = row.original.usd;
       if (!u) return <span className="text-muted">—</span>;
       return (
-        <span className="flex flex-col text-[13px]">
+        <span className="flex flex-col text-type-small">
           <span>{u.cost === null ? "—" : <Money amount={u.cost} currency="USD" />}</span>
           {u.fx_difference !== null && u.fx_difference !== "0.00" && (
             <span className="text-xs text-muted">
@@ -135,7 +135,7 @@ export function CostVsBilled({ c }: { c: TripCaseDetail }) {
       description={tr("Expected supplier net of each booking next to what the suppliers billed (bills not cancelled). A positive variance means a supplier billed more than costed.")}
       actions={
         <div className="flex flex-wrap items-center gap-3">
-          <Link href={billsHref} className="text-[13px] font-semibold text-accent-deep hover:underline">
+          <Link href={billsHref} className="text-type-small font-semibold text-accent-deep hover:underline">
             {tr("Bills of this case")}
           </Link>
           {canWrite && (
@@ -146,9 +146,9 @@ export function CostVsBilled({ c }: { c: TripCaseDetail }) {
         </div>
       }
     >
-      {q.isLoading && <p className="text-[13px] text-muted">{tr("Loading…")}</p>}
-      {q.isError && <p className="text-[13px] text-danger">{q.error instanceof ApiError ? q.error.message : tr("Could not load the costs")}</p>}
-      {data && data.lines.length === 0 && <p className="text-[13px] text-muted">{tr("No supplier booking yet.")}</p>}
+      {q.isLoading && <p className="text-type-small text-muted">{tr("Loading…")}</p>}
+      {q.isError && <p className="text-type-small text-danger">{q.error instanceof ApiError ? q.error.message : tr("Could not load the costs")}</p>}
+      {data && data.lines.length === 0 && <p className="text-type-small text-muted">{tr("No supplier booking yet.")}</p>}
       {data && data.lines.length > 0 && (
         <div className="flex flex-col gap-3">
           <DataTable<CaseCostLine>
@@ -160,7 +160,7 @@ export function CostVsBilled({ c }: { c: TripCaseDetail }) {
             tableMinWidth={680}
           />
           {data.usd && (
-            <div className="flex flex-wrap gap-4 text-[13px]" data-testid="case-costs-usd">
+            <div className="flex flex-wrap gap-4 text-type-small" data-testid="case-costs-usd">
               <span>
                 <span className="text-muted">USD:</span> {tr("planned {0} · billed {1} ·", formatMoney(data.usd.planned, "USD"), formatMoney(data.usd.billed, "USD"))}
                 <span className={tone(data.usd.variance === "0" || data.usd.variance === "0.00" ? null : data.usd.variance)}>
@@ -180,7 +180,7 @@ export function CostVsBilled({ c }: { c: TripCaseDetail }) {
             </div>
           )}
           {data.shared_costs && data.shared_costs.length > 0 && (
-            <ul className="flex flex-col gap-1 text-[13px] text-body">
+            <ul className="flex flex-col gap-1 text-type-small text-body">
               {data.shared_costs.map((s) => (
                 <li key={s.departure_cost_id}>
                   {tr("Shared: {0} · {1} of {2} seats · {3}", s.item_description, s.seats, s.departure_seats, formatMoney(s.share_net, s.currency))}
@@ -189,7 +189,7 @@ export function CostVsBilled({ c }: { c: TripCaseDetail }) {
             </ul>
           )}
           {totals.length > 0 && (
-            <div className="flex flex-wrap gap-4 text-[13px]" data-testid="case-costs-native">
+            <div className="flex flex-wrap gap-4 text-type-small" data-testid="case-costs-native">
               {totals.map((t) => (
                 <span key={t.currency}>
                   <span className="text-muted">{t.currency}:</span> {tr("net {0} · billed {1} ·", formatMoney(t.net, t.currency), formatMoney(t.billed, t.currency))}

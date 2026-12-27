@@ -55,7 +55,7 @@ export function DepartureBoardDrawer({ departureId, onClose }: { departureId: st
         <div className="flex flex-wrap justify-end gap-2">
           {d && (
             <Link
-              className="inline-flex items-center rounded-md px-3 py-2 text-[13px] font-medium text-accent-deep hover:underline"
+              className="inline-flex items-center rounded-md px-3 py-2 text-type-small font-medium text-accent-deep hover:underline"
               href={`/catalog/trip-plans/${encodeURIComponent(d.source_id)}?tab=departures&departure=${encodeURIComponent(d.id)}`}
             >
               {t("Open on the trip plan")}
@@ -63,7 +63,7 @@ export function DepartureBoardDrawer({ departureId, onClose }: { departureId: st
           )}
           {d && d.sold > 0 && (
             <Link
-              className="inline-flex items-center rounded-md px-3 py-2 text-[13px] font-medium text-accent-deep hover:underline"
+              className="inline-flex items-center rounded-md px-3 py-2 text-type-small font-medium text-accent-deep hover:underline"
               href={`/b2b-desk/manifest/${encodeURIComponent(d.id)}`}
             >
               {t("Manifest")}
@@ -76,9 +76,9 @@ export function DepartureBoardDrawer({ departureId, onClose }: { departureId: st
       }
     >
       {detail.isLoading ? (
-        <p className="text-[13px] text-muted">{t("Loading…")}</p>
+        <p className="text-type-small text-muted">{t("Loading…")}</p>
       ) : detail.isError || !detail.data ? (
-        <p className="text-[13px] text-danger">{tx(errorText(detail.error))}</p>
+        <p className="text-type-small text-danger">{tx(errorText(detail.error))}</p>
       ) : (
         <Body data={detail.data} />
       )}
@@ -92,8 +92,8 @@ function Body({ data }: { data: BoardDetail }) {
   return (
     <div className="flex flex-col gap-6 font-sans" data-testid="departure-board-drawer">
       <div className="flex flex-col gap-2">
-        <span className="text-[14px] font-semibold text-ink">{d.tour_title ?? t("Tour {0}", d.source_id.slice(0, 8))}</span>
-        <div className="flex flex-wrap items-center gap-3 text-[13px] text-body">
+        <span className="text-type-body font-semibold text-ink">{d.tour_title ?? t("Tour {0}", d.source_id.slice(0, 8))}</span>
+        <div className="flex flex-wrap items-center gap-3 text-type-small text-body">
           <DepartureStatus d={d} />
           <span className="bk-tabular">
             {t("{0} sold · {1} held · {2} free / {3}{4}", d.sold, d.held, d.free, d.capacity, d.allotment_unused ? t(" · {0} kept for allotments", d.allotment_unused) : "")}
@@ -114,7 +114,7 @@ function SectionHead({ title, hint }: { title: string; hint: string }) {
   const tx = useTx();
   return (
     <div>
-      <h3 className="text-[14px] font-semibold text-ink">{tx(title)}</h3>
+      <h3 className="text-type-body font-semibold text-ink">{tx(title)}</h3>
       <p className="text-xs text-muted">{tx(hint)}</p>
     </div>
   );
@@ -127,12 +127,12 @@ function AgenciesSection({ data }: { data: BoardDetail }) {
     <section className="flex flex-col gap-3 border-t border-line2 pt-4" aria-label={t("Seats by agency")}>
       <SectionHead title={t("Seats by agency")} hint={t("Live holds, sold seats and allotments of each agency on this departure.")} />
       {data.agencies.length === 0 ? (
-        <p className="text-[13px] text-muted2">{t("No agency on this departure yet.")}</p>
+        <p className="text-type-small text-muted2">{t("No agency on this departure yet.")}</p>
       ) : (
         <ul className="flex flex-col divide-y divide-line2" data-testid="agency-seats">
           {data.agencies.map((a) => (
             <li key={a.partner_id} className="flex flex-wrap items-start justify-between gap-2 py-2 first:pt-0 last:pb-0">
-              <span className="flex min-w-0 flex-col text-[13px]">
+              <span className="flex min-w-0 flex-col text-type-small">
                 <span className="font-medium text-ink">{a.agency_name}</span>
                 <span className="bk-tabular text-xs text-muted">
                   {t("{0} sold · {1} held", a.sold, a.held)}
@@ -219,7 +219,7 @@ function OpsSection({ data }: { data: BoardDetail }) {
           </div>
         </div>
       ) : (
-        <p className="text-[13px] text-body">
+        <p className="text-type-small text-body">
           {ops.meeting_point ? `${ops.meeting_point}${ops.meeting_time ? ` at ${ops.meeting_time.slice(0, 5)}` : ""}` : t("No meeting point yet.")}
           {ops.ops_note && <span className="block text-xs text-muted">{tx(ops.ops_note)}</span>}
         </p>
@@ -227,7 +227,7 @@ function OpsSection({ data }: { data: BoardDetail }) {
       {ops.staff.length > 0 && (
         <ul className="flex flex-col divide-y divide-line2" data-testid="departure-staff">
           {ops.staff.map((s) => (
-            <li key={s.id} className="flex items-center justify-between gap-2 py-1.5 text-[13px]">
+            <li key={s.id} className="flex items-center justify-between gap-2 py-1.5 text-type-small">
               <span>
                 <span className="font-medium text-ink">{tx(STAFF_ROLE_LABEL[s.role])}</span>{" "}
                 <span className="text-body">{s.staff?.name ?? s.staff?.id ?? s.supplier?.name ?? "—"}</span>
@@ -302,12 +302,12 @@ function FeesSection({ data }: { data: BoardDetail }) {
     <section className="flex flex-col gap-3 border-t border-line2 pt-4" aria-label={t("Departure fees")}>
       <SectionHead title={t("Departure fees")} hint={t("Charged to one agency: minimum not reached, allotted seats not released, or other. A second person approves.")} />
       {data.fees.length === 0 ? (
-        <p className="text-[13px] text-muted2">{t("No fee on this departure.")}</p>
+        <p className="text-type-small text-muted2">{t("No fee on this departure.")}</p>
       ) : (
         <ul className="flex flex-col divide-y divide-line2" data-testid="departure-fees">
           {data.fees.map((f) => (
             <li key={f.id} className="flex flex-wrap items-start justify-between gap-2 py-2 first:pt-0 last:pb-0">
-              <span className="flex min-w-0 flex-col text-[13px]">
+              <span className="flex min-w-0 flex-col text-type-small">
                 <span className="font-medium text-ink">
                   {f.partner.agency_name} · {f.amount} {f.currency}
                 </span>
@@ -422,7 +422,7 @@ function PriceSection({ data }: { data: BoardDetail }) {
         title={t("Price")}
         hint={t("An adjustment changes the agency price of this departure after its tier discount. A price under the floor margin still sells and is noted on the quote.")}
       />
-      <p className="text-[13px] text-body">
+      <p className="text-type-small text-body">
         {d.price.hint ? t("From {0} {1}", d.price.hint.amount, d.price.hint.currency) : t("No price hint on the trip plan.")}
         {early && (
           <span className="block text-xs text-muted">
@@ -434,7 +434,7 @@ function PriceSection({ data }: { data: BoardDetail }) {
         <ul className="flex flex-col divide-y divide-line2" data-testid="price-adjustments">
           {live.map((a) => (
             <li key={a.id} className="flex flex-wrap items-start justify-between gap-2 py-2 first:pt-0 last:pb-0">
-              <span className="flex min-w-0 flex-col text-[13px]">
+              <span className="flex min-w-0 flex-col text-type-small">
                 <span className="font-medium text-ink">{tx(adjustmentLabel(a))}</span>
                 <span className="text-xs text-muted">
                   {tx(a.reason)}

@@ -191,7 +191,7 @@ export function AuditLogView() {
             extraKeys={["entity_id", "owner_self_approved", "auto_decided", "auto_rule", "ops_days", "action"]}
           >
             {entityId && (
-              <span className="inline-flex h-9 max-w-full items-center gap-1.5 rounded-full border border-accent-border bg-accent-tint px-3 text-[13px] text-accent-deep">
+              <span className="inline-flex h-9 max-w-full items-center gap-1.5 rounded-full border border-accent-border bg-accent-tint px-3 text-type-small text-accent-deep">
                 <span className="truncate">
                   {entityIdValid ? <>{t("Record:")} {entityLabel ?? t("the selected record")}</> : t("Record id not valid (ignored)")}
                 </span>
@@ -236,7 +236,7 @@ export function AuditLogView() {
           </ul>
         )}
         {!forbidden && items.length > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line2 px-4 py-3 text-[13px] text-muted sm:px-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line2 px-4 py-3 text-type-small text-muted sm:px-5">
             <span>
               {t("Showing {0} entr{1}{2}", items.length, items.length === 1 ? "y" : "ies", feed.hasNextPage ? t(", newest first") : "")}
             </span>
@@ -325,21 +325,21 @@ function AuditRow({
             {tx(auditActionLabel(row))}
           </Pill>
           <RuleChip row={row} />
-          <span className="text-[12px] text-muted">{tx(auditEntityLabel(row.entity_type))}</span>
+          <span className="text-type-caption text-muted">{tx(auditEntityLabel(row.entity_type))}</span>
           {label &&
             (href ? (
-              <Link href={href} className="min-w-0 break-words text-[13px] font-medium text-ink hover:underline" data-testid="audit-record">
+              <Link href={href} className="min-w-0 break-words text-type-small font-medium text-ink hover:underline" data-testid="audit-record">
                 {localizeText(label, fmt, labels)}
               </Link>
             ) : (
-              <span className="min-w-0 break-words text-[13px] font-medium text-ink" data-testid="audit-record">
+              <span className="min-w-0 break-words text-type-small font-medium text-ink" data-testid="audit-record">
                 {localizeText(label, fmt, labels)}
               </span>
             ))}
         </div>
         <DateText value={row.at} withTime className="shrink-0 text-xs text-muted" />
       </div>
-      <p className="mt-1 break-words text-[13px] text-ink" data-testid="audit-summary">{rowSummary(row, fmt, labels, tx)}</p>
+      <p className="mt-1 break-words text-type-small text-ink" data-testid="audit-summary">{rowSummary(row, fmt, labels, tx)}</p>
       <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
         <span>
           {t("By")}{" "}

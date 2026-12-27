@@ -38,7 +38,7 @@ export function ChecksTab({ c }: { c: TripCaseDetail }) {
       header: t("Check"),
       cell: ({ row }) => (
         <span className="flex min-w-0 flex-col md:max-w-[320px]">
-          <span className="truncate text-[13.5px] font-medium text-ink" title={tx(checkTitle(row.original))}>
+          <span className="truncate text-type-body font-medium text-ink" title={tx(checkTitle(row.original))}>
             {tx(checkTitle(row.original))}
           </span>
           {row.original.code === "emergency_contact" && row.original.emergency_contact_name ? (
@@ -54,7 +54,7 @@ export function ChecksTab({ c }: { c: TripCaseDetail }) {
       header: t("Due"),
       cell: ({ row }) =>
         row.original.due_date ? (
-          <DateText value={row.original.due_date} className={`text-[13px] ${isOverdue(row.original) ? "font-semibold text-danger" : ""}`} />
+          <DateText value={row.original.due_date} className={`text-type-small ${isOverdue(row.original) ? "font-semibold text-danger" : ""}`} />
         ) : (
           <span className="text-muted">—</span>
         ),
@@ -62,7 +62,7 @@ export function ChecksTab({ c }: { c: TripCaseDetail }) {
     {
       id: "owner",
       header: t("Owner"),
-      cell: ({ row }) => <span className="text-[13px] text-body">{row.original.assignee ? (row.original.assignee.name ?? row.original.assignee.id) : t("Anyone")}</span>,
+      cell: ({ row }) => <span className="text-type-small text-body">{row.original.assignee ? (row.original.assignee.name ?? row.original.assignee.id) : t("Anyone")}</span>,
     },
     {
       id: "status",
@@ -88,7 +88,7 @@ export function ChecksTab({ c }: { c: TripCaseDetail }) {
         description={t("Facts the system checks for you. They turn green by themselves.")}
       >
         {q.isLoading ? (
-          <p className="text-[13px] text-muted">{t("Loading…")}</p>
+          <p className="text-type-small text-muted">{t("Loading…")}</p>
         ) : (
           <ul className="grid gap-3 sm:grid-cols-2">
             {(data?.derived ?? []).map((d) => (
@@ -186,7 +186,7 @@ function DerivedRow({ d, code }: { d: DerivedCheck; code: string }) {
     <li className="flex items-start gap-3 rounded-md border border-line px-3 py-2.5">
       <span className="mt-0.5 shrink-0">{icon}</span>
       <span className="min-w-0">
-        <span className="block text-[13px] font-medium text-ink">{tx(d.title)}</span>
+        <span className="block text-type-small font-medium text-ink">{tx(d.title)}</span>
         <span className="block text-xs text-muted">{detail}</span>
       </span>
     </li>

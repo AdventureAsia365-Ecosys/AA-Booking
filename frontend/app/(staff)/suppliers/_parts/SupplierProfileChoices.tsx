@@ -44,13 +44,13 @@ export function SupplierProfileChoices({ open, onClose }: { open: boolean; onClo
   return (
     <Drawer open={open} onClose={onClose} title={t("Supplier profile choices")} width={640}>
       <div className="flex flex-col gap-5">
-        <p className="text-[13px] text-muted">
+        <p className="text-type-small text-muted">
           {t("The choices offered on every supplier's profile. A code never changes; a retired choice stays on the suppliers that hold it and is not offered again.")}
         </p>
-        {q.isLoading && <p className="text-[13px] text-muted">{t("Loading the choices")}</p>}
+        {q.isLoading && <p className="text-type-small text-muted">{t("Loading the choices")}</p>}
         {KINDS.map(({ kind, title, note }) => (
           <Section key={kind} title={t(title)}>
-            {note && <p className="mb-2 text-[12px] text-muted">{t(note)}</p>}
+            {note && <p className="mb-2 text-type-caption text-muted">{t(note)}</p>}
             <ul className="flex flex-col gap-2">
               {(q.data?.kinds[kind] ?? []).map((o) => (
                 <ChoiceRow key={o.code} option={o} />
@@ -86,7 +86,7 @@ function ChoiceRow({ option: o }: { option: ProfileOption }) {
   const save = useChoiceWrite((body: ProfileOptionChange) => profileOptionsApi.change(o.kind, o.code, body), t("Choice saved"));
   const changed = en !== o.label_en || vi !== o.label_vi || pos !== String(o.position);
   return (
-    <li className="flex flex-col gap-2 rounded-lg border border-line bg-card px-3 py-2 text-[13px]">
+    <li className="flex flex-col gap-2 rounded-lg border border-line bg-card px-3 py-2 text-type-small">
       <div className="grid gap-2 sm:grid-cols-[110px_minmax(0,1fr)_minmax(0,1fr)_70px]">
         <code className="self-center truncate text-muted">{o.code}</code>
         <Input className={inputCls} aria-label={t("English label")} maxLength={80} value={en} onChange={(e) => setEn(e.target.value)} />
@@ -126,7 +126,7 @@ function AddChoice({ kind }: { kind: ProfileOptionKind }) {
           <Plus size={14} /> {t("Add")}
         </Button>
       </div>
-      {add.isError && <p role="alert" className="text-[13px] text-danger">{tx(supplierError(add.error))}</p>}
+      {add.isError && <p role="alert" className="text-type-small text-danger">{tx(supplierError(add.error))}</p>}
     </div>
   );
 }

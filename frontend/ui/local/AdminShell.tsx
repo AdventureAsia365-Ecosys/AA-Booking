@@ -75,7 +75,7 @@ function ShellBody({ children }: { children: React.ReactNode }) {
             title={t("You do not have access to this page")}
             description={t("Your Booking role does not include this page. Ask a Booking admin if you need it.")}
             action={
-              <Link href="/" className="text-[13px] font-semibold text-accent-deep hover:underline">
+              <Link href="/" className="text-type-small font-semibold text-accent-deep hover:underline">
                 {t("Back to the dashboard")}
               </Link>
             }

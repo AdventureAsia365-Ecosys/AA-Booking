@@ -151,7 +151,7 @@ export function ImportDrawer({ filters, onClose }: { filters: WorkbenchFilters; 
     >
       <div className="flex min-w-0 flex-col gap-4" data-testid="price-import-drawer">
         <AdvancedTemplateNote showLink={false} />
-        <p className="text-[13px] text-muted">{t("importIntro")}</p>
+        <p className="text-type-small text-muted">{t("importIntro")}</p>
         <div className="flex flex-wrap gap-3">
           <LinkButton onClick={() => download(false)}>
             <Download size={14} /> {t("importPrefilled")}
@@ -160,7 +160,7 @@ export function ImportDrawer({ filters, onClose }: { filters: WorkbenchFilters; 
             <FileSpreadsheet size={14} /> {t("importBlank")}
           </LinkButton>
         </div>
-        <label className="flex flex-col gap-1.5 text-[13px] font-medium text-ink">
+        <label className="flex flex-col gap-1.5 text-type-small font-medium text-ink">
           {t("importFile")}
           <input
             type="file"
@@ -174,13 +174,13 @@ export function ImportDrawer({ filters, onClose }: { filters: WorkbenchFilters; 
           />
         </label>
         {error && (
-          <p className="rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-[13px] text-body" role="alert">
+          <p className="rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-type-small text-body" role="alert">
             {error}
           </p>
         )}
         {!!problems.length && (
           <div className="flex flex-col gap-2 rounded-md border border-danger-border p-3" role="alert" data-testid="price-import-problems">
-            <p className="text-[13px] font-medium text-ink">{t("importProblems", problems.length)}</p>
+            <p className="text-type-small font-medium text-ink">{t("importProblems", problems.length)}</p>
             {problemsBySheet(problems.slice(0, MAX_PROBLEMS_SHOWN)).map(([sheet, list]) => (
               <ul key={sheet} className="flex flex-col gap-0.5 text-xs text-body">
                 {list.map((p) => (
@@ -194,7 +194,7 @@ export function ImportDrawer({ filters, onClose }: { filters: WorkbenchFilters; 
         )}
         {preview && (
           <div className="flex min-w-0 flex-col gap-2" data-testid="price-import-preview">
-            <p className="text-[13px] font-medium text-ink">{t("importChecked", preview.totals.tours)}</p>
+            <p className="text-type-small font-medium text-ink">{t("importChecked", preview.totals.tours)}</p>
             <p className="text-xs text-muted">
               {t(
                 "importTotals",

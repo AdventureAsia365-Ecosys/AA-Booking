@@ -65,9 +65,9 @@ function ExpiringSection({ days, items, supplier }: { days: number; items: Expir
       }
     >
       {items.length === 0 ? (
-        <p className="text-[13px] text-muted">{t("No published contract ends within {0} days.", days)}</p>
+        <p className="text-type-small text-muted">{t("No published contract ends within {0} days.", days)}</p>
       ) : (
-        <ul className="flex flex-col gap-2 text-[13px]" data-testid="contracts-expiring-list">
+        <ul className="flex flex-col gap-2 text-type-small" data-testid="contracts-expiring-list">
           {items.map((k) => (
             <ExpiringRow key={k.id} k={k} withSupplier={!supplier} />
           ))}

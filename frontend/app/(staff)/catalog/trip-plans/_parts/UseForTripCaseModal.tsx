@@ -75,7 +75,7 @@ export function UseForTripCaseModal({ plan, onClose }: { plan: TripPlanDetail; o
           submit();
         }}
       >
-        <p className="text-[13px] text-muted">
+        <p className="text-type-small text-muted">
           {t("The proposal starts with the {0} {1} of", dayCount, dayCount === 1 ? t("item") : t("day items"))}
           <span className="font-medium text-ink">{tx(plan.title)}</span>{t(", titled from CIS. It is not priced: add cost lines and price it in the builder.")}
         </p>
@@ -89,7 +89,7 @@ export function UseForTripCaseModal({ plan, onClose }: { plan: TripPlanDetail; o
           </Field>
 
         {err && (
-          <div role="alert" className="rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-[13px] text-danger">
+          <div role="alert" className="rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-type-small text-danger">
             {fieldErrors.length ? (
               <ul className="list-disc pl-4">
                 {fieldErrors.map((f, i) => (

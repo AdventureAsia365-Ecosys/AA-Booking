@@ -184,14 +184,14 @@ export function RateSheetDrawer({ supplierRef, onClose }: { supplierRef: string;
       width={560}
     >
       <AdvancedTemplateNote />
-      <p className="text-[13px] text-muted">
+      <p className="text-type-small text-muted">
         {t("One sheet per service type (Hotel, Transport, Guide, Entrance, Activity, Meal) and a Contract sheet. Items are matched by their hotel code and room type, or their service code. The import creates a draft contract; a second person publishes it.")}{" "}
         {t("Optional sheets: Seasons, Hotel children, Inventory (allotment, free sale, on request) and Package (a DMC's net price of a whole tour, by tour key). To change a contract, download it from the Rates tab (Excel), edit it and import it here.")}
       </p>
       <LinkButton className="self-start" onClick={downloadTemplate}>
         <Download size={14} /> {t("Download the template")}
       </LinkButton>
-      <label className="flex flex-col gap-1.5 text-[13px] font-medium text-ink">
+      <label className="flex flex-col gap-1.5 text-type-small font-medium text-ink">
         {t("Filled rate sheet (.xlsx)")}
         <input
           type="file"

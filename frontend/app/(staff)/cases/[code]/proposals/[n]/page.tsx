@@ -322,7 +322,7 @@ function Builder({ c, v }: { c: TripCaseDetail; v: VersionWithItems }) {
                 <VersionBadgePill badge={v.badge} />
                 {itemsDirty && <Pill tone="warning">{tr("Unsaved changes")}</Pill>}
               </div>
-              <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
+              <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-type-small text-muted">
                 <Code>{c.code}</Code>
                 <span>·</span>
                 <span>{tx(casePartyLabel(c))}</span>
@@ -380,7 +380,7 @@ function Builder({ c, v }: { c: TripCaseDetail; v: VersionWithItems }) {
         )}
 
         {(locked || closed || !canWrite) && (
-          <div role="status" data-testid="builder-read-only" className="flex items-center gap-2 rounded-lg border border-line bg-panel px-4 py-3 text-[13px] text-body">
+          <div role="status" data-testid="builder-read-only" className="flex items-center gap-2 rounded-lg border border-line bg-panel px-4 py-3 text-type-small text-body">
             <Lock size={15} className="shrink-0 text-accent-deep" />
             {v.is_approved
               ? tr("Approved: this version is locked.")
@@ -428,7 +428,7 @@ function Builder({ c, v }: { c: TripCaseDetail; v: VersionWithItems }) {
             {groups.length === 0 ? (
               <div className="flex flex-col items-center gap-3 rounded-md border border-dashed border-accent-border px-4 py-10 text-center">
                 <p className="text-sm font-semibold text-ink">{tr("No items in this version")}</p>
-                <p className="max-w-md text-[13px] text-muted">
+                <p className="max-w-md text-type-small text-muted">
                   {tr("An item is one line of the proposal with a day range, e.g. “Ha Long Bay overnight cruise, days 3–4”.")}
                 </p>
                 {editable && (
@@ -456,7 +456,7 @@ function Builder({ c, v }: { c: TripCaseDetail; v: VersionWithItems }) {
                     >
                       <div className="flex items-center justify-between gap-2 bg-panel px-4 py-3">
                         <div>
-                          <p className="text-[15px] font-semibold text-ink">{tr("Day")} {g.day}</p>
+                          <p className="text-type-body font-semibold text-ink">{tr("Day")} {g.day}</p>
                           {date && <p className="text-xs text-muted">{date}</p>}
                         </div>
                         <IconButton
@@ -481,7 +481,7 @@ function Builder({ c, v }: { c: TripCaseDetail; v: VersionWithItems }) {
                               {tr("Continues:")} <span className="text-body">{tx(it.title)}</span> {tr("(day {0} of {1})", g.day - it.day_from + 1, it.day_to - it.day_from + 1)}
                             </p>
                           ))}
-                          {g.starts.length === 0 && g.continues.length === 0 && <p className="px-1 py-1 text-[13px] text-muted2">{tr("Free day")}</p>}
+                          {g.starts.length === 0 && g.continues.length === 0 && <p className="px-1 py-1 text-type-small text-muted2">{tr("Free day")}</p>}
                           {g.starts.map((it, idx) => (
                             <ItemCard
                               key={it.key}
@@ -545,7 +545,7 @@ function Builder({ c, v }: { c: TripCaseDetail; v: VersionWithItems }) {
                     </>
                   )}
                   <div>
-                    <p className="mb-2 text-[12px] font-medium uppercase tracking-[0.06em] text-muted">{tr("Net costs by item")}</p>
+                    <p className="mb-2 text-type-caption font-medium uppercase tracking-[0.06em] text-muted">{tr("Net costs by item")}</p>
                     {ordered.length === 0 ? (
                       <p className="text-xs text-muted">{tr("Add items first; each item carries its own net costs.")}</p>
                     ) : (
@@ -610,7 +610,7 @@ function Builder({ c, v }: { c: TripCaseDetail; v: VersionWithItems }) {
               </Section>
             )}
             <Section title={tr("Version")}>
-              <dl className="grid grid-cols-2 gap-y-2 text-[13px]">
+              <dl className="grid grid-cols-2 gap-y-2 text-type-small">
                 <dt className="text-muted">{tr("Title")}</dt>
                 <dd className="truncate text-right text-ink">{v.title ?? "—"}</dd>
                 <dt className="text-muted">{tr("Created")}</dt>
@@ -631,7 +631,7 @@ function Builder({ c, v }: { c: TripCaseDetail; v: VersionWithItems }) {
                 </LinkButton>
               )}
             </Section>
-            <Link href={`/cases/${encodeURIComponent(c.code)}`} className="text-[13px] font-medium text-accent-deep hover:underline" onClick={(e) => { if (dirty) { e.preventDefault(); leave(`/cases/${encodeURIComponent(c.code)}`); } }}>
+            <Link href={`/cases/${encodeURIComponent(c.code)}`} className="text-type-small font-medium text-accent-deep hover:underline" onClick={(e) => { if (dirty) { e.preventDefault(); leave(`/cases/${encodeURIComponent(c.code)}`); } }}>
               {tr("Open case {0}", c.code)}
             </Link>
           </div>
@@ -706,13 +706,13 @@ function LockedPrice({ v, channel }: { v: VersionWithItems; channel: string }) {
   return (
     <div className="flex flex-col gap-3" data-testid="locked-price">
       <div className="flex items-baseline justify-between gap-3">
-        <span className="text-[12px] font-medium uppercase tracking-[0.06em] text-muted">{tr("Total")}</span>
+        <span className="text-type-caption font-medium uppercase tracking-[0.06em] text-muted">{tr("Total")}</span>
         <span className="font-display text-2xl font-semibold text-ink bk-tabular">
           {v.total_price != null ? formatMoney(v.total_price, v.currency) : "—"}
         </span>
       </div>
       {v.total_price == null && <p className="text-xs text-danger">{tr("This version was locked without a saved total.")}</p>}
-      <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1.5 text-[13px]">
+      <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1.5 text-type-small">
         {row("Channel", v.channel ? tx(CHANNELS.find((ch) => ch.value === v.channel)?.label ?? v.channel) : "—")}
         {row("Currency", v.currency ?? "—")}
         {row(
@@ -803,21 +803,21 @@ function ItemCard({
           <Pill tone="accent" dot={false}>{item.day_to > item.day_from ? tr("Days {0}–{1}", item.day_from, item.day_to) : tr("Day {0}", item.day_from)}</Pill>
           {item.source_tour_id && <FromCisTag />}
           {item.supply && (
-            <span className="rounded-full border border-line bg-panel px-2 py-0.5 text-[11px] font-medium text-body" title={item.supply.code}>
+            <span className="rounded-full border border-line bg-panel px-2 py-0.5 text-type-caption font-medium text-body" title={item.supply.code}>
               {item.supply.kind === "room_type" ? tr("Room") : tr("Service")} · {tx(item.supply.label)}
             </span>
           )}
-          {!item.id && <span className="text-[11px] font-semibold text-warning">{tr("New")}</span>}
+          {!item.id && <span className="text-type-caption font-semibold text-warning">{tr("New")}</span>}
         </div>
-        {cisTour && <p className="mt-1 break-words text-[12.5px] text-muted">{tr("Tour:")} {cisTour}</p>}
+        {cisTour && <p className="mt-1 break-words text-type-small text-muted">{tr("Tour:")} {cisTour}</p>}
         {cisTitle && (
-          <p className="mt-1 break-words text-[12.5px] text-warning" data-testid="cis-new-title">
+          <p className="mt-1 break-words text-type-small text-warning" data-testid="cis-new-title">
             {tr("CIS now:")} <span className="font-medium">{tx(cisTitle)}</span>
           </p>
         )}
-        {item.notes && <p className="mt-1 whitespace-pre-wrap text-[13px] text-muted">{tx(item.notes)}</p>}
+        {item.notes && <p className="mt-1 whitespace-pre-wrap text-type-small text-muted">{tx(item.notes)}</p>}
         {item.supply?.description && (
-          <p className="mt-1 line-clamp-2 text-[12.5px] text-muted" title={tr("Published in CIS for this hotel / service")}>
+          <p className="mt-1 line-clamp-2 text-type-small text-muted" title={tr("Published in CIS for this hotel / service")}>
             <span className="font-medium text-body">{tr("From CIS:")} </span>
             {showsAiBadge(item.supply.description, item.supply.ai) && (
               <AiNotice form="badge" testId="proposal-item-ai-badge" style={{ marginRight: 6, verticalAlign: "middle" }} />
@@ -888,7 +888,7 @@ function CostGroup({
         style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "8px 12px", textAlign: "left" }}
       >
         <span className="min-w-0">
-          <span className="block truncate text-[13px] font-medium text-ink">{tx(item.title)}</span>
+          <span className="block truncate text-type-small font-medium text-ink">{tx(item.title)}</span>
           <span className="text-xs text-muted">
             {tr("{0} · {1} line(s)", item.day_to > item.day_from ? `Days ${item.day_from}–${item.day_to}` : `Day ${item.day_from}`, item.costs.length)}
           </span>

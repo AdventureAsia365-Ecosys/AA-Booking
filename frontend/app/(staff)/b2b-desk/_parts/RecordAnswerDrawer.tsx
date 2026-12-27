@@ -86,7 +86,7 @@ function OutcomeChoices({ d, update }: { d: Draft; update: (p: Partial<Draft>) =
               onChange={() => update({ outcome: c.value })}
               label={
                 <span className="flex flex-col">
-                  <span className="text-[14px] font-semibold text-ink">{c.title}</span>
+                  <span className="text-type-body font-semibold text-ink">{c.title}</span>
                   <span className="text-xs text-muted">{c.text}</span>
                 </span>
               }
@@ -143,11 +143,11 @@ function PreviewLine({ q }: { q: AnswerPreviewQuote }) {
   return (
     <li className="flex flex-col gap-0.5" data-testid="answer-preview-quote">
       {moved ? (
-        <span className="text-[13.5px] text-ink">
+        <span className="text-type-body text-ink">
           {t("Agency will see:")} <span className="font-semibold">{previewNumbers(q)}</span>
         </span>
       ) : (
-        <span className="text-[13.5px] text-ink">
+        <span className="text-type-body text-ink">
           {t("Agency price stays")} <Money amount={q.current_total} currency={q.currency} strong />
         </span>
       )}
@@ -208,7 +208,7 @@ function Asked({ request, timeZone }: { request: SupplierRequestRow; timeZone: s
   const state = requestState(request.status, request.due_at, now);
   return (
     <div className="flex flex-col gap-1 border-b border-line pb-3">
-      <span className="text-[15px] font-semibold text-ink">{request.supplier_name}</span>
+      <span className="text-type-body font-semibold text-ink">{request.supplier_name}</span>
       <AskedLine r={request} />
       <span className="text-xs text-muted">
         {request.agency_name ?? t("Agency")} · {request.code}
@@ -278,7 +278,7 @@ export function RecordAnswerDrawer({
       }
     >
       {request && (
-        <div className="flex flex-col gap-4 text-[13px] text-body">
+        <div className="flex flex-col gap-4 text-type-small text-body">
           <Asked request={request} timeZone={timeZone} />
           <OutcomeChoices d={draft} update={update} />
           <AnswerFields d={draft} update={update} />

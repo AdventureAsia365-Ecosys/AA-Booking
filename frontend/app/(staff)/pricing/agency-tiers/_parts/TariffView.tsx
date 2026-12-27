@@ -132,7 +132,7 @@ const unpricedColumns: ColumnDef<UnpricedTariffRow, unknown>[] = [
     ),
   },
   { id: "pax", header: "Travellers", accessorFn: (r) => r.pax_min, cell: ({ row }) => band(row.original.pax_min, row.original.pax_max) },
-  { id: "reason", header: "Why it has no price", accessorKey: "reason", cell: ({ row }) => <span className="text-[13px] text-muted">{row.original.reason}</span> },
+  { id: "reason", header: "Why it has no price", accessorKey: "reason", cell: ({ row }) => <span className="text-type-small text-muted">{row.original.reason}</span> },
 ];
 
 export function TariffView() {
@@ -180,7 +180,7 @@ export function TariffView() {
           title={t("Pick an agency")}
           description={t("Open a tariff from the Agencies tab of Agency tiers.")}
           action={
-            <Link href="/pricing/agency-tiers?tab=agencies" className="text-[13px] font-semibold text-accent-deep hover:underline">
+            <Link href="/pricing/agency-tiers?tab=agencies" className="text-type-small font-semibold text-accent-deep hover:underline">
               {t("Go to Agencies")}
             </Link>
           }
@@ -211,7 +211,7 @@ export function TariffView() {
       }
     >
       {data?.truncated && (
-        <div className="rounded-lg border border-accent-border bg-accent-tint px-4 py-3 text-[13px] text-body">
+        <div className="rounded-lg border border-accent-border bg-accent-tint px-4 py-3 text-type-small text-body">
           {t("The tariff is long: only its first rows are shown. Download the CSV per tour or narrow the catalogue.")}
         </div>
       )}

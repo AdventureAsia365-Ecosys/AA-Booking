@@ -86,7 +86,7 @@ export function ChargeFeeModal({
         </>
       }
     >
-      <div className="flex flex-col gap-4 text-[13px] text-body" data-testid="charge-fee">
+      <div className="flex flex-col gap-4 text-type-small text-body" data-testid="charge-fee">
         <p>
           {t("{0}. The fee waits for a second person to approve it; the agency is then told and it goes on its next settlement invoice.", title)}
         </p>
@@ -131,7 +131,7 @@ export function ChargeFeeModal({
         <FormField label={t("Note")} required={reason === "other"} hint={t("Why the fee is charged. Never a traveller's name.")} error={errorFor(errors, "note")}>
           <Textarea className={inputCls} rows={2} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
         </FormField>
-        <p className="bk-tabular text-[13px] font-medium text-ink">
+        <p className="bk-tabular text-type-small font-medium text-ink">
           {t("Total {0} {1}", formatMoney(total > 0 ? total : 0, null), currency || "USD")}
         </p>
         {propose.isError && !errors.length && (
