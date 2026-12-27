@@ -9,8 +9,8 @@
 // "Margin" column (target on top, floor under it, so the header stays short), the Approve action sits under the
 // status pill of a pending row (no Actions column that is empty most of the time), and Note is the flexible column:
 // two lines at most on desktop with the full text in a tooltip, the full text on phone cards.
-// Width budget: with a pending row the rules table needs about 1005 px, so it still fits the 1084 px content frame at
-// 1440 when <main> draws a classic scrollbar (6 px styled in Chrome/Edge, about 17 px in Firefox on Windows). Keep
+// Width budget: the frame is 1038 px at 1400 and 1078 px at 1440, and the rules table must leave 20 px of it free for
+// a wider classic scrollbar (e2e/layout checks both). The RRP markup sits under the card fee for that. Keep
 // the Status cell no wider than the widest pill ("Scheduled", 95 px): a plain "Approve" button (78 px), and the
 // "Needs a second person" hint wraps at 96 px. AA-910: FX values stay on one line; Source is cut at 180 px (tooltip).
 // S280 (AA-1096 settings UI audit): Pricing › Policy links here, so the page has the same English / Vietnamese switch
@@ -114,7 +114,7 @@ function StatusCell({ row, canWrite }: { row: ClosableRow; canWrite: boolean }) 
         <span className="block text-xs leading-snug text-muted md:max-w-[160px]">{t("dayPassed")}</span>
       ) : (
         // Phone cards only: on a desktop table the band above the table says who it waits for, and the Status column
-        // stays as narrow as its widest pill (the 1084 px width budget above).
+        // stays as narrow as its widest pill (the width budget above).
         <span className="block text-xs leading-snug text-muted md:hidden">{canWrite ? t("needsSecond") : t("waiting")}</span>
       )}
     </span>
@@ -148,14 +148,28 @@ function MarginCell({ r }: { r: PricingRuleRow }) {
   );
 }
 
+/** The card fee and, under it, the suggested retail markup of the channel (only a rule that sets one shows it). */
+function CardFeeCell({ r }: { r: PricingRuleRow }) {
+  const t = useT(R);
+  return (
+    <span className="flex flex-col whitespace-nowrap tabular-nums">
+      <span>{pct(r.card_fee_pct)}</span>
+      {r.rrp_markup_pct && (
+        <span className="text-xs text-muted" title={t("dropField_rrp_markup_pct") as string}>
+          {t("rrpShort", pct(r.rrp_markup_pct))}
+        </span>
+      )}
+    </span>
+  );
+}
+
 function useRuleColumns(canWrite: boolean): ColumnDef<PricingRuleRow, unknown>[] {
   const t = useT(R);
   return [
     { id: "channel", header: t("colChannel"), accessorFn: (r) => channelLabel(t, r.channel), cell: ({ getValue }) => <span className="font-medium text-ink">{getValue() as string}</span> },
     { id: "margin", header: t("colMargin"), accessorFn: (r) => Number(r.target_margin), cell: ({ row }) => <MarginCell r={row.original} /> },
     { id: "peak", header: t("colPeak"), accessorFn: (r) => Number(r.peak_uplift_pts), cell: ({ row }) => t("pts", pct(row.original.peak_uplift_pts).replace("%", "")) },
-    { id: "card", header: t("colCard"), accessorFn: (r) => Number(r.card_fee_pct), cell: ({ row }) => pct(row.original.card_fee_pct) },
-    { id: "rrp", header: t("colRrp"), accessorFn: (r) => Number(r.rrp_markup_pct ?? -1), cell: ({ row }) => (row.original.rrp_markup_pct ? `+${pct(row.original.rrp_markup_pct)}` : "—") },
+    { id: "card", header: t("colCard"), accessorFn: (r) => Number(r.card_fee_pct), cell: ({ row }) => <CardFeeCell r={row.original} /> },
     { id: "valid_from", header: t("colValidFrom"), accessorKey: "valid_from", cell: ({ row }) => <DateText value={row.original.valid_from} /> },
     {
       id: "status",

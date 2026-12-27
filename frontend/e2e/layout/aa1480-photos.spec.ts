@@ -43,7 +43,9 @@ async function prepare(page: Page, baseURL: string): Promise<{ images: string[];
 /** A photo of this name and size is on the page: a CDN file that was painted (a blocked or broken one becomes the neutral tile). */
 async function shown(page: Page, name: string, width: 600 | 1600): Promise<void> {
   const img = page.locator(`img[src^="${CDN}testland/${name}"][src*="-${width}.webp?v="]:visible`).first();
-  await img.scrollIntoViewIfNeeded({ timeout: 15_000 });
+  // A list that renders its rows again swaps the <img> node while the scroll waits for it to be stable, and that call
+  // does not look the locator up again: take the current node each time, inside the same 15 s.
+  await expect(async () => img.scrollIntoViewIfNeeded({ timeout: 5_000 })).toPass({ timeout: 15_000 });
   await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
 }
 

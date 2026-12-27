@@ -590,7 +590,13 @@ test.describe("compact 960: the details drawer and the sidebar key", () => {
 //   - Filters and the table tools (Columns, CSV) share ONE row at 1440 px, and every filter bar has "Reset filters".
 //   - Export CSV on every list (the Countries grid has it in the filter bar's tools slot).
 //   - Dates: no browser date input shows its locale text; the en-GB DateField reads day-first input.
-type ListCase = { name: string; path: string; filters: boolean };
+type ListCase = {
+  name: string;
+  path: string;
+  filters: boolean;
+  /** The rows fit one smallest page, so the kit draws no Columns button (AA-1236 light chrome, dataTableView.ts). */
+  short?: boolean;
+};
 const LIST_PAGES: ListCase[] = [
   { name: "cases", path: "/cases", filters: true },
   { name: "proposals", path: "/proposals", filters: true },
@@ -600,9 +606,9 @@ const LIST_PAGES: ListCase[] = [
   { name: "suppliers", path: "/suppliers", filters: true },
   { name: "hotels", path: "/hotels?view=table", filters: true },
   { name: "services", path: "/services", filters: true },
-  { name: "billing-supplier-bills", path: "/billing", filters: true },
+  { name: "billing-supplier-bills", path: "/billing", filters: true, short: true },
   { name: "trip-checks", path: "/trip-checks", filters: true },
-  { name: "staff", path: "/staff", filters: true },
+  { name: "staff", path: "/staff", filters: true, short: true },
 ];
 
 /** The Figma shape of the list toolbar (ui/booking/FilterBar.tsx): row 1 = search box + table tools (Columns, CSV),
@@ -640,7 +646,9 @@ test.describe("AA-996 audit slice 1: filters and tools on one row at 1440, CSV o
         expect(row.inToolbar, "the FilterBar is in the table toolbar (DataTable `filters`)").toBe(true);
         await expect(page.locator('main [data-testid="kit-filterbar-reset"]').first(), "Reset filters is on the bar").toBeVisible();
         const spread = (xs: { mid: number }[]) => Math.max(...xs.map((x) => x.mid)) - Math.min(...xs.map((x) => x.mid));
-        expect(row.row1.length, "row 1 has the search box and the tools").toBeGreaterThanOrEqual(3);
+        const tools = row.row1.map((x) => x.text).filter((x) => x === "CSV" || x === "Columns");
+        expect(tools, "the tools on row 1 (Columns only when the list is longer than one page)").toEqual(lc.short ? ["CSV"] : ["CSV", "Columns"]);
+        expect(row.row1.length, "row 1 has the search box and the tools").toBe(tools.length + 1);
         expect(spread(row.row1), `search box and Columns / CSV on one line: ${JSON.stringify(row.row1)}`).toBeLessThanOrEqual(4);
         expect(spread(row.row2), `every filter and Reset filters on one line: ${JSON.stringify(row.row2)}`).toBeLessThanOrEqual(4);
         expect(Math.min(...row.row2.map((x) => x.top)), "the filter row is under the search row").toBeGreaterThan(Math.max(...row.row1.map((x) => x.top)));

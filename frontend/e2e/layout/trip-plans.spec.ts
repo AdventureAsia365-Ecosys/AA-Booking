@@ -7,8 +7,8 @@
 // API call answered. Behaviour the audit asked for:
 //   - list: duration "N days / N-1 nights", the tour's places as the subtitle (never "No SKU"), the price matrix's
 //     "from" price, row menu "Edit commercial" and "Edit in CIS ↗";
-//   - commercial drawer: Supplier select, the price matrix rows (priced, hand and override rows), read-only Included /
-//     Not included from CIS;
+//   - commercial drawer: Operations contact select, read-only Included / Not included from CIS, the price chain and the
+//     link to the tour's price versions (AA-1091), whose draft holds the price rows;
 //   - detail: supplier, price from and the price matrix panel;
 //   - AA-1327: the list opens on the Sellable segment (counts on the tabs), the detail on its Selling tab;
 //   (AA-1046: the /cases/new check went with the page: a staff-made case was a B2C case.)
@@ -130,21 +130,30 @@ for (const width of [1440, 390] as const) {
       }
     });
 
-    test(`commercial drawer at ${width}: supplier, price matrix, inclusions`, async ({ page, baseURL }) => {
+    // AA-1091: prices change through price versions, never in this drawer: it shows the price chain and links to the
+    // tour's Versions tab on Price setup, where a draft holds the price rows.
+    test(`commercial drawer at ${width}: operations contact, inclusions, prices through versions`, async ({ page, baseURL }) => {
       const c = await prepare(page, baseURL!);
-      await open(page, `/catalog/trip-plans/${PLAN}/commercial`, '[data-testid="price-row"]', c);
+      await open(page, `/catalog/trip-plans/${PLAN}/commercial`, '[data-testid="price-versions-link"]', c);
       const drawer = page.getByRole("dialog");
-      await expect(drawer.getByText("Supplier", { exact: true })).toBeVisible();
+      await expect(drawer.getByText("Operations contact", { exact: true })).toBeVisible(); // AA-1149: was "Supplier"
       await expect(drawer.locator("select").filter({ hasText: "No supplier" })).toHaveCount(1);
-      await expect(drawer.locator('[data-testid="price-row"]')).toHaveCount(3);
       await expect(drawer.getByText("Not included", { exact: true })).toBeVisible();
-      await expect(drawer.getByText(/margin 30\.0 %/)).toBeVisible();
-      await expect(drawer.getByText("(override)")).toBeVisible();
+      await expect(drawer.getByTestId("price-chain")).toContainText("From price");
+      await expect(drawer.getByTestId("price-row"), "no price is typed here").toHaveCount(0);
       await shot(page, "drawer", width);
-      await drawer.getByRole("button", { name: "Add price row" }).click();
-      await expect(drawer.locator('[data-testid="price-row"]')).toHaveCount(4);
-      await drawer.locator('[data-testid="price-row"]').last().scrollIntoViewIfNeeded();
-      await shot(page, "drawer-new-row", width);
+      await fits(page, c);
+
+      await drawer.getByRole("link", { name: "Open the price versions" }).click();
+      await page.waitForURL((u) => `${u.pathname}${u.search}` === `/pricing/workbench?tour=${PLAN}&tab=versions`);
+      const versions = page.getByTestId("versions-drawer");
+      await versions.getByTestId("version-card").filter({ hasText: "v4" }).click(); // the viewer's draft
+      const rows = page.getByTestId("version-draft").getByTestId("price-row");
+      await expect(rows).toHaveCount(2);
+      await page.getByRole("button", { name: "Add price row" }).click();
+      await expect(rows).toHaveCount(3);
+      await rows.last().scrollIntoViewIfNeeded();
+      await shot(page, "version-new-row", width);
       await fits(page, c);
     });
 
@@ -158,6 +167,8 @@ for (const width of [1440, 390] as const) {
       expect(text).toContain("Red River Destination Management Company");
       expect(text).toContain("15 days / 14 nights");
       expect(text).toContain("11+ pax");
+      await expect(page.getByTestId("price-matrix").locator("li")).toHaveCount(3);
+      expect(text).toContain("margin 30.0 %"); // the first row is priced from its net cost
       await shot(page, "detail", width);
       await fits(page, c);
     });

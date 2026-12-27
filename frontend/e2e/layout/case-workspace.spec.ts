@@ -158,6 +158,8 @@ async function shot(page: Page, name: string, width: number) {
 }
 
 const ROW = '[data-testid="kit-datatable-row"]';
+// AA-1323: /trip-checks opens on the readiness board (one row per trip); the check list is its "All checks" view.
+const CHECK_LIST = "/trip-checks?view=checks";
 const NOTICE = '[data-testid="cis-updated-notice"]';
 const PAGES = [
   { name: "case-overview", url: `/cases/${CUSTOM_CASE}`, ready: '[data-testid="trip-facts"]', table: false },
@@ -171,7 +173,7 @@ const PAGES = [
   { name: "builder-cis-updated", url: `/cases/${CUSTOM_CASE}/proposals/${READBACK_VERSION}`, ready: NOTICE, table: false },
   // The trip-checks table width at 1440 (Status cut at the card edge) is audit slice 1 (PR #126: truncated Check /
   // Customer / Owner cells); here the progress chip must not make the Trip case column wider (behaviour test below).
-  { name: "trip-checks", url: "/trip-checks", ready: '[data-testid="trip-progress"]', table: false },
+  { name: "trip-checks", url: CHECK_LIST, ready: '[data-testid="trip-progress"]', table: false },
 ] as const;
 
 for (const width of [1440, 390] as const) {
@@ -268,7 +270,7 @@ test.describe("slice 4 behaviour at 1440", () => {
 
   test("trip checks: tabs with counts, progress, Overdue tab, drawer context", async ({ page, baseURL }) => {
     const c = await prepare(page, baseURL!);
-    await open(page, "/trip-checks", '[data-testid="trip-progress"]', c);
+    await open(page, CHECK_LIST, '[data-testid="trip-progress"]', c);
     const tabs = page.locator('[role="tablist"]').first();
     await expect(tabs.getByRole("tab", { name: /Open\s*42/ })).toHaveAttribute("aria-selected", "true");
     await expect(tabs.getByRole("tab", { name: /Overdue\s*18/ })).toBeVisible();
@@ -366,7 +368,7 @@ test.describe("AA-1037: a b2c case offers no write while the B2C part is closed"
 
   test("/trip-checks: the drawer of a b2c trip's check is read-only", async ({ page, baseURL }) => {
     const c = await prepare(page, baseURL!);
-    await open(page, "/trip-checks", ROW, c);
+    await open(page, CHECK_LIST, ROW, c);
     await page.locator(ROW).first().click(); // TC-000001, a b2c trip
     const drawer = page.getByRole("dialog");
     await expect(drawer).toContainText("Read-only: Adventure Asia works with partner agencies only");
