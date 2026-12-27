@@ -151,10 +151,6 @@ function fakeAccessToken(): string {
 
 type Collected = { unmocked: string[]; consoleErrors: string[]; blockedExternal: string[] };
 
-// Google Fonts answers, fetched once per worker and replayed: 88 tests then make a handful of font requests, not
-// hundreds, so a network hiccup is far less likely to fail a test.
-const fontCache = new Map<string, { status: number; headers: Record<string, string>; body: Buffer }>();
-
 async function prepare(page: Page, baseURL: string): Promise<Collected> {
   const c: Collected = { unmocked: [], consoleErrors: [], blockedExternal: [] };
   const origin = new URL(baseURL).origin;
@@ -176,16 +172,6 @@ async function prepare(page: Page, baseURL: string): Promise<Collected> {
         return route.fulfill({ status: 501, json: { detail: "layout_mock_unmocked", message: "No fixture for this call." } });
       }
       return route.fulfill({ status: a.status, json: a.body });
-    }
-    // The real brand fonts: table widths depend on them, so the check loads them like a browser does.
-    if (url.hostname === "fonts.googleapis.com" || url.hostname === "fonts.gstatic.com") {
-      let hit = fontCache.get(req.url());
-      if (!hit) {
-        const res = await route.fetch();
-        hit = { status: res.status(), headers: res.headers(), body: await res.body() };
-        if (res.ok()) fontCache.set(req.url(), hit);
-      }
-      return route.fulfill(hit);
     }
     c.blockedExternal.push(`${req.resourceType()} ${url.hostname}${url.pathname}`);
     if (req.resourceType() === "image") return route.fulfill({ status: 200, contentType: "image/png", body: PIXEL });

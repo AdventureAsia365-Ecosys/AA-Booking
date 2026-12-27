@@ -35,7 +35,6 @@ import { OUT } from "./paths";
 type Collected = { unmocked: string[]; consoleErrors: string[]; posts: string[] };
 
 const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64");
-const fontCache = new Map<string, { status: number; headers: Record<string, string>; body: Buffer }>();
 
 function fakeAccessToken(): string {
   const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
@@ -67,15 +66,6 @@ async function prepare(page: Page, baseURL: string): Promise<Collected> {
         return route.fulfill({ status: 501, json: { detail: "layout_mock_unmocked", message: "No fixture for this call." } });
       }
       return route.fulfill({ status: a.status, json: a.body });
-    }
-    if (url.hostname === "fonts.googleapis.com" || url.hostname === "fonts.gstatic.com") {
-      let hit = fontCache.get(req.url());
-      if (!hit) {
-        const res = await route.fetch();
-        hit = { status: res.status(), headers: res.headers(), body: await res.body() };
-        if (res.ok()) fontCache.set(req.url(), hit);
-      }
-      return route.fulfill(hit);
     }
     if (req.resourceType() === "image") return route.fulfill({ status: 200, contentType: "image/png", body: PIXEL });
     return route.fulfill({ status: 204, body: "" });

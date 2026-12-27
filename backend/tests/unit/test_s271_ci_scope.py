@@ -40,7 +40,11 @@ JOBS = [
     "vendored-copies",
     "migration-preflight",
     "frontend-build",
+    "layout-mock-shard",
+    "layout-mock",
 ]
+# AA-1289: the check that sums up the four layout shards. It always reports, so it can become a required check.
+SUMMARY = "layout-mock"
 REQUIRED = ["Lint", "Security Audit", "Unit Tests", "Integration Tests", "Docker Build Check", "Frontend Build"]
 HEAVY = ["test-integration", "docker-build"]
 
@@ -148,13 +152,13 @@ def _if(job: str) -> str | None:
 
 
 def _eval(cond: str | None, event: str, outputs: dict[str, str]) -> bool:
-    """Evaluate the small expression subset ci.yml uses (==, !=, &&, ||, !cancelled(), parentheses)."""
+    """Evaluate the small expression subset ci.yml uses (==, !=, &&, ||, !cancelled(), always(), parentheses)."""
     if cond is None:
         return True
     expr = cond.strip()
     if expr.startswith("${{"):
         expr = expr[3:-2]
-    expr = expr.replace("!cancelled()", "True").replace("&&", " and ").replace("||", " or ")
+    expr = expr.replace("!cancelled()", "True").replace("always()", "True").replace("&&", " and ").replace("||", " or ")
     expr = expr.replace("github.event_name", repr(event))
     expr = re.sub(rf"needs\.{SCOPE_JOB}\.outputs\.(\w+)", lambda m: repr(outputs.get(m.group(1), "")), expr)
     assert re.fullmatch(r"[\sA-Za-z_'()!=]*", expr.replace("True", "")), expr
@@ -194,7 +198,15 @@ def test_a_failed_scope_runs_every_gated_job_on_a_pull_request() -> None:
 
 def test_a_backend_pull_request_runs_the_fast_jobs_only() -> None:
     runs = _runs("pull_request", _scope("pull_request", ["backend/app/main.py"]))
-    assert {j for j, r in runs.items() if not r} == {*HEAVY, "frontend-build"}
+    assert {j for j, r in runs.items() if not r} == {*HEAVY, "frontend-build", "layout-mock-shard"}
+
+
+def test_the_layout_tests_run_on_a_frontend_pull_request_and_their_summary_always_reports() -> None:
+    assert _runs("pull_request", _scope("pull_request", ["frontend/app/page.tsx"]))["layout-mock-shard"]
+    summary = _job(SUMMARY)
+    assert _if(summary) == "${{ always() }}" and "    needs: layout-mock-shard\n" in summary
+    # a skipped shard job is the pull request without a frontend change; any other result is red
+    assert '[ "$RESULT" = "success" ] || [ "$RESULT" = "skipped" ]' in summary
 
 
 def test_a_migration_pull_request_also_runs_the_integration_tests() -> None:
@@ -204,7 +216,13 @@ def test_a_migration_pull_request_also_runs_the_integration_tests() -> None:
 
 def test_a_docs_only_pull_request_runs_no_test_job() -> None:
     runs = _runs("pull_request", _scope("pull_request", ["docs/a.md"]))
-    assert {j for j, r in runs.items() if r} == {"lint", "security-audit", "vendored-copies", "migration-preflight"}
+    assert {j for j, r in runs.items() if r} == {
+        "lint",
+        "security-audit",
+        "vendored-copies",
+        "migration-preflight",
+        SUMMARY,
+    }
 
 
 def test_heavy_jobs_never_run_on_a_plain_pull_request() -> None:
