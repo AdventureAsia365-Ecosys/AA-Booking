@@ -197,6 +197,11 @@ def seat_split(seats: Any, seats_included: Any, seats_min: Any) -> tuple[int, in
     return base, total - base
 
 
+def _seats_text(count: int) -> str:
+    """The words of an invoice line: 1 seat, 3 seats."""
+    return f"{count} seat{'' if count == 1 else 's'}"
+
+
 def _priced_lines(s: dict[str, Any], name: str, unit: Decimal, currency: str, *, agreed: bool = False
                   ) -> list[dict[str, Any]]:  # fmt: skip
     """The subscription line at ``unit`` and, with seats over the included ones, the extra-seat line: on a per-seat plan
@@ -208,7 +213,7 @@ def _priced_lines(s: dict[str, Any], name: str, unit: Decimal, currency: str, *,
     if per_seat:
         quantity, over = seat_split(seats, included, s.get("seats_min"))
         lines = [{"line_role": "subscription", "product": s["product"], "plan_key": s["plan_key"],
-                  "description": f"{name}, {quantity} seats", "quantity": Decimal(quantity),
+                  "description": f"{name}, {_seats_text(quantity)}", "quantity": Decimal(quantity),
                   "unit_price": unit}]  # fmt: skip
         if over:
             price = unit if agreed or extra is None else extra
@@ -585,7 +590,7 @@ def fee_line(fee: Any) -> dict[str, Any]:
         "quantity": Decimal(int(fee["seats"])),
         "unit_price": Decimal(fee["price_per_seat"]),
         "description": f"{ROLE_LABEL['departure_fee']} ({reason}): departure {fee['start_date'].isoformat()},"
-        f" {int(fee['seats'])} seats"[:300],
+        f" {_seats_text(int(fee['seats']))}"[:300],
     }
 
 

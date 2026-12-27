@@ -312,11 +312,12 @@ async def test_fee_decision_is_maker_checker_and_final() -> None:
     assert ok.sql("UPDATE booking.departure_fees SET status")[0][1:3] == ("approved", "u-admin")
 
 
-def test_settlement_fee_line() -> None:
+@pytest.mark.parametrize(("seats", "words"), [(1, "1 seat"), (2, "2 seats")])
+def test_settlement_fee_line(seats: int, words: str) -> None:
     line = drafts.fee_line(
         {
             "fee_id": FEE,
-            "seats": 2,
+            "seats": seats,
             "price_per_seat": D("40.00"),
             "reason": "allotment_unreleased",
             "start_date": date(2026, 12, 5),
@@ -325,9 +326,9 @@ def test_settlement_fee_line() -> None:
     assert line == {
         "line_role": "departure_fee",
         "source_fee_id": FEE,
-        "quantity": D(2),
+        "quantity": D(seats),
         "unit_price": D("40.00"),
-        "description": "Departure fee (allotted seats not released): departure 2026-12-05, 2 seats",
+        "description": f"Departure fee (allotted seats not released): departure 2026-12-05, {words}",
     }
 
 

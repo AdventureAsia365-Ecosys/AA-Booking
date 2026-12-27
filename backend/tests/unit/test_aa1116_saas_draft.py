@@ -69,6 +69,13 @@ def test_seat_minimum_raises_the_quantity() -> None:
     assert _shape(none) == [("subscription", Decimal(1), Decimal(19))]
 
 
+@pytest.mark.parametrize(("seats", "words"), [(1, ", 1 seat"), (2, ", 2 seats")])
+def test_the_subscription_line_says_one_seat(seats: int, words: str) -> None:
+    lines, _ = drafts.saas_lines([sub("crm", "crm.team", "19", price_unit="seat", seats=seats)], NOV)
+    assert lines[0]["description"].endswith(words)
+    assert _shape(lines) == [("subscription", Decimal(seats), Decimal(19))]
+
+
 def test_seat_overage_on_a_per_seat_plan() -> None:
     """AA-1116 S284: the seats a per-seat plan includes on the subscription line, the seats above them on an
     extra-seat line, at the plan's extra-seat price in the invoice currency, else at the seat price (same total)."""
