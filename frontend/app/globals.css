@@ -249,6 +249,13 @@ body {
 /* AA-1199 (S300 audit Q5): keyboard focus is the kit's two-tone ring (ui/core/focus.css, imported above in the base
    layer); the light-gold ring here was under 3:1 on a card. */
 
+/* AA-1320: a kit drawer or modal is not portaled, so one opened from a table cell inherits the cell's alignment (on a
+   phone the kit table card aligns its values right, ui/core/dataTableCards.tsx). Every dialog starts its own text. */
+[data-kit-drawer],
+[data-kit-modal="box"] {
+  text-align: start;
+}
+
 /* Login splash: the Figma "Group 1410084962" background (a cream wash with a warm gold corner),
    rebuilt from tokens instead of shipping the 8784 px PNG. Light only, like the site. */
 .bk-login-bg {
