@@ -38,7 +38,15 @@ DEPLOY_GATE_EXEMPT: frozenset[str] = frozenset({"bk_noop_sleep"})
 # no progress checkpoint (they are failed, not released, on shutdown: app.retention.jobs NOT_RELEASED), so a deploy mid
 # run would end a run an approval capped; checkpointing them is a follow-up (design Q3). Every other kind is released on
 # shutdown and re-claimed by the new task (G4), so its queued / running rows no longer block.
-DEPLOY_BLOCKING_KINDS: frozenset[str] = frozenset({"bk_retention_job", "bk_retention_inbox_redact"})
+DEPLOY_BLOCKING_KINDS: frozenset[str] = frozenset(
+    {
+        "bk_retention_job",
+        "bk_retention_inbox_redact",
+        "bk_retention_notifications",
+        "bk_retention_case_text",
+        "bk_retention_audit_redact",
+    }
+)
 
 # AA-993 G5 review: a QUEUED row of a deploy-blocking kind due within this window blocks too. The preflight runs before
 # the image build + push and the old task keeps claiming until its SIGTERM minutes later, so it would claim the row and
@@ -52,6 +60,10 @@ TEST_KINDS: frozenset[str] = frozenset({"bk_noop_sleep"})
 EXPECTED_SECONDS: dict[str, int] = {
     "bk_retention_job": 900,
     "bk_retention_inbox_redact": 900,
+    # AA-1475 (bk-112): the same runner and cap; daily, a DRY RUN counts only.
+    "bk_retention_notifications": 900,
+    "bk_retention_case_text": 900,
+    "bk_retention_audit_redact": 900,
     "bk_b2b_hold_expire": 120,
     "bk_tour_lifecycle_pull": 120,
     # AA-682 S2 (bk-027): daily, batches of 200 cases / reminders; not exempt (a run takes seconds).

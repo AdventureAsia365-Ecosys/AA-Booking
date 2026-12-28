@@ -76,6 +76,9 @@ def test_worker_runs_for_the_app_lifetime_when_enabled() -> None:
     assert set(worker.handlers) == {
         "bk_retention_job",
         "bk_retention_inbox_redact",
+        "bk_retention_notifications",  # AA-1475
+        "bk_retention_case_text",
+        "bk_retention_audit_redact",
         "bk_b2b_hold_expire",
         "bk_tour_lifecycle_pull",
         "bk_case_lifecycle",  # AA-682 S2
@@ -125,7 +128,7 @@ def test_worker_runs_for_the_app_lifetime_when_enabled() -> None:
         "OutboxSequencer",
     ]
     # AA-751: retention runs keep no progress checkpoint, so a shutdown fails them instead of releasing them.
-    assert worker.no_release == {"bk_retention_job", "bk_retention_inbox_redact"}
+    assert worker.no_release == {kind for kind in worker.handlers if kind.startswith("bk_retention_")}
     # AA-1046: the retired B2C kinds are switched off for good (a leftover queued row is cancelled).
     assert worker.disabled_kinds == {"bk_inquiry_pull", "bk_inquiry_process", "bk_notify_email"}
     # AA-751: the backlog metrics sampler runs for the app lifetime too and is cancelled on shutdown.

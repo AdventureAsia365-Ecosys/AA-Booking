@@ -331,9 +331,9 @@ async def test_paused_and_superseded_notify_nobody(event: str) -> None:
 
 @pytest.mark.asyncio
 async def test_restored_notifies_only_after_a_notified_retirement() -> None:
-    never = _pull_conn([_event("restored", "restore")]).on("data->>'source_id' = $2", False)
+    never = _pull_conn([_event("restored", "restore")]).on("after->>'source_id' = $2", False)
     assert (await lifecycle.pull(never, Job("j", lifecycle.KIND, {}, 1, 5)))["applied"] == {"ignored": 1}
-    told = _pull_conn([_event("restored", "restore")]).on("data->>'source_id' = $2", True)
+    told = _pull_conn([_event("restored", "restore")]).on("after->>'source_id' = $2", True)
     await lifecycle.pull(told, Job("j", lifecycle.KIND, {}, 1, 5))
     assert {r[1] for r in _notifications(told)} == {"tour.reinstated"}
 
@@ -465,7 +465,7 @@ async def test_lifecycle_notifications_name_the_tour_by_its_title() -> None:
 
 @pytest.mark.asyncio
 async def test_a_retired_tour_out_of_the_catalog_takes_its_itinerary_title() -> None:
-    conn = _pull_conn([_event("restored", "restore")]).on("data->>'source_id' = $2", True)
+    conn = _pull_conn([_event("restored", "restore")]).on("after->>'source_id' = $2", True)
     conn.on("FROM catalog.v_tour t WHERE t.source_system = $1", asyncpg.UndefinedTableError("no view"))
     conn.on("FROM booking.trip_case_version_itinerary i", "Invented Lake Loop")
     await lifecycle.pull(conn, Job("j", lifecycle.KIND, {}, 1, 5))

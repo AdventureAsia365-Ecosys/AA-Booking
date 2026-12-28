@@ -134,9 +134,11 @@ SELECT p.id::text AS id, p.sellable,
 FROM booking.trip_plans p
 WHERE p.source_system = 'cis' AND p.source_id = $1
 """
+# Read from the audit row apply_event writes in the transaction of the notices, not from the notices: those are deleted
+# after their retention window (bk_retention_notifications), and a tour can come back later than that.
 WAS_TOLD_SQL = (
-    "SELECT EXISTS (SELECT 1 FROM booking.notifications WHERE recipient_type = 'staff' AND type = $1"
-    " AND data->>'source_id' = $2)"
+    "SELECT EXISTS (SELECT 1 FROM booking.audit_logs WHERE entity_type IN ('trip_plan', 'catalog_tour')"
+    " AND action = 'catalog.' || $1::text AND after->>'source_id' = $2)"
 )
 
 

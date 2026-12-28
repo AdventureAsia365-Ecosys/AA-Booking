@@ -15285,7 +15285,10 @@
           "kind": {
             "enum": [
               "bk_retention_job",
-              "bk_retention_inbox_redact"
+              "bk_retention_inbox_redact",
+              "bk_retention_notifications",
+              "bk_retention_case_text",
+              "bk_retention_audit_redact"
             ],
             "title": "Kind",
             "type": "string"

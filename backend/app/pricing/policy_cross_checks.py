@@ -57,6 +57,20 @@ def succeeded_not_longer(value: Any, current: Mapping[str, Any]) -> str | None:
     return None
 
 
+def read_not_longer(value: Any, current: Mapping[str, Any]) -> str | None:
+    unread = current.get("retention_notification_unread_days")
+    if isinstance(unread, int) and value > unread:
+        return f"must not be longer than retention_notification_unread_days ({unread})"
+    return None
+
+
+def unread_not_shorter(value: Any, current: Mapping[str, Any]) -> str | None:
+    read = current.get("retention_notification_read_days")
+    if isinstance(read, int) and value < read:
+        return f"must not be shorter than retention_notification_read_days ({read})"
+    return None
+
+
 def operable_default_within_max(value: Any, current: Mapping[str, Any]) -> str | None:
     longest = current.get("operable_exception_max_days")
     if isinstance(longest, int) and value > longest:

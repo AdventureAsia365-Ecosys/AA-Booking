@@ -7,7 +7,8 @@
   (``skill/aa-cis-schema/references/destructive-ops.md``). ``older_than`` (a UTC date) makes it a ``manual_override``
   run: that date replaces every part's window (only where the raw process environment has ``ENVIRONMENT`` dev / test /
   local and ``RETENTION_OVERRIDE_ENABLED=true``, at least ``OVERRIDE_MIN_AGE_DAYS`` days ago, a live one needs
-  ``max_rows <= OVERRIDE_MAX_ROWS``; refused with 422 otherwise). The request itself is one audit row.
+  ``max_rows <= OVERRIDE_MAX_ROWS``; refused with 422 otherwise). A live run of a kind whose dry-run switch is on
+  (AA-1475, Pricing > Policy) is refused with 409 ``retention_dry_run_on``. The request itself is one audit row.
 - ``GET /booking/retention/runs/{job_id}``: the queued / finished job with its result (counts per part, archive keys).
 """
 
@@ -24,8 +25,9 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app import audit
 from app.auth.staff import Staff, get_pool, require
-from app.errors import Invalid, NotFound
-from app.retention import jobs
+from app.errors import Conflict, Invalid, NotFound, Unavailable
+from app.pricing import policy_values
+from app.retention import jobs, policy
 
 router = APIRouter(prefix="/booking/retention", tags=["retention"])
 
@@ -36,7 +38,13 @@ CanAdmin = Annotated[Staff, Depends(require("retention.admin"))]
 class RunRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    kind: Literal["bk_retention_job", "bk_retention_inbox_redact"]
+    kind: Literal[
+        "bk_retention_job",
+        "bk_retention_inbox_redact",
+        "bk_retention_notifications",
+        "bk_retention_case_text",
+        "bk_retention_audit_redact",
+    ]
     dry_run: bool = True
     max_rows: int | None = Field(default=None, ge=1, le=jobs.RUN_MAX_ROWS)
     older_than: date | None = None
@@ -71,12 +79,24 @@ def _check_override(body: RunRequest, environ: jobs.Environ) -> None:
         raise Invalid("retention_override_refused", str(exc)) from None
 
 
+async def _check_switch(conn: asyncpg.Connection, kind: str) -> None:
+    """A live run asked for while the kind's dry-run switch is on would only count: say so instead."""
+    try:
+        spec = await policy.resolve(conn, policy.spec_for(kind), await policy_values.today_utc(conn))
+    except policy_values.PolicyUnavailable as exc:
+        raise Unavailable("policy_unavailable", str(exc)) from None
+    if spec.switched_off:
+        raise Conflict("retention_dry_run_on", f"the dry-run switch {spec.dry_run_key} is on (Pricing > Policy)")
+
+
 @router.post("/runs", status_code=status.HTTP_202_ACCEPTED)
 async def queue_run(body: RunRequest, staff: CanAdmin, pool: Pool) -> dict[str, Any]:
     if body.older_than is not None:
         _check_override(body, os.environ)
     max_rows = None if body.dry_run else body.max_rows
     async with pool.acquire() as conn, conn.transaction():
+        if not body.dry_run:
+            await _check_switch(conn, body.kind)
         job_id = await jobs.enqueue_manual(
             conn,
             body.kind,

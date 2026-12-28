@@ -61,6 +61,13 @@ POLICY_SEED: dict[str, str] = {
     "retention_job_succeeded_days": "30",
     "retention_job_failed_days": "90",
     "retention_inbox_redact_days": "90",
+    "retention_notification_read_days": "90",
+    "retention_notification_unread_days": "180",
+    "retention_case_text_days": "365",
+    "retention_audit_redact_days": "730",
+    "retention_notifications_dry_run": "true",
+    "retention_case_text_dry_run": "true",
+    "retention_audit_dry_run": "true",
     # AA-1145 (bk-060)
     "child_price_pct_by_service_type": '{"activity": "100", "entrance": "100", "guide": "100", "meal": "100",'
     ' "transfer": "100"}',

@@ -8,7 +8,9 @@ leave the pilot tenant's rows alone:
 
 - ``bk_case_lifecycle``'s clearing of trip-check emergency contacts and notes (a case whose ``party_tenant_id`` is the
   pilot), :mod:`app.ops.lifecycle`;
-- ``bk_retention_inbox_redact`` (an inbox row whose trip case belongs to the pilot), :mod:`app.retention.jobs`.
+- ``bk_retention_inbox_redact`` (an inbox row whose trip case belongs to the pilot), :mod:`app.retention.jobs`;
+- ``bk_retention_notifications``, ``bk_retention_case_text`` and ``bk_retention_audit_redact`` (AA-1475: a pilot case,
+  and a notification or audit row about anything of the pilot), same module.
 
 The other kinds are not clean-up of tenant data: ``bk_retention_job`` deletes finished ``booking.job`` rows (no tenant
 data), ``bk_b2b_hold_expire`` applies the hold's own expiry, ``bk_tenant_pull`` / the price and plan jobs project CIS
@@ -17,8 +19,8 @@ state, the reminders only notify, the case moves follow the travel dates.
 Fail-closed when the view cannot be read (a missing grant, CIS 357 not applied, a database error): the pilot is then
 unknown (:func:`pilot_tenants` returns None), so the destructive step does not run: the case-lifecycle clearing is
 skipped (``clear_skipped_pilot_unknown``) and a retention run of a table with tenant data stays a DRY RUN
-(``pilot_unknown``); the job logs ``pilot_view_unreadable``. Both clean-ups only reach rows 90 days past a trip end or
-an inquiry, longer than the pilot (at most 8 weeks), so a skipped day costs nothing.
+(``pilot_unknown``); the job logs ``pilot_view_unreadable``. All of them only reach rows 90 days or more past a trip
+end, an inquiry or a notification, longer than the pilot (at most 8 weeks), so a skipped day costs nothing.
 """
 
 from __future__ import annotations

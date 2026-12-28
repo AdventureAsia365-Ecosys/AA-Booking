@@ -1,4 +1,5 @@
-"""AA-825 — the Booking retention job kinds ``bk_retention_job`` and ``bk_retention_inbox_redact`` (policies in
+"""AA-825, AA-1475 — the Booking retention job kinds ``bk_retention_job``, ``bk_retention_inbox_redact``,
+``bk_retention_notifications``, ``bk_retention_case_text`` and ``bk_retention_audit_redact`` (policies in
 ``app.retention.policy``), their daily schedule and the admin status. Same mode rules as CIS
 ``services/jobs/retention_job.py`` (DM-7.2):
 
@@ -11,8 +12,12 @@ Payload: ``{"trigger": "schedule" | "manual" | "manual_override", "dry_run": boo
 - schedule -> DRY RUN until a live run of this kind with the same windows has succeeded; then live, unless the
   candidates exceed 2x the last live run's count (floor :data:`GROWTH_FLOOR_ROWS`): then HELD, nothing written, one
   notification per active Booking admin.
-- manual_override -> an admin-only proof run with an explicit cutoff ``older_than`` (a UTC date) in place of every
-  part's window, so the archive / delete / redaction path can be exercised on Dev before rows reach 30 / 90 days
+- a kind with a dry-run switch (the three AA-1475 kinds, Pricing > Policy, seeded on) -> DRY RUN for every trigger while
+  the switch is on. Switching it off only lets a manual live run through: scheduled runs still wait for that run.
+- manual_override (``bk_retention_job`` and ``bk_retention_inbox_redact`` only: the AA-1475 kinds never leave their
+  window, and the database guards would refuse it) -> an admin-only proof run with an explicit cutoff ``older_than``
+  (a UTC date) in place of every part's window, so the archive / delete / redaction path can be exercised on Dev
+  before rows reach 30 / 90 days
   (AA-825 reopened, S251; CIS has the same trigger since S239). Fails closed (:func:`override_gate`): only when the
   raw process environment has ``ENVIRONMENT`` in :data:`OVERRIDE_ENVIRONMENTS` **and** the explicit opt-in
   :data:`OVERRIDE_FLAG` ``=true`` (set only on the Dev task definition by Terraform); an unset or empty value of either
@@ -60,6 +65,8 @@ from app.retention.policy import (
     ARCHIVE_BUCKET_DISPLAY,
     ARCHIVE_PREFIX,
     ARCHIVE_REGION,
+    INBOX_KIND,
+    JOB_KIND,
     KINDS,
     SPECS,
     Spec,
@@ -86,7 +93,7 @@ HELD_TYPE = "retention.held"
 
 # ── manual override (AA-825 reopened, S251: one real Booking run on Dev without waiting for rows to age) ──
 OVERRIDE_TRIGGER = "manual_override"
-OVERRIDE_KINDS: tuple[str, ...] = KINDS
+OVERRIDE_KINDS: tuple[str, ...] = (JOB_KIND, INBOX_KIND)
 # The cutoff is at least a week old: Booking's Dev rows date from S235 (14/10/2026), so the CIS floor (21 days) would
 # select nothing yet. A week is far past any in-flight work (an intake job finishes in seconds, the redaction skips
 # rows still 'received') and matches queue.prune's 7-day history for the recurring pull kind.
@@ -185,10 +192,27 @@ def override_max_rows(payload: dict[str, Any]) -> int:
     return max_rows
 
 
+def _manual_mode(payload: dict[str, Any]) -> tuple[str, int, str]:
+    """:func:`decide_mode` for a manual run inside the windows. Pure."""
+    if payload.get("dry_run", True) is not False:
+        return "dry_run", 0, "manual dry run"
+    max_rows = payload.get("max_rows")
+    if not isinstance(max_rows, int) or isinstance(max_rows, bool) or max_rows < 1:
+        raise PermanentError("a live manual run needs max_rows (the approved count from a DRY RUN)")
+    return "live", min(max_rows, RUN_MAX_ROWS), "manual live run, approved max_rows"
+
+
 def decide_mode(
-    payload: dict[str, Any], windows: dict[str, int], candidates: int, prev_live: dict[str, Any] | None
+    payload: dict[str, Any],
+    windows: dict[str, int],
+    candidates: int,
+    prev_live: dict[str, Any] | None,
+    switch_on: str = "",
 ) -> tuple[str, int, str]:
-    """-> (mode, limit_rows, reason); mode is 'dry_run', 'live' or 'held'. Pure."""
+    """-> (mode, limit_rows, reason); mode is 'dry_run', 'live' or 'held'. ``switch_on``: the key of the kind's dry-run
+    switch when it is on. Pure."""
+    if switch_on:
+        return "dry_run", 0, f"the dry-run switch {switch_on} is on (Pricing > Policy)"
     trigger = payload.get("trigger", "manual")
     if trigger == OVERRIDE_TRIGGER:
         if payload.get("dry_run", True) is not False:
@@ -199,12 +223,7 @@ def decide_mode(
             raise PermanentError(str(exc)) from None
         return "live", max_rows, "manual override live run (explicit cutoff), approved max_rows"
     if trigger != "schedule":
-        if payload.get("dry_run", True) is not False:
-            return "dry_run", 0, "manual dry run"
-        max_rows = payload.get("max_rows")
-        if not isinstance(max_rows, int) or isinstance(max_rows, bool) or max_rows < 1:
-            raise PermanentError("a live manual run needs max_rows (the approved count from a DRY RUN)")
-        return "live", min(max_rows, RUN_MAX_ROWS), "manual live run, approved max_rows"
+        return _manual_mode(payload)
     if prev_live is None:
         return "dry_run", 0, "no approved live run of this kind yet (first run is a DRY RUN)"
     if (prev_live.get("windows") or {}) != windows:
@@ -351,6 +370,7 @@ async def _run_locked(
     except OverrideRefused as exc:
         raise PermanentError(str(exc)) from None
     refs = await runner.fk_refs(conn, spec.table) if spec.action == "delete" else []
+    refs = [ref for ref in refs if ref not in spec.cascades]
     # AA-969 (root ADR 0019 d16): a table with tenant data leaves the pilot tenant's rows out of every part.
     # Fail closed: when the pilot is unknown (the view unreadable) the run counts but writes nothing (DRY RUN below).
     pilots = await pilot.pilot_tenants(conn) if spec.pilot_where else []
@@ -363,7 +383,7 @@ async def _run_locked(
         parts.append(await runner.count_part(conn, spec, part, refs, cuts[part.name]))
     candidates = sum(p.candidates for p in parts)
     prev = await last_live(conn, spec.kind)
-    mode, limit_rows, reason = decide_mode(payload, windows, candidates, prev)
+    mode, limit_rows, reason = decide_mode(payload, windows, candidates, prev, spec.switch_on)
     if pilot_unknown and mode != "dry_run":
         mode, limit_rows = "dry_run", 0
         reason = "pilot tenant unknown (catalog.v_tenant_account_v1 unreadable): nothing written"
@@ -382,6 +402,7 @@ async def _run_locked(
         "affected_total": 0,
         "archived_total": 0,
         "parts": [p.as_dict() for p in parts],
+        **spec.switch_result(),
     }
     if pilots:
         result["pilot_tenants_skipped"] = len(pilots)
@@ -397,7 +418,7 @@ async def _run_locked(
             "environment": override_gate(environ),
             "opt_in": OVERRIDE_FLAG,
         }
-    if spec.action == "redact":
+    if spec.kind == INBOX_KIND:
         result["skipped_unprocessed"] = await conn.fetchval(
             "SELECT count(*) FROM booking.inbox_events WHERE received_at < $1 AND status = 'received'",
             cuts[spec.parts[0].name],
@@ -439,6 +460,7 @@ async def _run_locked(
                 batch_size=batch_size,
                 archiver=archiver,
                 pause_s=pause_s,
+                job_id=job.id,
             )
             remaining -= res.affected
     except Exception as exc:
@@ -612,7 +634,10 @@ async def status(conn: asyncpg.Connection, environ: Environ | None = None) -> di
                 "table": spec.table,
                 "action": spec.action,
                 "parts": [{"part": p.name, "window_days": p.window_days, "archive": p.archive} for p in spec.parts],
-                "scheduled_mode": "live" if live and live.get("windows") == spec.windows() else "dry_run",
+                "dry_run_switch": {"key": spec.dry_run_key, "on": spec.dry_run} if spec.dry_run_key else None,
+                "scheduled_mode": (
+                    "live" if live and live.get("windows") == spec.windows() and not spec.switched_off else "dry_run"
+                ),
                 "last_live": {k: live.get(k) for k in LAST_LIVE_KEYS} if live else None,
                 "override_allowed": kind in OVERRIDE_KINDS,
                 "last": by_kind[kind],
