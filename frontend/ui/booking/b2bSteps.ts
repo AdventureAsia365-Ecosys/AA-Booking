@@ -29,9 +29,12 @@ function position(status: string, supplied: boolean): number {
   return supplied || status === "pre_departure" ? 2 : 1;
 }
 
-function supplierCount(supply: Supply | null | undefined): B2bStep["count"] {
+/** Booked of the supplier lines, for the supplier step and the Suppliers tab. `items_booked` leaves out a booking with no
+ *  item behind it (a hand-priced tour, a booking added by hand), so a `booked` supply counts n/n: every line is confirmed. */
+export function supplierCount(supply: Supply | null | undefined): B2bStep["count"] {
   const total = supply ? Math.max(supply.items_to_book, supply.live) : 0;
-  return supply && total > 0 ? { booked: supply.items_booked, total } : undefined;
+  if (!supply || total === 0) return undefined;
+  return { booked: supply.state === "booked" ? total : Math.min(supply.items_booked, total), total };
 }
 
 /** The five steps, or null for a case the shared Stepper shows (B2C history, a B2B case in another status). */

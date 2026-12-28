@@ -2,7 +2,7 @@
 // Run: node --test ui/booking/b2bSteps.test.mjs (`npm run test:unit` runs every ui/booking/*.test.mjs).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { b2bSteps } from "./b2bSteps.ts";
+import { b2bSteps, supplierCount } from "./b2bSteps.ts";
 
 const supply = (state, booked = 3, toBook = 8, live = 8) => ({ state, items_booked: booked, items_to_book: toBook, live });
 const states = (status, s) => b2bSteps("b2b", status, s).map((x) => x.state).join(" ");
@@ -30,6 +30,17 @@ test("the supplier step counts booked of the items to book", () => {
   assert.deepEqual(count(supply("confirming", 1, 2, 5)), { booked: 1, total: 5 });
   assert.equal(count(supply("none", 0, 0, 0)), undefined);
   assert.equal(count(null), undefined);
+});
+
+test("a done supplier step never counts less than its total", () => {
+  // A hand-priced tour: its one DMC booking has no item behind it. Then a full case with one extra booking.
+  for (const [s, total] of [[supply("booked", 0, 0, 1), 1], [supply("booked", 7, 7, 8), 8]]) {
+    const step = b2bSteps("b2b", "confirmed", s)[1];
+    assert.equal(step.state, "done");
+    assert.deepEqual(step.count, { booked: total, total });
+    assert.deepEqual(supplierCount(s), step.count);
+  }
+  assert.deepEqual(supplierCount(supply("confirming", 3, 2, 2)), { booked: 2, total: 2 });
 });
 
 test("B2C history and other statuses keep the shared Stepper", () => {

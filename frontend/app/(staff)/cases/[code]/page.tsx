@@ -41,7 +41,7 @@ import {
 } from "@/ui";
 import { B2C_READ_ONLY_NOTE, isFrozenCase } from "@/ui/booking/b2cFrozen";
 import { B2bProgress } from "@/ui/booking/B2bProgress";
-import { b2bSteps } from "@/ui/booking/b2bSteps";
+import { b2bSteps, supplierCount } from "@/ui/booking/b2bSteps";
 import { useCaseText } from "@/ui/booking/useCaseNote";
 import { caseCountries, casePartyLabel, casePartySub, inclusiveDays, inquiryPrefs } from "@/ui/booking/caseFacts";
 import { QueryError } from "../_parts/QueryError";
@@ -109,6 +109,7 @@ function Workspace({ c }: { c: TripCaseDetail }) {
   const tab = TABS.find((t) => t.key === get("tab"))?.key ?? "overview";
   const canWrite = useCan("trip_case.write");
   const canAssign = useCan("trip_case.assign");
+  const suppliers = supplierCount(c.supply);
   const [panel, setPanel] = useState<"assign" | "edit" | null>(null);
   const frozen = isFrozenCase(c.channel, B2C_INTAKE_OPEN);
 
@@ -192,8 +193,8 @@ function Workspace({ c }: { c: TripCaseDetail }) {
                 count:
                   t.key === "proposals"
                     ? c.versions.length
-                    : t.key === "suppliers" && c.supply && c.supply.state !== "none"
-                      ? `${c.supply.items_booked}/${Math.max(c.supply.items_to_book, c.supply.live)}`
+                    : t.key === "suppliers" && suppliers
+                      ? `${suppliers.booked}/${suppliers.total}`
                       : undefined,
               };
             })}
