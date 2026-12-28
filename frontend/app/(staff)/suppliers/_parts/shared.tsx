@@ -82,6 +82,7 @@ const FRIENDLY: Record<string, string> = {
   supplier_inactive: "Activate the supplier first.",
   maker_checker: "A second person approves this: you made or edited it.",
   contract_locked: "A published contract is fixed. Create a new contract for new terms.",
+  cancellation_tiers_missing: "This contract has no cancellation tiers. Give the reason to publish it without them.",
   contract_not_draft: "Only a draft can be published.",
   contract_not_published: "Only a published contract can be expired.",
   supplier_not_found: "This supplier no longer exists.",

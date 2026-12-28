@@ -3,6 +3,7 @@
 // layout.spec.ts (fixtures.ts; the draft has no tiers; the test token adds contract.publish, stub-api.mjs).
 //   - the publish dialog warns and asks for a reason; Publish stays off while it is blank; the reason goes with the
 //     publish; it is empty again at the next opening; a draft with tiers asks nothing and sends none;
+//   - tiers taken away while the page is open: the refused publish asks for the reason in the same dialog;
 //   - "Published without cancellation tiers" on Suppliers (every supplier, 5 first, then all) and on a supplier's
 //     Contracts tab; hidden when there is none;
 //   - 1440 x 900 and 390 x 844: no sideways scroll.
@@ -20,10 +21,11 @@ function fakeAccessToken(): string {
   return `${b64({ alg: "none", typ: "JWT" })}.${b64({ token_use: "access", client_id: "layout-mock", sub: "u-layout", exp: 4102444800, layout_permissions: ["contract.publish"] })}.layout-mock`;
 }
 
-type Options = { tiers?: boolean; noList?: boolean };
+type Options = { tiers?: boolean; noList?: boolean; gone?: boolean };
 
-/** The mocked API; `tiers`: every contract has tiers; `noList`: no published contract without them. */
-async function prepare(page: Page, baseURL: string, { tiers = false, noList = false }: Options = {}) {
+/** The mocked API; `tiers`: every contract has tiers; `noList`: no published contract without them; `gone`: someone
+ *  took the tiers away after the list was read. */
+async function prepare(page: Page, baseURL: string, { tiers = false, noList = false, gone = false }: Options = {}) {
   const origin = new URL(baseURL).origin;
   const writes: unknown[] = [];
   await page.clock.setFixedTime(new Date(CLOCK));
@@ -36,12 +38,13 @@ async function prepare(page: Page, baseURL: string, { tiers = false, noList = fa
     const p = url.pathname.slice("/api/booking/".length);
     if (req.method() === "PATCH" && /^contracts\/[^/]+$/.test(p)) {
       writes.push(req.postDataJSON());
+      if (gone && !req.postDataJSON().no_tiers_reason) return route.fulfill({ status: 409, json: { detail: "cancellation_tiers_missing", message: "Raw API text." } });
       return route.fulfill({ status: 409, json: { detail: "contract_not_draft", message: "Answered by the test." } });
     }
     const a = answer(req.method(), p, url.searchParams);
     if (!a) return route.fulfill({ status: 501, json: { detail: "layout_mock_unmocked" } });
     if (noList && p === "contracts/without-cancellation-tiers") return route.fulfill({ status: 200, json: { items: [] } });
-    if (tiers && /^suppliers\/[^/]+\/contracts$/.test(p)) {
+    if (tiers && !(gone && writes.length) && /^suppliers\/[^/]+\/contracts$/.test(p)) {
       const body = a.body as { items: object[] };
       return route.fulfill({ status: 200, json: { ...body, items: body.items.map((k) => ({ ...k, has_cancellation_tiers: true })) } });
     }
@@ -126,4 +129,17 @@ test("a draft with tiers asks nothing and the empty list is hidden", async ({ pa
   await expect(page.getByTestId("contracts-without-tiers")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Publish", exact: true }).click();
   await expect.poll(() => writes).toEqual([{ status: "published" }]);
+});
+
+test("tiers taken away while the page is open: the dialog then asks for the reason", async ({ page, baseURL }) => {
+  const writes = await prepare(page, baseURL!, { tiers: true, gone: true });
+  await page.goto("/suppliers/SUP-000001?tab=contracts", { waitUntil: "domcontentloaded" });
+  const dialog = await openPublish(page);
+  const publish = dialog.getByRole("button", { name: "Publish", exact: true });
+  await publish.click();
+  await expect(dialog).toContainText("This contract has no cancellation tiers. Give the reason to publish it without them.");
+  await expect(publish).toBeDisabled();
+  await dialog.getByLabel("Reason for publishing without cancellation tiers").fill(REASON);
+  await publish.click();
+  await expect.poll(() => writes).toEqual([{ status: "published" }, { status: "published", no_tiers_reason: REASON }]);
 });

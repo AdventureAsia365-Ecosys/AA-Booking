@@ -17,7 +17,7 @@ import { Callout } from "@/ui/core/Callout";
 import { useT } from "@/ui/core/useI18n";
 import { MSG } from "./ContractsWithoutTiers.messages";
 
-const LISTED = 5; // the section sits above the suppliers table: a few rows first, all on request
+const LISTED = 5; // technical-constant: rows before "Show all"; the section sits above the suppliers table: a few rows first, all on request
 const REASON_MAX = 500; // technical-constant: ContractPatch.no_tiers_reason max_length (input validation)
 
 type Publishing = { kind: "publish" | "expire"; contract: SupplierContract } | null;

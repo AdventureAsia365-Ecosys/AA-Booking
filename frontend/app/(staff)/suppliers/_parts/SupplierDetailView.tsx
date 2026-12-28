@@ -351,6 +351,12 @@ function Contracts({ s, canWrite }: { s: SupplierDetail; canWrite: boolean }) {
       toast.success(m.kind === "publish" ? publishedText(t, k.title, k.packages) : t("{0} expired.", k.title));
       setMove(null);
     },
+    // AA-1486: someone else took the tiers away while the page was open: the dialog now asks for the reason.
+    onError: (e, m) => {
+      if (!(e instanceof ApiError) || e.code !== "cancellation_tiers_missing") return;
+      qc.invalidateQueries({ queryKey: ["supplier", s.code, "contracts"] });
+      setMove({ kind: m.kind, contract: { ...m.contract, has_cancellation_tiers: false } });
+    },
   });
 
   function ask(m: NonNullable<Move>) {
