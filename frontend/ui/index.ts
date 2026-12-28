@@ -47,6 +47,12 @@ export {
   Field, Input, Select, Textarea, Checkbox, Radio, controlStyle, CONTROL_CLASS,
   type InputProps, type SelectProps, type SelectOption, type TextareaProps, type ChoiceProps, type ControlSize,
 } from "./core/FormControls";
+// AA-1320: the kit typed fields (number, percentage, day of the year, country) and the rules behind them.
+export { NumberStepper, PercentField, type NumberStepperProps, type PercentFieldProps } from "./core/NumberFields";
+export { MonthDayField, type MonthDayFieldProps } from "./core/MonthDayField";
+export { daysInMonth } from "./core/numberFields";
+export { CountrySelect, type CountrySelectProps } from "./core/CountrySelect";
+export { COUNTRY_CODES, countryName } from "./core/country";
 export { Money } from "./core/Money";
 // AA-1219: the enabled currencies (CIS setting, AA-1191) — one picker for every currency field, a mark for old values.
 export { CurrencySelect, CurrencyNotEnabled, type CurrencySelectProps } from "./core/CurrencySelect";
