@@ -3,14 +3,17 @@
 // against the same mocked API as layout.spec.ts. FormDrawer is checked in full on "Add departure"; every editor that
 // wires the kit hook itself is checked for the same rule: opened and closed unchanged it closes; with something typed
 // it asks, "Stay" keeps the text and "Leave" closes.
+// AA-1484: the editors AA-1238 left (picked files, the create sheet, marked nights, profile choices, the rule boxes of a
+// sale exception, the price of a proposal) are checked at 1440 and 390 px for every way to close: x, Escape, Cancel and
+// a click outside.
 
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 import { caseAnswer, CUSTOM_CASE } from "./case-fixtures";
 import { answer, CLOCK } from "./fixtures";
 
-function fakeAccessToken(): string {
+function fakeAccessToken(permissions: string[] = []): string {
   const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
-  return `${b64({ alg: "none", typ: "JWT" })}.${b64({ token_use: "access", client_id: "layout-mock", sub: "u-layout", exp: 4102444800 })}.layout-mock`;
+  return `${b64({ alg: "none", typ: "JWT" })}.${b64({ token_use: "access", client_id: "layout-mock", sub: "u-layout", exp: 4102444800, layout_permissions: permissions })}.layout-mock`;
 }
 
 type Json = Record<string, unknown>;
@@ -70,11 +73,11 @@ const HANDLED: Json = {};
 
 type Seen = { writes: string[]; nativeDialogs: string[]; pageErrors: string[] };
 
-async function prepare(page: Page, baseURL: string, extra: Extra = () => null): Promise<Seen> {
+async function prepare(page: Page, baseURL: string, extra: Extra = () => null, permissions: string[] = []): Promise<Seen> {
   const seen: Seen = { writes: [], nativeDialogs: [], pageErrors: [] };
   const origin = new URL(baseURL).origin;
   await page.clock.setFixedTime(new Date(CLOCK));
-  await page.context().addCookies([{ name: "bk_access", value: fakeAccessToken(), url: origin }]);
+  await page.context().addCookies([{ name: "bk_access", value: fakeAccessToken(permissions), url: origin }]);
   page.on("pageerror", (e) => seen.pageErrors.push(String(e).slice(0, 300)));
   page.on("dialog", (d) => {
     seen.nativeDialogs.push(d.message());
@@ -415,3 +418,284 @@ test("package price: picking another DMC asks before the typed prices go", async
   expect(seen.writes).toEqual([]);
   expect(seen.nativeDialogs).toEqual([]);
 });
+
+// ── AA-1484: the editors AA-1238 left ──
+
+const WORKBOOK = { name: "invented.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from("invented") };
+const COMPONENTS = "/pricing/workbench?tour=tour-1&tab=components";
+
+type Rest = {
+  name: string;
+  path: string;
+  open?: (page: Page) => Promise<void>;
+  dialog: (page: Page) => Locator;
+  /** Shown when the editor can be used. */
+  ready: (dialog: Locator) => Locator;
+  change: (dialog: Locator) => Promise<void>;
+  /** What was typed, picked or unticked is still there. */
+  kept: (dialog: Locator) => Promise<void>;
+  /** The footer button that closes it; a drawer without one has the x only. */
+  cancel?: string;
+  permissions?: string[];
+};
+
+const files = (d: Locator) => d.locator('input[type="file"]');
+/** An editor whose change is a picked file. */
+const picked = {
+  ready: files,
+  change: (d: Locator) => files(d).setInputFiles(WORKBOOK),
+  kept: (d: Locator) => expect.poll(() => files(d).evaluate((el) => (el as HTMLInputElement).files?.length)).toBe(1),
+};
+const typed = (field: (d: Locator) => Locator, text: string) => ({
+  ready: field,
+  change: (d: Locator) => field(d).fill(text),
+  kept: (d: Locator) => expect(field(d)).toHaveValue(text),
+});
+const serviceTitle = (d: Locator) => d.getByTestId("create-supply-sheet").getByRole("textbox");
+/** The labels of the stored choices: the form for a new one has the same field and is there before the list loads. */
+const choiceLabels = (d: Locator) => d.getByRole("listitem").getByLabel("English label");
+const openSheet = async (d: Locator) => {
+  await d.getByTestId("need-unmatched").first().getByRole("button", { name: "Create service" }).click();
+};
+
+const REST: Rest[] = [
+  { name: "price setup workbook", path: "/pricing/workbench", open: button("Import workbook"), dialog: named("Import price setup workbook"), ...picked, cancel: "Cancel" },
+  { name: "activity sheet", path: "/add-ons", open: button("Import activities"), dialog: named("Import activities"), ...picked, cancel: "Cancel" },
+  { name: "supplier pack", path: "/suppliers", open: button("Import supplier pack"), dialog: named("Import supplier pack"), ...picked, cancel: "Cancel" },
+  { name: "DMC list", path: "/suppliers", open: button("Import DMC list"), dialog: named("Import DMC list"), ...picked, cancel: "Close" },
+  {
+    name: "supplier profile choice, a label", path: "/suppliers", open: button("Profile choices"), dialog: named("Supplier profile choices"),
+    ...typed((d) => choiceLabels(d).first(), "Invented desk"),
+  },
+  {
+    name: "supplier profile choice, a new one", path: "/suppliers", open: button("Profile choices"), dialog: named("Supplier profile choices"),
+    ...typed((d) => d.getByLabel("New code").first(), "invented_code"),
+  },
+  {
+    name: "sale exception, a rule box", path: "/pricing/workbench", open: button("Allow sale…"), dialog: named("Sale exception"),
+    ready: (d) => d.getByRole("checkbox").first(),
+    change: (d) => d.getByRole("checkbox").first().uncheck(),
+    kept: (d) => expect(d.getByRole("checkbox").first()).not.toBeChecked(),
+    cancel: "Cancel", permissions: ["operable_exception.approve"],
+  },
+  {
+    name: "create sheet in the hotels and services drawer", path: COMPONENTS, dialog: (page) => page.getByRole("dialog").filter({ has: page.getByTestId("components-drawer") }),
+    ready: (d) => d.getByTestId("need-unmatched").first(),
+    change: async (d) => {
+      await openSheet(d);
+      await serviceTitle(d).fill("Invented harbour transfer");
+    },
+    kept: (d) => expect(serviceTitle(d)).toHaveValue("Invented harbour transfer"),
+    cancel: "Cancel",
+  },
+  {
+    name: "nights that need no hotel", path: COMPONENTS, dialog: (page) => page.getByRole("dialog").filter({ has: page.getByTestId("components-drawer") }),
+    ready: (d) => d.getByRole("button", { name: "Mark nights that need no hotel" }),
+    change: async (d) => {
+      await d.getByRole("button", { name: "Mark nights that need no hotel" }).click();
+      await d.getByLabel("Night 2", { exact: true }).check();
+    },
+    kept: (d) => expect(d.getByLabel("Night 2", { exact: true })).toBeChecked(),
+    cancel: "Cancel",
+  },
+];
+
+for (const width of [1440, 390]) {
+  test.describe(`closing at ${width} px`, () => {
+    test.use({ viewport: { width, height: 900 } });
+    for (const e of REST) {
+      test(`${e.name}: every way to close asks only when something would be lost`, async ({ page, baseURL }) => {
+        const seen = await prepare(page, baseURL!, undefined, e.permissions);
+        const dialog = e.dialog(page);
+        const footer = (name: string) => dialog.getByRole("button", { name, exact: true }).last();
+        const ways: [string, () => Promise<void>][] = [
+          ["Escape", () => page.keyboard.press("Escape")],
+          ["x", () => dialog.getByRole("button", { name: "Close", exact: true }).first().click()],
+          ...(e.cancel ? [[e.cancel, () => footer(e.cancel!).click()] as [string, () => Promise<void>]] : []),
+          // on a phone the drawer covers the page: there is no outside
+          ...(width > 1000 ? [["outside", () => page.mouse.click(5, 450)] as [string, () => Promise<void>]] : []),
+        ];
+        const show = async () => {
+          if (!e.open) await page.goto(e.path, { waitUntil: "domcontentloaded" });
+          await e.open?.(page);
+          await expect(e.ready(dialog)).toBeVisible({ timeout: 15_000 });
+        };
+        if (e.open) await page.goto(e.path, { waitUntil: "domcontentloaded" });
+
+        for (const [way, close] of ways) {
+          await test.step(`untouched, ${way}`, async () => {
+            await show();
+            await close();
+            await expect(dialog).toHaveCount(0);
+            await expect(question(page)).toHaveCount(0);
+          });
+        }
+        await show();
+        await e.change(dialog);
+        for (const [way, close] of ways) {
+          await test.step(`changed, ${way}`, async () => {
+            await close();
+            await expect(question(page)).toHaveCount(1);
+            await stay(page).click();
+            await expect(question(page)).toHaveCount(0);
+            await e.kept(dialog);
+          });
+        }
+        await page.keyboard.press("Escape");
+        await leave(page).click();
+        await expect(dialog).toHaveCount(0);
+        await expect(question(page)).toHaveCount(0);
+        expect(seen).toEqual({ writes: [], nativeDialogs: [], pageErrors: [] });
+      });
+    }
+  });
+}
+
+test("create sheet: its own Cancel, another choice, the Versions tab and Save ask before the typed text goes", async ({ page, baseURL }) => {
+  let finish = () => {};
+  const gate = new Promise<void>((resolve) => { finish = resolve; });
+  const seen = await prepare(page, baseURL!, async (method, p) => {
+    if (method === "PUT") return { trip_plan_id: "tp-0001", source_id: "tour-1", items: [] };
+    if (method !== "POST" || p !== "services") return null;
+    await gate;
+    return { id: "svc-0900", code: "SVC-000900", title: "Invented harbour transfer", service_type: "transfer", unit: "vehicle", status: "active" };
+  });
+  await page.goto(COMPONENTS, { waitUntil: "domcontentloaded" });
+  const drawer = page.getByRole("dialog").filter({ has: page.getByTestId("components-drawer") });
+  const need = drawer.getByTestId("need-unmatched").first();
+  const sheet = drawer.getByTestId("create-supply-sheet");
+
+  await openSheet(drawer);
+  await sheet.getByRole("button", { name: "Cancel" }).click(); // untouched
+  await expect(sheet).toHaveCount(0);
+  await openSheet(drawer);
+  await serviceTitle(drawer).fill("Invented harbour transfer");
+  await drawer.getByRole("button", { name: "Accept", exact: true }).first().click();
+  const asks = [
+    sheet.getByRole("button", { name: "Cancel" }),
+    need.getByRole("button", { name: "Choose existing" }),
+    need.getByRole("button", { name: "Create service" }),
+    drawer.getByRole("tab", { name: /Versions/ }),
+    drawer.getByRole("button", { name: "Save 1 change" }),
+  ];
+  for (const control of asks) {
+    await control.click();
+    await expect(question(page)).toHaveCount(1);
+    await stay(page).click();
+    await expect(serviceTitle(drawer)).toHaveValue("Invented harbour transfer");
+  }
+  expect(seen.writes).toEqual([]);
+  await sheet.getByRole("button", { name: "Cancel" }).click();
+  await leave(page).click();
+  await expect(sheet).toHaveCount(0);
+
+  // While the service is being created nothing closes; then it is an item of the drawer and Save asks nothing.
+  await openSheet(drawer);
+  await sheet.locator("select").filter({ has: page.locator("option", { hasText: "Pick a supplier" }) }).selectOption({ index: 1 });
+  await serviceTitle(drawer).fill("Invented harbour transfer");
+  await sheet.getByRole("button", { name: "Create and add" }).click();
+  await expect.poll(() => seen.writes).toEqual(["POST services"]);
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeVisible();
+  await expect(question(page)).toHaveCount(0);
+  finish();
+  await expect(drawer.getByTestId("need-resolved")).toHaveCount(1);
+  await drawer.getByRole("button", { name: "Save 2 changes" }).click();
+  await expect(drawer).toHaveCount(0);
+  await expect(question(page)).toHaveCount(0);
+  expect(seen.writes).toHaveLength(2);
+  expect(seen.pageErrors).toEqual([]);
+});
+
+test("supplier profile choices: a saved label is no longer a change, another row still is", async ({ page, baseURL }) => {
+  const option = { id: "o-1", kind: "contact_role", code: "reservations", label_en: "Invented desk", label_vi: "Reservations", position: 10, active: true, updated_at: null, updated_by: null };
+  let saved = false;
+  const seen = await prepare(page, baseURL!, (method, p) => {
+    if (method === "PATCH") {
+      saved = true;
+      return option;
+    }
+    if (!saved || p !== "supplier-profile-options") return null;
+    const kinds = (answer("GET", p, new URLSearchParams())!.body as { kinds: Record<string, Json[]> }).kinds;
+    return { kinds: { ...kinds, contact_role: [option, ...kinds.contact_role!.slice(1)] } };
+  });
+  await page.goto("/suppliers", { waitUntil: "domcontentloaded" });
+  const drawer = page.getByRole("dialog", { name: "Supplier profile choices" });
+  const label = choiceLabels(drawer);
+  await button("Profile choices")(page);
+  await label.nth(0).fill("Invented desk ");
+  await label.nth(1).fill("Invented ledger");
+  await drawer.getByRole("button", { name: "Save", exact: true }).first().click();
+  await expect(page.getByText("Choice saved")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await stay(page).click();
+  await expect(label.nth(1)).toHaveValue("Invented ledger");
+  await label.nth(1).fill("Accounts");
+  await page.keyboard.press("Escape");
+  await expect(drawer).toHaveCount(0);
+  await expect(question(page)).toHaveCount(0);
+  expect(seen.writes).toEqual(["PATCH supplier-profile-options/contact_role/reservations"]);
+});
+
+const QUOTE = {
+  channel: "b2b", currency: "USD", peak: false, priced_on: "2026-10-23", fx_rates: [], margin_applied: "0.2000",
+  rule: { channel: "b2b", target_margin: "0.2000", floor_margin: "0.1000", peak_uplift_pts: "0.0000", card_fee_pct: "0.0000", valid_from: "2026-10-01" },
+  net_total_usd: "80.00", subtotal: "100.00", rounding_increment: "1", total: "100.00", override_total: "4321.00",
+  final_total: "4321.00", effective_margin: "0.9000", floor_margin: "0.1000", below_floor: false,
+};
+
+for (const thenSave of [false, true]) {
+test(`proposal builder: a price override asks until it is applied${thenSave ? ", and again once a save of the items clears the price" : ""}`, async ({ page, baseURL }) => {
+  const stored = caseAnswer("GET", `trip-cases/${CUSTOM_CASE}/versions/3/items`)!.body as { items: Json[] };
+  let priced = false;
+  const seen = await prepare(page, baseURL!, async (method, p, route) => {
+    if (p === "pricing/quote-preview") {
+      const { items } = route.request().postDataJSON() as { items: Json[] };
+      return {
+        ...QUOTE, lines: items.map((i) => ({ ...i, net_usd: "80.00", sell_usd: "100.00", sell_amount: "100.00" })),
+      };
+    }
+    if (method === "POST" && p.endsWith("/versions/3/price")) {
+      priced = true;
+      return { version: { total_price: "4321.00", currency: "USD" } };
+    }
+    if (method === "GET" && priced && p.endsWith("/versions/3/items")) return { ...stored, total_price: "4321.00" };
+    if (method === "PUT" && p.endsWith("/versions/3/items")) return { ...stored, total_price: null };
+    return null;
+  });
+  const proposal = `/cases/${CUSTOM_CASE}/proposals/3`;
+  await page.goto(proposal, { waitUntil: "domcontentloaded" });
+  const main = page.locator("main");
+  const override = main.getByLabel(/^Override total/);
+  const preview = main.getByRole("button", { name: "Preview" }).first();
+  await preview.click({ timeout: 15_000 }); // untouched
+  await expect(page).toHaveURL(/\/preview$/);
+
+  await page.goto(proposal, { waitUntil: "domcontentloaded" });
+  await override.fill("4321");
+  for (const way of [preview, main.getByRole("button", { name: "Back to the case" })]) {
+    await way.click();
+    await expect(question(page)).toBeVisible();
+    await stay(page).click();
+    await expect(override).toHaveValue("4321");
+  }
+  await main.getByRole("button", { name: "Apply price to this version" }).click();
+  await expect(page.getByText(/^V3 priced at/)).toBeVisible();
+  if (thenSave) {
+    // saving items clears the applied price: the override is again only in the form
+    await main.getByRole("button", { name: /^Add item on day/ }).first().click();
+    const drawer = page.getByRole("dialog", { name: "Add item" });
+    await drawer.getByLabel(/^Title/).fill("Invented lagoon boat");
+    await drawer.getByRole("button", { name: "Add item" }).click();
+    await main.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByText(/apply the price again before sending/)).toBeVisible();
+    await expect(override).toHaveValue("4321");
+    await preview.click();
+    await leave(page).click();
+  } else await preview.click();
+  await expect(page).toHaveURL(/\/preview$/);
+  await expect(question(page)).toHaveCount(0);
+  expect(seen.writes.filter((w) => !w.includes("quote-preview"))).toHaveLength(thenSave ? 2 : 1);
+  expect(seen.nativeDialogs).toEqual([]);
+});
+}

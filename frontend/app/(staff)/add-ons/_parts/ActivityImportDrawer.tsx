@@ -11,6 +11,7 @@ import { ApiError } from "@/lib/api/client";
 import { addonsApi, type ActivitySheetProblem, type ActivitySheetResult } from "@/lib/api/addons";
 import { suppliersApi } from "@/lib/api/suppliers";
 import { Button, Field, FormDrawer, LinkButton, Select, useToast } from "@/ui";
+import { useChanged } from "@/ui/booking/useChanged";
 import type { Translator } from "@/ui/core/i18n";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
@@ -145,6 +146,7 @@ export function ActivityImportDrawer({ onClose }: { onClose: () => void }) {
     }
   }
 
+  const changed = useChanged({ supplier, file });
   const problems = problemsOf(send.error);
   return (
     <FormDrawer
@@ -157,7 +159,7 @@ export function ActivityImportDrawer({ onClose }: { onClose: () => void }) {
         send.mutate(false);
       }}
       busy={send.isPending}
-      dirty={!!file}
+      dirty={changed}
       error={drawerError(
         localError,
         send.error,

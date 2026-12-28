@@ -5,7 +5,7 @@
 // /api/booking/*) is answered by route interception in layout.spec.ts and never reaches a server.
 //
 // It answers staff/me with e2e/layout/staff-me.json for ANY bearer token (it is a stub; the real Booking API
-// verifies the Cognito signature) and 404 for everything else, so a new server-side call shows up as an error page.
+// verifies the Cognito signature), plus the rights a test names in its token's `layout_permissions` (AA-1484), and 404 for everything else, so a new server-side call shows up as an error page.
 // Listens on 127.0.0.1 only. Run: node e2e/layout/stub-api.mjs [port]
 
 import { readFileSync } from "node:fs";
@@ -14,12 +14,24 @@ import http from "node:http";
 const port = Number(process.argv[2] || process.env.LAYOUT_STUB_PORT || 55481);
 const me = readFileSync(new URL("./staff-me.json", import.meta.url), "utf8");
 
+/** staff-me.json with the extra rights the unsigned test token names (a right most layout tests must not have). */
+function staffMe(authorization) {
+  try {
+    const claims = JSON.parse(Buffer.from((authorization || "").split(".")[1] ?? "", "base64url").toString("utf8"));
+    if (!Array.isArray(claims.layout_permissions)) return me;
+    const staff = JSON.parse(me);
+    return JSON.stringify({ ...staff, permissions: [...staff.permissions, ...claims.layout_permissions] });
+  } catch {
+    return me;
+  }
+}
+
 http
   .createServer((req, res) => {
     const path = (req.url || "").split("?")[0];
     if (req.method === "GET" && path === "/booking/staff/me") {
       res.writeHead(200, { "content-type": "application/json" });
-      res.end(me);
+      res.end(staffMe(req.headers.authorization));
       return;
     }
     if (path === "/health") {

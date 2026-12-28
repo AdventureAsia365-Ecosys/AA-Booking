@@ -10,6 +10,7 @@
 // night: nights without a hotel that follow each other are one line ("Nights 1 to 14 have no hotel", groupFindings),
 // rule codes are not shown, and the night boxes sit behind "Mark nights that need no hotel" (closed until asked, open
 // while a change is not saved), so the day suggestions stay near the top.
+// AA-1484: the drawer hears (onChanged) that marked nights are not saved yet and asks before it closes.
 
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -17,6 +18,7 @@ import { operabilityApi, type Operability } from "@/lib/api/operability";
 import { Button, Checkbox, Pill, Textarea, useToast } from "@/ui";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
+import { useReportChanged } from "@/ui/booking/useChanged";
 import { OPERABLE_META } from "./OperableCell";
 import { findingText, groupFindings, nightRanges, type FindingLine } from "./operableText";
 import { MSG } from "./NoHotelNights.messages";
@@ -27,7 +29,10 @@ function sameNights(a: number[], b: number[]): boolean {
   return a.length === b.length && [...a].sort().every((n, i) => n === [...b].sort()[i]);
 }
 
-export function NoHotelNights({ sourceId, canEdit }: { sourceId: string; canEdit: boolean }) {
+type Report = (changed: boolean) => void;
+
+/** `onChanged` is stable: whether marked nights are not saved yet. */
+export function NoHotelNights({ sourceId, canEdit, onChanged }: { sourceId: string; canEdit: boolean; onChanged: Report }) {
   const t = useT(MSG);
   const tx = useTx();
   const key = ["operability", sourceId];
@@ -51,7 +56,7 @@ export function NoHotelNights({ sourceId, canEdit }: { sourceId: string; canEdit
           </li>
         ))}
       </ul>
-      {data.days > 1 && <NightsForm key={data.no_hotel_nights.join(",")} data={data} sourceId={sourceId} canEdit={canEdit} />}
+      {data.days > 1 && <NightsForm key={data.no_hotel_nights.join(",")} data={data} sourceId={sourceId} canEdit={canEdit} onChanged={onChanged} />}
       <p className="text-xs text-muted">{t("A night train or a cruise without a cabin room type needs no hotel; a cruise with a cabin is better added as a hotel room type.")}</p>
     </section>
   );
@@ -128,7 +133,7 @@ function NightsReason({ busy, onSave, onCancel }: { busy: boolean; onSave: (reas
   );
 }
 
-function NightsForm({ data, sourceId, canEdit }: { data: Operability; sourceId: string; canEdit: boolean }) {
+function NightsForm({ data, sourceId, canEdit, onChanged }: { data: Operability; sourceId: string; canEdit: boolean; onChanged: Report }) {
   const t = useT(MSG);
   const qc = useQueryClient();
   const toast = useToast();
@@ -144,6 +149,7 @@ function NightsForm({ data, sourceId, canEdit }: { data: Operability; sourceId: 
     onError: (e) => toast.error(e instanceof Error ? e.message : t("Could not save")),
   });
   const changed = !sameNights(draft, data.no_hotel_nights);
+  useReportChanged(changed, onChanged);
   const shown = open || changed;
   return (
     <div className="flex flex-col gap-2 text-type-small">

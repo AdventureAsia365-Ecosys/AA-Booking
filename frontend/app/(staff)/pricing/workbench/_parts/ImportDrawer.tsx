@@ -6,6 +6,7 @@
 // after; "Import" writes it through the same services as the single forms (POST /booking/catalog/price-import).
 // AA-1187 tour pack: the same file carries commercial columns on Tours and the Room boards / Departure meeting sheets;
 // the preview names what each tour's details, boards and meetings change, before and after (ImportPackPreview).
+// AA-1484: closing with a picked file that is not imported asks first.
 
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -19,7 +20,7 @@ import {
   type WorkbenchFilters,
 } from "@/lib/api/priceWorkbench";
 import { problemLine, problemsBySheet } from "@/ui/booking/priceWorkbench";
-import { Button, Drawer, LightTable, LinkButton, Pill, useT, useToast, type LightColumn } from "@/ui";
+import { Button, Drawer, LightTable, LinkButton, Pill, useT, useToast, useUnsavedClose, type LightColumn } from "@/ui";
 import { AdvancedTemplateNote } from "@/app/(staff)/_parts/AdvancedTemplateNote";
 import { PackChanges, PackTotals, packParts } from "./ImportPackPreview";
 import { M, type MessageKey } from "./messages";
@@ -76,6 +77,11 @@ export function ImportDrawer({ filters, onClose }: { filters: WorkbenchFilters; 
     },
   });
 
+  const { ifClean, unsavedDialog } = useUnsavedClose(!!file, { saving: send.isPending });
+  const close = () => {
+    if (!send.isPending) ifClean(onClose);
+  };
+
   async function download(blank: boolean) {
     setLocalError(null);
     try {
@@ -130,14 +136,15 @@ export function ImportDrawer({ filters, onClose }: { filters: WorkbenchFilters; 
   const problems = problemsOf(send.error);
   const error = localError ?? (send.error && !problems.length ? (send.error as Error).message : null);
   return (
+    <>
     <Drawer
       open
-      onClose={() => !send.isPending && onClose()}
+      onClose={close}
       title={t("importTitle")}
       width={720}
       footer={
         <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={onClose} disabled={send.isPending}>
+          <Button variant="ghost" onClick={close} disabled={send.isPending}>
             {t("cancel")}
           </Button>
           <Button variant="secondary" disabled={!file || send.isPending} onClick={() => send.mutate(true)}>
@@ -222,5 +229,7 @@ export function ImportDrawer({ filters, onClose }: { filters: WorkbenchFilters; 
         )}
       </div>
     </Drawer>
+    {unsavedDialog}
+    </>
   );
 }

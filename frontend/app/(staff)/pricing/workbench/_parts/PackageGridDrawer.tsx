@@ -15,6 +15,7 @@ import { Download, FileSpreadsheet, Package } from "lucide-react";
 import { ApiError } from "@/lib/api/client";
 import { suppliersApi, type RateSheetProblem, type RateSheetResult } from "@/lib/api/suppliers";
 import { Button, Field, FormDrawer, LinkButton, Select, useCan, useToast } from "@/ui";
+import { useChanged } from "@/ui/booking/useChanged";
 import type { Translator } from "@/ui/core/i18n";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
@@ -115,6 +116,7 @@ export function PackageGridDrawer({ onClose }: { onClose: () => void }) {
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<RateSheetResult | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
+  const changed = useChanged({ dmc, file });
 
   const send = useMutation({
     mutationFn: async (dryRun: boolean) => {
@@ -160,7 +162,7 @@ export function PackageGridDrawer({ onClose }: { onClose: () => void }) {
         send.mutate(false);
       }}
       busy={send.isPending}
-      dirty={!!file}
+      dirty={changed}
       error={localError ?? problemsText ?? (send.error instanceof Error ? send.error.message : null)}
       width={560}
     >

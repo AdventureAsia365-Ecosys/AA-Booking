@@ -448,7 +448,7 @@ The Figma builder (day cards with Morning / Afternoon / Evening slots) does not 
   - Reorder with drag and keyboard (up / down buttons for accessibility).
 - **CIS day text**: when an item has `source_tour_id`, the card can expand to show `v_tour_day.title` and `body` for the covered days, read-only (O7). The staff note is commercial correspondence (04 C1).
 - **Price panel (side column)**: see 4.10. It lists cost lines per item (net amount, supplier currency, supplier note), the channel, selling currency and peak toggle, and calls `quote-preview` live (debounced 500 ms). It shows subtotal, total (rounded to 5), effective margin and floor. An override total below the floor shows a red "Below floor (x%): reason required" message.
-- **Unsaved-changes guard** on leaving the page.
+- **Unsaved-changes guard** on leaving the page: items and costs not saved, a price or an override not applied.
 
 W2/W3 extensions, once the bk ERD typed items land (04 C8):
 
