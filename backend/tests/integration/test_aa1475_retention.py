@@ -21,13 +21,19 @@ import pytest
 import pytest_asyncio
 
 from app import pilot
-from app.catalog import liveness
+from app.catalog import lifecycle, liveness
 from app.db import Database
+from app.jobs.queue import Job
 from app.main import create_app
 from app.retention import jobs
 from app.retention.policy import AUDIT_KIND, CASE_TEXT_KIND, NOTIFICATIONS_KIND, SPECS
 from app.settings import Settings
 from tests.integration import ops
+from tests.integration.test_aa986_tour_liveness import (  # noqa: F401 — fixture lifecycle_views
+    SOURCE_ID,
+    _event,
+    lifecycle_views,
+)
 from tests.integration.test_bk012_retention import StubS3, result, run
 from tests.staff_tokens import LocalCis
 
@@ -214,6 +220,35 @@ async def test_notifications_past_their_window_are_deleted(admin: asyncpg.Connec
     assert done["mode"] == "live" and done["affected_total"] == 3 and done["pilot_tenants_skipped"] == 1
     assert {r["id"] for r in await admin.fetch(ids)} == kept
     assert await admin.fetchval("SELECT count(*) FROM booking.notification_reads") == 4
+
+
+async def test_a_restored_tour_is_announced_after_its_withdrawal_notice_was_deleted(
+    lifecycle_views: asyncpg.Connection,  # noqa: F811
+    admin: asyncpg.Connection,
+    pool: asyncpg.Pool,
+) -> None:
+    async def pull() -> dict[str, int]:
+        return (await lifecycle.pull(pool, Job("it-1475", lifecycle.KIND, {}, 1, 5)))["applied"]
+
+    await _event(admin, "tle:1475-0", "restored", "restore")
+    assert await pull() == {"ignored": 1}  # nobody was told of a withdrawal
+    case = await old_case(admin, days_ago(200), status="confirmed")
+    await admin.execute(
+        "UPDATE booking.trip_cases SET source_system = 'cis', source_id = $2 WHERE id = $1::uuid", case, SOURCE_ID
+    )
+    await _event(admin, "tle:1475-1", "retired", "source_deleted")
+    assert await pull() == {"notified": 1}
+    told = "SELECT count(*) FROM booking.notifications WHERE type = $1 AND entity_id = $2::uuid"
+    assert await admin.fetchval(told, lifecycle.TYPE_RETIRED, case) == 1
+
+    await admin.execute("UPDATE booking.notifications SET created_at = $1", days_ago(180, seconds=-1))
+    await switch_off(admin, NOTIFICATIONS_KIND)
+    assert (await live(pool, NOTIFICATIONS_KIND))["affected_total"] >= 1
+    assert await admin.fetchval(told, lifecycle.TYPE_RETIRED, case) == 0
+
+    await _event(admin, "tle:1475-2", "restored", "restore")
+    assert await pull() == {"notified": 1}
+    assert await admin.fetchval(told, lifecycle.TYPE_REINSTATED, case) == 1
 
 
 async def test_case_text_of_settled_cases_is_redacted(admin: asyncpg.Connection, pool: asyncpg.Pool) -> None:

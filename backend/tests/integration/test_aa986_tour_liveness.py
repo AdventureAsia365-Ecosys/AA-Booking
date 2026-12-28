@@ -78,6 +78,7 @@ ADMIN_ID = "it-973-admin"
 
 async def _forget(conn: asyncpg.Connection) -> None:
     await conn.execute("DELETE FROM booking.notifications WHERE type LIKE 'tour.%'")
+    await conn.execute("DELETE FROM booking.audit_logs WHERE action LIKE 'catalog.tour.%'")
     await conn.execute("DELETE FROM booking.inbox_events WHERE source = 'cis'")
     await conn.execute("DELETE FROM booking.inbox_cursor WHERE source = 'cis'")
     await conn.execute("DELETE FROM booking.job WHERE kind = $1", lifecycle.KIND)

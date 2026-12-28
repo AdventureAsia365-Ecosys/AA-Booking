@@ -20,9 +20,11 @@ The owner-run TTL job kinds on ``booking.job`` (ADR 0003a decision 5, DM-7.2):
     Windows approved by the tech lead on 28/12/2026. **Notifications** are deleted 90 days after they were last read
     (``notification_reads``, one row per staff member: the latest one counts) or, never read, 180 days after they were
     made; a contract or price version end reminder stays until that end has passed, because its row is what stops the
-    reminder and its e-mail from going out again. **Case text** (:mod:`app.retention.case_text`) of a settled trip case
-    is redacted 365 days after the later of the trip end and the last change. **Audit values**
-    (:mod:`app.retention.audit_values`) of trip case rows are redacted after 730 days; the row stays. The database
+    reminder and its e-mail from going out again. The tour lifecycle pull asks the audit log, not these rows,
+    whether staff were told of a withdrawal.
+    **Case text** (:mod:`app.retention.case_text`) of a settled trip case is redacted 365 days after the later of the
+    trip end and the last change. **Audit values** (:mod:`app.retention.audit_values`) of trip case rows are redacted
+    after 730 days; the row stays. The database
     guards of bk-112 check the last two again, row by row. Invoices, payments, bills, payouts and trip case versions
     are never touched. Each of the three has a dry-run switch (:attr:`Spec.dry_run_key`, seeded on): while it is on
     every run of the kind is a DRY RUN, whatever its payload asks.
