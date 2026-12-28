@@ -214,7 +214,7 @@ async def test_a_retention_run_writes_only_the_marker(admin: asyncpg.Connection,
     await set_policy(admin, SWITCH[AUDIT_KIND], False)
     job = await running_job(admin, AUDIT_KIND)
     row = await audit_row(admin, days_ago(800))
-    for sets in ("before = '{\"notes\": \"other\"}'::jsonb", "summary = 'other'", "entity_label = 'other'"):
+    for sets in ('before = \'{"notes": "other"}\'::jsonb', "summary = 'other'", "entity_label = 'other'"):
         with pytest.raises(asyncpg.CheckViolationError, match="only NULL or the redaction marker"):
             await in_run(app, job, f"UPDATE booking.audit_logs SET {sets} WHERE id = $1", row)  # noqa: S608
 
