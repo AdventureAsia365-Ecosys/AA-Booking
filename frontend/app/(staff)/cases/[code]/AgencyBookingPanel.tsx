@@ -98,8 +98,11 @@ export function VouchersButton({ code }: { code: string }) {
   }
   if (why.length > 0) {
     return (
-      <span className="inline-flex flex-wrap items-center gap-2" data-testid="vouchers-waiting">
-        <Pill tone="warning">{t("Vouchers wait: {0}", why.map((w) => tx(HARD_WAIT[w])).join("; "))}</Pill>
+      <span className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-2" data-testid="vouchers-waiting">
+        {/* A sentence, so it wraps: a Pill is one line and pushed the header wider than a phone. */}
+        <span className="min-w-0 break-words rounded-md border border-warning-border bg-warning-soft px-2 py-1 text-type-small font-semibold text-warning">
+          {t("Vouchers wait: {0}", why.map((w) => tx(HARD_WAIT[w])).join("; "))}
+        </span>
         <Button variant="ghost" size="sm" disabled={busy} onClick={() => open(true)}>
           <FileText size={14} /> {busy ? t("Preparing…") : t("Preview vouchers")}
         </Button>

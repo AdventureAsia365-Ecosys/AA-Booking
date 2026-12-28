@@ -160,7 +160,7 @@ function Workspace({ c }: { c: TripCaseDetail }) {
                 </div>
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
               {canAssign && (
                 <Button variant="ghost" onClick={() => setPanel("assign")}>
                   <UserPlus size={14} /> {tr("Assign")}

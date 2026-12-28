@@ -89,6 +89,11 @@ for (const width of [1440, 390]) {
     await expect(card).toContainText("SB-000311 is not reconfirmed yet");
     await expect(page.getByTestId("vouchers-waiting")).toContainText("Vouchers wait: the agency has not paid in full");
     await expect(page.getByRole("button", { name: "Preview vouchers" })).toBeVisible();
+    // AA-1319: the reason wraps, so nothing of the header is cut off at the right edge (the shell clips, it never scrolls).
+    for (const part of [page.getByTestId("vouchers-waiting"), page.getByRole("button", { name: "Confirmation" })]) {
+      const box = (await part.boundingBox())!;
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+    }
     await page.screenshot({ path: path.join(OUT, `s310-pretravel-${width}.png`), fullPage: true });
     await card.getByRole("button", { name: "Reconfirm" }).click();
     await expect.poll(() => seen.posts.length).toBe(1);
