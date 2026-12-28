@@ -80,21 +80,23 @@ function EInvoiceField({ inv, onChange }: { inv: AgencyInvoiceDetail; onChange: 
   );
 }
 
+/** The recorded number, or the field that records it once. */
+function EInvoiceNumber({ inv, canRecord, onChange }: { inv: AgencyInvoiceDetail; canRecord: boolean; onChange: () => void }) {
+  const t = useT(MSG);
+  if (canRecord && !inv.e_invoice_no) return <EInvoiceField inv={inv} onChange={onChange} />;
+  return <p className="text-type-small">{t("VAT e-invoice no.")} <span className="font-semibold">{inv.e_invoice_no ?? "—"}</span></p>;
+}
+
 /** Staff-only facts of the invoice; nothing when there is none to show. */
 export function StaffDetails({ inv, canWrite, onChange }: { inv: AgencyInvoiceDetail; canWrite: boolean; onChange: () => void }) {
   const t = useT(MSG);
   const numbered = inv.status === "issued" || inv.status === "paid";
-  if (!inv.terms_basis && !inv.void_reason && !inv.e_invoice_no && !numbered) return null;
-  const askNumber = numbered && !inv.e_invoice_no && canWrite;
+  if (!numbered && ![inv.terms_basis, inv.void_reason, inv.e_invoice_no].some(Boolean)) return null;
   return (
     <Section title={t("Staff details")} description={t("Not on the invoice the agency sees.")} testId="invoice-staff-details">
       <div className="flex flex-col gap-3">
         {inv.void_reason && <p className="text-type-small">{t("Voided: {0}", inv.void_reason)}</p>}
-        {askNumber ? (
-          <EInvoiceField inv={inv} onChange={onChange} />
-        ) : (
-          <p className="text-type-small">{t("VAT e-invoice no.")} <span className="font-semibold">{inv.e_invoice_no ?? "—"}</span></p>
-        )}
+        <EInvoiceNumber inv={inv} canRecord={numbered && canWrite} onChange={onChange} />
         <TermsBasisNote basis={inv.terms_basis} />
       </div>
     </Section>

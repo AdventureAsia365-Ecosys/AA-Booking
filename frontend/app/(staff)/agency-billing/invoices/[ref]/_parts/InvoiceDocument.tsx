@@ -23,6 +23,27 @@ function Party({ label, name, lines, testId }: { label: string; name: string | n
   );
 }
 
+type Snapshot = NonNullable<AgencyInvoiceDetail["issuer"]>;
+
+function Issuer({ issuer }: { issuer: Snapshot }) {
+  const t = useT(MSG);
+  const taxCode = issuer.tax_code && t("Tax code {0}", issuer.tax_code);
+  return <Party label={t("Issuer")} name={issuer.legal_entity} lines={[issuer.registered_office, taxCode]} testId="invoice-issuer" />;
+}
+
+function BillTo({ billTo, agency }: { billTo: Snapshot; agency: string }) {
+  const t = useT(MSG);
+  const taxId = billTo.tax_id && t("Tax ID {0}", billTo.tax_id);
+  return (
+    <Party
+      label={t("Bill to")}
+      name={billTo.legal_entity_name ?? billTo.agency_name ?? agency}
+      lines={[billTo.billing_address, billTo.billing_country, taxId]}
+      testId="invoice-bill-to"
+    />
+  );
+}
+
 function Parties({ inv }: { inv: AgencyInvoiceDetail }) {
   const t = useT(MSG);
   if (inv.status === "draft") {
@@ -33,21 +54,10 @@ function Parties({ inv }: { inv: AgencyInvoiceDetail }) {
       </div>
     );
   }
-  const { issuer, bill_to: billTo } = inv;
   return (
     <div className="grid gap-5 sm:grid-cols-2">
-      <Party
-        label={t("Issuer")}
-        name={issuer?.legal_entity}
-        lines={[issuer?.registered_office, issuer?.tax_code && t("Tax code {0}", issuer.tax_code)]}
-        testId="invoice-issuer"
-      />
-      <Party
-        label={t("Bill to")}
-        name={billTo?.legal_entity_name ?? billTo?.agency_name ?? inv.agency_name}
-        lines={[billTo?.billing_address, billTo?.billing_country, billTo?.tax_id && t("Tax ID {0}", billTo.tax_id)]}
-        testId="invoice-bill-to"
-      />
+      <Issuer issuer={inv.issuer ?? {}} />
+      <BillTo billTo={inv.bill_to ?? {}} agency={inv.agency_name} />
     </div>
   );
 }

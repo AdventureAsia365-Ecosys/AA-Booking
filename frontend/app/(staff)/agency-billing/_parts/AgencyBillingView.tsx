@@ -16,7 +16,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { X } from "lucide-react";
 import {
@@ -32,6 +32,7 @@ import {
   type BillingStatusRow,
   type InvoiceCounts,
   type InvoiceKind,
+  type InvoicePage,
 } from "@/lib/api/agencyBilling";
 import { PAGE_SIZES, useOffsetPage } from "@/lib/useOffsetPage";
 import { agencyFilterLabel, tenantFilter } from "@/ui/booking/agencyFilter";
@@ -272,6 +273,49 @@ function IssueSelectedButton({ rows, onIssue }: { rows: AgencyInvoice[]; onIssue
   );
 }
 
+/** The invoice rows; `bulk` (the Draft list, for a person who may write) adds the selection and "Issue selected".
+ * `scope` names the filters of the list. */
+function InvoiceTable({ list, paging, scope, bulk }: {
+  list: UseQueryResult<InvoicePage>;
+  paging: ReturnType<typeof useOffsetPage>;
+  scope: string;
+  bulk: boolean;
+}) {
+  const t = useT(MSG);
+  const [issuing, setIssuing] = useState<AgencyInvoice[] | null>(null);
+  return (
+    <>
+      <DataTable<AgencyInvoice>
+        // A new filter or page starts with nothing selected: a draft that is no longer on screen is never issued.
+        key={bulk ? `${scope} ${paging.pageIndex} ${paging.pageSize}` : "list"}
+        searchable={false}
+        tableId="agency-invoices"
+        data={list.data?.items ?? []}
+        columns={INVOICE_COLUMNS}
+        getRowId={(r) => r.id}
+        enableSelection={bulk}
+        bulkActions={({ selectedRows }) => <IssueSelectedButton rows={selectedRows} onIssue={setIssuing} />}
+        loading={list.isLoading}
+        error={list.isError ? errorText(list.error) : null}
+        onRetry={() => list.refetch()}
+        pageSizeOptions={PAGE_SIZES}
+        serverPagination={{ pageIndex: paging.pageIndex, pageSize: paging.pageSize, total: list.data?.total ?? 0, onChange: paging.onChange }}
+        emptyTitle={t("No agency invoices here")}
+        emptyDescription={t("Drafts appear when the monthly jobs run (software fee at the start of a month, settlement for the closed month), or when finance runs them for a month.")}
+        tableMinWidth={980}
+      />
+      <IssueSelected
+        rows={issuing}
+        onClose={(issued) => {
+          setIssuing(null);
+          // The issued rows left the draft list: a later page may no longer exist.
+          if (issued > 0 && paging.pageIndex > 0) paging.onChange(0, paging.pageSize);
+        }}
+      />
+    </>
+  );
+}
+
 function InvoicesTab() {
   const t = useT(MSG);
   const tx = useTx();
@@ -284,7 +328,6 @@ function InvoicesTab() {
   const canWrite = useCan("agency_billing.write");
   const [runOpen, setRunOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
-  const [issuing, setIssuing] = useState<AgencyInvoice[] | null>(null);
   const list = useQuery({
     queryKey: ["agency-billing", "invoices", kind, status, q, tenant, paging.pageIndex, paging.pageSize],
     queryFn: () =>
@@ -297,8 +340,8 @@ function InvoicesTab() {
         offset: paging.pageIndex * paging.pageSize,
       }),
   });
-  const counts = useKeptCounts(JSON.stringify([kind, tenant, q]), list.data?.counts);
-  const bulk = status === "draft" && canWrite;
+  const scope = JSON.stringify([kind, tenant, q]);
+  const counts = useKeptCounts(scope, list.data?.counts);
   // The chip's agency name: every partner has a billing status row (the Agencies tab reads the same query).
   const agencies = useQuery({ queryKey: ["agency-billing", "status"], queryFn: agencyBillingApi.status, enabled: tenant !== null });
   const agencyName = tenant ? agencyFilterLabel(tenant, agencies.data?.items, list.data?.items) : "";
@@ -333,33 +376,7 @@ function InvoicesTab() {
           </Field>
         )}
       </div>
-      <DataTable<AgencyInvoice>
-        // A new filter or page starts with nothing selected: a draft that is no longer on screen is never issued.
-        key={bulk ? JSON.stringify([kind, tenant, q, paging.pageIndex, paging.pageSize]) : "list"}
-        searchable={false}
-        tableId="agency-invoices"
-        data={list.data?.items ?? []}
-        columns={INVOICE_COLUMNS}
-        getRowId={(r) => r.id}
-        enableSelection={bulk}
-        bulkActions={({ selectedRows }) => <IssueSelectedButton rows={selectedRows} onIssue={setIssuing} />}
-        loading={list.isLoading}
-        error={list.isError ? errorText(list.error) : null}
-        onRetry={() => list.refetch()}
-        pageSizeOptions={PAGE_SIZES}
-        serverPagination={{ pageIndex: paging.pageIndex, pageSize: paging.pageSize, total: list.data?.total ?? 0, onChange: paging.onChange }}
-        emptyTitle={t("No agency invoices here")}
-        emptyDescription={t("Drafts appear when the monthly jobs run (software fee at the start of a month, settlement for the closed month), or when finance runs them for a month.")}
-        tableMinWidth={980}
-      />
-      <IssueSelected
-        rows={issuing}
-        onClose={(issued) => {
-          setIssuing(null);
-          // The issued rows left the draft list: a later page may no longer exist.
-          if (issued > 0 && paging.pageIndex > 0) paging.onChange(0, paging.pageSize);
-        }}
-      />
+      <InvoiceTable list={list} paging={paging} scope={scope} bulk={status === "draft" && canWrite} />
       <RunDraftsModal open={runOpen} onClose={() => setRunOpen(false)} />
       <ExportModal open={exportOpen} onClose={() => setExportOpen(false)} />
     </Section>
