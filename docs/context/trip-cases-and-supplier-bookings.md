@@ -159,6 +159,18 @@
   under `ops-docs/<kind>/<id>.<ext>`; `GET …/{id}/download` = a 300 s presigned GET forcing an attachment, audited
   `ops_file.downloaded`; `POST …/{id}/remove` (reason, final; a removed voucher leaves its booking). Kinds of bk-028 /
   bk-029 (payment evidence, bills, payouts) answer 422 `kind_not_available` until those slices.
+- **The case workspace of a sold B2B trip** (AA-1319, frontend only; `ui/booking/caseNextStep.ts`): the header names
+  the one **next step**, first match wins: create the bookings still bookable, request the `pending` ones, answer the
+  agency line on the B2B desk (a `line_not_confirmed` component or a `desk_open` blocker), record the answers of
+  `requested` bookings, resolve the other readiness blockers, reconfirm, else "Nothing waits on you now"; a completed
+  trip not closed yet asks to be closed (`trip_case.approve_close` + `profit.read`). Its button only opens the place;
+  without the step's permission (`ops.write`, or `b2b_desk.write` for the desk) the sentence stands alone; without
+  `ops.read`, while loading or on a failed read there is no step. The progress has five steps (Agency confirmed,
+  Suppliers confirmed n/m, Ready to travel, On trip, Completed; `ui/booking/b2bSteps.ts`): the supplier step is done
+  only with supply `booked` / `none`, and shows "open again" when supply reopened. On the Suppliers tab staff select
+  many lines and "Request selected" calls `…/request` once per `pending` booking, one after another; it is a record
+  only, **no e-mail is sent**. The Activity tab and the cancelled banner never show a staff id or a record id
+  (`ui/booking/caseNotes.ts`).
 - **The supplier request's answer on the booking** (AA-1403, `app/ops/request_answers.py`, no migration): every
   supplier booking read (case list, single read, cross-case list) carries `request_answer` = the confirmed supplier
   request behind it (`code`, the DMC's `supplier_ref`, `answered_at`, `answered_by`, `status`, the net: the request's

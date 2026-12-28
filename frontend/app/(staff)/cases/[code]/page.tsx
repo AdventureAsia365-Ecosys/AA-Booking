@@ -1,8 +1,8 @@
 "use client";
 // app/(staff)/cases/[code]/page.tsx — Case workspace (W1, UI spec §4.7; Figma Assigned Trips-1 layout,
 // TRIP CASES DETAILS, USER DETAILS-3/-4/-5/-6/-7). GET /booking/trip-cases/{code} feeds the header band, the
-// 4-phase stepper and the Overview / Proposals / Suppliers (AA-682 S1) / Checks (AA-682 S2) tabs; the Activity tab
-// reads /activity (status history merged with audit rows). The header shows the supply badge. The Billing tab, the
+// progress (AA-1319: five steps on a sold B2B case, with its next step above; else the 4-phase stepper) and the Overview / Proposals / Suppliers (AA-682 S1) / Checks (AA-682 S2) tabs; the Activity tab
+// (CaseActivity.tsx) reads /activity (status history merged with audit rows). The header shows the supply badge. The Billing tab, the
 // money badge and the customer card of a b2c case (AA-682 S3) are retired with the B2C half of Booking (AA-1046): a b2c
 // case is read-only history with no customer record. CIS content (tour titles) is read-only, tagged "From CIS".
 // Writes (fe-cases lane): status actions (convert / decline / change / cancel / reopen with reason) in
@@ -10,12 +10,12 @@
 
 import { use, useState } from "react";
 import Link from "next/link";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Briefcase, CalendarDays, FileText, Pencil, User, UserPlus, Users as UsersIcon } from "lucide-react";
 import { api, ApiError } from "@/lib/api/client";
 import { B2C_INTAKE_OPEN } from "@/lib/config";
 import { agencyBillingApi, saveBlob } from "@/lib/api/agencyBilling";
-import type { ActivityItem, TripCaseDetail } from "@/lib/api/types";
+import type { TripCaseDetail } from "@/lib/api/types";
 import { CATALOG_STATE_META, catalogReasonLabel, isFlaggedState } from "@/lib/tourState";
 import {
   PageFrame,
@@ -40,11 +40,16 @@ import {
   useUrlFilters,
 } from "@/ui";
 import { B2C_READ_ONLY_NOTE, isFrozenCase } from "@/ui/booking/b2cFrozen";
+import { B2bProgress } from "@/ui/booking/B2bProgress";
+import { b2bSteps } from "@/ui/booking/b2bSteps";
+import { useCaseText } from "@/ui/booking/useCaseNote";
 import { caseCountries, casePartyLabel, casePartySub, inclusiveDays, inquiryPrefs } from "@/ui/booking/caseFacts";
 import { QueryError } from "../_parts/QueryError";
 import { useCountryNames } from "../_parts/CountryPicker";
 import { AgencyBookingPanel, VouchersButton } from "./AgencyBookingPanel";
 import { AssignModal } from "./AssignModal";
+import { CaseActivity } from "./CaseActivity";
+import { CaseNextStep } from "./CaseNextStep";
 import { ChecksTab } from "./ChecksTab";
 import { EditDetailsDrawer } from "./EditDetailsDrawer";
 import { NotesCard } from "./NotesCard";
@@ -106,7 +111,6 @@ function Workspace({ c }: { c: TripCaseDetail }) {
   const canAssign = useCan("trip_case.assign");
   const [panel, setPanel] = useState<"assign" | "edit" | null>(null);
   const frozen = isFrozenCase(c.channel, B2C_INTAKE_OPEN);
-  const cancelNote = c.status === "cancelled" ? [...c.status_history].reverse().find((h) => h.to_status === "cancelled")?.note : null;
 
   return (
     <PageFrame bleed>
@@ -171,7 +175,8 @@ function Workspace({ c }: { c: TripCaseDetail }) {
               {c.channel !== "b2b" && <StatusActions c={c} />}
             </div>
           </div>
-          <Stepper status={c.status} cancelReason={tx(cancelNote)} />
+          {c.channel === "b2b" && <CaseNextStep c={c} tab={tab} onOpenSuppliers={() => set("tab", "suppliers")} />}
+          <Progress c={c} />
           <Tabs
             variant="underline"
             ariaLabel={tr("Trip case sections")}
@@ -205,13 +210,23 @@ function Workspace({ c }: { c: TripCaseDetail }) {
         {tab === "proposals" && <ProposalsTab c={c} />}
         {tab === "suppliers" && <SuppliersTab c={c} />}
         {tab === "checks" && <ChecksTab c={c} />}
-        {tab === "activity" && <Activity code={c.code} />}
+        {tab === "activity" && <CaseActivity c={c} />}
       </div>
 
       <AssignModal c={c} open={panel === "assign"} onClose={() => setPanel(null)} />
       <EditDetailsDrawer c={c} open={panel === "edit"} onClose={() => setPanel(null)} />
     </PageFrame>
   );
+}
+
+/** AA-1319: a sold agency booking has its own five steps; every other case keeps the shared Stepper (and its cancelled
+ *  banner, whose reason shows no staff or hold id). */
+function Progress({ c }: { c: TripCaseDetail }) {
+  const words = useCaseText(c);
+  const steps = b2bSteps(c.channel, c.status, c.supply);
+  if (steps) return <B2bProgress steps={steps} />;
+  const cancelNote = c.status === "cancelled" ? [...c.status_history].reverse().find((h) => h.to_status === "cancelled")?.note : null;
+  return <Stepper status={c.status} cancelReason={words.note(cancelNote)} />;
 }
 
 function salesName(c: TripCaseDetail): string | null {
@@ -540,51 +555,6 @@ function snapshotDays(snapshot: Record<string, unknown> | null): { day?: number;
 function snapshotCustomDays(snapshot: Record<string, unknown> | null): { kind?: string | null }[] {
   const raw = snapshot?.custom_days;
   return Array.isArray(raw) ? (raw.filter((d) => d && typeof d === "object") as { kind?: string | null }[]) : [];
-}
-
-function Activity({ code }: { code: string }) {
-  const tr = useT(MSG);
-  const q = useInfiniteQuery({
-    queryKey: ["trip-case", code, "activity"],
-    queryFn: ({ pageParam }) => api.tripCases.activity(code, pageParam),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => last.next_before ?? undefined,
-  });
-  const items: ActivityItem[] = q.data?.pages.flatMap((p) => p.items) ?? [];
-  return (
-    <Section title={tr("Activity")} description={tr("Status changes and every staff edit on this case and its versions.")}>
-      {q.isLoading ? (
-        <div className="flex flex-col gap-3" aria-busy="true">
-          <Skeleton h={14} />
-          <Skeleton w="80%" h={14} />
-          <Skeleton w="60%" h={14} />
-        </div>
-      ) : q.isError ? (
-        <QueryError error={q.error} onRetry={() => q.refetch()} what={tr("the case activity")} />
-      ) : items.length === 0 ? (
-        <p className="text-type-small text-muted">{tr("Nothing recorded yet.")}</p>
-      ) : (
-        <ol className="flex flex-col">
-          {items.map((a) => (
-            <li key={a.id} className="flex gap-3 border-b border-line2 py-3 last:border-b-0">
-              <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${a.kind === "status" ? "bg-accent" : "bg-muted2"}`} />
-              <div className="min-w-0 flex-1">
-                <p className="text-type-small text-ink">{a.summary ?? a.action}</p>
-                <p className="text-xs text-muted">
-                  {a.actor.name ?? tr("System")} · <DateText value={a.at} withTime />
-                </p>
-              </div>
-            </li>
-          ))}
-        </ol>
-      )}
-      {q.hasNextPage && (
-        <LinkButton onClick={() => q.fetchNextPage()} disabled={q.isFetchingNextPage} className="mt-3">
-          {q.isFetchingNextPage ? tr("Loading…") : tr("Show older")}
-        </LinkButton>
-      )}
-    </Section>
-  );
 }
 
 // AA-1037 extras G2: the booking confirmation the agency gets (HTML file, prints to PDF; no traveller names, no prices).

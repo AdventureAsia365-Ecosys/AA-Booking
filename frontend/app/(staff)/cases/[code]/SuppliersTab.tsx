@@ -10,12 +10,13 @@
 // AA-682 S4: below the bookings, the cost vs billed panel (bill.read + pricing.read; CostVsBilled.tsx).
 // AA-1403: Confirm offers the ref of the supplier request's yes (requested bookings only); the Net column names the
 // request the net came from and flags a live booking without a net (SupplierBookingCells.tsx).
+// AA-1319: select many bookings and "Request selected" (RequestSelected.tsx); a disabled Generate says why.
 
 import { useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
-import { FileUp, Plus, Send, Sparkles } from "lucide-react";
+import { FileUp, Send } from "lucide-react";
 import { ApiError } from "@/lib/api/client";
 import { suppliersApi } from "@/lib/api/suppliers";
 import {
@@ -30,11 +31,14 @@ import {
   versionItems,
 } from "@/lib/api/supplierBookings";
 import type { TripCaseDetail } from "@/lib/api/types";
-import { agencyOpsApi } from "@/lib/api/agencyOps";
 import { CaseCloseCard } from "./CaseCloseCard";
 import { CostVsBilled } from "./CostVsBilled";
 import { SupplierGroups } from "./SupplierGroups";
+import { BookingActions, BookingStatusCell, VersionItemsCard, hasBookable } from "./SuppliersTabParts";
 import { PretravelCard } from "./PretravelCard";
+import { RequestFailures, RequestSelected, useBulkRequest } from "./RequestSelected";
+import { CancelFee, VoucherDetails } from "./SupplierBookingForms";
+import { bookingMenu, type BookingDialogKind, type BookingMenuContext } from "./supplierBookingMenu";
 import {
   Input,
   Select,
@@ -45,16 +49,12 @@ import {
   DateText,
   FormDrawer,
   Modal,
-  Pill,
   Section,
-  SupplierBookingStatusBadge,
   SupplyBadge,
   useCan,
   useToast,
   RowMenu,
-  type RowMenuItem,
   DateField,
-  Field,
   useChanged,
   useUnsavedClose,
 } from "@/ui";
@@ -68,12 +68,6 @@ import { BookingFiles, BookingNet, RefSource } from "./SupplierBookingCells";
 
 const MAX_FILE_BYTES = 3 * 1024 * 1024;
 const fieldCls = "w-full";
-const SKIP_LABEL: Record<NonNullable<UnbookedItem["skip_reason"]>, string> = {
-  booked: "Booked",
-  no_supplier: "No supplier on this item",
-  b2b_line_closed: "Agency told: declined or cancelled",
-};
-
 function errorText(e: unknown): string {
   return e instanceof ApiError || e instanceof Error ? e.message : "Something went wrong";
 }
@@ -96,15 +90,7 @@ async function prepareDocument(file: File): Promise<{ content_type: string; data
   return prepareUpload(file, MAX_FILE_BYTES);
 }
 
-type Dialog =
-  | { kind: "confirm"; b: SupplierBooking }
-  | { kind: "decline"; b: SupplierBooking }
-  | { kind: "cancel"; b: SupplierBooking }
-  | { kind: "rerequest"; b: SupplierBooking }
-  | { kind: "voucher"; b: SupplierBooking }
-  | { kind: "fee"; b: SupplierBooking }
-  | { kind: "add"; item: UnbookedItem | null }
-  | null;
+type Dialog = { kind: BookingDialogKind; b: SupplierBooking } | { kind: "add"; item: UnbookedItem | null } | null;
 
 export function SuppliersTab({ c }: { c: TripCaseDetail }) {
   const t = useT(MSG);
@@ -138,36 +124,18 @@ export function SuppliersTab({ c }: { c: TripCaseDetail }) {
     },
     onError: (e) => toast.error(errorText(e)),
   });
+  const bulk = useBulkRequest(refresh);
   const close = () => setDialog(null);
   const data = q.data;
-  const bookable = (data?.unbooked_items ?? []).filter((i) => i.bookable);
+  const canGenerate = hasBookable(data?.unbooked_items);
   const sold = !["new_inquiry", "discovery", "building", "proposal_sent", "cancelled", "completed"].includes(c.status);
 
-  const menu = (b: SupplierBooking): RowMenuItem[] => {
-    const linked = !!b.b2b_line;
-    const deskOk = !linked || canDesk;
-    const items: RowMenuItem[] = [];
-    if (b.status === "pending") items.push({ label: t("Mark as requested"), onSelect: () => request.mutate(b) });
-    if (b.status === "requested") {
-      items.push({ label: t("Confirm…"), onSelect: () => setDialog({ kind: "confirm", b }), disabled: !deskOk });
-      items.push({ label: t("Declined by supplier…"), onSelect: () => setDialog({ kind: "decline", b }), disabled: !deskOk });
-    }
-    if (b.status === "confirmed" && !linked) items.push({ label: t("Change with supplier…"), onSelect: () => setDialog({ kind: "rerequest", b }) });
-    // AA-1075 (bk-12, bk-14): the agency voucher's time and points; the supplier's fee once cancelled.
-    if (b.live) items.push({ label: t("Voucher details…"), onSelect: () => setDialog({ kind: "voucher", b }) });
-    if (b.status === "cancelled" && canPrice) {
-      items.push({ label: t("Supplier's cancellation fee…"), onSelect: () => setDialog({ kind: "fee", b }) });
-    }
-    if (b.live) {
-      items.push({
-        label: t("Cancel booking…"),
-        danger: true,
-        divider: true,
-        onSelect: () => setDialog({ kind: "cancel", b }),
-        disabled: linked && b.b2b_line?.status === "confirmed",
-      });
-    }
-    return items;
+  const menuContext: BookingMenuContext = {
+    t,
+    canDesk,
+    canPrice,
+    request: (b) => request.mutate(b),
+    open: (kind, b) => setDialog({ kind, b }),
   };
 
   // S291: a booking generated from a sold tour says so ("from the tour, day 2"), not "extra item".
@@ -232,33 +200,7 @@ export function SuppliersTab({ c }: { c: TripCaseDetail }) {
       id: "status",
       header: t("Status"),
       accessorFn: (r) => r.status,
-      cell: ({ row }) => {
-        const b = row.original;
-        return (
-          <span className="flex flex-col gap-1">
-            <SupplierBookingStatusBadge status={b.status} />
-            {b.confirmation_ref && <span className="text-xs text-muted">{t("Ref")} {b.confirmation_ref}</span>}
-            {b.hotel_confirmation_ref && <span className="text-xs text-muted">{t("Hotel ref")} {b.hotel_confirmation_ref}</span>}
-            {b.decline_code && <span className="text-xs text-muted">{tx(DECLINE_LABEL[b.decline_code])}</span>}
-            {b.service_time && <span className="text-xs text-muted">{t("At")} {b.service_time}{b.pickup_point ? ` · ${b.pickup_point}` : ""}</span>}
-            {b.supplier_cancel_fee && (
-              <span className="text-xs text-muted">
-                {t("Supplier fee {0}", b.supplier_cancel_fee)} {b.supplier_cancel_fee_currency}
-              </span>
-            )}
-            {b.cancel_reason && (
-              <span className="max-w-[200px] truncate text-xs text-muted" title={tx(b.cancel_reason)}>
-                {tx(b.cancel_reason)}
-              </span>
-            )}
-            {b.b2b_line && (
-              <Link href="/b2b-desk" className="text-xs text-accent-deep hover:underline" title={t("This booking answers an on-request line of the agency")}>
-                {t("B2B line {0}: {1}", b.b2b_line.line_ref, b.b2b_line.status.replace("_", " "))}
-              </Link>
-            )}
-          </span>
-        );
-      },
+      cell: ({ row }) => <BookingStatusCell b={row.original} />,
     },
     {
       id: "docs",
@@ -273,7 +215,7 @@ export function SuppliersTab({ c }: { c: TripCaseDetail }) {
             header: "",
             enableSorting: false,
             cell: ({ row }: { row: { original: SupplierBooking } }) => {
-              const items = menu(row.original);
+              const items = bookingMenu(row.original, menuContext);
               return items.length ? (
                 <span className="flex justify-end">
                   <RowMenu items={items} label={t("Actions for {0}", row.original.code)} />
@@ -300,23 +242,26 @@ export function SuppliersTab({ c }: { c: TripCaseDetail }) {
         }
         actions={
           canWrite && sold ? (
-            <span className="flex flex-wrap gap-2">
-              <Button variant="ghost" onClick={() => setDialog({ kind: "add", item: null })}>
-                <Plus size={14} /> {t("Add booking")}
-              </Button>
-              <Button variant="primary" disabled={generate.isPending || bookable.length === 0} onClick={() => generate.mutate()}>
-                <Sparkles size={14} /> {t("Generate from approved version")}
-              </Button>
-            </span>
+            <BookingActions
+              items={data?.unbooked_items}
+              busy={generate.isPending}
+              onAdd={() => setDialog({ kind: "add", item: null })}
+              onGenerate={() => generate.mutate()}
+            />
           ) : null
         }
       >
+        <RequestFailures bulk={bulk} items={data?.items ?? []} />
         <DataTable<SupplierBooking>
           searchable={false}
           tableId="case-supplier-bookings"
           data={data?.items ?? []}
           columns={columns}
           getRowId={(r) => r.id}
+          enableSelection={canWrite && sold}
+          bulkActions={({ selectedRows, clearSelection }) => (
+            <RequestSelected rows={selectedRows} clearSelection={clearSelection} bulk={bulk} primary={!canGenerate} />
+          )}
           loading={q.isLoading}
           error={q.isError ? errorText(q.error) : null}
           onRetry={() => q.refetch()}
@@ -333,43 +278,40 @@ export function SuppliersTab({ c }: { c: TripCaseDetail }) {
       <SupplierGroups c={c} data={data} canWrite={canWrite} sold={sold} onDone={refresh} />
       <PretravelCard c={c} canWrite={canWrite} sold={sold} />
 
-      {data && versionItems(data).length > 0 && (
-        <Section title={t("Items without a live booking")} description={t("Rooms and services of the approved version that no live supplier booking covers.")}>
-          <ul className="flex flex-col divide-y divide-line2 text-type-small">
-            {versionItems(data).map((i) => (
-              <li key={i.version_item_id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                <span className="min-w-0">
-                  <span className="font-medium text-ink">{t("Item")} {i.position}</span> · {i.supply_label ?? i.title}
-                </span>
-                {i.bookable ? (
-                  canWrite &&
-                  sold && (
-                    <Button size="sm" variant="ghost" onClick={() => setDialog({ kind: "add", item: i })}>
-                      {t("Book with another supplier")}
-                    </Button>
-                  )
-                ) : (
-                  <Pill tone="neutral" dot={false}>
-                    {tx(SKIP_LABEL[i.skip_reason ?? "booked"])}
-                  </Pill>
-                )}
-              </li>
-            ))}
-          </ul>
-        </Section>
-      )}
+      {data && <VersionItemsCard data={data} writable={canWrite && sold} onBook={(item) => setDialog({ kind: "add", item })} />}
 
       <CostVsBilled c={c} />
       <CaseCloseCard c={c} />
 
-      {dialog?.kind === "confirm" && <ConfirmBooking b={dialog.b} documents={!!data?.documents_allowed} onClose={close} onDone={refresh} />}
-      {dialog?.kind === "decline" && <DeclineBooking b={dialog.b} onClose={close} onDone={refresh} />}
-      {dialog?.kind === "voucher" && <VoucherDetails b={dialog.b} onClose={close} onDone={refresh} />}
-      {dialog?.kind === "fee" && <CancelFee b={dialog.b} onClose={close} onDone={refresh} />}
-      {dialog?.kind === "add" && data && <AddBooking c={c} data={data} item={dialog.item} onClose={close} onDone={refresh} />}
+      <BookingDialogs c={c} data={data} dialog={dialog} close={close} refresh={refresh} />
+    </div>
+  );
+}
+
+interface DialogProps {
+  c: TripCaseDetail;
+  data: CaseSupplierBookings | undefined;
+  dialog: Dialog;
+  close: () => void;
+  refresh: () => void;
+}
+
+/** The booking of a dialog of this kind, or null when it is not the open one. */
+function bookingOf(dialog: Dialog, kind: BookingDialogKind): SupplierBooking | null {
+  return dialog && dialog.kind !== "add" && dialog.kind === kind ? dialog.b : null;
+}
+
+function BookingDialogs(p: DialogProps) {
+  const { dialog, close, refresh } = p;
+  const t = useT(MSG);
+  const cancel = bookingOf(dialog, "cancel");
+  const rerequest = bookingOf(dialog, "rerequest");
+  return (
+    <>
+      <BookingForm {...p} />
       <ReasonDialog
-        open={dialog?.kind === "cancel"}
-        b={dialog?.kind === "cancel" ? dialog.b : null}
+        open={!!cancel}
+        b={cancel}
         title={t("Cancel supplier booking")}
         label={t("Why is it cancelled?")}
         confirmLabel={t("Cancel booking")}
@@ -380,8 +322,8 @@ export function SuppliersTab({ c }: { c: TripCaseDetail }) {
         onDone={refresh}
       />
       <ReasonDialog
-        open={dialog?.kind === "rerequest"}
-        b={dialog?.kind === "rerequest" ? dialog.b : null}
+        open={!!rerequest}
+        b={rerequest}
         title={t("Change with supplier")}
         label={t("What changes?")}
         confirmLabel={t("Back to requested")}
@@ -390,8 +332,25 @@ export function SuppliersTab({ c }: { c: TripCaseDetail }) {
         onClose={close}
         onDone={refresh}
       />
-    </div>
+    </>
   );
+}
+
+function BookingForm({ c, data, dialog, close, refresh }: DialogProps) {
+  switch (dialog?.kind) {
+    case "confirm":
+      return <ConfirmBooking b={dialog.b} documents={!!data?.documents_allowed} onClose={close} onDone={refresh} />;
+    case "decline":
+      return <DeclineBooking b={dialog.b} onClose={close} onDone={refresh} />;
+    case "voucher":
+      return <VoucherDetails b={dialog.b} onClose={close} onDone={refresh} />;
+    case "fee":
+      return <CancelFee b={dialog.b} onClose={close} onDone={refresh} />;
+    case "add":
+      return data ? <AddBooking c={c} data={data} item={dialog.item} onClose={close} onDone={refresh} /> : null;
+    default:
+      return null;
+  }
 }
 
 function ConfirmBooking({ b, documents, onClose, onDone }: { b: SupplierBooking; documents: boolean; onClose: () => void; onDone: () => void }) {
@@ -692,95 +651,6 @@ function AddBooking({
           {c.channel === "b2b" && <span className="text-xs text-muted">{t("B2B trip: never write traveller names here.")}</span>}
         </label>
         <p className="text-xs text-muted">{t("For an item of the proposal, empty fields take the item's date, nights, pax and net cost.")}</p>
-      </div>
-    </FormDrawer>
-  );
-}
-
-
-// AA-1075 (bk-12): the time and points the agency's voucher prints; never traveller names.
-function VoucherDetails({ b, onClose, onDone }: { b: SupplierBooking; onClose: () => void; onDone: () => void }) {
-  const t = useT(MSG);
-  const [time, setTime] = useState(b.service_time ?? "");
-  const [pickup, setPickup] = useState(b.pickup_point ?? "");
-  const [dropoff, setDropoff] = useState(b.dropoff_point ?? "");
-  const [note, setNote] = useState(b.voucher_note ?? "");
-  const changed = useChanged({ time, pickup, dropoff, note });
-  const save = useMutation({
-    mutationFn: () =>
-      supplierBookingsApi.update(b.id, {
-        service_time: time || null,
-        pickup_point: pickup.trim() || null,
-        dropoff_point: dropoff.trim() || null,
-        voucher_note: note.trim() || null,
-      }),
-    onSuccess: () => {
-      onDone();
-      onClose();
-    },
-  });
-  return (
-    <FormDrawer
-      open
-      onClose={onClose}
-      title={t("Voucher details · {0}", b.code)}
-      onSubmit={() => save.mutate()}
-      busy={save.isPending}
-      dirty={changed}
-      error={save.isError ? errorText(save.error) : null}
-    >
-      <div className="flex flex-col gap-4">
-        <p className="text-type-small text-muted">{t("Printed on the agency's voucher. Never write traveller names here.")}</p>
-        <Field label={t("Time (local)")}>
-          <Input type="time" value={time} onChange={(e) => setTime(e.target.value)} />
-        </Field>
-        <Field label={t("Pick-up point")}>
-          <Input value={pickup} maxLength={200} onChange={(e) => setPickup(e.target.value)} placeholder={t("e.g. hotel lobby")} />
-        </Field>
-        <Field label={t("Drop-off point")}>
-          <Input value={dropoff} maxLength={200} onChange={(e) => setDropoff(e.target.value)} />
-        </Field>
-        <Field label={t("Note on the voucher")}>
-          <Textarea value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
-        </Field>
-      </div>
-    </FormDrawer>
-  );
-}
-
-// AA-1075 (bk-14): what the supplier charges for the cancel; the profit pages count it until its bill is approved.
-function CancelFee({ b, onClose, onDone }: { b: SupplierBooking; onClose: () => void; onDone: () => void }) {
-  const t = useT(MSG);
-  const [fee, setFee] = useState(b.supplier_cancel_fee ?? "");
-  const [currency, setCurrency] = useState(b.supplier_cancel_fee_currency ?? b.net_currency ?? "USD");
-  const changed = useChanged({ fee, currency });
-  const save = useMutation({
-    mutationFn: () => agencyOpsApi.supplierCancelFee(b.id, fee.trim() || null, fee.trim() ? currency : null),
-    onSuccess: () => {
-      onDone();
-      onClose();
-    },
-  });
-  return (
-    <FormDrawer
-      open
-      onClose={onClose}
-      title={t("Supplier's cancellation fee · {0}", b.code)}
-      onSubmit={() => save.mutate()}
-      busy={save.isPending}
-      dirty={changed}
-      error={save.isError ? errorText(save.error) : null}
-    >
-      <div className="flex flex-col gap-4">
-        <p className="text-type-small text-muted">{t("What the supplier charges for this cancel. Leave it empty when it charges nothing.")}</p>
-        <div className="grid grid-cols-[1fr_120px] gap-3">
-          <Field label={t("Fee")}>
-            <Input inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} />
-          </Field>
-          <Field label={t("Currency")}>
-            <Input value={currency} maxLength={3} onChange={(e) => setCurrency(e.target.value.toUpperCase())} />
-          </Field>
-        </div>
       </div>
     </FormDrawer>
   );

@@ -83,7 +83,8 @@ export function ProposalsTab({ c }: { c: TripCaseDetail }) {
         const v = row.original;
         // Discard follows the API's own rule (versions._editable): any unsent, unapproved version, including an
         // older draft shown as "superseded" once a later version went out.
-        const discardable = !v.is_sent_to_customer && !v.is_approved;
+        // AA-1319: left out when it cannot run (a sent or approved version is kept; so is every version of a closed case).
+        const discardable = canWrite && !closed && !v.is_sent_to_customer && !v.is_approved;
         const label = `${c.code} V${v.version_number}`;
         // Stop the row click so an action never also opens the builder.
         return (
@@ -91,21 +92,18 @@ export function ProposalsTab({ c }: { c: TripCaseDetail }) {
             <IconButton title={t("Preview")} label={t("Preview {0}", label)} onClick={() => router.push(`${builderHref(v.version_number)}/preview`)}>
               <Eye size={14} />
             </IconButton>
-            {canWrite && (
-              <>
-                <IconButton
-                  tone="danger"
-                  title={!discardable ? t("A sent or approved version is kept") : closed ? t("The case is closed") : t("Discard draft")}
-                  label={t("Discard draft {0}", label)}
-                  disabled={!discardable || closed}
-                  onClick={() => {
-                    discard.reset();
-                    setAction({ kind: "discard", n: v.version_number });
-                  }}
-                >
-                  <Trash2 size={14} />
-                </IconButton>
-              </>
+            {discardable && (
+              <IconButton
+                tone="danger"
+                title={t("Discard draft")}
+                label={t("Discard draft {0}", label)}
+                onClick={() => {
+                  discard.reset();
+                  setAction({ kind: "discard", n: v.version_number });
+                }}
+              >
+                <Trash2 size={14} />
+              </IconButton>
             )}
           </div>
         );
