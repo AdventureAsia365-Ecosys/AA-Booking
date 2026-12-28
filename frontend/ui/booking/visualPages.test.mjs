@@ -57,7 +57,7 @@ test("slugs are unique and file-name safe; staff pages render the kit frame", ()
 test("changed-pages: a folder touches its pages, shared files every page, a backend file none", () => {
   // AA-1325: the hotels folder holds the list and the hotel page.
   assert.deepEqual(changedSlugs(["frontend/app/(staff)/hotels/page.tsx"]), ["hotel", "hotels"]);
-  assert.deepEqual(changedSlugs(["frontend/app/(staff)/agency-billing/invoices/[ref]/page.tsx"]), ["agency-invoice", "agency-settlement"]);
+  assert.deepEqual(changedSlugs(["frontend/app/(staff)/agency-billing/invoices/[ref]/page.tsx"]), ["agency-invoice", "agency-invoice-paid", "agency-settlement"]);
   assert.deepEqual(
     changedSlugs(["frontend/app/(staff)/suppliers/_parts/SupplierForm.tsx"]),
     PAGES.filter((p) => p.route.startsWith("/suppliers")).map((p) => p.slug).sort(),

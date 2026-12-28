@@ -259,6 +259,10 @@ def test_the_invoice_routes_hide_supplier_names_without_supply_read(monkeypatch:
     async def list_invoices(_conn: Any, **_: Any) -> dict[str, Any]:
         return {"items": [{"id": INV, "terms_basis": basis}, {"id": "m", "terms_basis": None}], "total": 2}
 
+    async def status_counts(_conn: Any, **_: Any) -> dict[str, int]:
+        return {"all": 2}
+
+    monkeypatch.setattr(invoices, "status_counts", status_counts)
     monkeypatch.setattr(invoices, "get", get)
     monkeypatch.setattr(invoices, "list_invoices", list_invoices)
     billing_only = replace(FIN, custom_permissions=frozenset({"agency_billing.read"}), role_label="Billing reader")
