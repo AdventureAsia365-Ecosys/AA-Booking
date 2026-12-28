@@ -18,7 +18,7 @@ import { useT } from "@/ui/core/useI18n";
 import { MSG } from "./ContractsWithoutTiers.messages";
 
 const LISTED = 5; // the section sits above the suppliers table: a few rows first, all on request
-const REASON_MAX = 500; // the API's own limit
+const REASON_MAX = 500; // technical-constant: ContractPatch.no_tiers_reason max_length (input validation)
 
 type Publishing = { kind: "publish" | "expire"; contract: SupplierContract } | null;
 
