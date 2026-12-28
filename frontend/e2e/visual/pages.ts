@@ -53,11 +53,13 @@ export const PAGES: VisualPage[] = [
     slug: "agency-billing-agency", route: "/agency-billing",
     path: "/agency-billing?tab=invoices&tenant=a1b2c3d4-e5f6-4a7b-8c9d-ab10cdef001a", auth: "staff",
   },
+  { slug: "agency-billing-drafts", route: "/agency-billing", path: "/agency-billing?status=draft", auth: "staff" }, // AA-1321: selection
   { slug: "agency-billing-payments", route: "/agency-billing", path: "/agency-billing?tab=payments", auth: "staff" },
   { slug: "agency-billing-agencies", route: "/agency-billing", path: "/agency-billing?tab=agencies", auth: "staff" },
   { slug: "agency-billing-settings", route: "/agency-billing", path: "/agency-billing?tab=settings", auth: "staff" },
   { slug: "agency-billing-clauses-to-approve", route: "/agency-billing", path: "/agency-billing?tab=settings&clauses=to_approve", auth: "staff" },
   { slug: "agency-invoice", route: "/agency-billing/invoices/[ref]", path: "/agency-billing/invoices/AAS-2026-000001", auth: "staff" },
+  { slug: "agency-invoice-paid", route: "/agency-billing/invoices/[ref]", path: "/agency-billing/invoices/AAS-2026-000900", auth: "staff" },
   { slug: "agency-settlement", route: "/agency-billing/invoices/[ref]", path: "/agency-billing/invoices/AAT-2026-000001", auth: "staff" },
   { slug: "audit-log", route: "/audit-log", path: "/audit-log", auth: "staff" },
   { slug: "b2b-desk", route: "/b2b-desk", path: "/b2b-desk", auth: "staff" },

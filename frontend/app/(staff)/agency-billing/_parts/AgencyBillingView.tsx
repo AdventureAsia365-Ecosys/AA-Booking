@@ -2,7 +2,9 @@
 // app/(staff)/agency-billing/_parts/AgencyBillingView.tsx — Operations → Agency billing (AA-1037 R4, bk-041 / bk-042;
 // root ADR 0019 d9, b14 / b16 / b17). Every invoice from AA to an agency: the software fee (AAS- numbers) and the tour
 // settlement (AAT- numbers). Four tabs (URL key `tab`):
-//   Invoices   GET /agency-invoices (kind, status, q, tenant_id), paged on the server; "Run drafts" queues a draft job
+//   Invoices   GET /agency-invoices (kind, status, q, tenant_id), paged on the server. AA-1321: the status chips carry
+//              the API's counts (the total of the list each opens), and the Draft list has "Issue selected"
+//              (IssueSelected.tsx: one confirm, then one invoice at a time). "Run drafts" queues a draft job
 //              for a month; "Export for accountant" downloads the invoices or payments of a period as CSV (AA-1037
 //              extras G5). `?tenant=<CIS tenant uuid>` (the CIS Tenant 360 "Open in Booking" link) shows one agency's
 //              invoices, with a removable chip naming the agency (ui/booking/agencyFilter.ts).
@@ -28,15 +30,14 @@ import {
   type AgencyInvoice,
   type AgencyPayment,
   type BillingStatusRow,
+  type InvoiceCounts,
   type InvoiceKind,
-  paymentRecorder,
 } from "@/lib/api/agencyBilling";
 import { PAGE_SIZES, useOffsetPage } from "@/lib/useOffsetPage";
 import { agencyFilterLabel, tenantFilter } from "@/ui/booking/agencyFilter";
 import {
   Button,
   ChipButton,
-  ConfirmDialog,
   DataTable,
   DateField,
   DateText,
@@ -47,23 +48,25 @@ import {
   Money,
   PageFrame,
   Section,
+  SegmentedControl,
   Select,
   Tabs,
   useCan,
-  useStaff,
   useToast,
   useUrlFilters,
 } from "@/ui";
 import { LIST_TABS } from "@/ui/booking/listTabs";
 import { BillingSettings } from "./BillingSettings";
+import { IssueSelected } from "./IssueSelected";
+import { PaymentDecidedBy, PaymentDecision, PaymentRecordedBy, usePaymentDecision } from "./PaymentDecision";
 import { HealthPill, InvoiceStatusPill, PaymentStatusPill, errorText, thisMonth } from "./shared";
 import { useLang, useT } from "@/ui/core/useI18n";
 import { CurrencyNotEnabled } from "@/ui/core/CurrencySelect";
 import { isCurrencyEnabled } from "@/ui/core/currency";
+import { useEnabledCurrencies } from "@/ui/core/useEnabledCurrencies";
 import { Phrase } from "@/ui/local/Phrase";
 import { useTx } from "@/ui/local/useTx";
 import { MSG } from "./AgencyBillingView.messages";
-import { useSelfApproval } from "@/lib/useSelfApproval";
 
 const TABS = [
   { key: "invoices", label: "Invoices" },
@@ -177,15 +180,24 @@ function PeriodText({ inv }: { inv: AgencyInvoice }) {
   return <span className="whitespace-nowrap">{invoiceScope(inv, tx, lang)}</span>;
 }
 
+/** The link of an invoice row: its number, or for a draft what it is ("Draft · Software fee · October 2026"), so the
+ * rows and links of a list of drafts can be told apart (AA-1321). */
+function InvoiceLink({ inv }: { inv: AgencyInvoice }) {
+  const lang = useLang();
+  const tx = useTx();
+  const draft = () => [tx("Draft"), tx(KIND_LABEL[inv.invoice_kind]), invoiceScope(inv, tx, lang)].join(" · ");
+  return (
+    <Link href={`/agency-billing/invoices/${inv.number ?? inv.id}`} className={`font-semibold ${inv.number ? "whitespace-nowrap" : "inline-block min-w-[180px]"}`}>
+      {inv.number ?? draft()}
+    </Link>
+  );
+}
+
 const INVOICE_COLUMNS: ColumnDef<AgencyInvoice, unknown>[] = [
   {
     id: "number",
     header: "Invoice",
-    cell: ({ row }) => (
-      <Link href={`/agency-billing/invoices/${row.original.number ?? row.original.id}`} className="font-semibold whitespace-nowrap">
-        {row.original.number ?? <Phrase text="Draft" />}
-      </Link>
-    ),
+    cell: ({ row }) => <InvoiceLink inv={row.original} />,
   },
   { id: "agency", header: "Agency", cell: ({ row }) => row.original.agency_name },
   { id: "kind", header: "Kind", cell: ({ row }) => <Phrase text={KIND_LABEL[row.original.invoice_kind]} /> },
@@ -214,6 +226,52 @@ const INVOICE_COLUMNS: ColumnDef<AgencyInvoice, unknown>[] = [
   },
 ];
 
+/** AA-1321: the counts of the last answer for the same kind, agency and search, so the numbers stay on the chips while
+ * another status loads. Undefined before the first answer and with an older API (chips without numbers). */
+function useKeptCounts(scope: string, latest: InvoiceCounts | undefined): InvoiceCounts | undefined {
+  const [kept, setKept] = useState<{ scope: string; counts: InvoiceCounts } | null>(null);
+  if (latest && (kept?.counts !== latest || kept.scope !== scope)) setKept({ scope, counts: latest });
+  return latest ?? (kept?.scope === scope ? kept.counts : undefined);
+}
+
+/** The status chips; the URL key stays `status`, so the links from My work and Today open the same list. */
+function StatusChips({ status, counts, onChange }: { status: string; counts: InvoiceCounts | undefined; onChange: (v: string | null) => void }) {
+  const t = useT(MSG);
+  const chip = (value: keyof InvoiceCounts, label: string) => ({ value, label: counts ? `${label} (${counts[value]})` : label });
+  return (
+    <SegmentedControl
+      appearance="chips"
+      size="sm"
+      label={t("Status")}
+      testId="invoice-status-chips"
+      className="mb-3"
+      options={[
+        chip("all", t("All")),
+        chip("draft", t("Draft")),
+        chip("issued", t("Issued")),
+        chip("overdue", t("Overdue")),
+        chip("waiting", t("Payment waiting")),
+        chip("paid", t("Paid")),
+        chip("void", t("Void")),
+      ]}
+      value={(status || "all") as keyof InvoiceCounts}
+      onChange={(v) => onChange(v === "all" ? null : v)}
+    />
+  );
+}
+
+/** "Issue selected" over the draft list; off while every selected draft is in a currency that is not enabled. */
+function IssueSelectedButton({ rows, onIssue }: { rows: AgencyInvoice[]; onIssue: (rows: AgencyInvoice[]) => void }) {
+  const t = useT(MSG);
+  const enabled = useEnabledCurrencies();
+  const none = !rows.some((r) => isCurrencyEnabled(r.currency, enabled));
+  return (
+    <Button size="sm" variant="primary" disabled={none} title={none ? t("No selected draft is in an enabled currency") : undefined} onClick={() => onIssue(rows)}>
+      {t("Issue selected")}
+    </Button>
+  );
+}
+
 function InvoicesTab() {
   const t = useT(MSG);
   const tx = useTx();
@@ -226,6 +284,7 @@ function InvoicesTab() {
   const canWrite = useCan("agency_billing.write");
   const [runOpen, setRunOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [issuing, setIssuing] = useState<AgencyInvoice[] | null>(null);
   const list = useQuery({
     queryKey: ["agency-billing", "invoices", kind, status, q, tenant, paging.pageIndex, paging.pageSize],
     queryFn: () =>
@@ -238,6 +297,8 @@ function InvoicesTab() {
         offset: paging.pageIndex * paging.pageSize,
       }),
   });
+  const counts = useKeptCounts(JSON.stringify([kind, tenant, q]), list.data?.counts);
+  const bulk = status === "draft" && canWrite;
   // The chip's agency name: every partner has a billing status row (the Agencies tab reads the same query).
   const agencies = useQuery({ queryKey: ["agency-billing", "status"], queryFn: agencyBillingApi.status, enabled: tenant !== null });
   const agencyName = tenant ? agencyFilterLabel(tenant, agencies.data?.items, list.data?.items) : "";
@@ -251,27 +312,13 @@ function InvoicesTab() {
         </span>
       }
     >
+      <StatusChips status={status} counts={counts} onChange={(v) => set("status", v)} />
       <div className="mb-3 flex flex-wrap gap-3">
         <Field label={t("Kind")}>
           <Select
             value={kind}
             onChange={(e) => set("kind", e.target.value || null)}
             options={[{ value: "", label: t("All kinds") }, { value: "saas", label: tx(KIND_LABEL.saas) }, { value: "settlement", label: tx(KIND_LABEL.settlement) }]}
-          />
-        </Field>
-        <Field label={t("Status")}>
-          <Select
-            value={status}
-            onChange={(e) => set("status", e.target.value || null)}
-            options={[
-              { value: "", label: t("All") },
-              { value: "draft", label: t("Draft") },
-              { value: "issued", label: t("Issued") },
-              { value: "overdue", label: t("Overdue") },
-              { value: "waiting", label: t("Payment waiting") },
-              { value: "paid", label: t("Paid") },
-              { value: "void", label: t("Void") },
-            ]}
           />
         </Field>
         <Field label={t("Search")}>
@@ -287,11 +334,15 @@ function InvoicesTab() {
         )}
       </div>
       <DataTable<AgencyInvoice>
+        // A new filter or page starts with nothing selected: a draft that is no longer on screen is never issued.
+        key={bulk ? JSON.stringify([kind, tenant, q, paging.pageIndex, paging.pageSize]) : "list"}
         searchable={false}
         tableId="agency-invoices"
         data={list.data?.items ?? []}
         columns={INVOICE_COLUMNS}
         getRowId={(r) => r.id}
+        enableSelection={bulk}
+        bulkActions={({ selectedRows }) => <IssueSelectedButton rows={selectedRows} onIssue={setIssuing} />}
         loading={list.isLoading}
         error={list.isError ? errorText(list.error) : null}
         onRetry={() => list.refetch()}
@@ -300,6 +351,14 @@ function InvoicesTab() {
         emptyTitle={t("No agency invoices here")}
         emptyDescription={t("Drafts appear when the monthly jobs run (software fee at the start of a month, settlement for the closed month), or when finance runs them for a month.")}
         tableMinWidth={980}
+      />
+      <IssueSelected
+        rows={issuing}
+        onClose={(issued) => {
+          setIssuing(null);
+          // The issued rows left the draft list: a later page may no longer exist.
+          if (issued > 0 && paging.pageIndex > 0) paging.onChange(0, paging.pageSize);
+        }}
       />
       <RunDraftsModal open={runOpen} onClose={() => setRunOpen(false)} />
       <ExportModal open={exportOpen} onClose={() => setExportOpen(false)} />
@@ -420,33 +479,11 @@ function PaymentsTab() {
   // AA-1159: "me" = only the payments I may approve (not recorded by me), the view the My work tile counts.
   const approvable = get("approvable") === "me" ? "me" : undefined;
   const paging = useOffsetPage();
-  const me = useStaff();
-  const self = useSelfApproval(); // AA-1158
-  const canApprove = useCan("agency_payment.approve");
-  const toast = useToast();
-  const qc = useQueryClient();
-  const [rejecting, setRejecting] = useState<AgencyPayment | null>(null);
+  const { decisions, dialog } = usePaymentDecision();
   const list = useQuery({
     queryKey: ["agency-billing", "payments", state, approvable, paging.pageIndex, paging.pageSize],
     queryFn: () =>
       agencyBillingApi.payments({ state, approvable, limit: paging.pageSize, offset: paging.pageIndex * paging.pageSize }),
-  });
-  const approve = useMutation({
-    mutationFn: (p: AgencyPayment) => agencyBillingApi.approve(p.id),
-    onSuccess: () => {
-      toast.success(t("Payment approved"));
-      qc.invalidateQueries({ queryKey: ["agency-billing"] });
-    },
-    onError: (e) => toast.error(errorText(e)),
-  });
-  const reject = useMutation({
-    mutationFn: ({ p, reason }: { p: AgencyPayment; reason: string }) => agencyBillingApi.reject(p.id, reason),
-    onSuccess: () => {
-      toast.success(t("Payment rejected"));
-      setRejecting(null);
-      qc.invalidateQueries({ queryKey: ["agency-billing"] });
-    },
-    onError: (e) => toast.error(errorText(e)),
   });
   const columns: ColumnDef<AgencyPayment, unknown>[] = [
     {
@@ -463,26 +500,21 @@ function PaymentsTab() {
     { id: "received", header: t("Received"), cell: ({ row }) => <DateText value={row.original.received_on} /> },
     { id: "method", header: t("Method"), cell: ({ row }) => tx(AGENCY_PAYMENT_METHOD_LABEL[row.original.method]) },
     { id: "document", header: t("Evidence"), cell: ({ row }) => row.original.document_ref },
-    { id: "by", header: t("Recorded by"), cell: ({ row }) => paymentRecorder(row.original) },
-    { id: "status", header: t("Status"), cell: ({ row }) => <PaymentStatusPill status={row.original.status} /> },
+    { id: "by", header: t("Recorded by"), cell: ({ row }) => <PaymentRecordedBy payment={row.original} /> },
+    {
+      id: "status",
+      header: t("Status"),
+      cell: ({ row }) => (
+        <span className="flex flex-col items-start gap-1">
+          <PaymentStatusPill status={row.original.status} />
+          <PaymentDecidedBy payment={row.original} />
+        </span>
+      ),
+    },
     {
       id: "actions",
       header: "",
-      cell: ({ row }) => {
-        const p = row.original;
-        if (!canApprove || p.status !== "recorded") return null;
-        if (p.recorded_by === me.cis_user_id && !self.approve) return <span className="text-type-caption text-muted">{t("Another person approves")}</span>;
-        if (p.recorded_by === me.cis_user_id) {
-          // AA-1158: the business owner approves a payment she recorded (flagged); a rejection stays two-person.
-          return <Button size="sm" variant="primary" disabled={approve.isPending} title={t("Recorded as a business-owner self-approval")} onClick={() => approve.mutate(p)}>{t("Approve")}</Button>;
-        }
-        return (
-          <span className="flex gap-2">
-            <Button size="sm" variant="primary" disabled={approve.isPending} onClick={() => approve.mutate(p)}>{t("Approve")}</Button>
-            <Button size="sm" variant="ghost" onClick={() => setRejecting(p)}>{t("Reject")}</Button>
-          </span>
-        );
-      },
+      cell: ({ row }) => <PaymentDecision payment={row.original} on={decisions} />,
     },
   ];
   return (
@@ -526,17 +558,7 @@ function PaymentsTab() {
         emptyDescription={t("A payment is recorded on an issued invoice; it counts only once a second person approves it.")}
         tableMinWidth={1100}
       />
-      <ConfirmDialog
-        open={rejecting !== null}
-        onClose={() => setRejecting(null)}
-        onConfirm={(reason) => rejecting && reject.mutate({ p: rejecting, reason })}
-        title={t("Reject payment")}
-        message={t("The payment will not count. Say why (for example: not on the bank statement).")}
-        confirmLabel={t("Reject")}
-        destructive
-        reason={{ label: t("Reason"), required: true, maxLength: 500 }}
-        busy={reject.isPending}
-      />
+      {dialog}
     </Section>
   );
 }

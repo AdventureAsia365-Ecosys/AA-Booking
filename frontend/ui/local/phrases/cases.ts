@@ -6,6 +6,8 @@
 import "@/app/(staff)/agency-billing/_parts/AgencyBillingView.messages";
 import "@/app/(staff)/agency-billing/_parts/BillingSettings.messages";
 import "@/app/(staff)/agency-billing/_parts/EntityChanges.messages";
+import "@/app/(staff)/agency-billing/_parts/IssueSelected.messages";
+import "@/app/(staff)/agency-billing/_parts/PaymentDecision.messages";
 import "@/app/(staff)/agency-billing/_parts/TermsSection.messages";
 import "@/app/(staff)/agency-billing/_parts/TermsBasisNote.messages";
 import "@/app/(staff)/agency-billing/_parts/shared.messages";

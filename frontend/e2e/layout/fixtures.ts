@@ -89,6 +89,8 @@ import type {
   DraftRun,
   InvoiceKind,
   Page as AgencyBillingPage,
+  InvoiceCounts,
+  InvoicePage,
   Summary as AgencyBillingSummary,
   TaxRule,
   TermsBasis,
@@ -2173,6 +2175,7 @@ function agencyInvoice(i: number): AgencyInvoice {
     issued_on: status === "draft" ? null : "2026-10-01",
     due_date: status === "draft" ? null : overdue ? "2026-10-14" : "2026-10-31",
     issued_by: status === "draft" ? null : "u-002",
+    issued_at: status === "draft" ? null : EARLIER,
     e_invoice_no: status === "paid" ? `DEMO-EINV-${pad(n, 4)}` : null,
     staff_note: null,
     void_reason: status === "void" ? "Billed twice for the same month; the corrected invoice replaces it" : null,
@@ -2217,9 +2220,23 @@ function agencyPayment(i: number): AgencyPayment {
     // Row 4 was recorded by the signed-in admin: "Another person approves" instead of the buttons.
     recorded_by: i === 3 ? "u-layout" : `u-${pad((i % 4) + 1, 3)}`,
     recorded_at: EARLIER,
-    approved_by: status === "approved" ? "u-003" : null,
-    rejected_by: status === "rejected" ? "u-003" : null,
-    reject_reason: status === "rejected" ? "Not on the bank statement of the received date" : null,
+    ...decided(status),
+  };
+}
+
+/** AA-1321: who decided a payment, by name, and when. */
+function decided(status: AgencyPaymentStatus): Pick<AgencyPayment,
+  "approved_by" | "approved_by_name" | "approved_at" | "rejected_by" | "rejected_by_name" | "rejected_at" | "reject_reason" | "owner_self_approved"> {
+  const approved = status === "approved", rejected = status === "rejected";
+  return {
+    approved_by: approved ? "cog:invented-checker" : null,
+    approved_by_name: approved ? "Marlow Checker" : null,
+    approved_at: approved ? "2026-10-13T02:15:00Z" : null,
+    rejected_by: rejected ? "cog:invented-checker" : null,
+    rejected_by_name: rejected ? "Marlow Checker" : null,
+    rejected_at: rejected ? "2026-10-13T02:15:00Z" : null,
+    reject_reason: rejected ? "Not on the bank statement of the received date" : null,
+    owner_self_approved: false,
   };
 }
 
@@ -2271,9 +2288,8 @@ function agencyInvoiceDetail(ref: string): AgencyInvoiceDetail {
     amount: settlement ? "385350000" : "299.00",
     status,
     recorded_by: by,
-    approved_by: status === "approved" ? "u-003" : null,
-    rejected_by: status === "rejected" ? "u-003" : null,
-    reject_reason: status === "rejected" ? "Not on the bank statement of the received date" : null,
+    recorded_by_name: "Wren Recorder",
+    ...decided(status),
   });
   if (draft) {
     return {
@@ -2285,6 +2301,13 @@ function agencyInvoiceDetail(ref: string): AgencyInvoiceDetail {
       issued_on: null,
       due_date: null,
       issued_by: null,
+      issued_at: null,
+      issuer: null,
+      bill_to: null,
+      footer_wording: null,
+      tax_rate: "0",
+      tax_amount: "0",
+      subtotal: base.total,
       e_invoice_no: null,
       paid: "0",
       waiting: "0",
@@ -2294,9 +2317,32 @@ function agencyInvoiceDetail(ref: string): AgencyInvoiceDetail {
       reminders: [],
     };
   }
+  // AA-1321: AAS-2026-000900 is paid (one payment approved by a second person, one self-approved by the business owner
+  // whose name is not in the directory); AAS-2026-000901 is paid with a zero total, so no payment was needed.
+  if (ref === "AAS-2026-000900" || ref === "AAS-2026-000901") {
+    const zero = ref.endsWith("1");
+    return {
+      ...base,
+      number: ref,
+      status: "paid",
+      ...(zero ? { subtotal: "0.00", tax_amount: "0.00", total: "0.00" } : {}),
+      paid: zero ? "0" : base.total,
+      waiting: "0",
+      balance: "0",
+      overdue_days: 0,
+      issued_by_name: "Wren Recorder",
+      lines,
+      payments: zero ? [] : [
+        { ...pay(0, "approved", "cog:invented-recorder"), amount: "1000.00" },
+        { ...pay(1, "approved", "cog:invented-owner"), recorded_by_name: null, approved_by: "cog:invented-owner", approved_by_name: null, owner_self_approved: true },
+      ],
+      reminders: [],
+    };
+  }
   return {
     ...base,
     number: ref,
+    issued_by_name: "Wren Recorder",
     status: "issued",
     overdue_days: 9,
     due_date: "2026-10-14",
@@ -2873,8 +2919,17 @@ export function answer(method: string, path: string, query: URLSearchParams): Fi
   if (p === "agency-invoices/summary") return ok(AB_SUMMARY);
   if (p === "agency-invoices") {
     const tenant = query.get("tenant_id");
-    const rows = range(ROWS * 3).map(agencyInvoice).filter((r) => !tenant || r.party_tenant_id === tenant);
-    return ok({ items: rows.slice(0, ROWS), total: tenant ? rows.length : 47 } satisfies AgencyBillingPage<AgencyInvoice>);
+    const kind = query.get("kind"), status = query.get("status") || "all";
+    // AA-1321: like the API, `counts` honours the agency and the kind, never the status.
+    const rows = range(47).map(agencyInvoice).filter((r) => (!tenant || r.party_tenant_id === tenant) && (!kind || r.invoice_kind === kind));
+    const of = (s: string) => rows.filter((r) =>
+      s === "all" || (s === "overdue" ? r.overdue_days > 0 : s === "waiting" ? Number(r.waiting) > 0 : r.status === s));
+    const counts: InvoiceCounts = {
+      all: of("all").length, draft: of("draft").length, issued: of("issued").length, overdue: of("overdue").length,
+      waiting: of("waiting").length, paid: of("paid").length, void: of("void").length,
+    };
+    const offset = Number(query.get("offset") || 0), limit = Number(query.get("limit") || 25);
+    return ok({ items: of(status).slice(offset, offset + limit), total: of(status).length, counts } satisfies InvoicePage);
   }
   if (at(0) === "agency-invoices" && seg.length === 2) return ok(agencyInvoiceDetail(at(1)));
   if (p === "agency-payments") {
