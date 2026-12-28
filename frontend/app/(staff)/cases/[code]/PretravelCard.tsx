@@ -5,7 +5,7 @@
 // bookings to reconfirm before the start (T-N, the Pricing > Policy value supplier_reconfirm_days), each with a
 // Reconfirm action (ops.write; audited). Kept out of SuppliersTab.tsx (file size limit).
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CheckCheck } from "lucide-react";
 import { ApiError } from "@/lib/api/client";
 import { supplierBookingsApi, type SupplyBlocker } from "@/lib/api/supplierBookings";
@@ -13,6 +13,7 @@ import type { TripCaseDetail } from "@/lib/api/types";
 import { Button, DateText, Pill, Section, useToast } from "@/ui";
 import { useT } from "@/ui/core/useI18n";
 import { MSG } from "./PretravelCard.messages";
+import { useCaseReadiness } from "./useCaseReadiness";
 
 // The sentence of each blocker kind, by message key ({0} = the line ref, booking code or item position).
 const KIND_KEY: Record<SupplyBlocker["kind"], keyof typeof MSG.en> = {
@@ -32,10 +33,7 @@ export function PretravelCard({ c, canWrite, sold }: { c: TripCaseDetail; canWri
   const qc = useQueryClient();
   const toast = useToast();
   const b2b = c.channel === "b2b" && sold;
-  // The tab's supplier bookings (shared cache): each change there reads the readiness again.
-  const bookings = useQuery({ queryKey: ["supplier-bookings", c.code], queryFn: () => supplierBookingsApi.forCase(c.code) });
-  const key = ["trip-readiness", c.code, bookings.dataUpdatedAt];
-  const q = useQuery({ queryKey: key, queryFn: () => supplierBookingsApi.readiness(c.code), enabled: b2b });
+  const { readiness: q } = useCaseReadiness(c.code, b2b);
   const reconfirm = useMutation({
     mutationFn: (id: string) => supplierBookingsApi.reconfirm(id),
     onSuccess: (b) => {
