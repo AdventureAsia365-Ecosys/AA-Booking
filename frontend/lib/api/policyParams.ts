@@ -213,9 +213,14 @@ export function textToValue(text: string, type: ParamType): ParamValue | null {
   if (type === "month_days") return parts.every((p) => /^\d{2}-\d{2}$/.test(p)) ? parts : null;
   if (FREE_LISTS.has(type)) return parts;
   if (type === "code") return t || null;
-  if (type === "integers") return parts.length && parts.every((p) => /^\d+$/.test(p)) ? parts.map(Number) : null;
+  if (type === "integers") return wholeNumbers(parts);
   if (type === "amount_map" || type === "currency_map") return textToMap(parts, type);
   return null;
+}
+
+/** At least one whole number, or null. */
+function wholeNumbers(parts: string[]): number[] | null {
+  return parts.length && parts.every((p) => /^\d+$/.test(p)) ? parts.map(Number) : null;
 }
 
 /** "USD=5, EUR=5" (amount_map: amounts of at most 2 decimals, keys as given: a service type is lower case, AA-1320) or

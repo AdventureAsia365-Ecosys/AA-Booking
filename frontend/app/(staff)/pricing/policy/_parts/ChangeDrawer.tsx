@@ -39,15 +39,21 @@ function valueHint(t: T, p: PolicyParam, cross: string | null): string | undefin
   return parts.length ? parts.join(" ") : undefined;
 }
 
+/** The refusal of a number outside the allowed range; null when inside. */
+function rangeProblem(t: T, p: PolicyParam, value: ParamValue): string | null {
+  const bound = boundProblem(p, value);
+  if (!bound) return null;
+  return (bound === "min" ? t("errMin", p.minimum ?? "") : t("errMax", p.maximum ?? "")) as string;
+}
+
 /** The local refusal of a typed value (shape, closed currency, range, cross bound), in the page's language; null when it
  *  may be sent. */
 function localProblem(t: T, p: PolicyParam, value: ParamValue | null, closed: string[], other: ParamValue | null | undefined,
   cross: string | null): string | null {
   if (value === null) return t(ONE_BOX.has(p.type) ? "invalidValue" : "incompleteValue") as string;
   if (closed.length) return t("errCurrencyClosed", closed.join(", ")) as string;
-  const bound = boundProblem(p, value);
-  if (bound === "min") return t("errMin", p.minimum ?? "") as string;
-  if (bound === "max") return t("errMax", p.maximum ?? "") as string;
+  const outside = rangeProblem(t, p, value);
+  if (outside) return outside;
   if (p.cross_bound && cross && !crossHolds(p.cross_bound.relation, value, other)) return t("errCross", cross) as string;
   return null;
 }
