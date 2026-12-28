@@ -1101,3 +1101,19 @@ tables without a policy and why are in the file header. A new agency table witho
 functions (`departure_seat_usage`, `departure_allotment_usage`, `supply_rooms_booked`, `supply_rooms_held`,
 `supply_seats_booked`) lift the scope for one query, put it back and answer totals only. They are the only place where an
 agency session counts another agency's rows: count shared stock through them, never through a new cross-agency query.
+
+### `bk-112` (AA-1475: retention windows of notifications, trip case text and audit values — needs `bk-050`, `bk-109`)
+
+A **contract** file (MIG-4; the code PR raises readiness to it). It redacts nothing and starts no job. Version 1 of
+seven pricing policy parameters, section `retention` (administrator approval): `retention_notification_read_days`
+(90), `retention_notification_unread_days` (180), `retention_case_text_days` (365), `retention_audit_redact_days`
+(730) and the dry-run switches `retention_notifications_dry_run`, `retention_case_text_dry_run`,
+`retention_audit_dry_run` (all on). Six functions hold the rules once, for the guards and the jobs:
+`retention_policy_value`, `retention_cutoff`, `retention_case_last_change` (trip end, case, versions, supplier bookings),
+`retention_case_settled` (closed or never sold, no draft / issued agency invoice, no received / approved supplier
+bill), `retention_audit_in_scope` (a closed list of trip case and trip check edits; never money or an approval) and
+`retention_redact_kind` (the GUC `booking.retention_redact` must name a **running** `bk_retention_case_text` or
+`bk_retention_audit_redact` job whose dry-run switch is off, with no tenant or agency bound; else 42501).
+`audit_logs_erase_guard` and `trip_case_status_history_erase_guard` keep the tenant and subject paths and gain the
+retention path: only rows in scope and past the window in force (audit marker `{"redacted": "retention"}`). No new
+table, column or table grant.
