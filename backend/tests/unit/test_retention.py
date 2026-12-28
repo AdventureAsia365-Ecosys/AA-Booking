@@ -21,9 +21,12 @@ from app.pricing import policy_values
 from app.retention import archive, jobs, redact, runner
 from app.retention.policy import (
     ARCHIVE_BUCKET_DISPLAY,
+    AUDIT_SPEC,
+    CASE_TEXT_SPEC,
     INBOX_SPEC,
     JOB_SPEC,
     KINDS,
+    NOTIFICATIONS_SPEC,
     archive_bucket,
     resolve,
     spec_for,
@@ -37,7 +40,8 @@ from tests.unit.fakes import POLICY_FRAGMENT, ScriptedConn, policy_rows, seed_va
 
 
 def seeded(spec: Any) -> Any:
-    return with_windows(spec, seed_values(*spec.window_keys()))
+    switch = {spec.dry_run_key: True} if spec.dry_run_key else {}
+    return with_windows(spec, {**seed_values(*spec.window_keys()), **switch})
 
 
 def test_windows_match_the_approved_retention_table() -> None:
@@ -50,7 +54,18 @@ def test_windows_match_the_approved_retention_table() -> None:
     assert [p.archive for p in JOB_SPEC.parts] == [True, True]
     assert seeded(INBOX_SPEC).windows() == {"payload_pii": 90}
     assert INBOX_SPEC.action == "redact" and not any(p.archive for p in INBOX_SPEC.parts)
-    assert KINDS == ("bk_retention_job", "bk_retention_inbox_redact")
+    assert KINDS == (
+        "bk_retention_job",
+        "bk_retention_inbox_redact",
+        "bk_retention_notifications",
+        "bk_retention_case_text",
+        "bk_retention_audit_redact",
+    )
+    # AA-1475: the windows approved on 28/12/2026; nothing of them is archived.
+    assert seeded(NOTIFICATIONS_SPEC).windows() == {"read": 90, "unread": 180}
+    assert seeded(CASE_TEXT_SPEC).windows() == {"case_text": 365}
+    assert seeded(AUDIT_SPEC).windows() == {"trip_case_values": 730}
+    assert not any(p.archive for s in (NOTIFICATIONS_SPEC, CASE_TEXT_SPEC, AUDIT_SPEC) for p in s.parts)
     with pytest.raises(ValueError, match="unknown retention kind"):
         spec_for("bk_nope")
 
@@ -351,24 +366,24 @@ async def test_daily_schedule_queues_each_kind_once_per_utc_day_after_the_hour()
 
     assert await hook(pool) == [] and pool.inserts == []  # before the hour
     clock["now"] = datetime(2026, 10, 16, jobs.SCHEDULE_UTC_HOUR, 0, tzinfo=UTC)
-    assert await hook(pool) == ["job-1", "job-2"]
+    assert await hook(pool) == [f"job-{n + 1}" for n in range(len(KINDS))]
     kinds = [a[0] for a in pool.inserts]
     payloads = [json.loads(a[1]) for a in pool.inserts]
     keys = [a[2] for a in pool.inserts]
-    assert kinds == list(KINDS) and payloads == [{"trigger": "schedule"}] * 2
+    assert kinds == list(KINDS) and payloads == [{"trigger": "schedule"}] * len(KINDS)
     assert keys == [jobs.schedule_key(k, date(2026, 10, 16)) for k in KINDS]
-    assert [a[3] for a in pool.inserts] == [jobs.MAX_ATTEMPTS] * 2  # never retried (no progress column yet)
-    assert await hook(pool) == [] and len(pool.inserts) == 2  # same day: no further INSERT
+    assert [a[3] for a in pool.inserts] == [jobs.MAX_ATTEMPTS] * len(KINDS)  # never retried (no progress column yet)
+    assert await hook(pool) == [] and len(pool.inserts) == len(KINDS)  # same day: no further INSERT
     clock["now"] = datetime(2026, 10, 17, jobs.SCHEDULE_UTC_HOUR + 1, tzinfo=UTC)
     await hook(pool)
-    assert len(pool.inserts) == 4
+    assert len(pool.inserts) == 2 * len(KINDS)
 
 
 @pytest.mark.asyncio
 async def test_a_second_worker_finds_the_days_jobs_already_queued() -> None:
     pool = FakePool(conflict=True)
     hook = jobs.DailySchedule(now=lambda: datetime(2026, 10, 16, 23, tzinfo=UTC))
-    assert await hook(pool) == [] and len(pool.inserts) == 2
+    assert await hook(pool) == [] and len(pool.inserts) == len(KINDS)
 
 
 # ── Admin request model ──────────────────────────────────────────────────────
@@ -388,6 +403,36 @@ def test_run_request_defaults_to_a_dry_run_and_a_live_run_needs_max_rows() -> No
             RunRequest(**bad)
     literal = RunRequest.model_fields["kind"].annotation.__args__
     assert set(literal) == set(KINDS)
+
+
+# ── The dry-run switch of the AA-1475 kinds ──────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"trigger": "schedule"},
+        {"trigger": "manual", "dry_run": False, "max_rows": 10},
+        {"trigger": "manual_override", "dry_run": False, "max_rows": 10, "older_than": "2026-10-01"},
+    ],
+)
+def test_a_switch_that_is_on_makes_every_run_dry(payload: dict[str, Any]) -> None:
+    prev = {"windows": {"read": 90}, "affected_total": 500}
+    mode, limit, reason = jobs.decide_mode(payload, {"read": 90}, 3, prev, "retention_notifications_dry_run")
+    assert (mode, limit) == ("dry_run", 0) and "retention_notifications_dry_run is on" in reason
+    assert jobs.decide_mode(payload, {"read": 90}, 3, prev)[0] == "live"
+
+
+def test_the_switches_are_seeded_on_and_a_missing_one_stops_the_run() -> None:
+    for spec in (NOTIFICATIONS_SPEC, CASE_TEXT_SPEC, AUDIT_SPEC):
+        assert spec.switched_off  # unresolved: closed
+        windows = {p.window_key: 200 for p in spec.parts}
+        assert with_windows(spec, {**windows, spec.dry_run_key: True}).switched_off
+        assert not with_windows(spec, {**windows, spec.dry_run_key: False}).switched_off
+        for bad in (None, "false", 0):
+            with pytest.raises(policy_values.PolicyUnavailable):
+                with_windows(spec, {**windows, spec.dry_run_key: bad})
+    assert not JOB_SPEC.switched_off and not INBOX_SPEC.switched_off
 
 
 # ── Manual override (AA-825 reopened, S251) ──────────────────────────────────
@@ -517,7 +562,9 @@ def test_last_live_lookup_ignores_override_runs() -> None:
 def test_override_floor_and_cap() -> None:
     # S251: Booking's Dev rows start 14/10/2026, so the CIS 21-day floor would leave nothing to prove the path on.
     assert jobs.OVERRIDE_MIN_AGE_DAYS == 7 and jobs.OVERRIDE_MAX_ROWS == 1_000
-    assert jobs.OVERRIDE_KINDS == KINDS and "prod" not in jobs.OVERRIDE_ENVIRONMENTS
+    # The AA-1475 kinds never leave their window: no override (the bk-112 guards would refuse it anyway).
+    assert jobs.OVERRIDE_KINDS == ("bk_retention_job", "bk_retention_inbox_redact")
+    assert "prod" not in jobs.OVERRIDE_ENVIRONMENTS
 
 
 def test_run_request_accepts_an_override_date() -> None:

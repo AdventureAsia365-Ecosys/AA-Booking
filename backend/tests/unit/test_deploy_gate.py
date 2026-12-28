@@ -47,6 +47,15 @@ GOOD_CLAIMS: dict[str, Any] = {
     "actor": "nghiep",
 }
 
+# Sorted, as the gate's query gets them.
+RETENTION_KINDS = [
+    "bk_retention_audit_redact",
+    "bk_retention_case_text",
+    "bk_retention_inbox_redact",
+    "bk_retention_job",
+    "bk_retention_notifications",
+]
+
 
 class LocalGithub:
     """Stands in for token.actions.githubusercontent.com: a local RSA key, its JWKS and OIDC tokens signed with it."""
@@ -249,7 +258,7 @@ def test_deploy_blocking_kinds_are_the_unreleased_retention_kinds() -> None:
     """AA-993 G5: exactly the kinds the worker fails instead of releasing on shutdown (no progress checkpoint)."""
     from app.retention.jobs import NOT_RELEASED
 
-    assert DEPLOY_BLOCKING_KINDS == NOT_RELEASED == frozenset({"bk_retention_job", "bk_retention_inbox_redact"})
+    assert DEPLOY_BLOCKING_KINDS == NOT_RELEASED == frozenset(RETENTION_KINDS)
     assert DEPLOY_BLOCKING_KINDS <= EXPECTED_SECONDS.keys()
     assert not DEPLOY_BLOCKING_KINDS & DEPLOY_GATE_EXEMPT
 
@@ -274,7 +283,7 @@ async def test_blocking_count_counts_running_and_due_queued_rows_of_the_given_ki
     }
     (sql, args), *_ = conn.calls
     assert "kind = ANY($1::text[])" in sql and "status = 'running'" in sql and "GROUP BY 1, 2" in sql
-    assert args == (["bk_retention_inbox_redact", "bk_retention_job"], 900)
+    assert args == (RETENTION_KINDS, 900)
 
 
 # ── GET /booking/ops/deploy-gate ─────────────────────────────────────────────
@@ -315,13 +324,13 @@ def test_gate_safe_when_only_exempt_kinds_are_active() -> None:
         "by_kind": {},
         "safe_to_deploy": True,
         "exempt_kinds": ["bk_noop_sleep"],
-        "blocking_kinds": ["bk_retention_inbox_redact", "bk_retention_job"],
+        "blocking_kinds": RETENTION_KINDS,
         "blocking_running": {},
         "blocking_due": {},
         "blocked_by": [],
     }
     assert conn.sql("status IN ('queued', 'running')") == [(["bk_noop_sleep"],)]
-    assert conn.sql(BLOCKING_SQL) == [(["bk_retention_inbox_redact", "bk_retention_job"], 900)]
+    assert conn.sql(BLOCKING_SQL) == [(RETENTION_KINDS, 900)]
 
 
 def _active(*rows: dict[str, Any]) -> ScriptedConn:

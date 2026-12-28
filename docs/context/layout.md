@@ -99,7 +99,8 @@ backend/
                            with JOB_TEST_KINDS, AA-993 G4 proof) +
                            metrics.py (backlog sampler, AA-751) + ops_checks.py (S263 in-app job checks -> alerts
                            SNS topic, once per check per UTC day; ledger kind bk_ops_alert)
-  app/retention/           AA-825 retention kinds bk_retention_job / bk_retention_inbox_redact: policy (windows),
+  app/retention/           retention kinds bk_retention_job / _inbox_redact (AA-825) and _notifications / _case_text /
+                           _audit_redact (AA-1475: case_text.py, audit_values.py): policy (windows, dry-run switches),
                            redact (inbox payload PII), archive (S3 JSONL.gz), runner (batched count/delete/redact),
                            jobs (modes, handlers, daily schedule hook, admin status)
   app/routers/retention.py /booking/retention (status), POST /booking/retention/runs (DRY RUN default),

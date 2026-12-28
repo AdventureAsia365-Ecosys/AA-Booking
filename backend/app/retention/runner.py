@@ -6,11 +6,14 @@ use is left for the next run, with a short pause between batches.
 
 - Delete part: for an archived part each batch is written to S3 first; the DELETE runs in the same transaction as the
   row lock and must remove exactly the locked (and archived) rows, or the transaction rolls back.
-- Redact part: each locked row is redacted in Python (``app.retention.redact``) and written back with ``redacted_at``;
-  the UPDATE must touch exactly the locked rows.
+- Redact part: an inbox row is redacted in Python (``app.retention.redact``) and written back with ``redacted_at``; trip
+  case text and audit values (AA-1475) are redacted in SQL (:data:`SQL_REDACTORS`) with ``booking.retention_redact`` set
+  to the job id for that transaction, which is what opens the bk-112 guards. The UPDATE must touch exactly the locked
+  rows.
 
 Rows referenced by a foreign key are never deleted: a ``NOT EXISTS`` per referencing column found in ``pg_constraint``
-(none point at ``booking.job`` today; X6 adds ``parent_job_id``). Never ``VACUUM FULL``.
+(none point at ``booking.job`` today; X6 adds ``parent_job_id``), except the references the spec names as going with the
+row (``Spec.cascades``). Never ``VACUUM FULL``.
 """
 
 from __future__ import annotations
@@ -25,8 +28,8 @@ from typing import Any
 
 import asyncpg
 
-from app.retention import redact
-from app.retention.policy import Part, Spec
+from app.retention import audit_values, case_text, redact
+from app.retention.policy import AUDIT_KIND, CASE_TEXT_KIND, Part, Spec
 
 log = logging.getLogger(__name__)
 
@@ -34,6 +37,9 @@ BATCH_SIZE_MAX = 1_000
 BATCH_STATEMENT_TIMEOUT = "30s"
 OBJECT_KEYS_KEPT = 50  # keys listed in the job result per part (the counts are always exact)
 _INDEX_RE = re.compile(r"\[\d+\]")
+# The kinds redacted by one SQL write per batch, inside the guards' opening (bk-112); other redactions: the inbox.
+SQL_REDACTORS = {CASE_TEXT_KIND: case_text.redact_rows, AUDIT_KIND: audit_values.redact_rows}
+OPEN_GUARD_SQL = "SELECT set_config('booking.retention_redact', $1, true)"
 
 
 class CountMismatch(Exception):
@@ -107,9 +113,14 @@ def _quote_ident(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
 
 
+def ts_sql(spec: Spec, part: Part) -> str:
+    """The timestamp the part's window counts from, on alias ``t``."""
+    return part.ts or f"t.{spec.ts_col}"
+
+
 def predicate(spec: Spec, part: Part, refs: list[tuple[str, str]]) -> str:
     """WHERE clause on alias ``t`` with $1 = cutoff. FK guards only matter for deletes."""
-    clauses = [f"t.{spec.ts_col} < $1", f"({part.where})"]
+    clauses = [f"{ts_sql(spec, part)} < $1", f"({part.where})"]
     if spec.action == "delete":
         for i, (ref_table, ref_col) in enumerate(refs):
             # ref_table comes from format('%I.%I') in pg_constraint, ref_col is quoted: no caller-supplied text.
@@ -119,23 +130,27 @@ def predicate(spec: Spec, part: Part, refs: list[tuple[str, str]]) -> str:
 
 
 def count_sql(spec: Spec, part: Part, refs: list[tuple[str, str]]) -> str:
+    ts = ts_sql(spec, part)
     return (
-        f"SELECT count(*)::bigint AS n, min(t.{spec.ts_col}) AS oldest, max(t.{spec.ts_col}) AS newest "  # noqa: S608
+        f"SELECT count(*)::bigint AS n, min({ts}) AS oldest, max({ts}) AS newest "  # noqa: S608
         f"FROM {spec.table} t WHERE {predicate(spec, part, refs)}"
     )
 
 
 def batch_sql(spec: Spec, part: Part, refs: list[tuple[str, str]], *, after: bool) -> str:
     """$1 cutoff, $2 limit, [$3 last ts, $4 last id]. Locks the rows it returns (skipping rows locked elsewhere)."""
-    if spec.action == "redact":
+    ts = ts_sql(spec, part)
+    if spec.kind in SQL_REDACTORS:
+        extra = ""
+    elif spec.action == "redact":
         extra = ", t.status, t.payload::text AS payload, t.error"
     else:
         extra = ", to_jsonb(t)::text AS doc" if part.archive else ""
-    keyset = f" AND (t.{spec.ts_col}, t.id) > ($3, $4::uuid)" if after else ""
+    keyset = f" AND ({ts}, t.id) > ($3, $4::uuid)" if after else ""
     return (
-        f"SELECT t.{spec.ts_col} AS ts, t.id AS id{extra} FROM {spec.table} t "  # noqa: S608 — fixed fragments
+        f"SELECT {ts} AS ts, t.id AS id{extra} FROM {spec.table} t "  # noqa: S608 — fixed fragments
         f"WHERE {predicate(spec, part, refs)}{keyset} "
-        f"ORDER BY t.{spec.ts_col}, t.id LIMIT $2 FOR UPDATE OF t SKIP LOCKED"
+        f"ORDER BY {ts}, t.id LIMIT $2 FOR UPDATE OF t SKIP LOCKED"
     )
 
 
@@ -192,8 +207,10 @@ async def process_part(
     batch_size: int = BATCH_SIZE_MAX,
     archiver: Any = None,
     pause_s: float = 0.2,
+    job_id: str = "",
 ) -> PartResult:
-    """Deletes or redacts up to ``limit_rows`` candidates of one part, oldest first, into ``res``."""
+    """Deletes or redacts up to ``limit_rows`` candidates of one part, oldest first, into ``res``. ``job_id``: the
+    running job, which a kind of :data:`SQL_REDACTORS` names to the database guards."""
     if part.archive and archiver is None:
         raise ValueError(f"{spec.kind}/{part.name} archives before delete but no archiver was given")
     batch_size = max(1, min(int(batch_size), BATCH_SIZE_MAX))
@@ -211,7 +228,12 @@ async def process_part(
                 rows = await conn.fetch(next_sql, cut, n, cursor[0], cursor[1])
             if not rows:
                 break
-            if spec.action == "redact":
+            if spec.kind in SQL_REDACTORS:
+                await conn.execute(OPEN_GUARD_SQL, job_id)
+                touched, counts = await SQL_REDACTORS[spec.kind](conn, [r["id"] for r in rows])
+                for label, count in counts.items():
+                    res.fields_redacted[label] = res.fields_redacted.get(label, 0) + count
+            elif spec.action == "redact":
                 touched = await _redact_rows(conn, rows, res)
             else:
                 if part.archive:
