@@ -114,6 +114,15 @@ class Spec:
         """Whether the kind's dry-run switch is on (nothing may be written)."""
         return bool(self.dry_run_key) and self.dry_run
 
+    @property
+    def switch_on(self) -> str:
+        """The key of the dry-run switch when it is on, else empty."""
+        return self.dry_run_key if self.switched_off else ""
+
+    def switch_result(self) -> dict[str, bool]:
+        """The job result's entry for the switch (none for a kind without one)."""
+        return {"dry_run_switch": self.dry_run} if self.dry_run_key else {}
+
     def windows(self) -> dict[str, int]:
         return {p.name: p.window_days for p in self.parts}
 

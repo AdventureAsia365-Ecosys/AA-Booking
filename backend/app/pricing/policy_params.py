@@ -668,10 +668,8 @@ PARAMS: dict[str, Param] = {
             minimum=_d("0"),
             maximum=_d("3650"),
         ),
-        *(Param(**spec) for spec in policy_params_retention.SPECS),  # AA-1475 (bk-112)
-        # AA-1158 security, AA-1171 ops, AA-1175 the group-size bands (pax_bands.py)
-        *(Param(**spec) for spec in (*policy_params_security.SPECS, *policy_params_ops.SPECS, *pax_bands.SPECS)),
-        *(Param(**spec) for spec in policy_params_hotels.SPECS),  # AA-1153 (bk-069): hotel contracting
+        *(Param(**spec) for spec in (*policy_params_retention.SPECS, *policy_params_security.SPECS)),
+        *(Param(**spec) for spec in (*policy_params_ops.SPECS, *pax_bands.SPECS, *policy_params_hotels.SPECS)),
         *(Param(**spec) for spec in (*policy_params_supplier_requests.SPECS, *policy_params_agency_billing.SPECS)),
         *(Param(**spec) for spec in policy_params_price_versions.SPECS),  # AA-1446 (bk-102)
     )

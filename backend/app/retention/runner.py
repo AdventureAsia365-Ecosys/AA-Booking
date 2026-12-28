@@ -195,6 +195,19 @@ async def count_part(
     )
 
 
+async def _redact_batch(
+    conn: asyncpg.Connection, spec: Spec, rows: list[asyncpg.Record], res: PartResult, job_id: str
+) -> int:
+    """Redacts the locked rows of one batch, inside its transaction; returns the rows touched."""
+    if spec.kind not in SQL_REDACTORS:
+        return await _redact_rows(conn, rows, res)
+    await conn.execute(OPEN_GUARD_SQL, job_id)
+    touched, counts = await SQL_REDACTORS[spec.kind](conn, [r["id"] for r in rows])
+    for label, count in counts.items():
+        res.fields_redacted[label] = res.fields_redacted.get(label, 0) + count
+    return touched
+
+
 async def process_part(
     conn: asyncpg.Connection,
     spec: Spec,
@@ -228,13 +241,8 @@ async def process_part(
                 rows = await conn.fetch(next_sql, cut, n, cursor[0], cursor[1])
             if not rows:
                 break
-            if spec.kind in SQL_REDACTORS:
-                await conn.execute(OPEN_GUARD_SQL, job_id)
-                touched, counts = await SQL_REDACTORS[spec.kind](conn, [r["id"] for r in rows])
-                for label, count in counts.items():
-                    res.fields_redacted[label] = res.fields_redacted.get(label, 0) + count
-            elif spec.action == "redact":
-                touched = await _redact_rows(conn, rows, res)
+            if spec.action == "redact":
+                touched = await _redact_batch(conn, spec, rows, res, job_id)
             else:
                 if part.archive:
                     rows = same_month_prefix(rows)

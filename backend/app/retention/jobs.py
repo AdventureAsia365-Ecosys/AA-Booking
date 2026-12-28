@@ -192,6 +192,16 @@ def override_max_rows(payload: dict[str, Any]) -> int:
     return max_rows
 
 
+def _manual_mode(payload: dict[str, Any]) -> tuple[str, int, str]:
+    """:func:`decide_mode` for a manual run inside the windows. Pure."""
+    if payload.get("dry_run", True) is not False:
+        return "dry_run", 0, "manual dry run"
+    max_rows = payload.get("max_rows")
+    if not isinstance(max_rows, int) or isinstance(max_rows, bool) or max_rows < 1:
+        raise PermanentError("a live manual run needs max_rows (the approved count from a DRY RUN)")
+    return "live", min(max_rows, RUN_MAX_ROWS), "manual live run, approved max_rows"
+
+
 def decide_mode(
     payload: dict[str, Any],
     windows: dict[str, int],
@@ -213,12 +223,7 @@ def decide_mode(
             raise PermanentError(str(exc)) from None
         return "live", max_rows, "manual override live run (explicit cutoff), approved max_rows"
     if trigger != "schedule":
-        if payload.get("dry_run", True) is not False:
-            return "dry_run", 0, "manual dry run"
-        max_rows = payload.get("max_rows")
-        if not isinstance(max_rows, int) or isinstance(max_rows, bool) or max_rows < 1:
-            raise PermanentError("a live manual run needs max_rows (the approved count from a DRY RUN)")
-        return "live", min(max_rows, RUN_MAX_ROWS), "manual live run, approved max_rows"
+        return _manual_mode(payload)
     if prev_live is None:
         return "dry_run", 0, "no approved live run of this kind yet (first run is a DRY RUN)"
     if (prev_live.get("windows") or {}) != windows:
@@ -378,9 +383,7 @@ async def _run_locked(
         parts.append(await runner.count_part(conn, spec, part, refs, cuts[part.name]))
     candidates = sum(p.candidates for p in parts)
     prev = await last_live(conn, spec.kind)
-    mode, limit_rows, reason = decide_mode(
-        payload, windows, candidates, prev, spec.dry_run_key if spec.switched_off else ""
-    )
+    mode, limit_rows, reason = decide_mode(payload, windows, candidates, prev, spec.switch_on)
     if pilot_unknown and mode != "dry_run":
         mode, limit_rows = "dry_run", 0
         reason = "pilot tenant unknown (catalog.v_tenant_account_v1 unreadable): nothing written"
@@ -399,6 +402,7 @@ async def _run_locked(
         "affected_total": 0,
         "archived_total": 0,
         "parts": [p.as_dict() for p in parts],
+        **spec.switch_result(),
     }
     if pilots:
         result["pilot_tenants_skipped"] = len(pilots)
@@ -414,8 +418,6 @@ async def _run_locked(
             "environment": override_gate(environ),
             "opt_in": OVERRIDE_FLAG,
         }
-    if spec.dry_run_key:
-        result["dry_run_switch"] = spec.dry_run
     if spec.kind == INBOX_KIND:
         result["skipped_unprocessed"] = await conn.fetchval(
             "SELECT count(*) FROM booking.inbox_events WHERE received_at < $1 AND status = 'received'",
