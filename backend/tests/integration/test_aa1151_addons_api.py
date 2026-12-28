@@ -199,7 +199,13 @@ async def test_done_when_import_five_publish_view_child_and_expiry(
     # The contract: the importer cannot publish it; a second person does.
     k = done["contract"]["id"]
     assert (await c.patch(f"/contracts/{k}", json={"status": "published"}, headers=maker)).status_code == 403
-    await _ok(await c.patch(f"/contracts/{k}", json={"status": "published"}, headers=checker))
+    await _ok(
+        await c.patch(
+            f"/contracts/{k}",
+            json={"status": "published", "no_tiers_reason": "No cancellation terms in this test."},
+            headers=checker,
+        )
+    )
 
     # The add-ons: the importer (a writer of every draft) cannot publish; content creators never publish; the checker
     # publishes all five.

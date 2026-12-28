@@ -162,7 +162,13 @@ async def test_done_when_child_50_pct_tiers_and_stop_sale_on_24_12(
     assert (
         mine.status_code == 403 and mine.json()["detail"] == "forbidden"
     )  # AA-1451: contracting approves nothing (permission before own entry)
-    await _ok(await c.patch(f"/contracts/{k}", json={"status": "published"}, headers=checker))
+    await _ok(
+        await c.patch(
+            f"/contracts/{k}",
+            json={"status": "published", "no_tiers_reason": "No cancellation terms in this test."},
+            headers=checker,
+        )
+    )
     # Published: terms and contract restrictions are fixed (API 409, the DB guard too).
     assert (await c.put(f"/contracts/{k}/terms", json=terms, headers=maker)).status_code == 409
     assert (await c.post(f"/contracts/{k}/restrictions", json=term, headers=maker)).status_code == 409
@@ -277,7 +283,13 @@ async def test_withdraw_reject_allotment_and_commissionable_rates(
     )  # fmt: skip
     assert outside.status_code == 422 and outside.json()["detail"] == "restriction_outside_contract"
     await _ok(await c.patch(f"/supply/restrictions/{allot['id']}", json={"units": 3}, headers=maker))
-    await _ok(await c.patch(f"/contracts/{k}", json={"status": "published"}, headers=checker))
+    await _ok(
+        await c.patch(
+            f"/contracts/{k}",
+            json={"status": "published", "no_tiers_reason": "No cancellation terms in this test."},
+            headers=checker,
+        )
+    )
     listing = await _ok(await c.get(f"/supply/restrictions?contract_id={k}&active=true", headers=sales))
     assert [(r["inventory_kind"], r["units"], r["in_effect"]) for r in listing["items"]] == [("allotment", 3, True)]
     window = await _ok(
@@ -340,7 +352,13 @@ async def test_erasure_redacts_staff_text_on_closed_and_published_rows(
     term = {"component_id": sv, "inventory_kind": "free_sale", "date_from": "2027-01-01", "date_to": "2027-12-31",
             "note": "Agreed by phone with the desk"}  # fmt: skip
     free = await _ok(await c.post(f"/contracts/{k}/restrictions", json=term, headers=maker), 201)
-    await _ok(await c.patch(f"/contracts/{k}", json={"status": "published"}, headers=checker))
+    await _ok(
+        await c.patch(
+            f"/contracts/{k}",
+            json={"status": "published", "no_tiers_reason": "No cancellation terms in this test."},
+            headers=checker,
+        )
+    )
     stop = {"component_id": sv, "date_from": "2027-05-01", "date_to": "2027-05-02", "note": "Boat in dock"}
     ss = await _ok(await c.post(f"/contracts/{k}/stop-sales", json=stop, headers=maker), 201)
     await _ok(await c.post(f"/supply/stop-sales/{ss['id']}/decision",

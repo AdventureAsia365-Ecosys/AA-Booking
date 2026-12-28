@@ -320,7 +320,12 @@ async def _costed_plan(admin: asyncpg.Connection, pool: asyncpg.Pool) -> str:  #
     s = await _supply(admin)
     async with pool.acquire() as conn, conn.transaction():
         done = await rate_sheet.import_sheet(conn, _staff(MAKER), s["supplier"], _peak_sheet(s), dry_run=False)
-        await suppliers.update_contract(conn, _staff(CHECKER, "admin"), done["contract"]["id"], {"status": "published"})
+        await suppliers.update_contract(
+            conn,
+            _staff(CHECKER, "admin"),
+            done["contract"]["id"],
+            {"status": "published", "no_tiers_reason": "No cancellation terms in this test."},
+        )
         await plan_components.replace_components(
             conn,
             _staff(MAKER),

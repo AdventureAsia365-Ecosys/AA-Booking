@@ -224,7 +224,8 @@ async def test_contract_lifecycle_and_deactivate_rule(
     assert early.status_code == 409 and early.json()["detail"] == "contract_not_published"
     own = await c.patch(f"/contracts/{k['id']}", json={"status": "published"}, headers=maker)
     assert own.status_code == 403 and own.json()["detail"] == "forbidden"  # AA-1451: contracting approves nothing
-    published = await c.patch(f"/contracts/{k['id']}", json={"status": "published"}, headers=checker)
+    publish = {"status": "published", "no_tiers_reason": "No cancellation terms in this test."}
+    published = await c.patch(f"/contracts/{k['id']}", json=publish, headers=checker)
     assert published.status_code == 200, published.text
     assert published.json()["status"] == "published" and published.json()["phase"] == "in_force"
     assert published.json()["published_by"] == CHECKER
@@ -302,7 +303,8 @@ async def test_no_writer_publishes_after_a_checker_edit(client: tuple[httpx.Asyn
     for writer, detail in ((checker, "maker_checker"), (maker, "forbidden")):  # AA-1451: contracting publishes nothing
         refused = await c.patch(f"/contracts/{k['id']}", json={"status": "published"}, headers=writer)
         assert refused.status_code == 403 and refused.json()["detail"] == detail, refused.text
-    ok = await c.patch(f"/contracts/{k['id']}", json={"status": "published"}, headers=third)
+    publish = {"status": "published", "no_tiers_reason": "No cancellation terms in this test."}
+    ok = await c.patch(f"/contracts/{k['id']}", json=publish, headers=third)
     assert ok.status_code == 200 and ok.json()["phase"] == "upcoming" and ok.json()["published_by"] == THIRD
     blocked = await c.post(f"/suppliers/{sup['id']}/deactivate", headers=maker)  # an upcoming contract blocks too
     assert blocked.status_code == 409 and blocked.json()["detail"] == "supplier_has_contracts"

@@ -165,7 +165,12 @@ async def test_readiness_and_the_rate_sheet_impact(
         done = await rate_sheet.import_sheet(conn, _staff(MAKER), s["supplier"], _sheet(s), dry_run=False)
     assert "impact" not in done
     async with pool.acquire() as conn, conn.transaction():
-        await suppliers.update_contract(conn, _staff(CHECKER, "admin"), done["contract"]["id"], {"status": "published"})
+        await suppliers.update_contract(
+            conn,
+            _staff(CHECKER, "admin"),
+            done["contract"]["id"],
+            {"status": "published", "no_tiers_reason": "No cancellation terms in this test."},
+        )
     assert (await cost_sheet.run(pool))["failed"] == 0
     hand = {
         "channel": "b2b",
@@ -235,7 +240,12 @@ async def test_the_route_json_csv_and_permission(
     async with pool.acquire() as conn, conn.transaction():
         done = await rate_sheet.import_sheet(conn, _staff(MAKER), s["supplier"], _sheet(s), dry_run=False)
     async with pool.acquire() as conn, conn.transaction():
-        await suppliers.update_contract(conn, _staff(CHECKER, "admin"), done["contract"]["id"], {"status": "published"})
+        await suppliers.update_contract(
+            conn,
+            _staff(CHECKER, "admin"),
+            done["contract"]["id"],
+            {"status": "published", "no_tiers_reason": "No cancellation terms in this test."},
+        )
     await cost_sheet.run(pool)
     c, cis = client
 

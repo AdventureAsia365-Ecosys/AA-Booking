@@ -52,7 +52,9 @@ _SERVICE_FIELDS = frozenset(
     {"supplier_id", "service_type", "title", "unit", "destination_id", "country_code", "source_id"}
 )
 _ROOM_TYPE_FIELDS = frozenset({"name", "max_occupancy", "bed_types"})
-# A contract moves only by its status, sent alone (publish by the checker; expire at cleanup).
+# A contract moves only by its status, sent alone (publish by the checker; expire at cleanup), or a publish with the
+# reason a contract without cancellation tiers needs (AA-1486; the route's own length limit).
+NO_TIERS_REASON_MAX = 500  # technical-constant: ContractPatch.no_tiers_reason max_length
 CONTRACT_STATUSES = frozenset({"published", "expired"})
 
 
@@ -73,7 +75,12 @@ def room_type_body_ok(body: Any) -> bool:
 
 
 def contract_body_ok(body: Any) -> bool:
-    return isinstance(body, dict) and set(body) == {"status"} and body["status"] in CONTRACT_STATUSES
+    if not isinstance(body, dict):
+        return False
+    if set(body) == {"status", "no_tiers_reason"}:
+        reason = body["no_tiers_reason"]
+        return body["status"] == "published" and isinstance(reason, str) and 1 <= len(reason) <= NO_TIERS_REASON_MAX
+    return set(body) == {"status"} and body["status"] in CONTRACT_STATUSES
 
 
 def no_body(body: Any) -> bool:

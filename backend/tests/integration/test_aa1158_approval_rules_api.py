@@ -171,7 +171,13 @@ async def test_suppliers_start_pending_and_a_second_person_activates_them(
     detail = await _ok(await c.get(f"/contracts/{k['id']}", headers=lead))
     assert detail["writers"] == [LEAD] and detail["actions"]["publish"]["blockers"] == ["maker_checker"]
     _refused(await c.patch(f"/contracts/{k['id']}", json={"status": "published"}, headers=lead))
-    published = await _ok(await c.patch(f"/contracts/{k['id']}", json={"status": "published"}, headers=owner))
+    published = await _ok(
+        await c.patch(
+            f"/contracts/{k['id']}",
+            json={"status": "published", "no_tiers_reason": "No cancellation terms in this test."},
+            headers=owner,
+        )
+    )
     assert published["published_by"] == OWNER and published["owner_self_approved"] is False
 
 

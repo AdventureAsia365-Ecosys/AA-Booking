@@ -301,7 +301,12 @@ async def test_rate_sheet_to_from_price(admin: asyncpg.Connection, pool: asyncpg
         done = await rate_sheet.import_sheet(conn, _staff(MAKER), s["supplier"], data, dry_run=False)
     assert done["imported"] == 6 and done["contract"]["status"] == "draft"
     async with pool.acquire() as conn, conn.transaction():
-        await suppliers.update_contract(conn, _staff(CHECKER, "admin"), done["contract"]["id"], {"status": "published"})
+        await suppliers.update_contract(
+            conn,
+            _staff(CHECKER, "admin"),
+            done["contract"]["id"],
+            {"status": "published", "no_tiers_reason": "No cancellation terms in this test."},
+        )
 
     # 2. The plan's components and the b2b rule with its RRP markup.
     async with pool.acquire() as conn, conn.transaction():

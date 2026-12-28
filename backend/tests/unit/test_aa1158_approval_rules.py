@@ -295,7 +295,7 @@ async def test_no_writer_publishes_and_the_owner_publishes_her_own_flagged() -> 
     assert own == {"allowed": True, "self_approval": True, "blockers": []}
     published = owner_conn().on("FROM booking.supplier_contracts k", contract(writers=[OWNER.cis_user_id]))
     await suppliers._move(published, OWNER, contract(writers=[OWNER.cis_user_id]), supplier_row(status="active"),
-                          "published")  # fmt: skip
+                          "published", "No cancellation tiers yet")  # fmt: skip
     assert published.sql("owner_self_approved = true") and "owner_self_approved" in str(
         published.sql("INSERT INTO booking.audit_logs")
     )

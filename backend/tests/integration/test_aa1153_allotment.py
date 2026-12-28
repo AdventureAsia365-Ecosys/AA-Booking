@@ -116,7 +116,13 @@ async def _allotment_contract(c: Any, cis: Any, admin: asyncpg.Connection, lodge
         k,
     )
     assert tuple(stored) == ("allotment", 2, 7, "contract")
-    await _ok(await c.patch(f"/contracts/{k}", json={"status": "published"}, headers=checker))
+    await _ok(
+        await c.patch(
+            f"/contracts/{k}",
+            json={"status": "published", "no_tiers_reason": "No cancellation terms in this test."},
+            headers=checker,
+        )
+    )
     return k
 
 
@@ -213,7 +219,7 @@ async def test_contract_exports_and_imports_back_as_a_new_draft(
     assert terms == 1
 
     # Published, the re-imported contract replaces the terms it copies: still 2 rooms for Harbour, never 2 + 2.
-    publish = {"status": "published", "acknowledge_checks": True}
+    publish = {"status": "published", "acknowledge_checks": True, "no_tiers_reason": "No tiers in this test."}
     await _ok(await c.patch(f"/contracts/{done['contract']['id']}", json=publish, headers=_staff(cis, CHECKER)))
     assert await admin.fetchval(
         "SELECT count(*) FROM booking.supplier_contracts WHERE supplier_id = $1::uuid AND status = 'published'"
@@ -275,7 +281,7 @@ async def test_a_republished_contract_prices_its_dates_and_the_older_one_the_res
     url = f"/suppliers/{lodge['b']}/rate-sheets"
     done = await _ok(await c.post(url, json=_upload(edited, "export.xlsx"), headers=_staff(cis, MAKER)))
     b = done["contract"]["id"]
-    publish = {"status": "published", "acknowledge_checks": True}
+    publish = {"status": "published", "acknowledge_checks": True, "no_tiers_reason": "No tiers in this test."}
     await _ok(await c.patch(f"/contracts/{b}", json=publish, headers=_staff(cis, CHECKER)))
     stored = await admin.fetchrow(
         "SELECT net_amount, valid_to FROM booking.supplier_rates WHERE supplier_contract_id = $1::uuid", b
