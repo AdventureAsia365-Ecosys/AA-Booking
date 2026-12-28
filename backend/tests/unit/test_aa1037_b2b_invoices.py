@@ -199,7 +199,10 @@ def test_list_is_scoped_paged_and_never_lists_drafts() -> None:
     assert item["number"] == NUMBER and item["period_end"] == "2026-10-31"
     [count] = conn.sql("SELECT count(*)")
     [page] = conn.sql("ORDER BY i.created_at DESC")
-    assert count == ("settlement", "issued", ["issued", "paid", "void"], TENANT)
+    assert count == ("settlement", ["issued", "paid", "void"], TENANT)
+    # AA-1321: the asked status is a fixed condition of the shared mapping (STATUS_SQL), not a bound value
+    assert all("AND i.status = 'issued' AND" in sql for sql, _ in conn.calls if "ORDER BY i.created_at" in sql)
+    assert "counts" not in body  # the chip counts are the staff route's only
     assert page == (*count, 10, 20)
 
     conn.calls.clear()
@@ -266,15 +269,17 @@ def test_auth_chain_before_any_invoice_read(path: str) -> None:
 def test_staff_read_still_answers_every_status() -> None:
     """The partner filter is opt-in: the staff list keeps drafts and the overdue / waiting filters."""
 
-    async def run() -> list[tuple[Any, ...]]:
+    async def run() -> list[str]:
         conn = ScriptedConn().on("SELECT count(*)", 0)
         await staff_invoices.list_invoices(conn, status="draft")
         await staff_invoices.list_invoices(conn, status="waiting")
-        return conn.sql("SELECT count(*)")
+        return [sql for sql, _ in conn.calls if "SELECT count(*)" in sql]
 
     import asyncio
 
-    assert asyncio.run(run()) == [("draft",), ()]
+    draft, waiting = asyncio.run(run())
+    assert draft.endswith("WHERE true AND i.status = 'draft'")
+    assert waiting.endswith("WHERE true AND coalesce(m.waiting, 0) > 0")
 
 
 def test_summary_and_detail_shapes() -> None:

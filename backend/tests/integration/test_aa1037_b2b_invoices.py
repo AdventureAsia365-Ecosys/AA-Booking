@@ -126,8 +126,9 @@ def _as_b(m2m: LocalM2M) -> dict[str, str]:
 
 def _clean(body: Any) -> None:
     text = json.dumps(body)
-    for word in (*STAFF_TEXT, "staff_note", "void_reason", "bill_to", "recorded_by", "approved_by", "document_ref",
-                 "reference", "waiting", "Juniper Ridge Travel Co"):  # fmt: skip
+    for word in (*STAFF_TEXT, "staff_note", "void_reason", "bill_to", "recorded_by", "approved_by", "approved_at",
+                 "document_ref", "issued_by", "owner_self_approved", "counts", "reference", "waiting",
+                 "Juniper Ridge Travel Co"):  # fmt: skip
         assert word not in text, word
 
 
