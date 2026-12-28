@@ -14,7 +14,9 @@ deleted; ``app/suppliers/hiding.py``), ``GET /booking/supplier-lists/template`` 
 (many suppliers in one sheet: a count-only run, then apply the same file; ``app/suppliers/list_import.py``). The
 count-only run needs ``supply.read`` (pricing, sales and finance may count); apply needs ``supply.write`` (operations
 and admin; 403 ``forbidden``). Every apply is one import batch: ``GET /booking/supplier-lists/batches`` lists them,
-``POST /booking/supplier-lists/batches/{id}/undo`` reverts one (``app/suppliers/list_batches.py``).
+``POST /booking/supplier-lists/batches/{id}/undo`` reverts one (``app/suppliers/list_batches.py``). AA-1486: a
+contract without cancellation tiers is published only with ``no_tiers_reason`` (409 ``cancellation_tiers_missing``);
+``GET /booking/contracts/without-cancellation-tiers`` lists the published ones (``app/suppliers/contract_tiers.py``).
 """
 
 from __future__ import annotations
@@ -33,7 +35,16 @@ from app.agency_billing import booking_terms
 from app.auth.staff import Staff, get_pool, require
 from app.errors import Invalid
 from app.routers.trip_cases import Email
-from app.suppliers import hiding, list_batches, list_import, list_sheet, pack_import, pack_template, service
+from app.suppliers import (
+    contract_tiers,
+    hiding,
+    list_batches,
+    list_import,
+    list_sheet,
+    pack_import,
+    pack_template,
+    service,
+)
 from app.supply import contract_terms, package_grid_export, rate_review, rate_sheet, rate_sheet_export, template_lists
 
 router = APIRouter(prefix="/booking", tags=["suppliers"])
@@ -157,6 +168,10 @@ class ContractPatch(ContractFields):
     )
     # AA-1153: publishing a draft made by a rate-sheet import whose review has warnings needs this (409 otherwise).
     acknowledge_checks: bool | None = Field(default=None, description="the publisher saw the review warnings")
+    # AA-1486: publishing a contract without cancellation tiers needs this (409 otherwise); 422 with any other change.
+    no_tiers_reason: str | None = Field(
+        default=None, max_length=500, description="with status published: why the contract has no cancellation tiers"
+    )
 
 
 def _payload(body: BaseModel) -> dict[str, Any]:
@@ -268,7 +283,8 @@ async def unhide_supplier(supplier_ref: SupplierRef, staff: CanWrite, pool: Pool
 
 @router.get("/suppliers/{supplier_ref}/contracts")
 async def list_contracts(supplier_ref: SupplierRef, staff: CanRead, pool: Pool) -> dict[str, Any]:
-    """The supplier's contracts; each with its structured ``payment`` terms (bk-060), plus ``aa_default_payment``:
+    """The supplier's contracts; each with its structured ``payment`` terms (bk-060) and
+    ``has_cancellation_tiers`` (AA-1486: false = publishing needs a reason), plus ``aa_default_payment``:
     what an agency booking priced by a contract takes for each value it leaves empty (AA-1355, S307 finding)."""
     async with pool.acquire() as conn:
         out = await service.list_contracts(conn, supplier_ref, staff)
@@ -276,6 +292,7 @@ async def list_contracts(supplier_ref: SupplierRef, staff: CanRead, pool: Pool) 
         for item in out["items"]:
             full = terms[item["id"]].out()
             item["payment"] = {k: full[k] for k in contract_terms.PAYMENT_FIELDS}
+            item["has_cancellation_tiers"] = full["cancellation_tiers"] is not None
         out["aa_default_payment"] = await booking_terms.aa_default(conn)
         return out
 
@@ -284,6 +301,21 @@ async def list_contracts(supplier_ref: SupplierRef, staff: CanRead, pool: Pool) 
 async def create_contract(body: NewContract, supplier_ref: SupplierRef, staff: CanWrite, pool: Pool) -> dict[str, Any]:
     async with pool.acquire() as conn, conn.transaction():
         return await service.create_contract(conn, staff, supplier_ref, _payload(body))
+
+
+# Before /contracts/{contract_id}, so the path is not read as a contract id.
+@router.get("/contracts/without-cancellation-tiers")
+async def contracts_without_tiers(
+    _: CanRead,
+    pool: Pool,
+    supplier: Annotated[
+        str | None, Query(min_length=1, max_length=64, description="Only this supplier's contracts (UUID or code)")
+    ] = None,
+) -> dict[str, Any]:
+    """AA-1486: the published contracts not yet ended that have no cancellation tiers, with the reason given at
+    publish (null for one published before a reason was asked)."""
+    async with pool.acquire() as conn:
+        return await contract_tiers.published_without(conn, supplier=supplier)
 
 
 @router.get("/contracts/{contract_id}")

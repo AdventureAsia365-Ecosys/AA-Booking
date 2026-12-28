@@ -298,6 +298,8 @@ export interface SupplierContract {
   /** AA-1158: every staff key that wrote the draft; none of them publishes it (but the business owner, flagged). */
   writers?: string[];
   owner_self_approved?: boolean;
+  /** AA-1486 (supplier's contract list only): false = publishing asks for a reason. */
+  has_cancellation_tiers?: boolean;
   actions?: { publish: ApprovalAction };
   /** AA-1355 (S307 finding): the contract's structured payment terms (bk-060), on the list only. */
   payment?: ContractPayment;
@@ -313,6 +315,26 @@ export interface AaDefaultPayment {
   deposit_due_business_days: number | null;
   balance_days_before_departure: number | null;
 }
+
+/** AA-1486: a published contract not yet ended without cancellation tiers; `reason` as given at publish (null for one
+ * published before a reason was asked). */
+export interface ContractWithoutTiers {
+  id: string;
+  title: string;
+  reference: string | null;
+  valid_from: IsoDate;
+  valid_to: IsoDate | null;
+  published_at: IsoDateTime | null;
+  supplier_id: string;
+  supplier_code: string;
+  supplier_name: string;
+  reason: string | null;
+}
+
+/** A contract's move, sent on its own; `no_tiers_reason` (AA-1486) with a publish only. */
+export type ContractMoveBody =
+  | { status: "published"; acknowledge_checks?: boolean; no_tiers_reason?: string }
+  | { status: "expired" };
 
 export interface ContractBody {
   title?: string;
@@ -597,8 +619,11 @@ export const suppliersApi = {
   contracts: (ref: string) =>
     bkGet<{ items: SupplierContract[]; aa_default_payment?: AaDefaultPayment | null }>(`suppliers/${enc(ref)}/contracts`),
   createContract: (ref: string, body: ContractBody) => bkSend<SupplierContract>(`suppliers/${enc(ref)}/contracts`, { body }),
-  updateContract: (id: string, body: ContractBody | { status: "published" | "expired"; acknowledge_checks?: boolean }) =>
+  updateContract: (id: string, body: ContractBody | ContractMoveBody) =>
     bkSend<Changed<SupplierContract> & { packages?: PublishedPackages }>(`contracts/${enc(id)}`, { method: "PATCH", body }),
+  /** AA-1486: `supplier` (UUID or code) narrows the list to one supplier's contracts. */
+  contractsWithoutTiers: (supplier?: string) =>
+    bkGet<{ items: ContractWithoutTiers[] }>("contracts/without-cancellation-tiers", supplier ? { supplier } : {}),
   contractTerms: (id: string) => bkGet<{ contract_id: string; contract_status: ContractStatus; terms: ContractTerms }>(`contracts/${enc(id)}/terms`),
   putContractTerms: (id: string, body: ContractTerms) =>
     bkSend<{ contract_id: string; terms: ContractTerms }>(`contracts/${enc(id)}/terms`, { method: "PUT", body }),

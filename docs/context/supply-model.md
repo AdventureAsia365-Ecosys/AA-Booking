@@ -26,6 +26,17 @@ term here is the term the supplier gives AA under an AA supplier contract, never
   list is the active codes the mapping knows). The `terms_basis` / `terms_method` choices therefore only feed the
   supplier pack template and import now. The same fields give the supplier's own deposit and balance due days per booking
   (`app/ops/supplier_schedule.py`, see "Supplier bills and payouts").
+- **Publishing without cancellation tiers** (AA-1486, `app/suppliers/contract_tiers.py`): a contract without tiers gives
+  no supplier fee when a booking is cancelled (`cancel_costs` basis `no_tiers`: staff find it by hand), so `PATCH
+  /booking/contracts/{id}` with `status=published` needs `no_tiers_reason` (up to 500 characters) for a draft without
+  them, for every supplier category: 409 `cancellation_tiers_missing` without one, after the permission, status,
+  maker-checker and rate-review answers, which do not change. The trimmed reason is kept in the audit row
+  `supplier_contract.published` (`after.no_cancellation_tiers_reason`); with tiers it is ignored and not kept; with any
+  other body it is 422 `reason_without_publish`. The publish dialog warns and asks for it when the contract list says
+  `has_cancellation_tiers` false. `GET /booking/contracts/without-cancellation-tiers` (`supply.read`; `?supplier=<UUID or
+  code>`) lists the published contracts not yet ended without tiers, with the reason (null = none recorded): the section
+  "Published without cancellation tiers" on Suppliers and on a supplier's Contracts tab. Read only: contracts published
+  before the rule are listed, never changed.
 - **Commercial rules** (AA-1355, root ADR 0024, bk-087; `app/terms/dmc.py`, `GET` / `PUT
   /booking/contracts/{id}/commercial-rules`, `supply.read` / `supply.write`): five nullable rules of the DMC contract
   over the AA defaults of Pricing > Policy (NULL = the default): `request_answer_hours` (default

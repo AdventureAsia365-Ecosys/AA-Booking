@@ -147,7 +147,10 @@ async def _publish(db: Database, contract_id: str) -> None:
     pool = await db.pool()
     async with pool.acquire() as conn, conn.transaction():
         await suppliers.update_contract(
-            conn, _person(CHECKER, "admin"), contract_id, {"status": "published", "acknowledge_checks": True}
+            conn,
+            _person(CHECKER, "admin"),
+            contract_id,
+            {"status": "published", "acknowledge_checks": True, "no_tiers_reason": "No tiers in this test."},
         )
 
 

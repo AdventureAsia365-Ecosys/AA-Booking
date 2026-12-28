@@ -31,6 +31,7 @@ import { RateSheetDrawer } from "./RateSheetDrawer";
 import { ContractPublishReview } from "./RateReview";
 import { RatesTab } from "./RatesTab";
 import { ExpiringContracts } from "./ExpiringContracts";
+import { NoTiersWarning, PublishedWithoutTiers, useNoTiersReason } from "./ContractsWithoutTiers";
 import { SupplierBookingsTab } from "./SupplierBookingsTab";
 import { SupplierBankTab } from "./SupplierBankTab";
 import { LegalTermsFacts } from "./SupplierLegalTerms";
@@ -236,6 +237,7 @@ function TabPane({ tab, s, canWrite }: { tab: string; s: SupplierDetail; canWrit
       return (
         <div className="flex min-w-0 flex-col gap-4">
           <ExpiringContracts supplier={s.id} />
+          <PublishedWithoutTiers supplier={s.id} />
           <Contracts s={s} canWrite={canWrite} />
         </div>
       );
@@ -312,9 +314,11 @@ function StatusButton({ s, actions }: { s: SupplierDetail; actions: ReturnType<t
   );
 }
 
-/** The PATCH body of a publish (AA-1153: with the publisher's acknowledgement of the rate review warnings) or expiry. */
-function moveBody(kind: "publish" | "expire", acknowledged: boolean) {
-  return kind === "publish" ? { status: "published" as const, acknowledge_checks: acknowledged || undefined } : { status: "expired" as const };
+/** The PATCH body of a publish (AA-1153: with the publisher's acknowledgement of the rate review warnings; AA-1486: with
+ * the reason when the contract has no cancellation tiers, "" = none asked) or expiry. */
+function moveBody(kind: "publish" | "expire", acknowledged: boolean, reason: string) {
+  if (kind === "expire") return { status: "expired" as const };
+  return { status: "published" as const, acknowledge_checks: acknowledged || undefined, no_tiers_reason: reason || undefined };
 }
 
 /** AA-1380: the publish toast, with the DMC packages the publish switched on and the tours they now price. */
@@ -337,13 +341,21 @@ function Contracts({ s, canWrite }: { s: SupplierDetail; canWrite: boolean }) {
   const [move, setMove] = useState<Move>(null);
   const [acknowledged, setAcknowledged] = useState(false); // AA-1153: the publisher checked the rate review warnings
 
+  const noTiersReason = useNoTiersReason(move); // AA-1486: asked when the draft has no cancellation tiers
+
   const run = useMutation({
-    mutationFn: (m: NonNullable<Move>) => suppliersApi.updateContract(m.contract.id, moveBody(m.kind, acknowledged)),
+    mutationFn: (m: NonNullable<Move> & { reason: string }) => suppliersApi.updateContract(m.contract.id, moveBody(m.kind, acknowledged, m.reason)),
     onSuccess: (k, m) => {
       qc.invalidateQueries({ queryKey: ["supplier"] });
       qc.invalidateQueries({ queryKey: ["suppliers"] });
       toast.success(m.kind === "publish" ? publishedText(t, k.title, k.packages) : t("{0} expired.", k.title));
       setMove(null);
+    },
+    // AA-1486: someone else took the tiers away while the page was open: the dialog now asks for the reason.
+    onError: (e, m) => {
+      if (!(e instanceof ApiError) || e.code !== "cancellation_tiers_missing") return;
+      qc.invalidateQueries({ queryKey: ["supplier", s.code, "contracts"] });
+      setMove({ kind: m.kind, contract: { ...m.contract, has_cancellation_tiers: false } });
     },
   });
 
@@ -500,7 +512,8 @@ function Contracts({ s, canWrite }: { s: SupplierDetail; canWrite: boolean }) {
       <ConfirmDialog
         open={move !== null}
         onClose={() => setMove(null)}
-        onConfirm={() => move && run.mutate(move)}
+        onConfirm={(reason) => move && run.mutate({ ...move, reason })}
+        reason={noTiersReason}
         busy={run.isPending}
         error={tx(supplierError(run.error))}
         danger={move?.kind === "expire"}
@@ -512,6 +525,7 @@ function Contracts({ s, canWrite }: { s: SupplierDetail; canWrite: boolean }) {
               {t("Publish")} <strong className="text-ink">{tx(k?.title)}</strong> ({k?.currency}{t(")? You confirm you checked the terms entered by {0}. Once published the contract is fixed.", k?.updated_by_name ?? k?.created_by_name ?? t("another staff member"))}
               <ContractPublishReview contract={k} acknowledged={acknowledged} onAcknowledge={setAcknowledged} />
               <CommercialRulesSummary contract={k} />
+              <NoTiersWarning contract={k} />
             </>
           ) : (
             <>

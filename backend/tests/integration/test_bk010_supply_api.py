@@ -286,7 +286,13 @@ async def test_rates_default_the_item_net_and_price_the_version(
     # MAKER wrote the contract and its rates (bk-064 writers): CHECKER publishes, MAKER cannot.
     mine = await c.patch(f"/contracts/{contract['id']}", json={"status": "published"}, headers=maker)
     assert mine.status_code == 403 and mine.json()["detail"] == "maker_checker"
-    await _ok(await c.patch(f"/contracts/{contract['id']}", json={"status": "published"}, headers=checker))
+    await _ok(
+        await c.patch(
+            f"/contracts/{contract['id']}",
+            json={"status": "published", "no_tiers_reason": "No cancellation terms in this test."},
+            headers=checker,
+        )
+    )
     locked = await c.patch(f"/rates/{small['id']}", json={"net_amount": "1"}, headers=maker)
     assert locked.status_code == 409 and locked.json()["detail"] == "contract_locked"
     assert (await c.delete(f"/rates/{small['id']}", headers=maker)).status_code == 409

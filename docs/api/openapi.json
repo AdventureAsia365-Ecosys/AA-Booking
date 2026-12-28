@@ -3702,6 +3702,19 @@
             ],
             "title": "Currency"
           },
+          "no_tiers_reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "with status published: why the contract has no cancellation tiers",
+            "title": "No Tiers Reason"
+          },
           "notes": {
             "anyOf": [
               {
@@ -30709,6 +30722,67 @@
         ]
       }
     },
+    "/booking/contracts/without-cancellation-tiers": {
+      "get": {
+        "description": "AA-1486: the published contracts not yet ended that have no cancellation tiers, with the reason given at\npublish (null for one published before a reason was asked).",
+        "operationId": "contracts_without_tiers_booking_contracts_without_cancellation_tiers_get",
+        "parameters": [
+          {
+            "description": "Only this supplier's contracts (UUID or code)",
+            "in": "query",
+            "name": "supplier",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this supplier's contracts (UUID or code)",
+              "title": "Supplier"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Contracts Without Tiers Booking Contracts Without Cancellation Tiers Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Contracts Without Tiers",
+        "tags": [
+          "suppliers"
+        ]
+      }
+    },
     "/booking/contracts/{contract_id}": {
       "get": {
         "operationId": "get_contract_booking_contracts__contract_id__get",
@@ -43031,7 +43105,7 @@
     },
     "/booking/suppliers/{supplier_ref}/contracts": {
       "get": {
-        "description": "The supplier's contracts; each with its structured ``payment`` terms (bk-060), plus ``aa_default_payment``:\nwhat an agency booking priced by a contract takes for each value it leaves empty (AA-1355, S307 finding).",
+        "description": "The supplier's contracts; each with its structured ``payment`` terms (bk-060) and\n``has_cancellation_tiers`` (AA-1486: false = publishing needs a reason), plus ``aa_default_payment``:\nwhat an agency booking priced by a contract takes for each value it leaves empty (AA-1355, S307 finding).",
         "operationId": "list_contracts_booking_suppliers__supplier_ref__contracts_get",
         "parameters": [
           {

@@ -161,7 +161,13 @@ async def test_done_when_two_dmcs_net_from_commission_hb_quote_and_booking_to_th
     assert mine.status_code == 403 and mine.json()["detail"] == "maker_checker"
     contracting = await c.patch(f"/contracts/{k}", json={"status": "published"}, headers=maker)
     assert contracting.status_code == 403 and contracting.json()["detail"] == "forbidden"  # AA-1451: admin only
-    await _ok(await c.patch(f"/contracts/{k}", json={"status": "published"}, headers=checker))
+    await _ok(
+        await c.patch(
+            f"/contracts/{k}",
+            json={"status": "published", "no_tiers_reason": "No cancellation terms in this test."},
+            headers=checker,
+        )
+    )
 
     # The quote: 3 nights half board, 2 adults and a 7-year-old in one double room.
     line = {
@@ -272,7 +278,13 @@ async def test_a_price_jump_is_flagged_and_acknowledged_by_the_publisher(
     c, cis, _, _ = client
     maker, checker = _staff(cis, MAKER), _staff(cis, CHECKER)
     first = await _harbour_contract(c, cis, lodge)
-    await _ok(await c.patch(f"/contracts/{first['id']}", json={"status": "published"}, headers=checker))
+    await _ok(
+        await c.patch(
+            f"/contracts/{first['id']}",
+            json={"status": "published", "no_tiers_reason": "No cancellation terms in this test."},
+            headers=checker,
+        )
+    )
     # Next year's sheet: HB 70 -> 120 published (+71 %), BB cheaper than HB still; the season covers only half a year.
     later_from = VALID_FROM + timedelta(days=1)
     sheet = rate_sheet.build_workbook(
@@ -301,7 +313,7 @@ async def test_a_price_jump_is_flagged_and_acknowledged_by_the_publisher(
     stored = json.loads(await admin.fetchval("SELECT checks::text FROM booking.rate_sheet_imports"
                                              " WHERE supplier_contract_id = $1::uuid", k))  # fmt: skip
     assert {f["code"] for f in stored} == {"board_order", "price_jump", "season_gap"}
-    body = {"status": "published", "acknowledge_checks": True}
+    body = {"status": "published", "acknowledge_checks": True, "no_tiers_reason": "No tiers in this test."}
     assert (await _ok(await c.patch(f"/contracts/{k}", json=body, headers=checker)))["status"] == "published"
     # Season overlaps are errors: nothing is imported.
     overlap = rate_sheet.build_workbook(

@@ -28,6 +28,7 @@ import type {
   VersionListItem,
 } from "../../lib/api/types";
 import type {
+  ContractWithoutTiers,
   SupplierActivity,
   SupplierContract,
   SupplierDetail,
@@ -533,6 +534,7 @@ function contract(i: number, status: SupplierContract["status"], phase: Supplier
     expired_at: null,
     created_at: EARLIER,
     updated_at: NOW,
+    has_cancellation_tiers: i !== 1, // AA-1486: the draft has none, so its publish asks for a reason
   };
 }
 
@@ -2718,6 +2720,23 @@ const EXPIRING: ExpiringContract[] = [
   { id: "c1177000-0000-4000-8000-000000000002", title: "Riverside Garden Resort and Spa rooms 2026 (all room types, all boards)", reference: "RGR-2026-A", supplier_id: "51177000-0000-4000-8000-000000000002", supplier_code: "SUP-000002", supplier_name: "Mekong Riverside Co.", supplier_categories: ["hotel", "dmc"], valid_to: "2027-01-15", days_left: 53, announced: true, mailed: false },
 ];
 
+// AA-1486: published contracts without cancellation tiers (invented): a stated reason of a long length, one published
+// before a reason was asked, and more than the section shows at first.
+function withoutTiers(i: number): ContractWithoutTiers {
+  return {
+    id: `c1486000-0000-4000-8000-00000000000${i}`,
+    title: i === 0 ? "Riverside Garden Resort and Spa rooms 2026 (all room types, all boards)" : `2026 excursions ${i}`,
+    reference: null,
+    valid_from: "2026-01-01",
+    valid_to: i === 1 ? null : "2027-03-31",
+    published_at: NOW,
+    supplier_id: `51486000-0000-4000-8000-00000000000${i}`,
+    supplier_code: `SUP-00000${i + 1}`,
+    supplier_name: ["Mekong Riverside Co.", "Lotus Bay Travel", "Highland Trails Ltd"][i % 3],
+    reason: i === 0 ? "The supplier sends its cancellation terms with the next season's sheet; until then it charges case by case." : i === 1 ? null : "Entrance tickets only",
+  };
+}
+
 function stopSale(i: number): StopSale {
   const end = i % 3 === 2;
   return {
@@ -2902,6 +2921,9 @@ export function answer(method: string, path: string, query: URLSearchParams): Fi
   if (p === "add-ons") {
     const items = range(4).map(addonOffer).filter((o) => query.get("approvable") !== "me" || (o.status === "draft" && !o.writers.includes("u-layout")));
     return ok({ items, total: items.length } satisfies AddonPage);
+  }
+  if (p === "contracts/without-cancellation-tiers") {
+    return ok({ items: range(query.get("supplier") ? 1 : 10).map(withoutTiers) } satisfies { items: ContractWithoutTiers[] });
   }
   if (p === "contracts/expiring") return ok({ window_days: 60, items: EXPIRING });
   if (p === "supplier-bookings/summary") return ok({ requested: ANSWERS_PENDING, overdue: 2, pending: 3, answer_days: 3 } satisfies SupplierBookingSummary);

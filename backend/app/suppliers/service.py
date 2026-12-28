@@ -33,6 +33,7 @@ from app.auth import owner_reader, self_approval
 from app.auth.staff import Staff
 from app.errors import Conflict, Forbidden, Invalid, NotFound
 from app.suppliers import bank_accounts, list_fields, pack_activation, profile, profile_options, readiness
+from app.suppliers.contract_tiers import pop_reason, require_reason
 
 CATEGORIES = ("hotel", "transport", "guide", "entrance", "activity", "meal", "dmc")  # dmc: bk-073, AA-1148
 STATUSES = ("pending", "active", "inactive")
@@ -55,6 +56,7 @@ CONTRACT_EDITABLE = tuple(
 )
 CONTRACT_REQUIRED = ("title", "valid_from", "currency")
 CONTRACT_STATUS_TARGETS = ("published", "expired")
+Row = dict[str, Any]
 
 
 # AA-910: SQL (``l`` = ``booking.audit_logs``) for the room type / service a ``supplier_rate`` audit row prices, from
@@ -691,9 +693,11 @@ async def update_contract(
     conn: asyncpg.Connection, staff: Staff, contract_id: str, changes: dict[str, Any]
 ) -> dict[str, Any]:
     """Edit a draft's terms, or move its status (``published`` / ``expired``); not both in one call. AA-1153: a draft
-    made by a rate-sheet import whose review has warnings is published only with ``acknowledge_checks``."""
+    made by a rate-sheet import whose review has warnings is published only with ``acknowledge_checks``; one without
+    cancellation tiers only with ``no_tiers_reason`` (AA-1486)."""
     acknowledged = bool(changes.pop("acknowledge_checks", None))
     status = changes.pop("status", None)
+    reason = pop_reason(changes, status)
     unknown = sorted(set(changes) - set(CONTRACT_EDITABLE))
     if unknown:
         raise Invalid("not_editable", f"not editable: {', '.join(unknown)}")
@@ -711,7 +715,7 @@ async def update_contract(
             from app.supply import rate_review  # noqa: PLC0415 — rate_review imports this module
 
             await rate_review.require_acknowledged(conn, current["id"], acknowledged)
-        return await _move(conn, staff, current, supplier, status)
+        return await _move(conn, staff, current, supplier, status, reason)
     if current["status"] != "draft":
         raise Conflict("contract_locked", f"a {current['status']} contract is fixed; create a new contract instead")
     values = _normalize_contract(changes)
@@ -744,8 +748,8 @@ async def update_contract(
 
 
 async def _move(
-    conn: asyncpg.Connection, staff: Staff, current: dict[str, Any], supplier: dict[str, Any], status: str
-) -> dict[str, Any]:
+    conn: asyncpg.Connection, staff: Staff, current: Row, supplier: Row, status: str, reason: str | None = None
+) -> Row:
     if status not in CONTRACT_STATUS_TARGETS:
         raise Invalid("unknown_status", f"status must be one of {', '.join(CONTRACT_STATUS_TARGETS)}")
     if current["status"] == status:
@@ -761,9 +765,10 @@ async def _move(
             writers(current),
             message="a contract is published by someone who wrote none of its terms",
         )
+        noted = await require_reason(conn, current["id"], reason)
         sql = PUBLISH_FLAGGED if flagged else PUBLISH
     else:
-        flagged = False
+        flagged, noted = False, {}
         if current["status"] != "published":
             raise Conflict(
                 "contract_not_published", f"only a published contract can expire (this one is {current['status']})"
@@ -781,7 +786,7 @@ async def _move(
         entity_type="supplier_contract",
         entity_id=current["id"],
         before={"status": current["status"]},
-        after={"status": status, **self_approval.flag(flagged)},
+        after={"status": status, **self_approval.flag(flagged), **noted},
         entity_label=_contract_label(supplier, current["title"]),
         summary=("Published" if status == "published" else "Expired")
         + f" contract {current['title']}"

@@ -149,7 +149,13 @@ async def test_a_maker_without_the_approval_capabilities_is_refused_and_a_holder
     _refused(await c.patch(f"/contracts/{k['id']}", json={"status": "published"}, headers=other))
     still = await _ok(await c.get(f"/contracts/{k['id']}", headers=other))
     assert still["status"] == "draft"
-    published = await _ok(await c.patch(f"/contracts/{k['id']}", json={"status": "published"}, headers=checker))
+    published = await _ok(
+        await c.patch(
+            f"/contracts/{k['id']}",
+            json={"status": "published", "no_tiers_reason": "No cancellation terms in this test."},
+            headers=checker,
+        )
+    )
     assert published["status"] == "published" and published["published_by"] == CHECKER
 
     # Stop-sale: the maker sets one (stop_sale.write) and may withdraw its own; reviewing and ending need

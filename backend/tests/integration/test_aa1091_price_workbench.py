@@ -325,7 +325,10 @@ async def test_workbench_suggestions_import_and_actions(
         sheet = await rate_sheet.import_sheet(conn, _staff(MAKER), s["supplier"], _sheet(s), dry_run=False)
     async with pool.acquire() as conn, conn.transaction():
         await suppliers.update_contract(
-            conn, _staff(CHECKER, "admin"), sheet["contract"]["id"], {"status": "published"}
+            conn,
+            _staff(CHECKER, "admin"),
+            sheet["contract"]["id"],
+            {"status": "published", "no_tiers_reason": "No cancellation terms in this test."},
         )
     async with pool.acquire() as conn, conn.transaction():
         recomputed = await price_workbench.apply_action(conn, _staff(MAKER), "recompute", [TOUR], on=TODAY)

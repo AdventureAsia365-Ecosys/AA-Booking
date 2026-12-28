@@ -26,6 +26,7 @@ import { CATEGORY_LABEL, CategoryChips, SupplierStatusBadge, locationText, suppl
 import { useSupplierActions } from "./useSupplierActions";
 import { SupplierProfileChoices } from "./SupplierProfileChoices";
 import { ExpiringContracts } from "./ExpiringContracts";
+import { PublishedWithoutTiers } from "./ContractsWithoutTiers";
 import { SupplierAnswersPending } from "./SupplierAnswersPending";
 import { SupplierPackDrawer } from "./SupplierPackDrawer";
 import { DmcListDrawer } from "./DmcListDrawer";
@@ -101,6 +102,7 @@ export function SuppliersListView() {
         <EndingKpi />
       </div>
       <ExpiringContracts focus={get("contracts") === "ending"} showEmpty={get("contracts") === "ending"} />
+      <PublishedWithoutTiers />
       <SupplierAnswersPending />
       <Section>
         <div className="bk-dt-sticky-end">

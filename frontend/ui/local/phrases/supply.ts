@@ -56,6 +56,7 @@ import "@/app/(staff)/suppliers/_parts/ContractCommercialRules.messages";
 import "@/app/(staff)/suppliers/_parts/DestinationPicker.messages";
 import "@/app/(staff)/suppliers/_parts/EditSupplierView.messages";
 import "@/app/(staff)/suppliers/_parts/ExpiringContracts.messages";
+import "@/app/(staff)/suppliers/_parts/ContractsWithoutTiers.messages";
 import "@/app/(staff)/suppliers/_parts/RateDrawer.messages";
 import "@/app/(staff)/suppliers/_parts/RateReview.messages";
 import "@/app/(staff)/suppliers/_parts/InventoryTerms.messages";
