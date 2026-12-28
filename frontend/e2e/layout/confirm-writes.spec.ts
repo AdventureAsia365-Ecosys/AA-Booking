@@ -3,6 +3,8 @@
 // object, against the same mocked API as layout.spec.ts (fixtures.ts). Every write would be an unmocked call: the test
 // opens each confirm, checks it names the object, cancels it, and asserts 0 write requests were sent.
 //   - Agency invoice (draft): Issue invoice (takes the next gap-free number), Remove on a line.
+//   - AA-1321, Agency billing > Draft: Issue selected names every draft; its run (answered here) reports each result.
+//     A paid invoice shows who approved each payment and when, and the money before the lines on a phone.
 //   - B2B desk: Accept an on-request line (the agency sees the answer in its CRM at once).
 //   - Add-ons: Back to draft and Retire on a published add-on (it leaves sale at once), Retire on a draft.
 // The read-only proposal builder half (0 enabled inputs under the banner) is in case-workspace.spec.ts.
@@ -112,6 +114,94 @@ for (const v of VIEWPORTS) {
         "Remove line",
         `aa1216-remove-line-${v.name}-light`,
       );
+      expect(seen.unmocked).toEqual([]);
+      expect(seen.consoleErrors).toEqual([]);
+    });
+
+    test(`agency billing: Issue selected names the drafts and Cancel writes nothing (${v.name})`, async ({ page, baseURL }) => {
+      const seen = await prepare(page, baseURL!);
+      await page.goto("/agency-billing", { waitUntil: "domcontentloaded" });
+      const main = page.locator("main");
+      const chips = main.getByTestId("invoice-status-chips");
+      await expect(chips.getByRole("radio", { name: "All (47)" })).toBeVisible({ timeout: 15_000 });
+      await expect(main.getByRole("checkbox")).toHaveCount(0);
+      await chips.getByRole("radio", { name: "Draft (9)" }).click();
+      await expect(page).toHaveURL(/status=draft/);
+      // USD drafts are software fees; VND is not enabled in this mock, so its drafts are listed as left out.
+      await expect(main.getByRole("link", { name: "Draft · Software fee · October 2026" }).first()).toBeVisible();
+      const boxes = main.getByRole("checkbox", { name: "Select row" });
+      await expect(boxes).toHaveCount(9);
+      for (const i of [0, 1, 2]) await boxes.nth(i).check();
+      await stopsAtConfirm(
+        page, seen,
+        main.getByRole("button", { name: "Issue selected" }),
+        "confirm-issue-selected",
+        ["Blue Bamboo Holidays", "Software fee", "October 2026", "AAS × 2", "2,598.00", "Left out: the currency is not enabled",
+          "Tour settlement", "payment terms", "next gap-free invoice number"],
+        "Issue invoices",
+        `aa1321-issue-selected-${v.name}-light`,
+      );
+      // Another page or filter starts with nothing selected.
+      await chips.getByRole("radio", { name: /^All/ }).click();
+      await chips.getByRole("radio", { name: /^Draft/ }).click();
+      await expect(boxes).toHaveCount(9);
+      await expect(main.getByRole("button", { name: "Issue selected" })).toHaveCount(0);
+      expect(seen.unmocked).toEqual([]);
+      expect(seen.consoleErrors).toEqual([]);
+    });
+
+    test(`agency billing: a bulk issue runs in order and reports each draft (${v.name})`, async ({ page, baseURL }) => {
+      const seen = await prepare(page, baseURL!);
+      const sent: string[] = [];
+      await page.route("**/api/booking/agency-invoices/*/issue", async (route) => {
+        sent.push(new URL(route.request().url()).pathname.split("/").at(-2)!);
+        if (sent.length === 1) return route.fulfill({ status: 409, json: { detail: "no_lines", message: "an invoice without lines is not issued" } });
+        return route.fulfill({ status: 200, json: { id: sent.at(-1), number: "AAS-2026-000777" } });
+      });
+      await page.goto("/agency-billing?status=draft", { waitUntil: "domcontentloaded" });
+      const main = page.locator("main");
+      const boxes = main.getByRole("checkbox", { name: "Select row" });
+      await expect(boxes).toHaveCount(9, { timeout: 15_000 });
+      for (const i of [0, 1, 2]) await boxes.nth(i).check();
+      await main.getByRole("button", { name: "Issue selected" }).click();
+      await page.getByTestId("confirm-issue-selected").getByRole("button", { name: "Issue invoices" }).dblclick();
+      const result = page.getByTestId("issue-selected-result");
+      await expect(result).toContainText("1 of 2 invoices issued");
+      await expect(result).toContainText("Not issued: an invoice without lines is not issued");
+      await expect(result.getByRole("link", { name: "Issued as AAS-2026-000777" })).toBeVisible();
+      expect(sent, "one call per enabled draft, in the list's order").toEqual(["a0000000-ab10-4037-8000-f1c7e0a00002", "a0000000-ab10-4037-8000-f1c7e0a00012"]);
+      await fits(page, result);
+      await page.screenshot({ path: path.join(OUT, `aa1321-issue-result-${v.name}-light.png`) });
+      await result.getByRole("button", { name: "Close" }).last().click();
+      await expect(result).toHaveCount(0);
+      expect(seen.unmocked).toEqual([]);
+    });
+
+    test(`agency invoice: a paid invoice names who approved each payment and when (${v.name})`, async ({ page, baseURL }) => {
+      const seen = await prepare(page, baseURL!);
+      await page.goto("/agency-billing/invoices/AAS-2026-000900", { waitUntil: "domcontentloaded" });
+      const payments = page.getByTestId("invoice-payment");
+      await expect(payments).toHaveCount(2, { timeout: 15_000 });
+      await expect(payments.nth(0).getByTestId("payment-recorded-by")).toContainText("Wren Recorder");
+      await expect(payments.nth(0).getByTestId("payment-approved-by")).toContainText(/Approved by Marlow Checker · 13 Oct 2026.*\d{1,2}:15/);
+      await expect(payments.nth(0)).not.toContainText("self-approval");
+      await expect(payments.nth(1).getByTestId("payment-approved-by")).toContainText("A staff member");
+      await expect(payments.nth(1)).toContainText("Business-owner self-approval");
+      await expect(page.locator("main")).not.toContainText("cog:");
+      await expect(page.getByTestId("invoice-document")).toContainText("Invented footer: tax treatment wording");
+      await expect(page.getByTestId("invoice-document")).toContainText("Bank transfer to Example Bank");
+      const rail = (await page.getByTestId("invoice-left-to-pay").boundingBox())!;
+      const doc = (await page.getByTestId("invoice-document").boundingBox())!;
+      if (v.mobile) expect(rail.y, "left to pay comes before the document on a phone").toBeLessThan(doc.y);
+      else expect(rail.x, "the money is beside the document").toBeGreaterThanOrEqual(doc.x + doc.width);
+      await fits(page, page.getByTestId("invoice-document"));
+      await page.screenshot({ path: path.join(OUT, `aa1321-paid-invoice-${v.name}-light.png`), fullPage: true });
+      await page.goto("/agency-billing/invoices/AAS-2026-000901", { waitUntil: "domcontentloaded" });
+      await expect(page.getByTestId("invoice-payments")).toContainText("No payment was needed", { timeout: 15_000 });
+      await page.goto("/agency-billing/invoices/DRAFT-AAS-0001", { waitUntil: "domcontentloaded" });
+      await expect(page.getByTestId("invoice-document")).toContainText("are set when this draft is issued", { timeout: 15_000 });
+      await expect(page.getByTestId("invoice-payments")).toHaveCount(0);
+      expect(seen.writes).toEqual([]);
       expect(seen.unmocked).toEqual([]);
       expect(seen.consoleErrors).toEqual([]);
     });

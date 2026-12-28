@@ -55,6 +55,7 @@ export interface AgencyInvoice {
   issued_on: IsoDate | null;
   due_date: IsoDate | null;
   issued_by: string | null;
+  issued_at: IsoDateTime | null;
   e_invoice_no: string | null;
   staff_note: string | null;
   void_reason: string | null;
@@ -136,18 +137,16 @@ export interface AgencyPayment {
   recorded_by: string;
   recorded_at: IsoDateTime;
   approved_by: string | null;
+  approved_at: IsoDateTime | null;
   rejected_by: string | null;
+  rejected_at: IsoDateTime | null;
   reject_reason: string | null;
+  /** AA-1158: the business owner approved a payment she recorded herself (absent from an older API). */
+  owner_self_approved?: boolean;
   /** AA-1128: the staff directory names beside the refs (null for a marker or someone not in the directory). */
   recorded_by_name?: string | null;
   approved_by_name?: string | null;
   rejected_by_name?: string | null;
-}
-
-/** AA-1128 B3: who recorded a payment, by name; never the raw sign-in subject ("cog:…"). */
-export function paymentRecorder(p: Pick<AgencyPayment, "recorded_by" | "recorded_by_name">): string {
-  if (p.recorded_by_name?.trim()) return p.recorded_by_name.trim();
-  return p.recorded_by?.startsWith("cog:") ? "A staff member" : p.recorded_by || "—";
 }
 
 /** AA-1037 extras G4: an overdue reminder step handled for an invoice (bk-044). */
@@ -163,6 +162,8 @@ export interface InvoiceReminder {
 }
 
 export interface AgencyInvoiceDetail extends AgencyInvoice {
+  /** AA-1321: the staff directory name of `issued_by` (null when not in the directory; absent from an older API). */
+  issued_by_name?: string | null;
   lines: AgencyInvoiceLine[];
   payments: AgencyPayment[];
   reminders?: InvoiceReminder[];
@@ -220,6 +221,14 @@ export function saveBlob(blob: Blob, fileName: string): void {
 export interface Page<T> {
   items: T[];
   total: number;
+}
+
+/** AA-1321: the invoices behind each status chip, for the list's kind, agency and search text. */
+export type InvoiceCounts = Record<"all" | "draft" | "issued" | "overdue" | "waiting" | "paid" | "void", number>;
+
+/** The staff invoice list; `counts` is absent from an older API. */
+export interface InvoicePage extends Page<AgencyInvoice> {
+  counts?: InvoiceCounts;
 }
 
 export interface BillingStatusRow {
@@ -315,7 +324,7 @@ export interface Summary {
 export const agencyBillingApi = {
   // `tenant_id`: one agency's invoices (the CIS Tenant 360 deep link `?tenant=`, ui/booking/agencyFilter.ts).
   invoices: (q: { kind?: string; status?: string; tenant_id?: string; q?: string; limit?: number; offset?: number }) =>
-    bkGet<Page<AgencyInvoice>>("agency-invoices", q),
+    bkGet<InvoicePage>("agency-invoices", q),
   summary: () => bkGet<Summary>("agency-invoices/summary"),
   invoice: (ref: string) => bkGet<AgencyInvoiceDetail>(`agency-invoices/${enc(ref)}`),
   patch: (ref: string, body: { staff_note?: string | null; e_invoice_no?: string }) =>

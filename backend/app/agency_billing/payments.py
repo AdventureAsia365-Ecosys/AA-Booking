@@ -30,7 +30,7 @@ FACTS = ("amount", "method", "received_on", "reference", "document_ref", "note")
 LIST_SQL = """
 SELECT p.id::text AS id, p.invoice_id::text AS invoice_id, p.amount, p.currency, p.method, p.received_on, p.reference,
        p.document_ref, p.note, p.status, p.recorded_by, p.recorded_at, p.approved_by, p.approved_at, p.rejected_by,
-       p.rejected_at, p.reject_reason, i.number AS invoice_number, i.invoice_kind, b.agency_name
+       p.rejected_at, p.reject_reason, p.owner_self_approved, i.number AS invoice_number, i.invoice_kind, b.agency_name
   FROM booking.agency_payment p
   JOIN booking.agency_invoice i ON i.id = p.invoice_id
   JOIN booking.b2b_partners b ON b.tenant_id = i.party_tenant_id

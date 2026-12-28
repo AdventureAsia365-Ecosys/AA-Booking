@@ -285,10 +285,69 @@ async def test_saas_done_when(client: Client, admin: asyncpg.Connection, pool: a
     _err(await c.post(f"/agency-payments/{paid['id']}/approve", headers=_as(cis, FIN_A)), 403, "maker_checker")
     ok = await _ok(await c.post(f"/agency-payments/{paid['id']}/approve", headers=_as(cis, FIN_B)))
     assert ok["status"] == "approved" and ok["invoice_status"] == "paid"
+    # AA-1321: the paid invoice names who issued it and who approved the payment, and when.
+    doc = await _ok(await c.get(f"/agency-invoices/{number}", headers=_as(cis, FIN_A)))
+    [pay] = doc["payments"]
+    staff = await admin.fetch("SELECT cis_user_id, name FROM booking.staff_users")
+    names = {r["cis_user_id"]: r["name"] for r in staff}
+    assert (doc["issued_by_name"], pay["recorded_by_name"]) == (names[FIN_A], names[FIN_A])
+    assert (pay["approved_by"], pay["approved_by_name"]) == (FIN_B, names[FIN_B]) and pay["approved_at"]
+    assert pay["owner_self_approved"] is False
+    listed = await _ok(await c.get("/agency-payments", params={"invoice": number, "state": "all"},
+                                   headers=_as(cis, FIN_A)))  # fmt: skip
+    assert listed["items"][0]["owner_self_approved"] is False
     status = await _ok(await c.get("/agency-billing/status", headers=_as(cis, FIN_B)))
     mine = next(s for s in status["items"] if s["tenant_id"] == tid)
     assert mine["status"] == "ok" and mine["paid_through"] == "2026-11-30"
     _err(await c.get("/agency-invoices", headers=_as(cis, SALES)), 403, "forbidden")
+
+
+async def test_status_counts_equal_the_list_totals(
+    client: Client, admin: asyncpg.Connection, pool: asyncpg.Pool
+) -> None:
+    """AA-1321: the number on each status chip is the total of the list it opens, for the same kind, agency and q."""
+    c, cis = client
+    await _entity(c, cis)
+    juniper, _ = await _partner(admin, "Juniper Ridge")
+    saffron, _ = await _partner(admin, "Saffron Coast")
+    ids: dict[str, list[str]] = {}
+    for tid, months in ((juniper, range(1, 7)), (saffron, range(1, 3))):
+        await _subscription(admin, tid, "content", "content.growth", "799.00")
+        for month in months:
+            await drafts.run_saas(pool, period=f"2026-{month:02d}", tenant_id=tid, actor="job:test")
+        page = await _ok(await c.get("/agency-invoices", params={"tenant_id": tid}, headers=_as(cis, FIN_A)))
+        ids[tid] = [i["id"] for i in page["items"]]
+    # Juniper: 1 draft, 5 issued (1 overdue, 1 with a payment waiting, 1 paid, 1 void, 1 plain); Saffron: 1 issued.
+    for ref in (*ids[juniper][1:], ids[saffron][0]):
+        await _ok(await c.post(f"/agency-invoices/{ref}/issue", headers=_as(cis, FIN_A)))
+    _, late, waiting, paid, void, _ = ids[juniper]
+    # The guard freezes an issued invoice (its due date never moves back in the app): the test turns it off once.
+    async with admin.transaction():
+        await admin.execute("ALTER TABLE booking.agency_invoice DISABLE TRIGGER agency_invoice_guard")
+        await admin.execute("UPDATE booking.agency_invoice SET due_date = current_date - 3 WHERE id = $1::uuid", late)
+        await admin.execute("ALTER TABLE booking.agency_invoice ENABLE TRIGGER agency_invoice_guard")
+    body = {"method": "bank_transfer", "received_on": date.today().isoformat(), "document_ref": "statement line 4"}
+    await _ok(await c.post(f"/agency-invoices/{waiting}/payments", json={**body, "amount": "10.00"},
+                           headers=_as(cis, FIN_A, "pay-it1321-1")), 201)  # fmt: skip
+    whole = await _ok(await c.post(f"/agency-invoices/{paid}/payments", json={**body, "amount": "799.00"},
+                                   headers=_as(cis, FIN_A, "pay-it1321-2")), 201)  # fmt: skip
+    await _ok(await c.post(f"/agency-payments/{whole['id']}/approve", headers=_as(cis, FIN_B)))
+    await _ok(await c.post(f"/agency-invoices/{void}/void", json={"reason": "wrong plan"}, headers=_as(cis, FIN_A)))
+
+    statuses = ("all", "draft", "issued", "overdue", "waiting", "paid", "void")
+    seen = {}
+    filters: tuple[dict[str, str], ...] = ({"tenant_id": juniper}, {"kind": "saas", "q": NAME}, {"kind": "settlement"},
+                                           {"tenant_id": saffron, "q": "Saffron"}, {"q": "no such agency"})  # fmt: skip
+    for n, scope in enumerate(filters):
+        pages = {s: await _ok(await c.get("/agency-invoices", params={**scope, "status": s, "limit": 1},
+                                          headers=_as(cis, FIN_A))) for s in statuses}  # fmt: skip
+        assert all(p["counts"] == pages["all"]["counts"] for p in pages.values()), scope
+        assert {s: p["total"] for s, p in pages.items()} == pages["all"]["counts"], scope
+        seen[n] = pages["all"]["counts"]
+    assert seen[0] == {"all": 6, "draft": 1, "issued": 3, "overdue": 1, "waiting": 1, "paid": 1, "void": 1}
+    assert (seen[1]["all"], seen[1]["draft"]) == (8, 2)
+    assert seen[3] == {"all": 2, "draft": 1, "issued": 1, "overdue": 0, "waiting": 0, "paid": 0, "void": 0}
+    assert set(seen[4].values()) == {0}
 
 
 async def test_saas_price_missing_and_extra_seats(admin: asyncpg.Connection, pool: asyncpg.Pool) -> None:

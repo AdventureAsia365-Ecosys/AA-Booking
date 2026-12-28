@@ -528,6 +528,41 @@ async def test_payment_rows_carry_staff_names_beside_the_refs() -> None:
     assert (item["approved_by_name"], item["rejected_by_name"]) == (None, None)
 
 
+COUNTS = {"all": 9, "draft": 2, "issued": 3, "overdue": 1, "waiting": 1, "paid": 3, "void": 1}
+
+
+@pytest.mark.asyncio
+async def test_status_counts_share_the_list_conditions() -> None:
+    """AA-1321: each chip counts with the list's own condition, under the same kind, agency and search."""
+    conn = ScriptedConn([('AS "all"', COUNTS)])
+    assert await invoices.status_counts(conn, kind="saas", tenant_id=str(T1), q="Jun%") == COUNTS
+    [(sql, args)] = [call for call in conn.calls if 'AS "all"' in call[0]]
+    where, list_args = invoices.invoice_filter(kind="saas", tenant_id=str(T1), q="Jun%")
+    assert sql.endswith(f"WHERE {where}") and list(args) == list_args
+    assert set(invoices.STATUS_SQL) | {"all"} == set(COUNTS)
+    for status, condition in invoices.STATUS_SQL.items():
+        assert f"FILTER (WHERE {condition})::int AS {status}" in sql
+        assert condition in invoices.invoice_filter(status=status)[0]
+    assert invoices.invoice_filter(status="all") == ("true", [])
+
+
+@pytest.mark.asyncio
+async def test_an_invoice_names_its_issuer_and_approver() -> None:
+    """AA-1321: the invoice read carries who issued it and, per payment, who approved it, when, and the owner flag."""
+    paid = {**STORED, "approved_by": "cog:invented-sub-2", "owner_self_approved": True}
+    people = [{"cis_user_id": "cog:invented-sub-2", "name": "Invented Checker"},
+              {"cis_user_id": "fin-1", "name": "Invented Clerk"}]  # fmt: skip
+    conn = ScriptedConn([(ROW, inv_row(status="paid", issued_by="fin-1")),
+                         ("FROM booking.staff_users WHERE cis_user_id = ANY", people),
+                         ("FROM booking.agency_payment WHERE invoice_id", [paid])])  # fmt: skip
+    got = await invoices.get(conn, INV)
+    assert got["issued_by_name"] == "Invented Clerk"
+    [payment] = got["payments"]
+    assert (payment["approved_by_name"], payment["owner_self_approved"]) == ("Invented Checker", True)
+    assert "owner_self_approved" in invoices.PAYMENT_COLUMNS and "p.owner_self_approved" in payments.LIST_SQL
+    assert (await invoices.get(ScriptedConn([(ROW, inv_row())]), INV))["issued_by_name"] is None
+
+
 # ── CIS read ─────────────────────────────────────────────────────────────────
 
 
@@ -551,12 +586,14 @@ async def test_bill_to_snapshot() -> None:
 def test_routes_wire_through() -> None:
     conn = issue_conn(status="draft")
     conn.on("SELECT count(*)", 0)
+    conn.on('AS "all"', COUNTS)
     conn.on("ORDER BY i.created_at DESC", [inv_row()])
     conn.on("GROUP BY i.currency", [])
     conn.on("FROM booking.billing_terms t", [])
     conn.on("coalesce(max(line_no), 0) + 1", 1)
     c = client(FIN, conn)
-    assert c.get("/booking/agency-invoices", params={"status": "overdue"}).status_code == 200
+    listed = c.get("/booking/agency-invoices", params={"status": "overdue"})
+    assert listed.status_code == 200 and listed.json()["counts"] == COUNTS
     assert c.get("/booking/agency-invoices/summary").status_code == 200
     assert c.get(f"/booking/agency-invoices/{INV}").status_code == 200
     assert c.post(f"/booking/agency-invoices/{INV}/issue", json={}).status_code == 200

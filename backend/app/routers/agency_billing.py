@@ -4,7 +4,8 @@ Read ``agency_billing.read``, write ``agency_billing.write``, approve / reject a
 (never the recorder: 403 ``maker_checker``), configuration ``billing_config.write``: admin and finance (the finance role
 of bk-038). Not in preview sessions; the E2E session stays read-only (global rule in ``app.auth.staff``).
 
-- ``GET /agency-invoices`` (``kind``, ``status`` draft|issued|paid|void|overdue|waiting|all, ``tenant_id``, ``q``) ·
+- ``GET /agency-invoices`` (``kind``, ``status`` draft|issued|paid|void|overdue|waiting|all, ``tenant_id``, ``q``;
+  AA-1321: the answer's ``counts`` holds the total of every status for the same kind, agency and search) ·
   ``GET /agency-invoices/summary`` · ``GET /agency-invoices/{ref}`` (id or number)
 - ``PATCH /agency-invoices/{ref}`` (``staff_note``; ``e_invoice_no`` once on an issued invoice) · ``DELETE`` (a draft)
 - ``POST /agency-invoices/{ref}/lines`` (an adjustment on a draft) · ``DELETE /agency-invoices/{ref}/lines/{n}``
@@ -255,6 +256,10 @@ async def list_agency_invoices(
             q=q,
             limit=limit,
             offset=offset,
+        )
+        # AA-1321: the number on each status chip (same kind, agency and search; the chosen status is not applied).
+        page["counts"] = await invoices.status_counts(
+            conn, kind=kind, tenant_id=str(tenant_id) if tenant_id else None, q=q
         )
     page["items"] = [_terms_for(staff, i) for i in page["items"]]
     return page

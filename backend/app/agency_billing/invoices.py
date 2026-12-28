@@ -81,7 +81,8 @@ SELECT l.line_no, l.line_role, l.product, l.plan_key, l.source_hold_id::text AS 
 """
 PAYMENT_COLUMNS = """
     id::text AS id, invoice_id::text AS invoice_id, amount, currency, method, received_on, reference, document_ref,
-    note, status, recorded_by, recorded_at, approved_by, approved_at, rejected_by, rejected_at, reject_reason
+    note, status, recorded_by, recorded_at, approved_by, approved_at, rejected_by, rejected_at, reject_reason,
+    owner_self_approved
 """
 PAYMENT_PEOPLE = ("recorded_by", "approved_by", "rejected_by")
 
@@ -123,6 +124,18 @@ def _out(row: Any) -> dict[str, Any]:
     return d
 
 
+# AA-1321: what each status chip of the Invoices tab lists. One mapping for the list (:func:`invoice_filter`) and the
+# chip counts (:func:`status_counts`), so a chip's number is always the total of the list it opens.
+STATUS_SQL = {
+    "draft": "i.status = 'draft'",
+    "issued": "i.status = 'issued'",
+    "overdue": "i.status = 'issued' AND i.due_date < current_date AND i.total - coalesce(m.approved, 0) > 0",
+    "waiting": "coalesce(m.waiting, 0) > 0",
+    "paid": "i.status = 'paid'",
+    "void": "i.status = 'void'",
+}
+
+
 def invoice_filter(
     *,
     kind: str | None = None,
@@ -141,12 +154,8 @@ def invoice_filter(
 
     if kind:
         where.append(f"i.invoice_kind = {arg(kind)}")
-    if status == "overdue":
-        where.append("i.status = 'issued' AND i.due_date < current_date AND i.total - coalesce(m.approved, 0) > 0")
-    elif status == "waiting":
-        where.append("coalesce(m.waiting, 0) > 0")
-    elif status and status != "all":
-        where.append(f"i.status = {arg(status)}")
+    if status and status != "all":
+        where.append(STATUS_SQL[status])
     if statuses is not None:
         where.append(f"i.status = ANY({arg(list(statuses))}::text[])")
     if tenant_id:
@@ -169,6 +178,17 @@ async def queue(conn: asyncpg.Connection, **filters: Any) -> dict[str, Any]:
         f" {INVOICE_FROM} WHERE {cond}",  # noqa: S608
         *args,
     )
+    return dict(row)
+
+
+async def status_counts(
+    conn: asyncpg.Connection, *, kind: str | None = None, tenant_id: str | None = None, q: str | None = None
+) -> dict[str, int]:
+    """AA-1321: the invoices behind each status chip of the staff list for the same kind, agency and search text
+    (``all`` and every key of :data:`STATUS_SQL`; an overdue invoice is also an issued one). Staff route only."""
+    cond, args = invoice_filter(kind=kind, tenant_id=tenant_id, q=q)
+    chips = ", ".join(f"count(*) FILTER (WHERE {sql})::int AS {key}" for key, sql in STATUS_SQL.items())
+    row = await conn.fetchrow(f'SELECT count(*)::int AS "all", {chips} {INVOICE_FROM} WHERE {cond}', *args)  # noqa: S608
     return dict(row)
 
 
@@ -226,8 +246,17 @@ async def get(conn: asyncpg.Connection, ref: str) -> dict[str, Any]:
         )
     ]
     await with_people_names(conn, payments)
-    # AA-1037 G4: the overdue reminder steps already handled (bk-044).
-    return {**inv, "lines": lines, "payments": payments, "reminders": await reminders.for_invoice(conn, inv["id"])}
+    # AA-1321: who issued it, by name (staff read only: the agency read is get_for_agency).
+    issued_by = inv.get("issued_by")
+    names = await people.names_of(conn, [issued_by])
+    return {
+        **inv,
+        "issued_by_name": names.get(issued_by),
+        "lines": lines,
+        "payments": payments,
+        # AA-1037 G4: the overdue reminder steps already handled (bk-044).
+        "reminders": await reminders.for_invoice(conn, inv["id"]),
+    }
 
 
 async def get_for_agency(conn: asyncpg.Connection, number: str, *, tenant_id: str) -> dict[str, Any] | None:
