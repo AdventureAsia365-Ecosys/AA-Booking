@@ -20,7 +20,7 @@ function MoneyStatus({ inv }: { inv: AgencyInvoiceDetail }) {
     <Section title={t("Payment status")} testId="invoice-money">
       <FactList layout="rows">
         <Fact label={t("Status")}><InvoiceStatusPill status={inv.status} overdueDays={inv.overdue_days} /></Fact>
-        <Fact label={t("Total")}><Money amount={inv.total} currency={inv.currency} strong /><CurrencyNotEnabled code={inv.currency} /></Fact>
+        <Fact label={draft ? t("Total before tax") : t("Total")}><Money amount={inv.total} currency={inv.currency} strong /><CurrencyNotEnabled code={inv.currency} /></Fact>
         {!draft && <Fact label={t("Approved")}>{money(inv.paid)}</Fact>}
         {!draft && <Fact label={t("Waiting approval")}>{money(inv.waiting)}</Fact>}
         {/* A void invoice asks for nothing: a dash, not a zero that reads as paid. */}

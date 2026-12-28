@@ -50,7 +50,7 @@ function ConfirmBody({ rows, done, busy }: { rows: AgencyInvoice[]; done: number
         {t("Numbers taken:")} {plan.bySeries.map((s) => `${s.series} × ${s.count}`).join(", ")}
       </p>
       <p className="text-type-small">
-        {t("Total")}{" "}
+        {t("Total before tax")}{" "}
         {plan.byCurrency.map((c, i) => (
           <span key={c.currency}>{i > 0 && " · "}<Money amount={c.total} currency={c.currency} strong /></span>
         ))}
