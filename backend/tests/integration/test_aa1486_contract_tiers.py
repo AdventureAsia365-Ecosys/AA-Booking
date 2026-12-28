@@ -198,11 +198,9 @@ async def test_the_list_of_published_contracts_without_tiers(client: Client, adm
     tiered = await _draft(client, second["id"], "Tiered", tiers=True)
     await _ok(await c.patch(f"/contracts/{tiered}", json=PUBLISH, headers=checker))
     await _draft(client, second["id"], "Still a draft")
-    # One published before the rule: its audit row has no reason.
+    # One without a recorded reason (published before the rule): it stays on the list, reason null.
     await admin.execute(
-        "UPDATE booking.audit_logs SET after = after - 'no_cancellation_tiers_reason' WHERE entity_id = $1::uuid"
-        " AND action = 'supplier_contract.published'",
-        upcoming,
+        "DELETE FROM booking.audit_logs WHERE entity_id = $1::uuid AND action = 'supplier_contract.published'", upcoming
     )
     items = (await _ok(await c.get(LIST, headers=sales)))["items"]
     assert [(i["id"], i["supplier_code"], i["supplier_name"], i["title"], i["reason"]) for i in items] == [

@@ -328,7 +328,8 @@
   name starting `SYNTHETIC`, only `company_name`, `categories`, `country_code`, `destination_id`), its hotels and
   services (`supplier_id` = that supplier, marked name, facts only: no contact, address, note or link) and room types,
   imports its rate sheet (a draft contract) and deactivates the supplier, hotels and services (no reason body); the
-  checker publishes or expires the contract (body exactly `{"status": "published" | "expired"}`; the maker may send it
+  checker publishes or expires the contract (body exactly `{"status": "published" | "expired"}`, or, AA-1486, a publish
+  with `no_tiers_reason`, 1 to 500 characters, for a contract without cancellation tiers; the maker may send it
   too, and the service refuses the draft's maker 403 `maker_checker`). A supply record is synthetic only when its
   supplier was created by the E2E maker and still carries the mark (`SUPPLIER_SYNTHETIC_SQL`; paths by UUID or
   `SUP-` / `HTL-` / `SVC-` code).
