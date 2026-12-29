@@ -196,6 +196,22 @@ async def run_073_dropping_later_view(conn: asyncpg.Connection, sql: str) -> Non
     await conn.execute(sql)
 
 
+# AA-1390: a later file (*_workqueue_relay_settings.sql) adds five relay keys to the bk-093 settings row, so a re-run of
+# bk-093 after it would fail (its CHECK allows the three serve keys only). DB Migrate never re-runs a registered file,
+# so only the re-runs here take the keys out right before bk-093; the later file, in the same pass, puts them back with
+# its CHECK. A later file that adds a key to the row adds it to LATER_093_KEYS.
+LATER_093_KEYS = ("relay_enabled", "relay_fresh_s", "relay_stale_max_s", "relay_timeout_ms", "relay_max_parallel")
+LATER_093_KEYS_OUT = """
+UPDATE booking.settings SET value = value - $1::text[] WHERE key = 'workqueue' AND value ?| $1::text[]
+"""
+
+
+async def run_093_without_later_keys(conn: asyncpg.Connection, sql: str) -> None:
+    """Run the bk-093 text after taking the keys later files added out of the workqueue settings row."""
+    await conn.execute(LATER_093_KEYS_OUT, list(LATER_093_KEYS))
+    await conn.execute(sql)
+
+
 # AA-1046: bk-076 (destructive) dropped the B2C objects files bk-001..bk-036 create or alter (customers and their
 # identities, OTPs and sessions, media_files, the customer invoices and payments, v_ops_inquiry_inbox,
 # trip_cases.customer_id). A RE-RUN after the drop (the idempotency checks of this suite) starts at bk-037: DB Migrate
@@ -260,6 +276,8 @@ async def apply_migrations(
                 await run_068_dropping_later_view(conn, path.read_text(encoding="utf-8"))
             elif path.name.startswith("073_"):
                 await run_073_dropping_later_view(conn, path.read_text(encoding="utf-8"))
+            elif path.name.startswith("093_"):
+                await run_093_without_later_keys(conn, path.read_text(encoding="utf-8"))
             else:
                 await conn.execute(path.read_text(encoding="utf-8"))
             if path.name.startswith("051_") and not keep_s278_seed:
