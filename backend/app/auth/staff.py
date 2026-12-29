@@ -11,6 +11,7 @@ of any other one is 401 before any database access:
   from the token claims; rows older than Cognito were linked to their identity once by the AA-CIS-Infra backfill
   script. A linked row whose ``active`` is false is refused (403 ``staff_inactive``): ``active`` stays a Booking-side
   switch.
+
 **Preview cap (AA-911 decision D-1, root ADR 0006a A11).** A WORKFORCE token from the Preview-only
 ``booking-staff-preview`` client (the fixed Preview host, which ran unmerged PR code; retired with Vercel in S272, so
 only a client set through ``COGNITO_BOOKING_STAFF_PREVIEW_CLIENT_ID`` is affected) is a read-only session whatever
