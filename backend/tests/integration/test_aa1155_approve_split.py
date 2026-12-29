@@ -23,6 +23,7 @@ import pytest
 import pytest_asyncio
 
 from app.auth import staff as staff_auth
+from tests.integration import ops
 from tests.integration.conftest import as_booking_owner
 from tests.integration.test_aa1073_rest import bk048  # noqa: F401 — fixture used by name
 from tests.integration.test_bk020_b2b import (  # noqa: F401 — fixtures admin, client, plan are used by name
@@ -71,11 +72,7 @@ async def _purge(conn: asyncpg.Connection) -> None:
 
 @pytest_asyncio.fixture
 async def split(admin: asyncpg.Connection) -> AsyncIterator[None]:  # noqa: F811
-    await admin.execute(
-        "INSERT INTO booking.staff_users (cis_user_id, role, active, name) VALUES ($1, 'contracting', true, $1)"
-        " ON CONFLICT (cis_user_id) DO UPDATE SET role = EXCLUDED.role, active = true",
-        OTHER_MAKER,
-    )
+    await ops.staff(admin, (OTHER_MAKER, "contracting"))
     await _purge(admin)
     try:
         yield

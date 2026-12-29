@@ -45,14 +45,6 @@ ENTERER, CHECKER, ADMIN, ADMIN_2, SALES, CREATOR = (
     "it-682-bill-sales",
     "it-682-bill-creator",
 )
-CIS_ROLE = {
-    ENTERER: "reviewer",
-    CHECKER: "reviewer",
-    ADMIN: "admin",
-    ADMIN_2: "admin",
-    SALES: "reviewer",
-    CREATOR: "content",
-}
 BUCKET = "aa-booking-dev-ops-docs-000000000000"
 PDF = b"%PDF-1.7\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
 
@@ -125,7 +117,7 @@ async def world(admin: asyncpg.Connection) -> dict[str, Any]:
 
 
 def _as(cis: LocalCis, sub: str, key: str | None = None) -> dict[str, str]:
-    headers = {"Authorization": f"Bearer {cis.token(sub=sub, cis_role=CIS_ROLE[sub])}"}
+    headers = {"Authorization": f"Bearer {cis.staff_token(sub)}"}
     if key:
         headers["Idempotency-Key"] = f"it-682-{key}"  # 8-200 characters
     return headers

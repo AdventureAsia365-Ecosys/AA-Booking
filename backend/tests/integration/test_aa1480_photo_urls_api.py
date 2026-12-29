@@ -26,6 +26,7 @@ import pytest_asyncio
 from app.db import Database
 from app.main import create_app
 from app.settings import Settings
+from tests.integration import ops
 from tests.staff_tokens import LocalCis
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
@@ -88,12 +89,8 @@ async def _clear(conn: asyncpg.Connection) -> None:
 async def admin(migrated_admin_dsn: str) -> AsyncIterator[asyncpg.Connection]:
     conn = await asyncpg.connect(migrated_admin_dsn)
     await _clear(conn)
-    await conn.execute(
-        "INSERT INTO booking.staff_users (cis_user_id, name, role, active)"
-        " VALUES ($1, 'Content', 'content_creator', true)"
-        " ON CONFLICT (cis_user_id) DO UPDATE SET role = EXCLUDED.role, active = true",
-        STAFF,
-    )
+    await ops.staff(conn, (STAFF, "content_creator"))
+    await conn.execute("UPDATE booking.staff_users SET name = 'Content' WHERE cis_user_id = $1", STAFF)
     await conn.executemany(
         "INSERT INTO catalog.v_tour (source_id, tour_id, title, country, duration_days, cover_photo_path, photo_count)"
         " VALUES ($1, $1::text::uuid, $2, $3, 4, $4, $5)",
@@ -135,7 +132,7 @@ async def read(admin: asyncpg.Connection, migrated_booking_dsn: str) -> AsyncIte
     settings = Settings(database_url=migrated_booking_dsn, db_ssl="disable", environment="test", git_sha="ci")
     db, cis = Database(settings), LocalCis()
     transport = httpx.ASGITransport(app=create_app(settings, db, cis.verifier()))
-    headers = {"Authorization": f"Bearer {cis.token(sub=STAFF, cis_role='reviewer')}"}
+    headers = {"Authorization": f"Bearer {cis.staff_token(STAFF)}"}
     try:
         async with httpx.AsyncClient(transport=transport, base_url="http://booking/booking", headers=headers) as c:
 

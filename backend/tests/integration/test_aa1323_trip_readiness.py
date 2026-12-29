@@ -70,7 +70,7 @@ async def _late_check(conn: asyncpg.Connection, case_id: str, title: str) -> Non
 
 async def test_the_board_and_the_overdue_rule(client: Client, admin: asyncpg.Connection) -> None:
     c, cis = client
-    headers = {"Authorization": f"Bearer {cis.token(sub=ADMIN, cis_role='admin')}"}
+    headers = {"Authorization": f"Bearer {cis.staff_token(ADMIN)}"}
     later = date.today() + timedelta(days=60)
     soon = await ops.b2b_case(admin, tag="1323-soon")
     ready = await ops.b2b_case(admin, tag="1323-ready", start=later)

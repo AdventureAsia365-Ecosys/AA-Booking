@@ -29,7 +29,6 @@ from tests.staff_tokens import LocalCis
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
 MAKER, CHECKER = "it-1408-maker", "it-1408-checker"
-CIS_ROLE = {MAKER: "reviewer", CHECKER: "reviewer"}
 SUPPLIER = "Wren"  # ops.supply names it "it-682 Wren"
 Client = tuple[httpx.AsyncClient, LocalCis]
 
@@ -78,7 +77,7 @@ async def client(admin: asyncpg.Connection, migrated_booking_dsn: str) -> AsyncI
 
 
 def _as(cis: LocalCis, sub: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {cis.token(sub=sub, cis_role=CIS_ROLE[sub])}"}
+    return {"Authorization": f"Bearer {cis.staff_token(sub)}"}
 
 
 async def _ok(response: httpx.Response) -> Any:

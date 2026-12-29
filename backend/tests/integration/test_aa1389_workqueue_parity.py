@@ -38,31 +38,12 @@ from tests.integration.test_aa1159_my_work import (  # noqa: F401 — `admin` is
     _tiles,
     admin,
 )
-from tests.staff_tokens import CIS_ADMIN_CLIENT, WORKFORCE_ISSUER, LocalCis
+from tests.staff_tokens import CIS_ADMIN_CLIENT, LocalCis
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
 ROLES = {MAKER: "contracting", CHECKER: "admin", ADMIN: "admin", FINANCE: "finance", CREATOR: "content_creator"}
 Client = tuple[httpx.AsyncClient, LocalCis]
-
-
-def _wf_sub(who: str) -> str:
-    return f"wf-{who}"
-
-
-async def _bind(conn: asyncpg.Connection, bind: bool) -> None:
-    """Give (or take back) each fixture person a WORKFORCE identity, as their first CIS-admin sign-in would."""
-    async with conn.transaction():
-        owner = await conn.fetchval("SELECT nspowner::regrole::text FROM pg_namespace WHERE nspname = 'booking'")
-        if owner != await conn.fetchval("SELECT current_user"):
-            await conn.execute(f'SET LOCAL ROLE "{owner}"')
-        for who in ROLES:
-            await conn.execute(
-                "UPDATE booking.staff_users SET cognito_iss = $2, cognito_sub = $3 WHERE cis_user_id = $1",
-                who,
-                WORKFORCE_ISSUER if bind else None,
-                _wf_sub(who) if bind else None,
-            )
 
 
 @pytest_asyncio.fixture
@@ -79,14 +60,12 @@ async def client(admin: asyncpg.Connection, migrated_booking_dsn: str) -> AsyncI
     db = Database(settings)
     peers = identity_config.build_workqueue_verifier(settings, cis.fetch)
     app = create_app(settings, db, cis.verifier(), workqueue_verifier=peers)
-    await _bind(admin, True)
     ws.clear_cache()
     wq.LIMITER.clear()
     try:
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://booking/booking") as c:
             yield c, cis
     finally:
-        await _bind(admin, False)
         await db.close()
 
 
@@ -94,7 +73,7 @@ def _peer(cis: LocalCis, who: str) -> dict[str, str]:
     """The person's own WORKFORCE access token of the CIS admin client (what the CIS relay forwards)."""
     token = cis.workforce.token(
         [f"booking-{ROLES[who]}", "cis-content"],
-        sub=_wf_sub(who),
+        sub=who,
         client_id=CIS_ADMIN_CLIENT,
         email=f"{who}@example.test",
         amr=["pwd", "otp"],

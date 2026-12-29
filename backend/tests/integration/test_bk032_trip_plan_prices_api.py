@@ -18,6 +18,7 @@ import pytest_asyncio
 from app.db import Database
 from app.main import create_app
 from app.settings import Settings
+from tests.integration import ops
 from tests.integration.conftest import MIGRATIONS, make_sellable
 from tests.integration.price_versions_helper import purge_price_versions
 from tests.integration.supply import purge_supply
@@ -71,19 +72,14 @@ async def admin(migrated_admin_dsn: str) -> AsyncIterator[asyncpg.Connection]:
         await conn.execute(path.read_text(encoding="utf-8"))
     await purge_supply(conn)
     await _clean(conn)
-    for staff_id, role in (
+    await ops.staff(
+        conn,
         (ADMIN, "admin"),
         (MAKER, "contracting"),
         (CHECKER, "admin"),
         (SALES, "sales"),
         (CONTENT, "content_creator"),
-    ):
-        await conn.execute(
-            "INSERT INTO booking.staff_users (cis_user_id, role, active, name) VALUES ($1, $2, true, $1)"
-            " ON CONFLICT (cis_user_id) DO UPDATE SET role = EXCLUDED.role, active = true",
-            staff_id,
-            role,
-        )
+    )
     # Two catalog tours; titles put the unsellable one first in A-Z order. The plan has no cover, only photos.
     await conn.executemany(
         "INSERT INTO catalog.v_tour (source_id, sku, title, country, duration_days) VALUES ($1, $2, $3, 'Vietnam', $4)",
@@ -134,7 +130,7 @@ async def client(
 
 
 def _auth(cis: LocalCis, sub: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {cis.token(sub=sub, cis_role='reviewer')}"}
+    return {"Authorization": f"Bearer {cis.staff_token(sub)}"}
 
 
 async def _publish(

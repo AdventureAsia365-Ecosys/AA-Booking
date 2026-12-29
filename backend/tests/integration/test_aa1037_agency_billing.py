@@ -38,7 +38,6 @@ from tests.staff_tokens import LocalCis
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
 FIN_A, FIN_B, SALES = "it-1037-fin-a", "it-1037-fin-b", "it-1037-sales"
-CIS_ROLE = {FIN_A: "reviewer", FIN_B: "reviewer", SALES: "reviewer"}  # the row's role is kept (bridge never sets it)
 CLIENT = "aa1037client"
 NAME = "it-1037"
 # Copied verbatim from the closing check of CIS api/migrations/381_tenant_billing_catalog_view.sql.
@@ -129,7 +128,7 @@ async def pool(admin: asyncpg.Connection, migrated_booking_dsn: str) -> AsyncIte
 
 
 def _as(cis: LocalCis, sub: str, key: str | None = None) -> dict[str, str]:
-    headers = {"Authorization": f"Bearer {cis.token(sub=sub, cis_role=CIS_ROLE[sub])}"}
+    headers = {"Authorization": f"Bearer {cis.staff_token(sub)}"}
     if key:
         headers["Idempotency-Key"] = key
     return headers

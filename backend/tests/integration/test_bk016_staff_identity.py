@@ -85,7 +85,7 @@ async def test_no_booking_group_is_refused_and_writes_nothing(
     assert await admin.fetchval("SELECT count(*) FROM booking.staff_users WHERE cis_user_id LIKE 'cog:%'") == 0
 
 
-async def test_backfilled_bridge_row_is_found_by_identity_and_the_bridge_still_works(
+async def test_backfilled_row_is_found_by_identity_and_keeps_its_key(
     http: tuple[httpx.AsyncClient, LocalCis], admin: asyncpg.Connection
 ) -> None:
     """The row the Infra backfill linked keeps its CIS key (and so its history): no cog: row is created."""
@@ -99,10 +99,8 @@ async def test_backfilled_bridge_row_is_found_by_identity_and_the_bridge_still_w
         sub,
     )
     cognito = await client.get("/booking/staff/me", headers=bearer(cis.workforce.token(["booking-sales"], sub=sub)))
-    bridge = await client.get("/booking/staff/me", headers=bearer(cis.token(sub=legacy, cis_role="reviewer")))
     assert cognito.status_code == 200 and cognito.json()["cis_user_id"] == legacy
     assert cognito.json()["role"] == "sales" and cognito.json()["name"] == "Legacy Sales"
-    assert bridge.status_code == 200 and bridge.json()["role"] == "sales"  # the bridge never changes the role
     assert await admin.fetchval("SELECT count(*) FROM booking.staff_users WHERE cis_user_id = $1", f"cog:{sub}") == 0
 
 

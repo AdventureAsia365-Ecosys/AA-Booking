@@ -31,7 +31,6 @@ TESTS = REPO / "backend" / "tests" / "integration"  # DB tests; unit tests only 
 # (test file relative to the repo root, rule) -> hits allowed today. Shrink only: fix a hit, lower its number.
 ALLOWED: dict[tuple[str, str], int] = {
     ("backend/tests/integration/test_aa679_trip_plans_api.py", "ts-only-order"): 1,
-    ("backend/tests/integration/test_bk003_workflow.py", "ts-only-order"): 1,
     ("backend/tests/integration/test_bk004_pricing.py", "ts-only-order"): 1,
     ("backend/tests/integration/test_bk005_w1.py", "ts-only-order"): 2,
     ("backend/tests/integration/test_bk007_policy_api.py", "ts-only-order"): 1,

@@ -62,7 +62,7 @@ async def test_segments_follow_the_workbench_next_step(
     c, cis = client
 
     def auth(sub: str) -> dict[str, str]:
-        return {"Authorization": f"Bearer {cis.token(sub=sub, cis_role='reviewer')}"}
+        return {"Authorization": f"Bearer {cis.staff_token(sub)}"}
 
     bench = await c.get("/catalog/price-workbench", headers=auth(MAKER))
     assert bench.status_code == 200, bench.text

@@ -25,6 +25,7 @@ from app.db import Database
 from app.main import create_app
 from app.settings import Settings
 from app.supply import activity_import, contract_expiry
+from tests.integration import ops
 from tests.integration.conftest import MIGRATIONS
 from tests.integration.supply import purge_supply
 from tests.staff_tokens import CRM_CLIENT, M2M_ISSUER, LocalCis, LocalM2M
@@ -62,19 +63,14 @@ async def admin(migrated_admin_dsn: str) -> AsyncIterator[asyncpg.Connection]:
     for path in POLICY:  # other modules empty pricing_rules; bk-007 approves the seed again
         await conn.execute(path.read_text(encoding="utf-8"))
     await _clean(conn)
-    for staff_id, role in (
+    await ops.staff(
+        conn,
         (ADMIN, "admin"),
         (MAKER, "admin"),  # AA-1451: its imported services start active (a contracting import starts inactive)
         (CHECKER, "admin"),
         (EDITOR, "content_creator"),
         (SALES, "sales"),
-    ):
-        await conn.execute(
-            "INSERT INTO booking.staff_users (cis_user_id, role, active, name) VALUES ($1, $2, true, $1)"
-            " ON CONFLICT (cis_user_id) DO UPDATE SET role = EXCLUDED.role, active = true",
-            staff_id,
-            role,
-        )
+    )
     try:
         yield conn
     finally:
@@ -105,7 +101,7 @@ async def client(
 
 
 def _staff(cis: LocalCis, sub: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {cis.token(sub=sub, cis_role='reviewer')}"}
+    return {"Authorization": f"Bearer {cis.staff_token(sub)}"}
 
 
 async def _ok(response: httpx.Response, status: int = 200) -> Any:

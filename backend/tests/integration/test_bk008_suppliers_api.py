@@ -17,6 +17,7 @@ import pytest_asyncio
 from app.db import Database
 from app.main import create_app
 from app.settings import Settings
+from tests.integration import ops
 from tests.staff_tokens import LocalCis
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
@@ -39,13 +40,7 @@ async def _clean(conn: asyncpg.Connection) -> None:
 async def admin(migrated_admin_dsn: str) -> AsyncIterator[asyncpg.Connection]:
     conn = await asyncpg.connect(migrated_admin_dsn)
     await _clean(conn)
-    for staff_id, role in ((MAKER, "contracting"), (CHECKER, "admin"), (SALES, "sales"), (THIRD, "admin")):
-        await conn.execute(
-            "INSERT INTO booking.staff_users (cis_user_id, role, active, name) VALUES ($1, $2, true, $1)"
-            " ON CONFLICT (cis_user_id) DO UPDATE SET role = EXCLUDED.role, active = true",
-            staff_id,
-            role,
-        )
+    await ops.staff(conn, (MAKER, "contracting"), (CHECKER, "admin"), (SALES, "sales"), (THIRD, "admin"))
     try:
         yield conn
     finally:
@@ -69,8 +64,7 @@ async def client(
 
 
 def _auth(cis: LocalCis, sub: str) -> dict[str, str]:
-    # cis_role only matters on first provisioning; the fixture rows already carry the Booking role.
-    return {"Authorization": f"Bearer {cis.token(sub=sub, cis_role='reviewer')}"}
+    return {"Authorization": f"Bearer {cis.staff_token(sub)}"}
 
 
 async def test_supplier_crud_rbac_and_place_check(
@@ -214,7 +208,7 @@ async def test_contract_lifecycle_and_deactivate_rule(
     assert created.status_code == 201, created.text
     k = created.json()
     assert k["status"] == "draft" and k["phase"] == "draft" and k["currency"] == "BTN"
-    assert k["created_by"] == MAKER and k["created_by_name"] == "Staff One"  # refreshed from the token
+    assert k["created_by"] == MAKER and k["created_by_name"] == MAKER  # the seeded name
 
     edited = await c.patch(f"/contracts/{k['id']}", json={"cancellation_policy": "Free until 30 days"}, headers=maker)
     assert edited.status_code == 200 and edited.json()["changed"] == ["cancellation_policy"]

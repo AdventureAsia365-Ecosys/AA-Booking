@@ -18,6 +18,7 @@ import pytest_asyncio
 from app.db import Database
 from app.main import create_app
 from app.settings import Settings
+from tests.integration import ops
 from tests.staff_tokens import LocalCis
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
@@ -48,14 +49,12 @@ async def admin(migrated_admin_dsn: str) -> AsyncIterator[asyncpg.Connection]:
     conn = await asyncpg.connect(migrated_admin_dsn)
     await _purge(conn)
     await conn.execute("TRUNCATE catalog.v_tour, catalog.v_tour_photo, catalog.v_destination_photo")
-    for staff_id, role in ((ADMIN, "admin"), (SALES, "sales"), (CONTENT, "content_creator")):
-        await conn.execute(
-            "INSERT INTO booking.staff_users (cis_user_id, name, role, active) VALUES ($1, $2, $3, true)"
-            " ON CONFLICT (cis_user_id) DO UPDATE SET role = EXCLUDED.role, active = true",
-            staff_id,
-            staff_id.replace("it-996-", "").title(),
-            role,
-        )
+    await ops.staff(conn, (ADMIN, "admin"), (SALES, "sales"), (CONTENT, "content_creator"))
+    await conn.execute(
+        "UPDATE booking.staff_users SET name = initcap(replace(cis_user_id, 'it-996-', ''))"
+        " WHERE cis_user_id = ANY($1::text[])",
+        [ADMIN, SALES, CONTENT],
+    )
     await conn.executemany(
         "INSERT INTO catalog.v_tour (source_id, sku, title, country, duration_days) VALUES ($1, $2, $3, $4, $5)",
         [(TOUR_VN, "VN-7D", "Northern Vietnam", "Vietnam", 7), (TOUR_LA, "LA-5D", "Mekong Slow Boat", "Laos", 5)],
@@ -101,7 +100,7 @@ async def client(
 
 
 def _auth(cis: LocalCis, sub: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {cis.token(sub=sub, cis_role='reviewer')}"}
+    return {"Authorization": f"Bearer {cis.staff_token(sub)}"}
 
 
 async def test_destinations_list_detail_and_soft_deactivate(

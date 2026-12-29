@@ -18,6 +18,8 @@ from typing import Any
 
 import asyncpg
 
+from tests.staff_tokens import WORKFORCE_ISSUER, seeded_staff
+
 NOTE = "it-682"
 LOCKED = ("booking.version_item_costs", "booking.trip_case_version_itinerary", "booking.trip_case_versions")
 START = date.today() + timedelta(days=40)
@@ -145,13 +147,20 @@ async def purge_bills(conn: asyncpg.Connection) -> None:
 
 
 async def staff(conn: asyncpg.Connection, *rows: tuple[str, str]) -> None:
+    """Active ``(staff id, role)`` rows linked to their Cognito identity, like the migrated staff on Dev: the row keeps
+    its own key and the sub is the staff id. ``LocalCis.staff_token(staff_id)`` signs in as one. Seed again to change a
+    role (the token's group sets the role on every request)."""
     for staff_id, role in rows:
         await conn.execute(
-            "INSERT INTO booking.staff_users (cis_user_id, role, active, name) VALUES ($1, $2, true, $1)"
-            " ON CONFLICT (cis_user_id) DO UPDATE SET role = EXCLUDED.role, active = true",
+            "INSERT INTO booking.staff_users (cis_user_id, role, active, name, cognito_iss, cognito_sub)"
+            " VALUES ($1, $2, true, $1, $3, $1)"
+            " ON CONFLICT (cis_user_id) DO UPDATE SET role = EXCLUDED.role, active = true,"
+            " cognito_iss = EXCLUDED.cognito_iss, cognito_sub = EXCLUDED.cognito_sub",
             staff_id,
             role,
+            WORKFORCE_ISSUER,
         )
+        seeded_staff(staff_id, role)
 
 
 async def supply(conn: asyncpg.Connection, name: str = "Delta") -> dict[str, str]:

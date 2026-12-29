@@ -250,7 +250,7 @@ async def test_the_route_json_csv_and_permission(
     c, cis = client
 
     def auth(sub: str) -> dict[str, str]:
-        return {"Authorization": f"Bearer {cis.token(sub=sub, cis_role='reviewer')}"}
+        return {"Authorization": f"Bearer {cis.staff_token(sub)}"}
 
     url = "/catalog/price-readiness"
     assert (await c.get(url, headers=auth(WRITER))).status_code == 403  # content creators read no prices

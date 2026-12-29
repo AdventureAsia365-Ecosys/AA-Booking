@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 import pytest
 from fastapi.testclient import TestClient
 
@@ -24,10 +22,8 @@ def _client(settings: Settings, conn: ScriptedConn, cis: LocalCis) -> TestClient
 
 
 def _admin_conn(role: str = "admin") -> ScriptedConn:
-    def row(*a: Any) -> dict[str, Any]:
-        return {**staff_row(a[0], role=role), "inserted": False}
-
-    return ScriptedConn().on("INSERT INTO booking.staff_users", row)
+    row = staff_row("u-1", role=role, cis_role=None, cognito_sub="u-1")
+    return ScriptedConn().on("cognito_iss = $1 AND cognito_sub = $2", row).on("UPDATE booking.staff_users", row)
 
 
 @pytest.mark.parametrize("path", PATHS)
@@ -42,7 +38,9 @@ def test_dev_without_a_token_is_403(path: str) -> None:
 def test_dev_with_a_bad_token_is_403_not_401(path: str) -> None:
     cis = LocalCis()
     with _client(DEV, ScriptedConn(), cis) as c:
-        r = c.get(path, headers={"Authorization": f"Bearer {cis.token(aud='cis')}"})
+        r = c.get(
+            path, headers={"Authorization": f"Bearer {cis.workforce.token(client_id='someotherclient0000000001')}"}
+        )
     assert r.status_code == 403
     assert "www-authenticate" not in {k.lower() for k in r.headers}
 
@@ -52,7 +50,7 @@ def test_dev_auth_unavailable_is_403(path: str) -> None:
     cis = LocalCis()
     cis.fail_next = True
     with _client(DEV, ScriptedConn(), cis) as c:
-        r = c.get(path, headers={"Authorization": f"Bearer {cis.token()}"})
+        r = c.get(path, headers={"Authorization": f"Bearer {cis.workforce.token()}"})
     assert r.status_code == 403
 
 
@@ -60,7 +58,7 @@ def test_dev_auth_unavailable_is_403(path: str) -> None:
 def test_dev_non_admin_staff_is_403(path: str) -> None:
     cis = LocalCis()
     with _client(DEV, _admin_conn(role="sales"), cis) as c:
-        r = c.get(path, headers={"Authorization": f"Bearer {cis.token(sub='u-1', cis_role='reviewer')}"})
+        r = c.get(path, headers={"Authorization": f"Bearer {cis.staff_token('u-1', 'sales')}"})
     assert r.status_code == 403
     assert r.json() == {"detail": "docs_forbidden"}
 
@@ -68,7 +66,7 @@ def test_dev_non_admin_staff_is_403(path: str) -> None:
 def test_dev_admin_gets_the_schema_and_the_page() -> None:
     cis = LocalCis()
     with _client(DEV, _admin_conn(), cis) as c:
-        headers = {"Authorization": f"Bearer {cis.token(sub='u-1', cis_role='admin')}"}
+        headers = {"Authorization": f"Bearer {cis.staff_token('u-1', 'admin')}"}
         schema = c.get("/booking/openapi.json", headers=headers)
         page = c.get("/booking/docs", headers=headers)
     assert schema.status_code == 200

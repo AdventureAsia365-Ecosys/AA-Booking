@@ -58,13 +58,7 @@ async def admin(migrated_admin_dsn: str) -> AsyncIterator[asyncpg.Connection]:
     await conn.execute(f"TRUNCATE {LEG_TABLES} CASCADE")
     await conn.execute("TRUNCATE tripplanner.outbox RESTART IDENTITY")
     await conn.execute("TRUNCATE catalog.v_tour, catalog.stub_parsed_day, catalog.v_tour_photo")
-    for staff_id, role in ((ADMIN_ID, "admin"), (SALES_ID, "sales")):
-        await conn.execute(
-            "INSERT INTO booking.staff_users (cis_user_id, role, active) VALUES ($1, $2, true)"
-            " ON CONFLICT (cis_user_id) DO UPDATE SET role = EXCLUDED.role, active = true",
-            staff_id,
-            role,
-        )
+    await ops.staff(conn, (ADMIN_ID, "admin"), (SALES_ID, "sales"))
     try:
         yield conn
     finally:
@@ -528,8 +522,8 @@ async def test_admin_api_queues_runs_and_reports_status(
     settings = Settings(database_url=migrated_booking_dsn, db_ssl="disable", environment="test", git_sha="ci")
     db, cis = Database(settings), LocalCis()
     app = create_app(settings, db, cis.verifier())
-    as_admin = {"Authorization": f"Bearer {cis.token(sub=ADMIN_ID, cis_role='admin')}"}
-    as_sales = {"Authorization": f"Bearer {cis.token(sub=SALES_ID, cis_role='reviewer')}"}
+    as_admin = {"Authorization": f"Bearer {cis.staff_token(ADMIN_ID)}"}
+    as_sales = {"Authorization": f"Bearer {cis.staff_token(SALES_ID)}"}
     try:
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://booking") as client:
@@ -573,7 +567,7 @@ async def test_admin_api_queues_an_override_run_and_refuses_bad_ones(
         settings = Settings(database_url=migrated_booking_dsn, db_ssl="disable", environment="test", git_sha="ci")
         db = Database(settings)
         app = create_app(settings, db, as_admin_token.verifier())
-        headers = {"Authorization": f"Bearer {as_admin_token.token(sub=ADMIN_ID, cis_role='admin')}"}
+        headers = {"Authorization": f"Bearer {as_admin_token.staff_token(ADMIN_ID)}"}
         try:
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://booking") as c:
                 return await c.post(f"{R}/runs", json=body, headers=headers)

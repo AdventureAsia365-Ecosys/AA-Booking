@@ -24,6 +24,7 @@ from app.auth import staff as staff_auth
 from app.db import Database
 from app.main import create_app
 from app.settings import Settings
+from tests.integration import ops
 from tests.integration.supply import purge_supply
 from tests.staff_tokens import LocalCis
 
@@ -62,18 +63,13 @@ def maker_only_contracting(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 async def admin(migrated_admin_dsn: str) -> AsyncIterator[asyncpg.Connection]:
     conn = await asyncpg.connect(migrated_admin_dsn)
     await _clean(conn)
-    for staff_id, role in (
+    await ops.staff(
+        conn,
         (MAKER, "contracting"),
         (OTHER_MAKER, "contracting"),
         (CHECKER, "admin"),
         (FINANCE, "finance"),
-    ):
-        await conn.execute(
-            "INSERT INTO booking.staff_users (cis_user_id, role, active, name) VALUES ($1, $2, true, $1)"
-            " ON CONFLICT (cis_user_id) DO UPDATE SET role = EXCLUDED.role, active = true",
-            staff_id,
-            role,
-        )
+    )
     try:
         yield conn
     finally:
@@ -96,7 +92,7 @@ async def client(
 
 
 def _as(cis: LocalCis, sub: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {cis.token(sub=sub, cis_role='reviewer')}"}
+    return {"Authorization": f"Bearer {cis.staff_token(sub)}"}
 
 
 async def _ok(response: httpx.Response, status: int = 200) -> Any:
