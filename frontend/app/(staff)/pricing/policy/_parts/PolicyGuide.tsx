@@ -5,12 +5,10 @@
 // - GuideSummary: the short "what it controls" (two lines) under the label.
 // - GuideDetails: what it controls / if you raise it / if you lower it (a yes/no value: switch on / off; a day: move
 //   later / earlier; a list or map: add more or bigger / remove some or smaller) / when to change it / example, then
-//   the parameter's one-line help as a collapsed "Engineering note". The change drawer shows it above the inputs.
-// - ExplainToggle: the per-row Explain button that opens the guide in place (in the cell's flow, never a popover over
-//   the scrolling table).
+//   the parameter's one-line help as a collapsed "Engineering note". A row's Details and the change drawer show it.
 // The guide comes from the API in English and Vietnamese (backend app/pricing/policy_guides.py); kit only.
 
-import { ChevronDown, ChevronRight, Info } from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import type { PolicyParam } from "@/lib/api/policyParams";
 import { directionWords, guideFor, GUIDE_PARTS, type GuidePart } from "@/lib/policyGuide";
@@ -29,7 +27,7 @@ function partKey(part: GuidePart, p: GuideParam): MessageKey {
 export function GuideSummary({ param }: { param: GuideParam }) {
   const text = guideFor(param, useLang())?.what ?? param.help;
   return (
-    <span className="line-clamp-2 max-w-[360px] break-words text-xs text-muted" title={text} data-testid={`policy-what-${param.key}`}>
+    <span className="line-clamp-2 max-w-[560px] break-words text-xs text-muted" title={text} data-testid={`policy-what-${param.key}`}>
       {text}
     </span>
   );
@@ -73,21 +71,5 @@ export function GuideDetails({ param, testId }: { param: GuideParam; testId?: st
       )}
       <EngineeringNote text={param.help} />
     </div>
-  );
-}
-
-/** The Explain toggle of a row and, open, the guide below it. */
-export function ExplainToggle({ param }: { param: GuideParam }) {
-  const t = useT(M);
-  const [open, setOpen] = useState(false);
-  return (
-    <span className="flex max-w-[420px] flex-col items-start gap-1.5" onClick={(e) => e.stopPropagation()}>
-      <span data-testid={`policy-explain-${param.key}`}>
-        <LinkButton size="sm" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-          <Info size={12} aria-hidden /> {open ? t("hideExplain") : t("explain")}
-        </LinkButton>
-      </span>
-      {open && <GuideDetails param={param} testId={`policy-guide-${param.key}`} />}
-    </span>
   );
 }
