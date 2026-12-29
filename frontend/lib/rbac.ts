@@ -25,8 +25,8 @@ export const ROLE_LABEL: Record<StaffRole, string> = {
   finance: "Finance",
 };
 
-// AA-1128 follow-up (S285): the CIS role a staff row carries as information (backend app/auth/staff.py CIS_GROUP_ROLES,
-// the bridge token's cis_role), named as the CIS admin names it (AA-CIS-App lib/rbac.messages.ts). `reviewer` is the
+// AA-1128 follow-up (S285): the CIS role a staff row carries as information (backend app/auth/staff.py CIS_GROUP_ROLES),
+// named as the CIS admin names it (AA-CIS-App lib/rbac.messages.ts). `reviewer` is the
 // old alias of `content`. Show it with `tx(cisRoleLabel(role))`: the Vietnamese is in ui/booking/roles.messages.ts.
 export const CIS_ROLE_LABEL: Record<string, string> = {
   admin: "Administrator",

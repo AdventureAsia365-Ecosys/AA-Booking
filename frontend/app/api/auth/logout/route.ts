@@ -3,8 +3,6 @@
 // - Company e-mail session (Cognito): the refresh token is revoked (best effort, which also invalidates the access
 //   tokens issued from it) and the answer carries `logoutUrl`, the Cognito /logout URL that ends the managed-login
 //   session and returns to <origin>/login (a registered logout URL). The browser navigates there (ui/signOut.ts).
-// - Legacy CIS password session: the CIS session itself is not revoked (CIS has no revoke endpoint); it simply stops
-//   being held here.
 // - AA-1157: the member's open "view as a lower role" sessions are ended first (Booking POST /booking/view-as/end-all,
 //   before the revoke invalidates the access token; also when the view cookie is already gone, so a view that ran out
 //   gets its end row) and the view cookie is cleared.
