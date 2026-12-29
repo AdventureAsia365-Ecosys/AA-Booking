@@ -126,8 +126,8 @@ admin at `/admin/docs?path=docs/architecture/diagrams/README.md`.
   `null` (`degraded`). Later: CIS golden records.
 - **Trusts** the Cognito WORKFORCE staff pool (root ADR 0006 / 0006a, AA-680 Phase 2): Booking verifies WORKFORCE
   access tokens of the `booking-staff` and `breakglass` clients and takes the Booking role from the `booking-*` groups
-  (granted in CIS → Platform → Staff). The CIS bridge token (ADR 0004 O1) is no longer accepted: AA-911 (S271) turned
-  the bridge issuer off and CIS no longer mints it. Booking keeps only a thin staff profile
+  (granted in CIS → Platform → Staff). No other issuer is accepted: the CIS bridge
+  token (ADR 0004 O1) ended with AA-911 (S271) and its code was deleted with AA-1054 (S327). Booking keeps only a thin staff profile
   (`booking.staff_users`) and never reads the CIS staff directory itself: for a `booking-custom` holder and the owner
   markers it reads the key-only CIS contract view `shared.v_staff_booking_grant` (CIS 462, contract `staff.roles.v1`,
   AA-1155; see "Custom staff roles").

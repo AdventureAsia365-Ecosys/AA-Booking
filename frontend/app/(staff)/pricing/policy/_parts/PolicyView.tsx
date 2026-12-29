@@ -1,40 +1,40 @@
 "use client";
 // app/(staff)/pricing/policy/_parts/PolicyView.tsx — Pricing → Policy (AA-1091, bk-050, root ADR 0005b decision 15).
-// Every pricing policy parameter with the value in force, its open change (draft or pending) and its scheduled change,
-// one row each. The tech lead rule (S278): every business policy value is adjustable here, never fixed in code.
+// Every pricing policy parameter with the value in force, its open change (draft or pending) and its scheduled change.
+// The tech lead rule (S278): every business policy value is adjustable here, never fixed in code.
 // "Change" opens a drawer (ChangeDrawer.tsx: new value, effective day, required reason, submit now or save a draft); a
 // pending change waits in a band for a second person of the parameter's approver group (pricing lead, finance or
 // the administrator), and a draft in the draft band (AA-1241 S310: Open -> Submit, Withdraw; the approver group discards
 // another maker's draft). The buttons follow the API's per-version can_* answers; the API
 // decides (403 own_row / approver_group, 409 effective_date_passed / open_version). "History" lists every version with
 // who made, approved or rejected it. The other policy answers that already are staff data (margins, FX, cancellation
-// fees, agency tiers, deposit terms) are linked under the table. Own language switch (English default, Vietnamese;
+// fees, agency tiers, deposit terms) are linked under the sections. Own language switch (English default, Vietnamese;
 // messages.ts).
 // AA-1096 (S279, bk-056): every Booking threshold and policy value is a parameter here (holds, the on-request desk,
 // traveller ages, departures, operations reminders, agency invoice reminders, rounding, retention windows), grouped in
-// sections; a parameter no code reads yet carries a "Not enforced yet" badge with what is missing. A second tab edits
+// sections; a parameter no code reads yet says "Not enforced yet" with what is missing. A second tab edits
 // the B2B cancellation fee schedules (same maker-checker, CancellationFees.tsx).
-// AA-1096 l23: every parameter explains itself (PolicyGuide.tsx): the short "what" under the label, an Explain toggle
-// with the whole guide (EN / VI), the same guide at the top of the change drawer; a decimal takes a comma or a point.
+// AA-1096 l23: every parameter explains itself (PolicyGuide.tsx): the short "what" under the label, the whole guide
+// (EN / VI) in the Details of its row and at the top of the change drawer; a decimal takes a comma or a point.
 // S280 (settings UI audit): one page-wide search (label in both languages, key, guide, help, approver; sections with
 // no match hide; a full-width box up to 560 px with its own label and a match count, PolicySearch) instead of a
 // search box per section; every scheduled change is listed in the order it takes effect;
 // another maker's draft says who made it and since when, Change says why it is locked, and the approver group can
 // discard that draft (with a reason); the "Not enforced yet" reason and every API error are in the page's language.
+// AA-1320 (S327): one section at a time with a section rail, rows instead of tables, planned values folded
+// (PolicySections.tsx, lib/policySections.ts).
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { History, Pencil, Search } from "lucide-react";
-import { policyParamsApi, valueToText, SECTIONS, type ParamVersion, type PolicyParam, type VersionStatus } from "@/lib/api/policyParams";
-import { matchesSearch, searchText } from "@/lib/policyEdit";
+import { Search } from "lucide-react";
+import { policyParamsApi, valueToText, type ParamVersion, type PolicyParam } from "@/lib/api/policyParams";
+import { matchesSearch, searchText, valueOn } from "@/lib/policyEdit";
+import { groupSections, matchingSections, pickSection } from "@/lib/policySections";
 import {
-  Button,
-  DataTable,
   Drawer,
   Input,
   KpiTile,
-  LinkButton,
   PageFrame,
   PendingBand,
   ProposeFormDrawer,
@@ -42,31 +42,18 @@ import {
   Section,
   Tabs,
   useCan,
-  useFormat,
   useT,
   useToast,
   useUrlFilters,
-  type BookingTone,
-  type ColumnDef,
 } from "@/ui";
+import { searchBoxAfterUrlChange } from "@/ui/core/filterState";
 import { LIST_TABS } from "@/ui/booking/listTabs";
 import { REASON_MAX } from "@/ui/booking/proposePricing";
 import { CancellationFees } from "./CancellationFees";
 import { ChangeDrawer } from "./ChangeDrawer";
 import { M, type MessageKey } from "./messages";
-import { ExplainToggle, GuideSummary } from "./PolicyGuide";
-import { valueOn } from "@/lib/policyEdit";
-import { approverLabel, errorText, labelOf, person, useNotEnforcedReason, useShow, type T } from "./policyUi";
-
-const STATUS_TONE: Record<VersionStatus, BookingTone> = {
-  draft: "neutral",
-  pending: "warning",
-  in_force: "success",
-  scheduled: "info",
-  superseded: "neutral",
-  rejected: "danger",
-  withdrawn: "neutral",
-};
+import { PolicyListState, PolicySections } from "./PolicySections";
+import { approverLabel, errorText, labelOf, person, STATUS_TONE, useShow, type T } from "./policyUi";
 
 const RELATED: { key: MessageKey; href: string }[] = [
   { key: "relMargins", href: "/pricing/rules" },
@@ -75,9 +62,6 @@ const RELATED: { key: MessageKey; href: string }[] = [
   { key: "relTiers", href: "/pricing/agency-tiers" },
   { key: "relTerms", href: "/agency-billing?tab=settings" },
 ];
-
-/** The value types that may be long: a list, a map, or a choice written as words. */
-const WRAP_TYPES: ReadonlySet<PolicyParam["type"]> = new Set(["code", "month_days", "codes", "domains", "currency_map", "integers", "amount_map"]);
 
 type StepKind = "approve" | "reject" | "submit" | "withdraw" | "discard";
 type StepFn = (kind: StepKind, param: PolicyParam, version: ParamVersion, reason?: string) => Promise<unknown>;
@@ -107,103 +91,6 @@ function HistoryDrawer({ param, onClose }: { param: PolicyParam; onClose: () => 
         ))}
       </ol>
     </Drawer>
-  );
-}
-
-/** Why the pending or draft change of a row cannot be decided by this person (or who made the draft). */
-function OpenNote({ p, open, t }: { p: PolicyParam; open: ParamVersion; t: T }) {
-  const { formatDate } = useFormat();
-  if (open.status === "draft" && !open.can_withdraw) {
-    return <span className="text-xs text-muted">{t("draftBy", person(t, open.created_by), formatDate(open.created_at))}</span>;
-  }
-  if (open.status === "pending" && !open.can_approve && !open.can_withdraw) {
-    return <span className="text-xs text-muted">{p.can_approve_group ? t("needsSecond") : t("needsGroup", approverLabel(t, p))}</span>;
-  }
-  return null;
-}
-
-/** The Change column: every scheduled change in the order it takes effect, then the open change and why it waits.
- *  AA-1241 (S310): no row carries a decision or withdraw button; a pending change is decided in `ParamPendingBand`
- *  and a draft is submitted, withdrawn or discarded in `ParamDraftBand`, both above the sections. */
-function ChangeCell({ p }: { p: PolicyParam }) {
-  const t = useT(M);
-  const show = useShow();
-  const open = p.open;
-  if (!open && !p.scheduled.length) return <span className="text-type-small text-muted">—</span>;
-  return (
-    <span className="flex flex-col items-start gap-1.5" onClick={(e) => e.stopPropagation()}>
-      {p.scheduled.map((s) => (
-        <span key={s.id} className="break-words text-type-small text-body">
-          {t("scheduledChange", show(p, s.value), s.effective_from)}
-        </span>
-      ))}
-      {open && (
-        <>
-          <Pill tone={STATUS_TONE[open.status]}>{t(`status_${open.status}` as MessageKey) as string}</Pill>
-          <span className="break-words text-type-small text-body">{t("openChange", show(p, open.value), open.effective_from)}</span>
-          <span className="max-w-[320px] break-words text-xs text-muted">{open.reason}</span>
-          <OpenNote p={p} open={open} t={t} />
-        </>
-      )}
-    </span>
-  );
-}
-
-function ParamCell({ p }: { p: PolicyParam }) {
-  const t = useT(M);
-  const reason = useNotEnforcedReason()(p);
-  return (
-    <span className="flex min-w-0 flex-col gap-0.5">
-      <span className="font-medium text-ink">{labelOf(t, p)}</span>
-      <GuideSummary param={p} />
-      <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
-        <code className="break-all">{p.key}</code>
-        <span data-testid={`policy-enforced-${p.key}`}>
-          <Pill tone={p.in_use ? "success" : "warning"} dot={false} title={reason ?? undefined}>
-            {p.in_use ? t("inUse") : t("notEnforced")}
-          </Pill>
-        </span>
-      </span>
-      {!p.in_use && reason && <span className="max-w-[360px] break-words text-xs text-muted">{t("notEnforcedWhy", reason)}</span>}
-      <ExplainToggle param={p} />
-    </span>
-  );
-}
-
-function ValueCell({ p }: { p: PolicyParam }) {
-  const t = useT(M);
-  const show = useShow();
-  if (!p.current) return <span className="text-type-small text-danger">{t("noValue")}</span>;
-  return (
-    <span className="flex flex-col whitespace-nowrap" data-testid={`policy-value-${p.key}`}>
-      {/* A list, a map or words wrap (a phone card is narrower than "AUD 5, EUR 5, GBP 5, SGD 5, USD 5"). */}
-      <span className={`font-semibold text-ink ${WRAP_TYPES.has(p.type) ? "whitespace-normal break-words" : ""}`}>
-        {show(p, p.current.value)}
-      </span>
-      <span className="text-xs text-muted">
-        {t("version", p.current.version_no)} · {t("since", p.current.effective_from)}
-      </span>
-    </span>
-  );
-}
-
-function ActionsCell({ p, canWrite, onChange, onHistory }: { p: PolicyParam; canWrite: boolean; onChange: () => void; onHistory: () => void }) {
-  const t = useT(M);
-  // Locked while a change is open (the API answers 409 open_version); the tooltip says why.
-  const locked = p.open ? (t("lockedOpen", t(`status_${p.open.status}` as MessageKey) as string) as string) : undefined;
-  return (
-    <span className="flex flex-wrap items-center gap-3 text-type-small" onClick={(e) => e.stopPropagation()}>
-      {canWrite && (
-        <span title={locked} data-testid={`policy-change-${p.key}`}>
-          <Button size="sm" variant="secondary" onClick={onChange} disabled={!!p.open} title={locked}>
-            <Pencil size={13} /> {t("change")}
-          </Button>
-        </span>
-      )}
-      <LinkButton onClick={onHistory}>
-        <History size={13} /> {t("history")}
-      </LinkButton>
-    </span>
   );
 }
 
@@ -368,12 +255,24 @@ function PolicySearch({ found }: { found: number | null }) {
   const { get, set } = useUrlFilters();
   const urlQ = get("q");
   const [q, setQ] = useState(urlQ);
+  // The box follows a URL change it did not make (a section chosen, back / forward), as the kit FilterBar does.
+  const [seenUrlQ, setSeenUrlQ] = useState(urlQ);
+  const [written, setWritten] = useState<string | null>(null);
+  if (urlQ !== seenUrlQ) {
+    setSeenUrlQ(urlQ);
+    setWritten(null);
+    setQ(searchBoxAfterUrlChange({ url: urlQ, written, typed: q }));
+  }
+  // An effect event writes with the URL of the moment the timer fires, not of the moment the key was pressed.
+  const write = useEffectEvent((value: string) => {
+    setWritten(value);
+    set("q", value || null);
+  });
   useEffect(() => {
-    if (q === urlQ) return;
-    const id = window.setTimeout(() => set("q", q.trim() || null), 300);
+    if (q.trim() === urlQ) return;
+    const id = window.setTimeout(() => write(q.trim()), 300);
     return () => window.clearTimeout(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q]);
+  }, [q, urlQ]);
   return (
     <div className="flex flex-col gap-1.5" role="search" data-testid="policy-search">
       <div className="relative w-full max-w-[560px]">
@@ -397,59 +296,35 @@ function PolicySearch({ found }: { found: number | null }) {
   );
 }
 
-function ParamSections({ items, columns, loading, error, onRetry }: {
+/** The search and the parameters: one section (URL `section`), or every match of the search. */
+function ParamSections({ items, loading, error, onRetry, ...actions }: {
   items: PolicyParam[];
-  columns: ColumnDef<PolicyParam, unknown>[];
   loading: boolean;
   error: string | null;
   onRetry: () => void;
+  canWrite: boolean;
+  onChange: (p: PolicyParam) => void;
+  onHistory: (p: PolicyParam) => void;
 }) {
-  const t = useT(M);
-  const { get } = useUrlFilters();
+  const { get, setMany } = useUrlFilters();
   const index = useSearchIndex(items);
-  const q = get("q");
-  const shown = items.filter((p) => matchesSearch(index.get(p.key) ?? "", q));
-  const sections = SECTIONS.map((s) => ({ section: s, params: shown.filter((p) => p.section === s) })).filter((g) => g.params.length > 0);
-  const search = items.length > 0 && <PolicySearch found={q.trim() ? shown.length : null} />;
-  if (search && q.trim() && sections.length === 0) return search;
-  if (loading || error || sections.length === 0) {
-    return (
-      <Section title={t("sectionParams")}>
-        <DataTable<PolicyParam>
-          tableId="pricing-policy"
-          data={[]}
-          columns={columns}
-          getRowId={(p) => p.key}
-          loading={loading}
-          error={error}
-          onRetry={onRetry}
-          searchable={false}
-          emptyTitle={t("emptyTitle")}
-          emptyDescription={t("emptyHint")}
-          tableMinWidth={960}
-        />
-      </Section>
-    );
-  }
+  const groups = useMemo(() => groupSections(items), [items]);
+  const [picks, setPicks] = useState(0);
+  const query = get("q").trim();
+  const open = pickSection(get("section"), groups);
+  if (loading || error || !open) return <PolicyListState loading={loading} error={error} onRetry={onRetry} />;
+  const shown = query ? matchingSections(groups, (p) => matchesSearch(index.get(p.key) ?? "", query)) : [open];
+  const found = shown.reduce((n, g) => n + g.used.length + g.planned.length, 0);
+  // Choosing a section ends the search. A new search box (`key`) also drops the words typed but not written yet: their
+  // timer would put the search back.
+  const onPick = (section: string) => {
+    setPicks((n) => n + 1);
+    setMany({ section, q: null });
+  };
   return (
     <>
-      {search}
-      {sections.map((g) => (
-        <Section key={g.section} title={t(`section_${g.section}` as MessageKey) as string} description={t(`sectionHint_${g.section}` as MessageKey) as string}>
-          <div data-testid={`policy-section-${g.section}`}>
-            <DataTable<PolicyParam>
-              tableId={`pricing-policy-${g.section}`}
-              data={g.params}
-              columns={columns}
-              getRowId={(p) => p.key}
-              searchable={false}
-              emptyTitle={t("emptyTitle")}
-              emptyDescription={t("emptyHint")}
-              tableMinWidth={960}
-            />
-          </div>
-        </Section>
-      ))}
+      <PolicySearch key={picks} found={query ? found : null} />
+      {shown.length > 0 && <PolicySections groups={groups} shown={shown} query={query} onPick={onPick} {...actions} />}
     </>
   );
 }
@@ -497,23 +372,6 @@ function Parameters() {
   const items = useMemo(() => listing.data?.items ?? [], [listing.data]);
   const step = useSteps(t, () => setSubmitting(null));
   const onStep: StepFn = (kind, param, version, reason) => step.mutateAsync({ kind, id: version.id, reason, param }).catch(() => undefined);
-  const columns: ColumnDef<PolicyParam, unknown>[] = [
-    { id: "param", header: t("colParam"), cell: ({ row }) => <ParamCell p={row.original} /> },
-    { id: "value", header: t("colValue"), cell: ({ row }) => <ValueCell p={row.original} /> },
-    { id: "change", header: t("colStatus"), cell: ({ row }) => <ChangeCell p={row.original} /> },
-    {
-      id: "approver",
-      header: t("colApprover"),
-      cell: ({ row }) => <span className="whitespace-nowrap text-type-small text-body">{approverLabel(t, row.original)}</span>,
-    },
-    {
-      id: "actions",
-      header: "",
-      cell: ({ row }) => (
-        <ActionsCell p={row.original} canWrite={canWrite} onChange={() => setChanging(row.original)} onHistory={() => setHistory(row.original)} />
-      ),
-    },
-  ];
   return (
     <>
       <Kpis items={items} ready={!!listing.data} />
@@ -521,7 +379,9 @@ function Parameters() {
       <ParamDraftBand items={items} onStep={onStep} onOpen={setSubmitting} />
       <ParamSections
         items={items}
-        columns={columns}
+        canWrite={canWrite}
+        onChange={setChanging}
+        onHistory={setHistory}
         loading={listing.isLoading}
         error={listing.isError ? errorText(t, listing.error) : null}
         onRetry={() => listing.refetch()}

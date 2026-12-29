@@ -59,6 +59,12 @@
   (`pricing/policy/_parts/PolicyValueField.tsx`, exhaustive map) over one text in the encoding of `lib/api/policyParams.ts`;
   a row that is not complete is written behind `?` (`lib/policyValueEdit.ts`), which `textToValue` refuses. Kit drawers
   and modals are not portaled: `app/globals.css` sets their text alignment, so a table cell's does not reach them.
+- **Pricing policy, one section at a time (AA-1320).** `/pricing/policy?section=<key>` shows one section
+  (`_parts/PolicySections.tsx` over the pure `lib/policySections.ts`; missing, unknown or empty: the first with
+  parameters): a rail of links from 1024 px, one Select below it, both with the open changes (drafts and pending) of
+  each section. A row opens its Details in place (key, version, approver, history, guide); a parameter no code reads yet
+  (`in_use` false) sits in the closed "Planned (n)" fold (`ui/booking/Fold.tsx`). `?q=` shows every matching section with
+  its fold open, and choosing a section ends the search. A link to one parameter uses `?q=<key>`, never the bare page.
 - **Holiday events, "Copy last year" (AA-1320).** `pricing/holiday-events/_parts/CopyYearDrawer.tsx` over the pure rules of
   `lib/holidayCopy.ts`: the events approved for the year before the target year, each sent as its own ordinary proposal
   (`POST /booking/pricing/holiday-events`) and approved in the page's band. A row starts with days only when the same

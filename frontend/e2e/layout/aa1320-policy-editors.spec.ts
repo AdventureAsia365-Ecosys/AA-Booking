@@ -175,7 +175,7 @@ for (const v of VIEWPORTS) {
     for (const c of CASES) {
       test(`${c.type}: no free text, the exact request (${v.name})`, async ({ page, baseURL }) => {
         const seen = await prepare(page, baseURL!);
-        await page.goto("/pricing/policy", { waitUntil: "domcontentloaded" });
+        await page.goto(`/pricing/policy?q=${c.key}`, { waitUntil: "domcontentloaded" });
         const drawer = await open(page, c.key);
 
         // The only text boxes are the reason and, for domains, the one-domain field (the date is no plain text box).
@@ -217,7 +217,7 @@ for (const v of VIEWPORTS) {
     for (const r of REFUSED) {
       test(`nothing is sent: ${r.name} (${v.name})`, async ({ page, baseURL }) => {
         const seen = await prepare(page, baseURL!);
-        await page.goto("/pricing/policy", { waitUntil: "domcontentloaded" });
+        await page.goto(`/pricing/policy?q=${r.key}`, { waitUntil: "domcontentloaded" });
         const drawer = await open(page, r.key);
         await r.edit(drawer);
         await submit(drawer);
@@ -228,7 +228,7 @@ for (const v of VIEWPORTS) {
 
     test(`a typed change is asked about before Escape closes the drawer (${v.name})`, async ({ page, baseURL }) => {
       const seen = await prepare(page, baseURL!);
-      await page.goto("/pricing/policy", { waitUntil: "domcontentloaded" });
+      await page.goto("/pricing/policy?q=price_pax_bands", { waitUntil: "domcontentloaded" });
       const drawer = await open(page, "price_pax_bands");
       await number(drawer, "Band 3: to").fill("5");
       await page.keyboard.press("Escape");

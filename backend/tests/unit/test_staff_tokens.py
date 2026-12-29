@@ -1,4 +1,4 @@
-"""The CIS bridge token through the Booking staff verifier (bridge profile of ``app.auth.identity_config``), and the
+"""The Cognito WORKFORCE token through the Booking staff verifier (``app.auth.identity_config``), and the
 single-issuer JWKS cache of ``app.auth.tokens`` that the deploy gate keeps using. Local RSA keys, fake JWKS, no
 network. The verifier's generic rules are covered by the vendored CIS tests (test_identity_verifier.py)."""
 
@@ -13,7 +13,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 
 from app.auth import identity_verifier, tokens
 from app.auth.tokens import AuthUnavailable, InvalidToken, JwksCache, http_fetcher
-from tests.staff_tokens import ISSUER, LocalCis
+from tests.staff_tokens import BOOKING_STAFF_CLIENT, WORKFORCE_ISSUER, WORKFORCE_SUB, LocalCis
 
 pytestmark = pytest.mark.asyncio
 
@@ -26,26 +26,26 @@ class Clock:
         return self.now
 
 
-async def test_valid_bridge_token_yields_a_principal() -> None:
+async def test_valid_token_yields_a_principal() -> None:
     cis = LocalCis()
-    principal = await cis.legacy_verifier().verify(cis.token(cis_role="reviewer", email="  A@B.test "))
-    assert principal.iss == ISSUER
-    assert principal.sub == "6f1c1f9e-0000-4000-8000-000000000001"
-    assert principal.client_id == "booking"
-    assert principal.groups == ("reviewer",)
+    principal = await cis.verifier().verify(cis.workforce.token(["booking-sales"], email="  A@B.test "))
+    assert principal.iss == WORKFORCE_ISSUER
+    assert principal.sub == WORKFORCE_SUB
+    assert principal.client_id == BOOKING_STAFF_CLIENT
+    assert principal.groups == ("booking-sales",)
     assert principal.email == "A@B.test"
 
 
 async def test_optional_profile_claims_may_be_absent() -> None:
     cis = LocalCis()
-    principal = await cis.legacy_verifier().verify(cis.token(email=None, name=None, cis_role=None))
+    principal = await cis.verifier().verify(cis.workforce.token(email=None, **{"cognito:groups": None}))
     assert principal.email is None and principal.groups == ()
 
 
 @pytest.mark.parametrize(
     "kwargs",
     [
-        {"aud": "cis"},
+        {"client_id": "cis"},
         {"iss": "https://evil.test"},
         {"exp_in": -120},
         {"sub": ""},
@@ -53,45 +53,45 @@ async def test_optional_profile_claims_may_be_absent() -> None:
         {"kid": ""},
         {"kid": "unknown"},
     ],
-    ids=["aud", "iss", "expired", "empty-sub", "long-sub", "no-kid", "unknown-kid"],
+    ids=["client", "iss", "expired", "empty-sub", "long-sub", "no-kid", "unknown-kid"],
 )
 async def test_rejected_tokens(kwargs: dict[str, Any]) -> None:
     cis = LocalCis()
     with pytest.raises(identity_verifier.InvalidToken):
-        await cis.legacy_verifier().verify(cis.token(**kwargs))
+        await cis.verifier().verify(cis.workforce.token(**kwargs))
 
 
 async def test_token_signed_by_another_key_is_rejected() -> None:
     cis = LocalCis()
     other = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     with pytest.raises(identity_verifier.InvalidToken):
-        await cis.legacy_verifier().verify(cis.token(key=other))
+        await cis.verifier().verify(cis.workforce.token(key=other))
 
 
 async def test_hs256_token_is_rejected_before_any_key_lookup() -> None:
     cis = LocalCis()
-    forged = cis.token(key="a-shared-secret-of-sufficient-length-1234", algorithm="HS256")
+    forged = cis.workforce.token(key="a-shared-secret-of-sufficient-length-1234", algorithm="HS256")
     with pytest.raises(identity_verifier.InvalidToken, match="algorithm"):
-        await cis.legacy_verifier().verify(forged)
+        await cis.verifier().verify(forged)
     assert cis.fetches == 0
 
 
 async def test_malformed_token() -> None:
     with pytest.raises(identity_verifier.InvalidToken, match="malformed"):
-        await LocalCis().legacy_verifier().verify("not-a-jwt")
+        await LocalCis().verifier().verify("not-a-jwt")
 
 
-async def test_a_bridge_token_signed_with_the_workforce_key_is_rejected() -> None:
+async def test_a_token_signed_with_another_issuers_key_is_rejected() -> None:
     """Rule 2: the claimed issuer picks the key set; a kid from the other issuer is never looked up."""
     cis = LocalCis()
-    forged = cis.token(key=cis.workforce.private_key, kid=cis.workforce.kid)
+    forged = cis.workforce.token(key=cis.private_key, kid=cis.kid)
     with pytest.raises(identity_verifier.InvalidToken, match="unknown signing key"):
-        await cis.legacy_verifier().verify(forged)
+        await cis.verifier().verify(forged)
 
 
 async def test_slight_clock_skew_is_tolerated() -> None:
     cis = LocalCis()
-    await cis.legacy_verifier().verify(cis.token(exp_in=-10))
+    await cis.verifier().verify(cis.workforce.token(exp_in=-10))
 
 
 # ── app.auth.tokens JWKS cache (deploy gate) ─────────────────────────────────
@@ -153,7 +153,7 @@ async def test_verifier_maps_missing_jwks_to_auth_unavailable() -> None:
     cis = LocalCis()
     cis.fail_next = True
     with pytest.raises(identity_verifier.AuthUnavailable):
-        await cis.legacy_verifier().verify(cis.token())
+        await cis.verifier().verify(cis.workforce.token())
 
 
 async def test_non_rsa_and_broken_keys_are_ignored() -> None:

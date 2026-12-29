@@ -21,8 +21,8 @@ scaling to 1 is an approved, billable step.
 Process environment (set by the task definition): `DATABASE_URL` (from the secret), `ENVIRONMENT`,
 `GIT_SHA` and `APP_VERSION` (both baked into the image; `APP_VERSION` = the release version from
 `.release-please-manifest.json`, AA-891), `DB_SSL` (only `test`/`local` may set `disable`), `WORKER_ENABLED`
-(optional; default on when `ENVIRONMENT=dev` and `DATABASE_URL` is set), `CIS_JWKS_URL` and
-`STAFF_JWT_ISSUER` (optional; the CIS bridge, default the Dev CIS, `https://api-cis.lumiguides.it.com[/auth/.well-known/jwks.json]`).
+(optional; default on when `ENVIRONMENT=dev` and `DATABASE_URL` is set).
+`CIS_JWKS_URL` and `STAFF_JWT_ISSUER` are retired with the CIS bridge code (AA-1054); a value left there is ignored.
 `B2C_INTAKE_ENABLED` is retired with the B2C half (AA-1046); a value left in the task definition is ignored.
 Cognito (AA-680, all optional and **not set on Dev**, defaults are code constants in `app/auth/identity_config.py`):
 `COGNITO_WORKFORCE_ISSUER`, `COGNITO_BOOKING_STAFF_CLIENT_ID`, `COGNITO_BREAKGLASS_CLIENT_ID` (same names as CIS).
