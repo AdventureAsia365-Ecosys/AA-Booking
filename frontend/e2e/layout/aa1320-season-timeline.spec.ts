@@ -130,7 +130,8 @@ for (const v of [
         expect(last.x + last.width).toBeGreaterThan(track.x + track.width - 3);
         expect(track.width).toBeGreaterThan(v.mobile ? 280 : 500);
 
-        for (const target of [place.getByRole("button"), page.getByTestId("timeline-missing").getByRole("link").first()]) {
+        const yearBox = timelineOf(page).getByRole("combobox").first();
+        for (const target of [place.getByRole("button"), page.getByTestId("timeline-missing").getByRole("link").first(), yearBox]) {
           expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(44);
         }
         expect(await sideways(page)).toBeLessThanOrEqual(1);

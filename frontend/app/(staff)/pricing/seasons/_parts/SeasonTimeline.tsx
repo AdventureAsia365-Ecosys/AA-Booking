@@ -192,7 +192,7 @@ export function SeasonTimeline({ onOpen }: { onOpen: (calendarId: string) => voi
       title={t("tlTitle")}
       description={t("tlHint")}
       actions={
-        <Select aria-label={t("tlYear") as string} value={String(year)} onChange={(e) => setYear(Number(e.target.value))}>
+        <Select className="min-h-11" aria-label={t("tlYear") as string} value={String(year)} onChange={(e) => setYear(Number(e.target.value))}>
           {[thisYear - 1, thisYear, thisYear + 1, thisYear + 2].map((y) => (
             <option key={y} value={y}>
               {y}
