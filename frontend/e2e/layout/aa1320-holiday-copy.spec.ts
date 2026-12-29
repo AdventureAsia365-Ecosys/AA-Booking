@@ -218,6 +218,24 @@ for (const v of [
       await expect(page).toHaveURL(/\?country=VN&year=2027$/);
     });
 
+    test(`when every event is already there the drawer says so (${v.name})`, async ({ page, baseURL }) => {
+      const seen = await prepare(page, baseURL!, { replies: [REFUSED, REFUSED, REFUSED] });
+      const drawer = await open(page);
+      await confirmDays(drawer);
+      await submit(drawer);
+      await expect(drawer.getByRole("alert")).toContainText("Already in 2027:");
+      expect(seen.posts).toHaveLength(3);
+    });
+
+    test(`days typed for one year are not dropped from the empty state of another (${v.name})`, async ({ page, baseURL }) => {
+      await prepare(page, baseURL!);
+      const drawer = await open(page, "?country=TH");
+      await row(drawer, "Water days (TH)").getByRole("checkbox", { name: "Same days as last year" }).check();
+      await drawer.getByLabel("Copy to year").selectOption("2028");
+      await expect(drawer).toContainText("No holiday event was in use in 2027 in Thailand");
+      await expect(drawer.getByRole("button", { name: "Propose a holiday event" })).toHaveCount(0);
+    });
+
     test(`a failed load says so, can be tried again and sends nothing (${v.name})`, async ({ page, baseURL }) => {
       const seen = await prepare(page, baseURL!);
       let down = true;

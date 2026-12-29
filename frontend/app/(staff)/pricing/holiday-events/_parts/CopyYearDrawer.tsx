@@ -177,9 +177,13 @@ function YearAndCountry({ years, target, country, countries, fixed, busy, onChoo
 }
 
 /** The events while they load, when they do not, and when the year before has none in use. */
-function RowsState({ events, empty, onPropose }: { events: ReturnType<typeof useCopyRows>["events"]; empty: string; onPropose: () => void }) {
+function RowsState({ events, empty, onPropose }: {
+  events: ReturnType<typeof useCopyRows>["events"]; empty: string;
+  /** Left out while days typed for another year or country are not sent: the other drawer would drop them. */
+  onPropose?: () => void;
+}) {
   const t = useT(S);
-  if (events.data) return <EmptyState title={empty} action={<Button size="sm" onClick={onPropose}>{t("newEvent")}</Button>} />;
+  if (events.data) return <EmptyState title={empty} action={onPropose && <Button size="sm" onClick={onPropose}>{t("newEvent")}</Button>} />;
   if (events.isError) return <ErrorState message={events.error.message} onRetry={() => events.refetch()} />;
   return <Skeleton h={96} />;
 }
@@ -235,6 +239,7 @@ export function CopyYearDrawer({ initialCountry, onClose, onPropose, onSent }: {
       }
       if (refused.length) setError(t("copyNotSent", names(refused)));
       else if (sent.length) onClose();
+      else setError(t("copyTakenToast", names(taken), target)); // every row was already there: nothing went out
     },
   });
 
@@ -271,7 +276,7 @@ export function CopyYearDrawer({ initialCountry, onClose, onPropose, onSent }: {
       <YearAndCountry years={[thisYear, thisYear + 1, thisYear + 2]} target={target} country={country} countries={countries}
         fixed={fixed} busy={send.isPending} onChoose={choose} />
       {rows.length === 0 ? (
-        <RowsState events={events} empty={t("copyEmpty", target - 1, country && nameOf(country))} onPropose={onPropose} />
+        <RowsState events={events} empty={t("copyEmpty", target - 1, country && nameOf(country))} onPropose={dirty ? undefined : onPropose} />
       ) : (
         <>
           <ul className="m-0 flex list-none flex-col gap-3 p-0">

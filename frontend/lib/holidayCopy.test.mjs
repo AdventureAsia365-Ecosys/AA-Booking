@@ -45,7 +45,7 @@ test("29 February is never replaced by another day", () => {
   // the last day falls away, the first stays
   const row = only([event("2028-02-27", "2028-02-29")], 2029);
   assert.deepEqual(days(row), [false, "", ""]);
-  assert.equal(leapDayMissing(row, "last"), false); // nobody asked for the same days yet
+  assert.equal(leapDayMissing(row, "last"), true); // said at once, before the days are ticked or typed
   const ticked = { ...row, ...setSameDays(row, true) };
   assert.deepEqual(days(ticked), [true, "2029-02-27", ""]);
   assert.equal(leapDayMissing(ticked, "last"), true);

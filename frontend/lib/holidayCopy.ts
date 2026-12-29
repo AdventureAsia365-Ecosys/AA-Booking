@@ -115,5 +115,5 @@ export function rowProblem(row: CopyRow, target: number): CopyProblem | null {
 
 /** True for an end that is empty because last year's day, 29 February, does not exist in the target year. */
 export function leapDayMissing(row: CopyRow, end: keyof CopyDays): boolean {
-  return row.same && !row.sameDays[end] && !row[end];
+  return !row.sameDays[end] && !row[end];
 }
