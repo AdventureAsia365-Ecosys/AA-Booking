@@ -4,7 +4,7 @@ JWKS.
 ``LocalCis().verifier()`` is the Booking staff verifier exactly as production builds it (``app.auth.identity_config``):
 WORKFORCE x {booking-staff, breakglass}. ``cis.staff_token(staff_id)`` signs in a staff row seeded by
 ``tests.integration.ops.staff`` with a production-shaped access token, ``cis.workforce.token()`` mints any other
-Cognito-shaped access token and ``cis.token()`` a bridge token, which production refuses (AA-911).
+Cognito-shaped access token and ``cis.token()`` a token of the retired bridge, refused by every route (AA-911).
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ from app.settings import Settings
 
 ISSUER = "https://cis.test"
 JWKS_URL = f"{ISSUER}/auth/.well-known/jwks.json"
-AUDIENCE = identity_config.BRIDGE_AUDIENCE
+AUDIENCE = "booking"
 WORKFORCE_ISSUER = "https://cognito-idp.us-west-1.amazonaws.com/us-west-1_TESTPOOL"
 BOOKING_STAFF_CLIENT = "bookingstaffclient00000001"
 BREAKGLASS_CLIENT = "breakglassclient0000000001"
@@ -86,7 +86,8 @@ class LocalWorkforce:
         }
         if email is not None:
             claims["email"] = email
-        return jwt.encode(claims, key or self.private_key, algorithm=algorithm, headers={"kid": kid or self.kid})
+        headers = {} if kid == "" else {"kid": kid or self.kid}
+        return jwt.encode(claims, key or self.private_key, algorithm=algorithm, headers=headers)
 
 
 class LocalCis:
@@ -153,8 +154,6 @@ class LocalCis:
         return Settings(
             database_url=None,
             environment="test",
-            staff_jwt_issuer=ISSUER,
-            cis_jwks_url=JWKS_URL,
             cognito_workforce_issuer=WORKFORCE_ISSUER,
             cognito_booking_staff_client_id=BOOKING_STAFF_CLIENT,
             cognito_breakglass_client_id=BREAKGLASS_CLIENT,
@@ -164,11 +163,6 @@ class LocalCis:
     def verifier(self) -> MultiIssuerVerifier:
         """The Booking staff verifier as production builds it: the WORKFORCE issuer only."""
         return identity_config.build_staff_verifier(self.settings(), self.fetch)
-
-    def legacy_verifier(self) -> MultiIssuerVerifier:
-        """WORKFORCE plus the retired bridge issuer, only for the unit tests of the bridge code still in ``app.auth``
-        (test_staff_auth, test_staff_tokens, test_identity_config). Goes with that code (AA-1054)."""
-        return identity_config.build_staff_verifier(self.settings(), self.fetch, include_bridge=True)
 
 
 # ── Cognito M2M pool stand-in (AA-972, app.auth.m2m) ─────────────────────────

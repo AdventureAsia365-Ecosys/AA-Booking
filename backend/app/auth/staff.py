@@ -1,19 +1,16 @@
 """Booking staff: the thin staff profile, sign-in rules, permissions and FastAPI dependencies.
 
 A request is staff-authenticated when its bearer token passes the multi-issuer verifier (``app.auth.identity_config``,
-a byte copy of the CIS verifier) **and** the matching active ``booking.staff_users`` row exists. Two issuers:
+a byte copy of the CIS verifier) **and** the matching active ``booking.staff_users`` row exists. One issuer; a token
+of any other one is 401 before any database access:
 
 - **WORKFORCE** (Cognito staff pool, clients booking-staff / breakglass; AA-680 Phase 2, ADR 0006a). The row is found
   by its Cognito identity ``(cognito_iss, cognito_sub)`` (bk-016). The Booking role comes from the ``booking-*`` group
   on **every** request (the first in :data:`BOOKING_GROUP_ROLES` order wins); no ``booking-*`` group is 403
   ``no_booking_role`` and nothing is written. An identity with no row gets one, keyed ``'cog:' || sub`` and active,
-  from the token claims; bridge-era rows were linked to their identity once by the AA-CIS-Infra backfill script. A
-  linked row whose ``active`` is false is refused (403 ``staff_inactive``): ``active`` stays a Booking-side switch.
-- **BRIDGE** (the CIS-minted Booking token, during the transition only, ADR 0006a A6): the row is keyed by the CIS
-  ``admin_users.id`` (``sub``) and provisioned on the first token: CIS ``admin`` → Booking ``admin`` (active);
-  ``reviewer`` → ``sales`` and ``content`` → ``content_creator``, both inactive until a Booking admin activates them.
-  Later tokens refresh the profile fields (email, name, cis_role, last_seen_at) but never the role or the active flag.
-
+  from the token claims; rows older than Cognito were linked to their identity once by the AA-CIS-Infra backfill
+  script. A linked row whose ``active`` is false is refused (403 ``staff_inactive``): ``active`` stays a Booking-side
+  switch.
 **Preview cap (AA-911 decision D-1, root ADR 0006a A11).** A WORKFORCE token from the Preview-only
 ``booking-staff-preview`` client (the fixed Preview host, which ran unmerged PR code; retired with Vercel in S272, so
 only a client set through ``COGNITO_BOOKING_STAFF_PREVIEW_CLIENT_ID`` is affected) is a read-only session whatever
@@ -32,9 +29,8 @@ trigger sets to the normalised address; lower-casing here can only cap more sess
 **Finance (AA-1035 R2, root ADR 0019 d3 / d9).** ``finance`` issues invoices and records payments (``billing.read``,
 ``billing.write``) and runs agency billing (``agency_billing.*``, ``agency_payment.approve``, ``billing_config.write``,
 AA-1037). It comes ONLY from the WORKFORCE group ``booking-finance`` (granted on the CIS Staff page through
-``shared.staff_app_grant`` role ``finance``); the CIS -> Booking bridge never yields it (:data:`ROLE_FROM_CIS` has no
-finance entry and CIS mints no bridge token for its new roles). AA-1150 (S285 L7a): finance also reads trip cases,
-prices, supply, operations, supplier bills and the catalog (``trip_case.read``, ``pricing.read``, ``supply.read``,
+``shared.staff_app_grant`` role ``finance``). AA-1150 (S285 L7a): finance also reads trip cases, prices, supply,
+operations, supplier bills and the catalog (``trip_case.read``, ``pricing.read``, ``supply.read``,
 ``ops.read``, ``bill.read``, ``catalog.read``); it writes none of them, and ``payout.write`` stays admin only.
 
 **Make / approve split (AA-1150).** Three approval capabilities are separate from the write rights that make the work:
@@ -87,7 +83,7 @@ for custom holders only: built-in holders never read either).
 the header ``x-booking-view-as`` (the owner's opaque view-as session id, forwarded by the staff BFF) is refused 403
 ``view_as_read_only`` for every method other than GET / HEAD / OPTIONS, before anything is read or written. A read
 runs as the target role once the session checks out (permissions = target ∩ viewer, ``view_as`` set; the owner markers
-read False); a dead session answers 409 ``view_as_ended``. The header on a BRIDGE token is 403.
+read False); a dead session answers 409 ``view_as_ended``.
 
 Permissions are a role matrix in code (same pattern as CIS ``frontend/lib/rbac.ts``, ERD v2 README
 question 5). The matrix is provisional until the PRD role matrix is confirmed.
@@ -103,7 +99,6 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
 import asyncpg
-import jwt
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
@@ -122,9 +117,6 @@ STANDARD_ROLES = ("admin", "sales", "contracting")
 # stop-sales, add-ons, the B2B desk, supplier bills) belong to this set; contracting keeps every entry right (the
 # matching .write). The business owner holds Admin, so she keeps approving; the two-person rules (AA-1158) stay.
 APPROVER_ROLES: frozenset[str] = frozenset({"admin"})
-# BRIDGE: CIS role (bridge token cis_role) → Booking role on first provisioning (ERD v2 identity note).
-ROLE_FROM_CIS = {"admin": "admin", "reviewer": "sales", "content": "content_creator"}
-AUTO_ACTIVE_CIS_ROLES = frozenset({"admin"})
 
 # WORKFORCE: Cognito group → Booking role, in precedence order (AA-CIS-Infra identity.tf local.id_staff_groups, ADR
 # 0006 decision 3). A user in several booking-* groups gets the first one listed here.
@@ -324,7 +316,6 @@ PREVIEW_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 E2E_TEST_STAFF_EMAIL = "e2e-booking@e2e-mail.lumiguides.it.com"
 
 # last_seen_at is refreshed at most this often (one write per staff user per 5 minutes, not per request).
-LAST_SEEN_EVERY = "5 minutes"
 LAST_SEEN_EVERY_TD = timedelta(minutes=5)
 
 STAFF_COLUMNS = "cis_user_id, email, name, role, active, cis_role, created_at, updated_at, last_seen_at, cognito_sub"
@@ -341,9 +332,7 @@ _BASE_COLUMNS = (
     "last_seen_at",
 )
 
-bearer = HTTPBearer(
-    auto_error=False, description="Cognito WORKFORCE access token (booking-staff client) or the CIS bridge token"
-)
+bearer = HTTPBearer(auto_error=False, description="Cognito WORKFORCE access token (booking-staff client)")
 
 
 @dataclass(frozen=True)
@@ -409,63 +398,6 @@ class Staff:
             "last_seen_at": self.last_seen_at,
             "managed_in_directory": self.managed_in_directory,
         }
-
-
-@dataclass(frozen=True)
-class BridgeClaims:
-    """What the CIS bridge token says about the caller (``sub`` = CIS ``admin_users.id``)."""
-
-    sub: str
-    email: str | None
-    name: str | None
-    cis_role: str
-
-
-async def provision(conn: asyncpg.Connection, claims: BridgeClaims, role: str) -> Staff:
-    """BRIDGE: create the profile on the first token, refresh profile fields afterwards. Returns the row."""
-    row = await conn.fetchrow(
-        f"""
-        INSERT INTO booking.staff_users AS s (cis_user_id, email, name, role, active, cis_role, last_seen_at)
-        VALUES ($1, $2, $3, $4, $5, $6, now())
-        ON CONFLICT (cis_user_id) DO UPDATE
-            SET email = coalesce(EXCLUDED.email, s.email),
-                name = coalesce(EXCLUDED.name, s.name),
-                cis_role = EXCLUDED.cis_role,
-                last_seen_at = now()
-            WHERE s.last_seen_at IS NULL
-               OR s.last_seen_at < now() - interval '{LAST_SEEN_EVERY}'
-               OR s.cis_role IS DISTINCT FROM EXCLUDED.cis_role
-               OR (EXCLUDED.email IS NOT NULL AND s.email IS DISTINCT FROM EXCLUDED.email)
-               OR (EXCLUDED.name IS NOT NULL AND s.name IS DISTINCT FROM EXCLUDED.name)
-        RETURNING {STAFF_COLUMNS}, (xmax = 0) AS inserted
-        """,  # noqa: S608 — constants only
-        claims.sub,
-        claims.email,
-        claims.name,
-        role,
-        claims.cis_role in AUTO_ACTIVE_CIS_ROLES,
-        claims.cis_role,
-    )
-    inserted = False
-    if row is None:  # unchanged within LAST_SEEN_EVERY: nothing written
-        row = await conn.fetchrow(
-            f"SELECT {STAFF_COLUMNS} FROM booking.staff_users WHERE cis_user_id = $1",  # noqa: S608
-            claims.sub,
-        )
-    else:
-        inserted = bool(row["inserted"])
-    staff = Staff.from_row(row)
-    if inserted:
-        await audit.record(
-            conn,
-            actor_type="system",
-            actor_ref=staff.cis_user_id,
-            action="staff.provisioned",
-            entity_type="staff_user",
-            entity_id=staff.cis_user_id,
-            after={**staff.public(), "from_cis_role": claims.cis_role},
-        )
-    return staff
 
 
 def role_permissions(role: str) -> frozenset[str]:
@@ -615,17 +547,6 @@ async def _sync_row(
     return updated
 
 
-def _bridge_claims(principal: Principal, token: str) -> BridgeClaims:
-    """BRIDGE: the verified principal plus the ``name`` claim, which the vendored Principal does not carry. The token
-    was verified by the caller, so reading one more claim without the signature check is safe here."""
-    if principal.sub.startswith(COGNITO_KEY_PREFIX):  # never a CIS admin_users.id; such a key belongs to a Cognito row
-        raise HTTPException(status_code=401, detail="invalid_token", headers={"WWW-Authenticate": "Bearer"})
-    raw = jwt.decode(token, options={"verify_signature": False}).get("name")
-    name = (raw.strip()[:320] or None) if isinstance(raw, str) else None
-    cis_role = principal.groups[0] if len(principal.groups) == 1 else ""
-    return BridgeClaims(sub=principal.sub, email=principal.email, name=name, cis_role=cis_role)
-
-
 def is_e2e_test_principal(principal: Principal) -> bool:
     """True for the AA-910 E2E test user (exact address after trim + lower-case; see :data:`E2E_TEST_STAFF_EMAIL`)."""
     return isinstance(principal.email, str) and principal.email.strip().lower() == E2E_TEST_STAFF_EMAIL
@@ -768,16 +689,6 @@ async def current_staff(
         if view_ref is not None and staff.active:
             staff = await view_as.apply(pool, request.app, staff, principal.sub, view_ref)
         custom_roles.VIEWING.set(staff.view_as is not None)
-    elif kind == identity_config.BRIDGE:
-        if request.headers.get(view_as.HEADER) is not None:
-            raise HTTPException(status_code=403, detail=view_as.READ_ONLY)
-        claims = _bridge_claims(principal, token)
-        role = ROLE_FROM_CIS.get(claims.cis_role)
-        if role is None:
-            raise HTTPException(status_code=403, detail="unknown_cis_role")
-        pool = await get_pool(request)
-        async with pool.acquire() as conn, conn.transaction():
-            staff = await provision(conn, claims, role)
     else:  # an issuer the verifier holds but this module has no rules for: refuse
         raise HTTPException(status_code=401, detail="invalid_token", headers={"WWW-Authenticate": "Bearer"})
     if not staff.active:

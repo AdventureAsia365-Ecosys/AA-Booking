@@ -5,7 +5,8 @@ from the CIS host and a photo path would tie every photo to the CIS API being up
 chooses the photo host. Every API and web source file is scanned, comments left out:
 
 - the photo route ``content/photos`` is written nowhere;
-- the CIS API host, and the names that hold it, are read only by the two uses that are not photos;
+- the CIS API host, and the names that hold it, are read only by uses that are not photos: the Web Vitals ingest, and
+  ``settings.py``, whose exemption is kept for the CIS peer origin (its two CIS login settings are gone, AA-1054);
 - ``CIS_MEDIA_URL`` stays out of the source, the Dockerfiles, the env files and the workflows.
 """
 
@@ -24,7 +25,7 @@ ROUTE = re.compile(r"content/+photos")
 CIS_HOST = re.compile(r"\bDEV_CIS_API_URL\b|\bcisApiUrl\b|\bCIS_API_URL\b|\bCIS_PUBLIC_API_BASE\b|api-cis\.")
 MEDIA = "CIS_MEDIA_URL"
 MAY_NAME_HOST = {
-    "backend/app/settings.py",  # the issuer and key set of staff tokens
+    "backend/app/settings.py",  # kept for the CIS peer origin (no use today)
     "frontend/lib/config.ts",  # cisApiUrl(), for the Web Vitals ingest
     "frontend/lib/webVitalsForward.ts",
     "frontend/app/api/web-vitals/route.ts",

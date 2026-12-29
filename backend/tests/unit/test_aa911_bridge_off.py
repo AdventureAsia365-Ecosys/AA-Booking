@@ -7,8 +7,10 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.auth import identity_config
@@ -52,7 +54,7 @@ def cognito_row() -> dict[str, Any]:
 
 
 def production_client(cis: LocalCis, conn: ScriptedConn) -> TestClient:
-    """The verifier exactly as production builds it (no include_bridge), over the local issuers' JWKS."""
+    """The verifier exactly as production builds it over the local issuers' JWKS."""
     settings = replace(cis.settings(), database_url=DSN)
     verifier = identity_config.build_staff_verifier(settings, cis.fetch)
     return TestClient(create_app(settings, FakeDatabase(settings, conn), verifier))
@@ -64,13 +66,23 @@ def test_production_verifier_holds_the_workforce_issuer_only() -> None:
     assert [i.name for i in verifier.issuers] == [identity_config.WORKFORCE]
 
 
-def test_a_bridge_token_is_refused_before_any_db_access() -> None:
+@pytest.mark.parametrize("iss", [ISSUER, "https://api-cis.lumiguides.it.com"], ids=["test-issuer", "dev-issuer"])
+def test_a_bridge_token_is_refused_before_any_db_access(iss: str) -> None:
     cis = LocalCis()
     conn = ScriptedConn()
     with production_client(cis, conn) as c:
-        r = c.get("/booking/staff/me", headers={"Authorization": f"Bearer {cis.token(cis_role='admin')}"})
+        r = c.get("/booking/staff/me", headers={"Authorization": f"Bearer {cis.token(iss=iss, aud='booking')}"})
     assert r.status_code == 401
-    assert conn.calls == []
+    assert r.json()["detail"] == "invalid_token"
+    assert conn.calls == [] and conn.fence_calls == []
+    assert cis.fetches == 0  # refused on its issuer, before any key is looked up
+
+
+@pytest.mark.parametrize("module", ["staff.py", "identity_config.py"])
+def test_the_bridge_code_stays_deleted(module: str) -> None:
+    """AA-1054. ``identity_verifier.py`` still names a bridge profile: it is a byte copy of the CIS module."""
+    source = Path(identity_config.__file__).with_name(module).read_text(encoding="utf-8")
+    assert "bridge" not in source.lower()
 
 
 def test_a_workforce_token_still_signs_in() -> None:

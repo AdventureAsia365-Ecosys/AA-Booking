@@ -1,6 +1,6 @@
 """Booking staff-surface issuers for the multi-issuer verifier (root ADR 0006 §8, ADR 0006a; AA-680 Phase 2).
 
-Booking staff routes accept exactly:
+Booking staff routes accept exactly one issuer (every other one is 401):
 
 - **WORKFORCE** (Cognito staff pool) x {booking-staff, breakglass}: access tokens only
   (``token_use == "access"``), audience = the ``client_id`` claim (Cognito access tokens carry no ``aud``), roles from
@@ -10,9 +10,6 @@ Booking staff routes accept exactly:
   is still capped at read-only by ``app.auth.staff`` (:func:`is_preview_client`), never accepted uncapped.
   ``cis-admin`` is deliberately left out until a CIS screen really calls the Booking API (least privilege; ADR 0006
   §8 rule 6 lists it, the AA-680 notes record the deviation).
-- **BRIDGE** (the CIS-minted Booking token, ADR 0004 O1 / CIS PR #721) during the transition only (ADR 0006a A6):
-  ``aud = booking``, no ``token_use``, the role in ``cis_role``. AA-680 PR-4 deletes it: set :data:`BRIDGE_ENABLED`
-  to False (or drop the entry), then the CIS mint, JWKS route and signing secret.
 
 The Dev values are code constants with optional env overrides read by ``app.settings``
 (``COGNITO_WORKFORCE_ISSUER``, ``COGNITO_BOOKING_STAFF_CLIENT_ID``, ``COGNITO_BREAKGLASS_CLIENT_ID``,
@@ -22,7 +19,7 @@ The Dev values are code constants with optional env overrides read by ``app.sett
 outputs and the pool's ``/.well-known/openid-configuration``), never the custom sign-in domain.
 
 The verifier (``app.auth.identity_verifier``) is a byte copy of AA-CIS-App ``api/core/identity_verifier.py``: never edit
-it here. One JWKS cache per issuer; the lifespan prefetches both key sets in the background (the JWKS is reached
+it here. One JWKS cache per issuer; the lifespan prefetches the key set in the background (the JWKS is reached
 through the single NAT instance) and logs ``identity_jwks_prefetched`` per issuer.
 """
 
@@ -51,14 +48,6 @@ DEV_CRM_STAFF_CLIENT_ID = "7hhpl5q23ccm5pfjd55klo9l11"
 
 # IssuerConfig.name of each accepted issuer; app.auth.staff picks the identity rules by it.
 WORKFORCE = "workforce"
-BRIDGE = "bridge"
-
-# AA-911 (S271, root ADR 0019 d23): the bridge is OFF. The staff admin runs on its own host with the WORKFORCE
-# booking-staff client, and CIS no longer mints bridge tokens (/auth/booking-token is gone). Production accepts the
-# WORKFORCE issuer only; a bridge token is 401. The bridge code paths below are kept only for the test issuer of
-# tests/staff_tokens.py (include_bridge=True) until the endpoint tests move to WORKFORCE tokens, then deleted.
-BRIDGE_ENABLED = False
-BRIDGE_AUDIENCE = "booking"
 
 
 def preview_client_ids(settings: Settings) -> frozenset[str]:
@@ -81,31 +70,13 @@ def workforce_config(settings: Settings) -> IssuerConfig:
     )
 
 
-def bridge_config(settings: Settings) -> IssuerConfig:
-    """The CIS bridge token: RS256 against the CIS JWKS, ``aud = booking``, role in ``cis_role``."""
-    return IssuerConfig(
-        issuer=settings.staff_jwt_issuer,
-        client_ids=frozenset({BRIDGE_AUDIENCE}),
-        jwks_url=settings.cis_jwks_url,
-        audience_claim="aud",
-        token_use=None,
-        groups_claim="cis_role",
-        name=BRIDGE,
-    )
+def booking_staff_issuers(settings: Settings) -> tuple[IssuerConfig, ...]:
+    """The accepted staff issuers: WORKFORCE only."""
+    return (workforce_config(settings),)
 
 
-def booking_staff_issuers(settings: Settings, *, include_bridge: bool | None = None) -> tuple[IssuerConfig, ...]:
-    """The accepted staff issuers. ``include_bridge`` None = :data:`BRIDGE_ENABLED` (production: off)."""
-    issuers = [workforce_config(settings)]
-    if BRIDGE_ENABLED if include_bridge is None else include_bridge:
-        issuers.append(bridge_config(settings))
-    return tuple(issuers)
-
-
-def build_staff_verifier(
-    settings: Settings, fetcher: JwksFetcher | None = None, *, include_bridge: bool | None = None
-) -> MultiIssuerVerifier:
-    return MultiIssuerVerifier(booking_staff_issuers(settings, include_bridge=include_bridge), fetcher)
+def build_staff_verifier(settings: Settings, fetcher: JwksFetcher | None = None) -> MultiIssuerVerifier:
+    return MultiIssuerVerifier(booking_staff_issuers(settings), fetcher)
 
 
 def build_ops_reader_verifier(settings: Settings, fetcher: JwksFetcher | None = None) -> MultiIssuerVerifier | None:
@@ -143,7 +114,7 @@ def build_workqueue_verifier(settings: Settings, fetcher: JwksFetcher | None = N
 
 
 def issuer_kind(verifier: MultiIssuerVerifier, iss: str) -> str | None:
-    """:data:`WORKFORCE`, :data:`BRIDGE` (the IssuerConfig name of ``iss``) or None for an issuer it does not hold."""
+    """The IssuerConfig name of ``iss`` (:data:`WORKFORCE`) or None for an issuer the verifier does not hold."""
     for cfg in verifier.issuers:
         if cfg.issuer == iss:
             return cfg.name or None
