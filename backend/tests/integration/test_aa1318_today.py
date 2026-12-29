@@ -56,7 +56,7 @@ async def client(admin: asyncpg.Connection, migrated_booking_dsn: str) -> AsyncI
 
 
 def _headers(cis: LocalCis) -> dict[str, str]:
-    return {"Authorization": f"Bearer {cis.token(sub=ADMIN, cis_role='admin')}"}
+    return {"Authorization": f"Bearer {cis.staff_token(ADMIN)}"}
 
 
 async def _ok(response: httpx.Response) -> Any:

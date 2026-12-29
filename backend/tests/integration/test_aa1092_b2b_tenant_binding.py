@@ -26,6 +26,7 @@ from app.b2b.access import BIND_SQL, UNBIND_SQL, TenantBoundPool
 from app.db import Database
 from app.main import create_app
 from app.settings import Settings
+from tests.integration import ops
 from tests.staff_tokens import CRM_CLIENT, M2M_ISSUER, LocalCis, LocalM2M
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
@@ -68,11 +69,7 @@ async def admin(migrated_admin_dsn: str) -> AsyncIterator[asyncpg.Connection]:
         WARN_A,
         SUSPEND_A,
     )
-    await conn.execute(
-        "INSERT INTO booking.staff_users (cis_user_id, role, active, name) VALUES ($1, 'admin', true, $1)"
-        " ON CONFLICT (cis_user_id) DO UPDATE SET role = EXCLUDED.role, active = true",
-        ADMIN,
-    )
+    await ops.staff(conn, (ADMIN, "admin"))
     try:
         yield conn
     finally:
@@ -204,7 +201,7 @@ async def test_no_pooled_connection_stays_bound_and_staff_see_every_agency(
     c, cis, m2m, _ = client
     db, _ = booking_db
     await asyncio.gather(*(c.get("/b2b/v1/billing-status", headers=_m2m(m2m, TENANT_A)) for _ in range(8)))
-    staff = {"Authorization": f"Bearer {cis.token(sub=ADMIN, cis_role='reviewer')}"}
+    staff = {"Authorization": f"Bearer {cis.staff_token(ADMIN)}"}
     for _ in range(3):
         res = await c.get("/b2b-partners", headers=staff)
         assert res.status_code == 200, res.text

@@ -23,9 +23,9 @@ async def test_reject_and_withdraw_pending_rows(admin: asyncpg.Connection, migra
     settings = Settings(database_url=migrated_booking_dsn, db_ssl="disable", environment="test", git_sha="ci")
     db, cis = Database(settings), LocalCis()
     app = create_app(settings, db, cis.verifier())
-    maker = {"Authorization": f"Bearer {cis.token(sub=MAKER, cis_role='reviewer')}"}
-    checker = {"Authorization": f"Bearer {cis.token(sub=CHECKER, cis_role='admin')}"}
-    sales = {"Authorization": f"Bearer {cis.token(sub=SALES, cis_role='reviewer')}"}
+    maker = {"Authorization": f"Bearer {cis.staff_token(MAKER)}"}
+    checker = {"Authorization": f"Bearer {cis.staff_token(CHECKER)}"}
+    sales = {"Authorization": f"Bearer {cis.staff_token(SALES)}"}
     today = datetime.now(UTC).date()
     preview = {"channel": "b2c_tailor_made", "currency": "EUR", "items": [{"net_amount": "100", "net_currency": "USD"}]}
     fx = {"currency": "EUR", "rate_per_usd": "0.92", "buffer_pct": "0.02", "as_of": str(today), "source": "it-1096"}

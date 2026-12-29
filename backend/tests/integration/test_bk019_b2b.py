@@ -22,6 +22,7 @@ from app.db import Database
 from app.main import create_app
 from app.settings import Settings
 from app.supply.rates import RateAsk, rate_in_force, rates_in_force_many
+from tests.integration import ops
 from tests.integration.conftest import MIGRATIONS, make_sellable
 from tests.integration.supply import purge_supply
 from tests.staff_tokens import CRM_CLIENT, M2M_ISSUER, OTHER_M2M_CLIENT, LocalCis, LocalM2M
@@ -68,13 +69,7 @@ async def admin(migrated_admin_dsn: str) -> AsyncIterator[asyncpg.Connection]:
     for path in POLICY:  # other modules empty pricing_rules; bk-007 approves the seed again
         await conn.execute(path.read_text(encoding="utf-8"))
     await _clean(conn)
-    for staff_id, role in ((ADMIN, "admin"), (MAKER, "contracting"), (CHECKER, "admin"), (SALES, "sales")):
-        await conn.execute(
-            "INSERT INTO booking.staff_users (cis_user_id, role, active, name) VALUES ($1, $2, true, $1)"
-            " ON CONFLICT (cis_user_id) DO UPDATE SET role = EXCLUDED.role, active = true",
-            staff_id,
-            role,
-        )
+    await ops.staff(conn, (ADMIN, "admin"), (MAKER, "contracting"), (CHECKER, "admin"), (SALES, "sales"))
     try:
         yield conn
     finally:
@@ -147,7 +142,7 @@ async def client(
 
 
 def _staff(cis: LocalCis, sub: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {cis.token(sub=sub, cis_role='reviewer')}"}
+    return {"Authorization": f"Bearer {cis.staff_token(sub)}"}
 
 
 def _m2m(m2m: LocalM2M, **kwargs: Any) -> dict[str, str]:

@@ -21,6 +21,7 @@ from typing import Any
 import asyncpg
 import pytest
 
+from tests.integration import ops
 from tests.integration.test_aa1362_hand_tour_bookings import _accept_if_on_request
 from tests.integration.test_aa1383_supplier_requests import (  # noqa: F401 — fixtures used by name
     NAME,
@@ -53,11 +54,7 @@ async def test_the_dmc_ref_is_offered_and_the_confirm_stays_a_staff_click(
     admin: asyncpg.Connection,  # noqa: F811
     env: dict[str, Any],  # noqa: F811
 ) -> None:
-    await admin.execute(
-        "INSERT INTO booking.staff_users (cis_user_id, role, active, name) VALUES ($1, 'finance', true, $1)"
-        " ON CONFLICT (cis_user_id) DO UPDATE SET role = 'finance', active = true",
-        FINANCE,
-    )
+    await ops.staff(admin, (FINANCE, "finance"))
     try:
         c, cis, m2m = client
         sales = _staff(cis, SALES)

@@ -117,13 +117,7 @@ async def admin(migrated_admin_dsn: str) -> AsyncIterator[asyncpg.Connection]:
     await conn.execute("RESET ROLE")
     await _clean(conn)
     # AA-1451: the maker is an admin here, so the hotels it creates start active (a contracting entry starts inactive).
-    for staff_id, role in ((MAKER, "admin"), (SALES, "sales")):
-        await conn.execute(
-            "INSERT INTO booking.staff_users (cis_user_id, role, active, name) VALUES ($1, $2, true, $1)"
-            " ON CONFLICT (cis_user_id) DO UPDATE SET role = EXCLUDED.role, active = true",
-            staff_id,
-            role,
-        )
+    await ops.staff(conn, (MAKER, "admin"), (SALES, "sales"))
     try:
         yield conn
     finally:
@@ -148,7 +142,7 @@ async def client(
 
 
 def _auth(cis: LocalCis, sub: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {cis.token(sub=sub, cis_role='reviewer')}"}
+    return {"Authorization": f"Bearer {cis.staff_token(sub)}"}
 
 
 async def _ok(response: httpx.Response, status: int = 200) -> Any:

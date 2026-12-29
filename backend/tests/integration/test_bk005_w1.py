@@ -21,7 +21,7 @@ import pytest_asyncio
 
 from app import audit
 from app.auth import admin as staff_admin
-from app.auth.staff import BridgeClaims, Staff, provision
+from app.auth.staff import Staff
 from app.db import Database
 from app.errors import Conflict, Forbidden, Invalid
 from app.main import create_app
@@ -61,11 +61,10 @@ async def pool(migrated_booking_dsn: str, admin: asyncpg.Connection) -> AsyncIte
 
 
 async def staff(pool: asyncpg.Pool, admin: asyncpg.Connection, sub: str, role: str = "admin") -> Staff:
-    cis_role = "admin" if role == "admin" else "reviewer"
-    async with pool.acquire() as conn, conn.transaction():
-        await provision(conn, BridgeClaims(sub, f"{sub}@example.test", sub.title(), cis_role), role)
-    await admin.execute("UPDATE booking.staff_users SET active = true, role = $2 WHERE cis_user_id = $1", sub, role)
-    return Staff(sub, f"{sub}@example.test", sub.title(), role, True, cis_role)
+    await ops.staff(admin, (sub, role))
+    email, name = f"{sub}@example.test", sub.title()
+    await admin.execute("UPDATE booking.staff_users SET email = $2, name = $3 WHERE cis_user_id = $1", sub, email, name)
+    return Staff(sub, email, name, role, True, None)
 
 
 async def inquiry_case(admin: asyncpg.Connection, legs: list[tuple[int, str, int, int]] = ()) -> dict[str, Any]:
@@ -520,13 +519,13 @@ async def test_http_w1_routes_and_roles(migrated_booking_dsn: str, admin: asyncp
     b2c = await inquiry_case(admin)
     db, cis = Database(settings), LocalCis()
     app = create_app(settings, db, cis.verifier())
-    boss = {"Authorization": f"Bearer {cis.token(sub='boss', cis_role='admin')}"}
-    cathy = {"Authorization": f"Bearer {cis.token(sub='cathy', cis_role='reviewer')}"}
+    await ops.staff(admin, ("boss", "admin"), ("cathy", "contracting"))
+    boss = {"Authorization": f"Bearer {cis.staff_token('boss')}"}
+    cathy = {"Authorization": f"Bearer {cis.staff_token('cathy')}"}
     try:
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://booking") as client:
             assert (await client.get("/booking/staff/me", headers=boss)).status_code == 200
-            await client.get("/booking/staff/me", headers=cathy)  # provisioned inactive
-            await client.patch("/booking/staff/cathy", json={"active": True, "role": "contracting"}, headers=boss)
+            managed = await client.patch("/booking/staff/cathy", json={"role": "sales"}, headers=boss)
             created = await client.post("/booking/trip-cases", json={"pax": 2}, headers=boss)
             code = b2b["code"]
             denied = await client.post("/booking/trip-cases", json={}, headers=cathy)
@@ -573,6 +572,7 @@ async def test_http_w1_routes_and_roles(migrated_booking_dsn: str, admin: asyncp
             gone = await client.get(f"/booking/trip-cases/{code}/versions/1", headers=boss)
     finally:
         await db.close()
+    assert managed.status_code == 409 and managed.json()["detail"] == "managed_in_directory"  # the group's role
     assert created.status_code == 410 and created.json()["detail"] == "b2b_only"
     assert denied.status_code == 403 and b2c_version.status_code == 410
     assert summary.status_code == 200 and summary.json()["new_inquiry"] == 1  # the kept b2c case

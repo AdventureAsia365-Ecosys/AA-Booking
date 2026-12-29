@@ -19,6 +19,7 @@ from app.db import Database
 from app.main import create_app
 from app.pricing import policy_params, policy_values
 from app.settings import Settings
+from tests.integration import ops
 from tests.integration.conftest import as_booking_owner
 from tests.staff_tokens import LocalCis
 
@@ -45,13 +46,7 @@ ROLES = {
 @pytest_asyncio.fixture
 async def admin(migrated_admin_dsn: str) -> AsyncIterator[asyncpg.Connection]:
     conn = await asyncpg.connect(migrated_admin_dsn)
-    for staff_id, role in ROLES.items():
-        await conn.execute(
-            "INSERT INTO booking.staff_users (cis_user_id, role, active) VALUES ($1, $2, true)"
-            " ON CONFLICT (cis_user_id) DO UPDATE SET role = EXCLUDED.role, active = true",
-            staff_id,
-            role,
-        )
+    await ops.staff(conn, *ROLES.items())
     try:
         yield conn
     finally:
@@ -63,7 +58,7 @@ async def api(admin: asyncpg.Connection, migrated_booking_dsn: str) -> AsyncIter
     settings = Settings(database_url=migrated_booking_dsn, db_ssl="disable", environment="test", git_sha="ci")
     db, cis = Database(settings), LocalCis()
     app = create_app(settings, db, cis.verifier())
-    headers = {who: {"Authorization": f"Bearer {cis.token(sub=who, cis_role='reviewer')}"} for who in ROLES}
+    headers = {who: {"Authorization": f"Bearer {cis.staff_token(who)}"} for who in ROLES}
     try:
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://booking/booking/pricing") as client:

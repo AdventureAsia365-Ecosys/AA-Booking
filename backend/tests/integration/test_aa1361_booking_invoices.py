@@ -338,7 +338,7 @@ async def test_the_deposit_and_the_balance_follow_the_strictest_dmc_terms(
         assert page["terms"]["invoices"] == []
         assert page["terms"]["deposit_pct_set_by"]["contract_id"] == a  # sales hold supply.read
         await ops.staff(admin, (ADMIN, "admin"))
-        as_admin = {"Authorization": f"Bearer {cis.token(sub=ADMIN, cis_role='reviewer')}"}
+        as_admin = {"Authorization": f"Bearer {cis.staff_token(ADMIN)}"}
         page = await _ok(await c.get(f"/b2b-desk/bookings/{code}/payment-terms", headers=as_admin))
         assert [(i["role"], i["status"], i["total"]) for i in page["terms"]["invoices"]] == [
             ("deposit", "issued", "400.00")

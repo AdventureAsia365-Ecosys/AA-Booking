@@ -1,8 +1,10 @@
-"""Test-only token issuers: a local CIS bridge and a local Cognito WORKFORCE pool, each with its own RSA key and JWKS.
+"""Test-only token issuers: a local Cognito WORKFORCE pool and the retired CIS bridge, each with its own RSA key and
+JWKS.
 
-``LocalCis().verifier()`` is the Booking staff verifier built from the production issuer profiles
-(``app.auth.identity_config``): WORKFORCE x {booking-staff, breakglass} plus the bridge. ``cis.token()`` mints a bridge
-token, ``cis.workforce.token()`` a Cognito-shaped access token.
+``LocalCis().verifier()`` is the Booking staff verifier exactly as production builds it (``app.auth.identity_config``):
+WORKFORCE x {booking-staff, breakglass}. ``cis.staff_token(staff_id)`` signs in a staff row seeded by
+``tests.integration.ops.staff`` with a production-shaped access token, ``cis.workforce.token()`` mints any other
+Cognito-shaped access token and ``cis.token()`` a bridge token, which production refuses (AA-911).
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 
 from app.auth import identity_config, m2m
 from app.auth.identity_verifier import MultiIssuerVerifier
+from app.auth.staff import BOOKING_GROUP_ROLES
 from app.settings import Settings
 
 ISSUER = "https://cis.test"
@@ -26,6 +29,17 @@ BREAKGLASS_CLIENT = "breakglassclient0000000001"
 CIS_ADMIN_CLIENT = "cisadminclient000000000001"
 BOOKING_STAFF_PREVIEW_CLIENT = "bookingpreviewclient000001"
 WORKFORCE_SUB = "3a1b0c9e-0000-4000-8000-00000000c0de"
+GROUP_OF_ROLE = {role: group for group, role in BOOKING_GROUP_ROLES}
+# An authenticator-app sign-in: an administrator token with it never reads the MFA switch (app.auth.admin_mfa).
+STAFF_AMR = ["pwd", "otp", "mfa"]
+
+# staff id (= the Cognito sub of the linked row) -> the Booking role it was last seeded with (:func:`seeded_staff`).
+_SEEDED_ROLES: dict[str, str] = {}
+
+
+def seeded_staff(staff_id: str, role: str) -> None:
+    """Record the role of a seeded staff row (``tests.integration.ops.staff``), for :meth:`LocalCis.staff_token`."""
+    _SEEDED_ROLES[staff_id] = role
 
 
 def _jwk(private_key: Any, kid: str) -> dict[str, Any]:
@@ -76,7 +90,7 @@ class LocalWorkforce:
 
 
 class LocalCis:
-    """The CIS bridge stand-in (and, as ``.workforce``, the WORKFORCE pool next to it)."""
+    """The WORKFORCE pool (``.workforce``) and the retired CIS bridge issuer next to it."""
 
     def __init__(self, kid: str = "k1") -> None:
         self.kid = kid
@@ -98,6 +112,16 @@ class LocalCis:
         if url == f"{WORKFORCE_ISSUER}/.well-known/jwks.json":
             return self.workforce.jwks()
         raise OSError(f"unexpected JWKS URL {url}")
+
+    def staff_token(self, sub: str, role: str | None = None) -> str:
+        """The access token of a seeded staff member: the one booking-* group of ``role`` (default: the role the row
+        was seeded with; the group wins on every request, so a role changed in mid-test needs a new seed and a new
+        token). No e-mail claim, so the row keeps its own address."""
+        if role is None:
+            if sub not in _SEEDED_ROLES:
+                raise LookupError(f"{sub!r} is not a seeded staff member: seed it with tests.integration.ops.staff")
+            role = _SEEDED_ROLES[sub]
+        return self.workforce.token([GROUP_OF_ROLE[role]], sub=sub, email=None, amr=STAFF_AMR)
 
     def token(
         self,
@@ -138,10 +162,12 @@ class LocalCis:
         )
 
     def verifier(self) -> MultiIssuerVerifier:
-        """The Booking staff verifier over the two local issuers. AA-911: production accepts WORKFORCE only (the bridge
-        is off, ``identity_config.BRIDGE_ENABLED``); the endpoint tests still sign in with bridge-shaped tokens until
-        they move to WORKFORCE tokens, so this TEST verifier adds the bridge issuer explicitly.
-        tests/unit/test_aa911_bridge_off.py checks that the production verifier refuses a bridge token."""
+        """The Booking staff verifier as production builds it: the WORKFORCE issuer only."""
+        return identity_config.build_staff_verifier(self.settings(), self.fetch)
+
+    def legacy_verifier(self) -> MultiIssuerVerifier:
+        """WORKFORCE plus the retired bridge issuer, only for the unit tests of the bridge code still in ``app.auth``
+        (test_staff_auth, test_staff_tokens, test_identity_config). Goes with that code (AA-1054)."""
         return identity_config.build_staff_verifier(self.settings(), self.fetch, include_bridge=True)
 
 

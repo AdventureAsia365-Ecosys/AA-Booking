@@ -39,7 +39,6 @@ MAKER, CHECKER, ADMIN, FINANCE, CREATOR = (
     "it-1159-finance",
     "it-1159-creator",
 )
-CIS_ROLE = {MAKER: "reviewer", CHECKER: "reviewer", ADMIN: "admin", FINANCE: "reviewer", CREATOR: "content"}
 Client = tuple[httpx.AsyncClient, LocalCis]
 
 WORK_TILES = ("my_open_cases", "trip_checks_overdue", "trip_checks_unassigned", "b2b_on_request",
@@ -119,7 +118,7 @@ async def client(admin: asyncpg.Connection, migrated_booking_dsn: str) -> AsyncI
 
 
 def _as(cis: LocalCis, sub: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {cis.token(sub=sub, cis_role=CIS_ROLE[sub])}"}
+    return {"Authorization": f"Bearer {cis.staff_token(sub)}"}
 
 
 async def _ok(response: httpx.Response) -> Any:

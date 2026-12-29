@@ -417,7 +417,7 @@ async def test_the_routes(
         )
 
     def auth(sub: str) -> dict[str, str]:
-        return {"Authorization": f"Bearer {cis.token(sub=sub, cis_role='reviewer')}"}
+        return {"Authorization": f"Bearer {cis.staff_token(sub)}"}
 
     url = "/catalog/price-workbench"
     assert (await c.get(url, headers=auth(WRITER))).status_code == 403

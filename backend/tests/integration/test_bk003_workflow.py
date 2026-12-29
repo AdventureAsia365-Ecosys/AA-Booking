@@ -17,7 +17,7 @@ import pytest
 import pytest_asyncio
 
 from app.auth import admin as staff_admin
-from app.auth.staff import BridgeClaims, Staff, provision
+from app.auth.staff import Staff, booking_role, sync_cognito_staff
 from app.db import Database
 from app.errors import Conflict, Invalid
 from app.main import create_app
@@ -57,9 +57,13 @@ async def pool(migrated_booking_dsn: str, admin: asyncpg.Connection) -> AsyncIte
         await p.close()
 
 
-async def provisioned(pool: asyncpg.Pool, sub: str, cis_role: str, role: str) -> Staff:
-    async with pool.acquire() as conn, conn.transaction():
-        return await provision(conn, BridgeClaims(sub, f"{sub}@example.test", sub.title(), cis_role), role)
+async def seeded(admin: asyncpg.Connection, sub: str, role: str) -> Staff:
+    await ops.staff(admin, (sub, role))
+    return Staff.from_row(await admin.fetchrow("SELECT * FROM booking.staff_users WHERE cis_user_id = $1", sub))
+
+
+async def suspend(admin: asyncpg.Connection, sub: str) -> None:
+    await admin.execute("UPDATE booking.staff_users SET active = false WHERE cis_user_id = $1", sub)
 
 
 async def new_case(pool: asyncpg.Pool, legs: list[tuple[int, str, int, int]] = ()) -> dict[str, Any]:
@@ -85,25 +89,34 @@ async def new_case(pool: asyncpg.Pool, legs: list[tuple[int, str, int, int]] = (
     return case
 
 
-async def test_provisioning_admin_active_others_inactive(pool: asyncpg.Pool, admin: asyncpg.Connection) -> None:
-    boss = await provisioned(pool, "boss", "admin", "admin")
-    rev = await provisioned(pool, "rev", "reviewer", "sales")
-    assert (boss.role, boss.active) == ("admin", True)
-    assert (rev.role, rev.active) == ("sales", False)
-    # A second login does not touch role/active and is not audited again.
-    await admin.execute("UPDATE booking.staff_users SET active = true, role = 'contracting' WHERE cis_user_id = 'rev'")
-    again = await provisioned(pool, "rev", "admin", "admin")
-    assert (again.role, again.active, again.cis_role) == ("contracting", True, "admin")
-    audits = await admin.fetch("SELECT actor_ref, action FROM booking.audit_logs ORDER BY created_at")
-    assert [(a["actor_ref"], a["action"]) for a in audits] == [
-        ("boss", "staff.provisioned"),
-        ("rev", "staff.provisioned"),
-    ]
+async def test_sign_in_of_a_linked_row_keeps_active_and_is_not_audited(
+    pool: asyncpg.Pool, admin: asyncpg.Connection
+) -> None:
+    cis = LocalCis()
+
+    async def signed_in(sub: str) -> Staff:
+        principal = await cis.verifier().verify(cis.staff_token(sub))
+        async with pool.acquire() as conn, conn.transaction():
+            return await sync_cognito_staff(conn, principal, booking_role(principal.groups))
+
+    await seeded(admin, "boss", "admin")
+    await seeded(admin, "rev", "sales")
+    await suspend(admin, "rev")
+    boss, rev = await signed_in("boss"), await signed_in("rev")
+    assert (boss.cis_user_id, boss.role, boss.active) == ("boss", "admin", True)
+    assert (rev.cis_user_id, rev.role, rev.active) == ("rev", "sales", False)  # a sign-in never lifts a suspension
+    await seeded(admin, "rev", "contracting")
+    again = await signed_in("rev")
+    assert (again.role, again.active) == ("contracting", True)
+    # No new row and no role change by the sign-in, so nothing is audited.
+    assert await admin.fetchval("SELECT count(*) FROM booking.staff_users") == 2
+    assert await admin.fetchval("SELECT count(*) FROM booking.audit_logs") == 0
 
 
-async def test_admin_updates_staff(pool: asyncpg.Pool) -> None:
-    boss = await provisioned(pool, "boss", "admin", "admin")
-    await provisioned(pool, "rev", "reviewer", "sales")
+async def test_admin_updates_staff(pool: asyncpg.Pool, admin: asyncpg.Connection) -> None:
+    boss = await seeded(admin, "boss", "admin")
+    await seeded(admin, "rev", "sales")
+    await suspend(admin, "rev")
     async with pool.acquire() as conn, conn.transaction():
         updated = await staff_admin.update_staff(conn, boss, "rev", active=True, role=None)
         listed = await staff_admin.list_staff(conn, active=True)
@@ -112,7 +125,7 @@ async def test_admin_updates_staff(pool: asyncpg.Pool) -> None:
 
 
 async def test_status_history_trigger_and_transition_rules(pool: asyncpg.Pool, admin: asyncpg.Connection) -> None:
-    sales = await provisioned(pool, "boss", "admin", "admin")
+    sales = await seeded(admin, "boss", "admin")
     case = await new_case(pool)
     for step in ("discovery", "building", "proposal_sent", "building"):
         async with pool.acquire() as conn, conn.transaction():
@@ -150,7 +163,7 @@ async def test_status_history_trigger_and_transition_rules(pool: asyncpg.Pool, a
 
 
 async def test_cancel_needs_a_reason(pool: asyncpg.Pool) -> None:
-    sales = await provisioned(pool, "boss", "admin", "admin")
+    sales = await seeded(admin, "boss", "admin")
     case = await new_case(pool)
     async with pool.acquire() as conn, conn.transaction():
         with pytest.raises(Invalid):
@@ -171,8 +184,9 @@ async def test_role_booking_cannot_rewrite_rules_or_history(pool: asyncpg.Pool) 
 
 
 async def test_list_detail_update_and_assign(pool: asyncpg.Pool, admin: asyncpg.Connection) -> None:
-    boss = await provisioned(pool, "boss", "admin", "admin")
-    await provisioned(pool, "rev", "reviewer", "sales")
+    boss = await seeded(admin, "boss", "admin")
+    await seeded(admin, "rev", "sales")
+    await suspend(admin, "rev")
     first = await new_case(pool, [(1, "tour-a", 1, 3)])
     second = await new_case(pool)
     async with pool.acquire() as conn, conn.transaction():
@@ -217,7 +231,7 @@ async def test_list_detail_update_and_assign(pool: asyncpg.Pool, admin: asyncpg.
 
 
 async def test_versions_prefill_copy_and_lock(pool: asyncpg.Pool, admin: asyncpg.Connection) -> None:
-    sales = await provisioned(pool, "boss", "admin", "admin")
+    sales = await seeded(admin, "boss", "admin")
     case = await new_case(pool, [(1, "tour-a", 4, 6), (2, "tour-b", 1, 3), (3, "tour-c", 1, 1)])
     async with pool.acquire() as conn, conn.transaction():
         v1 = await versions.create_version(conn, sales, case["code"], "first")
@@ -274,22 +288,27 @@ async def test_versions_prefill_copy_and_lock(pool: asyncpg.Pool, admin: asyncpg
 
 
 async def test_staff_uuid_ids_fill_audit_actor_id(pool: asyncpg.Pool, admin: asyncpg.Connection) -> None:
-    sub = str(uuid.uuid4())
-    await provisioned(pool, sub, "admin", "admin")
+    sub, target = str(uuid.uuid4()), str(uuid.uuid4())
+    boss = await seeded(admin, sub, "admin")
+    await seeded(admin, target, "sales")
+    async with pool.acquire() as conn, conn.transaction():
+        await staff_admin.update_staff(conn, boss, target, active=False, role=None, reason="On leave")
     row = await admin.fetchrow(
         "SELECT actor_id::text AS actor_id, entity_id::text AS entity_id FROM booking.audit_logs"
     )
-    assert row["actor_id"] == sub and row["entity_id"] == sub
+    assert row["actor_id"] == sub and row["entity_id"] == target
 
 
-async def test_http_flow_with_a_cis_token(migrated_booking_dsn: str, admin: asyncpg.Connection) -> None:
-    """JWT (local RSA key) → provisioning → trip case endpoints, through the real app and pool."""
+async def test_http_flow_with_a_staff_token(migrated_booking_dsn: str, admin: asyncpg.Connection) -> None:
+    """JWT (local RSA key) → linked staff rows → trip case endpoints, through the real app and pool."""
     # AA-1037: these flows run on b2c cases, which are read-only unless the B2C switch is on.
     settings = Settings(database_url=migrated_booking_dsn, db_ssl="disable", environment="test")
     db, cis = Database(settings), LocalCis()
     app = create_app(settings, db, cis.verifier())
-    boss = {"Authorization": f"Bearer {cis.token(sub='boss', cis_role='admin')}"}
-    rev = {"Authorization": f"Bearer {cis.token(sub='rev', cis_role='reviewer')}"}
+    await ops.staff(admin, ("boss", "admin"), ("rev", "sales"))
+    await suspend(admin, "rev")
+    boss = {"Authorization": f"Bearer {cis.staff_token('boss')}"}
+    rev = {"Authorization": f"Bearer {cis.staff_token('rev')}"}
     try:
         case = await new_case(await db.pool(), [(1, "tour-a", 1, 2)])
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://booking") as client:
@@ -313,7 +332,7 @@ async def test_http_flow_with_a_cis_token(migrated_booking_dsn: str, admin: asyn
     finally:
         await db.close()
     assert me.status_code == 200 and me.json()["role"] == "admin"
-    assert inactive.status_code == 403
+    assert inactive.status_code == 403 and inactive.json()["detail"] == "staff_inactive"
     assert activated.status_code == 200 and activated.json()["active"] is True
     assert listed.status_code == 200 and listed.json()["total"] == 1
     assert moved.status_code == 200 and moved.json()["status"] == "discovery"

@@ -110,7 +110,7 @@ def _reader(cis: LocalCis) -> dict[str, str]:
 
 
 def _admin(cis: LocalCis) -> dict[str, str]:
-    return {"Authorization": f"Bearer {cis.token(sub=ADMIN, cis_role='admin')}"}
+    return {"Authorization": f"Bearer {cis.staff_token(ADMIN)}"}
 
 
 async def _ok(response: httpx.Response, status: int = 200) -> Any:

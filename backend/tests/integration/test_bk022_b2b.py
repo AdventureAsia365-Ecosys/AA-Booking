@@ -29,6 +29,7 @@ import pytest_asyncio
 
 from app.b2b import expiry
 from app.db import Database
+from tests.integration import ops
 from tests.integration.conftest import apply_migrations
 from tests.integration.test_bk020_b2b import (  # noqa: F401 — fixtures admin, client, plan are used by name
     DAY1,
@@ -104,11 +105,7 @@ async def desk(admin: asyncpg.Connection, plan: dict[str, str]) -> AsyncIterator
     ``booking`` when it withdraws the booking's supplier requests (AA-1383)."""
     await admin.execute(MIGRATION.read_text(encoding="utf-8"))
     await apply_migrations(admin, only=[81, 83])
-    await admin.execute(
-        "INSERT INTO booking.staff_users (cis_user_id, role, active, name) VALUES ($1, 'content_creator', true, $1)"
-        " ON CONFLICT (cis_user_id) DO UPDATE SET role = EXCLUDED.role, active = true",
-        CREATOR,
-    )
+    await ops.staff(admin, (CREATOR, "content_creator"))
     try:
         yield plan
     finally:

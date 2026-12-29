@@ -28,6 +28,7 @@ import pytest_asyncio
 
 from app.agency_billing import drafts
 from app.db import Database
+from tests.integration import ops
 from tests.integration.conftest import apply_migrations, as_booking_owner
 from tests.integration.test_bk020_b2b import (  # noqa: F401 — fixtures admin, client, plan are used by name
     ADMIN,
@@ -68,11 +69,7 @@ async def bk048(migrated_admin_dsn: str, admin: asyncpg.Connection) -> AsyncIter
     conn = await asyncpg.connect(migrated_admin_dsn)
     try:
         await apply_migrations(conn, only=[48, 64])  # bk-064 re-grants owner_self_approved (AA-1158)
-        await conn.execute(
-            "INSERT INTO booking.staff_users (cis_user_id, role, active, name) VALUES ($1, 'content_creator', true, $1)"
-            " ON CONFLICT (cis_user_id) DO NOTHING",
-            WRITER,
-        )
+        await ops.staff(conn, (WRITER, "content_creator"))
     finally:
         await conn.close()
     yield

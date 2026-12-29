@@ -361,7 +361,7 @@ async def test_the_api_refuses_a_live_run_while_the_switch_is_on(
     settings = Settings(database_url=migrated_booking_dsn, db_ssl="disable", environment="test", git_sha="ci")
     db, cis = Database(settings), LocalCis()
     app = create_app(settings, db, cis.verifier())
-    headers = {"Authorization": f"Bearer {cis.token(sub=ADMIN_ID, cis_role='admin')}"}
+    headers = {"Authorization": f"Bearer {cis.staff_token(ADMIN_ID)}"}
     body = {"kind": AUDIT_KIND, "dry_run": False, "max_rows": 5}
     try:
         transport = httpx.ASGITransport(app=app)

@@ -25,6 +25,7 @@ from app.main import create_app
 from app.settings import Settings
 from app.supply import contract_expiry, contract_expiry_mail
 from app.supply.contract_expiry_mail import Mailer
+from tests.integration import ops
 from tests.integration.conftest import MIGRATIONS
 from tests.integration.supply import purge_supply
 from tests.staff_tokens import LocalCis
@@ -63,16 +64,11 @@ async def _clean(conn: asyncpg.Connection) -> None:
 
 
 async def _staff(conn: asyncpg.Connection) -> None:
-    """This test's staff rows (again after HTTP calls: a sign-in refreshes the caller's row from the token)."""
+    """This test's staff rows, with their own e-mail address and active flag."""
     for staff_id, role, active, email in STAFF:
+        await ops.staff(conn, (staff_id, role))
         await conn.execute(
-            "INSERT INTO booking.staff_users (cis_user_id, role, active, name, email) VALUES ($1, $2, $3, $1, $4)"
-            " ON CONFLICT (cis_user_id) DO UPDATE SET role = EXCLUDED.role, active = EXCLUDED.active,"
-            " email = EXCLUDED.email",
-            staff_id,
-            role,
-            active,
-            email,
+            "UPDATE booking.staff_users SET active = $2, email = $3 WHERE cis_user_id = $1", staff_id, active, email
         )
 
 
@@ -125,7 +121,7 @@ async def pool(admin: asyncpg.Connection, migrated_booking_dsn: str) -> AsyncIte
 
 
 def _as(cis: LocalCis, sub: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {cis.token(sub=sub, cis_role='reviewer')}"}
+    return {"Authorization": f"Bearer {cis.staff_token(sub)}"}
 
 
 async def _ok(response: httpx.Response) -> Any:

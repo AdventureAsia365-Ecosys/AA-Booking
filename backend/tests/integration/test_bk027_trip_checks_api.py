@@ -62,7 +62,7 @@ async def client(admin: asyncpg.Connection, migrated_booking_dsn: str) -> AsyncI
 
 
 def _auth(cis: LocalCis, sub: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {cis.token(sub=sub, cis_role='reviewer')}"}
+    return {"Authorization": f"Bearer {cis.staff_token(sub)}"}
 
 
 async def _ok(response: httpx.Response, status: int = 200) -> Any:
@@ -248,7 +248,7 @@ async def test_trip_checks_list_filters(client: Client, admin: asyncpg.Connectio
     )
     owned = await _ok(await c.get("/trip-checks", params={"status": "all", "q": late["code"]}, headers=sales))
     assert owned["counts"] == {"open": 2, "overdue": 1, "done": 0, "not_applicable": 1, "all": 3}
-    assert {i["trip_case"]["sales_name"] for i in owned["items"]} == {"Staff One"}  # staff display name
+    assert {i["trip_case"]["sales_name"] for i in owned["items"]} == {SALES}  # staff display name (the seeded one)
     by_code = await _ok(await c.get("/trip-checks", params={"code": "insurance"}, headers=sales))
     assert {i["code"] for i in by_code["items"]} == {"insurance"}
     assert all(i["trip_case"]["code"] != presale["code"] for i in by_code["items"])

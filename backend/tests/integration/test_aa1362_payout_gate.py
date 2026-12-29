@@ -39,12 +39,11 @@ pool = base.pool
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
 MAKER, ADMIN_A, ADMIN_B = "it-1362-maker", "it-1362-admin-a", "it-1362-admin-b"
-CIS_ROLE = {MAKER: "reviewer", ADMIN_A: "admin", ADMIN_B: "admin", FIN_A: "reviewer", FIN_B: "reviewer"}
 SUPPLIER = "it-1362 Heron Point Cruises"
 
 
 def _as(cis: LocalCis, sub: str, key: str | None = None) -> dict[str, str]:
-    headers = {"Authorization": f"Bearer {cis.token(sub=sub, cis_role=CIS_ROLE[sub])}"}
+    headers = {"Authorization": f"Bearer {cis.staff_token(sub)}"}
     if key:
         headers["Idempotency-Key"] = key
     return headers

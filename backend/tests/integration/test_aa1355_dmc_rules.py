@@ -29,6 +29,7 @@ from app.pricing import policy_values
 from app.settings import Settings
 from app.terms import dmc
 from app.terms.resolve import basis_value
+from tests.integration import ops
 from tests.staff_tokens import CRM_CLIENT, M2M_ISSUER, LocalCis, LocalM2M
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
@@ -68,13 +69,7 @@ async def _clean(admin: asyncpg.Connection) -> None:
 async def admin(migrated_admin_dsn: str) -> AsyncIterator[asyncpg.Connection]:
     conn = await asyncpg.connect(migrated_admin_dsn)
     await _clean(conn)
-    for staff_id, role in ((MAKER, "contracting"), (CHECKER, "admin"), (SALES, "sales")):
-        await conn.execute(
-            "INSERT INTO booking.staff_users (cis_user_id, role, active, name) VALUES ($1, $2, true, $1)"
-            " ON CONFLICT (cis_user_id) DO UPDATE SET role = EXCLUDED.role, active = true",
-            staff_id,
-            role,
-        )
+    await ops.staff(conn, (MAKER, "contracting"), (CHECKER, "admin"), (SALES, "sales"))
     try:
         yield conn
     finally:
@@ -114,7 +109,7 @@ async def client(
 
 
 def _staff(cis: LocalCis, sub: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {cis.token(sub=sub, cis_role='reviewer')}"}
+    return {"Authorization": f"Bearer {cis.staff_token(sub)}"}
 
 
 async def _ok(response: httpx.Response, status: int = 200) -> Any:

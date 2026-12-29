@@ -82,7 +82,7 @@ def test_bridge_is_off_in_production() -> None:
 
 
 def test_issuer_kind() -> None:
-    verifier = LocalCis().verifier()
+    verifier = LocalCis().legacy_verifier()
     assert identity_config.issuer_kind(verifier, WORKFORCE_ISSUER) == identity_config.WORKFORCE
     assert identity_config.issuer_kind(verifier, ISSUER) == identity_config.BRIDGE
     assert identity_config.issuer_kind(verifier, "https://evil.test") is None
@@ -92,10 +92,10 @@ def test_issuer_kind() -> None:
 async def test_prefetch_loads_both_issuers_and_never_raises(caplog: pytest.LogCaptureFixture) -> None:
     cis = LocalCis()
     with caplog.at_level(logging.INFO, logger="app.auth.identity_config"):
-        assert await identity_config.prefetch_staff_jwks(cis.verifier()) == {WORKFORCE_ISSUER: 1, ISSUER: 1}
+        assert await identity_config.prefetch_staff_jwks(cis.legacy_verifier()) == {WORKFORCE_ISSUER: 1, ISSUER: 1}
     assert caplog.text.count("identity_jwks_prefetched") == 2
     cis.fail_next = True
-    assert await identity_config.prefetch_staff_jwks(cis.verifier()) == {WORKFORCE_ISSUER: 0, ISSUER: 0}
+    assert await identity_config.prefetch_staff_jwks(cis.legacy_verifier()) == {WORKFORCE_ISSUER: 0, ISSUER: 0}
 
     class Broken:
         async def prefetch(self) -> dict[str, int]:
@@ -107,9 +107,9 @@ async def test_prefetch_loads_both_issuers_and_never_raises(caplog: pytest.LogCa
 @pytest.mark.asyncio
 async def test_prefetch_task_is_off_in_test_and_runs_elsewhere() -> None:
     cis = LocalCis()
-    assert identity_config.start_staff_jwks_prefetch(cis.verifier(), Settings(None, environment="test")) is None
+    assert identity_config.start_staff_jwks_prefetch(cis.legacy_verifier(), Settings(None, environment="test")) is None
     await identity_config.stop_staff_jwks_prefetch(None)
-    task = identity_config.start_staff_jwks_prefetch(cis.verifier(), Settings(None, environment="local"))
+    task = identity_config.start_staff_jwks_prefetch(cis.legacy_verifier(), Settings(None, environment="local"))
     assert task is not None
     assert await task == {WORKFORCE_ISSUER: 1, ISSUER: 1}
     await identity_config.stop_staff_jwks_prefetch(task)
@@ -134,6 +134,6 @@ async def test_stop_cancels_a_prefetch_still_running() -> None:
 def test_app_lifespan_prefetches_outside_test() -> None:
     cis = LocalCis()
     settings = Settings(None, environment="local")
-    with TestClient(create_app(settings, verifier=cis.verifier())) as c:
+    with TestClient(create_app(settings, verifier=cis.legacy_verifier())) as c:
         assert c.get("/booking/health").status_code == 200
     assert cis.fetches == 2  # one JWKS per issuer, in the background at start-up

@@ -32,6 +32,7 @@ from app import mailer
 from app.agency_billing import reminders
 from app.db import Database
 from app.settings import Settings
+from tests.integration import ops
 from tests.integration.test_bk020_b2b import (  # noqa: F401 — fixtures admin, client, plan are used by name
     ADMIN,
     CHECKER,
@@ -90,11 +91,7 @@ async def billing(admin: asyncpg.Connection, rules: dict[str, str]) -> AsyncIter
     """The plan + partner of the AA-973 fixtures, no agency billing rows, the seed clause kept as it was."""
     await _purge_billing(admin)
     seed = await admin.fetchrow(CLAUSE_SEED)
-    await admin.execute(
-        "INSERT INTO booking.staff_users (cis_user_id, role, active, name) VALUES ($1, 'finance', true, $1)"
-        " ON CONFLICT (cis_user_id) DO UPDATE SET role = 'finance', active = true",
-        FIN,
-    )
+    await ops.staff(admin, (FIN, "finance"))
     try:
         yield rules
     finally:
@@ -354,7 +351,7 @@ async def test_terms_clause_needs_a_second_person(
     resp = await c.post("/partner-terms-clauses/price_error/approve", json={"version": seed["version"]},
                         headers=_staff(cis, CHECKER))  # fmt: skip
     assert resp.status_code == 409 and resp.json()["detail"] == "clause_changed"
-    await admin.execute("UPDATE booking.staff_users SET role = 'admin' WHERE cis_user_id = $1", FIN)
+    await ops.staff(admin, (FIN, "admin"))
     own = await c.post("/partner-terms-clauses/price_error/approve", json={"version": edited["version"]},
                        headers=_staff(cis, FIN))  # fmt: skip
     assert own.status_code == 403 and own.json()["detail"] == "maker_checker"

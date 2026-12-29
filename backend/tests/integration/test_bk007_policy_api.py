@@ -15,6 +15,7 @@ import pytest_asyncio
 from app.db import Database
 from app.main import create_app
 from app.settings import Settings
+from tests.integration import ops
 from tests.integration.conftest import MIGRATIONS
 from tests.staff_tokens import LocalCis
 
@@ -34,13 +35,7 @@ async def admin(migrated_admin_dsn: str) -> AsyncIterator[asyncpg.Connection]:
     await conn.execute("DELETE FROM booking.pricing_rules WHERE valid_from <> $1", SEED_DAY)
     await conn.execute("DELETE FROM booking.fx_rates")
     # AA-1451: only admin approves, and the maker approves the checker's rule below, so both are admins.
-    for staff_id, role in ((MAKER, "admin"), (CHECKER, "admin"), (SALES, "sales")):
-        await conn.execute(
-            "INSERT INTO booking.staff_users (cis_user_id, role, active) VALUES ($1, $2, true)"
-            " ON CONFLICT (cis_user_id) DO UPDATE SET role = EXCLUDED.role, active = true",
-            staff_id,
-            role,
-        )
+    await ops.staff(conn, (MAKER, "admin"), (CHECKER, "admin"), (SALES, "sales"))
     try:
         yield conn
     finally:
@@ -53,10 +48,9 @@ async def test_fx_and_rule_maker_checker(admin: asyncpg.Connection, migrated_boo
     settings = Settings(database_url=migrated_booking_dsn, db_ssl="disable", environment="test", git_sha="ci")
     db, cis = Database(settings), LocalCis()
     app = create_app(settings, db, cis.verifier())
-    # cis_role only matters on first provisioning; the fixture rows already carry the Booking role.
-    maker = {"Authorization": f"Bearer {cis.token(sub=MAKER, cis_role='reviewer')}"}
-    checker = {"Authorization": f"Bearer {cis.token(sub=CHECKER, cis_role='admin')}"}
-    sales = {"Authorization": f"Bearer {cis.token(sub=SALES, cis_role='reviewer')}"}
+    maker = {"Authorization": f"Bearer {cis.staff_token(MAKER)}"}
+    checker = {"Authorization": f"Bearer {cis.staff_token(CHECKER)}"}
+    sales = {"Authorization": f"Bearer {cis.staff_token(SALES)}"}
     today = datetime.now(UTC).date()
     preview = {"channel": "b2c_tailor_made", "items": [{"net_amount": "1000", "net_currency": "USD"}]}
     fx = {"currency": "EUR", "rate_per_usd": "0.92", "buffer_pct": "0.02", "as_of": str(today), "source": "manual-dev"}
@@ -170,7 +164,7 @@ async def test_pending_row_past_its_day_is_not_offered_for_approval(
     settings = Settings(database_url=migrated_booking_dsn, db_ssl="disable", environment="test", git_sha="ci")
     db, cis = Database(settings), LocalCis()
     app = create_app(settings, db, cis.verifier())
-    checker = {"Authorization": f"Bearer {cis.token(sub=CHECKER, cis_role='admin')}"}
+    checker = {"Authorization": f"Bearer {cis.staff_token(CHECKER)}"}
     try:
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://booking/booking/pricing") as client:

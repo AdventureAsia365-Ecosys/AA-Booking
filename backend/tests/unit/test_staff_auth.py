@@ -58,7 +58,7 @@ class FakeDatabase(Database):
 
 
 def client(conn: ScriptedConn, cis: LocalCis, configured: bool = True) -> TestClient:
-    return TestClient(create_app(SETTINGS, FakeDatabase(conn, configured), cis.verifier()))
+    return TestClient(create_app(SETTINGS, FakeDatabase(conn, configured), cis.legacy_verifier()))
 
 
 def auth(token: str) -> dict[str, str]:

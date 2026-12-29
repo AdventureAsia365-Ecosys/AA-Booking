@@ -41,18 +41,17 @@ async def admin(migrated_admin_dsn: str) -> AsyncIterator[asyncpg.Connection]:
     conn = await asyncpg.connect(migrated_admin_dsn)
     await conn.execute(f"TRUNCATE {TABLES} CASCADE")
     await conn.execute("TRUNCATE catalog.v_tour, catalog.stub_parsed_day, catalog.v_tour_photo")
-    for staff_id, role in (
+    await ops.staff(
+        conn,
         (ADMIN, "admin"),
         (CONTRACTING, "contracting"),
         (SALES, "sales"),
         (CONTENT, "content_creator"),
-    ):
-        await conn.execute(
-            "INSERT INTO booking.staff_users (cis_user_id, name, role, active) VALUES ($1, $2, $3, true)",
-            staff_id,
-            staff_id.replace("it-679-", "").title(),
-            role,
-        )
+    )
+    await conn.execute(
+        "UPDATE booking.staff_users SET name = initcap(replace(cis_user_id, 'it-679-', ''))"
+        " WHERE cis_user_id LIKE 'it-679-%'"
+    )
     await conn.executemany(
         "INSERT INTO catalog.v_tour (source_id, sku, title, country, duration_days, cover_photo_path, photo_count,"
         " highlights, inclusions) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9)",
@@ -99,8 +98,7 @@ async def client(
 
 
 def _auth(cis: LocalCis, sub: str) -> dict[str, str]:
-    # cis_role only matters on first provisioning; the fixture rows already carry the Booking role.
-    return {"Authorization": f"Bearer {cis.token(sub=sub, cis_role='reviewer')}"}
+    return {"Authorization": f"Bearer {cis.staff_token(sub)}"}
 
 
 COMMERCIAL = {

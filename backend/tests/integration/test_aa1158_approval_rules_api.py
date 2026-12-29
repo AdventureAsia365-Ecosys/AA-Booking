@@ -100,7 +100,7 @@ def custom(cis: LocalCis) -> dict[str, str]:
 
 
 def bridge(cis: LocalCis, sub: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {cis.token(sub=sub, cis_role='reviewer')}"}
+    return {"Authorization": f"Bearer {cis.staff_token(sub)}"}
 
 
 async def _ok(r: httpx.Response, status: int = 200) -> Any:

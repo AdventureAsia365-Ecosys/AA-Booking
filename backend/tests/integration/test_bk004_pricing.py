@@ -60,11 +60,7 @@ async def admin(migrated_admin_dsn: str) -> AsyncIterator[asyncpg.Connection]:
     # Policy tables are append-only for role booking; the migration role (owner) cleans test rows.
     await conn.execute("DELETE FROM booking.pricing_rules WHERE valid_from <> $1", SEED_DAY)
     await conn.execute("DELETE FROM booking.fx_rates")
-    await conn.execute(
-        "INSERT INTO booking.staff_users (cis_user_id, role, active) VALUES ($1, 'contracting', true)"
-        " ON CONFLICT (cis_user_id) DO NOTHING",
-        STAFF_ID,
-    )
+    await ops.staff(conn, (STAFF_ID, "contracting"))
     try:
         yield conn
     finally:
@@ -259,10 +255,11 @@ async def test_quote_preview_end_to_end(admin: asyncpg.Connection, migrated_book
     settings = Settings(database_url=migrated_booking_dsn, db_ssl="disable", environment="test", git_sha="ci")
     db, cis = Database(settings), LocalCis()
     app = create_app(settings, db, cis.verifier())
-    # Real staff auth (AA-681): a CIS-signed JWT for the active contracting row the fixture made, and one for
-    # a content writer, provisioned on first use (inactive) and refused.
-    contracting = {"Authorization": f"Bearer {cis.token(sub=STAFF_ID, cis_role='reviewer')}"}
-    writer = {"Authorization": f"Bearer {cis.token(sub='it-writer-810', cis_role='content')}"}
+    # Real staff auth (AA-681): a WORKFORCE token for the active contracting row the fixture made, and one for a
+    # content writer, whose role has no pricing right.
+    await ops.staff(admin, ("it-writer-810", "content_creator"))
+    contracting = {"Authorization": f"Bearer {cis.staff_token(STAFF_ID)}"}
+    writer = {"Authorization": f"Bearer {cis.staff_token('it-writer-810')}"}
     try:
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://booking") as client:
@@ -277,7 +274,7 @@ async def test_quote_preview_end_to_end(admin: asyncpg.Connection, migrated_book
     finally:
         await db.close()
     assert anonymous.status_code == 401
-    assert refused.status_code == 403
+    assert refused.status_code == 403 and refused.json()["detail"] == "forbidden"
     assert r.status_code == 200, r.text
     body = r.json()
     assert D(body["net_total_usd"]) == D("700")
@@ -300,7 +297,7 @@ async def test_item_costs_survive_an_item_save(admin: asyncpg.Connection, migrat
         " VALUES ($1, 2, 'Halong cruise', 3, 4) RETURNING id",
         version_id,
     )
-    await admin.execute("UPDATE booking.staff_users SET role = 'sales' WHERE cis_user_id = $1", STAFF_ID)
+    await ops.staff(admin, (STAFF_ID, "sales"))
     pool = await asyncpg.create_pool(migrated_booking_dsn, min_size=1, max_size=2)
     try:
         async with pool.acquire() as conn:
@@ -352,12 +349,12 @@ async def test_version_costs_price_send_and_copy(admin: asyncpg.Connection, migr
         " VALUES ('EUR', 0.92, 0.02, DATE '2026-10-01', 'test'), ('VND', 25400, 0, DATE '2026-10-01', 'test')"
     )
     await admin.execute(APPROVE_ALL_FX)
-    await admin.execute("UPDATE booking.staff_users SET role = 'sales' WHERE cis_user_id = $1", STAFF_ID)
+    await ops.staff(admin, (STAFF_ID, "sales"))
     # AA-1037: these flows run on b2c cases, which are read-only unless the B2C switch is on.
     settings = Settings(database_url=migrated_booking_dsn, db_ssl="disable", environment="test", git_sha="ci")
     db, cis = Database(settings), LocalCis()
     app = create_app(settings, db, cis.verifier())
-    sales = {"Authorization": f"Bearer {cis.token(sub=STAFF_ID, cis_role='reviewer')}"}
+    sales = {"Authorization": f"Bearer {cis.staff_token(STAFF_ID)}"}
     base = f"/booking/trip-cases/{case_ref}/versions"
     items = {
         "items": [
