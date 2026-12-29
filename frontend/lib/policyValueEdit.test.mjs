@@ -21,7 +21,7 @@ register(`data:text/javascript,${encodeURIComponent(HOOKS)}`);
 
 const { textToValue, valueToText } = await import("./api/policyParams.ts");
 const {
-  addBand, addItem, allAmountsTyped, bandStarts, closedCurrencies, dayText, decimalPoint, keyedByCurrency, readBands, readList, readPairs,
+  addBand, addItem, allAmountsTyped, withEveryOther, bandStarts, closedCurrencies, dayText, decimalPoint, keyedByCurrency, readBands, readList, readPairs,
   removeBand, setAmount, setBand, shownDay, toggleCode, writeBands, writeList, writePairs,
 } = await import("./policyValueEdit.ts");
 const { daysInMonth } = await import("../ui/core/numberFields.ts");
@@ -138,4 +138,10 @@ test("a country map: no country twice, no row without a country, closed currenci
   const usd = (c) => c === "USD";
   assert.deepEqual(closedCurrencies({ "*": "USD", VN: "VND", LA: "VND" }, usd), ["VND"]);
   assert.deepEqual(closedCurrencies(null, usd), []);
+});
+
+test("a country map always holds its row of every other country (AA-1320)", () => {
+  assert.equal(withEveryOther("", "USD"), "*=USD");
+  assert.equal(withEveryOther("VN=VND", "USD"), "VN=VND, *=USD");
+  assert.equal(withEveryOther("*=EUR, VN=VND", "USD"), "*=EUR, VN=VND"); // a stored row stays as it is
 });

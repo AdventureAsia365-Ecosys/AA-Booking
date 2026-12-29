@@ -16,9 +16,9 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { policyParamsApi, textToValue, valueToText, type ParamValue, type PolicyParam } from "@/lib/api/policyParams";
-import { allAmountsTyped } from "@/lib/policyValueEdit";
+import { allAmountsTyped, withEveryOther } from "@/lib/policyValueEdit";
 import { boundProblem, crossHolds, scheduledAfter, valueOn } from "@/lib/policyEdit";
-import { DateField, Field, ProposeFormDrawer, useT, useToast } from "@/ui";
+import { DateField, defaultCurrency, Field, ProposeFormDrawer, useEnabledCurrencies, useT, useToast } from "@/ui";
 import { M, type MessageKey } from "./messages";
 import { GuideDetails } from "./PolicyGuide";
 import { PolicyValueField, useClosedCurrencies } from "./PolicyValueField";
@@ -106,11 +106,17 @@ export function ChangeDrawer({ param, items, onClose }: { param: PolicyParam; it
   const [effective, setEffective] = useState(todayUtc());
   const onDay = valueOn(param, effective);
   const dayValue = onDay?.value;
-  const [text, setText] = useState(valueToText(onDay?.value, param.type));
+  const [otherCurrency] = useState(defaultCurrency(useEnabledCurrencies()));
+  // The text the editor starts from on a day: a country map always holds its row of every other country.
+  const startText = (value: ParamValue | undefined) => {
+    const stored = valueToText(value, param.type);
+    return param.type === "currency_map" ? withEveryOther(stored, otherCurrency) : stored;
+  };
+  const [text, setText] = useState(startText(dayValue));
   const [error, setError] = useState<string | null>(null);
   // A new day pre-fills the value on that day, unless the maker already typed another value.
   const changeDay = (day: string) => {
-    if (text === valueToText(onDay?.value, param.type)) setText(valueToText(valueOn(param, day)?.value, param.type));
+    if (text === startText(dayValue)) setText(startText(valueOn(param, day)?.value));
     setEffective(day);
   };
   const cross = crossText(t, show, param.cross_bound, items, effective);
@@ -144,7 +150,7 @@ export function ChangeDrawer({ param, items, onClose }: { param: PolicyParam; it
       onSubmit={send(true)}
       onSaveDraft={send(false)}
       busy={save.isPending}
-      dirty={text !== valueToText(dayValue, param.type)}
+      dirty={text !== startText(dayValue)}
       error={error}
     >
       <div className="flex flex-col gap-4" data-testid="policy-change-drawer">

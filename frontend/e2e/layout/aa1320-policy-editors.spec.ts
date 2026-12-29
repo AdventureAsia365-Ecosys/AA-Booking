@@ -100,6 +100,14 @@ const CASES: Case[] = [
     },
   },
   {
+    type: "codes, staff roles by name", key: "contract_expiry_mail_roles", value: ["admin", "contracting", "sales"],
+    edit: async (d) => {
+      await expect(d.getByRole("checkbox", { name: "Product & operations" })).toBeChecked();
+      await expect(d).not.toContainText("content_creator");
+      await d.getByRole("checkbox", { name: "B2B desk" }).check();
+    },
+  },
+  {
     type: "integers", key: "agency_reminder_steps_days", value: [1, 3, 14],
     edit: async (d) => {
       await d.getByRole("button", { name: "Remove 7" }).click();
@@ -145,6 +153,15 @@ const CASES: Case[] = [
     },
   },
 ];
+
+// A map nobody has set: the row of every other country already holds the currency it shows.
+CASES.push({
+  type: "currency_map without a value", key: "agency_currency_unset", value: { "*": "USD", TH: "USD" },
+  edit: async (d) => {
+    await add(d);
+    await d.getByLabel("Country 1").selectOption({ label: "Thailand" });
+  },
+});
 
 const VIEWPORTS = [
   { name: "1440", viewport: { width: 1440, height: 900 }, mobile: false },
@@ -194,6 +211,7 @@ for (const v of VIEWPORTS) {
       },
       { name: "a day with one part missing", key: "tariff_year_start", edit: (d) => d.getByLabel("Day", { exact: true }).selectOption(""), says: "not complete" },
       { name: "a number typed but not added", key: "agency_reminder_steps_days", edit: (d) => number(d, "Number to add").fill("21"), says: "not complete" },
+      { name: "an amount in the wrong form", key: "rounding_increment_by_currency", edit: (d) => number(d, "USD").fill("2.555"), says: "right form" },
       { name: "a band without its last number", key: "price_pax_bands", edit: (d) => number(d, "Band 3: to").fill(""), says: "not complete" },
     ];
     for (const r of REFUSED) {

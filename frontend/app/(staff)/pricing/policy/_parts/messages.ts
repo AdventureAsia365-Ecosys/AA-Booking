@@ -2,7 +2,7 @@
 // parameters), English first, Vietnamese second (ui/core/i18n.ts: one catalogue, the only file of the page where
 // Vietnamese text appears). English is the default; staff switch on the page.
 
-import { defineMessages } from "@/ui";
+import { defineMessages } from "@/ui/core/i18n";
 
 export const M = defineMessages(
   {
@@ -213,6 +213,12 @@ export const M = defineMessages(
     choice_tax: "Tax (tax)",
     choice_max_policy_or_supplier: "The higher of the two fees",
     choice_supplier_plus_policy: "Supplier fees plus our own fee",
+    // the staff roles, as ROLE_LABEL (lib/rbac.ts) names them
+    choice_admin: "Admin",
+    choice_contracting: "Product & operations",
+    choice_content_creator: "Content creator",
+    choice_finance: "Finance",
+    choice_sales: "B2B desk",
     saved: (status: string) => `Saved: ${status}.`,
     approved: "Approved.",
     rejected: "Rejected.",
@@ -531,6 +537,11 @@ export const M = defineMessages(
     choice_tax: "Thuế (tax)",
     choice_max_policy_or_supplier: "Mức cao hơn trong hai loại phí",
     choice_supplier_plus_policy: "Phí nhà cung cấp cộng phí riêng của AA",
+    choice_admin: "Quản trị",
+    choice_contracting: "Sản phẩm & điều hành",
+    choice_content_creator: "Người tạo nội dung",
+    choice_finance: "Tài chính",
+    choice_sales: "Bàn B2B",
     saved: (status: string) => `Đã lưu: ${status}.`,
     approved: "Đã duyệt.",
     rejected: "Đã từ chối.",

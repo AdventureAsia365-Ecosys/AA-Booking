@@ -149,9 +149,9 @@ PRICES_GUIDES: dict[str, dict[str, dict[str, str]]] = {
             "Adding a role: more people are told, also those who only read prices and cannot make the next version.",
             "Removing a role: fewer people are told; an empty list sends no e-mail (the Today row and the list on "
             "Price setup stay).",
-            "Add sales or finance when they quote or plan with the tour prices; remove admin when the tech lead does "
-            "not make price versions and the e-mail is noise.",
-            "Starting value: admin and contracting, the roles that make price versions.",
+            "Add the B2B desk or Finance when they quote or plan with the tour prices; remove Admin when the tech lead "
+            "does not make price versions and the e-mail is noise.",
+            "Starting value: Admin and Product & operations, the roles that make price versions.",
         ),
         (
             "Những vai trò nhân viên Booking nào nhận e-mail ở mỗi mốc nhắc trước khi một phiên bản giá đã xuất bản "
@@ -162,9 +162,9 @@ PRICES_GUIDES: dict[str, dict[str, dict[str, str]]] = {
             "Thêm một vai trò: nhiều người được báo hơn, kể cả người chỉ xem giá và không làm được phiên bản sau.",
             "Bỏ một vai trò: ít người được báo hơn; danh sách trống thì không gửi e-mail (dòng ở Hôm nay và danh "
             "sách ở Thiết lập giá vẫn còn).",
-            "Thêm sales hoặc finance khi họ báo giá hoặc lên kế hoạch theo giá tour; bỏ admin khi tech lead không "
-            "làm phiên bản giá và e-mail làm phiền.",
-            "Giá trị ban đầu: admin và contracting, các vai trò làm phiên bản giá.",
+            "Thêm Bàn B2B hoặc Tài chính khi họ báo giá hoặc lên kế hoạch theo giá tour; bỏ Quản trị khi tech lead "
+            "không làm phiên bản giá và e-mail làm phiền.",
+            "Giá trị ban đầu: Quản trị và Sản phẩm & điều hành, các vai trò làm phiên bản giá.",
         ),
     ),
     "rehearsal_set_max": _g(

@@ -76,7 +76,8 @@ const RELATED: { key: MessageKey; href: string }[] = [
   { key: "relTerms", href: "/agency-billing?tab=settings" },
 ];
 
-const LIST_TYPES: ReadonlySet<PolicyParam["type"]> = new Set(["month_days", "codes", "domains", "currency_map", "integers", "amount_map"]);
+/** The value types that may be long: a list, a map, or a choice written as words. */
+const WRAP_TYPES: ReadonlySet<PolicyParam["type"]> = new Set(["code", "month_days", "codes", "domains", "currency_map", "integers", "amount_map"]);
 
 type StepKind = "approve" | "reject" | "submit" | "withdraw" | "discard";
 type StepFn = (kind: StepKind, param: PolicyParam, version: ParamVersion, reason?: string) => Promise<unknown>;
@@ -175,8 +176,8 @@ function ValueCell({ p }: { p: PolicyParam }) {
   if (!p.current) return <span className="text-type-small text-danger">{t("noValue")}</span>;
   return (
     <span className="flex flex-col whitespace-nowrap" data-testid={`policy-value-${p.key}`}>
-      {/* A list or a map wraps (a phone card is narrower than "AUD 5, EUR 5, GBP 5, SGD 5, USD 5"). */}
-      <span className={`font-semibold text-ink ${LIST_TYPES.has(p.type) ? "whitespace-normal break-words" : ""}`}>
+      {/* A list, a map or words wrap (a phone card is narrower than "AUD 5, EUR 5, GBP 5, SGD 5, USD 5"). */}
+      <span className={`font-semibold text-ink ${WRAP_TYPES.has(p.type) ? "whitespace-normal break-words" : ""}`}>
         {show(p, p.current.value)}
       </span>
       <span className="text-xs text-muted">

@@ -185,6 +185,13 @@ export function keyedByCurrency(choices: string[]): boolean {
 
 export const EVERY_OTHER = "*";
 
+/** A country map with its row of every other country, which the editor always shows: a map without one (a parameter
+ *  that has no value yet) gets it with the given currency, so the text holds what is on screen. */
+export function withEveryOther(text: string, currency: string): string {
+  const pairs = readPairs(text);
+  return pairs.some(([k]) => k === EVERY_OTHER) ? text : writePairs([...pairs, [EVERY_OTHER, currency]]);
+}
+
 /** The currencies of a country map that are not enabled, once each. */
 export function closedCurrencies(value: unknown, isEnabled: (code: string) => boolean): string[] {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return [];
