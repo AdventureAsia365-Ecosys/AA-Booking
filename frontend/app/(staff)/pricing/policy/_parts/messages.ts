@@ -2,7 +2,7 @@
 // parameters), English first, Vietnamese second (ui/core/i18n.ts: one catalogue, the only file of the page where
 // Vietnamese text appears). English is the default; staff switch on the page.
 
-import { defineMessages } from "@/ui";
+import { defineMessages } from "@/ui/core/i18n";
 
 export const M = defineMessages(
   {
@@ -179,6 +179,7 @@ export const M = defineMessages(
     others: "others",
     save: "Save",
     invalidValue: "This value does not have the right form.",
+    invalidAmount: "An amount does not have the right form: digits only, at most 2 decimals, no thousands separator.",
     incompleteValue: "The new value is not complete: fill every row, and press Add for an item you typed (or clear it).",
     incompleteShort: "Not complete yet",
     errCurrencyClosed: (codes: string) => `Not enabled: ${codes}. Choose an enabled currency or remove the country before you send the change.`,
@@ -210,6 +211,14 @@ export const M = defineMessages(
     choice_fuel: "Fuel (fuel)",
     choice_fx: "Exchange rate (fx)",
     choice_tax: "Tax (tax)",
+    choice_max_policy_or_supplier: "The higher of the two fees",
+    choice_supplier_plus_policy: "Supplier fees plus our own fee",
+    // the staff roles, as ROLE_LABEL (lib/rbac.ts) names them
+    choice_admin: "Admin",
+    choice_contracting: "Product & operations",
+    choice_content_creator: "Content creator",
+    choice_finance: "Finance",
+    choice_sales: "B2B desk",
     saved: (status: string) => `Saved: ${status}.`,
     approved: "Approved.",
     rejected: "Rejected.",
@@ -494,6 +503,7 @@ export const M = defineMessages(
     others: "các nước khác",
     save: "Lưu",
     invalidValue: "Giá trị này không đúng dạng.",
+    invalidAmount: "Có số tiền không đúng dạng: chỉ nhập chữ số, tối đa 2 số lẻ, không dùng dấu phân cách hàng nghìn.",
     incompleteValue: "Giá trị mới chưa đủ: điền mọi dòng, và bấm Thêm cho mục vừa nhập (hoặc xoá mục đó).",
     incompleteShort: "Chưa đủ",
     errCurrencyClosed: (codes: string) => `Chưa bật: ${codes}. Chọn tiền tệ đã bật hoặc bỏ quốc gia đó trước khi gửi thay đổi.`,
@@ -525,6 +535,13 @@ export const M = defineMessages(
     choice_fuel: "Nhiên liệu (fuel)",
     choice_fx: "Tỷ giá (fx)",
     choice_tax: "Thuế (tax)",
+    choice_max_policy_or_supplier: "Mức cao hơn trong hai loại phí",
+    choice_supplier_plus_policy: "Phí nhà cung cấp cộng phí riêng của AA",
+    choice_admin: "Quản trị",
+    choice_contracting: "Sản phẩm & điều hành",
+    choice_content_creator: "Người tạo nội dung",
+    choice_finance: "Tài chính",
+    choice_sales: "Bàn B2B",
     saved: (status: string) => `Đã lưu: ${status}.`,
     approved: "Đã duyệt.",
     rejected: "Đã từ chối.",

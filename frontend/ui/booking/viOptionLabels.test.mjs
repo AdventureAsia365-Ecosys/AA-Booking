@@ -150,3 +150,11 @@ test("a sentence followed by an inline link on the next line keeps a space ({\" 
   }
   assert.deepEqual(found, []);
 });
+
+test("Pricing > Policy names the staff roles as the Staff page does, in both languages (AA-1320)", async () => {
+  const { M } = await load("app/(staff)/pricing/policy/_parts/messages.ts");
+  for (const role of STAFF_ROLES) {
+    assert.equal(M.en[`choice_${role}`], ROLE_LABEL[role]);
+    assert.equal(M.vi[`choice_${role}`], ROLES.vi[ROLE_LABEL[role]]);
+  }
+});

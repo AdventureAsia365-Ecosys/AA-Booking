@@ -19,11 +19,24 @@ export function unitText(t: T, unit: string | null): string | null {
   return key in M.en ? (t(key) as string) : unit;
 }
 
+/** A choice in the page's language; a code without a translation as it is. */
+export function choiceText(t: T, code: string): string {
+  const key = `choice_${code}` as MessageKey;
+  return key in M.en ? (t(key) as string) : code;
+}
+
+/** The codes of a value as words (AA-1320); any other value as it is. */
+function codeWords(t: T, type: PolicyParam["type"], value: ParamValue | null | undefined): ParamValue | null | undefined {
+  if (type === "code" && typeof value === "string") return choiceText(t, value);
+  if (type === "codes" && Array.isArray(value)) return value.map((c) => choiceText(t, String(c)));
+  return value;
+}
+
 /** The translated pieces a value needs: unit label, yes / no, none, others. */
 export function useShow() {
   const t = useT(M);
   return (p: Pick<PolicyParam, "type" | "unit">, value: ParamValue | null | undefined) =>
-    formatValue(value, p.type, unitText(t, p.unit), {
+    formatValue(codeWords(t, p.type, value), p.type, unitText(t, p.unit), {
       yes: t("yes") as string,
       no: t("no") as string,
       none: t("none") as string,
@@ -55,7 +68,7 @@ export function approverLabel(t: T, p: Pick<PolicyParam, "approver">): string {
 
 /** "1–720 hours", "0–100 %", or the allowed choices; "" when the parameter has no range. */
 export function rangeText(t: T, p: Pick<PolicyParam, "choices" | "minimum" | "maximum" | "unit">): string {
-  if (p.choices.length) return p.choices.join(", ");
+  if (p.choices.length) return p.choices.map((c) => choiceText(t, c)).join(", ");
   if (p.minimum === null || p.maximum === null) return "";
   const unit = unitText(t, p.unit);
   return `${p.minimum}–${p.maximum}${unit ? ` ${unit}` : ""}`;
