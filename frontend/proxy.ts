@@ -5,8 +5,7 @@
 // - token fresh → through; under 2 minutes left or expired → /api/auth/refresh?next=<path> (the refresh cookie is
 //   scoped to /api, so the refresh happens there; this file never sees it). The bk_access cookie lives as long as
 //   the 12 h session, so an expired token still tells this proxy which path to take.
-// No company e-mail session → /login?next=<path>. AA-911 (S271): the legacy CIS password session (bk_cis_session)
-// is retired with the CIS -> Booking bridge; a browser still holding that cookie is sent to /login with it cleared.
+// No company e-mail session → /login?next=<path>; any other token left in bk_access is cleared on the way.
 // /api/* is not matched: the BFF route handlers answer 401 JSON themselves (lib/session.ts).
 // Role checks per page happen in the shell (lib/rbac.ts); the Booking API enforces its own matrix.
 // AA-1111 (S284, ZAP baseline): every response this proxy handles carries the full CSP with a fresh nonce
@@ -18,7 +17,6 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import {
   ACCESS_COOKIE,
-  CIS_SESSION_COOKIE,
   REFRESH_PATH,
   clearSessionCookies,
   isCognitoAccess,
@@ -99,12 +97,11 @@ function gate(request: NextRequest, pass: () => NextResponse): NextResponse {
   }
 
   const access = request.cookies.get(ACCESS_COOKIE)?.value;
-  const legacy = request.cookies.get(CIS_SESSION_COOKIE)?.value;
-  if (isCognitoAccess(access) && !legacy) {
+  if (isCognitoAccess(access)) {
     return needsRefresh(access) ? toRefresh(request) : pass();
   }
-  // A retired bridge session (or a bridge token left in bk_access) ends here: clear it, sign in again.
-  return legacy || access ? toLogin(request, true, "expired") : toLogin(request, false);
+  // bk_access holds something else than a staff access token: clear it, sign in again.
+  return access ? toLogin(request, true, "expired") : toLogin(request, false);
 }
 
 export const config = {

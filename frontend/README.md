@@ -50,7 +50,7 @@ Set on the ECS task definition (AA-CIS-Infra `modules/environment/staff_web.tf`;
 
 Company e-mail sign-in is offered only on `booking.lumiguides.it.com` (the registered callback host; plus
 `localhost:3001` under `next dev`) when the client secret is set. Tokens stay in
-httpOnly cookies (`bk_access`, `bk_staff_rt`; a leftover legacy `bk_cis_session` is cleared, AA-911).
+httpOnly cookies (`bk_access`, `bk_staff_rt`).
 
 ## Layout
 

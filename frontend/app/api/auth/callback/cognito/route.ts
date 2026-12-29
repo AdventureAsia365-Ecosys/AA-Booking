@@ -3,7 +3,7 @@
 // (lib/cognito.ts checks state, nonce, issuer, client), then asks the Booking API who this is
 // (GET /booking/staff/me with the new access token: the API takes the role from the booking-* group and creates
 // or finds the staff row by the Cognito identity, bk-016):
-//   200                 → session cookies, legacy bridge cookie cleared, redirect to `next`;
+//   200                 → session cookies, redirect to `next`;
 //   403 staff_inactive  → session cookies too: the (staff) layout shows the "suspended / pending" screen;
 //   403 no_booking_role → no session; the refresh token is revoked; /login?reason=no_booking_role;
 //   other 403 / 401     → no session; /login?reason=forbidden | signin_failed;
@@ -20,7 +20,7 @@ import {
 } from "@/lib/cognito";
 import { fetchStaffMe } from "@/lib/api/server";
 import { redirectToPath } from "@/lib/redirect";
-import { CIS_SESSION_COOKIE, clearSessionCookies, cookieOptions } from "@/lib/session";
+import { clearSessionCookies } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -60,8 +60,6 @@ export async function GET(request: NextRequest) {
 
   const response = NextResponse.redirect(new URL(next, origin), { status: 303 });
   clearOAuthTx(response);
-  // One session kind at a time: a company e-mail sign-in replaces a legacy CIS password session.
-  response.cookies.set(CIS_SESSION_COOKIE, "", cookieOptions(0));
   setStaffSessionCookies(response, tokens);
   response.headers.set("Cache-Control", "no-store");
   return response;

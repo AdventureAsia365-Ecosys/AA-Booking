@@ -5,8 +5,7 @@
 // - Company e-mail session (AA-680: bk_staff_rt refresh cookie, path /api): the Cognito access token is refreshed
 //   (single-flight, lib/cognito.ts) when it is missing or under 2 minutes from expiry, and once more if the API still
 //   answers 401; the rotated cookies are set on the answer. A revoked / expired refresh token ends the session (401).
-// - No company e-mail session → 401 (the page sends the user to /login). AA-911 (S271): the legacy CIS password
-//   session (bk_cis_session, re-minted through CIS /auth/booking-token) is retired with the bridge.
+// - No company e-mail session → 401 (the page sends the user to /login).
 // - Only JSON bodies are forwarded; the upstream status and body pass through. Bodies are capped at 1 MB, except a
 //   supplier photo upload (AA-835: POST hotels|services/<ref>/media, the image as base64 JSON, at most 3 MB of image
 //   = 4 MiB of text), which gets just under Vercel's 4.5 MB function body limit.

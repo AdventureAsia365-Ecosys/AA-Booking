@@ -10,7 +10,7 @@ export type StaffMeResult =
   | { kind: "ok"; staff: StaffMe }
   | { kind: "unauthorized" } // 401: token missing / invalid / expired
   | { kind: "inactive" } // 403 staff_inactive: profile exists, waits for (or was suspended by) a Booking admin
-  | { kind: "forbidden"; code: string } // 403 other: no_booking_role (no booking-* group), identity_conflict, unknown_cis_role
+  | { kind: "forbidden"; code: string } // 403 other: no_booking_role (no booking-* group), identity_conflict
   | { kind: "unavailable"; status: number | null } // network, 404 (endpoint not deployed), 5xx
   | { kind: "view_ended" }; // AA-1157: 409 view_as_ended, the owner's view is over (the layout clears the cookie)
 

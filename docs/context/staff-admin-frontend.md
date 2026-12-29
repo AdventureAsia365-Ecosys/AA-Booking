@@ -25,8 +25,8 @@
   403 `preview_read_only`; permissions limited to `PREVIEW_PERMISSIONS`), but the default is empty, so a token of the
   deleted client is 401.
 - **Legacy CIS password bridge: retired (AA-911, S271).** `POST /api/auth/login` and the password form are gone;
-  `proxy.ts` sends a browser that still holds `bk_cis_session` (or a non-Cognito `bk_access`) to `/login` with the
-  cookies cleared, and the BFF answers 401 without a company e-mail session.
+  `proxy.ts` sends a browser with a non-Cognito `bk_access` to `/login` with the cookies cleared, and the BFF answers
+  401 without a company e-mail session. The old cookie `bk_cis_session` is no longer read or cleared (AA-1054).
 - `/api/booking/<path>` → `<BOOKING_API_URL>/booking/<path>` with the access token as Bearer. Tokens live only in
   httpOnly cookies. Booking roles of company sign-in profiles are read-only on `/staff` (set in CIS → Platform →
   Staff, API 409 `managed_in_directory`); Activate / Deactivate stays.

@@ -227,7 +227,6 @@ async function fetchSessionFacts(): Promise<SessionFacts> {
 
 const SIGN_IN_METHOD: Record<SessionFacts["kind"], string> = {
   company_email: "Company e-mail, one-time code",
-  cis_password: "CIS password (legacy bridge)",
   none: "Not signed in",
 };
 
@@ -253,11 +252,7 @@ function SecurityTab() {
         <div className="grid gap-4">
           <ReadOnlyField
             label={tr("How you sign in")}
-            help={
-              f?.kind === "cis_password"
-                ? tr("This session still uses the old CIS password bridge. Sign out and choose the company e-mail sign-in.")
-                : tr("Each sign-in sends a fresh code to your company mailbox; there is no Booking password to change or reset.")
-            }
+            help={tr("Each sign-in sends a fresh code to your company mailbox; there is no Booking password to change or reset.")}
           >
             {facts.isLoading ? "…" : SIGN_IN_METHOD[f?.kind ?? "none"]}
           </ReadOnlyField>
