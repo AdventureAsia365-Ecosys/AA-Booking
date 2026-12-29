@@ -162,7 +162,7 @@ async def test_status_history_trigger_and_transition_rules(pool: asyncpg.Pool, a
             await service.change_status(conn, sales, case["code"], "discovery", None)  # cancelled is terminal
 
 
-async def test_cancel_needs_a_reason(pool: asyncpg.Pool) -> None:
+async def test_cancel_needs_a_reason(pool: asyncpg.Pool, admin: asyncpg.Connection) -> None:
     sales = await seeded(admin, "boss", "admin")
     case = await new_case(pool)
     async with pool.acquire() as conn, conn.transaction():
