@@ -276,7 +276,7 @@ function InboxNotices({ data }: { data: DeskInbox | undefined }) {
       {data.unavailable.includes("hold_ends_soon") && (
         <p className="mb-3 rounded-md border border-line bg-surface2 px-3 py-2 text-xs text-body" data-testid="inbox-unavailable">
           {t("Holds that end soon are not listed: no value is in force for \"Desk inbox: hold ends soon (hours)\" on Pricing > Policy.")}{" "}
-          <Link className={linkCls} href="/pricing/policy">
+          <Link className={linkCls} href="/pricing/policy?q=b2b_desk_hold_ends_soon_hours">
             {t("Open Pricing > Policy")}
           </Link>
         </p>

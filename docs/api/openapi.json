@@ -18271,7 +18271,7 @@
         "type": "http"
       },
       "HTTPBearer": {
-        "description": "Cognito WORKFORCE access token (booking-staff client) or the CIS bridge token",
+        "description": "Cognito WORKFORCE access token (booking-staff client)",
         "scheme": "bearer",
         "type": "http"
       },

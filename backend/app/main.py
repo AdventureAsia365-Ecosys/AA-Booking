@@ -4,10 +4,10 @@ Every public path is under ``/booking``: the shared ALB forwards ``/booking/*`` 
 the Booking REST API proxies ``/booking/{proxy+}`` (root ADR 0004 decision 5).
 
 Staff routes (everything under ``/booking`` except ``/booking/health*``, ``/booking/ops/*`` and ``/booking/b2b/v1``)
-verify a Cognito WORKFORCE access token (clients booking-staff / breakglass) or, during the
-transition, the CIS bridge token, with the multi-issuer verifier (``app.auth.identity_config``, AA-680 Phase 2), and
-require an active ``booking.staff_users`` row. The lifespan prefetches both issuers' JWKS in the background. The one
-machine route, ``/booking/ops/deploy-gate``, accepts only the Deploy Dev workflow's GitHub OIDC token (``app.auth.ci``).
+verify a Cognito WORKFORCE access token (clients booking-staff / breakglass) with the multi-issuer verifier
+(``app.auth.identity_config``, AA-680 Phase 2), and require an active ``booking.staff_users`` row. The lifespan
+prefetches the issuer's JWKS in the background. The one machine route, ``/booking/ops/deploy-gate``, accepts
+only the Deploy Dev workflow's GitHub OIDC token (``app.auth.ci``).
 The B2B API ``/booking/b2b/v1`` (AA-972, contract booking.b2b.v1) accepts only aa-m2m client-credentials tokens
 (``app.auth.m2m``, its own verifier; none when the M2M settings are unset, then every B2B route answers 503) and
 answers errors in the contract's Problem shape (``app.b2b.errors``).

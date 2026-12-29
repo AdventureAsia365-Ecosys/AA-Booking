@@ -59,6 +59,12 @@
   (`pricing/policy/_parts/PolicyValueField.tsx`, exhaustive map) over one text in the encoding of `lib/api/policyParams.ts`;
   a row that is not complete is written behind `?` (`lib/policyValueEdit.ts`), which `textToValue` refuses. Kit drawers
   and modals are not portaled: `app/globals.css` sets their text alignment, so a table cell's does not reach them.
+- **Pricing policy, one section at a time (AA-1320).** `/pricing/policy?section=<key>` shows one section
+  (`_parts/PolicySections.tsx` over the pure `lib/policySections.ts`; missing, unknown or empty: the first with
+  parameters): a rail of links from 1024 px, one Select below it, both with the open changes (drafts and pending) of
+  each section. A row opens its Details in place (key, version, approver, history, guide); a parameter no code reads yet
+  (`in_use` false) sits in the closed "Planned (n)" fold (`ui/booking/Fold.tsx`). `?q=` shows every matching section with
+  its fold open, and choosing a section ends the search. A link to one parameter uses `?q=<key>`, never the bare page.
 - UI kit (AA-994 S4b, root ADR 0016): `frontend/ui/core/` is the kit core, a byte copy of AA-CIS-App
   `frontend/app/_kit/core/` written by the root `tools/kit/kit-sync.sh` and pinned in `frontend/kit.lock.json`; it is
   never edited here (the kit-sync bot opens the sync PR after a CIS core change). It carries the one `--aa-*` token set
