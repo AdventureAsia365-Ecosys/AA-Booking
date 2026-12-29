@@ -7,15 +7,15 @@
 
 import { jwtPayload } from "./session";
 
-export type SessionKind = "company_email" | "cis_password" | "none";
+export type SessionKind = "company_email" | "none";
 
 export interface SessionFacts {
   kind: SessionKind;
-  /** When the person proved who they are (Cognito `auth_time`, or the CIS session's `iat`), epoch seconds. */
+  /** When the person proved who they are (Cognito `auth_time`), epoch seconds. */
   signed_in_at: number | null;
   /** When the current short-lived Booking access token expires (it renews on its own until the session ends). */
   access_expires_at: number | null;
-  /** When this session ends and the person must sign in again (refresh window cap, or the CIS session expiry). */
+  /** When this session ends and the person must sign in again (refresh window cap). */
   session_ends_at: number | null;
 }
 
@@ -34,26 +34,17 @@ export function refreshCookieEnd(raw: string | undefined | null, nowS: number): 
 }
 
 export function sessionFacts(
-  cookies: { access?: string | null; refresh?: string | null; cisSession?: string | null },
+  cookies: { access?: string | null; refresh?: string | null },
   nowS: number = Date.now() / 1000,
 ): SessionFacts {
   const access = jwtPayload(cookies.access);
   const cognito = !!access && access.token_use === "access" && typeof access.client_id === "string";
-  if (cognito && !cookies.cisSession) {
+  if (cognito) {
     return {
       kind: "company_email",
       signed_in_at: claim(access, "auth_time") ?? claim(access, "iat"),
       access_expires_at: claim(access, "exp"),
       session_ends_at: refreshCookieEnd(cookies.refresh, nowS),
-    };
-  }
-  const cis = jwtPayload(cookies.cisSession);
-  if (cis) {
-    return {
-      kind: "cis_password",
-      signed_in_at: claim(cis, "iat"),
-      access_expires_at: claim(access, "exp"),
-      session_ends_at: claim(cis, "exp"),
     };
   }
   return { kind: "none", signed_in_at: null, access_expires_at: null, session_ends_at: null };

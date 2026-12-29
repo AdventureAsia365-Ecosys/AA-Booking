@@ -1,7 +1,7 @@
 // lib/session.ts
 // AA-683 / AA-680 — the staff session held by the BFF (UI spec §4.1, root ADR 0006 / 0006a).
 //
-// Two kinds of session, both in httpOnly cookies on the Booking origin; the browser never sees a token:
+// One kind of session, in httpOnly cookies on the Booking origin; the browser never sees a token:
 //
 // Company e-mail (Cognito WORKFORCE, booking-staff client; AA-680 Phase 2, lib/cognito.ts):
 //   bk_access     the Cognito access token (15 min). The COOKIE lives as long as the refresh window, so proxy.ts
@@ -9,13 +9,9 @@
 //   bk_staff_rt   "<sessionEndEpochS>~<refreshToken>", path /api: only the auth routes and the BFF proxy
 //                 (/api/booking) receive it, never a page request. Session cap 12 h (the client's refresh TTL).
 //
-// AA-911 (S271): the CIS password bridge (bk_cis_session + a CIS-minted Booking JWT in bk_access) is retired with
-// the bridge itself; the cookie name stays only so a browser that still holds it gets it cleared.
-//
-// Token payloads are read WITHOUT verifying the signature — only to decide when to refresh and which kind of
-// session this is. The Booking API verifies every token; a forged cookie gets a 401 there, never data.
+// Token payloads are read WITHOUT verifying the signature — only to decide when to refresh and whether this is a
+// staff sign-in. The Booking API verifies every token; a forged cookie gets a 401 there, never data.
 
-export const CIS_SESSION_COOKIE = "bk_cis_session";
 export const ACCESS_COOKIE = "bk_access";
 /** Cognito refresh cookie: "<sessionEndEpochS>~<refreshToken>". Path /api (auth routes + BFF proxy only). */
 export const STAFF_REFRESH_COOKIE = "bk_staff_rt";
@@ -66,15 +62,14 @@ export function jwtExp(token: string | undefined | null): number | null {
   return typeof exp === "number" ? exp : null;
 }
 
-/** True for a Cognito access token (token_use=access + client_id); the bridge JWT has neither claim. */
+/** True for a Cognito access token (token_use=access + client_id). */
 export function isCognitoAccess(token: string | undefined | null): boolean {
   const p = jwtPayload(token);
   return !!p && p.token_use === "access" && typeof p.client_id === "string" && p.client_id.length > 0;
 }
 
-/** Clears every staff session cookie (both kinds) on a response. */
+/** Clears every staff session cookie on a response. */
 export function clearSessionCookies(res: { cookies: { set: (name: string, value: string, opts: object) => unknown } }) {
-  res.cookies.set(CIS_SESSION_COOKIE, "", cookieOptions(0));
   res.cookies.set(ACCESS_COOKIE, "", cookieOptions(0));
   res.cookies.set(STAFF_REFRESH_COOKIE, "", { ...cookieOptions(0), path: STAFF_REFRESH_COOKIE_PATH });
 }
