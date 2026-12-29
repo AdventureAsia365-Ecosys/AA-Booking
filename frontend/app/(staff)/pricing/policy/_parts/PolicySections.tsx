@@ -274,7 +274,7 @@ function SectionSelect({ groups, current, onPick }: PickerProps) {
   const t = useT(M);
   const options = groups.map((g) => ({ value: g.section, label: [sectionText(t, "section", g.section), ...sectionMarks(t, g)].join(" · ") }));
   return (
-    <div className="lg:hidden" data-testid="policy-section-pick">
+    <div className="lg:hidden" data-testid="policy-pick">
       <Field label={t("sectionLabel") as string}>
         <Select
           value={current ?? ""}

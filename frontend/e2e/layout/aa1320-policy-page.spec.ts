@@ -120,10 +120,10 @@ for (const v of VIEWPORTS) {
         await expect(page.getByTestId("param-pending-row")).toHaveCount(1);
         await expect(page.getByTestId("param-drafts-row")).toHaveCount(2);
         for (const key of SECTIONS) {
-          if (v.mobile) await page.getByTestId("policy-section-pick").getByRole("combobox").selectOption(key);
+          if (v.mobile) await page.getByTestId("policy-pick").getByRole("combobox").selectOption(key);
           else await page.getByTestId("policy-rail").locator(`a[href$="section=${key}"]`).click();
           await expect(section(page, key)).toBeVisible();
-          await expect(page.locator('[data-testid^="policy-section-"]:not([data-testid="policy-section-pick"])')).toHaveCount(1);
+          await expect(page.locator('[data-testid^="policy-section-"]')).toHaveCount(1);
           const closed = await sizes(page);
           if (PLANNED[key]) await fold(page).click();
           await expect(rows(page)).toHaveCount(SIZES[key]);
@@ -167,7 +167,7 @@ for (const v of VIEWPORTS) {
       await expect(page.getByTestId("policy-row-surcharges_invented_parameter_4")).toBeVisible();
       await expect(page.getByTestId("policy-row-operations_invented_parameter_4")).toBeVisible();
       await expect(page.locator('[data-testid="policy-rail"] [aria-current]')).toHaveCount(0);
-      const pick = page.getByTestId("policy-section-pick").getByRole("combobox");
+      const pick = page.getByTestId("policy-pick").getByRole("combobox");
       if (v.mobile) {
         await expect(pick).toHaveValue("");
         await pick.selectOption("retention");
@@ -239,7 +239,7 @@ test.describe("AA-1320 policy page, the rail", () => {
     await expect(current).toContainText("Operations reminders");
     await expect(current).toContainText("3 waiting");
     await expect(rail.getByRole("link", { name: "Surcharges after confirmation" })).toContainText("Planned");
-    await expect(page.getByTestId("policy-section-pick")).toBeHidden();
+    await expect(page.getByTestId("policy-pick")).toBeHidden();
 
     await rows(page).last().scrollIntoViewIfNeeded();
     const next = rail.getByRole("link", { name: "Agency invoices" });
