@@ -74,7 +74,7 @@ function ParamCell({ p, nameId }: { p: PolicyParam; nameId: string }) {
   const reason = useNotEnforcedReason()(p);
   return (
     <div className="flex min-w-0 flex-col gap-0.5 md:col-span-2 xl:col-span-1">
-      <span id={nameId} className="break-words font-medium text-ink">
+      <span id={nameId} className="break-words text-type-body font-medium text-ink">
         {labelOf(t, p)}
       </span>
       <GuideSummary param={p} />
@@ -93,7 +93,7 @@ function ValueCell({ p }: { p: PolicyParam }) {
   return (
     <div className="flex min-w-0 flex-col items-start gap-1">
       {p.current ? (
-        <span className="max-w-full break-words font-semibold text-ink" data-testid={`policy-value-${p.key}`}>
+        <span className="max-w-full break-words text-type-body font-semibold text-ink" data-testid={`policy-value-${p.key}`}>
           <span className="sr-only">{t("colValue")}: </span>
           {show(p, p.current.value)}
         </span>
