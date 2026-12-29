@@ -53,26 +53,6 @@ def test_worker_flag_rejects_garbage() -> None:
         load_settings({"WORKER_ENABLED": "maybe"})
 
 
-def test_staff_auth_defaults_are_the_dev_cis() -> None:
-    s = load_settings({})
-    assert s.cis_jwks_url == "https://api-cis.lumiguides.it.com/auth/.well-known/jwks.json"
-    assert s.staff_jwt_issuer == "https://api-cis.lumiguides.it.com"
-
-
-def test_staff_auth_overrides() -> None:
-    s = load_settings({"CIS_JWKS_URL": " https://cis.example/jwks ", "STAFF_JWT_ISSUER": "https://cis.example"})
-    assert (s.cis_jwks_url, s.staff_jwt_issuer) == ("https://cis.example/jwks", "https://cis.example")
-
-
-@pytest.mark.parametrize("name", ["CIS_JWKS_URL", "STAFF_JWT_ISSUER"])
-def test_staff_auth_urls_must_be_https_outside_test(name: str) -> None:
-    with pytest.raises(SettingsError, match=name):
-        load_settings({name: "http://cis.example"})
-    with pytest.raises(SettingsError, match=name):
-        load_settings({name: "ftp://cis.example", "ENVIRONMENT": "test"})
-    assert load_settings({name: "http://localhost:8000", "ENVIRONMENT": "local"})
-
-
 def test_email_settings_default_to_no_email() -> None:
     s = load_settings({})
     assert (s.staff_notify_email, s.ses_from_address, s.ses_configuration_set) == ("", "", "")
@@ -109,6 +89,16 @@ def test_reads_email_settings() -> None:
 def test_email_settings_are_validated(env: dict) -> None:
     with pytest.raises(SettingsError):
         load_settings(env)
+
+
+# ── AA-1054: the two CIS login settings are gone (a value left in an environment is ignored, never an error) ─────
+
+
+@pytest.mark.parametrize("name", ["CIS_JWKS_URL", "STAFF_JWT_ISSUER"])
+def test_retired_cis_login_settings_are_ignored(name: str) -> None:
+    settings = load_settings({name: "http://cis.example"})
+    assert settings == load_settings({})
+    assert not hasattr(settings, name.lower())
 
 
 # ── AA-1046: the B2C settings are gone (an old value in the task definition is ignored, never a start-up error) ──

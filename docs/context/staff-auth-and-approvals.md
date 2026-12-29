@@ -11,15 +11,13 @@
   checked by the multi-issuer verifier (`app/auth/identity_verifier.py`, a byte copy of the CIS module: RS256 only, the
   issuer picked by the unverified `iss`, one JWKS cache per issuer, unknown `kid` refetch at most every 60 s, last good
   keys kept on a failed fetch; no key set ever loaded = 503 `auth_unavailable`, any bad token = 401 `invalid_token`).
-  The lifespan prefetches both JWKS in the background (`identity_jwks_prefetched` per issuer; off when
+  The lifespan prefetches the JWKS in the background (`identity_jwks_prefetched`; off when
   `ENVIRONMENT=test`). Accepted (`app/auth/identity_config.py`):
   - **WORKFORCE** (issuer `DEV_WORKFORCE_ISSUER` in `backend/app/auth/identity_config.py` on Dev) x clients
     **booking-staff** and **breakglass**: access tokens only (`token_use = access`), the client in `client_id` (no
     `aud` check), roles from `cognito:groups`. `cis-admin` is not accepted (no CIS screen calls Booking yet).
-  - **BRIDGE** (retired, AA-911 S271): `BRIDGE_ENABLED = False`, production accepts WORKFORCE only and a bridge
-    token is 401. The bridge profile (`iss` = `STAFF_JWT_ISSUER`, `aud` = `booking`, role in `cis_role`) and its
-    provisioning code stay only for the test issuer of `tests/staff_tokens.py` (`include_bridge=True`) until the
-    endpoint tests move to WORKFORCE tokens; then they are deleted.
+  - Any other issuer is 401 before any database access. The CIS bridge token (ADR 0004 O1) is one of them: refused
+    since AA-911 (S271), its code deleted with AA-1054 (S327).
 - **WORKFORCE identity (bk-016).** The Booking role is the first `booking-*` group in the order `booking-admin` →
   `admin`, `booking-sales` → `sales`, `booking-contracting` → `contracting`, `booking-content_creator` →
   `content_creator`, `booking-finance` → `finance` (AA-1035 R2, root ADR 0019 d3 / d9; bk-038 lets the row hold it),
@@ -27,11 +25,10 @@
   `booking-*` group = 403 `no_booking_role`, nothing written. `cis_role` = the highest `cis-*` group (informational;
   the R2 CIS groups included, `cis-reviewer` read as `content`). **Finance** issues invoices and records payments
   (`billing.read`, `billing.write`; verifying a payment stays `admin`, design D6) and sees nothing else; it comes only
-  from the group, which the CIS Staff page grants through `shared.staff_app_grant` role `finance` (CIS 363), never
-  from the bridge (`ROLE_FROM_CIS` has no finance entry; CIS mints no bridge token for its R2 roles).
+  from the group, which the CIS Staff page grants through `shared.staff_app_grant` role `finance` (CIS 363).
   The row is found by `(cognito_iss, cognito_sub)` only and never rebound. No row → one is created, active, keyed
-  `'cog:' || sub` (`email` from the token, `name` = the e-mail local part; audited `staff.provisioned`). Bridge-era rows
-  keep their CIS key: AA-CIS-Infra `db/scripts/aa680_link_staff_cognito.py` links them once from `shared.admin_users`.
+  `'cog:' || sub` (`email` from the token, `name` = the e-mail local part; audited `staff.provisioned`). Rows older
+  than Cognito keep their CIS key: AA-CIS-Infra `db/scripts/aa680_link_staff_cognito.py` links them once from `shared.admin_users`.
   A `cog:` key already bound to another issuer = 403 `identity_conflict`. `active = false` = 403 `staff_inactive`:
   `active` stays a Booking admin switch (suspend); the **role** of a linked row is refused by `PATCH
   /booking/staff/{id}` with 409 `managed_in_directory` (it is managed in CIS → Platform → Staff). `GET /booking/staff*`
@@ -45,10 +42,6 @@
   outcome=would_refuse` (`satisfied` when the code was used; one line per identity and outcome per 10 minutes). The
   switch is read at most every 30 s per process; no approved version in force reads false (logged). Other roles are
   never checked. Enrolment and the switch-on order: AA-CIS-Infra `docs/runbooks/staff-admin-mfa.md`.
-- **BRIDGE provisioning** (unchanged): first valid token → `booking.staff_users` row keyed by `sub`: CIS `admin` →
-  active Booking `admin`; `reviewer` → `sales`, `content` → `content_creator`, **inactive** (403 `staff_inactive`)
-  until a Booking admin activates them. Later bridge tokens only refresh email/name/cis_role/last_seen_at, also on a
-  linked row. A bridge `sub` starting with `cog:` is 401.
 - **Custom staff roles (AA-1155 T5-T7, root spec `.kiro/specs/AA-1155-custom-staff-roles`, root ADR 0006a A14 /
   A10g; `app/auth/custom_roles.py`, `app/auth/role_editor.py`).** Built-in roles stay in code; `booking.staff_role` /
   `booking.staff_role_capability` (bk-062) hold custom roles only. A token with the group `booking-custom` and no
@@ -275,8 +268,6 @@
   bad token, auth unavailable, no role, inactive, not admin) is the same **403** `docs_forbidden`. The check goes
   through `current_staff`, so it may provision or sync the caller's `staff_users` row. The Swagger page fetches the
   schema without a Bearer, so on Dev the docs are for `curl` with a token. Local runs: `ENVIRONMENT=local`.
-- The staff login BFF (`frontend/app/api/auth/login/route.ts`, CIS bridge) passes a CIS 429 (CIS login throttle or
-  the API Gateway login throttle, AA-876) on as a 429 "Too many sign-in attempts…" with `Retry-After`, not a 502.
 - **One machine caller: the Deploy Dev workflow, by GitHub OIDC** (AA-751 B3, `app/auth/ci.py`). `GET
   /booking/ops/deploy-gate` takes no staff JWT and no `staff_users` row. It accepts only a GitHub Actions OIDC token:
   RS256 against GitHub's JWKS (`https://token.actions.githubusercontent.com/.well-known/jwks`, same cache code as the

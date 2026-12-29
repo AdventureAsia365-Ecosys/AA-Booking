@@ -1,7 +1,7 @@
 """RS256 JWT verification against one JWKS: the cache and decoder of the deploy-gate verifier (``app.auth.ci``, AA-751).
 
-Until AA-680 Phase 2 this module also verified the CIS staff JWT. Staff tokens (Cognito WORKFORCE and the CIS bridge)
-now go through the multi-issuer verifier ``app.auth.identity_verifier`` (a byte copy of the CIS module), configured in
+Until AA-680 Phase 2 this module also verified the CIS staff JWT. Staff tokens (Cognito WORKFORCE) now go
+through the multi-issuer verifier ``app.auth.identity_verifier`` (a byte copy of the CIS module), configured in
 ``app.auth.identity_config``; only the GitHub OIDC deploy gate still uses the cache and decoder here.
 
 The JWKS is cached for :data:`JWKS_TTL_S`. An unknown ``kid`` forces a refetch (key rotation), at most

@@ -184,7 +184,7 @@ def test_the_header_on_a_bridge_token_is_refused() -> None:
     cis = LocalCis()
     with client(cis, viewer_conn()) as c:
         r = c.get("/booking/staff/me", headers={**auth(cis.token()), view_as.HEADER: SESSION})
-    assert r.status_code in (401, 403)  # the bridge is retired (401); were it on, the header is 403
+    assert r.status_code == 401  # its issuer is unknown (AA-1054)
 
 
 # ── session checks ───────────────────────────────────────────────────────────
