@@ -9,9 +9,11 @@ than Booking's own staff client (break-glass and the preview client pass the sta
 self-service scope -> ``unavailable``.
 
 **What goes out.** One GET to a configured https origin (:mod:`app.settings`, never an admin setting) and a fixed path,
-no query, no redirect, no proxy or netrc from the environment, exactly two headers of ours: ``Authorization`` and
-``Accept`` (``Host`` is HTTP itself). The request is built by hand so httpx adds none of its defaults; Sentry adds none
-either (``trace_propagation_targets=[]``, :mod:`app.observability.sentry`).
+no query, no redirect, no proxy or netrc from the environment, exactly three headers of ours: ``Authorization``,
+``Accept`` and the constant ``User-Agent`` (``Host`` is HTTP itself). The user agent is there because the web ACL in
+front of the peer refuses a request without one (AWS sub-rule ``NoUserAgent_HEADER``, a 403 at the edge); it names no
+version, person or environment. The request is built by hand so httpx adds none of its defaults; Sentry adds none either
+(``trace_propagation_targets=[]``, :mod:`app.observability.sentry`).
 
 **What comes back.** Counts belong to the owning app: nothing is recounted or guessed, and unknown is never 0. A strict
 body (registry keys only, whole numbers or null); anything else is a failure. The outcomes (:meth:`Relay._settle`):
@@ -64,6 +66,7 @@ State = Literal[
 
 MAX_ENTRIES = 2000  # technical-constant: memory bound of the answer cache (people x peers), oldest use dropped first
 MAX_BODY_BYTES = 65_536  # technical-constant: far above 64 queues of the contract; a longer body is a bad body
+USER_AGENT = "aa-booking-relay"  # fixed text: no version, person or environment (module docstring)
 RETRY_AFTER_S = 60  # technical-constant: the serve routes count per minute; used when Retry-After is missing or longer
 
 
@@ -414,7 +417,9 @@ class Relay:
             )
         # Built by hand and sent as it is: client.get() would add httpx's own headers and cookies.
         request = httpx.Request(
-            "GET", origin + peer.path, headers={"Authorization": f"Bearer {token}", "Accept": "application/json"}
+            "GET",
+            origin + peer.path,
+            headers={"Authorization": f"Bearer {token}", "Accept": "application/json", "User-Agent": USER_AGENT},
         )
         response = await self._client.send(request, stream=True, auth=None, follow_redirects=False)
         try:

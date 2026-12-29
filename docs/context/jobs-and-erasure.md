@@ -65,7 +65,8 @@ singleton index). Runner rules since AA-751 (port of CIS `shared/jobs/queue.py`)
   `GET /booking/today/peers` (`app/routers/today_peers.py`, `app/workqueue_peers.py`), any signed-in staff member, no
   parameters, `no-store`: `{peers: [{app, state, checked_at, age_s, queues}]}` for `cis` and `partner`. Booking sends the
   person's own verified access token (`request.state.workforce`, set by `current_staff`; never the raw header) to a
-  configured origin and a fixed path, with `Authorization` and `Accept` only, no redirect, no Sentry trace headers
+  configured origin and a fixed path, with `Authorization`, `Accept` and the constant `User-Agent: aa-booking-relay` only
+  (the web ACL blocks a request without a user agent: `NoUserAgent_HEADER`), no redirect, no Sentry trace headers
   (`trace_propagation_targets=[]`). CIS verifies it again and decides what the person may count; Booking never recounts.
   **Zero calls, checked before the cache:** relay off, unreadable, or outside dev / test / local before Phase B
   (`disabled`); a peer without registry keys, the CRM today (`none`); view-as (`view_as`); no verified token, a client

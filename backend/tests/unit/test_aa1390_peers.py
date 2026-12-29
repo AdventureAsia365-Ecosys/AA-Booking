@@ -3,7 +3,8 @@ person's own access token (root ADR 0025 decision 6; relay tests 2, 5, 6, 7, 10 
 
 - who may be asked for: view-as, preview, break-glass, another client, the self-service scope, no verified token and
   the switch give their state with ZERO calls, also when the person's own answer is in the cache;
-- what goes out: exactly Authorization and Accept (Sentry on), no query, no redirect followed, no cookie;
+- what goes out: exactly Authorization, Accept and a constant User-Agent (Sentry on), no query, no redirect
+  followed, no cookie;
 - what each answer becomes, the cache rules, the limits; log lines without token, name, e-mail or count.
 httpx MockTransport, a fake clock, local RSA keys: no network."""
 
@@ -198,7 +199,7 @@ class _Capture(sentry_sdk.transport.Transport):
 
 
 @pytest.mark.asyncio
-async def test_exactly_two_headers_leave_with_sentry_on() -> None:
+async def test_exactly_three_headers_leave_with_sentry_on() -> None:
     who = session()
     peer = FakePeer((200, counts(queue()), {"Set-Cookie": "track=1; Domain=lumiguides.it.com; Path=/"}))
     clock = Clock()
@@ -223,6 +224,9 @@ async def test_exactly_two_headers_leave_with_sentry_on() -> None:
             "host": "api-cis.lumiguides.it.com",
             "authorization": f"Bearer {who[1]}",
             "accept": "application/json",
+            # Required: the web ACL of the peer's API blocks a request without one (AWSManagedRulesCommonRuleSet,
+            # sub-rule NoUserAgent_HEADER) with a 403 before the app sees it. MockTransport has no web ACL.
+            "user-agent": "aa-booking-relay",
         }
 
 
