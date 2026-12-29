@@ -91,6 +91,15 @@ const CASES: Case[] = [
   },
   { type: "codes", key: "surcharge_causes", edit: (d) => d.getByRole("checkbox", { name: "Fuel" }).check(), value: ["fuel", "fx", "tax"] },
   {
+    // the stored code never shows: the value in force, the range and the choices are words
+    type: "code in words", key: "b2b_cancel_fee_rule", value: "supplier_plus_policy",
+    edit: async (d) => {
+      await expect(d).toContainText("The higher of the two fees");
+      await expect(d).not.toContainText("max_policy_or_supplier");
+      await d.getByLabel("New value").selectOption({ label: "Supplier fees plus our own fee" });
+    },
+  },
+  {
     type: "integers", key: "agency_reminder_steps_days", value: [1, 3, 14],
     edit: async (d) => {
       await d.getByRole("button", { name: "Remove 7" }).click();

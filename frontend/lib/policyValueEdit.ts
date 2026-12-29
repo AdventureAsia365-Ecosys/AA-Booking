@@ -172,6 +172,12 @@ export function setAmount(text: string, choices: string[], key: string, typed: s
   return writePairs(pairs.map(([k, v]) => [k, k === key ? decimalPoint(typed) : v]));
 }
 
+/** True when every choice has something typed: a refused amount map is then a wrong number, not a missing one. */
+export function allAmountsTyped(text: string, choices: string[]): boolean {
+  const amounts = new Map(readPairs(text));
+  return choices.every((c) => Boolean(amounts.get(c)?.trim()));
+}
+
 /** True when the keys of an amount map are currencies (its choices are ISO codes), not service types. */
 export function keyedByCurrency(choices: string[]): boolean {
   return choices.length > 0 && choices.every((c) => /^[A-Z]{3}$/.test(c));

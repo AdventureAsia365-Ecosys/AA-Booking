@@ -1040,6 +1040,9 @@ const POLICY: PolicyListing = {
       section: "travellers", minimum: "0", maximum: "100", choices: ["activity", "entrance", "guide", "meal", "transfer"],
     }),
     policyParam("hotel_night_default_board", "code", null, "BB", { section: "hotels", choices: ["BB", "FB", "HB", "RO"] }),
+    policyParam("b2b_cancel_fee_rule", "code", null, "max_policy_or_supplier", {
+      section: "payments", approver: "finance", choices: ["max_policy_or_supplier", "supplier_plus_policy"], can_approve_group: false,
+    }),
     policyParam("free_mail_domains", "domains", null, ["mail.example", "post.example"], { section: "hotels" }),
     policyParam("price_pax_bands", "pax_bands", "travellers", [[1, 1], [2, 2], [3, 4], [5, 7], [8, null]], { section: "prices", minimum: "1", maximum: "60" }),
     policyParam("retention_job_failed_days", "integer", "days", 90, { approver: "admin", section: "retention", can_approve_group: false }),

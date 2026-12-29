@@ -16,6 +16,7 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { policyParamsApi, textToValue, valueToText, type ParamValue, type PolicyParam } from "@/lib/api/policyParams";
+import { allAmountsTyped } from "@/lib/policyValueEdit";
 import { boundProblem, crossHolds, scheduledAfter, valueOn } from "@/lib/policyEdit";
 import { DateField, Field, ProposeFormDrawer, useT, useToast } from "@/ui";
 import { M, type MessageKey } from "./messages";
@@ -46,11 +47,18 @@ function rangeProblem(t: T, p: PolicyParam, value: ParamValue): string | null {
   return (bound === "min" ? t("errMin", p.minimum ?? "") : t("errMax", p.maximum ?? "")) as string;
 }
 
+/** Why the typed text is no value: one box in the wrong form, amounts all filled in but not all numbers, or a row that
+ *  is not finished. */
+function shapeProblem(p: PolicyParam, text: string): MessageKey {
+  if (ONE_BOX.has(p.type)) return "invalidValue";
+  return p.type === "amount_map" && allAmountsTyped(text, p.choices) ? "invalidAmount" : "incompleteValue";
+}
+
 /** The local refusal of a typed value (shape, closed currency, range, cross bound), in the page's language; null when it
  *  may be sent. */
-function localProblem(t: T, p: PolicyParam, value: ParamValue | null, closed: string[], other: ParamValue | null | undefined,
+function localProblem(t: T, p: PolicyParam, text: string, value: ParamValue | null, closed: string[], other: ParamValue | null | undefined,
   cross: string | null): string | null {
-  if (value === null) return t(ONE_BOX.has(p.type) ? "invalidValue" : "incompleteValue") as string;
+  if (value === null) return t(shapeProblem(p, text)) as string;
   if (closed.length) return t("errCurrencyClosed", closed.join(", ")) as string;
   const outside = rangeProblem(t, p, value);
   if (outside) return outside;
@@ -110,7 +118,7 @@ export function ChangeDrawer({ param, items, onClose }: { param: PolicyParam; it
   const save = useMutation({
     mutationFn: ({ reason, submit }: { reason: string; submit: boolean }) => {
       const value = textToValue(text, param.type);
-      const problem = localProblem(t, param, value, closedCurrencies(param, value), other, cross);
+      const problem = localProblem(t, param, text, value, closedCurrencies(param, value), other, cross);
       if (problem || value === null) throw new Error(problem ?? (t("invalidValue") as string));
       return policyParamsApi.propose({ key: param.key, value, effective_from: effective, reason, submit });
     },

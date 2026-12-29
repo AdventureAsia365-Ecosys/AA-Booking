@@ -6,7 +6,7 @@
 // the preview and the request stay as they were. A row that is not complete is written so that textToValue refuses it
 // (lib/policyValueEdit.ts). EDITORS is exhaustive over ParamType: a new type does not compile without an editor.
 
-import { useRef, useState, type ComponentType, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentType, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { X } from "lucide-react";
 import type { ParamType, PolicyParam } from "@/lib/api/policyParams";
 import {
@@ -18,19 +18,13 @@ import {
   Field, IconButton, Input, isCurrencyEnabled, MonthDayField, NumberStepper, PercentField, Select, useEnabledCurrencies, useLang, useT,
   type NumberStepperProps,
 } from "@/ui";
-import { M, type MessageKey } from "./messages";
-import { unitText, type T } from "./policyUi";
+import { M } from "./messages";
+import { choiceText, unitText, type T } from "./policyUi";
 
 export interface EditorProps {
   param: PolicyParam;
   text: string;
   setText: (text: string) => void;
-}
-
-/** A choice in the page's language; a code without a translation as it is. */
-function choiceText(t: T, code: string): string {
-  const key = `choice_${code}` as MessageKey;
-  return key in M.en ? (t(key) as string) : code;
 }
 
 // ── One value ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -42,7 +36,8 @@ function YesNoEditor({ text, setText }: EditorProps) {
 }
 
 function CodeEditor({ param, text, setText }: EditorProps) {
-  const options = param.choices.map((c) => ({ value: c, label: c }));
+  const t = useT(M);
+  const options = param.choices.map((c) => ({ value: c, label: choiceText(t, c) }));
   return <Select value={text} onChange={(e) => setText(e.target.value)} options={options} data-testid="policy-value" />;
 }
 
@@ -272,6 +267,11 @@ function CurrencyMapEditor({ text, setText }: EditorProps) {
   const pairs = readPairs(text);
   const others = pairs.findIndex(([k]) => k === EVERY_OTHER);
   const countries = pairs.flatMap(([country, code], index) => (index === others ? [] : [{ country, code, index }]));
+  // The row of every other country is always on screen, so the text must hold it: a parameter without a value yet would
+  // show a currency that nothing stores, and picking that same one reports no change.
+  useEffect(() => {
+    if (others < 0) setText(writePairs([...readPairs(text), [EVERY_OTHER, defaultCurrency(enabled)]]));
+  }, [others, text, setText, enabled]);
   const set = (index: number, pair: Pair) => setText(writePairs(index < 0 ? [...pairs, pair] : pairs.map((p, i) => (i === index ? pair : p))));
   const currency = (country: string, value: string, onChange: (code: string) => void) => (
     <span className="flex shrink-0 items-center">

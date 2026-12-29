@@ -21,7 +21,7 @@ register(`data:text/javascript,${encodeURIComponent(HOOKS)}`);
 
 const { textToValue, valueToText } = await import("./api/policyParams.ts");
 const {
-  addBand, addItem, bandStarts, closedCurrencies, dayText, decimalPoint, keyedByCurrency, readBands, readList, readPairs,
+  addBand, addItem, allAmountsTyped, bandStarts, closedCurrencies, dayText, decimalPoint, keyedByCurrency, readBands, readList, readPairs,
   removeBand, setAmount, setBand, shownDay, toggleCode, writeBands, writeList, writePairs,
 } = await import("./policyValueEdit.ts");
 const { daysInMonth } = await import("../ui/core/numberFields.ts");
@@ -123,6 +123,10 @@ test("amounts: lower-case keys stay, the others are kept, a comma is a point, a 
   for (const bad of ["", "5=6", "1,000", "a", "-1"]) assert.equal(textToValue(setAmount(text, choices, "USD", bad), "amount_map"), null, bad);
   assert.equal(textToValue(setAmount("", choices, "USD", "5"), "amount_map"), null);
   assert.equal(textToValue(decimalPoint("2,5"), "decimal"), "2.5");
+  // the drawer says "wrong form" when every amount is typed, "not complete" when one is missing
+  assert.ok(allAmountsTyped(setAmount(text, choices, "USD", "2.555"), choices));
+  assert.ok(!allAmountsTyped(setAmount(text, choices, "USD", ""), choices));
+  assert.ok(!allAmountsTyped("", choices));
   assert.ok(keyedByCurrency(choices));
   assert.ok(!keyedByCurrency(Object.keys(SERVICE_PCT)));
 });
