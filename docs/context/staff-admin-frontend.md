@@ -59,6 +59,10 @@
   (`pricing/policy/_parts/PolicyValueField.tsx`, exhaustive map) over one text in the encoding of `lib/api/policyParams.ts`;
   a row that is not complete is written behind `?` (`lib/policyValueEdit.ts`), which `textToValue` refuses. Kit drawers
   and modals are not portaled: `app/globals.css` sets their text alignment, so a table cell's does not reach them.
+- **Holiday events, "Copy last year" (AA-1320).** `pricing/holiday-events/_parts/CopyYearDrawer.tsx` over the pure rules of
+  `lib/holidayCopy.ts`: the events approved for the year before the target year, each sent as its own ordinary proposal
+  (`POST /booking/pricing/holiday-events`) and approved in the page's band. A row starts with days only when the same
+  country and code had the same days in the two years before; the first day must be in the target year.
 - UI kit (AA-994 S4b, root ADR 0016): `frontend/ui/core/` is the kit core, a byte copy of AA-CIS-App
   `frontend/app/_kit/core/` written by the root `tools/kit/kit-sync.sh` and pinned in `frontend/kit.lock.json`; it is
   never edited here (the kit-sync bot opens the sync PR after a CIS core change). It carries the one `--aa-*` token set

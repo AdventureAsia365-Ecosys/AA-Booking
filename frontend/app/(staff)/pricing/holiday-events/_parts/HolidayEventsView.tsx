@@ -7,10 +7,11 @@
 // two season pages); own language switch.
 // AA-1241 (S300 UI audit P2-08, decision D4): the drawer is the Booking ProposeFormDrawer (the one maker-checker style
 // of Pricing); its reason is the drawer's required reason field.
+// AA-1320: "Copy last year" (CopyYearDrawer.tsx) proposes last year's events for another year, one proposal each.
 
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
+import { CopyPlus, Plus } from "lucide-react";
 import { seasonsApi, type ChangeAction, type HolidayEvent } from "@/lib/api/priceVersions";
 import {
   Button,
@@ -38,6 +39,7 @@ const WAITING_STATES: readonly string[] = ["pending", "ending"];
 import { ChangeButtons, ChangePendingBand, useWho } from "../../seasons/_parts/SeasonsView";
 import { S, type SeasonMessage } from "../../seasons/_parts/messages";
 import { useBookingFormat } from "@/ui/local/useBookingFormat";
+import { CopyYearDrawer } from "./CopyYearDrawer";
 
 function errorText(err: unknown, fallback: string): string {
   return err instanceof Error && err.message ? err.message : fallback;
@@ -128,15 +130,53 @@ function useEvents() {
   return { list, rows };
 }
 
+/** The page's two drawers and the buttons that open them (only with season.write). */
+function useProposals(countries: { iso2: string; name: string }[]) {
+  const t = useT(S);
+  const canWrite = useCan("season.write");
+  const { get, setMany } = useUrlFilters();
+  const [drawer, setDrawer] = useState<"new" | "copy" | null>(null);
+  const close = () => setDrawer(null);
+  const copy = canWrite && (
+    <Button size="sm" variant="secondary" onClick={() => setDrawer("copy")}>
+      <CopyPlus size={13} /> {t("copyLast")}
+    </Button>
+  );
+  /** Show what was just sent: the band only holds the rows of the page's filters. */
+  const showSent = (year: number, sent: string[]) =>
+    setMany({
+      year: String(year), state: null, approvable: null,
+      country: sent.every((c) => c === get("country")) ? get("country") : null,
+    });
+  return {
+    copy,
+    actions: canWrite && (
+      <>
+        {copy}
+        <Button size="sm" variant="primary" onClick={() => setDrawer("new")}>
+          <Plus size={13} /> {t("newEvent")}
+        </Button>
+      </>
+    ),
+    drawers: (
+      <>
+        {drawer === "new" && <NewEventDrawer countries={countries} onClose={close} />}
+        {drawer === "copy" && (
+          <CopyYearDrawer initialCountry={get("country")} onClose={close} onPropose={() => setDrawer("new")} onSent={showSent} />
+        )}
+      </>
+    ),
+  };
+}
+
 function HolidayEvents() {
   const t = useT(S);
   const { formatDay } = useBookingFormat();
   const toast = useToast();
   const qc = useQueryClient();
-  const canWrite = useCan("season.write");
   const who = useWho();
-  const [creating, setCreating] = useState(false);
   const { list, rows } = useEvents();
+  const proposals = useProposals(list.data?.countries ?? []);
   const act = useMutation({
     mutationFn: ({ id, action, reason }: { id: string; action: ChangeAction; reason?: string }) =>
       seasonsApi.decideEvent(id, action, reason),
@@ -210,13 +250,7 @@ function HolidayEvents() {
       title={t("eventsTitle")}
       description={t("eventsDescription")}
       actions={
-        <div className="flex flex-wrap items-center gap-2">
-          {canWrite && (
-            <Button size="sm" variant="primary" onClick={() => setCreating(true)}>
-              <Plus size={13} /> {t("newEvent")}
-            </Button>
-          )}
-        </div>
+        <div className="flex flex-wrap items-center gap-2">{proposals.actions}</div>
       }
     >
       <Section>
@@ -274,10 +308,11 @@ function HolidayEvents() {
           onRetry={() => list.refetch()}
           emptyTitle={t("eventsEmpty")}
           emptyDescription={t("eventsEmptyHint")}
+          emptyAction={proposals.copy || undefined}
           tableMinWidth={880}
         />
       </Section>
-      {creating && <NewEventDrawer countries={list.data?.countries ?? []} onClose={() => setCreating(false)} />}
+      {proposals.drawers}
     </PageFrame>
   );
 }
