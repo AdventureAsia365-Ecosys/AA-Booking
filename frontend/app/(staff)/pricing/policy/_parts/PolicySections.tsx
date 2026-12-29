@@ -310,7 +310,9 @@ export function PolicySections({ groups, shown, query, onPick, ...actions }: Row
   const current = query ? null : (shown[0]?.section ?? null);
   const pick = (section: string) => {
     // Picked from far down a long section: the next one starts at its first row, not at the same scroll offset.
-    if (top.current && top.current.getBoundingClientRect().top < 0) top.current.scrollIntoView({ block: "start" });
+    // <main> scrolls below the top bar, so "out of sight" is measured from its edge.
+    const edge = top.current?.closest("main")?.getBoundingClientRect().top ?? 0;
+    if (top.current && top.current.getBoundingClientRect().top < edge) top.current.scrollIntoView({ block: "start" });
     onPick(section);
   };
   return (
