@@ -11,72 +11,51 @@
 // The old "Save" button with a "submit now" checkbox is now two buttons: "Submit for approval" (submit) and "Save as
 // draft" (no submit), the reason is the drawer's required reason field, and "What changes" shows the value on the day
 // against the typed one. Same API call (POST /pricing/policy with `submit`), no contract change.
+// AA-1320: the new value has one typed editor per parameter type (PolicyValueField.tsx); no list or map is typed as text.
 
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { policyParamsApi, textToValue, valueToText, type ParamValue, type PolicyParam } from "@/lib/api/policyParams";
 import { boundProblem, crossHolds, scheduledAfter, valueOn } from "@/lib/policyEdit";
-import { DateField, Field, Input, ProposeFormDrawer, Select, useT, useToast } from "@/ui";
+import { DateField, Field, ProposeFormDrawer, useT, useToast } from "@/ui";
 import { M, type MessageKey } from "./messages";
 import { GuideDetails } from "./PolicyGuide";
+import { PolicyValueField, useClosedCurrencies } from "./PolicyValueField";
 import { crossText, errorText, rangeText, useLabel, useShow, type T } from "./policyUi";
 
 function todayUtc(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-const LISTS: ReadonlySet<PolicyParam["type"]> = new Set(["month_days", "codes", "domains", "integers"]);
+/** The types typed into one box: their text reads as typed while it is not a value yet. */
+const ONE_BOX: ReadonlySet<PolicyParam["type"]> = new Set(["integer", "decimal"]);
 
-/** The field hint: the shape of the value, then the allowed range with its unit, then the cross bound. */
+/** The field hint: the allowed range with its unit, then the cross bound. */
 function valueHint(t: T, p: PolicyParam, cross: string | null): string | undefined {
   const range = p.type === "amount_map" ? rangeText(t, { ...p, choices: [] }) : rangeText(t, p);
   const parts: string[] = [];
-  if (p.type === "currency_map") parts.push(t("fieldValueMap") as string);
-  if (p.type === "amount_map") parts.push(t("fieldValueAmounts", p.choices.join(", ")) as string);
-  if (LISTS.has(p.type)) parts.push(t("fieldValueList") as string);
-  if (p.type === "pax_bands") parts.push(t("fieldValuePaxBands") as string);
   if (range && p.type !== "currency_map") parts.push(t("fieldValueHint", range) as string);
   if (cross) parts.push(t("crossHint", cross) as string);
   return parts.length ? parts.join(" ") : undefined;
 }
 
-/** The local refusal of a typed value (shape, range, cross bound), in the page's language; null when it may be sent. */
-function localProblem(t: T, p: PolicyParam, value: ParamValue | null, other: ParamValue | null | undefined,
-  cross: string | null): string | null {
-  if (value === null) return t("invalidValue") as string;
+/** The refusal of a number outside the allowed range; null when inside. */
+function rangeProblem(t: T, p: PolicyParam, value: ParamValue): string | null {
   const bound = boundProblem(p, value);
-  if (bound === "min") return t("errMin", p.minimum ?? "") as string;
-  if (bound === "max") return t("errMax", p.maximum ?? "") as string;
-  if (p.cross_bound && cross && !crossHolds(p.cross_bound.relation, value, other)) return t("errCross", cross) as string;
-  return null;
+  if (!bound) return null;
+  return (bound === "min" ? t("errMin", p.minimum ?? "") : t("errMax", p.maximum ?? "")) as string;
 }
 
-/** The value field: a yes / no picker, a picker of the parameter's choices (type code, AA-1153), or text. */
-function ValueInput({ param, text, setText }: { param: PolicyParam; text: string; setText: (v: string) => void }) {
-  const t = useT(M);
-  if (param.type === "boolean") {
-    return (
-      <Select
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        options={[
-          { value: "true", label: t("yes") },
-          { value: "false", label: t("no") },
-        ]}
-      />
-    );
-  }
-  if (param.type === "code") {
-    return (
-      <Select
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        options={param.choices.map((c) => ({ value: c, label: c }))}
-        data-testid="policy-value"
-      />
-    );
-  }
-  return <Input value={text} onChange={(e) => setText(e.target.value)} data-testid="policy-value" />;
+/** The local refusal of a typed value (shape, closed currency, range, cross bound), in the page's language; null when it
+ *  may be sent. */
+function localProblem(t: T, p: PolicyParam, value: ParamValue | null, closed: string[], other: ParamValue | null | undefined,
+  cross: string | null): string | null {
+  if (value === null) return t(ONE_BOX.has(p.type) ? "invalidValue" : "incompleteValue") as string;
+  if (closed.length) return t("errCurrencyClosed", closed.join(", ")) as string;
+  const outside = rangeProblem(t, p, value);
+  if (outside) return outside;
+  if (p.cross_bound && cross && !crossHolds(p.cross_bound.relation, value, other)) return t("errCross", cross) as string;
+  return null;
 }
 
 function ScheduledNotes({ param, day }: { param: PolicyParam; day: string }) {
@@ -101,9 +80,10 @@ function ScheduledNotes({ param, day }: { param: PolicyParam; day: string }) {
 function changePreview(t: T, show: ReturnType<typeof useShow>, param: PolicyParam, onDay: ParamValue | undefined,
   text: string, effective: string) {
   const typed = textToValue(text, param.type);
+  const typing = ONE_BOX.has(param.type) ? text : (t("incompleteShort") as string);
   return {
     before: { value: show(param, onDay) },
-    after: { value: typed === null ? text : show(param, typed), effective_from: effective },
+    after: { value: typed === null ? typing : show(param, typed), effective_from: effective },
     fieldLabels: { value: t("fieldValue") as string, effective_from: t("fieldEffective") as string },
   };
 }
@@ -114,6 +94,7 @@ export function ChangeDrawer({ param, items, onClose }: { param: PolicyParam; it
   const label = useLabel()(param);
   const qc = useQueryClient();
   const toast = useToast();
+  const closedCurrencies = useClosedCurrencies();
   const [effective, setEffective] = useState(todayUtc());
   const onDay = valueOn(param, effective);
   const dayValue = onDay?.value;
@@ -129,7 +110,7 @@ export function ChangeDrawer({ param, items, onClose }: { param: PolicyParam; it
   const save = useMutation({
     mutationFn: ({ reason, submit }: { reason: string; submit: boolean }) => {
       const value = textToValue(text, param.type);
-      const problem = localProblem(t, param, value, other, cross);
+      const problem = localProblem(t, param, value, closedCurrencies(param, value), other, cross);
       if (problem || value === null) throw new Error(problem ?? (t("invalidValue") as string));
       return policyParamsApi.propose({ key: param.key, value, effective_from: effective, reason, submit });
     },
@@ -165,9 +146,7 @@ export function ChangeDrawer({ param, items, onClose }: { param: PolicyParam; it
           {onDay && onDay.id !== param.current?.id ? ` · ${t("valueOnDay", effective, show(param, onDay.value))}` : ""}
         </p>
         <ScheduledNotes param={param} day={effective} />
-        <Field label={t("fieldValue")} required hint={valueHint(t, param, cross)}>
-          <ValueInput param={param} text={text} setText={setText} />
-        </Field>
+        <PolicyValueField param={param} text={text} setText={setText} hint={valueHint(t, param, cross)} />
         <Field label={t("fieldEffective")} required hint={t("fieldEffectiveHint") as string}>
           <DateField value={effective} onChange={changeDay} min={todayUtc()} />
         </Field>

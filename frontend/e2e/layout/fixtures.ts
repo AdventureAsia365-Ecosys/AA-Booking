@@ -1034,6 +1034,14 @@ const POLICY: PolicyListing = {
     policyParam("rounding_increment_by_currency", "amount_map", null, { AUD: "5", EUR: "5", GBP: "5", SGD: "5", USD: "5" }, {
       section: "rounding", choices: ["AUD", "EUR", "GBP", "SGD", "USD"],
     }),
+    // AA-1320: the value types the page's typed editors need that no parameter above has (an amount per service type has
+    // lower-case keys; one code; domain names; traveller bands).
+    policyParam("child_price_pct_by_service_type", "amount_map", "%", { activity: "75", entrance: "50", guide: "100", meal: "60", transfer: "100" }, {
+      section: "travellers", minimum: "0", maximum: "100", choices: ["activity", "entrance", "guide", "meal", "transfer"],
+    }),
+    policyParam("hotel_night_default_board", "code", null, "BB", { section: "hotels", choices: ["BB", "FB", "HB", "RO"] }),
+    policyParam("free_mail_domains", "domains", null, ["mail.example", "post.example"], { section: "hotels" }),
+    policyParam("price_pax_bands", "pax_bands", "travellers", [[1, 1], [2, 2], [3, 4], [5, 7], [8, null]], { section: "prices", minimum: "1", maximum: "60" }),
     policyParam("retention_job_failed_days", "integer", "days", 90, { approver: "admin", section: "retention", can_approve_group: false }),
   ],
 };

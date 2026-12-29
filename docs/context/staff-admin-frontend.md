@@ -55,6 +55,10 @@
   The audit log's ChangeDiff reads a status with the words of the record's own page, for suppliers, departures,
   agency invoices and agency payments too (`ui/booking/auditStatusLabels.ts`, kept equal to those pages by
   `ui/booking/audit.test.mjs`).
+- **Pricing policy, typed editors (AA-1320).** The Change drawer has one editor per `ParamType`
+  (`pricing/policy/_parts/PolicyValueField.tsx`, exhaustive map) over one text in the encoding of `lib/api/policyParams.ts`;
+  a row that is not complete is written behind `?` (`lib/policyValueEdit.ts`), which `textToValue` refuses. Kit drawers
+  and modals are not portaled: `app/globals.css` sets their text alignment, so a table cell's does not reach them.
 - UI kit (AA-994 S4b, root ADR 0016): `frontend/ui/core/` is the kit core, a byte copy of AA-CIS-App
   `frontend/app/_kit/core/` written by the root `tools/kit/kit-sync.sh` and pinned in `frontend/kit.lock.json`; it is
   never edited here (the kit-sync bot opens the sync PR after a CIS core change). It carries the one `--aa-*` token set

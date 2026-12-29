@@ -15,6 +15,7 @@
 import type { CrossBound } from "../policyEdit";
 import type { PolicyGuide } from "../policyGuide";
 import { decimalText } from "../policyGuide";
+import { PENDING } from "../policyValueEdit";
 import { bandsToText, formatBands, textToBands, type PaxBand } from "../paxBands";
 import { bkGet, bkSend } from "./client";
 import type { IsoDate, IsoDateTime } from "./types";
@@ -202,6 +203,7 @@ export function valueToText(value: ParamValue | null | undefined, type: ParamTyp
 
 export function textToValue(text: string, type: ParamType): ParamValue | null {
   const t = text.trim();
+  if (t.includes(PENDING)) return null; // AA-1320: an editor row that is not complete yet
   if (type === "boolean") return t === "true" ? true : t === "false" ? false : null;
   if (type === "integer") return /^-?\d+$/.test(t) ? Number(t) : null;
   if (type === "decimal") return decimalText(t);
@@ -211,19 +213,25 @@ export function textToValue(text: string, type: ParamType): ParamValue | null {
   if (type === "month_days") return parts.every((p) => /^\d{2}-\d{2}$/.test(p)) ? parts : null;
   if (FREE_LISTS.has(type)) return parts;
   if (type === "code") return t || null;
-  if (type === "integers") return parts.length && parts.every((p) => /^\d+$/.test(p)) ? parts.map(Number) : null;
+  if (type === "integers") return wholeNumbers(parts);
   if (type === "amount_map" || type === "currency_map") return textToMap(parts, type);
   return null;
 }
 
-/** "USD=5, EUR=5" (amount_map: amounts of at most 2 decimals) or "VN=VND, *=USD" (currency_map), keys upper case. */
+/** At least one whole number, or null. */
+function wholeNumbers(parts: string[]): number[] | null {
+  return parts.length && parts.every((p) => /^\d+$/.test(p)) ? parts.map(Number) : null;
+}
+
+/** "USD=5, EUR=5" (amount_map: amounts of at most 2 decimals, keys as given: a service type is lower case, AA-1320) or
+ *  "VN=VND, *=USD" (currency_map: upper case, each country once). */
 function textToMap(parts: string[], type: "amount_map" | "currency_map"): Record<string, string> | null {
   const map: Record<string, string> = {};
   for (const p of parts) {
-    const [k, raw] = p.split("=").map((x) => x.trim());
-    const v = type === "currency_map" ? raw?.toUpperCase() : raw;
-    if (!k || !v || (type === "amount_map" && !/^\d+(\.\d{1,2})?$/.test(v))) return null;
-    map[k.toUpperCase()] = v;
+    const pair = p.split("=").map((x) => (type === "currency_map" ? x.trim().toUpperCase() : x.trim()));
+    const [k, v] = pair;
+    if (pair.length !== 2 || !k || !v || k in map || (type === "amount_map" && !/^\d+(\.\d{1,2})?$/.test(v))) return null;
+    map[k] = v;
   }
   return map;
 }
