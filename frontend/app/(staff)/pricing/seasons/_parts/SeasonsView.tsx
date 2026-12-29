@@ -11,6 +11,8 @@
 // ProposeFormDrawer (opened over the calendar drawer; its reason is the drawer's required reason field), the one
 // maker-checker style of Pricing. "New calendar" stays a plain form: an empty calendar changes no price (a direct,
 // audited write in the API).
+// AA-1320: the year of every calendar as bars on top (SeasonTimeline.tsx), the empty calendars in a fold of the list
+// (CalendarList.tsx).
 
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -31,11 +33,9 @@ import { suppliersApi } from "@/lib/api/suppliers";
 import {
   Button,
   Checkbox,
-  DataTable,
   DateField,
   Drawer,
   Field,
-  FilterBar,
   FormDrawer,
   Input,
   KpiTile,
@@ -43,19 +43,19 @@ import {
   PendingBand,
   ProposeFormDrawer,
   Pill,
-  Section,
   Select,
   useCan,
   useStaff,
   useT,
   useToast,
   useUrlFilters,
-  type ColumnDef,
   useChanged,
 } from "@/ui";
-import { CHANGE_TONE, SEASON_TONE, changeActions, personText } from "@/ui/booking/priceVersions";
+import { CHANGE_TONE, changeActions, personText } from "@/ui/booking/priceVersions";
 import { REASON_MAX, changeItems } from "@/ui/booking/proposePricing";
+import { CalendarList, SeasonPill } from "./CalendarList";
 import { S, type SeasonMessage } from "./messages";
+import { SeasonTimeline } from "./SeasonTimeline";
 import { useBookingFormat } from "@/ui/local/useBookingFormat";
 import { useSelfApproval } from "@/lib/useSelfApproval";
 
@@ -68,11 +68,6 @@ export function useWho(): (p: Person | null | undefined) => string {
   const t = useT(S);
   return (p) =>
     personText(p, { migration: t("byMigration") as string, system: t("bySync") as string, seed: t("bySeed") as string, nobody: "—" });
-}
-
-function SeasonPill({ code }: { code: string }) {
-  const t = useT(S);
-  return <Pill tone={SEASON_TONE[code] ?? "neutral"}>{t(`season_${code}` as SeasonMessage) as string}</Pill>;
 }
 
 type ChangeItem = { state: SeasonRange["state"]; created_by: Person; end_requested_by: Person | null; kind?: string };
@@ -666,48 +661,12 @@ function waitingKpi(items: SeasonCalendar[], mine: boolean): number {
     : items.reduce((n, c) => n + c.waiting + (c.pending_default_season ? 1 : 0), 0);
 }
 
-function ApprovableFilter() {
-  const t = useT(S);
-  return (
-    <FilterBar
-      selects={[
-        {
-          key: "approvable",
-          label: t("filterShow"),
-          allLabel: t("allChanges"),
-          options: [{ value: "me", label: t("onlyMine") }],
-          width: 230,
-        },
-      ]}
-    />
-  );
-}
-
 function Seasons() {
   const t = useT(S);
   const canWrite = useCan("season.write");
   const [open, setOpen] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const { list, mine, items } = useCalendars();
-  const approvableColumn: ColumnDef<SeasonCalendar, unknown> = {
-    id: "approvable",
-    header: t("colApprovable"),
-    accessorFn: (r) => r.approvable ?? 0,
-  };
-  const columns: ColumnDef<SeasonCalendar, unknown>[] = [
-    { id: "name", header: t("colName"), accessorFn: (r) => r.name, cell: ({ row }) => <span className="break-words font-medium text-ink">{row.original.name}</span> },
-    {
-      id: "owner",
-      header: t("colOwner"),
-      accessorFn: (r) => r.owner_kind,
-      cell: ({ row }) => t(`owner_${row.original.owner_kind}` as SeasonMessage) as string,
-    },
-    { id: "default", header: t("colDefault"), accessorFn: (r) => r.default_season, cell: ({ row }) => <SeasonPill code={row.original.default_season} /> },
-    { id: "ranges", header: t("colRanges"), accessorFn: (r) => r.ranges },
-    { id: "waiting", header: t("colWaiting"), accessorFn: (r) => r.waiting + (r.pending_default_season ? 1 : 0) },
-    ...(mine ? [approvableColumn] : []),
-    { id: "plans", header: t("colPlans"), accessorFn: (r) => r.plans },
-  ];
   return (
     <PageFrame
       title={t("title")}
@@ -732,22 +691,8 @@ function Seasons() {
         <KpiTile label={t("kpiPlans")} value={list.data ? items.reduce((n, c) => n + c.plans, 0) : undefined} />
       </div>
       <SyncSummary data={list.data} />
-      <Section>
-        <DataTable<SeasonCalendar>
-          filters={<ApprovableFilter />}
-          tableId="season-calendars"
-          data={items}
-          columns={columns}
-          getRowId={(r) => r.id}
-          loading={list.isLoading}
-          error={list.isError ? (list.error as Error).message : null}
-          onRetry={() => list.refetch()}
-          onRowClick={(r) => setOpen(r.id)}
-          emptyTitle={t("emptyTitle")}
-          emptyDescription={t("emptyHint")}
-          tableMinWidth={640}
-        />
-      </Section>
+      {!mine && <SeasonTimeline onOpen={setOpen} />}
+      <CalendarList list={list} mine={mine} items={items} onOpen={setOpen} />
       {open && <CalendarDrawer id={open} onClose={() => setOpen(null)} />}
       {creating && (
         <NewCalendarDrawer
