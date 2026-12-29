@@ -5,12 +5,22 @@
 // in the page's language (never the API's English message in Vietnamese mode).
 
 import { ApiError } from "@/lib/api/client";
-import { formatValue, type ParamValue, type ParamVersion, type PolicyParam } from "@/lib/api/policyParams";
+import { formatValue, type ParamValue, type ParamVersion, type PolicyParam, type VersionStatus } from "@/lib/api/policyParams";
 import { valueOn, type CrossBound } from "@/lib/policyEdit";
-import { useLang, useT } from "@/ui";
+import { useLang, useT, type BookingTone } from "@/ui";
 import { M, type MessageKey } from "./messages";
 
 export type T = ReturnType<typeof useT<typeof M.en>>;
+
+export const STATUS_TONE: Record<VersionStatus, BookingTone> = {
+  draft: "neutral",
+  pending: "warning",
+  in_force: "success",
+  scheduled: "info",
+  superseded: "neutral",
+  rejected: "danger",
+  withdrawn: "neutral",
+};
 
 /** The translated unit of a parameter ("days" / "ngày"), or null. */
 export function unitText(t: T, unit: string | null): string | null {
