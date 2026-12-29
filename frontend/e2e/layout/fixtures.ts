@@ -56,7 +56,7 @@ import type { PriceReadiness, ReadinessItem, ReadinessStatus } from "../../lib/a
 import type { ParamVersion, PolicyListing, PolicyParam } from "../../lib/api/policyParams";
 import type { ComponentSuggestions, NextStep, PlanComponents, SuggestionCandidate, Workbench, WorkbenchItem } from "../../lib/api/priceWorkbench";
 import type { DmcSuggestions, TourDmcs, TourHotels } from "../../lib/api/tourChoices";
-import type { HolidayEvent, Person, PlanCalendar, PriceVersion, SeasonCalendar, SeasonTimelineItem, SeasonCode, VersionDetail, VersionList } from "../../lib/api/priceVersions";
+import type { HolidayEvent, Person, PlanCalendar, PriceVersion, SeasonCalendar, SeasonCode, SeasonTimelineItem, VersionDetail, VersionList } from "../../lib/api/priceVersions";
 import type { OrphanedPlanItem, PriceMatrix, TripPlanDetail, TripPlanFacets, TripPlanListItem } from "../../lib/api/tripPlans";
 import type {
   DeskDepartures, DeskInbox, DeskSummary, FunnelHold, FunnelPage, FunnelQuote, InboxItem, OnRequestLine, OnRequestPage,

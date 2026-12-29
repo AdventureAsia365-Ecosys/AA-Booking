@@ -45,11 +45,11 @@ async function prepare(page: Page, baseURL: string, { lang = "en", theme = "ligh
   const seen: Seen = { years: [], posts: [], unmocked: [], consoleErrors: [] };
   const origin = new URL(baseURL).origin;
   await page.clock.setFixedTime(new Date(CLOCK));
-  await page.addInitScript(([l, th]) => {
-    localStorage.setItem("aa_lang", l);
-    localStorage.setItem("aa_theme", th);
-  }, [lang, theme]);
-  await page.context().addCookies([{ name: "bk_access", value: TOKEN, url: origin }]);
+  await page.addInitScript((t) => localStorage.setItem("bk_theme", t), theme);
+  await page.context().addCookies([
+    { name: "bk_access", value: TOKEN, url: origin },
+    { name: "bk_lang", value: lang, url: origin },
+  ]);
   page.on("console", (m) => {
     if (m.type() === "error" && !/status of 500/.test(m.text())) seen.consoleErrors.push(m.text().slice(0, 300));
   });
