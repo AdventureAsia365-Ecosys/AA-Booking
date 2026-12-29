@@ -96,7 +96,7 @@ async def test_a_stored_value_survives_the_migration(admin: asyncpg.Connection, 
 async def test_the_app_may_save_the_three_serve_keys_or_all_eight(app_conn: asyncpg.Connection) -> None:
     low = {k: lo for k, (lo, _) in BOUNDS.items()}
     high = {k: hi for k, (_, hi) in BOUNDS.items()}
-    # the first value is what app/workqueue_settings.py write() stores until the relay code ships
+    # the first value is what app/workqueue_settings.py write() stored before the relay code (an old task in a rollout)
     for value in (SERVE, SEEDED, {**SERVE, **low}, {**SEEDED, **high, "relay_enabled": False}):
         await app_conn.execute(UPDATE, json.dumps(value))
         assert json.loads(await app_conn.fetchval(ROW)) == value

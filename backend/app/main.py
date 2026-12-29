@@ -35,7 +35,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 
-from app import b2c
+from app import b2c, workqueue_peers
 from app.agency_billing import booking_invoices
 from app.agency_billing import drafts as agency_drafts
 from app.agency_billing import reminders as agency_reminders
@@ -103,6 +103,7 @@ from app.routers import (
     suppliers,
     supply,
     supply_model,
+    today_peers,
     tour_hotels,
     trip_cases,
     trip_checks,
@@ -130,6 +131,7 @@ def create_app(
     ops_store: ops_files.OpsStore | None = None,
     bank_key: bank_crypto.KeyProvider | None = None,
     workqueue_verifier: MultiIssuerVerifier | None = None,
+    workqueue_relay: workqueue_peers.Relay | None = None,
 ) -> FastAPI:
     settings = settings or load_settings()
     db = db or Database(settings)
@@ -140,6 +142,8 @@ def create_app(
     ops_reader_verifier = ops_reader_verifier or identity_config.build_ops_reader_verifier(settings)
     # AA-1389: WORKFORCE x {cis-admin, crm-staff}, for GET /booking/workqueue/v1/counts only (root ADR 0025).
     workqueue_verifier = workqueue_verifier or identity_config.build_workqueue_verifier(settings)
+    # AA-1390: asks the other apps for the signed-in person's counts (GET /booking/today/peers); connects on first use.
+    workqueue_relay = workqueue_relay or workqueue_peers.Relay(settings)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -248,6 +252,7 @@ def create_app(
         if task is not None:
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(task, timeout=WORKER_STOP_TIMEOUT_S)
+        await workqueue_relay.aclose()
         await app.state.db.close()
 
     app = FastAPI(
@@ -265,6 +270,7 @@ def create_app(
     app.state.m2m_verifier = m2m_verifier
     app.state.ops_reader_verifier = ops_reader_verifier
     app.state.workqueue_verifier = workqueue_verifier
+    app.state.workqueue_relay = workqueue_relay
     # AA-835: the supply-media bucket (None without SUPPLY_MEDIA_BUCKET: uploads answer 503). Tests pass a fake.
     app.state.media_store = media_store if media_store is not None else media.store_from_settings(settings)
     # AA-682 S1: the ops-docs bucket (None without OPS_DOCS_BUCKET: uploads / downloads answer 503). Tests pass a fake.
@@ -325,6 +331,7 @@ def create_app(
     app.include_router(owner_today.router)  # AA-1394: the business owner's Today
     app.include_router(workqueue.router)  # AA-1389: GET /booking/workqueue/v1/counts (other apps' staff, counts only)
     app.include_router(workqueue_settings.router)  # AA-1389: its switch and limits (admin, bk-093)
+    app.include_router(today_peers.router)  # AA-1390: GET /booking/today/peers (the relay, bk-113)
     app.include_router(rehearsal_set.router)  # AA-1471: the pilot rehearsal set (admin)
     app.include_router(role_tabs.router)  # AA-1432: the staff admin tabs per standard role (admin)
     return app

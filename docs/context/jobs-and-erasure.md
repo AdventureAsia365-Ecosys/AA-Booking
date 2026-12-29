@@ -61,6 +61,23 @@ singleton index). Runner rules since AA-751 (port of CIS `shared/jobs/queue.py`)
   Settings > General). Off when the row cannot be read, and off outside dev / test / local until root ADR 0025 Phase B
   (`PHASE_B_LIVE`). Rate windows in memory per task (429 `rate_limited`), both checked before either is counted. The
   CRM peer client id has a Dev default only in dev / test / local; other environments set it in the task definition.
+- **The other direction: what waits for this person in the other apps (AA-1390, root ADR 0025 decision 6).**
+  `GET /booking/today/peers` (`app/routers/today_peers.py`, `app/workqueue_peers.py`), any signed-in staff member, no
+  parameters, `no-store`: `{peers: [{app, state, checked_at, age_s, queues}]}` for `cis` and `partner`. Booking sends the
+  person's own verified access token (`request.state.workforce`, set by `current_staff`; never the raw header) to a
+  configured origin and a fixed path, with `Authorization` and `Accept` only, no redirect, no Sentry trace headers
+  (`trace_propagation_targets=[]`). CIS verifies it again and decides what the person may count; Booking never recounts.
+  **Zero calls, checked before the cache:** relay off, unreadable, or outside dev / test / local before Phase B
+  (`disabled`); a peer without registry keys, the CRM today (`none`); view-as (`view_as`); no verified token, a client
+  other than booking-staff, preview, or the self-service scope (`unavailable`). **Answers:** `ok`, `partial` (a queue
+  without a number), `none` / `link_required` / `mfa_required` (no counts), all kept `relay_fresh_s`; a timeout, 5xx or
+  bad body shows the last counts as `stale` for at most `relay_stale_max_s`, then `unavailable`; 429 is `rate_limited` and
+  waits for Retry-After; 401, 403 and `workqueue_disabled` drop the kept counts. Unknown is never 0. Cache per process,
+  keyed by the verified person, client, `amr` factors and peer; loads that arrive together share one call. Switch and
+  limits: the same settings row (bk-113), `relay_enabled`, `relay_fresh_s` 10-300, `relay_stale_max_s` 0-900,
+  `relay_timeout_ms` 500-3000 (one total limit, the wait for a slot included), `relay_max_parallel` 1-32 per peer. In
+  `PUT /booking/workqueue-settings` they are optional: one left out keeps its stored value; a missing `relay_enabled` is
+  off. Log lines `workqueue_peer_read` / `workqueue_peer_not_asked`: never a token, name, e-mail, count or body.
 - **Deploy gate (AA-751 B3/B4; meaning changed by AA-993 G5, design D1.4).** `GET /booking/ops/deploy-gate`
   returns `{active, by_status, by_kind, safe_to_deploy, exempt_kinds, blocking_kinds, blocking_running, blocking_due,
   blocked_by}`.

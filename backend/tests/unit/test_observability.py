@@ -234,6 +234,7 @@ def test_sentry_init_options_with_dsn() -> None:
     assert kw["release"] == "deadbeef" and kw["environment"] == "dev"
     assert kw["send_default_pii"] is False and kw["include_local_variables"] is False
     assert kw["max_request_body_size"] == "never"
+    assert kw["trace_propagation_targets"] == []  # AA-1390: no sentry-trace / baggage on an outbound call
     assert kw["traces_sample_rate"] == 0.1 and kw["profiles_sample_rate"] == 0.1
     assert kw["before_send"] is sentry.before_send and kw["before_breadcrumb"] is sentry.before_breadcrumb
     assert kw["before_send_transaction"] is sentry.before_send_transaction

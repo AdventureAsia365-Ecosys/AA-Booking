@@ -163,6 +163,106 @@ def test_stored_values_are_clamped_and_only_a_real_true_is_on(stored: dict[str, 
     assert ws.parse("not json") == ws.OFF and ws.parse(None) == ws.OFF and ws.parse([1]) == ws.OFF
 
 
+RELAY = {
+    "relay_enabled": False,
+    "relay_fresh_s": 30,
+    "relay_stale_max_s": 0,
+    "relay_timeout_ms": 3000,
+    "relay_max_parallel": 4,
+}
+
+
+def _saved(conn: ScriptedConn) -> tuple[dict[str, Any], dict[str, Any], str]:
+    """(before, after, summary) of the one audit row."""
+    audit = [args for sql, args in conn.calls if "INSERT INTO booking.audit_logs" in sql]
+    assert len(audit) == 1
+    return json.loads(audit[0][6]), json.loads(audit[0][7]), audit[0][9]
+
+
+def test_a_save_without_the_relay_keys_keeps_the_stored_ones() -> None:
+    """AA-1390: the settings page of before this change sends the three serve keys only."""
+    cis, row = LocalCis(), Row(**RELAY)
+    conn = _conn(row)
+    with _client(cis, conn) as c:
+        r = c.put(SETTINGS_PATH, json={**OFF, "relay_fresh_s": None}, headers=_admin(cis))
+    assert r.status_code == 200, r.text
+    assert json.loads(row.value) == {**OFF, **RELAY}
+    before, after, summary = _saved(conn)
+    assert before == {**ws.SEED, **RELAY} and after == {**OFF, **RELAY} and summary == "switched off"
+    assert {k: r.json()[k] for k in RELAY} == RELAY
+    assert r.json()["bounds"] == {
+        "serve_per_minute": [1, 120],
+        "serve_per_client_per_minute": [10, 3000],
+        "relay_fresh_s": [10, 300],
+        "relay_stale_max_s": [0, 900],
+        "relay_timeout_ms": [500, 3000],
+        "relay_max_parallel": [1, 32],
+    }
+
+
+@pytest.mark.parametrize(
+    ("change", "summary"),
+    [
+        ({"relay_enabled": False}, "relay switched off"),
+        ({"relay_enabled": False, "relay_fresh_s": 10}, "relay switched off"),
+        ({"relay_enabled": False, "serve_enabled": False}, "switched off, relay switched off"),
+        ({"relay_fresh_s": 10, "relay_max_parallel": 32}, "changed relay_fresh_s, relay_max_parallel"),
+        ({}, "saved without a change"),
+    ],
+)
+def test_the_audit_row_names_the_relay_switch_in_its_own_words(change: dict[str, Any], summary: str) -> None:
+    cis, row = LocalCis(), Row()
+    conn = _conn(row)
+    with _client(cis, conn) as c:
+        r = c.put(SETTINGS_PATH, json={**OFF, "serve_enabled": True, **change}, headers=_admin(cis))
+    assert r.status_code == 200, r.text
+    assert _saved(conn) == (ws.SEED, {**ws.SEED, **change}, summary)
+
+
+def test_a_missing_stored_relay_switch_stays_off_until_an_administrator_turns_it_on() -> None:
+    cis, row = LocalCis(), Row()
+    row.value = json.dumps({**OFF, "serve_enabled": True})  # a save of the code before AA-1390 dropped the relay keys
+    with _client(cis, _conn(row)) as c:
+        first = c.put(SETTINGS_PATH, json=OFF, headers=_admin(cis)).json()
+        assert first["relay_enabled"] is False and json.loads(row.value)["relay_enabled"] is False
+        assert [first[k] for k in ("relay_fresh_s", "relay_stale_max_s")] == [60, 900]
+        assert [first[k] for k in ("relay_timeout_ms", "relay_max_parallel")] == [2000, 8]
+        assert c.put(SETTINGS_PATH, json={**OFF, "relay_enabled": True}, headers=_admin(cis)).json()["relay_enabled"]
+    assert json.loads(row.value) == {**ws.SEED, **OFF}
+
+
+@pytest.mark.parametrize(
+    ("key", "low", "high", "seed"),
+    [
+        ("relay_fresh_s", 10, 300, 60),
+        ("relay_stale_max_s", 0, 900, 900),
+        ("relay_timeout_ms", 500, 3000, 2000),
+        ("relay_max_parallel", 1, 32, 8),
+    ],
+)
+def test_each_relay_limit_is_bounded_clamped_and_seeded(key: str, low: int, high: int, seed: int) -> None:
+    def in_force(value: Any) -> int:
+        return getattr(ws.parse({**ws.SEED, key: value}), key)
+
+    assert [in_force(v) for v in (low - 1, low, high, high + 1)] == [low, low, high, high]
+    assert [in_force(v) for v in (None, "many", True)] == [seed] * 3
+    assert getattr(ws.parse({k: v for k, v in ws.SEED.items() if k != key}), key) == seed == getattr(ws.OFF, key)
+    cis, row = LocalCis(), Row()
+    with _client(cis, _conn(row)) as c:
+        for bad in (low - 1, high + 1, str(seed), seed + 0.5, True):
+            assert c.put(SETTINGS_PATH, json={**OFF, key: bad}, headers=_admin(cis)).status_code == 422
+        assert row.updated == 0
+        for good in (low, high):
+            assert c.put(SETTINGS_PATH, json={**OFF, key: good}, headers=_admin(cis)).json()[key] == good
+
+
+def test_only_a_stored_true_turns_the_relay_on() -> None:
+    assert ws.OFF.relay_enabled is False and ws.OFF.serve_enabled is False
+    assert ws.parse(ws.SEED).relay_enabled is True
+    for value in ("true", 1, None, False):
+        assert ws.parse({**ws.SEED, "relay_enabled": value}).relay_enabled is False
+
+
 def test_no_row_or_an_unreadable_row_is_off() -> None:
     cis = LocalCis()
     conn = ScriptedConn().on("FROM booking.settings WHERE key = $1", None)

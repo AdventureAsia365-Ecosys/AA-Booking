@@ -11,6 +11,7 @@ a content creator), bound to a WORKFORCE identity, the peer route answered with 
 
 from __future__ import annotations
 
+import json
 from collections.abc import AsyncIterator
 from dataclasses import replace
 
@@ -114,7 +115,7 @@ async def test_the_switch_row_is_seeded_and_the_app_may_change_only_it(
     conn = await asyncpg.connect(migrated_booking_dsn)  # role booking
     try:
         raw = await conn.fetchval("SELECT value::text FROM booking.settings WHERE key = 'workqueue'")
-        assert ws.parse(raw) == ws.Values(True, 30, 300)
+        assert ws.parse(raw) == ws.Values(**ws.SEED)  # with the bk-113 relay keys
         other = await conn.fetchval("SELECT key FROM booking.settings WHERE key <> 'workqueue' ORDER BY key LIMIT 1")
         if other is not None:
             with pytest.raises(asyncpg.InsufficientPrivilegeError):
@@ -128,3 +129,23 @@ async def test_the_switch_row_is_seeded_and_the_app_may_change_only_it(
             await conn.execute("UPDATE booking.settings SET key = 'workqueue2' WHERE key = 'workqueue'")
     finally:
         await conn.close()
+
+
+async def test_a_save_of_the_serve_keys_keeps_the_relay_keys_in_the_row(migrated_booking_dsn: str) -> None:
+    """AA-1390: role booking, the real CHECK (bk-113) and the audit row: all eight keys stored, a left-out one kept."""
+    read = "SELECT value::text FROM booking.settings WHERE key = 'workqueue'"
+    pool = await asyncpg.create_pool(migrated_booking_dsn, min_size=1, max_size=1)
+    stored = await pool.fetchval(read)
+    try:
+        await ws.write(pool, actor_ref="cog:test-relay", changes={"relay_enabled": False, "relay_max_parallel": 3})
+        got = await ws.write(pool, actor_ref="cog:test-relay", changes={"serve_per_minute": 31})
+        expected = {**ws.SEED, "relay_enabled": False, "relay_max_parallel": 3, "serve_per_minute": 31}
+        assert json.loads(await pool.fetchval(read)) == expected == {k: got[k] for k in ws.SEED}
+        said = await pool.fetch(
+            "SELECT summary FROM booking.audit_logs WHERE actor_ref = 'cog:test-relay' ORDER BY summary"
+        )
+        assert [r["summary"] for r in said] == ["changed serve_per_minute", "relay switched off"]
+    finally:
+        await pool.execute("UPDATE booking.settings SET value = $1::jsonb WHERE key = 'workqueue'", stored)
+        await pool.close()
+        ws.clear_cache()
