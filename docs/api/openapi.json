@@ -37161,6 +37161,58 @@
         ]
       }
     },
+    "/booking/pricing/season-timeline": {
+      "get": {
+        "description": "Every calendar with a season, a stop-sale or a holiday event to show, for one year (AA-1320).",
+        "operationId": "get_season_timeline_booking_pricing_season_timeline_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "year",
+            "required": true,
+            "schema": {
+              "maximum": 2100,
+              "minimum": 2000,
+              "title": "Year",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Season Timeline Booking Pricing Season Timeline Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Season Timeline",
+        "tags": [
+          "price-versions"
+        ]
+      }
+    },
     "/booking/pricing/tour-dmc-suggestions": {
       "get": {
         "description": "Every CIS trip plan (or one tour, ``source_id``: AA-1455): its supplier now, the suggested DMC and why\n(``cis_link``, ``merged_from_hidden``).",

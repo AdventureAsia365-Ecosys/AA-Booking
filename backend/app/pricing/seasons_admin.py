@@ -51,7 +51,7 @@ from app.auth.staff import Staff
 from app.catalog import price_version_spans
 from app.dates import day_after
 from app.errors import Conflict, Forbidden, Invalid, NotFound
-from app.pricing import season_approvals, season_sync, seasons
+from app.pricing import season_approvals, season_sync, season_timeline, seasons
 
 ONE_DAY = timedelta(days=1)
 REASON_MAX = 300
@@ -249,14 +249,7 @@ async def get_calendar(conn: asyncpg.Connection, staff: Staff, calendar_id: str,
     }
     if year is not None:
         cal = (await seasons.load_many(conn, [calendar_id]))[calendar_id]
-        start, end = date(year, 1, 1), date(year + 1, 1, 1)
-        out["year"] = year
-        out["segments"] = [{"from": s.start, "to": s.end - ONE_DAY, "season": s.code} for s in cal.segments(start, end)]
-        out["stop_sales"] = [
-            {"from": max(s.start, start), "to": min(s.end, end) - ONE_DAY}
-            for s in cal.stop_sales
-            if s.start < end and start < s.end
-        ]
+        out |= {"year": year, **season_timeline.year_view(cal, year)}
     return out
 
 

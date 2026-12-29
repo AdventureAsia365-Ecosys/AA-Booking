@@ -18,7 +18,8 @@ second person with ``season.approve``; the requester withdraws).
 Seasons (reads ``pricing.read``; proposals ``season.write``; decisions ``season.approve``; a reason on every
 proposal, withdrawal, removal request and rejection):
 ``GET|POST /booking/pricing/season-calendars``, ``GET …/{id}?year=``, ``POST …/{id}/ranges``, ``POST …/{id}/default``
-and ``…/{id}/default/approve|reject``; ``POST /booking/pricing/season-ranges/{id}/{action}``;
+and ``…/{id}/default/approve|reject``; ``GET /booking/pricing/season-timeline?year=`` (all calendars of one year,
+``app/pricing/season_timeline.py``); ``POST /booking/pricing/season-ranges/{id}/{action}``;
 ``GET|POST /booking/pricing/holiday-events``, ``POST /booking/pricing/holiday-events/{id}/{action}``. Inclusive end
 dates in and out.
 """
@@ -35,7 +36,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.auth.staff import Staff, get_pool, require
 from app.catalog import price_version_batch, price_version_expiry, price_version_repeat, price_versions
-from app.pricing import seasons_admin
+from app.pricing import season_timeline, seasons_admin
 from app.routers.catalog import PriceRowIn, SourceId
 
 router = APIRouter(tags=["price-versions"])
@@ -363,6 +364,15 @@ async def get_calendar(
 ) -> dict[str, Any]:
     async with pool.acquire() as conn:
         return await seasons_admin.get_calendar(conn, staff, str(calendar_id), year)
+
+
+@router.get("/booking/pricing/season-timeline")
+async def get_season_timeline(
+    staff: CanReadPrices, pool: Pool, year: Annotated[int, Query(ge=2000, le=2100)]
+) -> dict[str, Any]:
+    """Every calendar with a season, a stop-sale or a holiday event to show, for one year (AA-1320)."""
+    async with pool.acquire() as conn, conn.transaction(isolation="repeatable_read", readonly=True):
+        return await season_timeline.timeline(conn, staff, year)
 
 
 @router.post("/booking/pricing/season-calendars/{calendar_id}/ranges", status_code=201)
