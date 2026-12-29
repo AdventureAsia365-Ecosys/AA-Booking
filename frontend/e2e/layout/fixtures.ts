@@ -56,7 +56,7 @@ import type { PriceReadiness, ReadinessItem, ReadinessStatus } from "../../lib/a
 import type { ParamVersion, PolicyListing, PolicyParam } from "../../lib/api/policyParams";
 import type { ComponentSuggestions, NextStep, PlanComponents, SuggestionCandidate, Workbench, WorkbenchItem } from "../../lib/api/priceWorkbench";
 import type { DmcSuggestions, TourDmcs, TourHotels } from "../../lib/api/tourChoices";
-import type { HolidayEvent, Person, PlanCalendar, PriceVersion, SeasonCalendar, SeasonCode, VersionDetail, VersionList } from "../../lib/api/priceVersions";
+import type { HolidayEvent, Person, PlanCalendar, PriceVersion, SeasonCalendar, SeasonCode, SeasonTimelineItem, VersionDetail, VersionList } from "../../lib/api/priceVersions";
 import type { OrphanedPlanItem, PriceMatrix, TripPlanDetail, TripPlanFacets, TripPlanListItem } from "../../lib/api/tripPlans";
 import type {
   DeskDepartures, DeskInbox, DeskSummary, FunnelHold, FunnelPage, FunnelQuote, InboxItem, OnRequestLine, OnRequestPage,
@@ -1385,6 +1385,33 @@ function seasonCalendar(i: number): SeasonCalendar {
     ranges: i % 3,
     waiting: i % 2,
     plans: i * 3,
+  };
+}
+/** AA-1320: one year of every calendar that says something: each kind of range, one day at the year's edge, a missing
+ *  holiday event, a country the catalog names without a code, a contract and an unknown place. */
+function seasonTimeline(year: number): { year: number; items: SeasonTimelineItem[] } {
+  const span = (from: string, to: string) => ({ from: `${year}-${from}`, to: `${year}-${to}` });
+  const row = (i: number, more: Partial<SeasonTimelineItem>): SeasonTimelineItem => ({
+    calendar_id: `cal-${i}`, name: `Invented place ${i}`, owner_kind: "destination", country_iso2: "VN", country_name: "Vietnam", plans: i * 3,
+    segments: [{ ...span("01-01", "12-31"), season: "low" }], stop_sales: [], festive: [], missing_events: [], ...more,
+  });
+  return {
+    year,
+    items: [
+      row(1, {
+        segments: [
+          { ...span("01-01", "02-05"), season: "low" }, { ...span("02-06", "02-20"), season: "festive" }, { ...span("02-21", "03-31"), season: "peak" },
+          { ...span("04-01", "05-31"), season: "low" }, { ...span("06-01", "08-31"), season: "high" }, { ...span("09-01", "12-30"), season: "low" },
+          { ...span("12-31", "12-31"), season: "peak" },
+        ],
+        festive: [{ ...span("02-06", "02-20"), country: "VN", code: "invented_festival_0", name: "Invented festival of lanterns 0" }],
+        stop_sales: [span("01-01", "01-01"), span("07-10", "07-20"), span("07-15", "07-25")],
+      }),
+      row(2, { missing_events: [{ country: "VN", code: "invented_festival_4" }, { country: "VN", code: "invented_festival_8" }] }),
+      row(4, { country_iso2: null, country_name: "Invented isles", segments: [{ ...span("01-01", "12-31"), season: "high" }] }),
+      row(5, { country_iso2: null, country_name: null, segments: [{ ...span("01-01", "11-30"), season: "low" }, { ...span("12-01", "12-31"), season: "peak" }] }),
+      row(7, { owner_kind: "supplier_contract", country_iso2: null, country_name: null, name: "Contract 7 with a rather long supplier name for the wrap check", stop_sales: [span("05-01", "05-03")] }),
+    ],
   };
 }
 const SEASON_CALENDARS = { items: range(ROWS).map(seasonCalendar), season_codes: ["low", "high", "peak", "festive"] as SeasonCode[] };
@@ -2882,6 +2909,7 @@ export function answer(method: string, path: string, query: URLSearchParams): Fi
   if (p === "catalog/price-workbench") return ok(WORKBENCH);
   if (p === "pricing/policy") return ok(POLICY);
   if (p === "pricing/season-calendars") return ok(SEASON_CALENDARS);
+  if (p === "pricing/season-timeline") return ok(seasonTimeline(Number(query.get("year"))));
   if (p === "pricing/holiday-events") return ok(HOLIDAY_EVENTS);
   if (at(0) === "catalog" && at(1) === "trip-plans" && at(3) === "price-versions") return ok(PRICE_VERSIONS);
   if (at(0) === "catalog" && at(1) === "trip-plans" && at(3) === "season-calendar") return ok(PLAN_CALENDAR);

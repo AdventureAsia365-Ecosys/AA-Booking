@@ -22,6 +22,7 @@
 //   GET  /booking/catalog/price-versions/{id}/import-file-drafts       the caller's open drafts of that workbook file
 //   POST /booking/catalog/price-versions/{id}/submit-import-file       submit them all with one reason
 //   GET|POST /booking/pricing/season-calendars, GET …/{id}?year=, POST …/{id}/ranges, …/{id}/default[/approve|reject]
+//   GET  /booking/pricing/season-timeline?year=                        AA-1320: one year of every calendar that says something
 //   POST /booking/pricing/season-ranges/{id}/{action}
 //   GET|POST /booking/pricing/holiday-events, POST /booking/pricing/holiday-events/{id}/{action}
 
@@ -326,6 +327,23 @@ export interface CalendarDetail extends SeasonCalendar {
   stop_sales?: { from: IsoDate; to: IsoDate }[];
 }
 
+/** AA-1320: one year of a calendar with a season other than low, a stop-sale (pending ones count) or a holiday event to
+ *  follow (backend app/pricing/season_timeline.py). Days are inside the year asked for. */
+export interface SeasonTimelineItem {
+  calendar_id: string;
+  name: string;
+  owner_kind: SeasonCalendar["owner_kind"];
+  /** Both null for a supplier contract and when the catalog cannot be read; the code alone is null for a country that
+   *  is not in `booking.countries`. */
+  country_iso2: string | null;
+  country_name: string | null;
+  plans: number;
+  segments: { from: IsoDate; to: IsoDate; season: SeasonCode }[];
+  stop_sales: { from: IsoDate; to: IsoDate }[];
+  festive: { from: IsoDate; to: IsoDate; country: string; code: string; name: string }[];
+  missing_events: { country: string; code: string }[];
+}
+
 export interface HolidayEvent {
   id: string;
   country_iso2: string;
@@ -393,6 +411,7 @@ export const seasonsApi = {
     bkSend<CalendarDetail>("pricing/season-calendars", { body }),
   calendar: (id: string, year?: number) =>
     bkGet<CalendarDetail & { ranges: SeasonRange[] }>(`pricing/season-calendars/${enc(id)}`, { year }),
+  timeline: (year: number) => bkGet<{ year: number; items: SeasonTimelineItem[] }>("pricing/season-timeline", { year }),
   proposeRange: (id: string, body: RangeBody) => bkSend<SeasonRange>(`pricing/season-calendars/${enc(id)}/ranges`, { body }),
   proposeDefault: (id: string, code: SeasonCode, reason: string) =>
     bkSend<CalendarDetail>(`pricing/season-calendars/${enc(id)}/default`, { body: { default_season: code, reason } }),

@@ -316,6 +316,7 @@ function), `app/pricing/seasons_admin.py`, pages Pricing → **Seasons** and Pri
   the same `segments` and `stop_sales` as the calendar route, the holiday event behind each `festive` span, the
   destination's country (null for a supplier contract or when the catalog cannot be read) and `missing_events`, the
   events a calendar names without an approved row in that year. A fixed number of queries for any number of calendars.
+  The Seasons page draws it above its list (`docs/context/staff-admin-frontend.md`).
 - `Calendar.season_on(day)` is used by the cost sheet (windows cut where the season changes, peak = `peak` or
   `festive`), the B2B quote and the tariff (a `tp:` line's service date: the rule's peak uplift, `price_note.season`;
   a stop-sale date makes an available line `on_request`; a festive date shortens the quote to

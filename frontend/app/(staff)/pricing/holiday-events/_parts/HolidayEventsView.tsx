@@ -183,6 +183,7 @@ function HolidayEvents() {
     onSuccess: () => {
       toast.success(t("done"));
       qc.invalidateQueries({ queryKey: ["holiday-events"] });
+      qc.invalidateQueries({ queryKey: ["season-calendars"] }); // AA-1320: festive days on Pricing > Seasons follow it
     },
     onError: (err) => toast.error(errorText(err, t("failed"))),
   });

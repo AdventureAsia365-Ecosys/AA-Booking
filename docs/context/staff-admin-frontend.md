@@ -69,6 +69,12 @@
   `lib/holidayCopy.ts`: the events approved for the year before the target year, each sent as its own ordinary proposal
   (`POST /booking/pricing/holiday-events`) and approved in the page's band. A row starts with days only when the same
   country and code had the same days in the two years before; the first day must be in the target year.
+- **Seasons, the year timeline (AA-1320).** `pricing/seasons/_parts/SeasonTimeline.tsx` over the pure `lib/seasonTimeline.ts`
+  draws `GET /booking/pricing/season-timeline?year=`: one bar per calendar by country, then supplier contracts, then
+  places without a known country, with the same ranges in words under each bar. Its query key starts with
+  `season-calendars`, so every change on the page renews it; an action on a holiday event does too. `CalendarList.tsx`
+  keeps the calendars with a range, a waiting change or another default season than low in view and folds the empty ones;
+  `?approvable=me` shows neither timeline nor fold.
 - UI kit (AA-994 S4b, root ADR 0016): `frontend/ui/core/` is the kit core, a byte copy of AA-CIS-App
   `frontend/app/_kit/core/` written by the root `tools/kit/kit-sync.sh` and pinned in `frontend/kit.lock.json`; it is
   never edited here (the kit-sync bot opens the sync PR after a CIS core change). It carries the one `--aa-*` token set
