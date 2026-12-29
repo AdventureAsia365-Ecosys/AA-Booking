@@ -163,10 +163,11 @@ const eight = () => [1, 2, 3, 4, 5, 6, 7, 8].map((n) => booking(n, n === 8 ? "co
 const nextStep = (page: Page) => page.getByTestId("case-next-step");
 const SUPPLIERS = `/cases/${CUSTOM_CASE}?tab=suppliers`;
 
-/** Every line: one click at 1440; on the phone cards the kit has no "select all" yet, so one tap a line. */
+/** Every line: one click at 1440; on the phone cards one tap a line. Only the line boxes ("Select row"): the kit may
+ *  draw a "select all" box above the cards, and tapping that one too would undo the others. */
 async function selectAll(page: Page, width: number) {
   if (width >= 1024) return page.getByRole("checkbox", { name: /all/i }).click();
-  const boxes = page.getByRole("main").getByRole("checkbox");
+  const boxes = page.getByRole("main").getByRole("checkbox", { name: "Select row" });
   await expect(boxes).toHaveCount(8);
   for (const box of await boxes.all()) await box.click();
 }
