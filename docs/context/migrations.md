@@ -1124,6 +1124,7 @@ A **contract** file (MIG-4; the relay code PR raises readiness to it). The `book
 may also hold five **optional** keys, seeded under the stored value: `relay_enabled` true, `relay_fresh_s` 60 (10-300),
 `relay_stale_max_s` 900 (0-900), `relay_timeout_ms` 2000 (500-3000), `relay_max_parallel` 8 (1-32). CHECK
 `settings_workqueue_shape_chk` replaced: the three serve keys stay required with their bk-093 bounds, any other key is
-refused, and a missing serve key is now refused too (it gave NULL). The running code saves the three serve keys only, so
-until the relay code ships a save drops the relay keys: that code must default a missing key. No new table, grant or
+refused, and a missing serve key is now refused too (it gave NULL). The code before the relay
+(`GET /booking/today/peers`) saves the three serve keys only and drops the relay keys; the relay code stores all eight and
+reads a missing limit as its seed, a missing `relay_enabled` as off. No new table, grant or
 trigger change, no personal data.

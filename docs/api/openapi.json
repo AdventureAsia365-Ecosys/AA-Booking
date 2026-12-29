@@ -11391,6 +11391,155 @@
         "title": "PaymentTerms",
         "type": "object"
       },
+      "PeerCounts": {
+        "properties": {
+          "age_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Seconds since that answer",
+            "title": "Age S"
+          },
+          "app": {
+            "enum": [
+              "cis",
+              "partner"
+            ],
+            "title": "App",
+            "type": "string"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When Booking last got an answer (UTC)",
+            "title": "Checked At"
+          },
+          "queues": {
+            "items": {
+              "$ref": "#/components/schemas/PeerQueue"
+            },
+            "title": "Queues",
+            "type": "array"
+          },
+          "state": {
+            "enum": [
+              "ok",
+              "partial",
+              "stale",
+              "unavailable",
+              "rate_limited",
+              "none",
+              "link_required",
+              "mfa_required",
+              "view_as",
+              "disabled"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "app",
+          "state"
+        ],
+        "title": "PeerCounts",
+        "type": "object"
+      },
+      "PeerQueue": {
+        "description": "One queue of another app, as that app counted it (``counted`` null: no number, never 0).",
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "band": {
+            "enum": [
+              "late",
+              "due_today",
+              "decide",
+              "do",
+              "watch"
+            ],
+            "title": "Band",
+            "type": "string"
+          },
+          "counted": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counted"
+          },
+          "due_today": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Today"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "late": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Late"
+          }
+        },
+        "required": [
+          "key",
+          "band",
+          "counted",
+          "late",
+          "due_today",
+          "available"
+        ],
+        "title": "PeerQueue",
+        "type": "object"
+      },
+      "PeersOut": {
+        "properties": {
+          "peers": {
+            "items": {
+              "$ref": "#/components/schemas/PeerCounts"
+            },
+            "title": "Peers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "peers"
+        ],
+        "title": "PeersOut",
+        "type": "object"
+      },
       "PlanCalendarBody": {
         "additionalProperties": false,
         "description": "Ask for another calendar of the plan (None = no calendar), with the reason a second person reads.",
@@ -18140,6 +18289,69 @@
       "WorkqueueSettingsIn": {
         "additionalProperties": false,
         "properties": {
+          "relay_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relay Enabled"
+          },
+          "relay_fresh_s": {
+            "anyOf": [
+              {
+                "maximum": 300.0,
+                "minimum": 10.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relay Fresh S"
+          },
+          "relay_max_parallel": {
+            "anyOf": [
+              {
+                "maximum": 32.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relay Max Parallel"
+          },
+          "relay_stale_max_s": {
+            "anyOf": [
+              {
+                "maximum": 900.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relay Stale Max S"
+          },
+          "relay_timeout_ms": {
+            "anyOf": [
+              {
+                "maximum": 3000.0,
+                "minimum": 500.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relay Timeout Ms"
+          },
           "serve_enabled": {
             "title": "Serve Enabled",
             "type": "boolean"
@@ -44786,6 +44998,32 @@
         ]
       }
     },
+    "/booking/today/peers": {
+      "get": {
+        "operationId": "today_peers_booking_today_peers_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeersOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Open-item counts of the signed-in person in the other apps (counts only)",
+        "tags": [
+          "workqueue"
+        ]
+      }
+    },
     "/booking/tour-terms/{source_id}": {
       "delete": {
         "operationId": "delete_tour_terms_booking_tour_terms__source_id__delete",
@@ -47509,7 +47747,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Cross-app counts: the serve switch and limits in force (admin)",
+        "summary": "Cross-app counts: the switches and limits in force (admin)",
         "tags": [
           "workqueue"
         ]
@@ -47555,7 +47793,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Cross-app counts: change the serve switch or limits (admin, audited, at once)",
+        "summary": "Cross-app counts: change a switch or a limit (admin, audited, at once)",
         "tags": [
           "workqueue"
         ]

@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import pytest
 
-from app.settings import Settings, SettingsError, load_settings
+from app.settings import DEV_PEER_CIS_ORIGIN, DEV_PEER_CRM_ORIGIN, Settings, SettingsError, load_settings
 
 
 def test_defaults_require_ssl_and_allow_missing_database_url() -> None:
     s = load_settings({})
-    assert s == Settings(database_url=None, db_ssl="require", environment="dev", git_sha="unknown")
+    # AA-1390: the peer origins default in load_settings only, so a Settings built by hand never points at a live API.
+    peers = {"workqueue_peer_cis_origin": DEV_PEER_CIS_ORIGIN, "workqueue_peer_crm_origin": DEV_PEER_CRM_ORIGIN}
+    assert s == Settings(database_url=None, db_ssl="require", environment="dev", git_sha="unknown", **peers)
 
 
 def test_reads_environment() -> None:

@@ -127,6 +127,7 @@ REQUIRED_SCHEMA_VERSIONS: tuple[str, ...] = (
     "bk-110",  # AA-1364: a supplier bill line may name a cancelled booking with a cancellation fee; MIG-4
     "bk-111",  # AA-1479: agency row level security (app.agency_scope), shared stock counting functions; MIG-4
     "bk-112",  # AA-1475: retention windows, dry-run switches, the guards' retention path; MIG-4
+    "bk-113",  # AA-1390: the relay switch and limits of the cross-app counts (settings row workqueue); MIG-4
 )
 REQUIRED_SCHEMA_VERSION = max(REQUIRED_SCHEMA_VERSIONS)
 

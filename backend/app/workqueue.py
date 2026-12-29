@@ -40,6 +40,7 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 
 import asyncpg
+import jwt
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -63,6 +64,8 @@ MIN_COUNTER_MS = 50  # technical-constant: below this many milliseconds left a c
 # Root ADR 0025 Phase B (audience-bound token, forbid_aud live in all four verifier copies): until it is live, the serve
 # switch reads as off outside dev / test / local, whatever the settings row says. True only in the Phase B PR set.
 PHASE_B_LIVE = False
+# A token holding it lets its holder enrol an authenticator: neither served nor relayed (ADR 0025 6.3).
+SELF_SERVICE_SCOPE = "aws.cognito.signin.user.admin"
 
 # The Booking block of the root registry: key -> (band, every item counted is late).
 QUEUES: dict[str, tuple[str, bool]] = {
@@ -143,6 +146,22 @@ class Limits:
             per_person=values.serve_per_minute,
             per_client=values.serve_per_client_per_minute,
         )
+
+
+def unverified_claims(token: str) -> dict[str, Any]:
+    """The payload WITHOUT any check: only to word a refusal or read the scope of a token already verified."""
+    try:
+        claims = jwt.decode(token, options={"verify_signature": False})
+    except jwt.PyJWTError:
+        return {}
+    return claims if isinstance(claims, dict) else {}
+
+
+def self_service_scope(token: str) -> bool:
+    scope = unverified_claims(token).get("scope")
+    if scope is None:
+        return False
+    return not isinstance(scope, str) or SELF_SERVICE_SCOPE in scope.split()
 
 
 LIMITER = MinuteWindow()

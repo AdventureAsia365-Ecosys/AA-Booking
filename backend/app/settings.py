@@ -71,6 +71,13 @@ creates the KMS key and grants the task role ``kms:GenerateDataKey`` / ``Decrypt
   entering or reading a bank account answers 503 ``bank_crypto_unavailable`` (the masked list still works).
 - ``SUPPLIER_BANK_KMS_REGION``: default ``us-west-1``.
 
+Cross-app counts relay (AA-1390, root ADR 0025 6.2, ``app.workqueue_peers``): where the signed-in person's own access
+token may be sent, so these are never admin settings. An https origin, one host name under the ecosystem zone, nothing
+after it; a bad value stops start-up. Defaults in dev / test / local only; empty elsewhere = that peer is not asked.
+
+- ``WORKQUEUE_PEER_CIS_ORIGIN``: the CIS API.
+- ``WORKQUEUE_PEER_CRM_ORIGIN``: the CRM API (not asked while its registry block has no keys).
+
 Error tracking (AA-871, ``app.observability.sentry``):
 
 - ``SENTRY_DSN``: the Sentry project DSN (task definition secret). Empty (default) = Sentry off. Must be ``https://``.
@@ -113,6 +120,12 @@ SUPPLIER_BANK_KEY_RE = re.compile(
     r"^(alias/[A-Za-z0-9/_-]{1,250}|arn:aws:kms:[a-z0-9-]+:[0-9]{12}:(key|alias)/[A-Za-z0-9/_-]{1,250})$"
 )
 
+# AA-1390 (root ADR 0025 6.7): the peer APIs of the counts relay on Dev, and the only origins it may be pointed at.
+DEV_PEER_CIS_ORIGIN = "https://api-cis.lumiguides.it.com"
+DEV_PEER_CRM_ORIGIN = "https://partner-dev.lumiguides.it.com"
+PEER_ORIGIN_RE = re.compile(r"https://[a-z0-9-]{1,63}\.lumiguides\.it\.com")
+DEV_DEFAULT_ENVIRONMENTS = frozenset({"dev", "test", "local"})
+
 
 class SettingsError(ValueError):
     """The environment holds an invalid or unsafe value."""
@@ -147,6 +160,9 @@ class Settings:
     cognito_cis_admin_client_id: str = ""
     # AA-1389: the CRM staff console client, accepted only by GET /booking/workqueue/v1/counts (root ADR 0025).
     cognito_crm_staff_client_id: str = DEV_CRM_STAFF_CLIENT_ID
+    # AA-1390: the peer APIs the counts relay sends the person's own token to. Empty = not asked.
+    workqueue_peer_cis_origin: str = ""
+    workqueue_peer_crm_origin: str = ""
     cognito_m2m_issuer: str = ""
     cognito_m2m_crm_client_id: str = ""
     supply_media_bucket: str = ""
@@ -177,6 +193,15 @@ class Settings:
                 )
         if self.cognito_crm_staff_client_id and self.cognito_crm_staff_client_id == self.cognito_cis_admin_client_id:
             raise SettingsError("COGNITO_CRM_STAFF_CLIENT_ID must differ from COGNITO_CIS_ADMIN_CLIENT_ID")
+
+    def _check_workqueue_peers(self) -> None:
+        """AA-1390: a peer origin is empty or https://<name>.<ecosystem zone> and nothing else (no port, path, user)."""
+        for name, value in (
+            ("WORKQUEUE_PEER_CIS_ORIGIN", self.workqueue_peer_cis_origin),
+            ("WORKQUEUE_PEER_CRM_ORIGIN", self.workqueue_peer_crm_origin),
+        ):
+            if value and not PEER_ORIGIN_RE.fullmatch(value):
+                raise SettingsError(f"{name} must be an https:// origin of the ecosystem zone, or empty, got {value!r}")
 
     def _check_supplier_bank_key(self) -> None:
         """AA-1158 part 2: SUPPLIER_BANK_KMS_KEY_ID is empty or a KMS alias / ARN; the region is an AWS region."""
@@ -258,6 +283,7 @@ class Settings:
         if not re.fullmatch(r"[a-z]{2}(-[a-z]+)+-[0-9]", self.ops_docs_region):
             raise SettingsError(f"OPS_DOCS_REGION must be an AWS region, got {self.ops_docs_region!r}")
         self._check_supplier_bank_key()
+        self._check_workqueue_peers()
         if self.sentry_dsn and not self.sentry_dsn.startswith("https://"):
             raise SettingsError("SENTRY_DSN must be an https:// URL")  # the value is never echoed
         if self.sentry_required and not self.sentry_dsn:
@@ -279,6 +305,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     env = os.environ if env is None else env
     database_url = env.get("DATABASE_URL") or None
     environment = (env.get("ENVIRONMENT") or "dev").strip().lower()
+    dev_peers = (DEV_PEER_CIS_ORIGIN, DEV_PEER_CRM_ORIGIN) if environment in DEV_DEFAULT_ENVIRONMENTS else ("", "")
     return Settings(
         database_url=database_url,
         db_ssl=(env.get("DB_SSL") or "require").strip().lower(),
@@ -307,6 +334,8 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         # definition (AA-CIS-Infra booking.tf) or the workqueue route accepts the CIS admin client alone.
         cognito_crm_staff_client_id=(env.get("COGNITO_CRM_STAFF_CLIENT_ID") or "").strip()
         or (DEV_CRM_STAFF_CLIENT_ID if environment in {"dev", "test", "local"} else ""),
+        workqueue_peer_cis_origin=(env.get("WORKQUEUE_PEER_CIS_ORIGIN") or "").strip() or dev_peers[0],
+        workqueue_peer_crm_origin=(env.get("WORKQUEUE_PEER_CRM_ORIGIN") or "").strip() or dev_peers[1],
         cognito_m2m_issuer=(env.get("COGNITO_M2M_ISSUER") or "").strip(),
         cognito_m2m_crm_client_id=(env.get("COGNITO_M2M_CRM_CLIENT_ID") or "").strip(),
         supply_media_bucket=(env.get("SUPPLY_MEDIA_BUCKET") or "").strip(),

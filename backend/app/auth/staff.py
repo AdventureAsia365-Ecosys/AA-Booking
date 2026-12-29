@@ -690,6 +690,7 @@ async def current_staff(
         if view_ref is not None and staff.active:
             staff = await view_as.apply(pool, request.app, staff, principal.sub, view_ref)
         custom_roles.VIEWING.set(staff.view_as is not None)
+        request.state.workforce = (principal, token)  # verified above; read by app.workqueue_peers only, never logged
     else:  # an issuer the verifier holds but this module has no rules for: refuse
         raise HTTPException(status_code=401, detail="invalid_token", headers={"WWW-Authenticate": "Bearer"})
     if not staff.active:

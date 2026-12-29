@@ -26,7 +26,6 @@ from __future__ import annotations
 import logging
 import time
 
-import jwt
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
@@ -39,7 +38,6 @@ log = logging.getLogger(__name__)
 router = APIRouter(prefix="/booking/workqueue/v1", tags=["workqueue"])
 
 NO_STORE = {"Cache-Control": "no-store"}
-SELF_SERVICE_SCOPE = "aws.cognito.signin.user.admin"
 CLIENT_NOT_ALLOWED = "client not allowed"
 
 
@@ -56,25 +54,9 @@ def _bearer(request: Request) -> str | None:
     return value[7:].strip()
 
 
-def _claims(token: str) -> dict:
-    """The payload WITHOUT any check: only to word a refusal or read the scope of a token already verified."""
-    try:
-        claims = jwt.decode(token, options={"verify_signature": False})
-    except jwt.PyJWTError:
-        return {}
-    return claims if isinstance(claims, dict) else {}
-
-
 def _foreign_pool(token: str, workforce_issuer: str) -> bool:
-    iss = _claims(token).get("iss")
+    iss = wq.unverified_claims(token).get("iss")
     return isinstance(iss, str) and iss.startswith("https://cognito-idp.") and iss != workforce_issuer
-
-
-def self_service_scope(token: str) -> bool:
-    scope = _claims(token).get("scope")
-    if scope is None:
-        return False
-    return not isinstance(scope, str) or SELF_SERVICE_SCOPE in scope.split()
 
 
 async def _verify(request: Request, token: str) -> tuple[object | None, JSONResponse | None]:
@@ -129,7 +111,7 @@ async def workqueue_counts(request: Request) -> JSONResponse:
     if refusal is not None:
         return refusal
     client = identity_config.workqueue_clients(settings).get(principal.client_id, "unknown")
-    if self_service_scope(token):
+    if wq.self_service_scope(token):
         return _refuse(403, "scope_refused", client)
     retry = wq.rate_limited(principal.iss, principal.sub, principal.client_id, limits)
     if retry is not None:

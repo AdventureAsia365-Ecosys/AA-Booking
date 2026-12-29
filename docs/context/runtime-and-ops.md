@@ -43,6 +43,10 @@ object verb denied to any principal but the Booking task role) and the task-role
 downloads answer 503 `ops_storage_unavailable`, everything else works) and `OPS_DOCS_REGION` (default `us-west-1`).
 Signed-in travellers: `COGNITO_EXTERNAL_ISSUER`, `COGNITO_TRIPPLANNER_CLIENT_ID`, `COGNITO_BOOKING_CUSTOMER_CLIENT_ID`
 are retired with the intake and the customer routes (AA-1046); old values are ignored.
+Counts relay (AA-1390, both optional, **not set on Dev**): `WORKQUEUE_PEER_CIS_ORIGIN`, `WORKQUEUE_PEER_CRM_ORIGIN`, the
+peer APIs `GET /booking/today/peers` sends the person's own token to. `https://<name>.lumiguides.it.com` and nothing
+else, or start-up fails; Dev defaults in dev / test / local only, empty elsewhere (that peer is not asked). Never an admin
+setting.
 Error tracking (AA-871, optional): `SENTRY_DSN` (Sentry off when empty; never logged) and `SENTRY_REQUIRED` (`true` =
 start-up fails without a DSN, the missing-DSN guard; off until Infra wires the DSN secret).
 
