@@ -614,7 +614,17 @@ async def test_http_w1_routes_and_roles(migrated_booking_dsn: str, admin: asyncp
         "b2b_child_age_max": 11,
         "b2b_infant_age_max": 1,
         # bk-093 (AA-1389): the cross-app counts switch and limits (its own admin route; listed here like every row)
-        "workqueue": {"serve_enabled": True, "serve_per_minute": 30, "serve_per_client_per_minute": 300},
+        # bk-113 (AA-1390): the relay switch and limits in the same row
+        "workqueue": {
+            "serve_enabled": True,
+            "serve_per_minute": 30,
+            "serve_per_client_per_minute": 300,
+            "relay_enabled": True,
+            "relay_fresh_s": 60,
+            "relay_stale_max_s": 900,
+            "relay_timeout_ms": 2000,
+            "relay_max_parallel": 8,
+        },
         # bk-101 (AA-1432): the staff admin tabs per standard role (its own admin route; listed here like every row)
         "role_tabs": {
             "sales": [

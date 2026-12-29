@@ -1117,3 +1117,13 @@ bill), `retention_audit_in_scope` (a closed list of trip case and trip check edi
 `audit_logs_erase_guard` and `trip_case_status_history_erase_guard` keep the tenant and subject paths and gain the
 retention path: only rows in scope and past the window in force (audit marker `{"redacted": "retention"}`). No new
 table, column or table grant.
+
+### `bk-113` (AA-1390: the relay switch and limits of the cross-app counts — needs `bk-093`, `bk-106`)
+
+A **contract** file (MIG-4; the relay code PR raises readiness to it). The `booking.settings` row `workqueue` (bk-093)
+may also hold five **optional** keys, seeded under the stored value: `relay_enabled` true, `relay_fresh_s` 60 (10-300),
+`relay_stale_max_s` 900 (0-900), `relay_timeout_ms` 2000 (500-3000), `relay_max_parallel` 8 (1-32). CHECK
+`settings_workqueue_shape_chk` replaced: the three serve keys stay required with their bk-093 bounds, any other key is
+refused, and a missing serve key is now refused too (it gave NULL). The running code saves the three serve keys only, so
+until the relay code ships a save drops the relay keys: that code must default a missing key. No new table, grant or
+trigger change, no personal data.

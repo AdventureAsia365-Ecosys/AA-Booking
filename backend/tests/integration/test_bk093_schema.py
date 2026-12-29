@@ -1,7 +1,7 @@
 """Cross-app counts switch (bk-093, AA-1389) on a real PostgreSQL: registration and re-run no-op, the seeded
 ``booking.settings`` row ``workqueue`` (on, 30 per person, 300 per peer client a minute), its shape CHECK, and the
 app's one-row update grant (role ``booking`` may change that row's value only, never its key and never another row).
-The running code does not read the row until the code PR raises readiness to bk-093."""
+A later file (AA-1390) adds the relay keys to the row and replaces the CHECK; its own test covers them."""
 
 from __future__ import annotations
 
@@ -13,9 +13,13 @@ import asyncpg
 import pytest
 import pytest_asyncio
 
+from tests.integration.conftest import LATER_093_KEYS, run_093_without_later_keys
+
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
 MIGRATION = Path(__file__).resolve().parents[3] / "migrations" / "093_workqueue_settings.sql"
+# Later files that replace the settings_update_guard body or the CHECK of this row: they run again after a replay.
+LATER = [next(MIGRATION.parent.glob(f"*_{slug}.sql")) for slug in ("rehearsal_set", "workqueue_relay_settings")]
 SEEDED = {"serve_enabled": True, "serve_per_minute": 30, "serve_per_client_per_minute": 300}
 ROW = "SELECT value::text FROM booking.settings WHERE key = 'workqueue'"
 
@@ -48,7 +52,9 @@ async def test_registered_once_and_rerun_is_a_no_op(admin: asyncpg.Connection) -
     before = await admin.fetchval(ROW)
     await admin.execute("SET ROLE bk_owner")
     try:
-        await admin.execute(MIGRATION.read_text(encoding="utf-8"))
+        await run_093_without_later_keys(admin, MIGRATION.read_text(encoding="utf-8"))
+        for path in LATER:
+            await admin.execute(path.read_text(encoding="utf-8"))
     finally:
         await admin.execute("RESET ROLE")
     assert await admin.fetchval(ROW) == before
@@ -62,10 +68,12 @@ async def test_contract_file_without_a_directive() -> None:
 
 
 async def test_the_row_is_seeded_on(admin: asyncpg.Connection) -> None:
-    assert json.loads(await admin.fetchval(ROW)) == SEEDED
+    value = json.loads(await admin.fetchval(ROW))
+    assert {k: v for k, v in value.items() if k not in LATER_093_KEYS} == SEEDED
 
 
 async def test_the_app_may_change_the_row_within_the_bounds(app_conn: asyncpg.Connection) -> None:
+    before = await app_conn.fetchval(ROW)
     tx = app_conn.transaction()
     await tx.start()
     try:
@@ -73,7 +81,7 @@ async def test_the_app_may_change_the_row_within_the_bounds(app_conn: asyncpg.Co
         assert json.loads(await app_conn.fetchval(ROW))["serve_enabled"] is False
     finally:
         await tx.rollback()
-    assert json.loads(await app_conn.fetchval(ROW)) == SEEDED
+    assert await app_conn.fetchval(ROW) == before
 
 
 @pytest.mark.parametrize(
