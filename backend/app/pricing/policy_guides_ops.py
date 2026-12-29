@@ -129,9 +129,9 @@ OPS_GUIDES: dict[str, dict[str, dict[str, str]]] = {
             "Adding a role: more people are told, also those who cannot renew a contract themselves.",
             "Removing a role: fewer people are told; an empty list sends no e-mail (the notification and the lists "
             "on the pages stay).",
-            "Add finance or sales when they plan with the supplier's prices; keep it to the people who renew "
+            "Add Finance or the B2B desk when they plan with the supplier's prices; keep it to the people who renew "
             "contracts when the e-mail is noise for the others.",
-            "Starting value: admin and contracting (Product & operations).",
+            "Starting value: Admin and Product & operations.",
         ),
         (
             "Những vai trò nhân viên Booking nào nhận e-mail về hợp đồng nhà cung cấp sắp hết hạn trong khoảng cảnh "
@@ -141,9 +141,9 @@ OPS_GUIDES: dict[str, dict[str, dict[str, str]]] = {
             "Thêm một vai trò: nhiều người được báo hơn, kể cả người không tự gia hạn hợp đồng được.",
             "Bỏ một vai trò: ít người được báo hơn; danh sách trống thì không gửi e-mail (thông báo và danh sách "
             "trên các trang vẫn còn).",
-            "Thêm finance hoặc sales khi họ lên kế hoạch theo giá nhà cung cấp; chỉ giữ người gia hạn hợp đồng "
+            "Thêm Tài chính hoặc Bàn B2B khi họ lên kế hoạch theo giá nhà cung cấp; chỉ giữ người gia hạn hợp đồng "
             "khi e-mail làm phiền người khác.",
-            "Giá trị ban đầu: admin và contracting (Sản phẩm và vận hành).",
+            "Giá trị ban đầu: Quản trị và Sản phẩm & điều hành.",
         ),
     ),
     "season_sync_recheck_days": _g(

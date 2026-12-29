@@ -91,6 +91,23 @@ const CASES: Case[] = [
   },
   { type: "codes", key: "surcharge_causes", edit: (d) => d.getByRole("checkbox", { name: "Fuel" }).check(), value: ["fuel", "fx", "tax"] },
   {
+    // the stored code never shows: the value in force, the range and the choices are words
+    type: "code in words", key: "b2b_cancel_fee_rule", value: "supplier_plus_policy",
+    edit: async (d) => {
+      await expect(d).toContainText("The higher of the two fees");
+      await expect(d).not.toContainText("max_policy_or_supplier");
+      await d.getByLabel("New value").selectOption({ label: "Supplier fees plus our own fee" });
+    },
+  },
+  {
+    type: "codes, staff roles by name", key: "contract_expiry_mail_roles", value: ["admin", "contracting", "sales"],
+    edit: async (d) => {
+      await expect(d.getByRole("checkbox", { name: "Product & operations" })).toBeChecked();
+      await expect(d).not.toContainText("content_creator");
+      await d.getByRole("checkbox", { name: "B2B desk" }).check();
+    },
+  },
+  {
     type: "integers", key: "agency_reminder_steps_days", value: [1, 3, 14],
     edit: async (d) => {
       await d.getByRole("button", { name: "Remove 7" }).click();
@@ -136,6 +153,15 @@ const CASES: Case[] = [
     },
   },
 ];
+
+// A map nobody has set: the row of every other country already holds the currency it shows.
+CASES.push({
+  type: "currency_map without a value", key: "agency_currency_unset", value: { "*": "USD", TH: "USD" },
+  edit: async (d) => {
+    await add(d);
+    await d.getByLabel("Country 1").selectOption({ label: "Thailand" });
+  },
+});
 
 const VIEWPORTS = [
   { name: "1440", viewport: { width: 1440, height: 900 }, mobile: false },
@@ -185,6 +211,7 @@ for (const v of VIEWPORTS) {
       },
       { name: "a day with one part missing", key: "tariff_year_start", edit: (d) => d.getByLabel("Day", { exact: true }).selectOption(""), says: "not complete" },
       { name: "a number typed but not added", key: "agency_reminder_steps_days", edit: (d) => number(d, "Number to add").fill("21"), says: "not complete" },
+      { name: "an amount in the wrong form", key: "rounding_increment_by_currency", edit: (d) => number(d, "USD").fill("2.555"), says: "right form" },
       { name: "a band without its last number", key: "price_pax_bands", edit: (d) => number(d, "Band 3: to").fill(""), says: "not complete" },
     ];
     for (const r of REFUSED) {

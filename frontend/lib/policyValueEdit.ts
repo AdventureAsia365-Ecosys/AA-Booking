@@ -172,12 +172,25 @@ export function setAmount(text: string, choices: string[], key: string, typed: s
   return writePairs(pairs.map(([k, v]) => [k, k === key ? decimalPoint(typed) : v]));
 }
 
+/** True when every choice has something typed: a refused amount map is then a wrong number, not a missing one. */
+export function allAmountsTyped(text: string, choices: string[]): boolean {
+  const amounts = new Map(readPairs(text));
+  return choices.every((c) => Boolean(amounts.get(c)?.trim()));
+}
+
 /** True when the keys of an amount map are currencies (its choices are ISO codes), not service types. */
 export function keyedByCurrency(choices: string[]): boolean {
   return choices.length > 0 && choices.every((c) => /^[A-Z]{3}$/.test(c));
 }
 
 export const EVERY_OTHER = "*";
+
+/** A country map with its row of every other country, which the editor always shows: a map without one (a parameter
+ *  that has no value yet) gets it with the given currency, so the text holds what is on screen. */
+export function withEveryOther(text: string, currency: string): string {
+  const pairs = readPairs(text);
+  return pairs.some(([k]) => k === EVERY_OTHER) ? text : writePairs([...pairs, [EVERY_OTHER, currency]]);
+}
 
 /** The currencies of a country map that are not enabled, once each. */
 export function closedCurrencies(value: unknown, isEnabled: (code: string) => boolean): string[] {
