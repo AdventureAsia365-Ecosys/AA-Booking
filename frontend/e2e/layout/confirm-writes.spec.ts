@@ -143,8 +143,7 @@ for (const v of VIEWPORTS) {
       );
       // Another page or filter starts with nothing selected.
       await chips.getByRole("radio", { name: /^All/ }).click();
-      // Wait for the URL: until it changes, the kit control still holds "Draft" and drops a click on it (AA-1243).
-      await expect(page).not.toHaveURL(/status=/);
+      // Two quick clicks, no wait between them: the kit control follows the second one (AA-1243).
       await chips.getByRole("radio", { name: /^Draft/ }).click();
       await expect(boxes).toHaveCount(9);
       await expect(main.getByRole("button", { name: "Issue selected" })).toHaveCount(0);

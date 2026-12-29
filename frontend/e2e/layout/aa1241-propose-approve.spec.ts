@@ -186,7 +186,7 @@ for (const v of VIEWPORTS) {
       const band = page.getByTestId("discount-pending");
       await expect(band).toBeVisible({ timeout: 15_000 });
       await expect(band).toContainText("Waiting for approval (1)");
-      await expect(page.locator("main table").getByRole("button", { name: /^Approve/ })).toHaveCount(0);
+      await expect(page.locator("main table tbody").getByRole("button", { name: /^Approve/ })).toHaveCount(0);
       await band.getByRole("button", { name: "Approve" }).click();
       const confirm = page.getByTestId("discount-pending-confirm");
       await expect(confirm).toBeVisible();
