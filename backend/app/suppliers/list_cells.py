@@ -3,7 +3,8 @@ and :mod:`app.suppliers.list_import`, so the count-only run and the apply read a
 
 - **Bank details** (:func:`bank_details`): never stored, shown or logged. A cell with an IBAN, or a bank word next
   to an account number or a SWIFT / BIC code, is dropped whole and its column is named (never its text). Letters 5
-  and 6 of a code are a country, so "BANK TRANSFER" in capitals holds none. In a payment column a long number alone is
+  and 6 of a code are a country, so "BANK TRANSFER" in capitals holds none. A season or a date ("2026-2027") that
+  stands alone is no account number. In a payment column a long number alone is
   enough. A street such as "Bank Road" in an address is not a bank word. The tax code, the names a row is found by and
   the document link are not checked: a VAT number has the shape of an IBAN.
 - **Website** (:func:`website`): the first web address in the cell (one with a scheme first, then ``www.``); ``https://``
@@ -29,6 +30,10 @@ BANK_WORD = re.compile(
     r"\b(iban|swift|bic|bank|account (no|number)|acct|a/c|beneficiary|stk|so tai khoan|số tài khoản)\b", re.I
 )
 ACCOUNT_NO = re.compile(r"\d(?:[ .-]?\d){5,}")  # six digits or more, single separators allowed
+_DAY, _MONTH = r"(?:0?[1-9]|[12]\d|3[01])", r"(?:0?[1-9]|1[0-2])"
+DATES = re.compile(  # "2026-2027", "2026-27", "2027-01-31", "31.01.2027" standing alone: a season or a date, no account
+    rf"(?<!\d)(?<!\d[ .-])(?:20\d\d ?- ?(?:20)?\d\d|20\d\d-{_MONTH}-{_DAY}|{_DAY}([.-]){_MONTH}\1 ?20\d\d)(?![ .-]?\d)"
+)
 SWIFT = re.compile(r"\b[A-Z]{4}([A-Z]{2})[A-Z0-9]{2}(?:[A-Z0-9]{3})?\b")
 SWIFT_COUNTRIES = frozenset(  # ISO 3166-1 alpha-2, and XK as SWIFT uses it: letters 5 and 6 of a code
     "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ "
@@ -83,7 +88,9 @@ def _swift(text: str) -> bool:
 
 def looks_like_bank(text: str) -> bool:
     """An IBAN anywhere, or a bank word next to an account number or a SWIFT / BIC code."""
-    return bool(IBAN.search(text) or (BANK_WORD.search(text) and (ACCOUNT_NO.search(text) or _swift(text))))
+    return bool(
+        IBAN.search(text) or (BANK_WORD.search(text) and (ACCOUNT_NO.search(DATES.sub(" ", text)) or _swift(text)))
+    )
 
 
 def bank_details(column: str, text: str) -> bool:

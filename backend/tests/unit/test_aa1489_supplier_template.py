@@ -240,7 +240,9 @@ def test_the_note_names_the_cells_with_bank_details_and_never_shows_them() -> No
      ("tax_code", "VN0123456789012"), ("contact_phone", "+84 912 345 678"), ("terms_method", "Bank transfer"),
      ("terms_method", "BANK TRANSFER"), ("terms_note", "30% by BANK TRANSFER"),
      ("internal_notes", "BANK TRANSFER ONLY"),
-     ("terms_note", "DEPOSITS BY BANK TRANSFER, CUSTOMER PAYS THE FEE")],
+     ("terms_note", "DEPOSITS BY BANK TRANSFER, CUSTOMER PAYS THE FEE"),
+     ("terms_note", "Bank draft or SWIFT transfer; rates 2026-2027"), ("terms_note", "bank transfer, season 2026-27"),
+     ("terms_note", "bank transfer before 2027-01-31"), ("internal_notes", "bank transfer by 31.01.2027.")],
 )  # fmt: skip
 def test_ordinary_cells_are_not_bank_details(column: str, text: str) -> None:
     assert not lc.bank_details(column, text)
@@ -250,7 +252,8 @@ def test_ordinary_cells_are_not_bank_details(column: str, text: str) -> None:
 @pytest.mark.parametrize(
     "text",
     ["BANK TRANSFER ZZQAVN22", "BANK TRANSFER TO ZZQAVNQX", "Swift ZZQAVNQXZZZ", "BANK TRANSFER 5550001112223",
-     "bank transfer to 555 000 1112"],
+     "bank transfer to 555 000 1112", "bank transfer to 2026-2027-5550", "bank transfer to 555 2026-2027",
+     "bank transfer to 2026-2027 555", "bank transfer 2026-2027, account 5550001112", "bank acct 20262027"],
 )  # fmt: skip
 def test_a_code_or_an_account_next_to_the_words_bank_transfer_is_still_dropped(column: str, text: str) -> None:
     assert lc.bank_details(column, text)
