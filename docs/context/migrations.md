@@ -70,7 +70,7 @@ approve rows on `/pricing/rules` (`POST /booking/pricing/rules|fx-rates`, `POST 
 
 ### `bk-008` (AA-822 wave 2a, needs `bk-001`, `bk-003`, `bk-005` only)
 
-`suppliers` (code `SUP-000123`, `company_name`, `categories[]` from hotel / transport / guide / entrance / activity /
+`suppliers` (code `SUP-000123`, a test supplier `TEST-000012`: bk-115; `company_name`, `categories[]` from hotel / transport / guide / entrance / activity /
 meal (Q20), website, `internal_notes` (staff only), contact name / title / e-mail / phone, address, region, postal
 code, `destination_id` = a CIS `catalog.v_destination` id checked by the API (no FK across schemas), `country_code` →
 `countries`, status `active|inactive`; unique on lower(name) + country). `supplier_contracts` (title, supplier
@@ -1134,3 +1134,17 @@ trigger change, no personal data.
 A **contract** file (MIG-4) no code waits for: readiness is not raised. `booking.countries` gains AE United Arab Emirates
 and MV Maldives, active, under the CIS names, so the DMC list import and every form that names a country can use them.
 An existing row keeps its values. No table, grant or trigger change, no personal data.
+
+### `bk-115` (AA-1489: test suppliers get TEST- codes, real ones are numbered from SUP-000001 — needs `bk-008`, `bk-065`, `bk-100`)
+
+A **contract** file (MIG-4) no code waits for: readiness is not raised, but the code that accepts both series must be
+deployed first. `booking.is_test_supplier_name(text)` (the name starts with SYNTHETIC or ZZ) is read once, when a
+supplier is created without a code: trigger `suppliers_code` gives it the next `TEST-` number
+(`supplier_test_code_seq`) or `SUP-` number (`supplier_code_seq`); the column default of bk-008 is gone. For the
+application role `code` and `former_code` never change, and a rename does not move a supplier to the other series.
+
+The renumbering, once: a test supplier keeps its digits (`SUP-000019` is `TEST-000019`), the others become `SUP-000001`,
+`SUP-000002`, ... in their old order. `suppliers.former_code` (unique, NULL for a supplier created later) is the
+old-to-new list. Ids, links, status and `updated_at` stay, so an import batch loaded before can still be undone. The
+finding keys `N3:supplier:<code>` of the sale exceptions still in force follow; audit rows, import changes and
+snapshots keep the old codes. No new table, no personal data.
