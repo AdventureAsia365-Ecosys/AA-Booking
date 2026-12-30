@@ -46,6 +46,7 @@ from app.b2b import agency_pricing, assortment, dmc_choice, tariff
 from app.b2b.errors import B2BError
 from app.catalog import tour_dmc_suggest
 from app.errors import Invalid, NotFound, Unavailable
+from app.suppliers import code_series
 
 router = APIRouter(prefix="/booking/pricing", tags=["pricing"])
 
@@ -318,7 +319,7 @@ async def set_tour_dmcs(
 
 @router.get("/tour-dmc-suggestions")
 async def list_tour_dmc_suggestions(
-    _: CanPrice,
+    staff: CanPrice,
     pool: Pool,
     state: Literal["pending", "set", "none"] | None = None,
     source_id: Annotated[str | None, Query(min_length=1, max_length=128)] = None,
@@ -326,7 +327,7 @@ async def list_tour_dmc_suggestions(
     """Every CIS trip plan (or one tour, ``source_id``: AA-1455): its supplier now, the suggested DMC and why
     (``cis_link``, ``merged_from_hidden``)."""
     async with pool.acquire() as conn:
-        return await tour_dmc_suggest.suggestions(conn, state, source_id)
+        return await tour_dmc_suggest.suggestions(conn, state, source_id, include_test=code_series.sees(staff))
 
 
 @router.post("/tour-dmc-suggestions/confirm")

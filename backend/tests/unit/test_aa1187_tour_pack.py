@@ -241,6 +241,7 @@ def test_template_round_trip_keeps_the_pack_values() -> None:
         "Departures",
         "Room boards",
         "Departure meeting",
+        "Supplier code series",
     ]
     assert wb["Departure meeting"]["D2"].number_format == "hh:mm"
     sheets = pi.parse(data)
@@ -280,6 +281,7 @@ def _now(**over: Any) -> dict[str, Any]:
         "id": "p-1",
         "supplier_id": "s-1",
         "supplier_code": "SUP-000101",
+        "supplier_name": "Amber Quay Travel",
         "default_channel": "b2b",
         "trip_style": "Small  group",
         "child_age_max": 11,
@@ -290,9 +292,9 @@ def _now(**over: Any) -> dict[str, Any]:
 
 
 SUPPLIERS = [
-    {"code": "SUP-000101", "id": "s-1", "status": "active"},
-    {"code": "SUP-000102", "id": "s-2", "status": "active"},
-    {"code": "SUP-000103", "id": "s-3", "status": "inactive"},
+    {"code": "SUP-000101", "id": "s-1", "company_name": "Amber Quay Travel", "status": "active"},
+    {"code": "SUP-000102", "id": "s-2", "company_name": "Birch Lagoon Tours", "status": "active"},
+    {"code": "SUP-000103", "id": "s-3", "company_name": "Cedar Shoal Trips", "status": "inactive"},
 ]
 
 

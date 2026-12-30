@@ -36,6 +36,7 @@ from app.auth.staff import Staff, get_pool, require
 from app.errors import Invalid
 from app.routers.trip_cases import Email
 from app.suppliers import (
+    code_series,
     contract_tiers,
     hiding,
     list_batches,
@@ -222,13 +223,14 @@ async def list_suppliers(
             approvable_bank=bank == "pending",
             hidden=hidden,
             serves=serves,
+            include_test=code_series.sees(staff),
         )
 
 
 @router.get("/suppliers/summary")
-async def supplier_summary(_: CanRead, pool: Pool) -> dict[str, Any]:
+async def supplier_summary(staff: CanRead, pool: Pool) -> dict[str, Any]:
     async with pool.acquire() as conn:
-        return await service.summary(conn)
+        return await service.summary(conn, include_test=code_series.sees(staff))
 
 
 @router.post("/suppliers", status_code=201)
@@ -306,7 +308,7 @@ async def create_contract(body: NewContract, supplier_ref: SupplierRef, staff: C
 # Before /contracts/{contract_id}, so the path is not read as a contract id.
 @router.get("/contracts/without-cancellation-tiers")
 async def contracts_without_tiers(
-    _: CanRead,
+    staff: CanRead,
     pool: Pool,
     supplier: Annotated[
         str | None, Query(min_length=1, max_length=64, description="Only this supplier's contracts (UUID or code)")
@@ -315,7 +317,7 @@ async def contracts_without_tiers(
     """AA-1486: the published contracts not yet ended that have no cancellation tiers, with the reason given at
     publish (null for one published before a reason was asked)."""
     async with pool.acquire() as conn:
-        return await contract_tiers.published_without(conn, supplier=supplier)
+        return await contract_tiers.published_without(conn, supplier=supplier, include_test=code_series.sees(staff))
 
 
 @router.get("/contracts/{contract_id}")
@@ -448,7 +450,7 @@ async def import_supplier_pack(
 
 
 class SupplierListExpect(BaseModel):
-    """What the confirmation dialog showed for one row (the bucket, the diff as field:kind, the codes to hide)."""
+    """What the confirmation dialog showed for one row (the bucket, the diff as field:kind, the ids to hide)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -486,10 +488,12 @@ class SupplierListUpload(RateSheetUpload):
 
 
 @router.get("/supplier-lists/template")
-async def supplier_list_template(_: CanRead) -> Response:
-    """The blank DMC list: one header row, one EXAMPLE row and the hidden template version."""
+async def supplier_list_template(_: CanRead, pool: Pool) -> Response:
+    """The blank DMC list: one header row, one EXAMPLE row, the hidden template version and supplier code series."""
+    async with pool.acquire() as conn:
+        series = await code_series.series(conn)
     return Response(
-        content=list_sheet.template(),
+        content=list_sheet.template(series),
         media_type=XLSX,
         headers={"Content-Disposition": 'attachment; filename="aa-dmc-list-template.xlsx"'},
     )

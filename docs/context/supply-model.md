@@ -287,7 +287,8 @@ download the blank pack, Check, Import, a results table), `supply.write`.
   the bk-064 `writers` as they were), so the importer never activates it (403 `maker_checker`, left out of
   `approvable=me`), except the business owner, flagged. Publishing the contract stays the second person's step. So
   the second person approves two things: the supplier and the contract.
-- **Re-import (idempotent)**: supplier by `Supplier code`, else name + country; pending = the file's values replace its
+- **Re-import (idempotent)**: supplier by `Supplier code` (AA-1489: refused when the company
+  name is clearly another, `supplier_name_mismatch`), else name + country; pending = the file's values replace its
   data, active = never changed (notes list the differences), inactive = refused. Hotel by `AA hotel code`, else the
   supplier's Hotel code on its DMC link, else created (hotel-master duplicate check; `Not a duplicate because` for a
   near one); an existing hotel's facts are never changed, its link takes the file's code and preferred flag (a
@@ -310,6 +311,24 @@ download the blank pack, Check, Import, a results table), `supply.write`.
   `SYNTHETIC` is not a marker: the Dev E2E maker's real rows start with it.
 - E2E sessions: the pack route is not on the E2E write allow-list (403 `e2e_read_only`); the live import is a
   person's step.
+
+## Test suppliers (AA-1489, bk-115; tech lead 30/12/2026)
+
+- A supplier's code says what it is: `TEST-000019` belongs to a test run (its name started with SYNTHETIC or ZZ when it
+  was created), `SUP-000001` is a real company. The database gives the code at the insert; it never changes afterwards.
+- `app/suppliers/code_series.py` is the one rule. `sees(reader)` is true for an E2E identity only: a staff member, an
+  administrator too, meets no test supplier in the supplier list, its counts, the approval queues, My work, the expiring
+  contracts (also not in their notification and e-mail), the contracts without cancellation tiers, the supply / activity / departure pickers, the component and
+  DMC suggestions, the alternatives after a decline, the price workbook's code list and the DMC list's duplicate check.
+- Opening one by its id or code, and every record that names one, still works. **A new read that lists or offers
+  suppliers takes `include_test` and passes `code_series.sees(staff)`.**
+- It is not `hidden_at`: a hidden supplier leaves the pickers of the runs too.
+- `suppliers.former_code` holds the code from before the renumbering. An old code can be another company's code today, so
+  an import never trusts a code alone: the price workbook carries its code series (`docs/context/pricing.md`), the DMC
+  list and the supplier pack compare the company name and country (`list_match.same_company`,
+  `supplier_name_match_pct`; another country is a mismatch when a supplier there has the name). The DMC list template
+  carries the series too: a code in Replaces from another series is a row problem, exact names always work, and a count
+  is compared with its apply by supplier id.
 
 ## The real DMC list (AA-1430, bk-100; tech lead 17/12: old DMCs hidden, never deleted)
 
@@ -341,7 +360,8 @@ download the blank pack, Check, Import, a results table), `supply.write`.
     policy `supplier_free_mail_domains`), cleaned name (accents, case, punctuation, Co. / Ltd / JSC / Travel / Tours
     dropped) + country. One supplier on a key = `matched`; several, or only names at least `supplier_name_match_pct`
     similar = `possible_duplicate` with candidates the person resolves (`match`: `new` or a candidate's code); never
-    merged on its own. Both thresholds are Pricing > Policy parameters (section hotels), never code constants.
+    merged on its own. A Supplier code whose company has a clearly different name is a `possible_duplicate` too
+    (AA-1489), and what a row hides or re-points is shown with its company name (`names`). Both thresholds are Pricing > Policy parameters (section hotels), never code constants.
   - Rows sort into new / matched / unchanged / possible_duplicate / conflicting / invalid (a required field missing,
     a bad e-mail, phone or country: skipped with the reason; the drawer downloads them as a CSV error report). A
     matched row's `diff` lists each differing field, old -> new (`fill`, `add`, `replace`); a blank cell is never a

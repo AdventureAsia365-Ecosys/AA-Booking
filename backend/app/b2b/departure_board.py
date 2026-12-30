@@ -34,6 +34,7 @@ from app.b2b.allotments import state as allotment_state
 from app.catalog.destinations import CATALOG_ERRORS
 from app.errors import Invalid, NotFound
 from app.pricing import engine, repository
+from app.suppliers import code_series
 
 STATUSES = ("scheduled", "guaranteed", "cancelled")
 MAX_WINDOW = 400
@@ -332,7 +333,7 @@ async def detail(
     return {
         "departure": out,
         "agencies": agency_list,
-        "ops": await departure_ops.read_ops(conn, row["id"]),
+        "ops": await departure_ops.read_ops(conn, row["id"], include_test=code_series.sees(staff)),
         "fees": fees["items"],
         "fee_suggestions": suggestions,
         "price_adjustments": await price_adjustments.list_for_departure(conn, staff, row["id"]),

@@ -1,6 +1,7 @@
 """Cell readers of the price setup workbook (``app.catalog.price_import`` and its tour pack sheets,
 ``app.catalog.price_import_pack``): each takes one raw cell and returns the value, ``None`` for an empty cell, or
-raises ``ValueError`` with the message the row problem shows (``invalid_value``)."""
+raises ``ValueError`` with the message the row problem shows (``invalid_value``). At the end, what the
+export writes into a cell."""
 
 from __future__ import annotations
 
@@ -132,3 +133,21 @@ def _time(value: Any) -> time | None:
         except ValueError:
             continue
     raise ValueError("a time of day is expected (HH:MM, 24 h, e.g. 08:30)")
+
+
+# ── Written by the export ────────────────────────────────────────────────────
+
+
+def _yn(value: bool | None) -> str | None:
+    return None if value is None else ("yes" if value else "no")
+
+
+def _num(value: Any) -> Any:
+    return None if value is None else float(value) if isinstance(value, Decimal) else value
+
+
+def _as_text(cell: Any) -> None:
+    """A database text that starts like a formula stays text (openpyxl turns a str starting with "=" into a formula):
+    a string cell with Excel's quote prefix, the value unchanged (no "'" added, so the round trip still matches)."""
+    cell.data_type = "s"
+    cell.quotePrefix = True

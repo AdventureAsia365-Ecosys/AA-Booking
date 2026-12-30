@@ -54,6 +54,10 @@ export interface ListRow {
   replaces: string[];
   /** Suppliers hidden earlier that point to a replaced one: apply points them to the row's supplier. */
   repoints: string[];
+  /** The ids of the suppliers in `replaces` and `repoints` (a code can name another company after a renumbering). */
+  hide_ids: string[];
+  /** The company name of each code in `replaces` and `repoints`. */
+  names: Record<string, string>;
   /** The status as counted, before any decision (what the confirmation shows). */
   bucket: ListRowStatus;
   unhide: boolean;
@@ -87,7 +91,7 @@ export interface ListDecision {
   row: number;
   match?: string;
   update?: "all" | "skip" | string[];
-  /** What the confirmation showed; apply refuses (409, count again) when the row changed since. */
+  /** What the confirmation showed (`hides`: supplier ids); apply refuses (409, count again) when the row changed. */
   expect: { bucket: ListRowStatus; diff: string[]; hides: string[] };
 }
 

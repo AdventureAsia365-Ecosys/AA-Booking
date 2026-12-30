@@ -23,7 +23,7 @@ from typing import Any
 import asyncpg
 
 from app.errors import Invalid
-from app.suppliers import profile
+from app.suppliers import code_series, profile
 
 FIELDS = (
     "countries_served",
@@ -153,12 +153,15 @@ async def check(conn: asyncpg.Connection, values: dict[str, Any], current: dict[
         raise Invalid("unknown_country", f"not in the Booking country list: {', '.join(unknown)}")
 
 
-def filters(add: Any, where: list[str], *, hidden: str | None, serves: str | None) -> None:
-    """``hidden`` exclude (default) | include | only; ``serves``: suppliers whose own or served countries include it."""
+def filters(add: Any, where: list[str], *, hidden: str | None, serves: str | None, include_test: bool = False) -> None:
+    """``hidden`` exclude (default) | include | only; ``serves``: suppliers whose own or served countries include it;
+    ``include_test``: the reader works with test suppliers (:func:`app.suppliers.code_series.sees`)."""
     key = hidden or "exclude"
     if key not in HIDDEN_FILTERS:
         raise Invalid("unknown_hidden", "hidden must be exclude, include or only")
     if HIDDEN_FILTERS[key]:
         where.append(HIDDEN_FILTERS[key])
+    if not include_test:
+        where.append(code_series.REAL)
     if serves:
         add("(s.country_code = {p} OR s.countries_served @> ARRAY[{p}]::text[])", serves.strip().upper())

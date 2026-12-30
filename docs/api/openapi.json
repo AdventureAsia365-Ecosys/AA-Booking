@@ -16382,7 +16382,7 @@
       },
       "SupplierListExpect": {
         "additionalProperties": false,
-        "description": "What the confirmation dialog showed for one row (the bucket, the diff as field:kind, the codes to hide).",
+        "description": "What the confirmation dialog showed for one row (the bucket, the diff as field:kind, the ids to hide).",
         "properties": {
           "bucket": {
             "enum": [
@@ -41841,7 +41841,7 @@
     },
     "/booking/supplier-lists/template": {
       "get": {
-        "description": "The blank DMC list: one header row, one EXAMPLE row and the hidden template version.",
+        "description": "The blank DMC list: one header row, one EXAMPLE row, the hidden template version and supplier code series.",
         "operationId": "supplier_list_template_booking_supplier_lists_template_get",
         "responses": {
           "200": {

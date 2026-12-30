@@ -25,6 +25,7 @@ import pytest
 import pytest_asyncio
 
 from app.auth import e2e_staff
+from app.auth.pilot_fence import E2E_MAIL_DOMAIN
 from app.auth.staff import Staff
 from app.catalog import liveness
 from app.catalog import tour_dmc_suggest as sug
@@ -37,6 +38,7 @@ CIS_557_COLUMNS = "source_system text, source_id text, supplier_id uuid, updated
 TAG = "it-1469"
 MAKER_KEY, OTHER_KEY = "it-1469-maker", "it-1469-other"
 STAFF = Staff("it-1469-admin", None, "Invented Admin", "admin", True, None)
+E2E_STAFF = Staff(STAFF.cis_user_id, f"e2e-any@{E2E_MAIL_DOMAIN}", "Invented E2E", "admin", True, None)
 TODAY = date(2027, 3, 1)
 TOURS = {
     "syn_real": "33333333-1469-4000-8000-000000000001",  # synthetic package, CIS links the real DMC
@@ -144,7 +146,7 @@ async def _suppliers(conn: asyncpg.Connection) -> dict[str, str | None]:
 async def test_confirm_never_crosses_the_synthetic_fence(seeded: tuple[Any, dict[str, Any]]) -> None:
     booking, s = seeded
     async with booking.transaction():
-        out = await sug.confirm(booking, STAFF, None, TODAY)
+        out = await sug.confirm(booking, E2E_STAFF, None, TODAY)  # AA-1489: only an E2E identity is offered both kinds
     ours = {r["source_id"]: (r["outcome"], r.get("reason")) for r in out["results"] if r["source_id"] in TOURS.values()}
     assert ours == {
         TOURS["syn_real"]: ("skipped", sug.SYNTHETIC_PLAN_REAL_DMC),

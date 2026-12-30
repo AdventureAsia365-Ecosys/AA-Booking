@@ -16,7 +16,7 @@ function fakeAccessToken(): string {
 
 const ROW = {
   country_code: "VN", supplier_code: null, matched_by: null, changes: [], diff: [], candidates: [], resolution: null,
-  problems: [], notes: [], note_lines: [], create_blocked: null, replaces: [], repoints: [], unhide: false, action: "none", written: [],
+  problems: [], notes: [], note_lines: [], create_blocked: null, replaces: [], repoints: [], hide_ids: [], names: {}, unhide: false, action: "none", written: [],
 };
 const TERMS = "Payment terms (DMC list): deposit 30%; balance 30 days before arrival; basis Deposit, then the balance; method Bank transfer; note in USD";
 const NO_CATEGORY = "Categories is blank: a new supplier needs at least one category";

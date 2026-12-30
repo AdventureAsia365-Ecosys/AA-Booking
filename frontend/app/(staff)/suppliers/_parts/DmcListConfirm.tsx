@@ -7,7 +7,7 @@
 
 import type { Dispatch, SetStateAction } from "react";
 import type { ListDiff, ListRow } from "@/lib/api/supplierList";
-import type { Choices, RowChoice } from "@/lib/dmcList";
+import { withNames, type Choices, type RowChoice } from "@/lib/dmcList";
 import { Button, Checkbox, LightTable, Modal, Pill, Radio, type LightColumn } from "@/ui";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
@@ -54,7 +54,7 @@ function HidesLine({ row }: { row: ListRow }) {
   if (!row.replaces.length && !row.repoints.length) return null;
   return (
     <span className="break-words text-xs text-muted">
-      {[row.replaces.length ? t("hides {0}", row.replaces.join(", ")) : null, row.repoints.length ? t("re-points {0}", row.repoints.join(", ")) : null]
+      {[row.replaces.length ? t("hides {0}", withNames(row, row.replaces)) : null, row.repoints.length ? t("re-points {0}", withNames(row, row.repoints)) : null]
         .filter(Boolean)
         .join(" · ")}
     </span>
