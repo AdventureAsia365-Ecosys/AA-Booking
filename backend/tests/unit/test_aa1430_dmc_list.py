@@ -14,7 +14,7 @@ from openpyxl import Workbook, load_workbook
 
 from app.auth.staff import Staff
 from app.errors import Invalid, ServiceError
-from app.suppliers import hiding
+from app.suppliers import code_series, hiding
 from app.suppliers import list_fields as lf
 from app.suppliers import list_import as li
 from app.suppliers import list_match as lm
@@ -28,6 +28,7 @@ def _book(
     head: tuple[str, ...] = HEAD,
     title: str = "DMC list",
     version: int | None = ls.TEMPLATE_VERSION,
+    series: str | None = None,
 ) -> bytes:
     wb = Workbook()
     ws = wb.active
@@ -40,6 +41,8 @@ def _book(
         mark = wb.create_sheet(ls.TEMPLATE_SHEET)
         mark.append([ls.TEMPLATE_MARK, version])
         mark.sheet_state = "hidden"
+    if series is not None:  # AA-1489: which numbering the file's supplier codes belong to
+        code_series.mark(wb, series)
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
@@ -281,7 +284,7 @@ def test_a_code_whose_supplier_has_another_name_waits_for_the_person() -> None:
     [row] = _sort(_ctx(other, right), [line])
     assert row["status"] == "possible_duplicate" and row["supplier_code"] is None and row["diff"] == []
     assert [c["code"] for c in row["candidates"]] == ["SUP-000004", "SUP-000021"]
-    assert "SUP-000021 is Granite Bay Holidays, not Willow Creek DMC" in row["notes"][0]
+    assert "SUP-000021 is Granite Bay Holidays (VN), not Willow Creek DMC (VN)" in row["notes"][0]
     [unsaved] = results = li.classify(_ctx(other, right), ls.parse(_book([line]), 100))
     li.plan(results, {})
     assert unsaved.action == "none" and unsaved.writes == {}  # nothing is filled in on the wrong company

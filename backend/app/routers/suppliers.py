@@ -450,7 +450,7 @@ async def import_supplier_pack(
 
 
 class SupplierListExpect(BaseModel):
-    """What the confirmation dialog showed for one row (the bucket, the diff as field:kind, the codes to hide)."""
+    """What the confirmation dialog showed for one row (the bucket, the diff as field:kind, the ids to hide)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -488,10 +488,12 @@ class SupplierListUpload(RateSheetUpload):
 
 
 @router.get("/supplier-lists/template")
-async def supplier_list_template(_: CanRead) -> Response:
-    """The blank DMC list: one header row, one EXAMPLE row and the hidden template version."""
+async def supplier_list_template(_: CanRead, pool: Pool) -> Response:
+    """The blank DMC list: one header row, one EXAMPLE row, the hidden template version and supplier code series."""
+    async with pool.acquire() as conn:
+        series = await code_series.series(conn)
     return Response(
-        content=list_sheet.template(),
+        content=list_sheet.template(series),
         media_type=XLSX,
         headers={"Content-Disposition": 'attachment; filename="aa-dmc-list-template.xlsx"'},
     )

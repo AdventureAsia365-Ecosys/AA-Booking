@@ -27,6 +27,9 @@ Document link, Tax code and Legal entity (the tax code is the first duplicate ke
 exact names of the old suppliers this row replaces, ``;`` between them: they are hidden and mapped to it). A cell
 longer than the supplier form allows is a row problem.
 
+Hidden sheet ``Supplier code series`` (AA-1489, :mod:`app.suppliers.code_series`): the numbering the file's supplier
+codes belong to; a file without it was made before bk-115. The Replaces codes of another series are refused.
+
 Upload safety is the rate sheet's (:func:`app.supply.rate_sheet._open`: size limits, read-only, values only, no
 formula, no macro) and every text cell is cleaned (:func:`app.supply.rate_sheet_cells.clean_cell`). Rows count against
 the pricing policy ``rate_sheet_max_rows`` (the cap of every Booking sheet import; 422 ``supplier_list_too_many_rows``),
@@ -43,7 +46,7 @@ from typing import Any
 from openpyxl import Workbook
 
 from app.errors import Invalid
-from app.suppliers import list_cells
+from app.suppliers import code_series, list_cells
 from app.supply import rate_sheet
 from app.supply.rate_sheet_cells import _key, clean_cell, skip_row
 
@@ -134,6 +137,7 @@ class Sheet:
     ignored_headers: list[str] = field(default_factory=list)
     bank_headers: list[str] = field(default_factory=list)
     skipped: int = 0
+    code_series: str = code_series.FIRST  # AA-1489: which numbering the file's supplier codes belong to
 
 
 def _items(value: Any, sep: re.Pattern[str]) -> list[str]:
@@ -253,6 +257,11 @@ def _version(book: Any) -> int | None:
     return None
 
 
+def _code_series(book: Any) -> str:
+    marks = [ws for ws in book.worksheets if _key(ws.title) == _key(code_series.SERIES_SHEET)]
+    return code_series.read_mark(marks[0]) if marks else code_series.FIRST
+
+
 def check_template(version: int | None, columns: dict[int, str]) -> None:
     """422 ``supplier_list_template`` before any row is read: a missing required column or another template version."""
     missing = [label for name, label in REQUIRED.items() if name not in columns.values()]
@@ -273,7 +282,7 @@ def parse(data: bytes, max_rows: int) -> Sheet:
     book = rate_sheet._open(data)
     try:
         ws = _worksheet(book)
-        sheet = Sheet()
+        sheet = Sheet(code_series=_code_series(book))
         lines = ws.iter_rows(min_row=1, max_row=2 * max_rows + 1, max_col=MAX_COLUMNS, values_only=True)
         header = next(lines, None)
         if header is None:
@@ -292,8 +301,9 @@ def parse(data: bytes, max_rows: int) -> Sheet:
         book.close()
 
 
-def template() -> bytes:
-    """The blank DMC list: the header row, one EXAMPLE row (skipped on import) and the hidden version sheet."""
+def template(series: str = code_series.FIRST) -> bytes:
+    """The blank DMC list: the header row, one EXAMPLE row (skipped on import) and the hidden sheets with the version
+    and the supplier code series (``series``: the database's)."""
     book = Workbook()
     ws = book.active
     ws.title = SHEET
@@ -302,6 +312,7 @@ def template() -> bytes:
     mark = book.create_sheet(TEMPLATE_SHEET)
     mark.append([TEMPLATE_MARK, TEMPLATE_VERSION])
     mark.sheet_state = "hidden"
+    code_series.mark(book, series)
     out = io.BytesIO()
     book.save(out)
     return out.getvalue()

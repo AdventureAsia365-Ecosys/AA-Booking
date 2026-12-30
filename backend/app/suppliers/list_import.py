@@ -13,8 +13,9 @@ columns never read) and sorts every row:
   its own: without a decision apply skips it. ``create_blocked`` says why ``new`` cannot be chosen (AA-1489: no
   category, or a supplier, hidden ones included, already has the same name and country); chosen anyway, the row is
   invalid in the count and in the load alike, and the other rows still load.
-  A Supplier code whose company has a clearly different name (under ``supplier_name_match_pct``, AA-1489: codes were
-  renumbered by bk-115) waits the same way, with the suppliers the row's own keys find and the one the code names.
+  A Supplier code of another company (AA-1489: codes were renumbered by bk-115) waits the same way, with the suppliers
+  the row's own keys find and the one the code names: a clearly different name (under ``supplier_name_match_pct``), or
+  another country while a supplier in the row's country has the name (:func:`app.suppliers.list_match.same_company`).
 - ``conflicting``: the row repeats another, matches a hidden supplier that names no replacement, or its Replaces
   column makes a chain with another row. Apply skips it; the list shows why.
 - ``invalid``: a problem in the row itself (a required field missing, a bad e-mail, phone or country, an unknown
@@ -26,7 +27,8 @@ supplier: ``all`` (every diff field), a list of fields (only those) or ``skip`` 
 Without an ``update`` a matched row writes only its ``fill`` and ``add`` fields: a stored value is replaced only when
 the person chose it. A hidden supplier with a replacement is matched through to it (old name -> new). The Replaces
 column hides the named old suppliers and maps them to the row's supplier (:mod:`app.suppliers.hiding`), re-pointing
-suppliers hidden earlier that point to a replaced one; never deleted.
+suppliers hidden earlier that point to a replaced one; never deleted. It takes exact company names, and codes only when
+the file's code series is the database's (AA-1489): an older code can be another company's today.
 
 The count-only run writes nothing and returns the file's sha256; apply needs it back (``expected_sha256``, 409
 ``supplier_list_changed``), and only ``supply.write`` (operations and admin) applies (403 ``forbidden``); a reader
@@ -39,10 +41,11 @@ Place, the payment columns and a website remark become labelled lines of the sup
 :mod:`app.suppliers.list_cells`): the profile takes no payment terms since AA-1362, and the list names no contract.
 
 Consent (review 18/12): the drawer sends one decision per row with what it showed (``expect``: the bucket, the diff
-fields with their kind, the suppliers to hide or re-point) and the explicit field list. Apply re-sorts the file on
-suppliers locked ``FOR UPDATE`` and refuses (409 ``supplier_list_changed_since_count``: count again) a row whose bucket,
-diff or hides differ from what was shown. A hidden supplier without a replacement that a row matches exactly is
-offered as a candidate: linking the row shows it again (one ``hidden`` change row, undone like the others).
+fields with their kind, the ids of the suppliers to hide or re-point: a code can change company) and the explicit
+field list. Apply re-sorts the file on suppliers locked ``FOR UPDATE`` and refuses (409
+``supplier_list_changed_since_count``: count again) a row whose bucket, diff or hides differ from what was shown. A
+hidden supplier without a replacement that a row matches exactly is offered as a candidate: linking the row shows it
+again (one ``hidden`` change row, undone like the others).
 """
 
 from __future__ import annotations
@@ -64,6 +67,10 @@ OPTION_FIELDS = {"lead_source": "lead_source", "contact_stage": "contact_stage"}
 TERMS_FIELDS = {"terms_basis": "terms_basis", "terms_method": "terms_method"}
 LINE_FIELDS = ("place", "deposit", "balance", "terms_note", "website_remark")  # kept as lines of the notes
 NO_CATEGORY = "Categories is blank: a new supplier needs at least one category"
+OLD_REPLACES = (  # one fixed text: the drawer shows it in Vietnamese too
+    "Replaces: a supplier code from an older template can be another company today. Write the company name, or use a"
+    " new blank template with the code the supplier has now"
+)
 NEVER_DIFF = ("company_name", "internal_notes")  # the import never renames a supplier; notes: _merge_notes
 STATUSES = ("new", "matched", "unchanged", "possible_duplicate", "conflicting", "invalid")
 HIDE_KEYS = ("hidden_at", "hidden_by", "hidden_reason", "merged_into")
@@ -82,6 +89,7 @@ class Context:
     by_id: dict[str, dict[str, Any]] = field(default_factory=dict)
     labels: dict[str, dict[str, str]] = field(default_factory=dict)  # kind -> code -> English label
     include_test: bool = False  # AA-1489: else a row meets a test supplier only by its code
+    code_series: str = code_series.FIRST  # AA-1489: the numbering of the database's supplier codes
     index: list_match.Index = field(init=False)
     taken: dict[tuple[str, str | None], str] = field(init=False)  # the suppliers_name_country_uq key -> code
 
@@ -125,13 +133,18 @@ class Result:
         return "possible_duplicate" if self.candidates and resolvable else self.status
 
     def shown(self) -> dict[str, Any]:
-        """What the confirmation dialog shows for the row (compared with the decision's ``expect`` at apply)."""
+        """What the confirmation dialog shows for the row (compared with the decision's ``expect`` at apply). The
+        suppliers to hide are named by id: a code can name another company after a renumbering (AA-1489)."""
         diff = sorted(f"{d['field']}:{d['kind']}" for d in self.diff) if self.bucket == "matched" else []
         return {
             "bucket": self.bucket,
             "diff": diff,
-            "hides": sorted(s["code"] for s in [*self.replaces, *self.repoints]),
+            "hides": self.hide_ids,
         }
+
+    @property
+    def hide_ids(self) -> list[str]:
+        return sorted(s["id"] for s in [*self.replaces, *self.repoints])
 
     @property
     def changes(self) -> dict[str, Any]:
@@ -156,6 +169,7 @@ class Result:
             "replaces": [s["code"] for s in self.replaces],
             "repoints": [s["code"] for s in self.repoints],
             "names": {s["code"]: s["company_name"] for s in [*self.replaces, *self.repoints]},
+            "hide_ids": self.hide_ids,
             "bucket": self.bucket,
             "unhide": self.unhide,
             "action": self.action,
@@ -184,7 +198,8 @@ async def context(conn: asyncpg.Connection, *, lock: bool = False, include_test:
     sql = f"SELECT {service.SUPPLIER_COLUMNS} FROM {service.SUPPLIER_FROM} ORDER BY s.id"  # noqa: S608 — constants
     rows = await conn.fetch(sql + (" FOR UPDATE OF s" if lock else ""))
     stored, cfg = [service._row(r) for r in rows], await list_match.settings(conn)
-    return Context(options, countries, stored, cfg, labels=labels, include_test=include_test)
+    numbering = await code_series.series(conn)  # after the codes: a renumbering in between refuses, never mixes
+    return Context(options, countries, stored, cfg, labels=labels, include_test=include_test, code_series=numbering)
 
 
 def _country(ctx: Context, value: str, result: Result, column: str) -> str | None:
@@ -344,20 +359,21 @@ def _by_code(ctx: Context, code: str, result: Result) -> dict[str, Any] | None:
 
 def _names_another(ctx: Context, named: dict[str, Any], result: Result) -> bool:
     """AA-1489: the row's company is not the one its code names (a code from before bk-115, a typing slip). The row
-    waits for the person: the suppliers its own keys find, then the one of the code. A hidden supplier without a
-    replacement waits for the person anyway (:func:`_follow`)."""
-    target = _follow(ctx, named, None)
-    if target is None or any(
-        list_match.same_company(result.company_name, s["company_name"], ctx.settings) for s in (named, target)
-    ):
+    waits for the person: the suppliers its own keys and name find, then the one of the code (a hidden one without a
+    replacement is offered to show again)."""
+    target = _follow(ctx, named, None) or named
+    name, country = result.company_name, result.payload.get("country_code")
+    known = ctx.index.suppliers
+    if any(list_match.same_company(name, country, s, known, ctx.settings) for s in (named, target)):
         return False
     result.notes.append(
-        f"Supplier code {named['code']} is {named['company_name']}, not {result.company_name}: link the row to the "
-        "right supplier, or create a new one"
+        f"Supplier code {named['code']} is {list_match.label(named['company_name'], named['country_code'])}, not "
+        f"{list_match.label(name, country)}: link the row to the right supplier, or create a new one"
     )
     _, hits = list_match.exact(ctx.index, result.payload, ctx.settings)
     found = [(s, list_match.score(ctx.index, result.payload, s)) for s in hits]
-    found = found or list_match.near(ctx.index, result.payload, ctx.settings)
+    shown = {s["id"] for s in hits}
+    found += [(s, pct) for s, pct in list_match.near(ctx.index, result.payload, ctx.settings) if s["id"] not in shown]
     shown = {s["id"] for s, _ in found}
     if target["id"] not in shown:
         own = list_match.similarity(
@@ -439,8 +455,12 @@ def _diff(ctx: Context, supplier: dict[str, Any], payload: dict[str, Any], resul
             result.diff.append({"field": column, "old": stored, "new": value, "kind": "replace"})
 
 
-def _replaces(ctx: Context, refs: list[str], result: Result) -> None:
+def _replaces(ctx: Context, refs: list[str], outdated: bool, result: Result) -> None:
+    """The suppliers the row replaces; ``outdated``: the file's codes are of another series, only names are taken."""
     target_id = result.supplier["id"] if result.supplier else None
+    if outdated and any(code_series.CODE_RE.fullmatch(ref.strip().upper()) for ref in refs):
+        result.problems.append(OLD_REPLACES)
+        return
     for ref in refs:
         found = [s for s in ctx.suppliers if s["code"] == ref.strip().upper() or _key(s["company_name"]) == _key(ref)]
         if len(found) != 1:
@@ -520,7 +540,9 @@ def _across_rows(ctx: Context, results: list[Result]) -> None:
                 r.notes.append(f"{hidden['code']} pointed to {old['code']}: it will point to the row's supplier")
 
 
-def _sort_row(ctx: Context, row: list_sheet.Row, decision: dict[str, Any], seen: dict[str, int]) -> Result:
+def _sort_row(
+    ctx: Context, row: list_sheet.Row, decision: dict[str, Any], seen: dict[str, int], outdated: bool
+) -> Result:
     result = Result(row.number, row.values.get("company_name"), problems=list(row.problems), notes=list(row.notes))
     if row.bank_ignored:
         result.notes.append(list_sheet.bank_note(row.bank_ignored))
@@ -531,7 +553,7 @@ def _sort_row(ctx: Context, row: list_sheet.Row, decision: dict[str, Any], seen:
         if result.supplier:
             _diff(ctx, result.supplier, result.payload, result)
         _merge_notes(result)
-        _replaces(ctx, row.values.get("replaces") or [], result)
+        _replaces(ctx, row.values.get("replaces") or [], outdated, result)
     _check_new(ctx, row.values, result)
     result.status = _status(result, seen)
     return result
@@ -543,7 +565,8 @@ def classify(ctx: Context, sheet: list_sheet.Sheet, decisions: dict[int, dict[st
     if unknown:
         raise Invalid("supplier_list_bad_decision", f"no supplier row {', '.join(map(str, unknown))} in the file")
     seen: dict[str, int] = {}
-    results = [_sort_row(ctx, row, decisions.get(row.number, {}), seen) for row in sheet.rows]
+    outdated = sheet.code_series != ctx.code_series
+    results = [_sort_row(ctx, row, decisions.get(row.number, {}), seen, outdated) for row in sheet.rows]
     _across_rows(ctx, results)
     return results
 

@@ -325,7 +325,10 @@ download the blank pack, Check, Import, a results table), `supply.write`.
 - It is not `hidden_at`: a hidden supplier leaves the pickers of the runs too.
 - `suppliers.former_code` holds the code from before the renumbering. An old code can be another company's code today, so
   an import never trusts a code alone: the price workbook carries its code series (`docs/context/pricing.md`), the DMC
-  list and the supplier pack compare the company name (`list_match.same_company`, `supplier_name_match_pct`).
+  list and the supplier pack compare the company name and country (`list_match.same_company`,
+  `supplier_name_match_pct`; another country is a mismatch when a supplier there has the name). The DMC list template
+  carries the series too: a code in Replaces from another series is a row problem, exact names always work, and a count
+  is compared with its apply by supplier id.
 
 ## The real DMC list (AA-1430, bk-100; tech lead 17/12: old DMCs hidden, never deleted)
 

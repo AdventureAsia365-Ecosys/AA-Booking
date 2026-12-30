@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { csvSafe, decisionsFrom, initialChoices, reportLines, rowsToConfirm, withNames } from "./dmcList.ts";
 
-const base = { company_name: "Lantern Trails", country_code: "VN", supplier_code: null, matched_by: null, changes: [], diff: [], candidates: [], resolution: null, problems: [], notes: [], note_lines: [], create_blocked: null, replaces: [], repoints: [], names: {}, unhide: false, action: "none", written: [] };
+const base = { company_name: "Lantern Trails", country_code: "VN", supplier_code: null, matched_by: null, changes: [], diff: [], candidates: [], resolution: null, problems: [], notes: [], note_lines: [], create_blocked: null, replaces: [], repoints: [], hide_ids: [], names: {}, unhide: false, action: "none", written: [] };
 const matched = {
   ...base,
   row: 2,
@@ -19,7 +19,7 @@ const matched = {
 };
 const dup = { ...base, row: 3, status: "possible_duplicate", bucket: "possible_duplicate", candidates: [{ code: "SUP-000009", company_name: "Lantern Trail", country_code: "VN", similarity: 91, by: "similar_name", hidden: false }] };
 const bad = { ...base, row: 4, status: "invalid", bucket: "invalid", company_name: "=HYPERLINK()", problems: ["Contact email: x is not an e-mail address"] };
-const fresh = { ...base, row: 5, status: "new", bucket: "new", replaces: ["SUP-000004"] };
+const fresh = { ...base, row: 5, status: "new", bucket: "new", replaces: ["SUP-000004"], repoints: ["SUP-000003"], hide_ids: ["id-b", "id-a"] };
 const shownMatched = { bucket: "matched", diff: ["contact_email:replace", "website:fill"], hides: [] };
 const shownDup = { bucket: "possible_duplicate", diff: [], hides: [] };
 
@@ -42,7 +42,7 @@ test("decisions: one per row, the explicit fields shown (never all alone), each 
     { row: 2, update: ["website"], expect: shownMatched },
     { row: 3, expect: shownDup },
     { row: 4, expect: { bucket: "invalid", diff: [], hides: [] } },
-    { row: 5, expect: { bucket: "new", diff: [], hides: ["SUP-000004"] } },
+    { row: 5, expect: { bucket: "new", diff: [], hides: ["id-a", "id-b"] } }, // ids, never codes: a code can change company
   ]);
   const all = { 2: { skip: false, fields: ["website", "contact_email"], match: "" }, 3: { skip: false, fields: [], match: "new" } };
   const [d2, d3] = decisionsFrom([matched, dup], all);

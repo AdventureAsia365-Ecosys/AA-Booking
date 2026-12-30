@@ -56,6 +56,10 @@ async def test_apply_reads_the_suppliers_locked() -> None:
             seen.append(sql)
             return []
 
+        async def fetchval(self, sql: str, *args: Any) -> Any:
+            seen.append(sql)
+            return True
+
     async def settings(conn: Any) -> lm.Settings:
         return lm.Settings(85, frozenset())
 
@@ -64,10 +68,11 @@ async def test_apply_reads_the_suppliers_locked() -> None:
     original = match_module.settings
     match_module.settings = settings  # type: ignore[assignment]
     try:
-        await li.context(Conn(), lock=True)  # type: ignore[arg-type]
+        ctx = await li.context(Conn(), lock=True)  # type: ignore[arg-type]
         await li.context(Conn())  # type: ignore[arg-type]
     finally:
         match_module.settings = original  # type: ignore[assignment]
+    assert ctx.code_series == "2" and "supplier_test_code_seq" in seen[-1]  # read after the codes (AA-1489)
     supplier_reads = [s for s in seen if "booking.suppliers s" in s]
     assert supplier_reads[0].endswith("ORDER BY s.id FOR UPDATE OF s") and "FOR UPDATE" not in supplier_reads[1]
     assert "updated_at > $2" in li.list_batches.CHANGED_SINCE and "audit_logs" in li.list_batches.CHANGED_SINCE

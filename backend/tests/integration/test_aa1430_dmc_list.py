@@ -27,7 +27,7 @@ from openpyxl import Workbook
 
 from app.b2b import departure_ops
 from app.db import Database
-from app.suppliers import list_sheet
+from app.suppliers import code_series, list_sheet
 from app.supply import template_lists
 from tests.integration.test_bk020_b2b import (  # noqa: F401 — fixtures admin, client are used by name
     MAKER,
@@ -48,9 +48,13 @@ HEAD = ("Supplier code", "Company name", "Country", "Countries served", "Source"
 
 
 def _upload(
-    rows: list[tuple[Any, ...]], head: tuple[str, ...] = HEAD, version: int | None = list_sheet.TEMPLATE_VERSION
+    rows: list[tuple[Any, ...]],
+    head: tuple[str, ...] = HEAD,
+    version: int | None = list_sheet.TEMPLATE_VERSION,
+    series: str = code_series.FIRST,
 ) -> dict[str, Any]:
-    """One file per call (openpyxl stamps the save time: two builds of the same rows differ in bytes)."""
+    """One file per call (openpyxl stamps the save time: two builds of the same rows differ in bytes). ``series``: the
+    database's, for a file with a code in Replaces (AA-1489: 2 once bk-115 is applied)."""
     wb = Workbook()
     ws = wb.active
     ws.title = "DMC list"
@@ -62,6 +66,7 @@ def _upload(
         mark = wb.create_sheet(list_sheet.TEMPLATE_SHEET)
         mark.append([list_sheet.TEMPLATE_MARK, version])
         mark.sheet_state = "hidden"
+    code_series.mark(wb, series)
     buf = io.BytesIO()
     wb.save(buf)
     return {"data_base64": base64.b64encode(buf.getvalue()).decode(), "filename": "dmc-list.xlsx"}
@@ -106,7 +111,7 @@ async def test_count_only_then_apply_hides_the_replaced_supplier(
         (None, "Lane Juniper Hills Travel", "VN", "KH", "existing", None, "desk@juniper.example"),
         (None, "Lane Nowhere Co", "QQ"),
     ]
-    upload = _upload(rows)
+    upload = _upload(rows, series=await code_series.series(admin))
     supplier_count = "SELECT count(*) FROM booking.suppliers"
     audit_count = "SELECT count(*) FROM booking.audit_logs"
     before = (await admin.fetchval(supplier_count), await admin.fetchval(audit_count))
@@ -231,7 +236,7 @@ async def test_count_only_sees_chains_and_apply_re_points_stored_links(
         (cc["code"], cc["company_name"], "VN", None, None, None, None, a["code"]),  # C replaces A: a chain
         (None, "Lane Maple Harbour DMC", "VN", None, None, None, None, e["code"]),  # E, which a hidden one points to
     ]
-    upload = _upload(rows)
+    upload = _upload(rows, series=await code_series.series(admin))
     counted = await _ok(await c.post("/supplier-lists", json=upload, headers=maker))
     assert [r["status"] for r in counted["rows"]] == ["matched", "conflicting", "new"]
     assert counted["counts"]["to_hide"] == 2 and pointer["code"] in counted["rows"][2]["notes"][0]
@@ -326,8 +331,8 @@ async def test_undo_hides_created_suppliers_and_shows_the_replaced_again(
     c, cis, _, _ = client
     maker = _staff(cis, MAKER)
     old = await _create(c, maker, "Lane Osprey Point Old Co")
-    applied = await _apply(c, maker, _upload([(None, "Lane Heronsgate Voyages", "VN", None, None, None, None,
-                                               old["code"])], FULL))  # fmt: skip
+    row = (None, "Lane Heronsgate Voyages", "VN", None, None, None, None, old["code"])
+    applied = await _apply(c, maker, _upload([row], FULL, series=await code_series.series(admin)))
     created = await admin.fetchrow(
         "SELECT id::text AS id, code FROM booking.suppliers WHERE company_name = 'Lane Heronsgate Voyages'"
     )

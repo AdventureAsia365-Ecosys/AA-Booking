@@ -7,8 +7,9 @@
 //   (Replaces too). The request always names the fields shown and ticked (never "all" alone).
 // - A possible duplicate waits for an answer: "new" (create a supplier) or a candidate's code (link; a hidden one is
 //   shown again); no answer = the row is skipped. The import never merges on its own.
-// - Every row's decision carries `expect` (bucket, diff as field:kind, codes to hide or re-point): apply refuses with
-//   409 when the row changed since the count, so nothing is written that the person did not see.
+// - Every row's decision carries `expect` (bucket, diff as field:kind, ids of the suppliers to hide or re-point: a code
+//   can change company): apply refuses with 409 when the row changed since the count, so nothing is written that the
+//   person did not see.
 // - The error report lists every row apply leaves out or that carries a note, one line each, safe for a spreadsheet
 //   (a cell that starts with = + - @ is quoted with a leading apostrophe).
 
@@ -31,7 +32,7 @@ export function rowsToConfirm(rows: ListRow[]): ListRow[] {
 /** What the dialog shows for a row, as the API compares it (backend Result.shown). */
 export function shownOf(r: ListRow): ListDecision["expect"] {
   const diff = r.bucket === "matched" ? r.diff.map((d) => `${d.field}:${d.kind}`).sort() : [];
-  return { bucket: r.bucket, diff, hides: [...r.replaces, ...r.repoints].sort() };
+  return { bucket: r.bucket, diff, hides: [...r.hide_ids].sort() };
 }
 
 /** "SUP-000013 Old Saffron Co, SUP-000014 ...": a code alone does not say which company is hidden. */

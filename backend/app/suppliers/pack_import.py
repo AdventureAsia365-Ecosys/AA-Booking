@@ -258,10 +258,16 @@ def _supplier_label(pack: Pack) -> Callable[[ServiceError], tuple[int | None, st
 async def _find_supplier(conn: asyncpg.Connection, code: str | None, name: str, country: str | None) -> Any:
     if code:
         named = await suppliers.resolve_supplier(conn, code)
-        if not list_match.same_company(name, named["company_name"], await list_match.settings(conn)):
+        others = await conn.fetch(
+            "SELECT id::text AS id, company_name, country_code, merged_into::text AS merged_into"
+            " FROM booking.suppliers WHERE country_code = $1",
+            country,
+        )
+        if not list_match.same_company(name, country, named, others, await list_match.settings(conn)):
             raise Conflict(  # AA-1489: a code from before bk-115, or a typing slip
                 "supplier_name_mismatch",
-                f"{named['code']} is {named['company_name']}, not {name}: check the code, or change the name on the "
+                f"{named['code']} is {list_match.label(named['company_name'], named['country_code'])}, not "
+                f"{list_match.label(name, country)}: check the code, or change the name or the country on the "
                 "supplier's page first",
             )
         return named
