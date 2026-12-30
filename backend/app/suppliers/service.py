@@ -32,7 +32,7 @@ from app import audit, catalog, paging
 from app.auth import owner_reader, self_approval
 from app.auth.staff import Staff
 from app.errors import Conflict, Forbidden, Invalid, NotFound
-from app.suppliers import bank_accounts, list_fields, pack_activation, profile, profile_options, readiness
+from app.suppliers import bank_accounts, code_series, list_fields, pack_activation, profile, profile_options, readiness
 from app.suppliers.contract_tiers import pop_reason, require_reason
 
 CATEGORIES = ("hotel", "transport", "guide", "entrance", "activity", "meal", "dmc")  # dmc: bk-073, AA-1148
@@ -113,7 +113,7 @@ CONTRACT_FROM = """
 
 
 def _supplier_filter(ref: str) -> tuple[str, str]:
-    """A supplier is addressed by its UUID or its code (``SUP-000123``)."""
+    """A supplier is addressed by its UUID or its code (``SUP-000123``, a test supplier's ``TEST-000123``)."""
     try:
         return "s.id = $1::uuid", str(uuid.UUID(ref))
     except ValueError:
@@ -222,6 +222,7 @@ async def list_suppliers(
     approvable_bank: bool = False,
     hidden: str | None = None,
     serves: str | None = None,
+    include_test: bool = False,
 ) -> dict[str, Any]:
     """``approvable_by`` (``approvable=me``): pending suppliers that person may activate now (made by someone else,
     or by them when they may self-approve; empty without ``supplier.activate``). With ``approvable_bank``
@@ -239,7 +240,7 @@ async def list_suppliers(
         add("s.status = {p}", status)
     if approvable_by is not None:
         await _approvable(conn, approvable_by, where, add, bank=approvable_bank)
-    list_fields.filters(add, where, hidden=hidden, serves=serves)  # AA-1430: hidden DMCs left out unless asked
+    list_fields.filters(add, where, hidden=hidden, serves=serves, include_test=include_test)
     if category:
         if category not in CATEGORIES:
             raise Invalid("unknown_category", f"category must be one of {', '.join(CATEGORIES)}")
@@ -265,8 +266,7 @@ async def list_suppliers(
         limit,
         offset,
     )
-    items = await place_names(conn, [_row(r) for r in rows])
-    return {"items": items, "total": total, "limit": limit, "offset": offset}
+    return {"items": await place_names(conn, [_row(r) for r in rows]), "total": total, "limit": limit, "offset": offset}
 
 
 # The caller ({p}) is none of the supplier's makers (bk-064 creator and writers; AA-1187 its pack records' creators).
@@ -296,7 +296,7 @@ async def _approvable(
 async def queue(conn: asyncpg.Connection, reader: owner_reader.Reader) -> dict[str, Any]:
     """AA-1158 My work: the pending suppliers ``reader`` may activate (the ``approvable=me`` list) and the oldest."""
     args: list[Any] = []
-    where = "s.status = 'pending'"
+    where = "s.status = 'pending'" + ("" if code_series.sees(reader) else f" AND {code_series.REAL}")
     if not reader.can("supplier.activate"):
         where += " AND false"
     elif not await owner_reader.may_approve_own(conn, reader):
@@ -309,9 +309,9 @@ async def queue(conn: asyncpg.Connection, reader: owner_reader.Reader) -> dict[s
     return dict(row)
 
 
-async def summary(conn: asyncpg.Connection) -> dict[str, Any]:
+async def summary(conn: asyncpg.Connection, *, include_test: bool = False) -> dict[str, Any]:
     """KPI strip (module spec 08 conflict 8): total, active, inactive, pending, countries, contracts ending within 30
-    days."""
+    days; without the test suppliers unless ``include_test``."""
     row = await conn.fetchrow(
         f"""
         SELECT count(*) AS total,
@@ -319,13 +319,13 @@ async def summary(conn: asyncpg.Connection) -> dict[str, Any]:
                count(*) FILTER (WHERE s.status = 'inactive') AS inactive,
                count(*) FILTER (WHERE s.status = 'pending') AS pending,
                count(DISTINCT s.country_code) AS countries,
-               (SELECT count(*) FROM booking.supplier_contracts k
-                WHERE {IN_FORCE} AND k.valid_to IS NOT NULL AND k.valid_to < {TODAY} + 30) AS contracts_ending_30d
-        FROM booking.suppliers s
-        """  # noqa: S608 — constants only
+               (SELECT count(*) FROM booking.supplier_contracts k JOIN booking.suppliers s ON s.id = k.supplier_id
+                WHERE {code_series.unless("$1")} AND {IN_FORCE} AND k.valid_to < {TODAY} + 30) AS contracts_ending_30d
+        FROM booking.suppliers s WHERE {code_series.unless("$1")}
+        """,  # noqa: S608 — constants only
+        include_test,
     )
-    empty = {"total": 0, "active": 0, "inactive": 0, "pending": 0, "countries": 0, "contracts_ending_30d": 0}
-    return dict(row) if row else empty
+    return dict(row)  # an aggregate: always one row
 
 
 async def resolve_supplier(conn: asyncpg.Connection, ref: str, *, lock: bool = False) -> dict[str, Any]:

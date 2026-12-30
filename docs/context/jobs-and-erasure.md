@@ -185,6 +185,9 @@ from `booking.job` (its check `booking_scheduled_job.sql`).
   These checks say `gate: no`: reported with their count (`result` `INFO`), never a `FAIL` of the tour sync check,
   until the register flips them once the Dev count is 0. Regenerate after a register change:
   `python -m app.ops.soft_keys --write` (from `backend/`); a unit test fails on drift or a hand edit.
+- **Prices after a Replace (AA-1493).** `booking_provisional_price_before_replace` (`gate: no`) counts the plans of tours
+  whose CIS version was replaced and whose provisional price (`price_hint_*`, no valid b2b row) was set earlier and is not
+  the reference price now. The time of the price is its newest audit row, else the plan's creation.
 - **Result** (`booking.job.result`): `result` `PASS` / `FAIL`, `failed` (gated checks above 0), `checked`, and per check
   `id`, `count`, `result` (`PASS` / `FAIL` / `INFO`), `gate`, `datasets`. Counts only, never a row value.
 - **Tests.** Unit `tests/unit/test_aa1473_tour_sync_job.py`; on PostgreSQL every shipped check runs as role `booking`

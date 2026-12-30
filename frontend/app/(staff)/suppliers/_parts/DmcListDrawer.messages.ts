@@ -99,6 +99,7 @@ export const MSG = phrasebook(
     "Postal code": "Postal code",
     "Kept in the notes: {0}": (...a: unknown[]) => `Kept in the notes: ${a[0]}`,
     "Categories is blank: a new supplier needs at least one category": "Categories is blank: a new supplier needs at least one category",
+    "Replaces: a supplier code from an older template can be another company today. Write the company name, or use a new blank template with the code the supplier has now": "Replaces: a supplier code from an older template can be another company today. Write the company name, or use a new blank template with the code the supplier has now",
   },
   {
     "Pick the filled DMC list first.": "Hãy chọn danh sách DMC đã điền trước.",
@@ -191,6 +192,7 @@ export const MSG = phrasebook(
     "Region": "Vùng",
     "Postal code": "Mã bưu chính",
     "Kept in the notes: {0}": (...a: unknown[]) => `Giữ trong ghi chú: ${a[0]}`,
+    "Replaces: a supplier code from an older template can be another company today. Write the company name, or use a new blank template with the code the supplier has now": "Cột Replaces: mã nhà cung cấp trong mẫu cũ có thể là công ty khác ở thời điểm hiện tại. Hãy ghi tên công ty, hoặc dùng mẫu trống mới với mã hiện tại của nhà cung cấp",
     "Categories is blank: a new supplier needs at least one category": "Cột Categories đang trống: nhà cung cấp mới cần ít nhất một loại",
   },
   ),

@@ -421,15 +421,18 @@ SELECT s.id::text AS id, s.code, s.title, s.service_type, s.unit, s.status, s.de
        (SELECT o.id::text FROM booking.addon_offers o WHERE o.service_id = s.id) AS offer_id
 FROM booking.services s JOIN booking.suppliers sp ON sp.id = s.supplier_id
 WHERE ($1::text IS NULL OR s.title ILIKE $1 OR s.code ILIKE $1 OR sp.company_name ILIKE $1)
+  AND ($3::boolean OR sp.code NOT LIKE 'TEST-%')
 ORDER BY (SELECT o.id FROM booking.addon_offers o WHERE o.service_id = s.id) IS NOT NULL, lower(s.title), s.id
 LIMIT $2
 """
 
 
-async def service_options(conn: asyncpg.Connection, q: str | None, limit: int) -> dict[str, Any]:
+async def service_options(
+    conn: asyncpg.Connection, q: str | None, limit: int, *, include_test: bool = False
+) -> dict[str, Any]:
     """Services an offer can wrap (no net, no contract): the picker of the add-on page; ``offer_id`` when one exists."""
     pattern = paging.contains(q) if q and q.strip() else None
-    return {"items": [dict(r) for r in await conn.fetch(ACTIVITY_SERVICES_SQL, pattern, limit)]}
+    return {"items": [dict(r) for r in await conn.fetch(ACTIVITY_SERVICES_SQL, pattern, limit, include_test)]}
 
 
 PLACE_DAYS_SQL = """

@@ -23,6 +23,7 @@ from openpyxl import load_workbook
 from app.b2b import departure_ops, departures, plan_components
 from app.catalog import price_import, price_workbench
 from app.errors import Invalid
+from app.suppliers import code_series
 from tests.integration.test_aa1029_price_chain import (  # noqa: F401 — fixtures used by name
     MAKER,
     TODAY,
@@ -59,7 +60,7 @@ AUDITS = (
 )
 
 
-def _pack_file(supplier_code: str, hotel_code: str, start: object, **tour: object) -> bytes:
+def _pack_file(supplier_code: str, hotel_code: str, start: object, series: str, **tour: object) -> bytes:
     facts = {
         "supplier_code": supplier_code,
         "default_channel": "fixed_departure",
@@ -72,6 +73,7 @@ def _pack_file(supplier_code: str, hotel_code: str, start: object, **tour: objec
     data = price_import.build_workbook(
         [{"tour_key": TOUR, **facts}],
         meetings=[{"source_id": TOUR, "start_date": start, "meeting_point": POINT, "meeting_time": time(7, 45)}],
+        series=series,
     )
     # The Room boards sheet: set the board of night 1 without listing the tour on Components.
     wb = load_workbook(io.BytesIO(data))
@@ -100,9 +102,10 @@ async def test_tour_pack_check_import_and_round_trip(
         await departures.create_departure(conn, _staff(MAKER), TOUR, {"start_date": start, "capacity": 10})
     before_plan = dict(await admin.fetchrow(PLAN_SQL, TOUR))
     before = await _counts(admin)
+    series = await code_series.series(admin)
 
     # 1. A broken copy: every problem by sheet, row and column, nothing written.
-    broken = _pack_file("SUP-999999", s["hotel_code"], start + timedelta(days=1), no_hotel_nights=[3])
+    broken = _pack_file("SUP-999999", s["hotel_code"], start + timedelta(days=1), series, no_hotel_nights=[3])
     async with pool.acquire() as conn, conn.transaction():
         with pytest.raises(Invalid) as err:
             await price_import.import_workbook(conn, _staff(MAKER), broken, dry_run=True)
@@ -113,7 +116,7 @@ async def test_tour_pack_check_import_and_round_trip(
     }
 
     # 2. Check: the preview per tour, nothing written.
-    good = _pack_file(supplier_code, s["hotel_code"], start)
+    good = _pack_file(supplier_code, s["hotel_code"], start, series)
     async with pool.acquire() as conn, conn.transaction():
         dry = await price_import.import_workbook(conn, _staff(MAKER), good, dry_run=True)
     (tour,) = dry["tours"]

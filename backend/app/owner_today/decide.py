@@ -54,7 +54,7 @@ from app.errors import Unavailable
 from app.ops import bill_filters, supplier_bills
 from app.owner_today import price_versions, prices
 from app.owner_today.rows import iso, item, money
-from app.suppliers import bank_accounts
+from app.suppliers import bank_accounts, code_series
 
 log = logging.getLogger(__name__)
 
@@ -109,6 +109,7 @@ SELECT a.id::text AS id, s.code AS supplier_code, s.company_name, a.bank_name, a
        ORDER BY p.approved_at DESC LIMIT 1
   ) prev ON true
  WHERE a.status = 'pending' AND ($1::text IS NULL OR a.entered_by <> $1)
+   AND ($3::boolean OR s.code NOT LIKE 'TEST-%')
  ORDER BY a.entered_at, a.id
  LIMIT $2
 """
@@ -123,7 +124,7 @@ async def _bank_items(conn: asyncpg.Connection, staff: Reader, n: int) -> list[d
     sees, not_by = await bank_accounts.approvable_scope(conn, staff)
     if not sees:
         return []
-    rows = await conn.fetch(BANK_SQL, not_by, n)
+    rows = await conn.fetch(BANK_SQL, not_by, n, code_series.sees(staff))
     return [
         item(
             "bank",

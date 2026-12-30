@@ -18,6 +18,7 @@ from typing import Any
 import asyncpg
 
 from app.errors import Conflict, Invalid
+from app.suppliers import code_series
 
 REASON = "no_tiers_reason"
 AUDIT_KEY = "no_cancellation_tiers_reason"
@@ -50,8 +51,11 @@ async def require_reason(conn: asyncpg.Connection, contract_id: str, reason: str
     return {AUDIT_KEY: reason}
 
 
-async def published_without(conn: asyncpg.Connection, *, supplier: str | None = None) -> dict[str, Any]:
-    """Published contracts not yet ended without cancellation tiers; ``supplier`` (UUID or code) narrows it to one."""
+async def published_without(
+    conn: asyncpg.Connection, *, supplier: str | None = None, include_test: bool = False
+) -> dict[str, Any]:
+    """Published contracts not yet ended without cancellation tiers; ``supplier`` (UUID or code) narrows it to one.
+    AA-1489: a test supplier's contracts only with ``include_test`` or when it is the one asked for."""
     from app.suppliers.service import LIVE_CONTRACT  # noqa: PLC0415 — circular: service calls this module
 
     rows = await conn.fetch(
@@ -70,8 +74,10 @@ async def published_without(conn: asyncpg.Connection, *, supplier: str | None = 
         ) p ON true
         WHERE {LIVE_CONTRACT} AND t.cancellation_tiers IS NULL
           AND ($1::text IS NULL OR s.id::text = $1::text OR s.code = $1::text)
+          AND {code_series.unless("$2")}
         ORDER BY s.company_name, k.valid_from, k.id
         """,  # noqa: S608 — constants
         supplier,
+        include_test or supplier is not None,
     )
     return {"items": [dict(r) for r in rows]}

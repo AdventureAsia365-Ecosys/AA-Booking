@@ -178,7 +178,11 @@ async def test_a_bank_change_names_the_account_by_bank_and_last_four_only(monkey
     [got] = await decide._bank_items(conn, OWNER, 5)
     assert got["change"] == {"before": "ACB •••• 1234", "after": "VCB •••• 6789"}
     assert got["ref"] == "SUP-7" and got["href"] == "/suppliers/SUP-7?tab=bank"
-    assert conn.sql("FROM booking.supplier_bank_account a")[0] == ("bo-1", 5)  # not her own entry
+    assert conn.sql("FROM booking.supplier_bank_account a")[0] == (
+        "bo-1",
+        5,
+        False,
+    )  # not her own entry, no test supplier
 
 
 @pytest.mark.asyncio

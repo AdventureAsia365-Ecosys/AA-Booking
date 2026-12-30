@@ -36,6 +36,7 @@ from app import audit
 from app.auth.staff import Staff
 from app.b2b import supplier_requests
 from app.errors import Conflict, Invalid
+from app.suppliers import code_series
 from app.supply import rates as supply_rates
 
 log = logging.getLogger(__name__)
@@ -60,7 +61,7 @@ JOIN booking.hotels h2 ON h2.destination_id = h0.destination_id AND h2.id <> h0.
      AND h2.star_rating IS NOT DISTINCT FROM h0.star_rating
 JOIN booking.hotel_room_types rt ON rt.hotel_id = h2.id AND rt.status = 'active'
 JOIN booking.suppliers s2 ON s2.id = h2.supplier_id AND s2.status = 'active'
-     AND s2.hidden_at IS NULL AND s2.id <> $2::uuid
+     AND s2.hidden_at IS NULL AND s2.id <> $2::uuid AND ($4::boolean OR s2.code NOT LIKE 'TEST-%')
 WHERE r0.id = $1::uuid AND h0.destination_id IS NOT NULL
 ORDER BY h2.name, rt.name
 LIMIT $3
@@ -72,7 +73,7 @@ FROM booking.services s0
 JOIN booking.services sv ON sv.service_type = s0.service_type AND sv.destination_id = s0.destination_id
      AND sv.id <> s0.id AND sv.status = 'active'
 JOIN booking.suppliers s2 ON s2.id = sv.supplier_id AND s2.status = 'active'
-     AND s2.hidden_at IS NULL AND s2.id <> $2::uuid
+     AND s2.hidden_at IS NULL AND s2.id <> $2::uuid AND ($4::boolean OR s2.code NOT LIKE 'TEST-%')
 WHERE s0.id = $1::uuid AND s0.destination_id IS NOT NULL
 ORDER BY sv.title
 LIMIT $3
@@ -98,13 +99,15 @@ def rank(candidates: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return sorted(candidates, key=lambda c: (not c["has_rate"], c["title"] or ""))
 
 
-async def _candidates(conn: asyncpg.Connection, item: Any, declined_supplier: str) -> list[dict[str, Any]]:
+async def _candidates(
+    conn: asyncpg.Connection, item: Any, declined_supplier: str, include_test: bool
+) -> list[dict[str, Any]]:
     kind = _kind(item)
     if kind == "tour":
         return []
     sql, ident = (ROOM_CANDIDATES_SQL, item["room_type_id"]) if kind == "hotel_room" else (
         SERVICE_CANDIDATES_SQL, item["service_id"])  # fmt: skip
-    rows = [dict(r) for r in await conn.fetch(sql, ident, declined_supplier, MAX_CANDIDATES)]
+    rows = [dict(r) for r in await conn.fetch(sql, ident, declined_supplier, MAX_CANDIDATES, include_test)]
     asks = [
         supply_rates.RateAsk(
             room_type_id=r["room_type_id"],
@@ -155,10 +158,10 @@ async def alternatives(conn: asyncpg.Connection, staff: Staff, ref: str) -> dict
     row = await supplier_requests.find(conn, ref)
     if row["status"] != "declined":
         raise Conflict("not_declined", f"{row['code']} is {row['status']}: alternatives follow a decline")
-    nets = staff.can("pricing.read")
+    nets, with_test = staff.can("pricing.read"), code_series.sees(staff)  # AA-1489: test suppliers for E2E only
     items = []
     for item in await conn.fetch(ITEMS_SQL, row["id"]):
-        items.append(_out(item, await _candidates(conn, item, row["supplier_id"]), nets=nets))
+        items.append(_out(item, await _candidates(conn, item, row["supplier_id"], with_test), nets=nets))
     return {
         "code": row["code"],
         "supplier": row["supplier_name"],

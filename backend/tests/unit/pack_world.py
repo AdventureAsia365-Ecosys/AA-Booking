@@ -265,6 +265,10 @@ class PackConn(ScriptedConn):
         w = world
         self.on("FROM booking.countries WHERE lower(name)", lambda name: COUNTRY_NAMES.get(name.lower()))
         self.on("FROM booking.suppliers WHERE lower(btrim(company_name))", w.supplier_by_name)
+        self.on(
+            "FROM booking.suppliers WHERE country_code = $1",
+            lambda country: [dict(s) for s in w.suppliers.values() if s["country_code"] == country],
+        )
         self.on("SELECT supplier_hotel_code, is_preferred", lambda h, s: w.links.get((h, s)))
         self.on("SELECT hotel_id::text FROM booking.hotel_supplier_links", w.hotel_by_code)
         self.on("SELECT t.id::text AS id FROM booking.hotel_room_types t", w.room)

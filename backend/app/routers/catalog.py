@@ -68,6 +68,7 @@ from app.catalog import (
 from app.errors import Conflict, Forbidden, Invalid, NotFound
 from app.pricing import engine, pax_bands, policy_values
 from app.routers.trip_cases import Currency
+from app.suppliers import code_series
 from app.supply import template_lists
 
 router = APIRouter(prefix="/booking/catalog", tags=["catalog"])
@@ -416,7 +417,7 @@ async def price_workbench_action(body: WorkbenchActionBody, staff: CanWritePlans
 
 @router.get("/price-import/template", responses={200: {"content": {XLSX: {}}}})
 async def price_import_template(
-    _: CanReadPrices,
+    staff: CanReadPrices,
     pool: Pool,
     status: ReadinessStatus | None = None,
     country: CountryQuery = None,
@@ -431,14 +432,19 @@ async def price_import_template(
     async with pool.acquire() as conn:
         # AA-1175: the README names the group-size bands the computed prices use today.
         notes = (pax_bands.workbook_line((await policy_values.load(conn, day)).values.get(pax_bands.KEY)),)
-        lists = await template_lists.price_workbook_lists(conn, price_import.CHANNELS)  # AA-1382: the dropdowns
+        with_test = code_series.sees(staff)
+        series = await code_series.series(conn)  # before any code is read
+        # AA-1382: the dropdowns
+        lists = await template_lists.price_workbook_lists(conn, price_import.CHANNELS, include_test=with_test)
         if blank:
-            content = price_import.template(notes, lists)
+            content = price_import.template(notes, lists, series)
         else:
             report = await price_workbench.build(
                 conn, on=day, status=status, country=country, q=q, missing_check=missing, step=next_step, served=served
             )
-            content = await price_import.prefilled(conn, report["items"], today=day, notes=notes, lists=lists)
+            content = await price_import.prefilled(
+                conn, report["items"], today=day, notes=notes, lists=lists, include_test=with_test, series=series
+            )
     return Response(
         content=content,
         media_type=XLSX,
@@ -626,10 +632,10 @@ async def get_trip_plan_components(source_id: SourceId, _: CanReadSupply, pool: 
 
 
 @router.get("/trip-plans/{source_id}/component-suggestions")
-async def get_component_suggestions(source_id: SourceId, _: CanReadSupply, pool: Pool) -> dict[str, Any]:
+async def get_component_suggestions(source_id: SourceId, staff: CanReadSupply, pool: Pool) -> dict[str, Any]:
     """AA-1091: hotels and services suggested per day from the CIS itinerary (read only; save with PUT components)."""
     async with pool.acquire() as conn:
-        return await component_suggest.build(conn, source_id)
+        return await component_suggest.build(conn, source_id, include_test=code_series.sees(staff))
 
 
 @router.put("/trip-plans/{source_id}/components")

@@ -46,6 +46,7 @@ from app.auth.owner_reader import Reader
 from app.b2b import desk, desk_filters
 from app.catalog import price_version_expiry
 from app.ops import bill_filters, lifecycle, supplier_bills, trip_checks
+from app.suppliers import code_series
 from app.supply import contract_expiry
 from app.trip_cases import service as trip_cases
 
@@ -105,11 +106,13 @@ async def _bills_due_today(conn: asyncpg.Connection, at: Clock, tile: dict[str, 
     return {"late": 0, "due_today": int(got["count"] or 0), "due_at": first}
 
 
-async def _contracts_ending_today(conn: asyncpg.Connection, at: Clock, tile: dict[str, Any]) -> dict[str, Any]:
+async def _contracts_ending_today(
+    conn: asyncpg.Connection, at: Clock, tile: dict[str, Any], include_test: bool
+) -> dict[str, Any]:
     first = tile.get("earliest_due")
     if first is None or first > at.today:
         return {"late": 0, "due_today": 0, "due_at": first}
-    listed = await contract_expiry.expiring(conn, today=at.today)
+    listed = await contract_expiry.expiring(conn, today=at.today, include_test=include_test)
     return {"late": 0, "due_today": sum(1 for r in listed["items"] if r["valid_to"] <= at.today), "due_at": first}
 
 
@@ -123,7 +126,9 @@ async def _price_versions_ending_today(conn: asyncpg.Connection, at: Clock, tile
     return {"late": 0, "due_today": sum(1 for r in listed["items"] if r["last_day"] <= at.today), "due_at": first}
 
 
-async def _due(conn: asyncpg.Connection, key: str, tile: dict[str, Any], at: Clock) -> dict[str, Any]:
+async def _due(
+    conn: asyncpg.Connection, key: str, tile: dict[str, Any], at: Clock, *, include_test: bool = False
+) -> dict[str, Any]:
     """``late`` / ``due_today`` / ``due_at`` of one available tile (``null`` counts: no due date)."""
     count = int(tile.get("count") or 0)
     if key in OVERDUE_TILES:
@@ -135,7 +140,7 @@ async def _due(conn: asyncpg.Connection, key: str, tile: dict[str, Any], at: Clo
     if key == "supplier_bills_due_soon":
         return await _bills_due_today(conn, at, tile)
     if key == "contracts_ending_soon":
-        return await _contracts_ending_today(conn, at, tile)
+        return await _contracts_ending_today(conn, at, tile, include_test)
     if key == ENDING_VERSIONS:
         return await _price_versions_ending_today(conn, at, tile)
     return {"late": None, "due_today": None, "due_at": None}
@@ -326,7 +331,7 @@ async def extend(
         band = WATCH if key in WATCH_TILES else (DECIDE if group == "approve" else DO)
         out = {"band": band, "severity": "none", "late": None, "due_today": None, "due_at": None}
         return {**tile, **out, "counts_toward_total": key not in WATCH_TILES, **({"items": []} if items else {})}
-    due = await _due(conn, key, raw, at)
+    due = await _due(conn, key, raw, at, include_test=code_series.sees(staff))
     band = band_of(key, group, due["late"], due["due_today"])
     out = {
         **tile,

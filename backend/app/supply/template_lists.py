@@ -30,7 +30,8 @@ from app.supply.rate_sheet_cells import PAX_TYPES
 BASE_CURRENCY = engine.BASE_CURRENCY
 FX_CURRENCIES_SQL = "SELECT DISTINCT btrim(currency::text) AS code FROM booking.fx_rates ORDER BY 1"
 ACTIVE_SUPPLIERS_SQL = (  # AA-1430: hidden old DMCs are not offered
-    "SELECT code FROM booking.suppliers WHERE status = 'active' AND hidden_at IS NULL ORDER BY code LIMIT $1"
+    "SELECT code FROM booking.suppliers WHERE status = 'active' AND hidden_at IS NULL"
+    " AND ($2::boolean OR code NOT LIKE 'TEST-%') ORDER BY code LIMIT $1"
 )
 SUPPLIER_LIST_MAX = 2000  # technical-constant: codes on the Lists sheet (a few hundred suppliers on Dev)
 
@@ -125,9 +126,11 @@ PRICE_PLAN = {
 }
 
 
-async def price_workbook_lists(conn: asyncpg.Connection, price_channels: Sequence[str]) -> dict[str, list[str]]:
+async def price_workbook_lists(
+    conn: asyncpg.Connection, price_channels: Sequence[str], *, include_test: bool = False
+) -> dict[str, list[str]]:
     """The tour price workbook's lists (``price_channels`` = the channels the Prices sheet takes)."""
-    suppliers = [r["code"] for r in await conn.fetch(ACTIVE_SUPPLIERS_SQL, SUPPLIER_LIST_MAX)]
+    suppliers = [r["code"] for r in await conn.fetch(ACTIVE_SUPPLIERS_SQL, SUPPLIER_LIST_MAX, include_test)]
     return {
         "Yes / no": YES_NO,
         "Supplier codes": suppliers,

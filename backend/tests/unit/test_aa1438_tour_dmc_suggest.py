@@ -115,6 +115,15 @@ def test_items_carry_state_suggestion_and_reason() -> None:
     assert sug.totals([pending, merged, same, other, none]) == {"plans": 5, "pending": 2, "set": 2, "none": 1}
 
 
+def test_a_test_supplier_is_offered_to_the_runs_only() -> None:
+    """AA-1489: its TEST- code decides; a plan that already carries it stays set."""
+    known = _by_id(_s(NEW, code="TEST-000012"))
+    staff = sug.item_of(_row("t-1"), known)
+    assert (staff["state"], staff["suggested"], staff["skip_reason"]) == (sug.NONE, None, "test_supplier")
+    assert sug.item_of(_row("t-1"), known, include_test=True)["state"] == sug.PENDING
+    assert sug.item_of(_row("t-1", current=NEW), known)["state"] == sug.SET
+
+
 def _items() -> list[dict[str, Any]]:
     rows = [_row("t-1"), _row("t-2"), _row("t-3"), _row("t-4", current=NEWER), _row("t-5", cis=None)]
     return [sug.item_of(r, SUPPLIERS) for r in rows]
@@ -174,8 +183,8 @@ def calls(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, tuple[Any, ...]]]:
     seen: list[tuple[str, tuple[Any, ...]]] = []
 
     def stub(name: str) -> Any:
-        async def run(*args: Any) -> dict[str, Any]:
-            seen.append((name, args[1:]))  # without the connection
+        async def run(*args: Any, **kwargs: Any) -> dict[str, Any]:
+            seen.append((name, (*args[1:], *kwargs.values())))  # without the connection
             return {"called": name}
 
         return run
@@ -238,7 +247,7 @@ def test_the_service_gets_converted_values(calls: list[Any], as_role: Any) -> No
     assert c.post(f"{BASE}/undo", json={"batch_id": BATCH}).status_code == 200
     assert c.get(f"{BASE}?source_id=t-1").status_code == 200  # AA-1455: one tour (the DMC panel)
     (_, get_args), (_, explicit), (_, every), (_, undo), (_, one) = calls
-    assert get_args == ("pending", None) and one == (None, "t-1")
+    assert get_args == ("pending", None, False) and one == (None, "t-1", False)  # AA-1489: staff, no test supplier
     assert explicit[1] == [{"source_id": "t-1", "supplier_id": NEW}] and every[1] is None
     assert undo[1] == BATCH
 

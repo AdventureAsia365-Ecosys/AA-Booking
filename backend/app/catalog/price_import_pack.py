@@ -5,9 +5,9 @@ sheet, row and column, same "nothing is written while one problem is left").
 
 **Tours** (per tour, every cell empty = unchanged; a value equal to the plan's = no change):
 
-- ``Supplier code``: the ground handler (DMC) that runs the tour, a ``SUP-`` code. Set or changed, it must be an
-  active supplier (``unknown_supplier`` / ``supplier_inactive``, the commercial form's rule
-  :func:`app.catalog.trip_plan_prices.check_commercial`). Booking only: CIS keeps its own supplier link.
+- ``Supplier code``: the ground handler (DMC) that runs the tour, a ``SUP-`` code (``TEST-``: a test
+  supplier). Set or changed, it must be an active supplier (``unknown_supplier`` / ``supplier_inactive``, the commercial
+  form's rule :func:`app.catalog.trip_plan_prices.check_commercial`). Booking only: CIS keeps its own supplier link.
 - ``Default channel`` (``b2b``, ``fixed_departure``, ``b2c_tailor_made``) and ``Trip style`` (1..60 characters).
 - ``Child age max`` (2..17) and ``Infant age max`` (0..4), the infant age below the child age after merging with the
   plan's values (``invalid_age_bands``), written by :func:`app.catalog.age_bands.write_age_bands`.
@@ -33,6 +33,11 @@ the forms after the export; an edited cell whose value was also changed on the f
 ``changed_since_export`` (the dry run names it). A file without the sheet (the blank template, a hand-made file) works
 as before: a value that differs from the database is a change. The dry run lists each change before and after.
 
+**Supplier codes of another series** (AA-1489): bk-115 renumbered the suppliers, so a code of an older file can be
+another company's code today. Every workbook made here says its series on a hidden sheet
+(:func:`app.suppliers.code_series.mark`); a Supplier code the file sets (not one still equal to the export base) is
+``supplier_code_outdated`` when the series is not the database's. The dry run names the company of each code.
+
 The season calendar of a tour stays on its Versions tab (a request a second person approves), not in the file.
 """
 
@@ -52,6 +57,7 @@ from app.catalog import age_bands, sell_exceptions, tour_dmc_suggest, trip_plan_
 from app.catalog import price_import_cells as cells
 from app.errors import Forbidden
 from app.pricing import engine
+from app.suppliers import code_series
 from app.supply import rate_sheet as rs
 
 ROOM_BOARDS, MEETINGS, BASE = "Room boards", "Departure meeting", "Export base"
@@ -124,12 +130,14 @@ BASE_CONVERTERS: dict[str, tuple[str, Any]] = {
     "Meeting time": ("meeting_time", cells._time),
 }
 FACTS_SQL = """
-SELECT p.id::text AS id, p.supplier_id::text AS supplier_id, upper(s.code) AS supplier_code, p.default_channel,
-       p.trip_style, p.child_age_max, p.infant_age_max, p.no_hotel_nights, p.sellable
+SELECT p.id::text AS id, p.supplier_id::text AS supplier_id, upper(s.code) AS supplier_code,
+       s.company_name AS supplier_name, p.default_channel, p.trip_style, p.child_age_max, p.infant_age_max,
+       p.no_hotel_nights, p.sellable
 FROM booking.trip_plans p LEFT JOIN booking.suppliers s ON s.id = p.supplier_id WHERE p.id = ANY($1::uuid[])
 """
 SUPPLIERS_SQL = (  # AA-1430: a hidden old DMC is never picked
-    "SELECT upper(code) AS code, id::text AS id, CASE WHEN hidden_at IS NULL THEN status ELSE 'hidden' END AS status"
+    "SELECT upper(code) AS code, id::text AS id, company_name,"
+    " CASE WHEN hidden_at IS NULL THEN status ELSE 'hidden' END AS status"
     " FROM booking.suppliers WHERE upper(code) = ANY($1::text[])"
 )
 ROOMS_SQL = """
@@ -166,6 +174,10 @@ WHERE p.source_system = 'cis' AND p.source_id = ANY($1::text[]) AND d.status <> 
 ORDER BY p.source_id, d.start_date
 """
 TOUR_FIELDS = tuple(name for name, _ in TOUR_CONVERTERS.values())
+OUTDATED_TEXT = (
+    "{code} was written before the supplier codes were renumbered and may name another company today: export a new"
+    " file, or download the blank one, and set the code there"
+)
 COMMERCIAL = ("supplier_id", "default_channel", "trip_style")
 
 
@@ -341,12 +353,20 @@ async def _match_tours(
     now = {r["id"]: r for r in await conn.fetch(FACTS_SQL, [plans[t["tour_key"]].id for t in rows])}
     codes = sorted({t["supplier_code"] for t in rows if t.get("supplier_code")})
     suppliers = {r["code"]: r for r in await conn.fetch(SUPPLIERS_SQL, codes)} if codes else {}
+    # After the lookup: a renumbering in between is seen here.
+    outdated = bool(codes) and sheets.code_series != await code_series.series(conn)
     for t in rows:
         plan = plans[t["tour_key"]]
         current = now.get(plan.id)
         if current is None:
             continue
-        cell = _tour_cells(t, current, base.tours.get(t["tour_key"]))
+        exported = base.tours.get(t["tour_key"])
+        cell = _tour_cells(t, current, exported)
+        if outdated and _sets_supplier(t, exported):
+            code = t["supplier_code"]
+            report("Tours", t, "Supplier code", code_series.OUTDATED, OUTDATED_TEXT.format(code=code))
+            t = {**t, "supplier_code": None}
+            cell = _tour_cells(t, current, exported)
         _commercial(t, current, suppliers, plan.pack, cell, report)
         _ages(t, current, plan.pack, cell, report)
         _no_hotel(t, current, plan, cell, report)
@@ -360,6 +380,16 @@ def _tour_cells(
         return Cell("Tours", t, column, name, exported, current.get(name))
 
     return cell
+
+
+def _sets_supplier(t: Mapping[str, Any], exported: Mapping[str, Any] | None) -> bool:
+    """The row gives a Supplier code that is not the one it was exported with (a suggested one is not either)."""
+    code = t.get("supplier_code")
+    return code is not None and (exported is None or _same(code) != _same(exported.get("supplier_code")))
+
+
+def _company(code: str | None, name: str | None) -> str | None:
+    return " ".join(filter(None, (code, name))) or None
 
 
 def _commercial(
@@ -379,7 +409,10 @@ def _commercial(
             report("Tours", t, "Supplier code", "supplier_inactive", f"{code} is {found['status']}: pick an active one")
         elif found["id"] != current["supplier_id"]:
             facts.commercial["supplier_id"] = found["id"]
-            facts.diff["supplier"] = {"before": current["supplier_code"], "after": code}
+            facts.diff["supplier"] = {
+                "before": _company(current["supplier_code"], current["supplier_name"]),
+                "after": _company(code, found["company_name"]),
+            }
     for column in ("Default channel", "Trip style"):
         name = TOUR_CONVERTERS[column][0]
         value = _wanted(cell(column), facts, report)
@@ -727,7 +760,9 @@ def _at(row: Sequence[Any], columns: Mapping[str, int], label: str) -> Any:
     return row[i] if i is not None and i < len(row) else None
 
 
-async def export_facts(conn: asyncpg.Connection, keys: Sequence[str]) -> dict[str, dict[str, Any]]:
+async def export_facts(
+    conn: asyncpg.Connection, keys: Sequence[str], *, include_test: bool = False
+) -> dict[str, dict[str, Any]]:
     """The tour pack values of the plans to prefill, by tour key; AA-1438: with the suggested DMC's code of a plan
     that has no supplier (:func:`app.catalog.tour_dmc_suggest.suggested_codes`)."""
     out: dict[str, dict[str, Any]] = {}
@@ -735,7 +770,8 @@ async def export_facts(conn: asyncpg.Connection, keys: Sequence[str]) -> dict[st
         row = dict(r)
         row["no_hotel_reason"] = row.pop("no_hotel_nights_reason")
         out[row.pop("source_id")] = row
-    for key, code in (await tour_dmc_suggest.suggested_codes(conn, list(out))).items():
+    codes = await tour_dmc_suggest.suggested_codes(conn, list(out), include_test=include_test)
+    for key, code in codes.items():
         out[key]["suggested_supplier_code"] = code
     return out
 

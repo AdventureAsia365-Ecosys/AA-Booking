@@ -57,7 +57,7 @@ import asyncpg
 
 from app.auth.staff import Staff
 from app.errors import Conflict, Invalid, ServiceError, Unavailable
-from app.suppliers import pack_sheet, profile_options
+from app.suppliers import list_match, pack_sheet, profile_options
 from app.suppliers import service as suppliers
 from app.suppliers.pack_sheet import HOTELS, RATES, SERVICES, SUPPLIER, TERMS, Hotel, Pack, Room, Service
 from app.supply import (
@@ -257,7 +257,20 @@ def _supplier_label(pack: Pack) -> Callable[[ServiceError], tuple[int | None, st
 
 async def _find_supplier(conn: asyncpg.Connection, code: str | None, name: str, country: str | None) -> Any:
     if code:
-        return await suppliers.resolve_supplier(conn, code)
+        named = await suppliers.resolve_supplier(conn, code)
+        others = await conn.fetch(
+            "SELECT id::text AS id, company_name, country_code, merged_into::text AS merged_into"
+            " FROM booking.suppliers WHERE country_code = $1",
+            country,
+        )
+        if not list_match.same_company(name, country, named, others, await list_match.settings(conn)):
+            raise Conflict(  # AA-1489: a code from before bk-115, or a typing slip
+                "supplier_name_mismatch",
+                f"{named['code']} is {list_match.label(named['company_name'], named['country_code'])}, not "
+                f"{list_match.label(name, country)}: check the code, or change the name or the country on the "
+                "supplier's page first",
+            )
+        return named
     found = await conn.fetchval(
         "SELECT id::text FROM booking.suppliers WHERE lower(btrim(company_name)) = lower(btrim($1))"
         " AND coalesce(country_code, '--') = coalesce($2, '--')",

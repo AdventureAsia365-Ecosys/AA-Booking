@@ -130,5 +130,34 @@ def near(index: Index, payload: dict[str, Any], cfg: Settings) -> list[tuple[dic
     return found[:MAX_CANDIDATES]
 
 
+def _sister(name: Any, country: str | None, named: dict[str, Any], suppliers: list[dict[str, Any]]) -> bool:
+    """Whether another supplier has the name in the given country while ``named`` is in a different one (a supplier
+    replaced by ``named``, or its replacement, is not another one)."""
+    if not country or not named["country_code"] or named["country_code"] == country:
+        return False
+    names = {clean_name(name), clean_name(named["company_name"])}
+    own = {named["id"], named.get("merged_into")} - {None}
+    return any(
+        s["country_code"] == country and own.isdisjoint((s["id"], s.get("merged_into")))
+        and clean_name(s["company_name"]) in names
+        for s in suppliers
+    )  # fmt: skip
+
+
+def same_company(
+    name: Any, country: str | None, named: dict[str, Any], suppliers: list[dict[str, Any]], cfg: Settings
+) -> bool:
+    """Whether the name and country given next to a supplier's code can be that supplier's: the names are at least
+    ``name_match_pct`` similar, and no other of ``suppliers`` has the name in the given country (:func:`_sister`)."""
+    if similarity(clean_name(name), clean_name(named["company_name"])) < cfg.name_match_pct:
+        return False
+    return not _sister(name, country, named, suppliers)
+
+
+def label(name: Any, country: str | None) -> str:
+    """The company as a message names it: sister companies differ by their country only."""
+    return f"{name} ({country})" if country else str(name)
+
+
 def score(index: Index, payload: dict[str, Any], supplier: dict[str, Any]) -> int:
     return similarity(clean_name(payload.get("company_name")), index.names[supplier["id"]])
