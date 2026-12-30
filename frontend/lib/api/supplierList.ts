@@ -47,6 +47,10 @@ export interface ListRow {
   resolution: string | null;
   problems: string[];
   notes: string[];
+  /** What the row states that has no field of its own (place, payment terms, website remark): kept in the notes. */
+  note_lines: string[];
+  /** A possible duplicate: why it cannot be created as a new supplier (null: it can). */
+  create_blocked: string | null;
   replaces: string[];
   /** Suppliers hidden earlier that point to a replaced one: apply points them to the row's supplier. */
   repoints: string[];
