@@ -115,13 +115,16 @@ def test_address_columns_fill_the_fields_and_the_terms_go_to_the_notes() -> None
 @pytest.mark.parametrize(
     ("cell", "read"),
     [("30%", "30%"), ("30", "30%"), ("0.3", "30%"), ("12,5 %", "12.5%"), ("0", "0%"), ("100", "100%"),
-     ("1%", "1%"), ("USD 500 per group", "USD 500 per group")],
+     ("1%", "1%"), ("0.125", "12.5%"), ("0,125", "12.5%"), ("33.33", "33.33%"), ("12,500 %", "12.5%"),
+     ("USD 1,500", "USD 1,500"), ("30.12.2027", "30.12.2027"), ("USD 500 per group", "USD 500 per group")],
 )  # fmt: skip
 def test_a_share_is_a_percentage_or_the_words_given(cell: str, read: str) -> None:
     assert lc.share(cell) == read
 
 
-@pytest.mark.parametrize("cell", ["1", "500", "-30", "130%"])
+@pytest.mark.parametrize(
+    "cell", ["1", "500", "-30", "130%", "1,500", "2,000", "30.000", "1 500", "1,500,000", "1.500,50"]
+)
 def test_an_unclear_share_is_refused(cell: str) -> None:
     with pytest.raises(ValueError):
         lc.share(cell)
@@ -234,10 +237,23 @@ def test_the_note_names_the_cells_with_bank_details_and_never_shows_them() -> No
 @pytest.mark.parametrize(
     ("column", "text"),
     [("address", "5 Bank Street 049123"), ("terms_note", "from 2027-01-31, 30 days"), ("deposit", "USD 1500000"),
-     ("tax_code", "VN0123456789012"), ("contact_phone", "+84 912 345 678"), ("terms_method", "Bank transfer")],
+     ("tax_code", "VN0123456789012"), ("contact_phone", "+84 912 345 678"), ("terms_method", "Bank transfer"),
+     ("terms_method", "BANK TRANSFER"), ("terms_note", "30% by BANK TRANSFER"),
+     ("internal_notes", "BANK TRANSFER ONLY"),
+     ("terms_note", "DEPOSITS BY BANK TRANSFER, CUSTOMER PAYS THE FEE")],
 )  # fmt: skip
 def test_ordinary_cells_are_not_bank_details(column: str, text: str) -> None:
     assert not lc.bank_details(column, text)
+
+
+@pytest.mark.parametrize("column", ["terms_method", "terms_note", "internal_notes"])
+@pytest.mark.parametrize(
+    "text",
+    ["BANK TRANSFER ZZQAVN22", "BANK TRANSFER TO ZZQAVNQX", "Swift ZZQAVNQXZZZ", "BANK TRANSFER 5550001112223",
+     "bank transfer to 555 000 1112"],
+)  # fmt: skip
+def test_a_code_or_an_account_next_to_the_words_bank_transfer_is_still_dropped(column: str, text: str) -> None:
+    assert lc.bank_details(column, text)
 
 
 # ── A possible duplicate that cannot be created ──────────────────────────────
@@ -257,6 +273,37 @@ def test_a_row_equal_to_a_stored_supplier_cannot_be_created_again() -> None:
     assert chosen.action == "none"
     [linked] = _count(_context(_hidden()), {}, decisions={2: {"match": "SUP-000013"}})
     assert linked.status == "matched" and linked.create_blocked is None
+
+
+@pytest.mark.parametrize(
+    ("cells", "reason"),
+    [({}, "SUP-000013 already has this name"),
+     ({"Company name": "Tin Harbour Tours", "Categories": None}, "Categories is blank")],
+)  # fmt: skip
+def test_the_code_of_a_hidden_supplier_does_not_hide_why_a_new_one_is_refused(
+    cells: dict[str, Any], reason: str
+) -> None:
+    cells = {"Supplier code": "SUP-000013", **cells}
+    [row] = _count(_context(_hidden()), cells)
+    assert row.status == "possible_duplicate" and reason in str(row.create_blocked)
+    decisions = {2: {"match": "new", "expect": row.shown()}}
+    [chosen] = results = _count(_context(_hidden()), cells, decisions=decisions)
+    assert chosen.status == "invalid" and chosen.problems == [row.create_blocked]
+    li.plan(results, decisions)
+    assert chosen.action == "none"
+    [linked] = _count(_context(_hidden()), cells, decisions={2: {"match": "SUP-000013"}})
+    assert linked.status == "matched" and linked.unhide and not linked.problems
+
+
+def test_the_code_of_a_hidden_supplier_with_a_free_name_can_be_created_and_an_unknown_code_has_one_problem() -> None:
+    [free] = _count(
+        _context(_hidden()),
+        {"Supplier code": "SUP-000013", "Company name": "Tin Harbour Tours"},
+        decisions={2: {"match": "new"}},
+    )
+    assert free.status == "new" and free.create_blocked is None
+    [unknown] = _count(_context(_hidden()), {"Supplier code": "SUP-000099", "Categories": None})
+    assert unknown.problems == ["Supplier code SUP-000099 does not exist"]
 
 
 def test_a_similar_name_without_a_category_says_it_before_the_choice() -> None:

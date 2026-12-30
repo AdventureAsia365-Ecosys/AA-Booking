@@ -75,15 +75,20 @@ async def test_every_gap_is_a_row_problem_and_the_load_gives_the_counted_result(
     assert await admin.fetchval(hidden, ["Lane Copper Quay Trails", "Lane Plain Host Co"]) == 2
 
 
+@pytest.mark.parametrize("with_code", [False, True])
 async def test_creating_a_stored_supplier_again_is_a_row_problem_and_the_other_rows_load(
     client: Client,  # noqa: F811
     admin: asyncpg.Connection,  # noqa: F811
+    with_code: bool,
 ) -> None:
     c, cis, _, _ = client
     maker = _staff(cis, MAKER)
-    stored = await _create(c, maker, "Lane Tin Harbour Tours")
+    tin = f"Lane Tin Harbour Tours{' Two' if with_code else ''}"
+    stored = await _create(c, maker, tin)
     await _ok(await c.post(f"/suppliers/{stored['code']}/hide", json={"reason": "undone import"}, headers=maker))
-    upload = _file({"Company name": "Lane Tin Harbour Tours"}, {"Company name": "Lane Zinc Meadow Voyages"})
+    coded = {"Supplier code": stored["code"]} if with_code else {}
+    zinc = f"Lane Zinc Meadow Voyages{' Two' if with_code else ''}"
+    upload = _file({"Company name": tin, **coded}, {"Company name": zinc})
     counted = await _ok(await c.post("/supplier-lists", json=upload, headers=maker))
     assert counted["rows"][0]["status"] == "possible_duplicate"
     assert stored["code"] in counted["rows"][0]["create_blocked"]
@@ -99,5 +104,5 @@ async def test_creating_a_stored_supplier_again_is_a_row_problem_and_the_other_r
     assert [r["status"] for r in applied["rows"]] == ["invalid", "new"]
     assert applied["counts"]["applied"]["created"] == 1
     count = "SELECT count(*) FROM booking.suppliers WHERE company_name = $1"
-    assert await admin.fetchval(count, "Lane Tin Harbour Tours") == 1
-    assert await admin.fetchval(count, "Lane Zinc Meadow Voyages") == 1
+    assert await admin.fetchval(count, tin) == 1
+    assert await admin.fetchval(count, zinc) == 1

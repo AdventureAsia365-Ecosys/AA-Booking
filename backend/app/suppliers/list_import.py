@@ -261,11 +261,13 @@ def _blocked(ctx: Context, payload: dict[str, Any]) -> str | None:
 
 
 def _check_new(ctx: Context, values: dict[str, Any], result: Result) -> None:
-    """A row that becomes a new supplier has a category and a free name; a possible duplicate says it beforehand."""
-    if result.supplier is not None or values.get("code"):
+    """A row that becomes a new supplier has a category and a free name; a possible duplicate says it beforehand. A row
+    with a Supplier code can become one only when the code names a hidden supplier (then a candidate)."""
+    if result.supplier is not None or (values.get("code") and not result.candidates):
         return
     if result.problems:  # not matched: a row that names no known supplier still says its category is missing
-        if not values.get("categories") and not list_match.exact(ctx.index, result.payload, ctx.settings)[1]:
+        asked = not values.get("code") and not values.get("categories")  # a code names its supplier
+        if asked and not list_match.exact(ctx.index, result.payload, ctx.settings)[1]:
             result.problems.append(NO_CATEGORY)
         return
     reason = _blocked(ctx, result.payload)

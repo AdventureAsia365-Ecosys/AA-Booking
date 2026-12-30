@@ -2,15 +2,16 @@
 and :mod:`app.suppliers.list_import`, so the count-only run and the apply read a cell the same way.
 
 - **Bank details** (:func:`bank_details`): never stored, shown or logged. A cell with an IBAN, or a bank word next
-  to an account number or a SWIFT / BIC code, is dropped whole and its column is named (never its text). In a
-  payment column a long number alone is enough. A street such as "Bank Road" in an address is not a bank word. The
-  tax code, the names a row is found by and the document link are not checked: a VAT number has the shape of an
-  IBAN.
+  to an account number or a SWIFT / BIC code, is dropped whole and its column is named (never its text). Letters 5
+  and 6 of a code are a country, so "BANK TRANSFER" in capitals holds none. In a payment column a long number alone is
+  enough. A street such as "Bank Road" in an address is not a bank word. The tax code, the names a row is found by and
+  the document link are not checked: a VAT number has the shape of an IBAN.
 - **Website** (:func:`website`): the first web address in the cell (one with a scheme first, then ``www.``); ``https://``
   is added to a clean host. The rest of the cell is a remark, which goes to the notes; a cell without an address is a
   row problem.
 - **Deposit / Balance** (:func:`share`): a percentage ("30%", 30, or a percent cell that reads 0.3) or the supplier's
-  own words. A bare 1 is refused (1% or 100%?), and so is a number above 100 without a currency.
+  own words. A bare 1 is refused (1% or 100%?), and so are a number above 100 and one with a thousands separator
+  ("1,500", "30.000") without a currency or a % sign.
 - **Lines in the notes** (:func:`merge_notes`): Place, the payment columns and the website remark have no supplier
   field. Contract terms are the only structured payment terms (AA-1362), and the list names no contract, so each is
   kept as one labelled line in the supplier's notes, as stated. A matched supplier keeps its own notes: a missing
@@ -28,7 +29,20 @@ BANK_WORD = re.compile(
     r"\b(iban|swift|bic|bank|account (no|number)|acct|a/c|beneficiary|stk|so tai khoan|số tài khoản)\b", re.I
 )
 ACCOUNT_NO = re.compile(r"\d(?:[ .-]?\d){5,}")  # six digits or more, single separators allowed
-SWIFT = re.compile(r"\b[A-Z]{4}[A-Z]{2}[A-Z0-9]{2}(?:[A-Z0-9]{3})?\b")
+SWIFT = re.compile(r"\b[A-Z]{4}([A-Z]{2})[A-Z0-9]{2}(?:[A-Z0-9]{3})?\b")
+SWIFT_COUNTRIES = frozenset(  # ISO 3166-1 alpha-2, and XK as SWIFT uses it: letters 5 and 6 of a code
+    "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ "
+    "CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO "
+    "FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE "
+    "JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO "
+    "MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW "
+    "PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM "
+    "TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW".split()
+)
+SWIFT_WORDS = frozenset(  # ordinary words typed in capitals that also have the shape of a code
+    "ACCEPTED ARRIVALS BALANCES BENEFICIARY BOOKINGS BUSINESS CUSTOMER DEPOSITS DOMESTIC OVERSEAS PARTNERS REQUIRED "
+    "SUPPLIER TRANSACTION".split()
+)
 LONG_NUMBER = re.compile(r"\d{8,}|\b\d{2,}(?:[ -]\d{3,}){2,}")  # in a payment column; a date does not match
 STREET = re.compile(
     r"\bbank (street|st|road|rd|lane|avenue|ave|side|view)\b|\b(north|south|east|west|left|right|river) bank\b", re.I
@@ -55,6 +69,7 @@ _HOST = r"(?:[^\W_](?:[\w-]*[^\W_])?\.)+[^\W\d_]{2,}(?::\d{1,5})?"
 FULL_URL = re.compile(rf"https?://{_HOST}(?:[/?#]\S*)?", re.I)
 ADDRESS = re.compile(rf"(?<![@\w./-])(?:https?://)?{_HOST}(?:[/?#][^\s()<>\[\]]*)?(?![@\w-])", re.I)
 NUMBER = re.compile(r"(-?\d+(?:[.,]\d+)?)\s*(%?)")
+THOUSANDS = re.compile(r"-?(?!0[.,])\d{1,3}(?:[., ']\d{3})+(?:[.,]\d+)?")  # "1,500", "30.000", "1 500 000"; not "0.125"
 
 PLACE_LINE = "Place (DMC list): "
 TERMS_LINE = "Payment terms (DMC list): "
@@ -62,9 +77,13 @@ WEBSITE_LINE = "Website remark (DMC list): "
 LINES = (PLACE_LINE, TERMS_LINE, WEBSITE_LINE)
 
 
+def _swift(text: str) -> bool:
+    return any(m[1] in SWIFT_COUNTRIES and m[0] not in SWIFT_WORDS for m in SWIFT.finditer(text))
+
+
 def looks_like_bank(text: str) -> bool:
     """An IBAN anywhere, or a bank word next to an account number or a SWIFT / BIC code."""
-    return bool(IBAN.search(text) or (BANK_WORD.search(text) and (ACCOUNT_NO.search(text) or SWIFT.search(text))))
+    return bool(IBAN.search(text) or (BANK_WORD.search(text) and (ACCOUNT_NO.search(text) or _swift(text))))
 
 
 def bank_details(column: str, text: str) -> bool:
@@ -91,6 +110,8 @@ def website(text: str) -> tuple[str | None, str | None]:
 
 def share(text: str) -> str:
     """A deposit or balance: ``"30%"`` or the words as given; ``ValueError`` for a number that is not a clear share."""
+    if THOUSANDS.fullmatch(text):  # 1,500 is an amount or 1.5
+        raise ValueError(f"{text} can be an amount or a percentage: write the currency or the % sign")
     match = NUMBER.fullmatch(text)
     if match is None:
         return text
