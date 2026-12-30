@@ -77,11 +77,14 @@ from app.catalog.price_import_cells import (  # noqa: F401 — re-exported for c
     MEAL_PLAN_NAMES,
     NO,
     YES,
+    _as_text,
     _count,
     _lower,
     _meal_plan,
+    _num,
     _upper,
     _yes_no,
+    _yn,
 )
 from app.catalog.price_import_rows import (  # noqa: F401
     Merged,
@@ -840,21 +843,6 @@ FROM booking.departures d JOIN booking.trip_plans p ON p.id = d.trip_plan_id
 WHERE p.source_system = 'cis' AND p.source_id = ANY($1::text[]) AND d.status <> 'cancelled' AND d.start_date > $2
 ORDER BY p.source_id, d.start_date
 """
-
-
-def _yn(value: bool | None) -> str | None:
-    return None if value is None else ("yes" if value else "no")
-
-
-def _num(value: Any) -> Any:
-    return None if value is None else float(value) if isinstance(value, Decimal) else value
-
-
-def _as_text(cell: Any) -> None:
-    """A database text that starts like a formula stays text (openpyxl turns a str starting with "=" into a formula):
-    a string cell with Excel's quote prefix, the value unchanged (no "'" added, so the round trip still matches)."""
-    cell.data_type = "s"
-    cell.quotePrefix = True
 
 
 def build_workbook(
