@@ -67,8 +67,10 @@ def test_every_shipped_check_loads_with_a_unique_id() -> None:
     checks = tour_sync.load_all()
     assert len({c.id for c in checks}) == len(checks)
     assert "booking_live_tour_without_plan" in {c.id for c in checks}
-    # only the generated orphan counts are ungated (reported, never a FAIL of the tour sync check)
-    assert {c.id for c in checks if not c.gate} <= {p.stem for p in tour_sync.CHECKS_DIR.glob("soft_key_*.sql")}
+    # only the generated orphan counts and the price list of AA-1493 (a person decides) are ungated: reported, never a
+    # FAIL of the tour sync check
+    reported = {p.stem for p in tour_sync.CHECKS_DIR.glob("soft_key_*.sql")}
+    assert {c.id for c in checks if not c.gate} <= reported | {"booking_provisional_price_before_replace"}
 
 
 def test_the_generated_soft_key_checks_match_the_register_copy() -> None:
