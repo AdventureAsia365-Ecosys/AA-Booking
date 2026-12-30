@@ -1128,3 +1128,9 @@ refused, and a missing serve key is now refused too (it gave NULL). The code bef
 (`GET /booking/today/peers`) saves the three serve keys only and drops the relay keys; the relay code stores all eight and
 reads a missing limit as its seed, a missing `relay_enabled` as off. No new table, grant or
 trigger change, no personal data.
+
+### `bk-114` (AA-1489: AE and MV in the country list — needs `bk-005`)
+
+A **contract** file (MIG-4) no code waits for: readiness is not raised. `booking.countries` gains AE United Arab Emirates
+and MV Maldives, active, under the CIS names, so the DMC list import and every form that names a country can use them.
+An existing row keeps its values. No table, grant or trigger change, no personal data.
