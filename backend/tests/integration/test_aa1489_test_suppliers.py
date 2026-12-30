@@ -76,6 +76,7 @@ def _names(key: str) -> Callable[[dict[str, Any]], set[str]]:
 LISTS: tuple[tuple[str, Callable[[dict[str, Any]], set[str]]], ...] = (
     ("/suppliers?q=Cobalt", _names("company_name")),
     ("/contracts/expiring", _names("supplier_name")),
+    ("/contracts/without-cancellation-tiers", _names("supplier_name")),
     ("/supply/options?q=Cobalt&kind=room_type", _names("supplier_name")),
     ("/supply/options?q=Cobalt&kind=service", _names("supplier_name")),
     ("/add-ons/services?q=Cobalt", _names("supplier_name")),
@@ -129,6 +130,8 @@ async def test_a_named_test_supplier_still_opens(
         assert (await _ok(await c.get(f"/suppliers/{ref}", headers=head)))["company_name"] == TEST_NAME
     own = await _ok(await c.get(f"/contracts/expiring?supplier={test['code']}", headers=head))
     assert _names("supplier_name")(own) == {TEST_NAME}
+    bare = await _ok(await c.get(f"/contracts/without-cancellation-tiers?supplier={test['code']}", headers=head))
+    assert _names("supplier_name")(bare) == {TEST_NAME}
     options = await _ok(await c.get(f"/supply/options?supplier_id={test['id']}", headers=head))
     assert _names("supplier_name")(options) == {TEST_NAME}
 
@@ -152,6 +155,19 @@ async def test_the_pickers_without_a_page_of_their_own(
     assert (test["code"] in str(lists)) is include
     ctx = await list_import.context(admin, include_test=include)
     assert any(s["code"] == test["code"] for s in ctx.suppliers)  # a row that names the code still finds it
+
+
+async def test_the_renumbering_is_seen_as_another_code_series(admin: asyncpg.Connection) -> None:  # noqa: F811
+    """bk-115 brings the sequence of the test codes: files made before it hold codes of the first series."""
+    tx = admin.transaction()
+    await tx.start()
+    try:
+        await admin.execute("DROP SEQUENCE IF EXISTS booking.supplier_test_code_seq")
+        assert await code_series.series(admin) == code_series.FIRST
+        await admin.execute("CREATE SEQUENCE booking.supplier_test_code_seq")
+        assert await code_series.series(admin) == code_series.RENUMBERED
+    finally:
+        await tx.rollback()
 
 
 async def test_a_new_supplier_code_is_of_one_of_the_two_series(

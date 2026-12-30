@@ -261,6 +261,13 @@ async def test_an_unknown_supplier_code_names_its_label(world: World) -> None:
     assert refused == [(ps.SUPPLIER, 1, "Supplier code", "supplier_not_found")]
 
 
+async def test_a_code_that_names_another_company_is_refused(world: World) -> None:
+    other = world.add_supplier(company_name="Quiet Fern Tours", status="pending")
+    refused = await _refused(world, _pack(supplier={**SUPPLIER, "Supplier code": other["code"]}))
+    assert refused == [(ps.SUPPLIER, 1, "Supplier code", "supplier_name_mismatch")]
+    assert world.suppliers[other["id"]]["company_name"] == "Quiet Fern Tours"
+
+
 async def test_a_published_contract_is_never_replaced(world: World) -> None:
     sup = world.add_supplier(company_name="Ember Ridge Travel")
     world.add_contract(sup, "published")

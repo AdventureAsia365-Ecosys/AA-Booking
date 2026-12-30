@@ -12,7 +12,7 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Download, FileSpreadsheet } from "lucide-react";
 import { supplierListApi, type ListDecision, type ListResult, type ListRow, type ListRowStatus } from "@/lib/api/supplierList";
-import { decisionsFrom, initialChoices, reportLines, rowsToConfirm, type Choices, type ReportLine } from "@/lib/dmcList";
+import { decisionsFrom, initialChoices, reportLines, rowsToConfirm, withNames, type Choices, type ReportLine } from "@/lib/dmcList";
 import { Button, Drawer, LightTable, LinkButton, Pill, downloadCsv, toCsv, useToast, useUnsavedClose, type LightColumn } from "@/ui";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
@@ -55,8 +55,8 @@ function rowLine(r: ListRow, t: Tr): string {
     r.supplier_code,
     r.country_code,
     r.changes.length ? t("changes {0}", r.changes.join(", ")) : null,
-    r.replaces.length ? t("replaces {0}", r.replaces.join(", ")) : null,
-    r.candidates.length ? t("may be {0}", r.candidates.map((c) => c.code).join(", ")) : null,
+    r.replaces.length ? t("replaces {0}", withNames(r, r.replaces)) : null,
+    r.candidates.length ? t("may be {0}", r.candidates.map((c) => `${c.code} ${c.company_name}`).join(", ")) : null,
   ];
   return parts.filter(Boolean).join(" · ");
 }

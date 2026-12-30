@@ -3,9 +3,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { csvSafe, decisionsFrom, initialChoices, reportLines, rowsToConfirm } from "./dmcList.ts";
+import { csvSafe, decisionsFrom, initialChoices, reportLines, rowsToConfirm, withNames } from "./dmcList.ts";
 
-const base = { company_name: "Lantern Trails", country_code: "VN", supplier_code: null, matched_by: null, changes: [], diff: [], candidates: [], resolution: null, problems: [], notes: [], note_lines: [], create_blocked: null, replaces: [], repoints: [], unhide: false, action: "none", written: [] };
+const base = { company_name: "Lantern Trails", country_code: "VN", supplier_code: null, matched_by: null, changes: [], diff: [], candidates: [], resolution: null, problems: [], notes: [], note_lines: [], create_blocked: null, replaces: [], repoints: [], names: {}, unhide: false, action: "none", written: [] };
 const matched = {
   ...base,
   row: 2,
@@ -22,6 +22,11 @@ const bad = { ...base, row: 4, status: "invalid", bucket: "invalid", company_nam
 const fresh = { ...base, row: 5, status: "new", bucket: "new", replaces: ["SUP-000004"] };
 const shownMatched = { bucket: "matched", diff: ["contact_email:replace", "website:fill"], hides: [] };
 const shownDup = { bucket: "possible_duplicate", diff: [], hides: [] };
+
+test("a code is shown with its company name, or alone when the name is not known", () => {
+  const r = { ...base, names: { "SUP-000013": "Old Saffron Co" } };
+  assert.equal(withNames(r, ["SUP-000013", "SUP-000014"]), "SUP-000013 Old Saffron Co, SUP-000014");
+});
 
 test("a matched supplier starts with fill / add fields ticked and replace fields unticked", () => {
   const choices = initialChoices([matched, dup, bad, fresh]);

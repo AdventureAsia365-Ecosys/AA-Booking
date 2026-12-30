@@ -34,6 +34,11 @@ export function shownOf(r: ListRow): ListDecision["expect"] {
   return { bucket: r.bucket, diff, hides: [...r.replaces, ...r.repoints].sort() };
 }
 
+/** "SUP-000013 Old Saffron Co, SUP-000014 ...": a code alone does not say which company is hidden. */
+export function withNames(r: ListRow, codes: string[]): string {
+  return codes.map((c) => [c, r.names?.[c]].filter(Boolean).join(" ")).join(", ");
+}
+
 export function defaultFields(diff: ListDiff[]): string[] {
   return diff.filter((d) => d.kind !== "replace").map((d) => d.field);
 }

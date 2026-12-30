@@ -130,5 +130,10 @@ def near(index: Index, payload: dict[str, Any], cfg: Settings) -> list[tuple[dic
     return found[:MAX_CANDIDATES]
 
 
+def same_company(name: Any, stored: Any, cfg: Settings) -> bool:
+    """Whether a name given next to a supplier's code can be that supplier's (at least ``name_match_pct`` similar)."""
+    return similarity(clean_name(name), clean_name(stored)) >= cfg.name_match_pct
+
+
 def score(index: Index, payload: dict[str, Any], supplier: dict[str, Any]) -> int:
     return similarity(clean_name(payload.get("company_name")), index.names[supplier["id"]])

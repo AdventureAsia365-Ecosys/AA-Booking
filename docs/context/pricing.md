@@ -154,7 +154,9 @@ forms' services.
   each change before and after (`facts`, `meetings`). The prefilled export carries a hidden `Export base` sheet (the
   tour pack values at export): a cell left as exported keeps a newer form value (`kept_since_export`, never reverted,
   no agency told), an edited cell the form also changed since is `changed_since_export`; a file without the sheet
-  compares with the database alone. A Room boards change on a tour whose set holds an inactive room type or service is
+  compares with the database alone. AA-1489: bk-115 renumbered the suppliers, so every workbook says on a hidden sheet
+  `Supplier code series` which numbering its codes belong to; a Supplier code the file sets while that is not the
+  database's (no sheet = the old one) is `supplier_code_outdated`: export again. The dry run names each code's company. A Room boards change on a tour whose set holds an inactive room type or service is
   `inactive_component` at Check (the set is written again whole). An E2E session
   may not send a Departure meeting row (as Departures, 403 `e2e_read_only`). The season calendar stays on the tour's
   Versions tab (a request a second person approves). Every problem by sheet, row and column, nothing written

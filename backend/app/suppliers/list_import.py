@@ -13,6 +13,8 @@ columns never read) and sorts every row:
   its own: without a decision apply skips it. ``create_blocked`` says why ``new`` cannot be chosen (AA-1489: no
   category, or a supplier, hidden ones included, already has the same name and country); chosen anyway, the row is
   invalid in the count and in the load alike, and the other rows still load.
+  A Supplier code whose company has a clearly different name (under ``supplier_name_match_pct``, AA-1489: codes were
+  renumbered by bk-115) waits the same way, with the suppliers the row's own keys find and the one the code names.
 - ``conflicting``: the row repeats another, matches a hidden supplier that names no replacement, or its Replaces
   column makes a chain with another row. Apply skips it; the list shows why.
 - ``invalid``: a problem in the row itself (a required field missing, a bad e-mail, phone or country, an unknown
@@ -153,6 +155,7 @@ class Result:
             "create_blocked": self.create_blocked,
             "replaces": [s["code"] for s in self.replaces],
             "repoints": [s["code"] for s in self.repoints],
+            "names": {s["code"]: s["company_name"] for s in [*self.replaces, *self.repoints]},
             "bucket": self.bucket,
             "unhide": self.unhide,
             "action": self.action,
@@ -333,8 +336,36 @@ def _by_code(ctx: Context, code: str, result: Result) -> dict[str, Any] | None:
     if not found:
         result.problems.append(f"Supplier code {code} does not exist")
         return None
+    if _names_another(ctx, found[0], result):
+        return None
     result.matched_by = "code"
     return _follow(ctx, found[0], result)
+
+
+def _names_another(ctx: Context, named: dict[str, Any], result: Result) -> bool:
+    """AA-1489: the row's company is not the one its code names (a code from before bk-115, a typing slip). The row
+    waits for the person: the suppliers its own keys find, then the one of the code. A hidden supplier without a
+    replacement waits for the person anyway (:func:`_follow`)."""
+    target = _follow(ctx, named, None)
+    if target is None or any(
+        list_match.same_company(result.company_name, s["company_name"], ctx.settings) for s in (named, target)
+    ):
+        return False
+    result.notes.append(
+        f"Supplier code {named['code']} is {named['company_name']}, not {result.company_name}: link the row to the "
+        "right supplier, or create a new one"
+    )
+    _, hits = list_match.exact(ctx.index, result.payload, ctx.settings)
+    found = [(s, list_match.score(ctx.index, result.payload, s)) for s in hits]
+    found = found or list_match.near(ctx.index, result.payload, ctx.settings)
+    shown = {s["id"] for s, _ in found}
+    if target["id"] not in shown:
+        own = list_match.similarity(
+            list_match.clean_name(result.company_name), list_match.clean_name(target["company_name"])
+        )
+        found.append((target, own))
+    _candidates(ctx, result, found, "similar_name")
+    return True
 
 
 def _match(ctx: Context, values: dict[str, Any], result: Result) -> dict[str, Any] | None:

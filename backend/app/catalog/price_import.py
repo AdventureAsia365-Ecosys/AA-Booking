@@ -93,6 +93,7 @@ from app.catalog.price_import_rows import (  # noqa: F401
 )
 from app.errors import Forbidden, Invalid
 from app.pricing import engine
+from app.suppliers import code_series
 from app.supply import rate_sheet as rs
 from app.supply import template_lists, workbook_lists
 from app.supply.rate_sheet import Problem
@@ -177,6 +178,7 @@ class Sheets:
     room_boards: list[dict[str, Any]] = field(default_factory=list)  # AA-1187 tour pack
     meetings: list[dict[str, Any]] = field(default_factory=list)  # AA-1187 tour pack
     base: list[dict[str, Any]] = field(default_factory=list)  # AA-1187: the export base of a prefilled file
+    code_series: str = code_series.FIRST  # AA-1489: which numbering the file's supplier codes belong to
     problems: list[Problem] = field(default_factory=list)
     ignored_sheets: list[str] = field(default_factory=list)
 
@@ -305,6 +307,8 @@ def parse(data: bytes) -> Sheets:
                 getattr(sheets, attr).extend(_rows(wb[name], sheet, sheets.problems, budget))
             elif key == rs._key(pack.BASE):
                 sheets.base = pack.read_base(wb[name], MAX_ROWS)
+            elif key == rs._key(code_series.SERIES_SHEET):
+                sheets.code_series = code_series.read_mark(wb[name])
             elif key not in (rs._key(README), rs._key(workbook_lists.LISTS)):
                 sheets.ignored_sheets.append(name)
     finally:
@@ -863,10 +867,13 @@ def build_workbook(
     meetings: Sequence[Mapping[str, Any]] = (),
     export_base: bool = False,
     lists: Mapping[str, Sequence[str]] | None = None,
+    series: str = code_series.FIRST,
 ) -> bytes:
     """The workbook: empty, or prefilled with the given rows (dicts keyed like the database rows); ``notes`` = more
     README lines (AA-1175: the group sizes of the computed prices in force); ``export_base`` = the hidden sheet of the
-    tour pack values at export (AA-1187); ``lists`` = AA-1382 the dropdowns' Lists sheet (``template_lists``)."""
+    tour pack values at export (AA-1187); ``lists`` = AA-1382 the dropdowns' Lists sheet (``template_lists``);
+    ``series`` = AA-1489 the numbering its supplier codes belong to (:func:`app.suppliers.code_series.series`, read
+    before the codes)."""
     wb = Workbook()
     ws = wb.active
     ws.title = README
@@ -927,13 +934,18 @@ def build_workbook(
                     _as_text(cell)
     if lists:
         workbook_lists.apply(wb, template_lists.PRICE_PLAN, workbook_lists.write_lists(wb, lists))
+    code_series.mark(wb, series)
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
 
 
-def template(notes: Sequence[str] = (), lists: Mapping[str, Sequence[str]] | None = None) -> bytes:
-    return build_workbook(notes=notes, lists=lists)
+def template(
+    notes: Sequence[str] = (),
+    lists: Mapping[str, Sequence[str]] | None = None,
+    series: str = code_series.FIRST,
+) -> bytes:
+    return build_workbook(notes=notes, lists=lists, series=series)
 
 
 async def prefilled(
@@ -944,8 +956,11 @@ async def prefilled(
     notes: Sequence[str] = (),
     lists: Mapping[str, Sequence[str]] | None = None,
     include_test: bool = False,
+    series: str | None = None,
 ) -> bytes:
-    """The workbook prefilled with the current state of the given workbench rows (at most :data:`MAX_TOURS`)."""
+    """The workbook prefilled with the current state of the given workbench rows (at most :data:`MAX_TOURS`);
+    ``series`` is read here unless the caller read it before the codes of ``lists``."""
+    series = series or await code_series.series(conn)
     chosen = list(items[:MAX_TOURS])
     keys = [r["tour_key"] for r in chosen]
     note = (
@@ -963,6 +978,7 @@ async def prefilled(
         meetings=await pack.export_meetings(conn, keys, today),
         export_base=True,
         lists=lists,
+        series=series,
     )
 
 

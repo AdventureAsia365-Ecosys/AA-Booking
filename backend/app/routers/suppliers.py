@@ -308,7 +308,7 @@ async def create_contract(body: NewContract, supplier_ref: SupplierRef, staff: C
 # Before /contracts/{contract_id}, so the path is not read as a contract id.
 @router.get("/contracts/without-cancellation-tiers")
 async def contracts_without_tiers(
-    _: CanRead,
+    staff: CanRead,
     pool: Pool,
     supplier: Annotated[
         str | None, Query(min_length=1, max_length=64, description="Only this supplier's contracts (UUID or code)")
@@ -317,7 +317,7 @@ async def contracts_without_tiers(
     """AA-1486: the published contracts not yet ended that have no cancellation tiers, with the reason given at
     publish (null for one published before a reason was asked)."""
     async with pool.acquire() as conn:
-        return await contract_tiers.published_without(conn, supplier=supplier)
+        return await contract_tiers.published_without(conn, supplier=supplier, include_test=code_series.sees(staff))
 
 
 @router.get("/contracts/{contract_id}")

@@ -433,16 +433,17 @@ async def price_import_template(
         # AA-1175: the README names the group-size bands the computed prices use today.
         notes = (pax_bands.workbook_line((await policy_values.load(conn, day)).values.get(pax_bands.KEY)),)
         with_test = code_series.sees(staff)
+        series = await code_series.series(conn)  # before any code is read
         # AA-1382: the dropdowns
         lists = await template_lists.price_workbook_lists(conn, price_import.CHANNELS, include_test=with_test)
         if blank:
-            content = price_import.template(notes, lists)
+            content = price_import.template(notes, lists, series)
         else:
             report = await price_workbench.build(
                 conn, on=day, status=status, country=country, q=q, missing_check=missing, step=next_step, served=served
             )
             content = await price_import.prefilled(
-                conn, report["items"], today=day, notes=notes, lists=lists, include_test=with_test
+                conn, report["items"], today=day, notes=notes, lists=lists, include_test=with_test, series=series
             )
     return Response(
         content=content,

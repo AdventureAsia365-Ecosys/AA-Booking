@@ -273,6 +273,32 @@ def test_a_hidden_supplier_is_followed_to_its_replacement() -> None:
         "by": "name", "hidden": True}  # fmt: skip
 
 
+def test_a_code_whose_supplier_has_another_name_waits_for_the_person() -> None:
+    """AA-1489: a list written before bk-115 carries codes that name other companies today."""
+    other = _supplier("SUP-000021", "Granite Bay Holidays", contact_email="desk@granite.example")
+    right = _supplier("SUP-000004", "Willow Creek DMC")
+    line = ("SUP-000021", "Willow Creek DMC", "VN", "LA", None, None, "new@willow.example")
+    [row] = _sort(_ctx(other, right), [line])
+    assert row["status"] == "possible_duplicate" and row["supplier_code"] is None and row["diff"] == []
+    assert [c["code"] for c in row["candidates"]] == ["SUP-000004", "SUP-000021"]
+    assert "SUP-000021 is Granite Bay Holidays, not Willow Creek DMC" in row["notes"][0]
+    [unsaved] = results = li.classify(_ctx(other, right), ls.parse(_book([line]), 100))
+    li.plan(results, {})
+    assert unsaved.action == "none" and unsaved.writes == {}  # nothing is filled in on the wrong company
+    [linked] = _sort(_ctx(other, right), [line], decisions={2: {"match": "SUP-000004"}})
+    assert (linked["status"], linked["supplier_code"]) == ("matched", "SUP-000004")
+    [fresh] = _sort(_ctx(other), [line], decisions={2: {"match": "new"}})
+    assert fresh["status"] == "new"
+
+
+def test_a_code_with_a_close_name_or_the_name_of_a_replaced_supplier_still_matches() -> None:
+    new = _supplier("SUP-000010", "Saffron Road DMC")
+    old = _supplier("SUP-000005", "Pepper Gate Trails", hidden_at="t", merged_into=new["id"])
+    rows = _sort(_ctx(new, old), [("SUP-000010", "Saffron Road DMC Co., Ltd", "VN")])
+    rows += _sort(_ctx(new, old), [("SUP-000005", "Pepper Gate Trails", "VN")])
+    assert [(r["supplier_code"], r["matched_by"]) for r in rows] == [("SUP-000010", "code")] * 2
+
+
 def test_replaces_names_old_suppliers_by_code_or_exact_name() -> None:
     new = _supplier("SUP-000010", "Saffron Road DMC")
     done = _supplier("SUP-000011", "Already Mapped Co", hidden_at="t", merged_into=new["id"])
@@ -291,6 +317,7 @@ def test_replaces_names_old_suppliers_by_code_or_exact_name() -> None:
         ],
     )
     assert rows[0]["status"] == "matched" and rows[0]["replaces"] == ["SUP-000013"]
+    assert rows[0]["names"] == {"SUP-000013": "Old Saffron Co"}  # which company a code hides
     assert rows[1]["status"] == "new" and rows[1]["replaces"] == ["SUP-000014"]
     assert rows[2]["status"] == "invalid"
     assert rows[3]["status"] == "conflicting"

@@ -54,6 +54,8 @@ export interface ListRow {
   replaces: string[];
   /** Suppliers hidden earlier that point to a replaced one: apply points them to the row's supplier. */
   repoints: string[];
+  /** The company name of each code in `replaces` and `repoints`. */
+  names: Record<string, string>;
   /** The status as counted, before any decision (what the confirmation shows). */
   bucket: ListRowStatus;
   unhide: boolean;

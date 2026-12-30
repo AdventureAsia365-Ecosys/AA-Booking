@@ -137,6 +137,41 @@ async def test_a_stale_file_never_reverts_a_form_edit_made_after_the_export() ->
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("file_series", "exported", "now", "outdated"),
+    [
+        ("1", None, None, True),  # a suggested code, never edited: the export base is empty (AA-1438)
+        ("1", "SUP-000101", "s-1", True),  # an edited cell
+        ("1", "SUP-000102", "s-1", False),  # as exported: the plan keeps the supplier it has
+        ("2", None, None, False),
+    ],
+)
+async def test_a_code_from_before_the_renumbering_never_sets_a_supplier(
+    file_series: str, exported: str | None, now: str | None, outdated: bool
+) -> None:
+    tours = [{"_row": 2, "tour_key": KEY, "supplier_code": "SUP-000102", "trip_style": "Family"}]
+    sheets = pi.Sheets(tours=tours, base=[_base_tour(supplier_code=exported)], code_series=file_series)
+    current = _now() if now else _now(supplier_id=None, supplier_code=None, supplier_name=None)
+    conn = _conn(current).on("supplier_test_code_seq", True)  # bk-115 is applied
+    plans, report = {KEY: _plan()}, Problems()
+    await pack.match(conn, sheets, plans, STAFF, report)  # type: ignore[arg-type]
+    assert report.seen == ([("Tours", 2, "Supplier code", "supplier_code_outdated")] if outdated else [])
+    commercial = plans[KEY].pack.commercial  # type: ignore[union-attr]
+    assert commercial.get("supplier_id") == ("s-2" if file_series == "2" else None)
+    assert commercial["trip_style"] == "Family"
+    # Without an export base every code of an old file is refused.
+    bare, report = pi.Sheets(tours=tours), Problems()
+    await pack.match(conn, bare, plans, STAFF, report)  # type: ignore[arg-type]
+    assert [seen[3] for seen in report.seen] == ["supplier_code_outdated"]
+
+
+def test_every_price_workbook_says_its_code_series() -> None:
+    assert pi.parse(pi.template(series="2")).code_series == "2"
+    kept = pi.parse(pi.build_workbook([{"tour_key": KEY, "supplier_code": "SUP-000101"}], export_base=True))
+    assert kept.code_series == "1" and kept.ignored_sheets == []
+
+
+@pytest.mark.asyncio
 async def test_an_edited_cell_that_the_form_also_changed_is_changed_since_export() -> None:
     sheets = pi.Sheets(
         tours=[{"_row": 2, "tour_key": KEY, "trip_style": "Family", "default_channel": "fixed_departure"}],
@@ -183,7 +218,7 @@ async def test_the_preview_shows_each_change_before_and_after() -> None:
     assert report.seen == []
     out = pack.preview(plan)
     assert out["facts"] == {
-        "supplier": {"before": "SUP-000101", "after": "SUP-000102"},
+        "supplier": {"before": "SUP-000101 Amber Quay Travel", "after": "SUP-000102 Birch Lagoon Tours"},
         "trip_style": {"before": "Small  group", "after": "Private"},
         "age_bands": {
             "before": {"child_age_max": 11, "infant_age_max": 1},
@@ -205,7 +240,7 @@ def test_the_prefilled_export_carries_a_hidden_base_that_reads_back() -> None:
     meeting = {"source_id": KEY, "start_date": start, "meeting_point": POINT, "meeting_time": time(7, 45)}
     data = pi.build_workbook([{"tour_key": KEY, **_facts()}], meetings=[meeting], export_base=True)
     wb = load_workbook(io.BytesIO(data))
-    assert wb.sheetnames[-1] == "Export base" and wb["Export base"].sheet_state == "hidden"
+    assert wb.sheetnames[-2:] == ["Export base", "Supplier code series"] and wb["Export base"].sheet_state == "hidden"
     sheets = pi.parse(data)
     assert sheets.problems == [] and sheets.ignored_sheets == []
     tours = [r for r in sheets.base if r["sheet"] == "Tours"]
