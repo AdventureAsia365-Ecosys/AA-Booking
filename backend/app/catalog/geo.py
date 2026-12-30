@@ -56,10 +56,10 @@ MAX_COUNTRY_TOURS = 50
 MAX_COUNTRY_PHOTOS = 24
 DEST_SORTS = {"name": "lower(d.name)", "country": "lower(d.country)", "photos": "d.photo_count"}
 
-# Active supply records per place / country (Booking facts, not content).
+# Active supply records per place / country (Booking facts, not content); never a test supplier (AA-1489).
 SUPPLY_AT_PLACE = """
-    (SELECT count(*) FROM booking.suppliers s WHERE s.destination_id = d.destination_id AND s.status = 'active')
-        AS active_suppliers,
+    (SELECT count(*) FROM booking.suppliers s WHERE s.destination_id = d.destination_id AND s.status = 'active'
+        AND s.code NOT LIKE 'TEST-%') AS active_suppliers,
     (SELECT count(*) FROM booking.hotels h WHERE h.destination_id = d.destination_id AND h.status = 'active')
         AS active_hotels,
     (SELECT count(*) FROM booking.services v WHERE v.destination_id = d.destination_id AND v.status = 'active')
@@ -262,7 +262,7 @@ WITH dest AS (
     GROUP BY c.iso2
 ), supply AS (
     SELECT country_code AS iso2, count(*) AS active_suppliers FROM booking.suppliers
-    WHERE status = 'active' AND country_code IS NOT NULL GROUP BY country_code
+    WHERE status = 'active' AND code NOT LIKE 'TEST-%' AND country_code IS NOT NULL GROUP BY country_code
 )
 """
 COUNTRY_COLUMNS = """

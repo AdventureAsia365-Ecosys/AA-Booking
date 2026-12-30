@@ -36,6 +36,7 @@ from app.auth.staff import Staff, get_pool, require
 from app.errors import Invalid
 from app.routers.trip_cases import Email
 from app.suppliers import (
+    code_series,
     contract_tiers,
     hiding,
     list_batches,
@@ -222,13 +223,14 @@ async def list_suppliers(
             approvable_bank=bank == "pending",
             hidden=hidden,
             serves=serves,
+            include_test=code_series.sees(staff),
         )
 
 
 @router.get("/suppliers/summary")
-async def supplier_summary(_: CanRead, pool: Pool) -> dict[str, Any]:
+async def supplier_summary(staff: CanRead, pool: Pool) -> dict[str, Any]:
     async with pool.acquire() as conn:
-        return await service.summary(conn)
+        return await service.summary(conn, include_test=code_series.sees(staff))
 
 
 @router.post("/suppliers", status_code=201)

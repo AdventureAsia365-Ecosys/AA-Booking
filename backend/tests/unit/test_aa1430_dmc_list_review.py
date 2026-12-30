@@ -129,7 +129,7 @@ async def test_linking_a_hidden_supplier_shows_it_again_and_counts_what_was_writ
     async def max_rows(conn: Any) -> int:
         return 100
 
-    async def context(conn: Any, *, lock: bool = False) -> li.Context:
+    async def context(conn: Any, *, lock: bool = False, include_test: bool = False) -> li.Context:
         return ctx
 
     async def unhide(conn: Any, staff: Any, ref: str) -> dict[str, Any]:

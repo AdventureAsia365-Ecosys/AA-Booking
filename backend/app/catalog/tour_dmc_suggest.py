@@ -50,6 +50,7 @@ from app.catalog import cost_sheet, liveness
 from app.errors import Invalid, Unavailable
 from app.pricing import policy_params_price_versions as keys
 from app.pricing import policy_values
+from app.suppliers import code_series
 
 VIEW = liveness.View("catalog", "v_tour_supplier_v1", ("source_system", "source_id", "supplier_id", "updated_at"))
 CIS_LINK = "cis_link"
@@ -169,9 +170,11 @@ def resolve(cis_supplier_id: str | None, suppliers: Mapping[str, Supplier], *, i
     return Suggestion(found, reason, None)
 
 
-def item_of(row: Mapping[str, Any], suppliers: Mapping[str, Supplier]) -> dict[str, Any]:
+def item_of(row: Mapping[str, Any], suppliers: Mapping[str, Supplier], *, include_test: bool = False) -> dict[str, Any]:
     """One trip plan of the list: its supplier now, the suggestion and the state. Pure."""
     s = resolve(row["cis_supplier_id"], suppliers, in_catalog=bool(row["in_catalog"]))
+    if s.supplier and not include_test and code_series.is_test(s.supplier.code):
+        s = Suggestion(None, None, "test_supplier")  # AA-1489: offered to the E2E identities only
     current = row["supplier_id"]
     state = SET if current else (PENDING if s.supplier else NONE)
     return {
@@ -198,21 +201,23 @@ def totals(items: Iterable[Mapping[str, Any]]) -> dict[str, int]:
     return out
 
 
-async def _items(conn: asyncpg.Connection, source_ids: Sequence[str] | None = None) -> list[dict[str, Any]]:
+async def _items(
+    conn: asyncpg.Connection, source_ids: Sequence[str] | None, include_test: bool
+) -> list[dict[str, Any]]:
     rows = [dict(r) for r in await conn.fetch(PLANS_SQL, list(source_ids) if source_ids is not None else None)]
     linked = sorted({r["cis_supplier_id"] for r in rows if r["cis_supplier_id"]})
     suppliers = {r["id"]: supplier_of(r) for r in await conn.fetch(SUPPLIERS_SQL, linked)} if linked else {}
-    return [item_of(r, suppliers) for r in rows]
+    return [item_of(r, suppliers, include_test=include_test) for r in rows]
 
 
 async def suggestions(
-    conn: asyncpg.Connection, state: str | None = None, source_id: str | None = None
+    conn: asyncpg.Connection, state: str | None = None, source_id: str | None = None, *, include_test: bool = False
 ) -> dict[str, Any]:
     """Every CIS trip plan with its suggestion (``state`` filters the items, never the totals). AA-1455: ``source_id``
     reads one tour only (the staff tour page's DMC panel); the totals are then that tour's."""
     if not await liveness.view_ready(conn, VIEW):
         return {"view_ready": False, "items": [], "totals": totals(())}
-    items = await _items(conn, [source_id] if source_id is not None else None)
+    items = await _items(conn, [source_id] if source_id is not None else None, include_test)
     return {
         "view_ready": True,
         "items": [it for it in items if state is None or it["state"] == state],
@@ -220,12 +225,15 @@ async def suggestions(
     }
 
 
-async def suggested_codes(conn: asyncpg.Connection, source_ids: Sequence[str]) -> dict[str, str]:
+async def suggested_codes(
+    conn: asyncpg.Connection, source_ids: Sequence[str], *, include_test: bool = False
+) -> dict[str, str]:
     """The suggested DMC's code of each plan of ``source_ids`` that has no supplier (the price setup file prefill);
     empty while the CIS view cannot be read."""
     if not source_ids or not await liveness.view_ready(conn, VIEW):
         return {}
-    return {it["source_id"]: it["suggested"]["code"] for it in await _items(conn, source_ids) if it["state"] == PENDING}
+    items = await _items(conn, source_ids, include_test)
+    return {it["source_id"]: it["suggested"]["code"] for it in items if it["state"] == PENDING}
 
 
 async def confirm_cap(conn: asyncpg.Connection, on: date) -> int:
@@ -312,7 +320,8 @@ async def confirm(
             raise Invalid("too_many_items", f"confirm at most {cap} trip plans at once", max_items=cap)
     if not await liveness.view_ready(conn, VIEW):
         raise Unavailable("catalog_view_unavailable", "the CIS tour-supplier link cannot be read yet")
-    items = await _items(conn, [w["source_id"] for w in wanted] if wanted is not None else None)
+    keys_wanted = [w["source_id"] for w in wanted] if wanted is not None else None
+    items = await _items(conn, keys_wanted, code_series.sees(staff))
     chosen, results, remaining = _pick(items, wanted, cap, await fenced(conn, items))
     batch = str(uuid.uuid4())
     confirmed = 0

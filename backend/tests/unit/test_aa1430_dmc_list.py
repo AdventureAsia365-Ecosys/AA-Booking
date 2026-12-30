@@ -138,14 +138,14 @@ def test_filters_leave_hidden_out_by_default_and_match_served_countries() -> Non
         args.append(value)
         where.append(fragment.replace("{p}", f"${len(args)}"))
 
-    lf.filters(add, where, hidden=None, serves="la")
+    lf.filters(add, where, hidden=None, serves="la", include_test=True)
     assert where == ["s.hidden_at IS NULL", "(s.country_code = $1 OR s.countries_served @> ARRAY[$1]::text[])"]
     assert args == ["LA"]
     where.clear()
-    lf.filters(add, where, hidden="include", serves=None)
+    lf.filters(add, where, hidden="include", serves=None, include_test=True)
     assert where == []
     lf.filters(add, where, hidden="only", serves=None)
-    assert where == ["s.hidden_at IS NOT NULL"]
+    assert where == ["s.hidden_at IS NOT NULL", "s.code NOT LIKE 'TEST-%'"]  # AA-1489: asked for, or left out
     with pytest.raises(Invalid):
         lf.filters(add, where, hidden="all", serves=None)
 
@@ -430,7 +430,7 @@ async def test_run_counts_only_then_applies_the_same_file(monkeypatch: pytest.Mo
     async def max_rows(conn: Any) -> int:
         return 100
 
-    async def context(conn: Any, *, lock: bool = False) -> li.Context:
+    async def context(conn: Any, *, lock: bool = False, include_test: bool = False) -> li.Context:
         return ctx
 
     async def create(conn: Any, staff: Any, payload: dict[str, Any]) -> dict[str, Any]:
@@ -487,7 +487,7 @@ async def test_a_refused_row_names_its_row_and_an_empty_sheet_is_refused(monkeyp
     async def max_rows(conn: Any) -> int:
         return 100
 
-    async def context(conn: Any, *, lock: bool = False) -> li.Context:
+    async def context(conn: Any, *, lock: bool = False, include_test: bool = False) -> li.Context:
         return _ctx()
 
     async def create(conn: Any, staff: Any, payload: dict[str, Any]) -> dict[str, Any]:
@@ -659,7 +659,7 @@ async def test_only_operations_and_admin_apply_a_reader_may_count(monkeypatch: p
     async def max_rows(conn: Any) -> int:
         return 100
 
-    async def context(conn: Any, *, lock: bool = False) -> li.Context:
+    async def context(conn: Any, *, lock: bool = False, include_test: bool = False) -> li.Context:
         return _ctx()
 
     monkeypatch.setattr(li.rate_sheet, "max_rows", max_rows)

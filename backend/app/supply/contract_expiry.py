@@ -62,12 +62,14 @@ LEFT JOIN booking.notifications n
       AND n.data ->> 'reminder_key' = 'expiring:' || k.valid_to::text
 WHERE k.status = 'published' AND k.valid_to IS NOT NULL AND k.valid_to BETWEEN $1::date AND $2::date
   AND ($4::text IS NULL OR sp.id::text = $4::text OR sp.code = $4::text)
+  AND ($5::boolean OR sp.code NOT LIKE 'TEST-%')
 ORDER BY k.valid_to, sp.company_name, k.id
 """
 QUEUE_SQL = """
 SELECT count(*) AS count, min(k.valid_to) AS earliest_due
-FROM booking.supplier_contracts k
-WHERE k.status = 'published' AND k.valid_to IS NOT NULL AND k.valid_to BETWEEN $1::date AND $2::date
+FROM booking.supplier_contracts k JOIN booking.suppliers sp ON sp.id = k.supplier_id
+WHERE ($3::boolean OR sp.code NOT LIKE 'TEST-%')
+  AND k.status = 'published' AND k.valid_to IS NOT NULL AND k.valid_to BETWEEN $1::date AND $2::date
 """
 
 
@@ -76,32 +78,46 @@ async def window_days(conn: asyncpg.Connection, today: date, *, staff: bool) -> 
     return (await reader(conn, today, POLICY_KEY)).integer(POLICY_KEY)
 
 
-async def _rows(conn: asyncpg.Connection, today: date, days: int, supplier: str | None = None) -> list[dict[str, Any]]:
-    rows = await conn.fetch(EXPIRING_SQL, today, today + timedelta(days=days), NOTIFICATION_TYPE, supplier)
+async def _rows(
+    conn: asyncpg.Connection, today: date, days: int, supplier: str | None = None, include_test: bool = False
+) -> list[dict[str, Any]]:
+    until = today + timedelta(days=days)
+    rows = await conn.fetch(EXPIRING_SQL, today, until, NOTIFICATION_TYPE, supplier, include_test)
     return [{**dict(r), "supplier_categories": list(r["supplier_categories"] or [])} for r in rows]
 
 
 async def expiring(
-    conn: asyncpg.Connection, *, today: date | None = None, supplier: str | None = None
+    conn: asyncpg.Connection,
+    *,
+    today: date | None = None,
+    supplier: str | None = None,
+    include_test: bool = False,
 ) -> dict[str, Any]:
     """The published contracts ending within the window, soonest first (the pages' warning); ``supplier`` (UUID or
-    code) narrows it to one supplier's contracts."""
+    code) narrows it to one supplier's contracts. A test supplier's (AA-1489) are listed with ``include_test`` and when
+    that supplier is asked for."""
+    include_test = include_test or supplier is not None
     today = today or await policy_values.today_utc(conn)
     days = await window_days(conn, today, staff=True)
-    return {"window_days": days, "today": today, "items": await _rows(conn, today, days, supplier)}
+    return {
+        "window_days": days,
+        "today": today,
+        "items": await _rows(conn, today, days, supplier, include_test),
+    }
 
 
-async def queue_count(conn: asyncpg.Connection) -> dict[str, Any]:
+async def queue_count(conn: asyncpg.Connection, *, include_test: bool = False) -> dict[str, Any]:
     """The My work tile ``contracts_ending_soon`` (AA-1177): how many contracts :func:`expiring` lists, the first end
     date and the window (503 ``policy_unavailable`` without a window in force: the tile shows "not available")."""
     today = await policy_values.today_utc(conn)
     days = await window_days(conn, today, staff=True)
-    row = await conn.fetchrow(QUEUE_SQL, today, today + timedelta(days=days))
+    row = await conn.fetchrow(QUEUE_SQL, today, today + timedelta(days=days), include_test)
     return {"count": row["count"], "earliest_due": row["earliest_due"], "days": days}
 
 
 async def run_watch(conn: asyncpg.Connection, *, today: date, dry_run: bool = False) -> dict[str, Any]:
-    """One pass (call inside a transaction): announce every expiring contract not announced for its end date yet."""
+    """One pass (call inside a transaction): announce every expiring contract not announced for its end date yet
+    (never a test supplier's: the notification and the e-mail go to all staff)."""
     days = await window_days(conn, today, staff=False)
     rows = await _rows(conn, today, days)
     announced: list[dict[str, Any]] = []

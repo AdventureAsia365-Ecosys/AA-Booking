@@ -125,7 +125,7 @@ def _confirm_conn(plans: dict[str, bool], suppliers: dict[str, bool]) -> Scripte
 def stubbed(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
     items = [_item("t-syn", REAL), _item("t-real", SYN), _item("t-ok", OTHER_REAL), _item("t-syn-ok", SYN)]
 
-    async def _items(_conn: Any, source_ids: Any = None) -> list[dict[str, Any]]:
+    async def _items(_conn: Any, source_ids: Any = None, _include_test: bool = False) -> list[dict[str, Any]]:
         return [it for it in items if source_ids is None or it["source_id"] in source_ids]
 
     async def _ready(*_: Any) -> bool:
@@ -299,4 +299,4 @@ async def test_the_script_skips_a_plan_changed_since_the_read(script: Any) -> No
 
 
 def test_the_script_repoints_only_the_three_s318_tours_to_one_target(script: Any) -> None:
-    assert len(set(script.KNOWN_PLANS)) == 3 and script.TARGET_CODE.startswith("SUP-")
+    assert len(set(script.KNOWN_PLANS)) == 3 and script.TARGET_CODE.startswith("TEST-")

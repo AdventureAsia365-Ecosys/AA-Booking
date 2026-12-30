@@ -5,9 +5,9 @@ sheet, row and column, same "nothing is written while one problem is left").
 
 **Tours** (per tour, every cell empty = unchanged; a value equal to the plan's = no change):
 
-- ``Supplier code``: the ground handler (DMC) that runs the tour, a ``SUP-`` code. Set or changed, it must be an
-  active supplier (``unknown_supplier`` / ``supplier_inactive``, the commercial form's rule
-  :func:`app.catalog.trip_plan_prices.check_commercial`). Booking only: CIS keeps its own supplier link.
+- ``Supplier code``: the ground handler (DMC) that runs the tour, a ``SUP-`` code (``TEST-``: a test
+  supplier). Set or changed, it must be an active supplier (``unknown_supplier`` / ``supplier_inactive``, the commercial
+  form's rule :func:`app.catalog.trip_plan_prices.check_commercial`). Booking only: CIS keeps its own supplier link.
 - ``Default channel`` (``b2b``, ``fixed_departure``, ``b2c_tailor_made``) and ``Trip style`` (1..60 characters).
 - ``Child age max`` (2..17) and ``Infant age max`` (0..4), the infant age below the child age after merging with the
   plan's values (``invalid_age_bands``), written by :func:`app.catalog.age_bands.write_age_bands`.
@@ -727,7 +727,9 @@ def _at(row: Sequence[Any], columns: Mapping[str, int], label: str) -> Any:
     return row[i] if i is not None and i < len(row) else None
 
 
-async def export_facts(conn: asyncpg.Connection, keys: Sequence[str]) -> dict[str, dict[str, Any]]:
+async def export_facts(
+    conn: asyncpg.Connection, keys: Sequence[str], *, include_test: bool = False
+) -> dict[str, dict[str, Any]]:
     """The tour pack values of the plans to prefill, by tour key; AA-1438: with the suggested DMC's code of a plan
     that has no supplier (:func:`app.catalog.tour_dmc_suggest.suggested_codes`)."""
     out: dict[str, dict[str, Any]] = {}
@@ -735,7 +737,8 @@ async def export_facts(conn: asyncpg.Connection, keys: Sequence[str]) -> dict[st
         row = dict(r)
         row["no_hotel_reason"] = row.pop("no_hotel_nights_reason")
         out[row.pop("source_id")] = row
-    for key, code in (await tour_dmc_suggest.suggested_codes(conn, list(out))).items():
+    codes = await tour_dmc_suggest.suggested_codes(conn, list(out), include_test=include_test)
+    for key, code in codes.items():
         out[key]["suggested_supplier_code"] = code
     return out
 

@@ -110,7 +110,7 @@ async def test_bills_due_soon_count_the_ones_due_today_with_the_lists_filter(mon
 @pytest.mark.asyncio
 async def test_contracts_ending_today(monkeypatch) -> None:
     async def _expiring(_conn: Any, **kw: Any) -> dict[str, Any]:
-        assert kw == {"today": date(2026, 12, 8)}
+        assert kw == {"today": date(2026, 12, 8), "include_test": False}  # AA-1489
         return {"items": [{"valid_to": date(2026, 12, 8)}, {"valid_to": date(2026, 12, 20)}]}
 
     monkeypatch.setattr(contract_expiry, "expiring", _expiring)

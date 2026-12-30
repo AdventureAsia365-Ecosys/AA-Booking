@@ -123,7 +123,7 @@ SELECT h.code, h.name, h.address, h.destination_id::text AS destination_id,
 FROM booking.hotels h
 JOIN booking.hotel_room_types rt ON rt.hotel_id = h.id AND rt.status = 'active'
 JOIN booking.suppliers su ON su.id = h.supplier_id
-WHERE h.status = 'active' AND su.status = 'active'
+WHERE h.status = 'active' AND su.status = 'active' AND ($4::boolean OR su.code NOT LIKE 'TEST-%')
   AND (coalesce(h.country_code, su.country_code) = $1 OR h.destination_id = ANY($2::uuid[]))
 ORDER BY h.code, rt.name
 LIMIT $3
@@ -132,7 +132,7 @@ SERVICES_SQL = """
 SELECT s.id::text AS service_id, s.code, s.title, s.service_type, s.unit, s.destination_id::text AS destination_id,
        coalesce(s.country_code, su.country_code)::text AS country_code, s.source_id, su.code AS supplier_code
 FROM booking.services s JOIN booking.suppliers su ON su.id = s.supplier_id
-WHERE s.status = 'active' AND su.status = 'active'
+WHERE s.status = 'active' AND su.status = 'active' AND ($5::boolean OR su.code NOT LIKE 'TEST-%')
   AND (coalesce(s.country_code, su.country_code) = $1 OR s.destination_id = ANY($2::uuid[])
        OR (s.source_system = 'cis' AND s.source_id = $3))
 ORDER BY s.code
@@ -401,8 +401,9 @@ async def _soft(conn: asyncpg.Connection, sql: str, *args: Any) -> list[Any] | N
         return None
 
 
-async def build(conn: asyncpg.Connection, source_id: str) -> dict[str, Any]:
-    """The suggestions for one trip plan (404 when the plan or its CIS tour is unknown)."""
+async def build(conn: asyncpg.Connection, source_id: str, *, include_test: bool = False) -> dict[str, Any]:
+    """The suggestions for one trip plan (404 when the plan or its CIS tour is unknown); the supply of a test supplier
+    only with ``include_test`` (AA-1489)."""
     current = (await plan_components.list_components(conn, source_id))["items"]
     tours = await _soft(conn, TOUR_SQL, source_id)
     if tours is None:
@@ -429,13 +430,14 @@ async def build(conn: asyncpg.Connection, source_id: str) -> dict[str, Any]:
     iso = await conn.fetchval(COUNTRY_SQL, tour["country"]) if tour["country"] else None
     dest_ids = sorted({d.destination_id for d in days.values() if d.destination_id})
     hotels: dict[str, Hotel] = {}
-    for r in await conn.fetch(HOTELS_SQL, iso, dest_ids, MAX_CANDIDATES):
+    for r in await conn.fetch(HOTELS_SQL, iso, dest_ids, MAX_CANDIDATES, include_test):
         hotel = hotels.setdefault(
             r["code"],
             Hotel(r["code"], r["name"], r["address"], r["destination_id"], r["country_code"], r["supplier_code"]),
         )
         hotel.room_types.append((r["room_type_id"], r["room_type"]))
-    services = [dict(r) for r in await conn.fetch(SERVICES_SQL, iso, dest_ids, source_id, MAX_CANDIDATES)]
+    found = await conn.fetch(SERVICES_SQL, iso, dest_ids, source_id, MAX_CANDIDATES, include_test)
+    services = [dict(r) for r in found]
     out = suggest(
         tour_key=source_id,
         duration_days=tour["duration_days"],

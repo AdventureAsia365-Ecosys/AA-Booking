@@ -352,7 +352,7 @@
   with `no_tiers_reason`, 1 to 500 characters, for a contract without cancellation tiers; the maker may send it
   too, and the service refuses the draft's maker 403 `maker_checker`). A supply record is synthetic only when its
   supplier was created by the E2E maker and still carries the mark (`SUPPLIER_SYNTHETIC_SQL`; paths by UUID or
-  `SUP-` / `HTL-` / `SVC-` code).
+  `SUP-` or `TEST-` / `HTL-` / `SVC-` code).
   A10e-4 (AA-1151 S289, the add-on live check): the maker also imports the activity catalogue of that supplier (POST
   `/booking/suppliers/{ref}/activity-sheets`, DRY RUN and import: services, draft add-on offers, one draft contract);
   the supplier is checked from the path and the route refuses a file with an activity title not starting `SYNTHETIC`

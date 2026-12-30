@@ -43,7 +43,7 @@ KNOWN_PLANS = (
     "0d502d50-420e-4ddb-9899-9eb87d054d41",
     "1c732b6f-f196-4624-8702-97c785d97580",
 )
-TARGET_CODE = "SUP-000076"
+TARGET_CODE = "TEST-000076"  # SUP-000076 until bk-115 renumbered the suppliers (AA-1489)
 ACTOR = "system:aa1469_synthetic_fence"
 REPOINTED = "trip_plan.synthetic_fence_repointed"
 

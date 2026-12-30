@@ -22,6 +22,7 @@ from app.auth import e2e_staff_supply
 from app.auth.staff import Staff, get_pool, require
 from app.errors import Forbidden
 from app.routers.suppliers import XLSX, RateSheetUpload, decode_sheet
+from app.suppliers import code_series
 from app.supply import activity_import, addons, contract_expiry
 
 router = APIRouter(prefix="/booking", tags=["add-ons"])
@@ -119,14 +120,14 @@ async def list_offers(
 
 @router.get("/add-ons/services")
 async def service_options(
-    _: CanRead,
+    staff: CanRead,
     pool: Pool,
     q: Annotated[str | None, Query(max_length=100)] = None,
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
 ) -> dict[str, Any]:
     """Services an offer can wrap (code, title, type, supplier name; never a net)."""
     async with pool.acquire() as conn:
-        return await addons.service_options(conn, q, limit)
+        return await addons.service_options(conn, q, limit, include_test=code_series.sees(staff))
 
 
 @router.get("/add-ons/place-days")
@@ -229,7 +230,7 @@ async def import_activity_sheet(
 
 @router.get("/contracts/expiring")
 async def expiring_contracts(
-    _: CanReadSupply,
+    staff: CanReadSupply,
     pool: Pool,
     supplier: Annotated[
         str | None, Query(min_length=1, max_length=64, description="Only this supplier's contracts (UUID or code)")
@@ -238,4 +239,4 @@ async def expiring_contracts(
     """Published supplier contracts of every kind that end within ``contract_expiry_alert_days`` (Pricing > Policy),
     soonest first, each saying whether it was announced and e-mailed."""
     async with pool.acquire() as conn:
-        return await contract_expiry.expiring(conn, supplier=supplier)
+        return await contract_expiry.expiring(conn, supplier=supplier, include_test=code_series.sees(staff))

@@ -30,6 +30,7 @@ from collections.abc import Mapping
 from types import MappingProxyType
 
 from app.auth.e2e_staff_bodies import SYNTHETIC_SUPPLY_MARK
+from app.suppliers import code_series
 
 # A10e-2 (AA-1091, S279): the pricing maker is the CIS A10d address (AA-CIS-App
 # api/core/e2e_staff.E2E_CIS_CS_TEST_STAFF_EMAIL) holding the "Pricing team" preset. Same constant as AA-CIS-Infra
@@ -253,7 +254,7 @@ VERSION_END_SQL = (
 )
 # A10e-3: a supplier is synthetic when the A10e-2 pricing maker created it ($2 = its address; the creator's staff row)
 # and its name still starts with the mark. Its hotels, services and contracts follow their supplier. By UUID here; the
-# ``_BY_CODE`` forms take an ``SUP-`` / ``HTL-`` / ``SVC-`` code (:data:`CODE_SQL`).
+# ``_BY_CODE`` forms take an ``SUP-`` or ``TEST-`` (AA-1489) / ``HTL-`` / ``SVC-`` code (:data:`CODE_SQL`).
 _SUPPLIER_BY_MAKER = (
     "SELECT lower(su.email) = $2 AND s.company_name LIKE '" + SYNTHETIC_SUPPLY_MARK + "%' AS is_synthetic"
 )
@@ -273,7 +274,7 @@ SERVICE_BY_CODE_SQL = SERVICE_SYNTHETIC_SQL.replace("WHERE r.id = $1::uuid", "WH
 # A path or body reference that is not a UUID: its code pattern and the SQL that looks it up by code.
 CODE_SQL: Mapping[str, tuple[re.Pattern[str], str]] = MappingProxyType(
     {
-        SUPPLIER_SYNTHETIC_SQL: (re.compile(r"SUP-[0-9]{6,12}"), SUPPLIER_BY_CODE_SQL),
+        SUPPLIER_SYNTHETIC_SQL: (code_series.CODE_RE, SUPPLIER_BY_CODE_SQL),
         HOTEL_SYNTHETIC_SQL: (re.compile(r"HTL-[0-9]{6,12}"), HOTEL_BY_CODE_SQL),
         SERVICE_SYNTHETIC_SQL: (re.compile(r"SVC-[0-9]{6,12}"), SERVICE_BY_CODE_SQL),
     }

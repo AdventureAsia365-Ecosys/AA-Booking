@@ -54,7 +54,7 @@ import asyncpg
 from app import audit
 from app.auth.staff import Staff
 from app.errors import Conflict, Forbidden, Invalid, ServiceError
-from app.suppliers import hiding, list_batches, list_cells, list_match, list_sheet, service
+from app.suppliers import code_series, hiding, list_batches, list_cells, list_match, list_sheet, service
 from app.supply import rate_sheet
 
 UNION_FIELDS = ("countries_served", "categories", "specialties")
@@ -79,13 +79,16 @@ class Context:
     settings: list_match.Settings = field(default_factory=lambda: list_match.Settings(85, frozenset()))
     by_id: dict[str, dict[str, Any]] = field(default_factory=dict)
     labels: dict[str, dict[str, str]] = field(default_factory=dict)  # kind -> code -> English label
+    include_test: bool = False  # AA-1489: else a row meets a test supplier only by its code
     index: list_match.Index = field(init=False)
     taken: dict[tuple[str, str | None], str] = field(init=False)  # the suppliers_name_country_uq key -> code
 
     def __post_init__(self) -> None:
         self.taken = {_name_key(s["company_name"], s["country_code"]): s["code"] for s in self.suppliers}
         self.by_id = {s["id"]: s for s in self.suppliers}
-        self.index = list_match.Index(self.suppliers)
+        self.index = list_match.Index(
+            [s for s in self.suppliers if self.include_test or not code_series.is_test(s["code"])]
+        )
 
 
 @dataclass
@@ -161,7 +164,7 @@ def _key(text: Any) -> str:
     return " ".join(str(text or "").split()).lower()
 
 
-async def context(conn: asyncpg.Connection, *, lock: bool = False) -> Context:
+async def context(conn: asyncpg.Connection, *, lock: bool = False, include_test: bool = False) -> Context:
     """The choices, countries and suppliers; ``lock`` (apply): every supplier row is locked ``FOR UPDATE`` in id order,
     so the values compared, the diff and every change row's ``before`` come from rows nobody else can change."""
     options: dict[str, dict[str, str]] = {kind: {} for kind in (*OPTION_FIELDS.values(), *TERMS_FIELDS.values())}
@@ -177,7 +180,8 @@ async def context(conn: asyncpg.Connection, *, lock: bool = False) -> Context:
         countries.update({r["iso2"]: r["iso2"], _key(r["name"]): r["iso2"]})
     sql = f"SELECT {service.SUPPLIER_COLUMNS} FROM {service.SUPPLIER_FROM} ORDER BY s.id"  # noqa: S608 — constants
     rows = await conn.fetch(sql + (" FOR UPDATE OF s" if lock else ""))
-    return Context(options, countries, [service._row(r) for r in rows], await list_match.settings(conn), labels=labels)
+    stored, cfg = [service._row(r) for r in rows], await list_match.settings(conn)
+    return Context(options, countries, stored, cfg, labels=labels, include_test=include_test)
 
 
 def _country(ctx: Context, value: str, result: Result, column: str) -> str | None:
@@ -659,7 +663,7 @@ async def run(
     if not sheet.rows:
         raise Invalid("supplier_list_empty", "the sheet has no supplier rows")
     by_row = decisions_by_row(decisions)
-    results = classify(await context(conn, lock=not dry_run), sheet, by_row)
+    results = classify(await context(conn, lock=not dry_run, include_test=code_series.sees(staff)), sheet, by_row)
     plan(results, by_row)
     counts = _counts(sheet, results)
     batch = None

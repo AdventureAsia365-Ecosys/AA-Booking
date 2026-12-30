@@ -111,7 +111,7 @@ from app.catalog import cost_sheet, price_version_expiry, price_version_queue, p
 from app.errors import Forbidden, Unavailable
 from app.ops import bill_approvals, bill_filters, supplier_bills, trip_checks
 from app.pricing import season_approvals
-from app.suppliers import bank_accounts
+from app.suppliers import bank_accounts, code_series
 from app.suppliers import service as suppliers
 from app.supply import addons, contract_expiry, restrictions
 from app.trip_cases import service as trip_cases
@@ -225,8 +225,8 @@ async def _cancellations_contract_mismatch(conn: asyncpg.Connection, staff: Read
     return await cancel_mismatch.tile(conn, staff)
 
 
-async def _contracts_ending_soon(conn: asyncpg.Connection, _: Reader) -> dict[str, Any]:
-    return await contract_expiry.queue_count(conn)
+async def _contracts_ending_soon(conn: asyncpg.Connection, staff: Reader) -> dict[str, Any]:
+    return await contract_expiry.queue_count(conn, include_test=code_series.sees(staff))
 
 
 async def _price_versions_ending(conn: asyncpg.Connection, _: Reader) -> dict[str, Any]:

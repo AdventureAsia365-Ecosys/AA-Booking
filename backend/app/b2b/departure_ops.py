@@ -23,6 +23,7 @@ import asyncpg
 from app import audit
 from app.auth.staff import Staff
 from app.errors import Conflict, Invalid, NotFound
+from app.suppliers import code_series
 from app.suppliers.list_fields import PICKABLE
 
 ROLES = ("guide", "tour_leader", "driver")
@@ -50,7 +51,7 @@ STAFF_OPTIONS_SQL = "SELECT cis_user_id AS id, name FROM booking.staff_users WHE
 # offered (AA-1430), the same rule assign() applies on write.
 SUPPLIER_OPTIONS_SQL = (
     "SELECT s.id::text AS id, s.code, s.company_name AS name FROM booking.suppliers s"  # noqa: S608 — module constants
-    f" WHERE {PICKABLE} AND s.categories && ARRAY['guide', 'transport']::text[]"
+    f" WHERE {PICKABLE} AND {code_series.unless('$1')} AND s.categories && ARRAY['guide', 'transport']::text[]"
     " ORDER BY s.company_name, s.id"
 )
 
@@ -91,14 +92,17 @@ def ops_out(row: Any) -> dict[str, Any]:
     return {k: row[k] for k in OPS_FIELDS}
 
 
-async def read_ops(conn: asyncpg.Connection, departure_id: str, *, options: bool = True) -> dict[str, Any]:
-    """The ops sheet: meeting point and time, note, the staff on the departure and (``options``) who can be assigned."""
+async def read_ops(
+    conn: asyncpg.Connection, departure_id: str, *, options: bool = True, include_test: bool = False
+) -> dict[str, Any]:
+    """The ops sheet: meeting point and time, note, the staff on the departure and (``options``) who can be assigned
+    (a test supplier only with ``include_test``, AA-1489)."""
     dep = await _departure(conn, departure_id)
     staff = await conn.fetch(STAFF_SQL + " WHERE s.departure_id = $1::uuid ORDER BY s.role, s.assigned_at", dep["id"])
     out: dict[str, Any] = {**ops_out(dep), "staff": [staff_row_out(r) for r in staff]}
     if options:
         out["staff_options"] = [dict(r) for r in await conn.fetch(STAFF_OPTIONS_SQL)]
-        out["supplier_options"] = [dict(r) for r in await conn.fetch(SUPPLIER_OPTIONS_SQL)]
+        out["supplier_options"] = [dict(r) for r in await conn.fetch(SUPPLIER_OPTIONS_SQL, include_test)]
     return out
 
 

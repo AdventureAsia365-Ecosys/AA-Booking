@@ -55,7 +55,7 @@ from app.auth.staff import Staff
 from app.errors import Conflict, Forbidden, Invalid, NotFound
 from app.pricing import policy_values
 from app.pricing.policy_params_security import BANK_LOCK_HOURS, CONTACT_CHANGE_DAYS
-from app.suppliers import bank_crypto
+from app.suppliers import bank_crypto, code_series
 
 ACTIONS = ("approve", "reject", "withdraw")
 # AA-1393: who sees even the masked list (one of these on top of supply.read). Every built-in role with supply.read
@@ -413,6 +413,8 @@ async def queue(conn: asyncpg.Connection, reader: Reader) -> dict[str, Any]:
     oldest."""
     args: list[Any] = []
     where = "a.status = 'pending'"
+    if not code_series.sees(reader):  # as the list the tile opens
+        where += f" AND EXISTS (SELECT 1 FROM booking.suppliers s WHERE s.id = a.supplier_id AND {code_series.REAL})"  # noqa: S608
     sees, not_by = await approvable_scope(conn, reader)
     if not sees:
         where += " AND false"

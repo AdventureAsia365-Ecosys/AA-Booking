@@ -311,6 +311,19 @@ download the blank pack, Check, Import, a results table), `supply.write`.
 - E2E sessions: the pack route is not on the E2E write allow-list (403 `e2e_read_only`); the live import is a
   person's step.
 
+## Test suppliers (AA-1489, bk-115; tech lead 30/12/2026)
+
+- A supplier's code says what it is: `TEST-000019` belongs to a test run (its name started with SYNTHETIC or ZZ when it
+  was created), `SUP-000001` is a real company. The database gives the code at the insert; it never changes afterwards.
+- `app/suppliers/code_series.py` is the one rule. `sees(reader)` is true for an E2E identity only: a staff member, an
+  administrator too, meets no test supplier in the supplier list, its counts, the approval queues, My work, the expiring
+  contracts (also not in their notification and e-mail), the supply / activity / departure pickers, the component and
+  DMC suggestions, the alternatives after a decline, the price workbook's code list and the DMC list's duplicate check.
+- Opening one by its id or code, and every record that names one, still works. **A new read that lists or offers
+  suppliers takes `include_test` and passes `code_series.sees(staff)`.**
+- It is not `hidden_at`: a hidden supplier leaves the pickers of the runs too.
+- `suppliers.former_code` holds the code from before the renumbering.
+
 ## The real DMC list (AA-1430, bk-100; tech lead 17/12: old DMCs hidden, never deleted)
 
 - **Fields** (`app/suppliers/list_fields.py`): `countries_served` (ISO-2 list; the supplier's own country stays

@@ -456,9 +456,9 @@ async def test_room_types() -> None:
 async def test_search_options() -> None:
     conn = ScriptedConn([("UNION ALL", [{"kind": "service", "id": SID}])])
     assert (await records.search_options(conn, q="walk", kind="service", limit=99))["items"][0]["id"] == SID
-    assert conn.calls[0][1][2:] == (records.MAX_OPTIONS, None)
+    assert conn.calls[0][1][2:] == (records.MAX_OPTIONS, None, False)
     await records.search_options(conn, supplier_id=SUP)
-    assert conn.calls[1][1][3] == SUP
+    assert conn.calls[1][1][3:] == (SUP, True)  # AA-1489: a test supplier asked for lists its own records
     with pytest.raises(Invalid):
         await records.search_options(conn, kind="hotel")
 

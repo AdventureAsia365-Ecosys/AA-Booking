@@ -23,6 +23,7 @@ from fastapi import APIRouter, Body, Depends, Path, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.auth.staff import Staff, get_pool, require
+from app.suppliers import code_series
 from app.suppliers import service as suppliers
 from app.supply import hotel_master, media, rates, records
 from app.supply.records import HOTEL, SERVICE
@@ -546,7 +547,7 @@ async def delete_rate(rate_id: RecordId, staff: CanWrite, pool: Pool) -> Respons
 
 @router.get("/supply/options")
 async def supply_options(
-    _: CanRead,
+    staff: CanRead,
     pool: Pool,
     q: Annotated[str | None, Query(max_length=200)] = None,
     kind: Annotated[str | None, Query(max_length=20, description="room_type | service")] = None,
@@ -554,7 +555,9 @@ async def supply_options(
     limit: Annotated[int, Query(ge=1, le=records.MAX_OPTIONS)] = 20,
 ) -> dict[str, Any]:
     async with pool.acquire() as conn:
-        return await records.search_options(conn, q=q, kind=kind, supplier_id=supplier_id, limit=limit)
+        return await records.search_options(
+            conn, q=q, kind=kind, supplier_id=supplier_id, limit=limit, include_test=code_series.sees(staff)
+        )
 
 
 @router.get("/supply/rate-in-force")

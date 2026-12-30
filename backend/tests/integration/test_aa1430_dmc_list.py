@@ -152,7 +152,7 @@ async def test_count_only_then_apply_hides_the_replaced_supplier(
     serves = await _ok(await c.get("/suppliers?serves=la&q=Lane%20Lantern", headers=maker))
     assert [s["code"] for s in serves["items"]] == [new["code"]]
     await admin.execute("UPDATE booking.suppliers SET status = 'active' WHERE id = $1::uuid", old["id"])
-    picked = await admin.fetch(template_lists.ACTIVE_SUPPLIERS_SQL, 5000)
+    picked = await admin.fetch(template_lists.ACTIVE_SUPPLIERS_SQL, 5000, False)
     assert old["code"] not in {r["code"] for r in picked}
     again = await _ok(await c.post("/supplier-lists", json=upload, headers=maker))
     assert again["counts"]["new"] == 0 and again["counts"]["to_hide"] == 0 and again["counts"]["matched"] == 0
@@ -204,7 +204,7 @@ async def test_hidden_guide_leaves_the_departure_picker(client: Client, admin: a
     await admin.execute("UPDATE booking.suppliers SET status = 'active' WHERE id = $1::uuid", guide["id"])
 
     async def offered() -> set[str]:
-        return {r["code"] for r in await admin.fetch(departure_ops.SUPPLIER_OPTIONS_SQL)}
+        return {r["code"] for r in await admin.fetch(departure_ops.SUPPLIER_OPTIONS_SQL, False)}
 
     assert guide["code"] in await offered()
     await _ok(await c.post(f"/suppliers/{guide['code']}/hide", json={"reason": "old list"}, headers=maker))

@@ -882,14 +882,7 @@ def build_workbook(
         )
     for c in components:
         sheets[COMPONENTS].append(
-            [
-                c["source_id"],
-                c["day_no"],
-                c.get("hotel_code"),
-                c.get("room_type"),
-                c.get("service_code"),
-                c.get("meal_plan"),
-            ]
+            [c["source_id"], c["day_no"], *map(c.get, ("hotel_code", "room_type", "service_code", "meal_plan"))]
         )
     for p in prices:
         sheets[PRICES].append(
@@ -950,6 +943,7 @@ async def prefilled(
     today: date,
     notes: Sequence[str] = (),
     lists: Mapping[str, Sequence[str]] | None = None,
+    include_test: bool = False,
 ) -> bytes:
     """The workbook prefilled with the current state of the given workbench rows (at most :data:`MAX_TOURS`)."""
     chosen = list(items[:MAX_TOURS])
@@ -959,7 +953,7 @@ async def prefilled(
         if len(items) > MAX_TOURS
         else None
     )
-    facts = await pack.export_facts(conn, keys)  # AA-1187: the tour pack columns, so an unchanged file is a no-op
+    facts = await pack.export_facts(conn, keys, include_test=include_test)  # AA-1187: an unchanged file is a no-op
     return build_workbook(
         [{**r, **facts.get(r["tour_key"], {})} for r in chosen],
         [dict(r) for r in await conn.fetch(TEMPLATE_COMPONENTS_SQL, keys)],

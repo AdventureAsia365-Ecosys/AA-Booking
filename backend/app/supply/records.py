@@ -747,9 +747,11 @@ async def search_options(
     kind: str | None = None,
     supplier_id: str | None = None,
     limit: int = 20,
+    include_test: bool = False,
 ) -> dict[str, Any]:
     """Active room types (of active hotels) and active services a version item can book (or a rate can price),
-    optionally of one supplier (AA-1153: a hotel the supplier is linked to as a DMC counts as its own)."""
+    optionally of one supplier (AA-1153: a hotel the supplier is linked to as a DMC counts as its own). A test
+    supplier's (AA-1489) only with ``include_test`` or when that supplier is asked for."""
     if kind is not None and kind not in OPTION_KINDS:
         raise Invalid("unknown_kind", f"kind must be one of {', '.join(OPTION_KINDS)}")
     supplier = as_uuid(supplier_id, "supplier_not_found", "supplier") if supplier_id else None
@@ -763,7 +765,7 @@ async def search_options(
             FROM booking.hotel_room_types t
             JOIN booking.hotels h ON h.id = t.hotel_id
             JOIN booking.suppliers sp ON sp.id = h.supplier_id
-            WHERE t.status = 'active' AND h.status = 'active'
+            WHERE t.status = 'active' AND h.status = 'active' AND ($5::boolean OR sp.code NOT LIKE 'TEST-%')
               AND ($1::text IS NULL OR h.name ILIKE $1 OR t.name ILIKE $1 OR h.code ILIKE $1)
               AND ($4::uuid IS NULL OR h.supplier_id = $4::uuid OR EXISTS (
                   SELECT 1 FROM booking.hotel_supplier_links l
@@ -772,7 +774,8 @@ async def search_options(
             SELECT 'service', s.id::text, s.code, s.title, sp.company_name, s.destination_id::text,
                    s.country_code::text, s.unit
             FROM booking.services s JOIN booking.suppliers sp ON sp.id = s.supplier_id
-            WHERE s.status = 'active' AND ($1::text IS NULL OR s.title ILIKE $1 OR s.code ILIKE $1)
+            WHERE s.status = 'active' AND ($5::boolean OR sp.code NOT LIKE 'TEST-%')
+              AND ($1::text IS NULL OR s.title ILIKE $1 OR s.code ILIKE $1)
               AND ($4::uuid IS NULL OR s.supplier_id = $4::uuid)
         ) o
         WHERE ($2::text IS NULL OR o.kind = $2)
@@ -783,5 +786,6 @@ async def search_options(
         kind,
         min(limit, MAX_OPTIONS),
         supplier,
+        include_test or supplier is not None,
     )
     return {"items": [dict(r) for r in rows]}
