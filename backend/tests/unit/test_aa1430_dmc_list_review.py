@@ -98,7 +98,7 @@ def test_bank_details_in_free_text_cells_are_dropped() -> None:
     assert rows[1].bank_ignored and "lead_source_note" not in rows[1].values
     assert not rows[2].bank_ignored and rows[2].values["internal_notes"].startswith("call")
     out = [r.out() for r in li.classify(_ctx(), ls.parse(data, 10))]
-    assert "7890" not in str(out) and "0071000123456" not in str(out) and ls.BANK_NOTE in out[0]["notes"]
+    assert "7890" not in str(out) and "0071000123456" not in str(out) and ls.bank_note(["Notes"]) in out[0]["notes"]
 
 
 def test_decision_and_filename_bounds() -> None:

@@ -32,9 +32,10 @@ def _book(
     wb = Workbook()
     ws = wb.active
     ws.title = title
-    ws.append(list(head))
+    given = "Categories" in head  # a new supplier needs a category (AA-1489): rows that do not test it are DMCs
+    ws.append([*head] if given else [*head, "Categories"])
     for row in rows:
-        ws.append(list(row))
+        ws.append([*row] if given else [*row, *[None] * (len(head) - len(row)), "dmc"])
     if version is not None:
         mark = wb.create_sheet(ls.TEMPLATE_SHEET)
         mark.append([ls.TEMPLATE_MARK, version])
@@ -614,7 +615,10 @@ def test_bank_columns_are_never_read_and_the_row_says_where_to_enter_them() -> N
     assert sheet.bank_headers == ["Bank account number", "SWIFT", "Payment instructions"]
     assert row.bank_ignored and "123-456" not in str(row.values) and "ABCDVNVX" not in str(row.values)
     [out] = [r.out() for r in li.classify(_ctx(), sheet)]
-    assert out["status"] == "new" and ls.BANK_NOTE in out["notes"]
+    assert (
+        out["status"] == "new"
+        and ls.bank_note(["Bank account number", "SWIFT", "Payment instructions"]) in out["notes"]
+    )
     assert li._counts(sheet, li.classify(_ctx(), sheet))["bank_ignored"] == 1
 
 

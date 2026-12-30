@@ -83,6 +83,6 @@ export function reportLines(rows: ListRow[]): ReportLine[] {
       company: csvSafe(r.company_name ?? ""),
       country: r.country_code ?? "",
       supplier: r.supplier_code ?? "",
-      reasons: csvSafe([...r.problems, ...r.notes, ...r.candidates.map((c) => `possible duplicate: ${c.code} ${c.company_name} (${c.similarity}%)`)].join("; ")),
+      reasons: csvSafe([...r.problems, ...r.notes, ...(r.create_blocked ? [`cannot be created as new: ${r.create_blocked}`] : []), ...r.candidates.map((c) => `possible duplicate: ${c.code} ${c.company_name} (${c.similarity}%)`)].join("; ")),
     }));
 }

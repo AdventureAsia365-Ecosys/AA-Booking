@@ -17,7 +17,7 @@ import { Button, Drawer, LightTable, LinkButton, Pill, downloadCsv, toCsv, useTo
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
 import { DmcListBatches } from "./DmcListBatches";
-import { DmcListConfirm } from "./DmcListConfirm";
+import { DmcListConfirm, NoteLines } from "./DmcListConfirm";
 import { MSG } from "./DmcListDrawer.messages";
 
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
@@ -75,7 +75,8 @@ function useColumns(): LightColumn<ListRow>[] {
         <span className="flex min-w-0 flex-col">
           <span className="min-w-0 break-words font-medium text-ink">{r.company_name ?? "—"}</span>
           <span className="text-xs text-muted">{rowLine(r, t)}</span>
-          {[...r.problems, ...r.notes].map((p, i) => (
+          <NoteLines row={r} />
+          {[...r.problems, ...r.notes, ...(r.create_blocked ? [r.create_blocked] : [])].map((p, i) => (
             <span key={i} className="break-words text-xs text-warning">
               {tx(p)}
             </span>

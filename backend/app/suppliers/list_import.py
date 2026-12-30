@@ -10,11 +10,14 @@ columns never read) and sorts every row:
   differs). A blank cell is never a change. ``unchanged``: matched with nothing to change or hide.
 - ``possible_duplicate``: several suppliers share the key, or names are only similar (``supplier_name_match_pct``):
   the row lists its ``candidates`` and waits for the person (``match``: ``new`` or a candidate's code). Never merged on
-  its own: without a decision apply skips it.
+  its own: without a decision apply skips it. ``create_blocked`` says why ``new`` cannot be chosen (AA-1489: no
+  category, or a supplier, hidden ones included, already has the same name and country); chosen anyway, the row is
+  invalid in the count and in the load alike, and the other rows still load.
 - ``conflicting``: the row repeats another, matches a hidden supplier that names no replacement, or its Replaces
   column makes a chain with another row. Apply skips it; the list shows why.
 - ``invalid``: a problem in the row itself (a required field missing, a bad e-mail, phone or country, an unknown
-  source, stage or replaced supplier). Skipped with the reason; the drawer downloads them as a CSV report.
+  source, stage or replaced supplier, a website with no address, a cell too long, a new supplier without a category).
+  Every problem of the row is listed. Skipped with the reason; the drawer downloads them as a CSV report.
 
 Apply takes one decision per row (``decisions``): ``match`` for a possible duplicate, and ``update`` for a matched
 supplier: ``all`` (every diff field), a list of fields (only those) or ``skip`` (the row is left out, Replaces too).
@@ -27,7 +30,11 @@ The count-only run writes nothing and returns the file's sha256; apply needs it 
 ``supplier_list_changed``), and only ``supply.write`` (operations and admin) applies (403 ``forbidden``); a reader
 with ``supply.read`` (pricing, sales, finance) may count. Apply runs in the caller's transaction as one import batch
 (:mod:`app.suppliers.list_batches`: who, when, sha256, counts, one change row per supplier write with before / after),
-which "Undo this batch" reverts. One refused row rolls the whole import back with its row number.
+which "Undo this batch" reverts. One refused row rolls the whole import back with its row number (a value only the
+database refuses too: 422 ``supplier_list_row_refused``, the rule named, never the value).
+
+Place, the payment columns and a website remark become labelled lines of the supplier's notes (``note_lines``;
+:mod:`app.suppliers.list_cells`): the profile takes no payment terms since AA-1362, and the list names no contract.
 
 Consent (review 18/12): the drawer sends one decision per row with what it showed (``expect``: the bucket, the diff
 fields with their kind, the suppliers to hide or re-point) and the explicit field list. Apply re-sorts the file on
@@ -47,14 +54,21 @@ import asyncpg
 from app import audit
 from app.auth.staff import Staff
 from app.errors import Conflict, Forbidden, Invalid, ServiceError
-from app.suppliers import hiding, list_batches, list_match, list_sheet, service
+from app.suppliers import hiding, list_batches, list_cells, list_match, list_sheet, service
 from app.supply import rate_sheet
 
 UNION_FIELDS = ("countries_served", "categories", "specialties")
 OPTION_FIELDS = {"lead_source": "lead_source", "contact_stage": "contact_stage"}
-NEVER_DIFF = ("company_name",)  # the match key: the import never renames a supplier
+TERMS_FIELDS = {"terms_basis": "terms_basis", "terms_method": "terms_method"}
+LINE_FIELDS = ("place", "deposit", "balance", "terms_note", "website_remark")  # kept as lines of the notes
+NO_CATEGORY = "Categories is blank: a new supplier needs at least one category"
+NEVER_DIFF = ("company_name", "internal_notes")  # the import never renames a supplier; notes: _merge_notes
 STATUSES = ("new", "matched", "unchanged", "possible_duplicate", "conflicting", "invalid")
 HIDE_KEYS = ("hidden_at", "hidden_by", "hidden_reason", "merged_into")
+
+
+def _name_key(name: Any, country: str | None) -> tuple[str, str | None]:
+    return str(name or "").strip().lower(), country
 
 
 @dataclass
@@ -64,9 +78,12 @@ class Context:
     suppliers: list[dict[str, Any]]
     settings: list_match.Settings = field(default_factory=lambda: list_match.Settings(85, frozenset()))
     by_id: dict[str, dict[str, Any]] = field(default_factory=dict)
+    labels: dict[str, dict[str, str]] = field(default_factory=dict)  # kind -> code -> English label
     index: list_match.Index = field(init=False)
+    taken: dict[tuple[str, str | None], str] = field(init=False)  # the suppliers_name_country_uq key -> code
 
     def __post_init__(self) -> None:
+        self.taken = {_name_key(s["company_name"], s["country_code"]): s["code"] for s in self.suppliers}
         self.by_id = {s["id"]: s for s in self.suppliers}
         self.index = list_match.Index(self.suppliers)
 
@@ -89,12 +106,17 @@ class Result:
     repoints: list[dict[str, Any]] = field(default_factory=list)  # hidden suppliers pointing to a replaced one
     writes: dict[str, Any] = field(default_factory=dict)  # apply: the fields this row writes
     action: str = "none"  # apply: create | update | skip | none
+    note_lines: list[str] = field(default_factory=list)  # what the row states that is kept in the supplier's notes
+    create_blocked: str | None = None  # a possible duplicate: why "new" is refused
     unhide: bool = False  # linked to a hidden supplier without a replacement: apply shows it again
 
     @property
     def bucket(self) -> str:
         """The status as counted before any decision (a resolved possible duplicate stays one)."""
-        resolvable = self.status in ("new", "matched", "unchanged", "possible_duplicate")
+        refused = (
+            self.resolution == "new" and self.create_blocked is not None and self.problems == [self.create_blocked]
+        )
+        resolvable = refused or self.status in ("new", "matched", "unchanged", "possible_duplicate")
         return "possible_duplicate" if self.candidates and resolvable else self.status
 
     def shown(self) -> dict[str, Any]:
@@ -124,6 +146,8 @@ class Result:
             "resolution": self.resolution,
             "problems": self.problems + self.conflicts,
             "notes": self.notes,
+            "note_lines": self.note_lines,
+            "create_blocked": self.create_blocked,
             "replaces": [s["code"] for s in self.replaces],
             "repoints": [s["code"] for s in self.repoints],
             "bucket": self.bucket,
@@ -140,18 +164,20 @@ def _key(text: Any) -> str:
 async def context(conn: asyncpg.Connection, *, lock: bool = False) -> Context:
     """The choices, countries and suppliers; ``lock`` (apply): every supplier row is locked ``FOR UPDATE`` in id order,
     so the values compared, the diff and every change row's ``before`` come from rows nobody else can change."""
-    options: dict[str, dict[str, str]] = {kind: {} for kind in OPTION_FIELDS.values()}
+    options: dict[str, dict[str, str]] = {kind: {} for kind in (*OPTION_FIELDS.values(), *TERMS_FIELDS.values())}
+    labels: dict[str, dict[str, str]] = {kind: {} for kind in options}
     for r in await conn.fetch(
         "SELECT kind, code, label_en FROM booking.supplier_profile_option WHERE active AND kind = ANY($1::text[])",
         list(options),
     ):
         options[r["kind"]].update({r["code"]: r["code"], _key(r["label_en"]): r["code"]})
+        labels[r["kind"]][r["code"]] = r["label_en"]
     countries: dict[str, str] = {}
     for r in await conn.fetch("SELECT iso2::text AS iso2, name FROM booking.countries WHERE active"):
         countries.update({r["iso2"]: r["iso2"], _key(r["name"]): r["iso2"]})
     sql = f"SELECT {service.SUPPLIER_COLUMNS} FROM {service.SUPPLIER_FROM} ORDER BY s.id"  # noqa: S608 — constants
     rows = await conn.fetch(sql + (" FOR UPDATE OF s" if lock else ""))
-    return Context(options, countries, [service._row(r) for r in rows], await list_match.settings(conn))
+    return Context(options, countries, [service._row(r) for r in rows], await list_match.settings(conn), labels=labels)
 
 
 def _country(ctx: Context, value: str, result: Result, column: str) -> str | None:
@@ -161,27 +187,110 @@ def _country(ctx: Context, value: str, result: Result, column: str) -> str | Non
     return code
 
 
+def _option(ctx: Context, values: dict[str, Any], column: str, kind: str, result: Result) -> str | None:
+    """The code of an administrator choice named by its code or English label; an unknown one is a row problem."""
+    given = values.get(column)
+    if not given:
+        return None
+    known = ctx.options.get(kind, {})
+    code = known.get(given) or known.get(_key(given))
+    if code is None:
+        label = list_sheet.LABELS[column]
+        result.problems.append(f"{label}: {given} is not an active choice (Suppliers > Profile choices)")
+    return code
+
+
+def _note_lines(ctx: Context, values: dict[str, Any], result: Result) -> list[str]:
+    """Place, the payment columns and the website remark, one labelled line each (:mod:`app.suppliers.list_cells`)."""
+    terms = [f"{name} {values[name]}" for name in ("deposit", "balance") if values.get(name)]
+    for column, word in (("terms_basis", "basis"), ("terms_method", "method")):
+        code = _option(ctx, values, column, TERMS_FIELDS[column], result)
+        if code:
+            terms.append(f"{word} {ctx.labels.get(column, {}).get(code, code)}")
+    if values.get("terms_note"):
+        terms.append(f"note {values['terms_note']}")
+    lines = [
+        (list_cells.PLACE_LINE, values.get("place")),
+        (list_cells.TERMS_LINE, "; ".join(terms)),
+        (list_cells.WEBSITE_LINE, values.get("website_remark")),
+    ]
+    return [f"{label}{text}" for label, text in lines if text]
+
+
 def _payload(ctx: Context, values: dict[str, Any], result: Result) -> dict[str, Any]:
-    skip = {"code", "country", "countries_served", "categories", "replaces", *OPTION_FIELDS}
+    skip = {
+        "code",
+        "country",
+        "countries_served",
+        "categories",
+        "replaces",
+        *OPTION_FIELDS,
+        *TERMS_FIELDS,
+        *LINE_FIELDS,
+    }
     payload = {k: v for k, v in values.items() if k not in skip}
     if values.get("country"):
         payload["country_code"] = _country(ctx, values["country"], result, "Country")
     served = [_country(ctx, c, result, "Countries served") for c in values.get("countries_served") or []]
     if served:
         payload["countries_served"] = [c for c in served if c]
-    if values.get("categories"):  # a new supplier without categories is a DMC (_apply_row)
+    if values.get("categories"):  # blank: never defaulted (_blocked)
         payload["categories"] = [c.lower() for c in values["categories"]]
     for column, kind in OPTION_FIELDS.items():
         if values.get(column):
-            code = ctx.options[kind].get(values[column]) or ctx.options[kind].get(_key(values[column]))
-            if code is None:
-                result.problems.append(f"{column.replace('_', ' ')}: {values[column]} is not an active choice")
-            payload[column] = code
-    try:
-        return service.normalize(payload)
-    except ServiceError as exc:
-        result.problems.append(exc.message)
-        return payload
+            payload[column] = _option(ctx, values, column, kind, result)
+    result.note_lines = _note_lines(ctx, values, result)
+    out: dict[str, Any] = {}
+    for key, value in payload.items():  # one field at a time: every problem of the row is reported
+        try:
+            out.update(service.normalize({key: value}))
+        except ServiceError as exc:
+            result.problems.append(exc.message)
+            out[key] = value
+    return out
+
+
+def _blocked(ctx: Context, payload: dict[str, Any]) -> str | None:
+    """Why the row cannot become a new supplier, or None."""
+    if not payload.get("categories"):
+        return NO_CATEGORY
+    same = ctx.taken.get(_name_key(payload.get("company_name"), payload.get("country_code")))
+    if same:
+        return f"{same} already has this name in this country: link the row to it, it cannot be created a second time"
+    return None
+
+
+def _check_new(ctx: Context, values: dict[str, Any], result: Result) -> None:
+    """A row that becomes a new supplier has a category and a free name; a possible duplicate says it beforehand. A row
+    with a Supplier code can become one only when the code names a hidden supplier (then a candidate)."""
+    if result.supplier is not None or (values.get("code") and not result.candidates):
+        return
+    if result.problems:  # not matched: a row that names no known supplier still says its category is missing
+        asked = not values.get("code") and not values.get("categories")  # a code names its supplier
+        if asked and not list_match.exact(ctx.index, result.payload, ctx.settings)[1]:
+            result.problems.append(NO_CATEGORY)
+        return
+    reason = _blocked(ctx, result.payload)
+    if result.candidates:
+        result.create_blocked = reason
+    if reason and (not result.candidates or result.resolution == "new"):
+        result.problems.append(reason)
+
+
+def _merge_notes(result: Result) -> None:
+    """The row's labelled lines join its Notes cell and the supplier's stored notes (nothing stored is lost unless the
+    person chooses the replacement)."""
+    stored = result.supplier.get("internal_notes") if result.supplier else None
+    text, kind = list_cells.merge_notes(stored, result.payload.get("internal_notes"), result.note_lines)
+    limit = list_cells.MAX_LENGTH["internal_notes"]
+    if kind is None:
+        result.payload.pop("internal_notes", None)
+        return
+    if text and len(text) > limit:
+        result.problems.append(f"Notes: at most {limit} characters with the lines added from the list")
+    result.payload["internal_notes"] = text
+    if result.supplier:
+        result.diff.append({"field": "internal_notes", "old": stored, "new": text, "kind": kind})
 
 
 def _candidate(supplier: dict[str, Any], score: int, by: str) -> dict[str, Any]:
@@ -265,7 +374,18 @@ def _same(stored: Any, given: Any) -> bool:
     return _key(stored).rstrip("/") == _key(given).rstrip("/")
 
 
-def _diff(supplier: dict[str, Any], payload: dict[str, Any], result: Result) -> None:
+def _country_kept(ctx: Context, supplier: dict[str, Any], country: str) -> str | None:
+    """Why the supplier's stored country cannot become ``country`` (the load would refuse it), or None."""
+    stored = supplier["country_code"]
+    other = ctx.taken.get(_name_key(supplier["company_name"], country))
+    if other and other != supplier["code"]:
+        return f"Country: stays {stored or 'empty'}, {other} has the same name in {country}"
+    if supplier.get("destination_id") and stored:
+        return f"Country: stays {stored}, the supplier's place is there (change its place first)"
+    return None
+
+
+def _diff(ctx: Context, supplier: dict[str, Any], payload: dict[str, Any], result: Result) -> None:
     """Every field whose value differs, old -> new. A blank cell is never a change (it never clears a value)."""
     for column, value in payload.items():
         stored = supplier.get(column)
@@ -274,11 +394,13 @@ def _diff(supplier: dict[str, Any], payload: dict[str, Any], result: Result) -> 
             if extra:
                 result.diff.append({"field": column, "old": stored or [], "new": [*(stored or []), *extra],
                                     "kind": "add"})  # fmt: skip
-        elif column in NEVER_DIFF or value in (None, "", []):
+        elif column in NEVER_DIFF or value in (None, "", []) or _same(stored, value):
             continue
+        elif column == "country_code" and (kept := _country_kept(ctx, supplier, value)):
+            result.notes.append(kept)
         elif stored in (None, "", [], {}):
             result.diff.append({"field": column, "old": stored, "new": value, "kind": "fill"})
-        elif not _same(stored, value):
+        else:
             result.diff.append({"field": column, "old": stored, "new": value, "kind": "replace"})
 
 
@@ -364,16 +486,18 @@ def _across_rows(ctx: Context, results: list[Result]) -> None:
 
 
 def _sort_row(ctx: Context, row: list_sheet.Row, decision: dict[str, Any], seen: dict[str, int]) -> Result:
-    result = Result(row.number, row.values.get("company_name"), problems=list(row.problems))
+    result = Result(row.number, row.values.get("company_name"), problems=list(row.problems), notes=list(row.notes))
     if row.bank_ignored:
-        result.notes.append(list_sheet.BANK_NOTE)
+        result.notes.append(list_sheet.bank_note(row.bank_ignored))
     result.payload = _payload(ctx, row.values, result)
     if not result.problems:
         result.supplier = _match(ctx, row.values, result)
         _resolve(ctx, result, decision)
         if result.supplier:
-            _diff(result.supplier, result.payload, result)
+            _diff(ctx, result.supplier, result.payload, result)
+        _merge_notes(result)
         _replaces(ctx, row.values.get("replaces") or [], result)
+    _check_new(ctx, row.values, result)
     result.status = _status(result, seen)
     return result
 
@@ -448,7 +572,7 @@ async def _hide(
 
 async def _apply_row(conn: asyncpg.Connection, staff: Staff, rec: list_batches.Recorder, r: Result) -> None:
     if r.action == "create":
-        created = await service.create_supplier(conn, staff, {"categories": ["dmc"], **r.payload})
+        created = await service.create_supplier(conn, staff, r.payload)
         r.supplier = {"id": created["id"], "code": created["code"]}
         await rec.add(created["id"], r.row, "created", None, {"code": created["code"], **r.payload})
     if r.unhide and r.supplier is not None:  # first: a replacement must be visible
@@ -476,6 +600,10 @@ async def apply(conn: asyncpg.Connection, staff: Staff, results: list[Result], r
         except ServiceError as exc:
             exc.message = f"row {result.row}: {exc.message}"
             raise
+        except (asyncpg.IntegrityConstraintViolationError, asyncpg.DataError) as exc:
+            rule = getattr(exc, "constraint_name", None) or type(exc).__name__
+            # "from None": the database's own text holds the refused values
+            raise Invalid("supplier_list_row_refused", f"row {result.row}: a value is refused ({rule})") from None
 
 
 def _counts(sheet: list_sheet.Sheet, results: list[Result]) -> dict[str, int]:

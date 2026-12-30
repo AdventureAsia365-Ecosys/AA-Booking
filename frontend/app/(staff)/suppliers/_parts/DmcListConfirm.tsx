@@ -32,6 +32,9 @@ const FIELD_LABEL: Record<string, string> = {
   document_url: "Document link",
   tax_code: "Tax code",
   legal_entity: "Legal entity",
+  address: "Address",
+  region: "Region",
+  postal_code: "Postal code",
 };
 const KIND_LABEL: Record<ListDiff["kind"], string> = { fill: "Fills an empty field", add: "Adds items", replace: "Replaces the stored value" };
 
@@ -58,6 +61,13 @@ function HidesLine({ row }: { row: ListRow }) {
   );
 }
 
+/** What the row states that has no field of its own: it goes to the supplier's notes. */
+export function NoteLines({ row }: { row: ListRow }) {
+  const t = useT(MSG);
+  if (!row.note_lines.length) return null;
+  return <span className="min-w-0 break-words text-xs text-muted">{t("Kept in the notes: {0}", row.note_lines.join(" · "))}</span>;
+}
+
 function NewBlock({ rows }: { rows: ListRow[] }) {
   const t = useT(MSG);
   if (!rows.length) return null;
@@ -67,6 +77,7 @@ function NewBlock({ rows }: { rows: ListRow[] }) {
       {rows.map((r) => (
         <span key={r.row} className="flex min-w-0 flex-col">
           <span className="break-words text-type-small text-body">{t("Row {0}: {1}", r.row, r.company_name ?? "—")}</span>
+          <NoteLines row={r} />
           <HidesLine row={r} />
         </span>
       ))}
@@ -104,8 +115,8 @@ function MatchedBlock({ row, choice, setChoices }: { row: ListRow; choice: RowCh
         </span>
       ),
     },
-    { id: "old", header: t("Now"), width: "minmax(0,2fr)", cell: (d) => <span className="break-words text-muted">{shown(d.old)}</span> },
-    { id: "new", header: t("From the list"), width: "minmax(0,2fr)", cell: (d) => <span className="break-words text-ink">{shown(d.new)}</span> },
+    { id: "old", header: t("Now"), width: "minmax(0,2fr)", cell: (d) => <span className="whitespace-pre-line break-words text-muted">{shown(d.old)}</span> },
+    { id: "new", header: t("From the list"), width: "minmax(0,2fr)", cell: (d) => <span className="whitespace-pre-line break-words text-ink">{shown(d.new)}</span> },
   ];
   return (
     <section className="flex min-w-0 flex-col gap-2 rounded-md border border-line p-3" data-testid={`dmc-confirm-row-${row.row}`}>
@@ -131,6 +142,7 @@ function MatchedBlock({ row, choice, setChoices }: { row: ListRow; choice: RowCh
 
 function DuplicateBlock({ row, choice, setChoices }: { row: ListRow; choice: RowChoice; setChoices: SetChoices }) {
   const t = useT(MSG);
+  const tx = useTx();
   const name = `dmc-dup-${row.row}`;
   const pick = (match: string) => update(setChoices, row.row, { match });
   return (
@@ -139,7 +151,8 @@ function DuplicateBlock({ row, choice, setChoices }: { row: ListRow; choice: Row
         {t("Row {0}: {1} may already be a supplier", row.row, row.company_name ?? "—")}
       </span>
       <Radio name={name} label={t("Decide later (this row is skipped)")} checked={choice.match === ""} onChange={() => pick("")} />
-      <Radio name={name} label={t("Create a new supplier")} checked={choice.match === "new"} onChange={() => pick("new")} />
+      <Radio name={name} label={t("Create a new supplier")} checked={choice.match === "new"} disabled={row.create_blocked !== null} onChange={() => pick("new")} />
+      {row.create_blocked !== null && <span className="min-w-0 break-words text-xs text-warning">{tx(row.create_blocked)}</span>}
       {row.candidates.map((c) => (
         <Radio
           key={c.code}

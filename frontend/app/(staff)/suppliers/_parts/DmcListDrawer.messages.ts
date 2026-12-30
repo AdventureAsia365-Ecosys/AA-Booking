@@ -94,6 +94,11 @@ export const MSG = phrasebook(
     "Row {0}: {1}": (...a: unknown[]) => `Row ${a[0]}: ${a[1]}`,
     "Same as {0} {1} (hidden: it is shown again)": (...a: unknown[]) => `Same as ${a[0]} ${a[1]} (hidden: it is shown again)`,
     "Nothing to change: apply records an empty import.": "Nothing to change: apply records an empty import.",
+    "Address": "Address",
+    "Region": "Region",
+    "Postal code": "Postal code",
+    "Kept in the notes: {0}": (...a: unknown[]) => `Kept in the notes: ${a[0]}`,
+    "Categories is blank: a new supplier needs at least one category": "Categories is blank: a new supplier needs at least one category",
   },
   {
     "Pick the filled DMC list first.": "Hãy chọn danh sách DMC đã điền trước.",
@@ -182,6 +187,11 @@ export const MSG = phrasebook(
     "Row {0}: {1}": (...a: unknown[]) => `Dòng ${a[0]}: ${a[1]}`,
     "Same as {0} {1} (hidden: it is shown again)": (...a: unknown[]) => `Chính là ${a[0]} ${a[1]} (đang ẩn: sẽ hiện lại)`,
     "Nothing to change: apply records an empty import.": "Không có gì thay đổi: áp dụng sẽ ghi một lần nhập trống.",
+    "Address": "Địa chỉ",
+    "Region": "Vùng",
+    "Postal code": "Mã bưu chính",
+    "Kept in the notes: {0}": (...a: unknown[]) => `Giữ trong ghi chú: ${a[0]}`,
+    "Categories is blank: a new supplier needs at least one category": "Cột Categories đang trống: nhà cung cấp mới cần ít nhất một loại",
   },
   ),
 );

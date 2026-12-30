@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { csvSafe, decisionsFrom, initialChoices, reportLines, rowsToConfirm } from "./dmcList.ts";
 
-const base = { company_name: "Lantern Trails", country_code: "VN", supplier_code: null, matched_by: null, changes: [], diff: [], candidates: [], resolution: null, problems: [], notes: [], replaces: [], repoints: [], unhide: false, action: "none", written: [] };
+const base = { company_name: "Lantern Trails", country_code: "VN", supplier_code: null, matched_by: null, changes: [], diff: [], candidates: [], resolution: null, problems: [], notes: [], note_lines: [], create_blocked: null, replaces: [], repoints: [], unhide: false, action: "none", written: [] };
 const matched = {
   ...base,
   row: 2,
@@ -52,6 +52,8 @@ test("the error report lists the rows left out and never lets a cell read as a f
   assert.deepEqual(lines.map((l) => l.row), [3, 4, 6]);
   assert.equal(lines[1].company, "'=HYPERLINK()");
   assert.match(lines[0].reasons, /possible duplicate: SUP-000009 Lantern Trail \(91%\)/);
+  const [blocked] = reportLines([{ ...dup, create_blocked: "SUP-000009 already has this name in this country" }]);
+  assert.match(blocked.reasons, /^cannot be created as new: SUP-000009 already has this name/);
   assert.equal(csvSafe("-1"), "'-1");
   assert.equal(csvSafe("Lantern"), "Lantern");
 });

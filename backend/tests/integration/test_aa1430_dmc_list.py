@@ -54,9 +54,10 @@ def _upload(
     wb = Workbook()
     ws = wb.active
     ws.title = "DMC list"
-    ws.append(list(head))
+    given = "Categories" in head  # a new supplier needs a category (AA-1489): rows that do not test it are DMCs
+    ws.append([*head] if given else [*head, "Categories"])
     for row in rows:
-        ws.append(list(row))
+        ws.append([*row] if given else [*row, *[None] * (len(head) - len(row)), "dmc"])
     if version is not None:
         mark = wb.create_sheet(list_sheet.TEMPLATE_SHEET)
         mark.append([list_sheet.TEMPLATE_MARK, version])
@@ -386,7 +387,7 @@ async def test_bank_columns_are_ignored_and_an_older_template_is_refused(
     upload = _upload([(None, "Lane Bittern Marsh DMC", "VN", None, None, None, None, None, "0123456789", "wire")], head)
     applied = await _apply(c, maker, upload)
     assert applied["bank_headers"] == ["Bank account number", "Payment instructions"]
-    assert list_sheet.BANK_NOTE in applied["rows"][0]["notes"] and applied["counts"]["bank_ignored"] == 1
+    assert "Bank details ignored in " in applied["rows"][0]["notes"][0] and applied["counts"]["bank_ignored"] == 1
     sid = await admin.fetchval("SELECT id FROM booking.suppliers WHERE company_name = 'Lane Bittern Marsh DMC'")
     assert await admin.fetchval("SELECT count(*) FROM booking.supplier_bank_account WHERE supplier_id = $1", sid) == 0
     assert "0123456789" not in str(applied)

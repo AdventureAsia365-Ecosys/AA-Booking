@@ -326,10 +326,17 @@ download the blank pack, Check, Import, a results table), `supply.write`.
   17/12 and 18/12): `GET /booking/supplier-lists/template` and `POST /booking/supplier-lists` (the .xlsx as base64;
   count-only unless `dry_run=false` with the count-only run's `expected_sha256`). The count-only run needs
   `supply.read` (pricing, sales, finance may count); apply needs `supply.write` (operations = contracting, and admin;
-  403 `forbidden`). Only the current template is read: its hidden sheet `Template` carries the version; another
-  version or a missing required column (Company name, Country) is refused before any row is read (422
+  403 `forbidden`). The hidden sheet `Template` carries the version: 3 (AA-1489, address and payment columns, all optional) and
+  2 are read; another version or a missing required column (Company name, Country) is refused before any row is read (422
   `supplier_list_template`, the columns named). Bank and payment-instruction columns are never read; the row says to
   enter them on the bank-detail approval screen (the pending / approval / 24 h lock flow stays the only path).
+  - Cells (`list_cells.py`, AA-1489; the count and the load read them the same way): a new supplier without a category
+    is a row problem, never a default DMC. A website gets `https://` when the rest is a clean host; a remark next to it
+    goes to the notes; a cell without an address, or longer than the supplier form allows, is a row problem. Address,
+    Region and Postal code fill their fields. Place, Deposit, Balance, Payment basis / method / note have no supplier
+    field (contract terms are the only structured payment terms, AA-1362): they are kept as stated, as labelled lines
+    in the internal notes (`note_lines`), added to a matched supplier's own notes. A cell with bank details is dropped
+    and its column named.
   - Duplicate keys, in order: Supplier code, tax / business registration code, contact e-mail domain (not on the
     policy `supplier_free_mail_domains`), cleaned name (accents, case, punctuation, Co. / Ltd / JSC / Travel / Tours
     dropped) + country. One supplier on a key = `matched`; several, or only names at least `supplier_name_match_pct`
@@ -344,7 +351,9 @@ download the blank pack, Check, Import, a results table), `supply.write`.
     duplicates linked or created) and sends each row's `expect`; apply re-sorts on suppliers locked `FOR UPDATE` and
     refuses a row that changed since the count (409 `supplier_list_changed_since_count`). Placeholder tax codes are
     never keys; bank values in free-text cells are dropped like bank columns; a hidden supplier without a replacement
-    is a candidate that linking shows again.
+    is a candidate that linking shows again. `create_blocked` says why a possible duplicate cannot be created (no
+    category, or a stored supplier has the same name and country); chosen anyway it is a row problem and the other rows
+    load. A value only the database refuses is 422 `supplier_list_row_refused` with the row number.
   - Apply creates the new suppliers pending, writes the chosen fields, hides the suppliers a row's Replaces column
     names, in one transaction and one **import batch** (`supplier_import_batches`: who, when, sha256, counts;
     `supplier_import_changes`: one row per supplier write with before / after), plus one `supplier_list.imported` audit
