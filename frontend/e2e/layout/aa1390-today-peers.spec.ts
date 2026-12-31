@@ -12,9 +12,10 @@ import { expect, test, type Page } from "@playwright/test";
 import { answer, CLOCK, MY_WORK, OWNER_TODAY, WORKQUEUE_SETTINGS } from "./fixtures";
 import { OUT } from "./paths";
 
-function fakeAccessToken(): string {
+/** `claims`: extra or denied rights the layout stub gives the staff profile (stub-api.mjs). */
+function fakeAccessToken(claims: object): string {
   const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
-  return `${b64({ alg: "none", typ: "JWT" })}.${b64({ token_use: "access", client_id: "layout-mock", sub: "u-layout", exp: 4102444800 })}.layout-mock`;
+  return `${b64({ alg: "none", typ: "JWT" })}.${b64({ token_use: "access", client_id: "layout-mock", sub: "u-layout", exp: 4102444800, ...claims })}.layout-mock`;
 }
 
 const q = (key: string, band: string, counted: number | null) => ({
@@ -41,6 +42,7 @@ type Setup = {
   peers?: object | number;
   owner?: "business_owner" | "quiet_owner";
   work?: object;
+  claims?: { layout_permissions?: string[]; layout_denied?: string[] };
   lang?: "vi";
   peersDelayMs?: number;
 };
@@ -50,7 +52,7 @@ async function prepare(page: Page, baseURL: string, setup: Setup = {}): Promise<
   const seen: Seen = { errors: [], peers: 0, order: [], puts: [] };
   const origin = new URL(baseURL).origin;
   await page.clock.setFixedTime(new Date(CLOCK));
-  await page.context().addCookies([{ name: "bk_access", value: fakeAccessToken(), url: origin }]);
+  await page.context().addCookies([{ name: "bk_access", value: fakeAccessToken(setup.claims ?? {}), url: origin }]);
   if (setup.lang) await page.context().addCookies([{ name: "bk_lang", value: setup.lang, url: origin }]);
   page.on("console", (m) => {
     if (m.type() === "error" && typeof setup.peers !== "number") seen.errors.push(m.text().slice(0, 300));
@@ -248,6 +250,26 @@ for (const width of [1440, 390]) {
   });
 }
 
+/** A content creator holds none of the capabilities of a Booking queue. */
+const NO_MY_WORK = { layout_denied: [...new Set(MY_WORK.tiles.map((t) => t.capability))] };
+
+test("a person without My work sees what waits in CIS, and no Booking source", async ({ page, baseURL }) => {
+  const seen = await prepare(page, baseURL!, { claims: NO_MY_WORK, peers: cis("ok", QUEUES.slice(0, 3), CLOCK) });
+  await page.goto("/today", { waitUntil: "domcontentloaded" });
+  await expect(page.getByTestId("kit-needs-row-cis:review_waiting")).toContainText("12");
+  await expect(source(page)).toContainText("CIS · checked");
+  await expect(page.getByTestId("kit-needs-source-booking")).toHaveCount(0);
+  expect(seen.order).toEqual(["peers asked"]);
+  expect(seen.errors).toEqual([]);
+});
+
+test("a person without My work and without CIS gets no list", async ({ page, baseURL }) => {
+  await prepare(page, baseURL!, { claims: NO_MY_WORK, peers: cis("none") });
+  await page.goto("/today", { waitUntil: "networkidle" });
+  await expect(page.getByTestId("today-waiting")).toHaveCount(0);
+  await expect(needs(page)).toHaveCount(0);
+});
+
 const OWNER_SENTENCE: [string, object, string][] = [
   ["CIS did not answer", cis("unavailable"), "Nothing waits for your decision in Booking."],
   ["CIS has something", cis("ok", [q("content_to_publish", "decide", 4)], CLOCK), "Nothing waits for your decision in Booking."],
@@ -282,7 +304,7 @@ test("the tech lead's preview of her page asks CIS nothing and says why there is
 
 test("Settings: the relay switch and limits, each side saved on its own", async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  const seen = await prepare(page, baseURL!);
+  const seen = await prepare(page, baseURL!, { claims: { layout_permissions: ["workqueue.approve"] } });
   await page.goto("/settings", { waitUntil: "domcontentloaded" });
   const relay = page.getByRole("switch", { name: "Show CIS items on Booking Today" });
   await expect(relay).toBeChecked();

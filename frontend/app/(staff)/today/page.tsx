@@ -100,18 +100,31 @@ type Reads = ReturnType<typeof useTodayReads>;
 
 const OWN = new Set([OWN_CASES_TILE]);
 
-/** The Today of everyone but the business owner (AA-1318); AA-1434: the case writer's own cases first. */
-function OrdinaryToday({ inbox, pricing, work, setup, peers }: Reads) {
+/** The person's lists: her own cases first (AA-1434, the case writer), then Needs you now with the CIS rows (AA-1390).
+ *  Without My work there is a list only when CIS is a source for this person. */
+function TodayLists({ inbox, work, peers }: Reads) {
   const tr = useT(MSG);
   const { permissions, tabs } = useStaff();
-  const own = inbox && hasOwnCases(permissions, tileSpec, (path) => canSeePage(permissions, path, tabs));
-  const settled = !peers.isPending && (!pricing || !setup.isPending); // CIS is asked last, after Booking's own rows
-  if (!inbox && peers.isPending) return <Waiting />;
-  const list = inbox || cisStatus(peers) !== "hidden";
+  if (!inbox) {
+    if (peers.isPending) return <Waiting />;
+    return cisStatus(peers) === "hidden" ? null : <TodayInbox q={undefined} peers={peers} />;
+  }
+  const own = hasOwnCases(permissions, tileSpec, (path) => canSeePage(permissions, path, tabs));
   return (
     <>
       {own ? <OwnRows q={work} only={OWN} title={tr("Your cases")} testId="today-own-cases" /> : null}
-      {list ? <TodayInbox q={inbox ? work : undefined} peers={peers} exclude={own ? OWN : undefined} /> : null}
+      <TodayInbox q={work} peers={peers} exclude={own ? OWN : undefined} />
+    </>
+  );
+}
+
+/** The Today of everyone but the business owner (AA-1318). */
+function OrdinaryToday(reads: Reads) {
+  const { pricing, setup, peers } = reads;
+  const settled = !peers.isPending && (!pricing || !setup.isPending); // CIS is asked last, after Booking's own rows
+  return (
+    <>
+      <TodayLists {...reads} />
       {settled ? (
         <>
           <TodayKpis />
