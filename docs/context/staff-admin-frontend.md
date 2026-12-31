@@ -223,8 +223,18 @@
   has no staff key, role or Cognito subject, so no write path accepts it. In the preview a row opens a drawer without any
   approval, and links open the page's "everything waiting" view (`pending_versions=all`, no `approvable=me`).
   Money this month = the Today profit tile (costed-only flag) plus revenue, cost and overdue agency invoices.
-  The "Tour content to approve (CIS)" row links to the CIS review queue without a number until the cross-app counts
-  ship. Her sidebar leaves out the engineering entries (Staff, Roles; `NavEntry.engineering`), display only. Before AA-1318 (the band on
+  AA-1390 (root ADR 0025 decision 6): Today also shows what waits for the person **in CIS**, counted by CIS
+  (`GET /booking/today/peers`, `lib/api/todayPeers.ts`; rules in `lib/peerRows.ts`, a copy of the CIS block of the
+  workqueue registry that a test keeps in step). It is asked once after Booking's own rows, never polled. A queue with
+  something waiting, or without a number, is a row "CIS: ..." that opens the CIS admin in a new tab; CIS is a source chip
+  of the list, so loading, stale, unavailable, `rate_limited`, `link_required`, `mfa_required` and `view_as` are said and
+  never read as "all clear"; only `none` and `disabled` add nothing. A person without My work gets the list when CIS is a
+  source for them. On the business owner's page the "Tour content to approve (CIS)" row opens `/admin/today/to-publish`
+  with CIS's number, `review_waiting` is a second row when something waits, "N waiting" stays Booking's own total, and
+  "Nothing waits for your decision." needs a fresh zero from CIS. The preview asks CIS nothing and shows no number. The
+  top bar's **Apps** menu (`ui/booking/AppsMenu.tsx`, was the "CIS console" link) shows the total of the same rows, asked
+  when it opens, "–" when it is not known. Settings › General › Cross-app counts has the relay switch and its four
+  limits. Her sidebar leaves out the engineering entries (Staff, Roles; `NavEntry.engineering`), display only. Before AA-1318 (the band on
   the dashboard), AA-1159: the dashboard opened with a **My work** band (`GET /booking/my-work/summary`,
   `app/my_work.py`): one tile per
   work queue the caller's capabilities allow, never per person (my open cases `trip_case.read`, overdue trip checks

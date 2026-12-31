@@ -1,6 +1,7 @@
 // app/(staff)/today/_parts/TodayInbox.messages.ts
 // AA-1159 / AA-1318: the English and Vietnamese text of the Today page (TodayInbox.tsx, PriceSetupCard.tsx, page.tsx)
 // and of the queue table in lib/myWork.ts (kit core/i18n.ts). AA-1392: the "Your job here" link of page.tsx. Was MyWorkBand.messages.ts (the dashboard band).
+// AA-1390: the CIS queues (the labels of the workqueue registry, lib/peerRows.ts) and the words of a CIS that cannot count.
 // The keys are the English text; the phrasebook registers the Vietnamese side for the module-level tile labels.
 import { defineMessages } from "@/ui/core/i18n";
 import { phrasebook } from "@/ui/local/phrasebook";
@@ -113,6 +114,25 @@ export const MSG = phrasebook(
     "Open the price setup": "Open the price setup",
     "The price setup could not load. {0}": (...a: unknown[]) => `The price setup could not load. ${a[0]}`,
     "Some tour titles could not be read from the catalog; the counts are complete.": "Some tour titles could not be read from the catalog; the counts are complete.",
+    "Settings to approve": "Settings to approve",
+    "Compliance exceptions to approve": "Compliance exceptions to approve",
+    "Data erasure to approve": "Data erasure to approve",
+    "Review Queue: assigned to you": "Review Queue: assigned to you",
+    "Review Queue: ready to review": "Review Queue: ready to review",
+    "Sent for your approval": "Sent for your approval",
+    "Supply copy: drafts to review": "Supply copy: drafts to review",
+    "Hotels and services with no description": "Hotels and services with no description",
+    "AA content: drafts": "AA content: drafts",
+    "Compliance holds": "Compliance holds",
+    "Platform problems open": "Platform problems open",
+    "Held by policy": "Held by policy",
+    "Sent for approval: yours": "Sent for approval: yours",
+    "Live tours without a cover photo": "Live tours without a cover photo",
+    "Decided for you: would have published": "Decided for you: would have published",
+    "CIS: no count in this view": "CIS: no count in this view",
+    "CIS: link your account": "CIS: link your account",
+    "CIS: use 2-step sign-in": "CIS: use 2-step sign-in",
+    "CIS: {0}": (...a: unknown[]) => `CIS: ${a[0]}`,
   },
   {
     "My work": "Việc của tôi",
@@ -220,6 +240,25 @@ export const MSG = phrasebook(
     "Open the price setup": "Mở thiết lập giá",
     "The price setup could not load. {0}": (...a: unknown[]) => `Không tải được thiết lập giá. ${a[0]}`,
     "Some tour titles could not be read from the catalog; the counts are complete.": "Một số tên tour không đọc được từ catalog; các con số vẫn đầy đủ.",
+    "Settings to approve": "Cài đặt cần duyệt",
+    "Compliance exceptions to approve": "Ngoại lệ tuân thủ cần duyệt",
+    "Data erasure to approve": "Yêu cầu xoá dữ liệu cần duyệt",
+    "Review Queue: assigned to you": "Hàng chờ duyệt: giao cho bạn",
+    "Review Queue: ready to review": "Hàng chờ duyệt: sẵn sàng để duyệt",
+    "Sent for your approval": "Đã gửi chờ bạn duyệt",
+    "Supply copy: drafts to review": "Nội dung dịch vụ: bản nháp cần duyệt",
+    "Hotels and services with no description": "Khách sạn và dịch vụ chưa có mô tả",
+    "AA content: drafts": "Nội dung AA: bản nháp",
+    "Compliance holds": "Nội dung bị giữ do tuân thủ",
+    "Platform problems open": "Sự cố nền tảng đang mở",
+    "Held by policy": "Bị giữ theo chính sách",
+    "Sent for approval: yours": "Đã gửi duyệt: của bạn",
+    "Live tours without a cover photo": "Tour đang hiển thị chưa có ảnh bìa",
+    "Decided for you: would have published": "Hệ thống quyết thay: đáng lẽ đã xuất bản",
+    "CIS: no count in this view": "CIS: không đếm khi xem thử",
+    "CIS: link your account": "CIS: cần liên kết tài khoản",
+    "CIS: use 2-step sign-in": "CIS: cần xác thực 2 bước",
+    "CIS: {0}": (...a: unknown[]) => `CIS: ${a[0]}`,
   },
   ),
 );

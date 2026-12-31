@@ -5,9 +5,9 @@
 //   - breadcrumb "Booking / <page>" from ui/nav.tsx;
 //   - right: theme switch, then the Figma pill cluster: bell (unread dot → popover) | dashed divider |
 //     role label + avatar → menu (Settings, Open CIS admin ↗, Sign out).
-// AA-883 (S241 admin console, Q1 "every app links across") — a visible "CIS console ↗" link left of
-// the theme switch, so the way back to the CIS console is one click (not only inside the account
-// menu). The label hides below 768 px (ui/local/shell.css), the icon stays.
+// AA-883 (S241 admin console, Q1 "every app links across"), AA-1390 — the "Apps" menu left of the theme switch
+// (ui/booking/AppsMenu.tsx): the CIS console with what waits for the person there. The label hides below 768 px
+// (ui/local/shell.css), the icon stays.
 // AA-1128 (B5): the kit EN | VI switch left of the theme switch (hidden below 480 px, where Settings › Appearance has
 // it; ui/local/shell.css).
 
@@ -19,6 +19,7 @@ import { useThemeChoice } from "./useTheme";
 import type { ThemeChoice } from "./theme";
 import { pageTitle } from "./nav";
 import { staffDisplay, useStaff } from "./StaffContext";
+import { AppsMenu } from "../booking/AppsMenu";
 import { NotificationPopover } from "../booking/NotificationPopover";
 import { signOut } from "./signOut";
 import { CIS_CONSOLE_URL } from "@/lib/config";
@@ -163,31 +164,7 @@ export function Topbar({ onOpenSearch, onOpenMenu }: { onOpenSearch: () => void;
       </button>
 
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
-        <a
-          href={CIS_CONSOLE_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          title={t("CIS console: content, tenants, staff and platform (opens in a new tab)")}
-          aria-label={t("Open the CIS console (new tab)")}
-          data-testid="topbar-cis-console"
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 6,
-            height: 36,
-            padding: "0 10px",
-            borderRadius: 8,
-            color: K.ink3,
-            fontSize: TYPE.small,
-            fontWeight: 600,
-            textDecoration: "none",
-            whiteSpace: "nowrap",
-            fontFamily: sans,
-          }}
-        >
-          <ExternalLink size={15} />
-          <span className="aa-topbar-cis-label">{t("CIS console")}</span>
-        </a>
+        <AppsMenu />
         <span className="aa-topbar-lang">
           <LangSwitch />
         </span>

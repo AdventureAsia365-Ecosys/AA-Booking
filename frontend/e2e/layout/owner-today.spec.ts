@@ -4,7 +4,7 @@
 // answers viewer "business_owner", and GET /booking/staff/me/self-approval says is_business_owner) and the tech lead's
 // preview (/today?view=owner → ?preview=true). Checks: "Only you decide" comes first; a row shows the amount in USD,
 // how long it waited and the change, and opens a drawer (a row never approves); Approve in the drawer posts to the
-// row's own approve endpoint; the CIS row "Tour content to approve (CIS)" is a link without a number; money this month
+// row's own approve endpoint; the CIS row "Tour content to approve (CIS)" is a link without a number unless CIS gave one; money this month
 // links to its lists; AA-1434: she sees only decisions and money (no other queues, no funnel, sellable tours or pilot
 // agencies); the sidebar leaves out Staff and Roles for her (display only); a person who is not her gets the ordinary
 // Today; no sideways scroll at 390.
@@ -114,10 +114,10 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(page.getByTestId("owner-queue-agency_prices_to_approve").getByRole("link")).toHaveAttribute("href", "/pricing/agency-tiers");
       // no approval on a row: the band has no Approve button until a drawer opens
       await expect(band(page).getByRole("button", { name: "Approve" })).toHaveCount(0);
-      // the CIS content row: a link, no number
+      // the CIS content row: a link, no number while CIS gave none (aa1390-today-peers.spec.ts has the numbers)
       const cis = page.getByTestId("owner-cis-content");
       await expect(cis).toContainText("Tour content to approve (CIS)");
-      await expect(cis.getByRole("link")).toHaveAttribute("href", /\/admin\/review$/);
+      await expect(cis.getByRole("link")).toHaveAttribute("href", /\/admin\/today\/to-publish$/);
       await expect(cis).not.toContainText(/\d/);
       // money this month: at most four tiles, the profit tile with the costed-only flag
       await expect(page.getByTestId("owner-money").locator("[data-testid^=today-kpi-], [data-testid^=owner-kpi-]")).toHaveCount(4);
