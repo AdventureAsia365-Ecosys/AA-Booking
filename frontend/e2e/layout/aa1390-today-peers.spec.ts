@@ -9,6 +9,7 @@
 
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { MY_WORK_CAPABILITIES } from "../../lib/myWork";
 import { answer, CLOCK, MY_WORK, OWNER_TODAY, WORKQUEUE_SETTINGS } from "./fixtures";
 import { OUT } from "./paths";
 
@@ -251,7 +252,7 @@ for (const width of [1440, 390]) {
 }
 
 /** A content creator holds none of the capabilities of a Booking queue. */
-const NO_MY_WORK = { layout_denied: [...new Set(MY_WORK.tiles.map((t) => t.capability))] };
+const NO_MY_WORK = { layout_denied: [...MY_WORK_CAPABILITIES] };
 
 test("a person without My work sees what waits in CIS, and no Booking source", async ({ page, baseURL }) => {
   const seen = await prepare(page, baseURL!, { claims: NO_MY_WORK, peers: cis("ok", QUEUES.slice(0, 3), CLOCK) });
