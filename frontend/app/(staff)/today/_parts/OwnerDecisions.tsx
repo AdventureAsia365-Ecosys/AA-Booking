@@ -6,23 +6,29 @@
 // the bill's own rate), how long it has waited and the change; it is a button that opens the drawer where she decides
 // (OwnerDecisionDrawer), never an approval on the row. A tour price version is a link to that version instead: its
 // approval needs the diff on screen. In the tech lead's preview the drawer only shows the item. A queue with more than its five named rows links to its list
-// ("Open all N"). Under the queues, the CIS row "Tour content to approve (CIS)": a link without a number until the
-// cross-app counts ship (root ADR 0025 decision 6).
+// ("Open all N"). Under the queues, her CIS rows (AA-1390, root ADR 0025 decision 6): "Tour content to approve (CIS)"
+// with CIS's own number, and the review queue when something waits there. "N waiting" in the header stays Booking's own
+// total. When CIS did not answer, the row keeps its link without a number and says so.
 
 import Link from "next/link";
 import { useState } from "react";
 import type { Decision, DecisionQueue, PriceChange } from "@/lib/api/ownerToday";
 import { QUEUE_TITLES, drawerOf, moreInQueue, priceChangeWords, waitedDays, waitingTotal } from "@/lib/ownerDecisions";
-import { CIS_REVIEW_PATH } from "@/lib/config";
+import {
+  CIS_QUEUES, CONTENT_QUEUE, cisIsKnown, cisRows, cisSource, cisStatus, contentCount, shownQueues, type PeersRead,
+} from "@/lib/peerRows";
 import { ErrorState, ManagedInCisLink, Money, Pressable, Section } from "@/ui";
+import { NeedsYouNowSources } from "@/ui/core/NeedsYouNow";
 import type { Translator } from "@/ui/core/i18n";
 import { useT } from "@/ui/core/useI18n";
 import { useBookingFormat } from "@/ui/local/useBookingFormat";
 import { useTx } from "@/ui/local/useTx";
 import { OwnerDecisionDrawer } from "./OwnerDecisionDrawer";
 import { MSG } from "./OwnerToday.messages";
+import { useCisWords } from "./useCisWords";
 
 type Tr = Translator<typeof MSG.en>;
+type Peers = PeersRead & { refetch: () => unknown };
 
 function waitedText(tr: Tr, d: Decision, now: number): string | null {
   const days = waitedDays(d.since, now);
@@ -161,16 +167,76 @@ function Queue({ q, now, onOpen }: { q: DecisionQueue; now: number; onOpen: (d: 
   );
 }
 
-function CisContentRow() {
-  const tr = useT(MSG);
+/** What the content row says under its title. */
+function contentWords(tr: Tr, preview: boolean, count: number | null): string {
+  if (preview) return tr("No number in the preview: CIS answers for the person signed in, not for the business owner.");
+  return count === 0 ? tr("Nothing waits for your approval in CIS.") : tr("Tours the staff wrote, sent for your approval in CIS.");
+}
+
+function CisRow({ testId, title, note, count, href, children }: {
+  testId: string; title: string; note?: string; count: number | null; href: string; children?: React.ReactNode;
+}) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3" data-testid="owner-cis-content">
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3 last:border-b-0" data-testid={testId}>
       <span className="flex min-w-0 flex-col">
-        <span className="text-type-small font-semibold text-ink">{tr("Tour content to approve (CIS)")}</span>
-        <span className="text-type-caption text-muted">{tr("Tours the staff wrote wait for your approval in the CIS review queue.")}</span>
+        <span className="text-type-small font-semibold text-ink">
+          {title}
+          {count === null ? null : <span className="ml-2" data-testid={`${testId}-count`}>{count}</span>}
+        </span>
+        {note ? <span className="text-type-caption text-muted">{note}</span> : null}
       </span>
-      <ManagedInCisLink path={CIS_REVIEW_PATH} label="Open in CIS" />
+      <span className="flex flex-wrap items-center gap-3">
+        {children}
+        <ManagedInCisLink path={href} label="Open in CIS" />
+      </span>
     </div>
+  );
+}
+
+/** AA-1390: her CIS rows, counted by CIS. The content row is always there (its number only when CIS gave one), with the
+ *  state of CIS beside it; the review queue row only when something waits or CIS could not count it. */
+function CisRows({ peers, preview, now }: { peers: Peers; preview: boolean; now: number }) {
+  const tr = useT(MSG);
+  const words = useCisWords();
+  const viewer = preview ? "preview" : "business_owner";
+  const content = contentCount(peers, viewer);
+  const blocked = cisStatus(peers) === "blocked" ? cisRows(peers, viewer, words)[0]?.label : undefined;
+  return (
+    <>
+      <CisRow
+        testId="owner-cis-content"
+        title={tr("Tour content to approve (CIS)")}
+        note={blocked ?? contentWords(tr, preview, content)}
+        count={content}
+        href={CIS_QUEUES[CONTENT_QUEUE].href}
+      >
+        <NeedsYouNowSources sources={cisSource(peers, viewer, () => void peers.refetch())} now={now} />
+      </CisRow>
+      {shownQueues(peers, viewer)
+        .filter((q) => q.key !== CONTENT_QUEUE)
+        .map((q) => (
+          <CisRow
+            key={q.key}
+            testId={`owner-cis-${q.key}`}
+            title={words.label(CIS_QUEUES[q.key].label)}
+            note={q.available && q.counted !== null ? undefined : tr("Could not count this queue")}
+            count={q.available ? q.counted : null}
+            href={CIS_QUEUES[q.key].href}
+          />
+        ))}
+    </>
+  );
+}
+
+/** "Nothing waits for your decision." only when CIS said so too; else the sentence speaks for Booking alone. */
+function NothingWaits({ peers, preview }: { peers: Peers; preview: boolean }) {
+  const tr = useT(MSG);
+  const viewer = preview ? "preview" : "business_owner";
+  const clear = cisIsKnown(peers, viewer) && shownQueues(peers, viewer).length === 0;
+  return (
+    <p className="border-b border-line px-4 py-3 text-type-small text-muted">
+      {clear ? tr("Nothing waits for your decision.") : tr("Nothing waits for your decision in Booking.")}
+    </p>
   );
 }
 
@@ -178,6 +244,7 @@ export function OwnerDecisions({
   queues,
   now,
   preview = false,
+  peers,
   error,
   onRetry,
 }: {
@@ -185,6 +252,8 @@ export function OwnerDecisions({
   now: number;
   /** The tech lead's preview: a row opens the item without any approval. */
   preview?: boolean;
+  /** What waits for her in CIS (not asked in the preview). */
+  peers: Peers;
   error?: string | null;
   onRetry?: () => void;
 }) {
@@ -207,9 +276,9 @@ export function OwnerDecisions({
       ) : shown.length ? (
         shown.map((q) => <Queue key={q.key} q={q} now={now} onOpen={setOpen} />)
       ) : (
-        <p className="border-b border-line px-4 py-3 text-type-small text-muted">{tr("Nothing waits for your decision.")}</p>
+        <NothingWaits peers={peers} preview={preview} />
       )}
-      <CisContentRow />
+      <CisRows peers={peers} preview={preview} now={now} />
       <OwnerDecisionDrawer decision={open} preview={preview} onClose={() => setOpen(null)} />
     </Section>
   );

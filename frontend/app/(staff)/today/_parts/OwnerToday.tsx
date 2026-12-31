@@ -6,12 +6,15 @@
 // CIS content row, prices, bank accounts and the other approvals only she gives), then money this month. Her other
 // queues, the B2B funnel, sellable tours and pilot agencies are no longer drawn here (they live on their own pages:
 // the B2B desk, the price setup, CIS Tenant 360); the ordinary KPI tiles, price setup card and sales block neither.
+// AA-1390: `peers` is what waits for her in CIS; the money is drawn once CIS answered (or did not), so a late row pushes
+// nothing. The preview has no such read.
 
 import Link from "next/link";
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { MyWorkSummary, MyWorkTile } from "@/lib/api/myWork";
 import type { OwnerToday as OwnerTodayData } from "@/lib/api/ownerToday";
 import { tileHref, tileSpec } from "@/lib/myWork";
+import type { PeersRead } from "@/lib/peerRows";
 import { useT } from "@/ui/core/useI18n";
 import { OwnerMoney } from "./OwnerBusiness";
 import { OwnerDecisions } from "./OwnerDecisions";
@@ -43,11 +46,13 @@ function overdueInvoices(work: UseQueryResult<MyWorkSummary, unknown>): { tile: 
 export function OwnerToday({
   owner,
   work,
+  peers,
 }: {
   /** The owner read, answered with a viewer (the page draws this part only then). */
   owner: UseQueryResult<OwnerTodayData, unknown> & { data: OwnerTodayData };
   /** Her My work summary: the overdue agency invoices money tile counts its queue. */
   work: UseQueryResult<MyWorkSummary, unknown>;
+  peers: PeersRead & { isPending: boolean; refetch: () => unknown };
 }) {
   const d = owner.data;
   // The two reads decide on their own whose queues they answer: never the caller's own list under the preview's note.
@@ -56,8 +61,8 @@ export function OwnerToday({
   return (
     <>
       {d.viewer === "preview" && <PreviewNote />}
-      <OwnerDecisions queues={d.decide ?? []} now={Date.parse(d.as_of) || 0} preview={d.viewer === "preview"} />
-      <OwnerMoney invoices={invoices.tile} invoicesHref={invoices.href} />
+      <OwnerDecisions queues={d.decide ?? []} now={Date.parse(d.as_of) || 0} preview={d.viewer === "preview"} peers={peers} />
+      {d.viewer === "preview" || !peers.isPending ? <OwnerMoney invoices={invoices.tile} invoicesHref={invoices.href} /> : null}
     </>
   );
 }

@@ -25,6 +25,10 @@
 // the role's tabs, lib/rbac.ts canSeePage), so a role sees only its own tiles and an administrator all of them. The case
 // writer (the B2B desk) sees her own open cases first, as their own list "Your cases" above Needs you now (and not in
 // it); the sales block no longer repeats them. The business owner sees only her decisions and the money (OwnerToday).
+// AA-1390 (root ADR 0025 decision 6): what waits for the person in CIS, counted by CIS (GET /booking/today/peers), joins
+// the list as a second source. It is asked after Booking's own rows, which are on screen meanwhile; what is under the
+// list waits for it too, so late CIS rows push nothing (CLS). A person without My work (a content creator) gets the list
+// when CIS has something to say for them. The tech lead's preview asks nothing: CIS would answer for him, not for her.
 
 import { useQuery } from "@tanstack/react-query";
 import { BookOpen } from "lucide-react";
@@ -33,6 +37,7 @@ import { myWorkApi } from "@/lib/api/myWork";
 import { ownerTodayApi } from "@/lib/api/ownerToday";
 import { CIS_ADMIN_URL } from "@/lib/config";
 import { wantsOwnerPreview } from "@/lib/ownerDecisions";
+import { cisStatus } from "@/lib/peerRows";
 import { hasMyWork, hasPriceSetup, tileSpec } from "@/lib/myWork";
 import { ROLE_GUIDE, roleGuideHref, roleGuideSection } from "@/lib/roleGuide";
 import { ROLE_GUIDE_VI } from "@/lib/roleGuide.vi";
@@ -40,11 +45,12 @@ import { canSeePage } from "@/lib/rbac";
 import { OWN_CASES_TILE, TODAY_ITEMS, hasOwnCases } from "@/lib/todayRows";
 import { PageFrame, SkeletonBar, staffDisplay, useStaff } from "@/ui";
 import { retryUnlessClientError } from "@/ui/booking/QueryProvider";
+import { ownerTodayKey, useTodayPeers } from "@/ui/booking/useTodayPeers";
 import { useLocalized, useT } from "@/ui/core/useI18n";
 import { OwnerToday } from "./_parts/OwnerToday";
 import { PriceSetupCard } from "./_parts/PriceSetupCard";
 import { SalesBlock } from "./_parts/SalesBlock";
-import { TodayInbox } from "./_parts/TodayInbox";
+import { OwnRows, TodayInbox } from "./_parts/TodayInbox";
 import { TodayKpis } from "./_parts/TodayKpis";
 import { MSG } from "./_parts/TodayInbox.messages";
 
@@ -60,13 +66,14 @@ function Waiting() {
   );
 }
 
-/** The reads of the page: whose Today it is (owner read), the My work summary and the price setup progress. The price
+/** The reads of the page: whose Today it is (owner read), the My work summary, the price setup progress and, after
+ *  Booking's own rows, what waits in CIS. The price
  *  setup waits for the owner read and is not asked for her (her page has no price setup card). */
 function useTodayReads(permissions: readonly string[], preview: boolean) {
   const inbox = hasMyWork(permissions);
   const pricing = hasPriceSetup(permissions);
   const owner = useQuery({
-    queryKey: ["owner-today", preview],
+    queryKey: ownerTodayKey(preview),
     queryFn: () => ownerTodayApi.get(preview),
     refetchOnMount: "always", // back from a price version just approved on its page: never the count of before
     retry: retryUnlessClientError,
@@ -84,23 +91,40 @@ function useTodayReads(permissions: readonly string[], preview: boolean) {
     enabled: pricing && !owner.isPending && !owner.data?.viewer,
     retry: retryUnlessClientError,
   });
-  return { inbox, pricing, owner, work, setup };
+  const booked = !owner.isPending && (!inbox || !work.isPending);
+  const peers = useTodayPeers(booked && owner.data?.viewer !== "preview");
+  return { inbox, pricing, owner, work, setup, peers };
 }
 
 type Reads = ReturnType<typeof useTodayReads>;
 
 const OWN = new Set([OWN_CASES_TILE]);
 
-/** The Today of everyone but the business owner (AA-1318); AA-1434: the case writer's own cases first. */
-function OrdinaryToday({ inbox, pricing, work, setup }: Reads) {
+/** The person's lists: her own cases first (AA-1434, the case writer), then Needs you now with the CIS rows (AA-1390).
+ *  Without My work there is a list only when CIS is a source for this person. */
+function TodayLists({ inbox, work, peers }: Reads) {
   const tr = useT(MSG);
   const { permissions, tabs } = useStaff();
-  const own = inbox && hasOwnCases(permissions, tileSpec, (path) => canSeePage(permissions, path, tabs));
-  const settled = (!inbox || !work.isPending) && (!pricing || !setup.isPending);
+  if (!inbox) {
+    if (peers.isPending) return <Waiting />;
+    return cisStatus(peers) === "hidden" ? null : <TodayInbox q={undefined} peers={peers} />;
+  }
+  const own = hasOwnCases(permissions, tileSpec, (path) => canSeePage(permissions, path, tabs));
   return (
     <>
-      {own ? <TodayInbox q={work} only={OWN} title={tr("Your cases")} testId="today-own-cases" /> : null}
-      {inbox ? <TodayInbox q={work} exclude={own ? OWN : undefined} /> : null}
+      {own ? <OwnRows q={work} only={OWN} title={tr("Your cases")} testId="today-own-cases" /> : null}
+      <TodayInbox q={work} peers={peers} exclude={own ? OWN : undefined} />
+    </>
+  );
+}
+
+/** The Today of everyone but the business owner (AA-1318). */
+function OrdinaryToday(reads: Reads) {
+  const { pricing, setup, peers } = reads;
+  const settled = !peers.isPending && (!pricing || !setup.isPending); // CIS is asked last, after Booking's own rows
+  return (
+    <>
+      <TodayLists {...reads} />
       {settled ? (
         <>
           <TodayKpis />
@@ -136,7 +160,7 @@ function RoleGuideLink({ owner, permissions }: { owner: Reads["owner"]; permissi
 function TodayBody(reads: Reads) {
   if (reads.owner.isPending) return <Waiting />;
   const owner = reads.owner;
-  if (owner.isSuccess && owner.data.viewer) return <OwnerToday owner={owner} work={reads.work} />;
+  if (owner.isSuccess && owner.data.viewer) return <OwnerToday owner={owner} work={reads.work} peers={reads.peers} />;
   return <OrdinaryToday {...reads} />;
 }
 

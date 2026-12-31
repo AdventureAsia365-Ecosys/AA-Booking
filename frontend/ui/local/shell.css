@@ -134,7 +134,7 @@
   .aa-topbar-search,
   .aa-topbar-crumb-root,
   .aa-topbar-account-name,
-  .aa-topbar-cis-label { display: none !important; }
+  .aa-topbar-apps-label { display: none !important; }
   .aa-topbar-menu,
   .aa-topbar-search-icon { display: inline-flex !important; }
   .aa-topbar-spacer { display: block !important; }
