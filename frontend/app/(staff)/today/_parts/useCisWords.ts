@@ -14,9 +14,9 @@ export function useCisWords(): PeerWords {
   const tr = useT(MSG);
   const tx = useTx();
   const blocked: Record<string, string> = {
-    view_as: tr("CIS: not counted while you view as someone else"),
-    link_required: tr("CIS: link your sign-in to see your work there"),
-    mfa_required: tr("CIS: sign in with your second step to see your work there"),
+    view_as: tr("CIS: no count in this view"),
+    link_required: tr("CIS: link your account"),
+    mfa_required: tr("CIS: use 2-step sign-in"),
   };
   return {
     label: (english) => tr("CIS: {0}", tx(english)),

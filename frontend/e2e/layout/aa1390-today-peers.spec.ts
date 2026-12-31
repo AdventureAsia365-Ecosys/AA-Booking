@@ -9,7 +9,7 @@
 
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { answer, CLOCK, MY_WORK, OWNER_TODAY } from "./fixtures";
+import { answer, CLOCK, MY_WORK, OWNER_TODAY, WORKQUEUE_SETTINGS } from "./fixtures";
 import { OUT } from "./paths";
 
 function fakeAccessToken(): string {
@@ -46,15 +46,6 @@ type Setup = {
 };
 type Seen = { errors: string[]; peers: number; order: string[]; puts: object[] };
 
-const RELAY_SETTINGS = {
-  serve_enabled: true, serve_per_minute: 60, serve_per_client_per_minute: 600, relay_enabled: true, relay_fresh_s: 60,
-  relay_stale_max_s: 900, relay_timeout_ms: 2000, relay_max_parallel: 8, configured: true, updated_at: CLOCK,
-  bounds: {
-    serve_per_minute: [1, 600], serve_per_client_per_minute: [1, 6000], relay_fresh_s: [10, 300],
-    relay_stale_max_s: [0, 900], relay_timeout_ms: [500, 3000], relay_max_parallel: [1, 32],
-  },
-};
-
 async function prepare(page: Page, baseURL: string, setup: Setup = {}): Promise<Seen> {
   const seen: Seen = { errors: [], peers: 0, order: [], puts: [] };
   const origin = new URL(baseURL).origin;
@@ -80,7 +71,7 @@ async function prepare(page: Page, baseURL: string, setup: Setup = {}): Promise<
     }
     if (p === "workqueue-settings") {
       if (req.method() === "PUT") seen.puts.push(req.postDataJSON() as object);
-      return route.fulfill({ status: 200, json: { ...RELAY_SETTINGS, ...(req.method() === "PUT" ? (req.postDataJSON() as object) : {}) } });
+      return route.fulfill({ status: 200, json: { ...WORKQUEUE_SETTINGS, ...(req.method() === "PUT" ? (req.postDataJSON() as object) : {}) } });
     }
     if (p === "today/owner" && setup.owner && !url.search) {
       const decide = setup.owner === "quiet_owner" ? [] : OWNER_TODAY.decide;
@@ -164,7 +155,8 @@ for (const [name, peers, chip] of NOT_COUNTED) {
     await expect(source(page)).toContainText(chip);
     await expect(summary(page)).toContainText("CIS did not answer");
     await expect(needs(page)).not.toContainText(/all clear:|0 waiting/i);
-    await expect(needs(page).locator('[data-kit-needs-empty="all-clear"]')).toHaveCount(0);
+    await expect(page.locator("main")).not.toContainText(/all clear:/i); // "Your cases" above the list neither
+    await expect(page.getByTestId("today-own-cases")).toContainText("Nothing assigned to you");
     if (name.endsWith("_required") || name === "view_as") {
       await expect(page.getByTestId(`kit-needs-row-cis:${name}`)).toContainText("CIS: ");
     }

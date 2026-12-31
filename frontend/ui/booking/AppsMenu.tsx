@@ -116,7 +116,7 @@ export function AppsMenu() {
       {open && (
         <div
           data-testid="topbar-apps-panel"
-          className="absolute right-0 top-full z-50 mt-2 w-[230px] overflow-hidden rounded-lg border border-line bg-card shadow-kit-lg"
+          className="absolute left-1/2 top-full z-50 mt-2 w-[230px] -translate-x-1/2 overflow-hidden rounded-lg border border-line bg-card shadow-kit-lg md:left-auto md:right-0 md:translate-x-0"
         >
           <AppRows />
         </div>

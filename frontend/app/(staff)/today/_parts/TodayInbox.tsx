@@ -21,9 +21,9 @@ import { tileHref, tileLabel, tileSpec, type MyWorkTileSpec } from "@/lib/myWork
 import { cisPeer, cisRows, cisSource, type PeersRead } from "@/lib/peerRows";
 import { canSeePage } from "@/lib/rbac";
 import { countsTakenAt, pickTiles, todayRows } from "@/lib/todayRows";
-import { Button, ManagedInCisLink, useStaff } from "@/ui";
+import { Button, ManagedInCisLink, Section, useStaff } from "@/ui";
 import { NeedsYouNow } from "@/ui/core/NeedsYouNow";
-import type { NeedsRow, NeedsSource } from "@/ui/core/needsYouNow";
+import { hasWork, type NeedsRow, type NeedsSource } from "@/ui/core/needsYouNow";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
 import { CisLink } from "./CisLink";
@@ -61,10 +61,19 @@ function useBookingRows(q: WorkQuery | undefined, { exclude, only }: Pick, now: 
   return todayRows(shown, tileSpec, (spec, tile) => tileHref(spec.path, tile.filter), now, labels);
 }
 
-/** One part of the page on its own (AA-1434: the case writer's own cases): no source chip, no actions. */
+/** One part of the page on its own (AA-1434: the case writer's own cases): no source chip, no actions. With nothing in it
+ *  it speaks for itself only: the kit's "All clear: nothing is waiting on you" would speak for the whole page, CIS too. */
 export function OwnRows({ q, only, title, testId }: { q: WorkQuery; only: ReadonlySet<string>; title: string; testId: string }) {
+  const tr = useT(MSG);
   const now = countsTakenAt(q.data, 0);
   const rows = useBookingRows(q, { only }, now);
+  if (q.isSuccess && rows && !rows.some(hasWork)) {
+    return (
+      <Section title={title} testId={testId}>
+        <p className="text-type-small text-muted">{tr("Nothing assigned to you")}</p>
+      </Section>
+    );
+  }
   return <NeedsYouNow testId={testId} title={title} rows={rows} now={now} reserveRows={1} />;
 }
 

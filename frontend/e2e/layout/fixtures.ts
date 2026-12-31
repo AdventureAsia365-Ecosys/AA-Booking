@@ -2810,6 +2810,16 @@ function stopSale(i: number): StopSale {
   };
 }
 
+/** AA-1389 / AA-1390: GET /booking/workqueue-settings (Settings > General, administrators). */
+export const WORKQUEUE_SETTINGS = {
+  serve_enabled: true, serve_per_minute: 60, serve_per_client_per_minute: 600, relay_enabled: true, relay_fresh_s: 60,
+  relay_stale_max_s: 900, relay_timeout_ms: 2000, relay_max_parallel: 8, configured: true, updated_at: CLOCK,
+  bounds: {
+    serve_per_minute: [1, 600], serve_per_client_per_minute: [1, 6000], relay_fresh_s: [10, 300],
+    relay_stale_max_s: [0, 900], relay_timeout_ms: [500, 3000], relay_max_parallel: [1, 32],
+  },
+};
+
 export function answer(method: string, path: string, query: URLSearchParams): FixtureAnswer | null {
   if (method !== "GET") return null;
   const seg = path.split("/").filter(Boolean);
@@ -2829,6 +2839,7 @@ export function answer(method: string, path: string, query: URLSearchParams): Fi
   if (p === "countries") return ok({ items: [{ iso2: "VN", name: "Vietnam" }, { iso2: "KH", name: "Cambodia" }, { iso2: "LA", name: "Laos" }, { iso2: "TH", name: "Thailand" }] });
   if (p === "audit-logs") return ok(auditLogs());
   if (p === "staff-roles") return ok(staffRoles());
+  if (p === "workqueue-settings") return ok(WORKQUEUE_SETTINGS);
   if (p === "role-tabs") return ok(ROLE_TABS); // AA-1432
 
   if (p === "trip-cases/summary") return ok(TRIP_CASE_SUMMARY);
