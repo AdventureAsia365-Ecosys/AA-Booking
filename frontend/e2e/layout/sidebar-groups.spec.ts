@@ -126,7 +126,8 @@ test.describe("the entries are links (AA-1297)", () => {
     const opened = context.waitForEvent("page");
     await cases.click({ modifiers: ["ControlOrMeta"] });
     const tab = await opened;
-    await expect(tab).toHaveURL(/\/cases$/);
+    // The mocks answer the first tab only, so the new one may already be on the sign-in page, on its way to /cases.
+    await expect(tab).toHaveURL(/(\/cases|next=%2Fcases)$/);
     await expect(page).toHaveURL(/\/cases$/);
     await tab.close();
   });
