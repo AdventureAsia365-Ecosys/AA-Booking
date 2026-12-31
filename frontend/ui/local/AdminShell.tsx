@@ -19,7 +19,7 @@ import { ShieldOff } from "lucide-react";
 import { Sidebar } from "./Sidebar";
 import { Topbar } from "./Topbar";
 import { BottomNav } from "./BottomNav";
-import { CommandPalette } from "./CommandPalette";
+import { StaffPalette } from "./StaffPalette";
 import { EmptyState } from "../core/primitives";
 import { MAIN_ID, PageFrame } from "../booking/PageFrame";
 import { KitLinkProvider } from "../core/KitLink";
@@ -64,7 +64,7 @@ function ShellBody({ children }: { children: React.ReactNode }) {
       topbar={(c) => <Topbar onOpenSearch={c.openPalette} onOpenMenu={c.openDrawer} />}
       banner={() => <ViewAsBanner />}
       bottomNav={(c) => <BottomNav onOpenMore={c.openDrawer} />}
-      palette={(c) => <CommandPalette open={c.paletteOpen} onClose={c.closePalette} />}
+      palette={(c) => <StaffPalette open={c.paletteOpen} onClose={c.closePalette} />}
     >
       {allowed ? (
         children

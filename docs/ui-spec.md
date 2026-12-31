@@ -149,7 +149,7 @@ The CIS `StatusBadge` map is job-runner specific. Booking adds its own maps, all
 
 ### 2.1 Shell
 
-- **Shell**: the kit `AdminShell` (Sidebar + Topbar + CommandPalette ⌘K + BottomNav on phones ≤ 767 px).
+- **Shell**: the kit `AdminShell` (Sidebar + Topbar + the kit command palette ⌘K, `ui/local/StaffPalette.tsx` + BottomNav on phones ≤ 767 px).
 - **Sidebar**:
   - Booking logo band (`--bk-side-brand`) and the collapse chevron;
   - footer: staff card with name, Booking role and logout.
@@ -545,7 +545,8 @@ Kit components are copied unchanged. **Booking** components are new, in `ui/book
 
 | Component | From | Used by | Notes |
 |---|---|---|---|
-| `AdminShell`, `Sidebar`, `Topbar`, `BottomNav`, `CommandPalette` | kit | all | nav model from `ui/nav.tsx`; Topbar gains the bell cluster |
+| `AdminShell`, `Sidebar`, `Topbar`, `BottomNav` | kit | all | nav model from `ui/nav.tsx`; Topbar gains the bell cluster |
+| `CommandPalette` (`ui/core/`) with `StaffPalette` (`ui/local/`) | kit + Booking | all | Ctrl K: the pages and, for a person who sees `/cases`, the trip cases |
 | `PageHeader` | kit | all | supports back + code + badge + actions (detail band) |
 | `Button` (primary / secondary / danger / ghost; sm / md / lg) | kit | all | pill radius unless Q1e says otherwise |
 | `Badge`, `StatusBadge` | kit + Booking maps | all lists | Booking adds `orange` tone and the per-entity maps of §1.3 |

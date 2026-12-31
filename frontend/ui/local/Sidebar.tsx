@@ -17,7 +17,6 @@
 //   - AA-1297: the logo and the entries are links (they were buttons with router.push), as in CIS since AA-1230: an entry
 //     opens in a new tab and its address can be copied.
 
-import { useEffect } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
@@ -30,6 +29,8 @@ import { useNavGroups, useSidebarCollapsed } from "../core/useSidebar";
 import { NavGroup } from "../core/NavGroup";
 import { navGroupId } from "../core/sidebarStore";
 import { useMediaQuery } from "../core/useMediaQuery";
+import { KIT_MESSAGES } from "../core/kit.messages";
+import { useShortcuts } from "../core/useShortcuts";
 import { staffDisplay, useStaff } from "./StaffContext";
 import { signOut } from "./signOut";
 import { COMPACT_QUERY } from "../booking/DataTable";
@@ -50,6 +51,15 @@ function useBusinessOwnerNav(permissions: readonly string[]): boolean {
   return !!q.data?.is_business_owner;
 }
 
+/** `[` folds the sidebar (a kit shortcut, AA-1294: also in the `?` list). AA-996: not in the compact density window
+ *  (768-1199 px), where the sidebar is forced to its icon rail and the toggle button is hidden (app/globals.css): a
+ *  toggle there would change nothing visible but flip the stored preference used from 1200 px. */
+function useFoldKey(compact: boolean, run: () => void) {
+  const label = useT(MSG)("Collapse or expand the sidebar");
+  const group = useT(KIT_MESSAGES)("shortcutsGeneral");   // the shell's own heading in the `?` list
+  useShortcuts(compact ? [] : [{ id: "booking.sidebar", keys: "[", label, group, run }]);
+}
+
 export function Sidebar({ onNavigate, drawerOpen = false }: { onNavigate?: () => void; drawerOpen?: boolean }) {
   const tr = useT(MSG);
   const tx = useTx();
@@ -66,26 +76,10 @@ export function Sidebar({ onNavigate, drawerOpen = false }: { onNavigate?: () =>
   });
   // The icon rail: collapsed, or the compact density window (forced rail, app/globals.css); never the phone drawer.
   const compact = useMediaQuery(COMPACT_QUERY);
+  useFoldKey(compact, () => setCollapsed(!collapsed));
   const rail = (collapsed || compact) && !drawerOpen;
   const activeGroup = groups.find((g) => g.items.some((n) => navActive(n, pathname, tab)));
   const navGroups = useNavGroups("booking", activeGroup ? navGroupId(activeGroup.label) : null, pathname);
-
-  // `[` toggles collapse, ignored while typing. AA-996: also ignored in the compact density window (768-1199 px), where
-  // the sidebar is forced to its icon rail and the toggle button is hidden (app/globals.css): a toggle there would change
-  // nothing visible but flip the stored preference used from 1200 px.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "[" || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (window.matchMedia?.(COMPACT_QUERY).matches) return;
-      const t = e.target as HTMLElement | null;
-      const tag = t?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || t?.isContentEditable) return;
-      e.preventDefault();
-      setCollapsed(!collapsed);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [collapsed, setCollapsed]);
 
   return (
     <aside

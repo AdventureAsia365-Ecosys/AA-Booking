@@ -161,8 +161,7 @@
   "frontend/ui/booking/dates.ts::toIsoDay": 12,
   "frontend/ui/booking/earlyBooking.ts::earlyBookingBody": 11,
   "frontend/ui/booking/notifications.ts::notificationTarget": 21,
-  "frontend/ui/booking/tripPlans.ts::draftsToBody.forEach()": 33,
-  "frontend/ui/local/Sidebar.tsx::Sidebar.useEffect().onKey": 13
+  "frontend/ui/booking/tripPlans.ts::draftsToBody.forEach()": 33
  },
  "files": {
   "backend/app/b2b/holds.py": 941,

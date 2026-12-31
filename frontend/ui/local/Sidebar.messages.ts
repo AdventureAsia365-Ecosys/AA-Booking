@@ -16,6 +16,7 @@ export const MSG = phrasebook(
     "Collapse sidebar ([)": "Collapse sidebar ([)",
     "Expand sidebar": "Expand sidebar",
     "Collapse sidebar": "Collapse sidebar",
+    "Collapse or expand the sidebar": "Collapse or expand the sidebar",
     "Collapse": "Collapse",
   },
   {
@@ -28,6 +29,7 @@ export const MSG = phrasebook(
     "Collapse sidebar ([)": "Thu gọn thanh bên ([)",
     "Expand sidebar": "Mở rộng thanh bên",
     "Collapse sidebar": "Thu gọn thanh bên",
+    "Collapse or expand the sidebar": "Thu gọn hoặc mở rộng thanh bên",
     "Collapse": "Thu gọn",
   },
   ),

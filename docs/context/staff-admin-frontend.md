@@ -55,6 +55,13 @@
   The audit log's ChangeDiff reads a status with the words of the record's own page, for suppliers, departures,
   agency invoices and agency payments too (`ui/booking/auditStatusLabels.ts`, kept equal to those pages by
   `ui/booking/audit.test.mjs`).
+- **Command palette and keys (AA-1293, AA-1294).** Ctrl K opens the kit palette (`ui/core/CommandPalette.tsx`); Booking
+  gives it the pages the person may open, found by their English and Vietnamese names, and the trip cases
+  (`ui/local/StaffPalette.tsx`, rules in `lib/staffSearch.ts`), the latter only for a person who sees `/cases`. No "New"
+  action: staff do not create cases (AA-1046). `[` folds the sidebar through the kit `useShortcuts`
+  (`ui/local/Sidebar.tsx`), not in the compact window, and stands in the `?` list, whose switch turns the single keys off.
+  A page adds keys and palette actions with `useShortcuts` / `usePaletteActions` from `@/ui`, in a component inside the
+  shell; it adds no `keydown` listener for a page-wide key. Browser test: `e2e/layout/command-palette.spec.ts`.
 - **Pricing policy, typed editors (AA-1320).** The Change drawer has one editor per `ParamType`
   (`pricing/policy/_parts/PolicyValueField.tsx`, exhaustive map) over one text in the encoding of `lib/api/policyParams.ts`;
   a row that is not complete is written behind `?` (`lib/policyValueEdit.ts`), which `textToValue` refuses. Kit drawers

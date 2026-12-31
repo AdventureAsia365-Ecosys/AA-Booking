@@ -1,7 +1,7 @@
 "use client";
 // ui/local/nav.tsx (AA-994 S4b: moved from ui/, the Booking shell; not part of the kit core)
 // AA-683 — the Booking navigation model (replaces CIS adminNav.tsx), shared by the Sidebar, the Topbar
-// breadcrumb, the CommandPalette and the BottomNav. Order, groups, labels and icons are UI spec §2.2
+// breadcrumb, the command palette (StaffPalette.tsx) and the BottomNav. Order, groups, labels and icons are UI spec §2.2
 // (Figma regrouped per shell C-1/C-10). An item shows only when the profile's capabilities open its page
 // (lib/rbac.ts, AA-1155 T7) AND the entry itself is marked `shipped`: later-wave routes exist (spec §3) but stay
 // out of the nav until their page is built. The flag is per entry (S237), so one page of a wave can ship
