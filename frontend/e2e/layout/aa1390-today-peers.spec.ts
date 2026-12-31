@@ -320,6 +320,8 @@ test("Settings: the relay switch and limits, each side saved on its own", async 
   await page.getByTestId("workqueue-serve-save").click();
   await expect.poll(() => seen.puts.length).toBe(3);
   expect(seen.puts[2]).toEqual(serve);
+  // the mock answers its first values again: the relay form is drawn anew from them
+  await expect(page.getByLabel("Wait for an answer (milliseconds)")).toHaveValue("2000");
   await page.getByTestId("workqueue-relay-save").scrollIntoViewIfNeeded();
   await page.screenshot({ path: path.join(OUT, "aa1390-settings-1440.png") });
   expect(seen.errors).toEqual([]);
