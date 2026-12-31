@@ -42,7 +42,8 @@ const QUIET = { ...MY_WORK, tiles: MY_WORK.tiles.map((t) => ({ ...t, available: 
 type Setup = {
   peers?: object | number;
   owner?: "business_owner" | "quiet_owner";
-  work?: object;
+  /** The My work summary, or the status it fails with; a function is asked on every read. */
+  work?: object | number | (() => object | number);
   claims?: { layout_permissions?: string[]; layout_denied?: string[] };
   lang?: "vi";
   peersDelayMs?: number;
@@ -52,11 +53,12 @@ type Seen = { errors: string[]; peers: number; order: string[]; puts: object[] }
 async function prepare(page: Page, baseURL: string, setup: Setup = {}): Promise<Seen> {
   const seen: Seen = { errors: [], peers: 0, order: [], puts: [] };
   const origin = new URL(baseURL).origin;
+  const fails = typeof setup.work === "number" || typeof setup.work === "function";
   await page.clock.setFixedTime(new Date(CLOCK));
   await page.context().addCookies([{ name: "bk_access", value: fakeAccessToken(setup.claims ?? {}), url: origin }]);
   if (setup.lang) await page.context().addCookies([{ name: "bk_lang", value: setup.lang, url: origin }]);
   page.on("console", (m) => {
-    if (m.type() === "error" && typeof setup.peers !== "number") seen.errors.push(m.text().slice(0, 300));
+    if (m.type() === "error" && typeof setup.peers !== "number" && !fails) seen.errors.push(m.text().slice(0, 300));
   });
   page.on("pageerror", (e) => seen.errors.push(`pageerror: ${String(e).slice(0, 300)}`));
   await page.route("**/*", async (route) => {
@@ -82,7 +84,9 @@ async function prepare(page: Page, baseURL: string, setup: Setup = {}): Promise<
     }
     if (p === "my-work/summary") {
       seen.order.push("booking answered");
-      if (setup.work) return route.fulfill({ status: 200, json: setup.work });
+      const work = typeof setup.work === "function" ? (setup.work as () => object | number)() : setup.work;
+      if (typeof work === "number") return route.fulfill({ status: work, json: { detail: "layout_mock" } });
+      if (work) return route.fulfill({ status: 200, json: work });
     }
     const a = answer(req.method(), p, url.searchParams);
     if (!a) return route.fulfill({ status: 501, json: { detail: "layout_mock_unmocked" } });
@@ -177,6 +181,45 @@ for (const [name, peers, chip] of NOT_COUNTED) {
     expect(seen.errors).toEqual([]);
   });
 }
+
+const MY_WORK_DOWN: [string, object][] = [
+  ["CIS answers zero", cis("ok", [q("review_waiting", "decide", 0)], CLOCK)],
+  ["CIS is down too", cis("unavailable")],
+];
+for (const [name, peers] of MY_WORK_DOWN) {
+  test(`Booking's My work does not answer, ${name}: no list on the page says all clear`, async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const seen = await prepare(page, baseURL!, { peers, work: 500 });
+    await page.goto("/today", { waitUntil: "domcontentloaded" });
+    const own = page.getByTestId("today-own-cases");
+    await expect(own.getByTestId("kit-needs-summary")).toContainText("Booking did not answer");
+    await expect(summary(page)).toContainText(/Booking(, CIS)? did not answer/);
+    await expect(page.locator("main")).not.toContainText(/all clear:/i);
+    await expect(page.locator('[data-kit-needs-empty="all-clear"]')).toHaveCount(0);
+    await expect(own).not.toContainText("Nothing assigned to you"); // not known
+    const before = seen.order.length;
+    await own.getByTestId("kit-needs-retry-booking").click();
+    await expect.poll(() => seen.order.length).toBeGreaterThan(before);
+    await noSidewaysScroll(page);
+    expect(seen.errors).toEqual([]);
+  });
+}
+
+test("a refresh of My work that fails over a held zero: Your cases says so, never all clear", async ({ page, baseURL }) => {
+  let down = false;
+  const seen = await prepare(page, baseURL!, { peers: cis("none"), work: () => (down ? 500 : QUIET) });
+  await page.goto("/today", { waitUntil: "domcontentloaded" });
+  const own = page.getByTestId("today-own-cases");
+  await expect(own).toContainText("Nothing assigned to you");
+  down = true;
+  await page.getByTestId("today-refresh").click();
+  await expect(own.getByTestId("kit-needs-summary")).toContainText("Booking did not answer");
+  await expect(page.locator("main")).not.toContainText(/all clear:/i);
+  down = false;
+  await own.getByTestId("kit-needs-retry-booking").click();
+  await expect(own).toContainText("Nothing assigned to you");
+  expect(seen.errors).toEqual([]);
+});
 
 for (const state of ["none", "disabled"]) {
   test(`${state}: CIS is no source, and Booking alone may say all clear`, async ({ page, baseURL }) => {

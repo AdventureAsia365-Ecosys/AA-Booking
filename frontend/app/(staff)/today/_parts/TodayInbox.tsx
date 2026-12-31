@@ -61,8 +61,9 @@ function useBookingRows(q: WorkQuery | undefined, { exclude, only }: Pick, now: 
   return todayRows(shown, tileSpec, (spec, tile) => tileHref(spec.path, tile.filter), now, labels);
 }
 
-/** One part of the page on its own (AA-1434: the case writer's own cases): no source chip, no actions. With nothing in it
- *  it speaks for itself only: the kit's "All clear: nothing is waiting on you" would speak for the whole page, CIS too. */
+/** One part of the page on its own (AA-1434: the case writer's own cases): no actions. With nothing in it it speaks for
+ *  itself only: the kit's "All clear: nothing is waiting on you" would speak for the whole page, CIS too. When the read
+ *  (or a later refresh) failed, Booking is named as a source that did not answer, with Retry: an unknown is no zero. */
 export function OwnRows({ q, only, title, testId }: { q: WorkQuery; only: ReadonlySet<string>; title: string; testId: string }) {
   const tr = useT(MSG);
   const now = countsTakenAt(q.data, 0);
@@ -74,7 +75,8 @@ export function OwnRows({ q, only, title, testId }: { q: WorkQuery; only: Readon
       </Section>
     );
   }
-  return <NeedsYouNow testId={testId} title={title} rows={rows} now={now} reserveRows={1} />;
+  const sources = q.isError ? bookingSource(q) : undefined;
+  return <NeedsYouNow testId={testId} title={title} rows={rows} now={now} sources={sources} reserveRows={1} />;
 }
 
 export function TodayInbox({
