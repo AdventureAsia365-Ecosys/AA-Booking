@@ -80,6 +80,12 @@ export { ProposeDrawer, proposeWritable, type ProposeAnswer, type ProposeDrawerP
 export { PendingBand, pendingActions, type PendingBandProps, type PendingItem } from "./core/PendingBand";
 export { PROPOSE_MESSAGES } from "./core/propose.messages";
 
+// AA-1293 / AA-1294: the command palette and what a page adds to it and to the `?` list.
+export { CommandPalette, type CommandPaletteProps } from "./core/CommandPalette";
+export type { PaletteAction, PaletteAnswer, PaletteRow, PaletteSource } from "./core/commandPalette";
+export type { Shortcut } from "./core/shortcuts";
+export { usePaletteActions, useShortcuts } from "./core/useShortcuts";
+
 // AA-996: `DataTable` is the Booking wrapper (compact density for zoomed laptops, CSV through the formula guard,
 // `filters` in the toolbar) around the kit table.
 export type { DataTableProps, ColumnDef } from "./core/DataTable";
@@ -91,7 +97,6 @@ export { AdminShell } from "./local/AdminShell";
 export { Sidebar } from "./local/Sidebar";
 export { Topbar } from "./local/Topbar";
 export { BottomNav } from "./local/BottomNav";
-export { CommandPalette } from "./local/CommandPalette";
 export * from "./local/nav";
 export * from "./local/StaffContext";
 export { signOut } from "./local/signOut";

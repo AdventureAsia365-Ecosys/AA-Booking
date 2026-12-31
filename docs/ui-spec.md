@@ -149,7 +149,7 @@ The CIS `StatusBadge` map is job-runner specific. Booking adds its own maps, all
 
 ### 2.1 Shell
 
-- **Shell**: the kit `AdminShell` (Sidebar + Topbar + CommandPalette ⌘K + BottomNav on phones ≤ 767 px).
+- **Shell**: the kit `AdminShell` (Sidebar + Topbar + the kit command palette ⌘K, `ui/local/StaffPalette.tsx` + BottomNav on phones ≤ 767 px).
 - **Sidebar**:
   - Booking logo band (`--bk-side-brand`) and the collapse chevron;
   - footer: staff card with name, Booking role and logout.

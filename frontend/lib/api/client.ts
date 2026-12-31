@@ -99,10 +99,11 @@ async function parse<T>(res: Response): Promise<T> {
   return Promise.reject(new ApiError(message, res.status, code, fieldErrors, whole));
 }
 
-export async function bkGet<T>(path: string, query?: Query): Promise<T> {
+export async function bkGet<T>(path: string, query?: Query, signal?: AbortSignal): Promise<T> {
   const res = await fetch(`${BFF_BASE}/${path.replace(/^\/+/, "")}${buildQuery(query)}`, {
     headers: { Accept: "application/json" },
     cache: "no-store",
+    signal,
   });
   return parse<T>(res);
 }
@@ -159,7 +160,7 @@ export const api = {
       sort?: string;
       limit?: number;
       offset?: number;
-    } = {}) => bkGet<OffsetPage<TripCaseListItem>>("trip-cases", q),
+    } = {}, signal?: AbortSignal) => bkGet<OffsetPage<TripCaseListItem>>("trip-cases", q, signal),
     summary: () => bkGet<TripCaseSummary>("trip-cases/summary"),
     get: (ref: string) => bkGet<TripCaseDetail>(`trip-cases/${enc(ref)}`),
     activity: (ref: string, before?: string) =>
