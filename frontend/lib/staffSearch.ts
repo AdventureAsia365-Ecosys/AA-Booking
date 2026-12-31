@@ -6,8 +6,14 @@ import type { TripCaseListItem } from "./api/types";
 import type { PaletteRow, PaletteSource } from "../ui/core/commandPalette";
 
 /** From how many letters the trip cases are searched. */
-// technical-constant: one letter matches nearly every case; UI only, the API takes any length
+// technical-constant: one letter matches nearly every case; UI only, the API has no minimum length
 export const SEARCH_MIN_CHARS = 2;
+/** The longest text the box takes. */
+// technical-constant: the API's own bound on q (GET /booking/trip-cases); a longer text would be refused there
+export const SEARCH_MAX_CHARS = 200;
+/** Trip cases in one answer. */
+// technical-constant: rows of a suggestion list, layout only
+export const SEARCH_CASE_ROWS = 5;
 /** How long the typing pauses before the trip cases are searched. */
 // technical-constant: a typing pause, UI only
 export const SEARCH_DEBOUNCE_MS = 200;

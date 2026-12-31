@@ -56,7 +56,7 @@
   agency invoices and agency payments too (`ui/booking/auditStatusLabels.ts`, kept equal to those pages by
   `ui/booking/audit.test.mjs`).
 - **Command palette and keys (AA-1293, AA-1294).** Ctrl K opens the kit palette (`ui/core/CommandPalette.tsx`); Booking
-  gives it the pages of the person's menu, found by their English and Vietnamese names, and the trip cases
+  gives it the pages the person may open, found by their English and Vietnamese names, and the trip cases
   (`ui/local/StaffPalette.tsx`, rules in `lib/staffSearch.ts`), the latter only for a person who sees `/cases`. No "New"
   action: staff do not create cases (AA-1046). `[` folds the sidebar through the kit `useShortcuts`
   (`ui/local/Sidebar.tsx`), not in the compact window, and stands in the `?` list, whose switch turns the single keys off.

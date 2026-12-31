@@ -9,7 +9,8 @@ export const MSG = phrasebook(
   {
     "Open navigation menu": "Open navigation menu",
     "Booking": "Booking",
-    "Search pages, trip cases, customers…": "Search pages, trip cases, customers…",
+    "Search pages and trip cases…": "Search pages and trip cases…",
+    "Search pages…": "Search pages…",
     "Ctrl K": "Ctrl K",
     "Search": "Search",
     "Theme: {0}. Click for {1}": (...a: unknown[]) => `Theme: ${a[0]}. Click for ${a[1]}`,
@@ -25,7 +26,8 @@ export const MSG = phrasebook(
   {
     "Open navigation menu": "Mở menu điều hướng",
     "Booking": "Booking",
-    "Search pages, trip cases, customers…": "Tìm trang, hồ sơ chuyến đi, khách hàng…",
+    "Search pages and trip cases…": "Tìm trang và hồ sơ chuyến đi…",
+    "Search pages…": "Tìm trang…",
     "Ctrl K": "Ctrl K",
     "Search": "Tìm kiếm",
     "Theme: {0}. Click for {1}": (...a: unknown[]) => `Chủ đề: ${a[0]}. Bấm để chuyển sang ${a[1]}`,

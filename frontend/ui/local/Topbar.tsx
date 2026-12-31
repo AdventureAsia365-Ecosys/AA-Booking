@@ -23,6 +23,7 @@ import { AppsMenu } from "../booking/AppsMenu";
 import { NotificationPopover } from "../booking/NotificationPopover";
 import { signOut } from "./signOut";
 import { CIS_CONSOLE_URL } from "@/lib/config";
+import { canSeePage } from "@/lib/rbac";
 import { useT } from "@/ui/core/useI18n";
 import { useTx } from "@/ui/local/useTx";
 import { MSG } from "./Topbar.messages";
@@ -30,6 +31,7 @@ import { LangSwitch } from "../core/LangSwitch";
 
 export function Topbar({ onOpenSearch, onOpenMenu }: { onOpenSearch: () => void; onOpenMenu: () => void }) {
   const t = useT(MSG);
+  const { permissions, tabs } = useStaff();
   const tx = useTx();
   const pathname = usePathname();
   const title = pageTitle(pathname);
@@ -123,7 +125,7 @@ export function Topbar({ onOpenSearch, onOpenMenu }: { onOpenSearch: () => void;
       >
         <Search size={15} style={{ flexShrink: 0 }} />
         <span style={{ flex: 1, textAlign: "left", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-          {t("Search pages, trip cases, customers…")}
+          {canSeePage(permissions, "/cases", tabs) ? t("Search pages and trip cases…") : t("Search pages…")}
         </span>
         <kbd
           style={{
