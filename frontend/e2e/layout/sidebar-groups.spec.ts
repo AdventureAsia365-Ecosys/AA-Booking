@@ -61,7 +61,7 @@ for (const scheme of ["light", "dark"] as const) {
       const errors = await prepare(page, baseURL!);
       await openCases(page);
       await expect(items(page, "sales")).toBeVisible();
-      await expect(items(page, "sales").getByRole("button", { name: "Trip cases", exact: true })).toBeVisible();
+      await expect(items(page, "sales").getByRole("link", { name: "Trip cases", exact: true })).toBeVisible();
       for (const id of ["b2b", "supply", "operations", "pricing", "catalog-from-cis", "admin"]) {
         await expect(toggle(page, id)).toHaveAttribute("aria-expanded", "false");
         await expect(items(page, id)).toBeHidden();
@@ -70,7 +70,7 @@ for (const scheme of ["light", "dark"] as const) {
 
       await toggle(page, "supply").click();
       await expect(toggle(page, "supply")).toHaveAttribute("aria-expanded", "true");
-      await expect(page.getByRole("button", { name: "Hotels" })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Hotels" })).toBeVisible();
       await page.getByTestId("admin-sidebar").screenshot({ path: path.join(OUT, `sidebar-groups-1440-open-${scheme}.png`) });
 
       await toggle(page, "sales").click();
@@ -100,18 +100,51 @@ test.describe("B2B first (1440)", () => {
     expect(ids.slice(-1)).toEqual(["admin"]);
     await toggle(page, "b2b").click();
     for (const name of ["Agency billing", "B2B desk"]) {
-      await expect(items(page, "b2b").getByRole("button", { name, exact: true })).toBeVisible();
+      await expect(items(page, "b2b").getByRole("link", { name, exact: true })).toBeVisible();
     }
     // AA-1328: one entry per page, the pricing pages in their own group.
-    await expect(items(page, "b2b").getByRole("button", { name: /^(Partners|Settlement)$/ })).toHaveCount(0);
+    await expect(items(page, "b2b").getByRole("link", { name: /^(Partners|Settlement)$/ })).toHaveCount(0);
     await toggle(page, "pricing").click();
     for (const name of ["Pricing calculator", "Price setup", "Seasons"]) {
-      await expect(items(page, "pricing").getByRole("button", { name, exact: true })).toBeVisible();
+      await expect(items(page, "pricing").getByRole("link", { name, exact: true })).toBeVisible();
     }
-    await expect(items(page, "sales").getByRole("button", { name: "Customers" })).toHaveCount(0);
+    await expect(items(page, "sales").getByRole("link", { name: "Customers" })).toHaveCount(0);
     await toggle(page, "operations").click();
-    await expect(items(page, "operations").getByRole("button", { name: "Supplier bills" })).toBeVisible();
+    await expect(items(page, "operations").getByRole("link", { name: "Supplier bills" })).toBeVisible();
     expect(errors, "no console error").toEqual([]);
+  });
+});
+
+test.describe("the entries are links (AA-1297)", () => {
+  test("an entry has its address, opens in a new tab and marks the current page", async ({ page, context, baseURL }) => {
+    await prepare(page, baseURL!);
+    await openCases(page);
+    const cases = items(page, "sales").getByRole("link", { name: "Trip cases", exact: true });
+    await expect(cases).toHaveAttribute("href", "/cases");
+    await expect(cases).toHaveAttribute("aria-current", "page");
+    await expect(page.getByTestId("sidebar-logo")).toHaveAttribute("href", "/today");
+    const opened = context.waitForEvent("page");
+    await cases.click({ modifiers: ["ControlOrMeta"] });
+    const tab = await opened;
+    // The mocks answer the first tab only, so the new one may already be on the sign-in page, on its way to /cases.
+    await expect(tab).toHaveURL(/(\/cases|next=%2Fcases)$/);
+    await expect(page).toHaveURL(/\/cases$/);
+    await tab.close();
+  });
+
+  test("the phone bar entries are links and the drawer closes after a choice", async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await prepare(page, baseURL!);
+    await page.goto("/cases", { waitUntil: "domcontentloaded" });
+    const bar = page.getByTestId("admin-bottom-nav");
+    await expect(bar.getByRole("link", { name: "Cases" })).toHaveAttribute("aria-current", "page");
+    await expect(bar.getByRole("link", { name: "Today" })).toHaveAttribute("href", "/today");
+    const menu = page.getByRole("button", { name: "Open navigation menu" });
+    await menu.click();
+    await expect(toggle(page, "sales")).toHaveAttribute("aria-expanded", "true", { timeout: 15_000 });
+    await expect(page.getByTestId("admin-sidebar")).toBeInViewport();
+    await items(page, "sales").getByRole("link", { name: "Trip cases", exact: true }).click();
+    await expect(page.getByTestId("admin-sidebar")).not.toBeInViewport();
   });
 });
 
@@ -123,8 +156,13 @@ test.describe("sidebar groups in the compact window (960)", () => {
     await page.goto("/cases", { waitUntil: "domcontentloaded" });
     await expect(page.getByTestId("nav-group-supply")).toHaveAttribute("data-open", "true", { timeout: 15_000 });
     await expect(page.locator('[data-testid$="-toggle"][aria-expanded]')).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Hotels" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Staff" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Hotels" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Staff" })).toBeVisible();
+    // The rail centres its icons: the rule names links and buttons (AA-1297).
+    const [item, icon] = await page.getByRole("link", { name: "Hotels" }).evaluate((el) =>
+      [el, el.firstElementChild!].map((e) => { const r = e.getBoundingClientRect(); return r.left + r.width / 2; }));
+    expect(Math.abs(item - icon)).toBeLessThan(1);
+    await page.screenshot({ path: path.join(OUT, "sidebar-groups-960-rail.png") });
   });
 });
 
@@ -139,7 +177,7 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(toggle(page, "sales")).toHaveAttribute("aria-expanded", "true", { timeout: 15_000 });
       await expect(toggle(page, "supply")).toHaveAttribute("aria-expanded", "false");
       await toggle(page, "supply").click();
-      await expect(page.getByRole("button", { name: "Hotels" })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Hotels" })).toBeVisible();
       await page.screenshot({ path: path.join(OUT, `sidebar-groups-390-drawer-${scheme}.png`) });
     });
   });

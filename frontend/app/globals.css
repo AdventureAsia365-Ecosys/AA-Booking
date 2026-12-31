@@ -239,9 +239,9 @@ body {
   .aa-shell-sidebar .aa-sidebar-badge-dot {
     display: grid !important;
   }
-  .aa-shell-sidebar nav button,
-  .aa-shell-sidebar > div:last-child button,
-  .aa-shell-sidebar > div:first-child button {
+  .aa-shell-sidebar nav :is(a, button),
+  .aa-shell-sidebar > div:last-child :is(a, button),
+  .aa-shell-sidebar > div:first-child :is(a, button) {
     justify-content: center !important;
   }
 }
