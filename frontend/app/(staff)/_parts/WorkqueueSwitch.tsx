@@ -12,6 +12,7 @@ import { bkGet, bkSend } from "@/lib/api/client";
 import { Button, DateText, ErrorState, Field, Input, SkeletonBar, Switch, useToast } from "@/ui";
 import { retryUnlessClientError } from "@/ui/booking/QueryProvider";
 import { useT } from "@/ui/core/useI18n";
+import { TODAY_PEERS_KEY } from "@/ui/booking/useTodayPeers";
 import { useTx } from "@/ui/local/useTx";
 import { MSG } from "./WorkqueueSwitch.messages";
 
@@ -46,6 +47,7 @@ export function WorkqueueSwitch() {
     mutationFn: (values: Change) => bkSend<Details>(PATH, { method: "PUT", body: values }),
     onSuccess: (data) => {
       qc.setQueryData(KEY, data);
+      void qc.invalidateQueries({ queryKey: TODAY_PEERS_KEY }); // Today and the Apps menu follow the switch at once
       toast.success(tr("Cross-app counts saved"));
     },
     onError: (e) => toast.error((e as Error).message),
@@ -137,6 +139,8 @@ function Limits<K extends Limit>({ names, d, pending, onSave, testId }: {
     relay_timeout_ms: { label: tr("Wait for an answer (milliseconds)"), hint: (a, b) => tr("Allowed {0} to {1}.", a, b) },
     relay_max_parallel: { label: tr("Calls to one app at the same time"), hint: (a, b) => tr("Allowed {0} to {1}, per API task.", a, b) },
   };
+  // An emptied field is no zero (0 is allowed for some limits): it cannot be saved. The API judges the bounds.
+  const complete = names.every((k) => /^\d+$/.test(text[k].trim()));
   return (
     <>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -149,7 +153,7 @@ function Limits<K extends Limit>({ names, d, pending, onSave, testId }: {
       <div className="flex justify-end">
         <Button
           variant="secondary"
-          disabled={pending}
+          disabled={pending || !complete}
           testId={testId}
           onClick={() => onSave(Object.fromEntries(names.map((k) => [k, Number(text[k])])) as Record<K, number>)}
         >

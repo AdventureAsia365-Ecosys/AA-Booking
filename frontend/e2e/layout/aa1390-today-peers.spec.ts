@@ -365,6 +365,12 @@ test("Settings: the relay switch and limits, each side saved on its own", async 
   expect(seen.puts[2]).toEqual(serve);
   // the mock answers its first values again: the relay form is drawn anew from them
   await expect(page.getByLabel("Wait for an answer (milliseconds)")).toHaveValue("2000");
+  // an emptied field is not saved as 0
+  const stale = page.getByLabel("Show the last counts after a failure (seconds)");
+  await stale.fill("");
+  await expect(page.getByTestId("workqueue-relay-save")).toBeDisabled();
+  await stale.fill("900");
+  await expect(page.getByTestId("workqueue-relay-save")).toBeEnabled();
   await page.getByTestId("workqueue-relay-save").scrollIntoViewIfNeeded();
   await page.screenshot({ path: path.join(OUT, "aa1390-settings-1440.png") });
   expect(seen.errors).toEqual([]);
