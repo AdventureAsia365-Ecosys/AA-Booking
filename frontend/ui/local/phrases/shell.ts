@@ -37,6 +37,7 @@ import "@/app/(staff)/settings/page.messages";
 import "@/app/(staff)/staff/[cisUserId]/page.messages";
 import "@/app/(staff)/staff/_parts/useStaffActions.messages";
 import "@/app/(staff)/staff/page.messages";
+import "@/ui/booking/AppsMenu.messages";
 import "@/ui/booking/DataTable.messages";
 import "@/ui/booking/FormDrawer.messages";
 import "@/ui/booking/ProposeFormDrawer.messages";

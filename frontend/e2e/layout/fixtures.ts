@@ -2953,6 +2953,8 @@ export function answer(method: string, path: string, query: URLSearchParams): Fi
   }
   if (p === "trip-checks") return ok({ items: range(ROWS).map(tripCheck), total: 73, limit: ROWS, offset: 0 } satisfies TripCheckPage);
   if (p === "case-lifecycle/runs") return ok({ items: LIFECYCLE_RUNS, scheduled_mode: "live", schedule_utc_hour: 1 });
+  // AA-1390: this person has nothing in CIS; aa1390-today-peers.spec.ts answers every other state
+  if (p === "today/peers") return ok({ peers: ["cis", "partner"].map((app) => ({ app, state: "none", checked_at: null, age_s: null, queues: [] })) });
   if (p === "today/owner") return ok(query.get("preview") === "true" ? OWNER_TODAY : OWNER_NONE); // AA-1394
   if (p === "my-work/summary") return ok(query.get("preview") === "true" ? { ...MY_WORK, viewer: "preview" } : MY_WORK);
   if (p === "my-work/price-setup") return ok(PRICE_SETUP);
