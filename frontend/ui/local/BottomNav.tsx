@@ -3,9 +3,10 @@
 // AA-683 — adapted copy of AA-CIS-App frontend/app/_kit/BottomNav.tsx (CIS commit 039bb250): fixed phone
 // nav (< 768 px, ui/local/shell.css). Booking items (UI spec §2.1): Today (was Dashboard), Cases, B2B desk, Notifications,
 // More (opens the drawer with the full nav). Items the role cannot open are left out. AA-1037 / AA-1046: the B2B desk
-// took the place of Customers (retired with the B2C half of Booking).
+// took the place of Customers (retired with the B2C half of Booking). AA-1297: the items are links, as in CIS.
 
-import { usePathname, useRouter } from "next/navigation";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Bell, Briefcase, Handshake, LayoutGrid, Menu } from "lucide-react";
 import { K, TYPE } from "../core/tokens";
 import { navActive } from "./nav";
@@ -25,7 +26,6 @@ const ITEMS = [
 export function BottomNav({ onOpenMore }: { onOpenMore: () => void }) {
   const t = useT(MSG);
   const tx = useTx();
-  const router = useRouter();
   const pathname = usePathname();
   const { permissions, tabs } = useStaff();
 
@@ -35,16 +35,16 @@ export function BottomNav({ onOpenMore }: { onOpenMore: () => void }) {
         const Icon = it.icon;
         const active = navActive({ href: it.href }, pathname);
         return (
-          <button
+          <Link
             key={it.href}
-            onClick={() => router.push(it.href)}
+            href={it.href}
             aria-current={active ? "page" : undefined}
             aria-label={tx(it.label)}
             style={bnBtn(active)}
           >
             <Icon size={20} />
             <span style={{ fontSize: TYPE.caption, fontWeight: active ? 600 : 500 }}>{tx(it.label)}</span>
-          </button>
+          </Link>
         );
       })}
       <button onClick={onOpenMore} aria-label={t("More navigation")} style={bnBtn(false)}>
@@ -65,6 +65,7 @@ function bnBtn(active: boolean): React.CSSProperties {
     justifyContent: "center",
     gap: 2,
     border: "none",
+    textDecoration: "none",
     background: "transparent",
     cursor: "pointer",
     // AA-1199 (Dev axe): the active label is text, so accentDeep (5.83:1); the gold accent was 2.49:1 on white.

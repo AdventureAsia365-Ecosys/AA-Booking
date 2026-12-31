@@ -13,9 +13,12 @@
 //   - AA-1131 (S283 UI audit): the footer (Settings, staff card, Collapse) is pinned: only the nav scrolls, so with the
 //     Supply group open at 1440 x 900 Collapse is no longer cut at the bottom edge;
 //   - AA-1394 (root ADR 0025 decision 3): the business owner's sidebar leaves out the engineering entries (Staff, Roles;
-//     her CIS marker read server side, GET /booking/staff/me/self-approval, only for a staff.admin holder).
+//     her CIS marker read server side, GET /booking/staff/me/self-approval, only for a staff.admin holder);
+//   - AA-1297: the logo and the entries are links (they were buttons with router.push), as in CIS since AA-1230: an entry
+//     opens in a new tab and its address can be copied.
 
 import { useEffect } from "react";
+import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -84,11 +87,6 @@ export function Sidebar({ onNavigate, drawerOpen = false }: { onNavigate?: () =>
     return () => window.removeEventListener("keydown", onKey);
   }, [collapsed, setCollapsed]);
 
-  function go(href: string) {
-    router.push(href);
-    onNavigate?.();
-  }
-
   return (
     <aside
       className="aa-admin-sidebar aa-shell-sidebar"
@@ -110,8 +108,9 @@ export function Sidebar({ onNavigate, drawerOpen = false }: { onNavigate?: () =>
     >
       {/* Brand → Today (AA-1318) */}
       <div style={{ paddingBottom: 16, borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
-        <button
-          onClick={() => go("/today")}
+        <Link
+          href="/today"
+          onClick={onNavigate}
           data-testid="sidebar-logo"
           title={tr("Adventure Asia Booking: Today")}
           aria-label={tr("Adventure Asia Booking, go to Today")}
@@ -124,6 +123,7 @@ export function Sidebar({ onNavigate, drawerOpen = false }: { onNavigate?: () =>
             border: "none",
             cursor: "pointer",
             padding: 0,
+            textDecoration: "none",
           }}
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -165,7 +165,7 @@ export function Sidebar({ onNavigate, drawerOpen = false }: { onNavigate?: () =>
               {tr("Booking")}
             </span>
           </span>
-        </button>
+        </Link>
       </div>
 
       {/* Nav */}
@@ -199,7 +199,7 @@ export function Sidebar({ onNavigate, drawerOpen = false }: { onNavigate?: () =>
               itemsStyle={{ gap: 2 }}
             >
               {group.items.map((n) => (
-                <NavItem key={n.href} entry={n} active={navActive(n, pathname, tab)} onClick={() => go(n.href)} />
+                <NavItem key={n.href} entry={n} active={navActive(n, pathname, tab)} onNavigate={onNavigate} />
               ))}
             </NavGroup>
           );
@@ -208,11 +208,7 @@ export function Sidebar({ onNavigate, drawerOpen = false }: { onNavigate?: () =>
 
       {/* Settings, staff card, collapse (pinned: outside the scrolling nav) */}
       <div style={{ display: "flex", flexDirection: "column", gap: 8, flex: "none" }}>
-        <NavItem
-          entry={SETTINGS_ENTRY}
-          active={navActive(SETTINGS_ENTRY, pathname)}
-          onClick={() => go(SETTINGS_ENTRY.href)}
-        />
+        <NavItem entry={SETTINGS_ENTRY} active={navActive(SETTINGS_ENTRY, pathname)} onNavigate={onNavigate} />
         <div
           style={{
             display: "flex",
@@ -308,11 +304,12 @@ export function Sidebar({ onNavigate, drawerOpen = false }: { onNavigate?: () =>
   );
 }
 
-function NavItem({ entry, active, onClick }: { entry: NavEntry; active: boolean; onClick: () => void }) {
+function NavItem({ entry, active, onNavigate }: { entry: NavEntry; active: boolean; onNavigate?: () => void }) {
   const tx = useTx();
   return (
-    <button
-      onClick={onClick}
+    <Link
+      href={entry.href}
+      onClick={onNavigate}
       aria-current={active ? "page" : undefined}
       title={tx(entry.label)}
       aria-label={tx(entry.label)}
@@ -321,6 +318,8 @@ function NavItem({ entry, active, onClick }: { entry: NavEntry; active: boolean;
         alignItems: "center",
         gap: 10,
         width: "100%",
+        boxSizing: "border-box",
+        textDecoration: "none",
         padding: "8px 10px",
         borderRadius: 10,
         border: active ? "1px solid rgba(255,255,255,0.06)" : "1px solid transparent",
@@ -341,6 +340,6 @@ function NavItem({ entry, active, onClick }: { entry: NavEntry; active: boolean;
       >
         {tx(entry.label)}
       </span>
-    </button>
+    </Link>
   );
 }

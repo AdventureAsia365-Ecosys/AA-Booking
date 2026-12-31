@@ -126,9 +126,9 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(page.getByTestId("owner-kpi-overdue-invoices")).toContainText("Could not count this queue");
       // her sidebar leaves out the engineering entries (display only)
       const admin = await adminItems(page);
-      await expect(admin.getByRole("button", { name: "Audit log", exact: true })).toBeVisible();
-      await expect(admin.getByRole("button", { name: "Staff", exact: true })).toHaveCount(0);
-      await expect(admin.getByRole("button", { name: "Roles", exact: true })).toHaveCount(0);
+      await expect(admin.getByRole("link", { name: "Audit log", exact: true })).toBeVisible();
+      await expect(admin.getByRole("link", { name: "Staff", exact: true })).toHaveCount(0);
+      await expect(admin.getByRole("link", { name: "Roles", exact: true })).toHaveCount(0);
       await page.screenshot({ path: path.join(OUT, `owner-today-1440-${scheme}.png`), fullPage: true });
       await page.getByTestId("owner-money").scrollIntoViewIfNeeded();
       await page.screenshot({ path: path.join(OUT, `owner-today-1440-money-${scheme}.png`) });
@@ -232,7 +232,7 @@ test("the tech lead's preview: /today?view=owner asks for the preview and says s
   await expect(band(page)).toBeVisible();
   expect(seen.ownerQueries).toContain("?preview=true");
   // his own sidebar is unchanged
-  await expect((await adminItems(page)).getByRole("button", { name: "Staff", exact: true })).toBeVisible();
+  await expect((await adminItems(page)).getByRole("link", { name: "Staff", exact: true })).toBeVisible();
   await page.getByTestId("owner-preview-note").getByRole("link", { name: "Back to my Today" }).click();
   await expect(page.getByTestId("today-needs")).toBeVisible();
   await expect(band(page)).toHaveCount(0);
