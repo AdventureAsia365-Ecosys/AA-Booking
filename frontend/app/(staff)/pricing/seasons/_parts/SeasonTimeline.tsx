@@ -13,6 +13,7 @@ import { SEASON_CODES, seasonsApi, type SeasonTimelineItem } from "@/lib/api/pri
 import { barOf, groupRows, joinSpans, monthStarts, yearOf, type DaySpan, type TimelineGroup } from "@/lib/seasonTimeline";
 import { EmptyState, ErrorState, KitLink, LinkButton, Section, Select, TONE, TableSkeleton, UI_LOCALE, useBookingFormat, useT } from "@/ui";
 import { SEASON_TONE } from "@/ui/booking/priceVersions";
+import { useThisYear, yearChoices } from "@/ui/booking/useThisYear";
 import { S, type SeasonMessage } from "./messages";
 
 const solid = (season: string): CSSProperties => ({ background: TONE[SEASON_TONE[season] ?? "neutral"].solid });
@@ -181,19 +182,29 @@ function Groups({ year, items, onOpen }: { year: number; items: SeasonTimelineIt
   );
 }
 
+/** The calendars of one year: waiting, failed, none, or the bars. */
+function TimelineYear({ year, onOpen }: { year: number; onOpen: (calendarId: string) => void }) {
+  const t = useT(S);
+  const q = useQuery({ queryKey: ["season-calendars", "timeline", year], queryFn: () => seasonsApi.timeline(year) });
+  if (q.isPending) return <TableSkeleton cols={2} />;
+  if (q.isError) return <ErrorState message={q.error.message || (t("failed") as string)} onRetry={() => q.refetch()} />;
+  if (!q.data.items.length) return <EmptyState title={t("tlEmptyTitle") as string} description={t("tlEmptyHint") as string} />;
+  return <Groups year={year} items={q.data.items} onOpen={onOpen} />;
+}
+
 export function SeasonTimeline({ onOpen }: { onOpen: (calendarId: string) => void }) {
   const t = useT(S);
-  const thisYear = new Date().getFullYear();
-  const [year, setYear] = useState(thisYear);
-  const q = useQuery({ queryKey: ["season-calendars", "timeline", year], queryFn: () => seasonsApi.timeline(year) });
+  const thisYear = useThisYear();
+  const [picked, setPicked] = useState<number | null>(null);
+  const year = picked ?? thisYear;
   return (
     <Section
       testId="season-timeline"
       title={t("tlTitle")}
       description={t("tlHint")}
       actions={
-        <Select className="min-h-11" aria-label={t("tlYear") as string} value={String(year)} onChange={(e) => setYear(Number(e.target.value))}>
-          {[thisYear - 1, thisYear, thisYear + 1, thisYear + 2].map((y) => (
+        <Select className="min-h-11" aria-label={t("tlYear") as string} value={String(year ?? "")} onChange={(e) => setPicked(Number(e.target.value))}>
+          {yearChoices(thisYear).map((y) => (
             <option key={y} value={y}>
               {y}
             </option>
@@ -201,12 +212,7 @@ export function SeasonTimeline({ onOpen }: { onOpen: (calendarId: string) => voi
         </Select>
       }
     >
-      {q.isPending && <TableSkeleton cols={2} />}
-      {q.isError && <ErrorState message={q.error.message || (t("failed") as string)} onRetry={() => q.refetch()} />}
-      {q.data && !q.isError && !q.data.items.length && (
-        <EmptyState title={t("tlEmptyTitle") as string} description={t("tlEmptyHint") as string} />
-      )}
-      {q.data && !q.isError && q.data.items.length > 0 && <Groups year={year} items={q.data.items} onOpen={onOpen} />}
+      {year === null ? <TableSkeleton cols={2} /> : <TimelineYear year={year} onOpen={onOpen} />}
     </Section>
   );
 }

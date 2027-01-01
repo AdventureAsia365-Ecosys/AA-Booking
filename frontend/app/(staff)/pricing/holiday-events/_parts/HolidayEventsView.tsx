@@ -33,6 +33,7 @@ import {
 } from "@/ui";
 import { CHANGE_TONE, eventCode } from "@/ui/booking/priceVersions";
 import { REASON_MAX } from "@/ui/booking/proposePricing";
+import { useThisYear, yearChoices } from "@/ui/booking/useThisYear";
 
 /** AA-1190: the states of an event waiting for a second person (backend seasons_admin.state: pending, ending). */
 const WAITING_STATES: readonly string[] = ["pending", "ending"];
@@ -187,7 +188,7 @@ function HolidayEvents() {
     },
     onError: (err) => toast.error(errorText(err, t("failed"))),
   });
-  const thisYear = new Date().getFullYear();
+  const thisYear = useThisYear();
   const eventText = (r: HolidayEvent) => `${r.name} (${r.country_iso2}): ${t("fromTo", formatDay(r.date_from), formatDay(r.date_to))}`;
   const columns: ColumnDef<HolidayEvent, unknown>[] = [
     { id: "country", header: t("colCountry"), accessorFn: (r) => r.country_iso2 },
@@ -293,7 +294,7 @@ function HolidayEvents() {
                   key: "year",
                   label: t("filterYear"),
                   allLabel: t("allYears"),
-                  options: [thisYear - 1, thisYear, thisYear + 1, thisYear + 2].map((y) => ({ value: String(y), label: String(y) })),
+                  options: yearChoices(thisYear).map((y) => ({ value: String(y), label: String(y) })),
                   width: 130,
                 },
               ]}
