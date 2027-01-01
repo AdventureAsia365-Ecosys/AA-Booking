@@ -344,6 +344,66 @@ test("proposal builder: leaving with unsaved items asks in the page", async ({ p
   expect(seen.nativeDialogs).toEqual([]);
 });
 
+// AA-1297: the menu entries are links, so the page guard catches them too (a router.push from a button it cannot).
+test.describe("a menu entry with unsaved items asks in the page", () => {
+  const builder = /\/proposals\/3$/;
+  const linkQuestion = (page: Page) => page.getByTestId("kit-leave-confirm");
+
+  async function addItem(page: Page) {
+    await page.goto(`/cases/${CUSTOM_CASE}/proposals/3`, { waitUntil: "domcontentloaded" });
+    await page.locator("main").getByRole("button", { name: /^Add item on day/ }).first().click({ timeout: 15_000 });
+    const drawer = page.getByRole("dialog", { name: "Add item" });
+    await drawer.getByLabel(/^Title/).fill("Invented lagoon boat");
+    await drawer.getByRole("button", { name: "Add item" }).click();
+    await expect(drawer).toHaveCount(0);
+  }
+
+  /** Clicks the entry and stays, then clicks it again and leaves. */
+  async function stayThenLeave(page: Page, entry: Locator, to: RegExp) {
+    await entry.click();
+    await linkQuestion(page).getByRole("button", { name: "Stay on this page" }).click();
+    await expect(linkQuestion(page)).toHaveCount(0);
+    await expect(page).toHaveURL(builder);
+    await expect(page.locator("main").getByText("Invented lagoon boat").first()).toBeVisible();
+    await entry.click();
+    await linkQuestion(page).getByRole("button", { name: "Leave without saving" }).click();
+    await expect(page).toHaveURL(to);
+  }
+
+  test("sidebar entry", async ({ page, baseURL }) => {
+    const seen = await prepare(page, baseURL!);
+    await addItem(page);
+    const entry = page.getByTestId("nav-group-sales").getByRole("link", { name: "Trip cases", exact: true });
+    await stayThenLeave(page, entry, /\/cases$/);
+    expect(seen.nativeDialogs).toEqual([]);
+  });
+
+  test("logo", async ({ page, baseURL }) => {
+    const seen = await prepare(page, baseURL!);
+    await addItem(page);
+    await stayThenLeave(page, page.getByTestId("sidebar-logo"), /\/today$/);
+    expect(seen.nativeDialogs).toEqual([]);
+  });
+
+  test("a new tab leaves the page as it is, so nothing is asked", async ({ page, context, baseURL }) => {
+    await prepare(page, baseURL!);
+    await addItem(page);
+    const opened = context.waitForEvent("page");
+    await page.getByTestId("sidebar-logo").click({ modifiers: ["ControlOrMeta"] });
+    await (await opened).close();
+    await expect(linkQuestion(page)).toHaveCount(0);
+    await expect(page).toHaveURL(builder);
+  });
+
+  test("phone bar entry", async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const seen = await prepare(page, baseURL!);
+    await addItem(page);
+    await stayThenLeave(page, page.getByTestId("admin-bottom-nav").getByRole("link", { name: "Cases" }), /\/cases$/);
+    expect(seen.nativeDialogs).toEqual([]);
+  });
+});
+
 test("record payment: the key stays for a retry and changes once the server says it belongs to another payment", async ({ page, baseURL }) => {
   const keys: string[] = [];
   const replies = [
