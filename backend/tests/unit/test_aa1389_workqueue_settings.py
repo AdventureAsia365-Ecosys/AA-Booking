@@ -10,6 +10,7 @@ import asyncio
 import json
 from dataclasses import replace
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -328,10 +329,10 @@ def test_the_counters_share_one_deadline(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setattr(wq.my_work, "tiles_for", lambda staff: tiles)
     conn = SpyConn()
     monkeypatch.setattr(wq, "COUNT_DEADLINE_MS", 0)
-    queues = asyncio.run(wq.count_queues(conn, object()))  # type: ignore[arg-type]
+    queues = asyncio.run(wq.count_queues(conn, SimpleNamespace(role="admin")))  # type: ignore[arg-type]
     assert seen == [] and all(q["available"] is False and q["counted"] is None for q in queues)
     monkeypatch.setattr(wq, "COUNT_DEADLINE_MS", 900)
-    asyncio.run(wq.count_queues(conn, object()))  # type: ignore[arg-type]
+    asyncio.run(wq.count_queues(conn, SimpleNamespace(role="admin")))  # type: ignore[arg-type]
     timeouts = [int(sql.rsplit("=", 1)[1]) for sql, _ in conn.calls if "statement_timeout" in sql]
     assert seen == ["ran"] * 3 and timeouts and all(0 < t <= 900 for t in timeouts)
 
