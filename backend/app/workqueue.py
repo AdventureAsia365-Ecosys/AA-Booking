@@ -16,6 +16,10 @@ by the tile's own counter, the WHERE of the list it opens. Only keys of the regi
 of the root ``docs/contracts/rules/workqueue.registry.v1.json``, byte copy in this repo; a test keeps them in step). A
 queue whose items are all overdue answers ``late`` = ``counted``; the others have no due-date concept (null).
 
+**Tabs per role** (AA-1390). A queue is answered only when the page it opens is one of the person's tabs
+(:data:`QUEUE_TABS`; :func:`app.role_tabs.tabs_for`, the same call as ``GET /booking/staff/me``), so another app never
+links to a page the staff admin hides from that person. My work itself does not narrow by tab.
+
 **Read only.** One ``READ ONLY`` transaction with ``statement_timeout`` :data:`STATEMENT_TIMEOUT_MS`, one savepoint
 per counter: a counter that times out or fails answers ``available: false``, the others still count.
 
@@ -44,7 +48,7 @@ import jwt
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from app import my_work, workqueue_settings
+from app import my_work, role_tabs, workqueue_settings
 from app.auth import admin_mfa, custom_roles, e2e_owner, e2e_staff, pilot_fence
 from app.auth import staff as staff_auth
 from app.errors import Unavailable
@@ -90,6 +94,32 @@ QUEUES: dict[str, tuple[str, bool]] = {
     "holiday_events_to_approve": ("decide", False),
     "owner_self_approvals": ("watch", False),
     "cancellations_contract_mismatch": ("watch", False),  # AA-1416 (replaces the AA-1412 AA-loss row)
+}
+
+# AA-1390: the tab (app.role_tabs.TABS) of the page each queue opens. The same answer as frontend/lib/rbac.ts tabOf on
+# the registry path; a test compares the two.
+QUEUE_TABS: dict[str, str] = {
+    "my_open_cases": "cases",
+    "trip_checks_overdue": "trip-checks",
+    "trip_checks_unassigned": "trip-checks",
+    "b2b_on_request": "b2b-desk",
+    "supplier_bills_overdue": "billing",
+    "supplier_bills_due_soon": "billing",
+    "agency_invoices_overdue": "agency-billing",
+    "contracts_ending_soon": "suppliers",
+    "supplier_bills_to_approve": "billing",
+    "supplier_bills_to_pay": "billing",
+    "agency_payments_to_approve": "agency-billing",
+    "stop_sales_to_review": "stop-sales",
+    "suppliers_to_activate": "suppliers",
+    "billing_changes_to_approve": "agency-billing",
+    "supplier_bank_to_approve": "suppliers",
+    "price_versions_to_approve": "pricing/workbench",
+    "addons_to_publish": "add-ons",
+    "season_changes_to_approve": "pricing/seasons",
+    "holiday_events_to_approve": "pricing/holiday-events",
+    "owner_self_approvals": "audit-log",
+    "cancellations_contract_mismatch": "audit-log",
 }
 
 # My work tiles that stay Booking-only: never served to a peer app's Today (not in the root registry).
@@ -242,8 +272,10 @@ def _queue(key: str, counted: int | None, available: bool) -> dict[str, Any]:
 
 
 async def count_queues(pool: asyncpg.Pool, staff: staff_auth.Staff) -> list[dict[str, Any]]:
-    """The person's queues, counted in one READ ONLY transaction (one savepoint per counter)."""
-    tiles = [t for t in my_work.tiles_for(staff) if t.key in QUEUES]
+    """The person's queues whose page is one of their tabs, counted in one READ ONLY transaction (one savepoint per
+    counter). The tabs are read first, on their own connection; an unreadable row serves the seed, never every tab."""
+    tabs = await role_tabs.tabs_for(pool, staff.role)
+    tiles = [t for t in my_work.tiles_for(staff) if t.key in QUEUES and (tabs is None or QUEUE_TABS[t.key] in tabs)]
     if not tiles:
         return []
     custom_roles.VIEWING.set(False)

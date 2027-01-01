@@ -2,8 +2,8 @@
 a parity test per role fixture. For each person of the AA-1159 My work fixture (admin, two contracting people, finance,
 a content creator), bound to a WORKFORCE identity, the peer route answered with the CIS admin client's token gives:
 
-- the same queue keys, in the same order, as the person's own My work tiles (registry keys only; a content creator,
-  403 on My work, has no queue and gets ``granted`` with ``[]``);
+- the same queue keys, in the same order, as the person's own My work tiles limited to the tabs ``GET /staff/me`` shows
+  them (AA-1390; registry keys only; a content creator, 403 on My work, has no queue and gets ``granted`` with ``[]``);
 - each ``counted`` equal to the My work tile count and to the total of the list the tile opens (the same WHERE);
 - a write-free request (the counters run in a READ ONLY transaction: a write would fail the request);
 - bk-093: the switch row is there, on, with the seeded limits, and role ``booking`` may change only that row.
@@ -20,6 +20,7 @@ import httpx
 import pytest
 import pytest_asyncio
 
+from app import role_tabs
 from app import workqueue as wq
 from app import workqueue_settings as ws
 from app.auth import identity_config
@@ -62,11 +63,13 @@ async def client(admin: asyncpg.Connection, migrated_booking_dsn: str) -> AsyncI
     peers = identity_config.build_workqueue_verifier(settings, cis.fetch)
     app = create_app(settings, db, cis.verifier(), workqueue_verifier=peers)
     ws.clear_cache()
+    role_tabs.clear_cache()
     wq.LIMITER.clear()
     try:
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://booking/booking") as c:
             yield c, cis
     finally:
+        role_tabs.clear_cache()
         await db.close()
 
 
@@ -100,13 +103,37 @@ async def test_the_served_queues_equal_my_work_for_every_role(client: Client, ad
         if mine.status_code == 403:  # a content creator: no My work, no queue
             assert queues == {}, who
             continue
-        tiles = {k: t for k, t in _tiles(await _ok(mine)).items() if k in wq.QUEUES}
+        tabs = (await _ok(await c.get("/staff/me", headers=_as(cis, who))))["tabs"]
+        tiles = {
+            k: t
+            for k, t in _tiles(await _ok(mine)).items()
+            if k in wq.QUEUES and (tabs is None or wq.QUEUE_TABS[k] in tabs)
+        }
         assert list(queues) == list(tiles), who
         for key, tile in tiles.items():
             assert queues[key]["counted"] == tile["count"], (who, key)
             assert queues[key]["counted"] == await _list_total(c, _as(cis, who), key, tile), (who, key)
             seen_counts += queues[key]["counted"]
     assert seen_counts > 0  # the fixture makes several queues non-zero: the parity is not 0 == 0 everywhere
+
+
+async def test_a_queue_leaves_the_counts_when_an_administrator_hides_its_tab(client: Client) -> None:
+    """AA-1390: the stored tabs-per-role row decides, for the role it narrows only."""
+    c, cis = client
+
+    async def keys(who: str) -> list[str]:
+        return [q["key"] for q in (await _ok(await c.get("/workqueue/v1/counts", headers=_peer(cis, who))))["queues"]]
+
+    before, admin_before = await keys(MAKER), await keys(ADMIN)
+    assert {wq.QUEUE_TABS[k] for k in before} > {"billing"}
+    pool = await c._transport.app.state.db.pool()  # type: ignore[attr-defined]  # role booking
+    stored = await pool.fetchval("SELECT value::text FROM booking.settings WHERE key = 'role_tabs'")
+    try:
+        await role_tabs.write(pool, actor_ref="cog:test-tabs", change={"contracting": ("billing",)})
+        assert await keys(MAKER) == [k for k in before if wq.QUEUE_TABS[k] == "billing"]
+        assert await keys(ADMIN) == admin_before
+    finally:
+        await pool.execute("UPDATE booking.settings SET value = $1::jsonb WHERE key = 'role_tabs'", stored)
 
 
 async def test_the_switch_row_is_seeded_and_the_app_may_change_only_it(
