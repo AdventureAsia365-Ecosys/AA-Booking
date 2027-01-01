@@ -75,6 +75,9 @@ PARITY_BASIS = "per_person_2pax_low_season"
 # a published version prices it) and (AA-1446) the day after the plan's last version price ended, once it has (the
 # product turns awaiting_prices that day with no row changing; $4 = today, UTC). With updated_since,
 # plans that stopped being sellable are listed too (sellable = false, no components), so a delta sync sees them go.
+# The catalog lookups ask for the constant 'cis', never p.source_system (AA-1496): with the plan's column in the
+# condition PostgreSQL keeps the cover-photo join of catalog.v_tour (CIS 574) although no cover is read, and ranks the
+# photos of every tour once per plan. Both mean the same: the WHERE and a CHECK of booking.trip_plans allow only 'cis'.
 LIVE_PRODUCTS_SQL = """
 SELECT p.id::text AS trip_plan_id, p.source_system, p.source_id, p.sellable,
        EXISTS (SELECT 1 FROM booking.departures d WHERE d.trip_plan_id = p.id AND d.status <> 'cancelled'
@@ -95,7 +98,7 @@ SELECT p.id::text AS trip_plan_id, p.source_system, p.source_id, p.sellable,
        false AS withdrawn, NULL::text AS withdrawn_reason, p.child_age_max, p.infant_age_max
 FROM booking.trip_plans p
 JOIN LATERAL (SELECT t.updated_at FROM catalog.v_tour t
-              WHERE t.source_system = p.source_system AND t.source_id = p.source_id LIMIT 1) t ON true
+              WHERE t.source_system = 'cis' AND t.source_id = p.source_id LIMIT 1) t ON true
 WHERE (p.sellable OR $2::timestamptz IS NOT NULL) AND p.source_system = 'cis'
   AND ($1::text IS NULL OR p.source_id > $1)
 """
@@ -110,12 +113,12 @@ SELECT p.id::text AS trip_plan_id, p.source_system, p.source_id, false AS sellab
        NULL::smallint AS child_age_max, NULL::smallint AS infant_age_max
 FROM booking.trip_plans p
 JOIN LATERAL (SELECT r.state, r.reason, r.changed_at FROM catalog.v_tour_retired r
-              WHERE r.source_system = p.source_system AND r.source_id = p.source_id
+              WHERE r.source_system = 'cis' AND r.source_id = p.source_id
               ORDER BY r.changed_at DESC NULLS LAST LIMIT 1) r ON r.state = 'retired'
 WHERE $2::timestamptz IS NOT NULL AND p.source_system = 'cis'
   AND ($1::text IS NULL OR p.source_id > $1)
   AND (p.sellable OR EXISTS (SELECT 1 FROM booking.trip_plan_components c WHERE c.trip_plan_id = p.id))
-  AND NOT EXISTS (SELECT 1 FROM catalog.v_tour t WHERE t.source_system = p.source_system AND t.source_id = p.source_id)
+  AND NOT EXISTS (SELECT 1 FROM catalog.v_tour t WHERE t.source_system = 'cis' AND t.source_id = p.source_id)
 """
 
 
