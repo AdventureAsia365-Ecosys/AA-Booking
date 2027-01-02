@@ -636,6 +636,9 @@ def test_extend_and_cancel_routes_answer_the_contract_shapes() -> None:
 
 # ── Staff policy routes ──────────────────────────────────────────────────────
 
+# The HTTP routes compare the day with the real clock ("today or later"): a day that never passes.
+FAR_DAY = date(2099, 1, 1)
+
 ROW = {
     "id": PLAN_POLICY,
     "channel": "b2b",
@@ -643,7 +646,7 @@ ROW = {
     "source_id": "BT-7D",
     "party_tenant_id": None,
     "agency_name": None,
-    "valid_from": date(2027, 1, 1),
+    "valid_from": FAR_DAY,
     "title": "Bhutan 7D",
     "tiers": '[{"min_days": 30, "fee_pct": 0}, {"min_days": 0, "fee_pct": 100}]',
     "note": None,
@@ -662,7 +665,7 @@ ROW = {
 BODY = {
     "title": "Bhutan 7D",
     "source_id": "BT-7D",
-    "valid_from": "2027-01-01",
+    "valid_from": FAR_DAY.isoformat(),
     "tiers": [{"min_days": 30, "fee_pct": "0"}, {"min_days": 0, "fee_pct": "100"}],
 }
 URL = "/booking/pricing/cancellation-policies"
@@ -690,7 +693,7 @@ def test_staff_list_and_create_policy() -> None:
     created = staff_client(CONTRACTING, conn).post(URL, json=BODY)
     assert created.status_code == 201, created.text
     [insert] = conn.sql("INSERT INTO booking.cancellation_policies")
-    assert insert[:4] == ("b2b", PLAN, date(2027, 1, 1), "Bhutan 7D")
+    assert insert[:4] == ("b2b", PLAN, FAR_DAY, "Bhutan 7D")
     assert insert[4] == '[{"min_days": 30, "fee_pct": 0.0}, {"min_days": 0, "fee_pct": 100.0}]' and insert[6] == "u-5"
     [audit] = conn.sql("INSERT INTO booking.audit_logs")
     assert audit[3] == "cancellation_policy.created" and "30+ d 0.00%" in audit[-1]
@@ -734,7 +737,7 @@ def approve_conn(created_by: str | None = "u-5", approval: str | None = None) ->
     conn = policy_conn({**ROW, "status": "in_force", "approved_by": "a-1", "approved_at": NOW})
     conn.on(
         "FROM booking.cancellation_policies p LEFT JOIN booking.policy_approvals",
-        {"created_by": created_by, "day": date(2027, 1, 1), "approval_id": approval, "closure_id": None},
+        {"created_by": created_by, "day": FAR_DAY, "approval_id": approval, "closure_id": None},
     )
     return conn
 
