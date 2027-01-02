@@ -1,29 +1,30 @@
 "use client";
 // ui/local/AdminShell.tsx (AA-994 S4b: moved from ui/, the Booking shell; not part of the kit core)
-// AA-683 — adapted copy of AA-CIS-App frontend/app/_kit/AdminShell.tsx (CIS commit 039bb250): Sidebar |
-// (Topbar over the page), ⌘K palette, phone drawer + BottomNav. Booking addition: the page-level role
-// check (lib/rbac.ts). A page the signed-in role may not open renders a "no access" state instead of
-// its content, so it never fires API calls that would only answer 403.
-// AA-1008 (S6e, root ADR 0016 decision 1): the frame is the kit core ShellFrame (layout, the phone drawer below 768px
-// with its backdrop and Esc, the ⌘K palette state); this file is the Booking configuration of it. Every page renders
-// its own PageFrame (`main="page"`), the "no access" state too.
-// AA-1128 (B5, S283 UI audit): the UI language. The shell renders the ONE kit I18nProvider of the staff app (store
-// ui/local/lang.ts, cookie `bk_lang`, English by default) around the frame and every page, and the Topbar carries the
-// one EN | VI switch. The staff layout reads the cookie and passes `initialLang`, so a Vietnamese user gets Vietnamese
+// The Booking staff admin's shell. AA-1297: the kit draws it (core AppShell: the sidebar, the top bar with the account menu,
+// the phone's bottom bar, in the ShellFrame); this file passes the Booking configuration. The menu, the crumb and the
+// account are in useBookingShell.tsx; what only Booking has stands in slots: the staff card, the Apps menu, the bell, the
+// view-as banner (AA-1157) and the palette. Every page renders its own PageFrame (`main="page"`).
+// A page this person may not open (lib/rbac.ts) renders a "no access" state instead of its content, so it never fires API
+// calls that would only answer 403.
+// AA-1128 (B5): the shell renders the ONE kit I18nProvider of the staff app (store ui/local/lang.ts, cookie `bk_lang`,
+// English by default). The staff layout reads the cookie and passes `initialLang`, so a Vietnamese user gets Vietnamese
 // HTML from the server (no English flash, no hydration mismatch).
-// AA-1157: the owner's read-only "view as a lower role" banner sits in the banner slot (nothing outside a view).
 
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { ShieldOff } from "lucide-react";
-import { Sidebar } from "./Sidebar";
-import { Topbar } from "./Topbar";
-import { BottomNav } from "./BottomNav";
+import { AppsMenu } from "../booking/AppsMenu";
+import { NotificationPopover } from "../booking/NotificationPopover";
+import { AppShell } from "../core/AppShell";
+import { LangSwitch } from "../core/LangSwitch";
+import { StaffCard } from "./StaffCard";
 import { StaffPalette } from "./StaffPalette";
+import { MSG as PALETTE_MSG } from "./StaffPalette.messages";
+import { themeStore } from "./theme";
+import { useBookingAccount, useBookingNav } from "./useBookingShell";
 import { EmptyState } from "../core/primitives";
 import { MAIN_ID, PageFrame } from "../booking/PageFrame";
 import { KitLinkProvider } from "../core/KitLink";
-import { ShellFrame } from "../core/ShellFrame";
 import { NextKitLink } from "./NextKitLink";
 import { useStaff } from "./StaffContext";
 import { ViewAsBanner } from "./ViewAsBanner";
@@ -34,6 +35,9 @@ import { I18nProvider } from "../core/useI18n";
 import type { Lang } from "../core/i18n";
 import { langStore } from "./lang";
 import "./phrases";
+
+// The names the browser tests read (shell.css reads `theme`).
+const TEST_IDS = { side: "admin-sidebar", nav: "sidebar-nav", collapse: "sidebar-collapse", theme: "topbar-theme", bottom: "admin-bottom-nav" };
 
 export function AdminShell({ children, initialLang }: { children: React.ReactNode; initialLang?: Lang }) {
   return (
@@ -47,6 +51,9 @@ export function AdminShell({ children, initialLang }: { children: React.ReactNod
 
 function ShellBody({ children }: { children: React.ReactNode }) {
   const t = useT(MSG);
+  const tp = useT(PALETTE_MSG);
+  const nav = useBookingNav();
+  const account = useBookingAccount();
   const pathname = usePathname();
   // AA-1155 T7: the page rules follow the profile's capabilities (root spec R4.5), never the role name.
   // AA-1432: and the role's tab list (an administrator sets it): a hidden tab typed in shows "no access".
@@ -54,17 +61,24 @@ function ShellBody({ children }: { children: React.ReactNode }) {
   const allowed = canSeePage(permissions, pathname, tabs);
 
   return (
-    <ShellFrame
-      drawerBelow={768}
+    <AppShell
+      {...nav}
+      account={account}
+      appName="Booking"
       main="page"
       mainId={MAIN_ID}
-      appName="Booking"
+      navScope="booking"
       sidebarId="admin-sidebar-drawer"
-      sidebar={(c) => <Sidebar drawerOpen={c.drawerOpen} onNavigate={c.closeDrawer} />}
-      topbar={(c) => <Topbar onOpenSearch={c.openPalette} onOpenMenu={c.openDrawer} />}
+      // AA-996: the compact density window (768 to 1199 px) has the icon rail whatever is stored.
+      forceRail
+      sidebarFoot={<StaffCard />}
+      searchLabel={canSeePage(permissions, "/cases", tabs) ? tp("Search pages and trip cases…") : tp("Search pages…")}
+      theme={themeStore}
+      langSwitch={false}
+      tools={<ShellTools />}
       banner={() => <ViewAsBanner />}
-      bottomNav={(c) => <BottomNav onOpenMore={c.openDrawer} />}
       palette={(c) => <StaffPalette open={c.paletteOpen} onClose={c.closePalette} />}
+      testIds={TEST_IDS}
     >
       {allowed ? (
         children
@@ -82,6 +96,18 @@ function ShellBody({ children }: { children: React.ReactNode }) {
           />
         </PageFrame>
       )}
-    </ShellFrame>
+    </AppShell>
+  );
+}
+
+/** The language switch and the bell leave a phone's top bar, or the page's name would be cut: useBookingShell.tsx has them
+ *  in the account menu and on Alerts in the bottom bar. In CSS (shell.css), so the server's HTML is right on a phone. */
+function ShellTools() {
+  return (
+    <>
+      <span data-bk-top="wide-only"><LangSwitch /></span>
+      <AppsMenu />
+      <span data-bk-top="wide-only"><NotificationPopover /></span>
+    </>
   );
 }

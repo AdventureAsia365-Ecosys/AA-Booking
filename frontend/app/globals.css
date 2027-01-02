@@ -207,7 +207,8 @@ body {
 /* AA-996 — compact density for zoomed laptops: 768-1199 px CSS wide (a 1440 px laptop at 125-150 % zoom; 150 % is
    about 960 px). Keep the window in step with COMPACT_QUERY in ui/booking/DataTable.tsx, which folds the columns marked
    `meta.compact = "drawer"` into the row's details drawer. Pure CSS (no flash after hydration, no layout shift); the
-   `!important` beats the kit's inline styles (ui/core/DataTable.tsx is the kit core copy, ui/local/Sidebar.tsx keeps the CIS inline styles).
+   `!important` beats the kit's inline styles (ui/core/DataTable.tsx). The sidebar is the
+   icon rail in this window (AppShell `forceRail`, ui/local/AdminShell.tsx).
    At 1200 px and wider nothing below applies, so the 1280-1440 px layout is exactly as before. Theme-neutral: only
    sizes change, every colour stays a token (light and dark). */
 @media (min-width: 768px) and (max-width: 1199.98px) {
@@ -223,26 +224,6 @@ body {
   .aa-admin-main {
     padding-left: 20px !important;
     padding-right: 20px !important;
-  }
-  /* The sidebar is its 68 px icon rail (labels in the tooltips), whatever the stored preference: an expanded 248 px
-     sidebar leaves a 960 px window ~650 px for the page. The collapse toggle has nothing to do here, so it is hidden;
-     the stored preference applies again from 1200 px. Same presentation as ui/local/shell.css `[data-collapsed="true"]`. */
-  .aa-shell-sidebar {
-    width: 68px !important;
-  }
-  .aa-shell-sidebar .aa-sidebar-label,
-  .aa-shell-sidebar .aa-sidebar-group-title,
-  .aa-shell-sidebar .aa-sidebar-badge-pill,
-  .aa-shell-sidebar [data-testid="sidebar-collapse"] {
-    display: none !important;
-  }
-  .aa-shell-sidebar .aa-sidebar-badge-dot {
-    display: grid !important;
-  }
-  .aa-shell-sidebar nav :is(a, button),
-  .aa-shell-sidebar > div:last-child :is(a, button),
-  .aa-shell-sidebar > div:first-child :is(a, button) {
-    justify-content: center !important;
   }
 }
 
@@ -268,9 +249,9 @@ body {
 /* AA-1030 G3 — printing a staff page (the agency tariff's Print button): the page only, without the shell (sidebar,
    topbar, phone bottom nav) or the controls marked `bk-no-print`, and the scroll region unclipped so every row prints. */
 @media print {
-  .aa-shell-sidebar,
-  .aa-topbar,
-  .aa-bottom-nav,
+  [data-kit-nav="side"],
+  [data-kit-top="bar"],
+  [data-kit-bottom],
   .aa-admin-backdrop,
   .bk-no-print {
     display: none !important;

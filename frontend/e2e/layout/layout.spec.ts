@@ -212,7 +212,7 @@ type Measure = {
   tables: TableM[];
   tabstrips: { overflowY: number; hScrollbar: number }[];
   fxCells: { header: string; text: string; lines: number }[];
-  /** Rendered width of the shell sidebar (68 = icon rail, 248 = expanded). */
+  /** Rendered width of the shell sidebar (68 = icon rail, 236 = expanded). */
   sidebarWidth: number | null;
 };
 
@@ -460,7 +460,7 @@ test.describe("1280 x 800 squeeze, light", () => {
       save(testInfo, pc, 1280, "light", m, c);
 
       commonChecks(pc, m, c, "light");
-      expect(m.sidebarWidth, "1280 is above the compact window: the sidebar keeps its stored (expanded) width").toBe(248);
+      expect(m.sidebarWidth, "1280 is above the compact window: the sidebar keeps its stored (expanded) width").toBe(236);
       for (const t of m.tables) {
         expect(t.boxIsMain, `table "${t.head}" scrolls in its own box, not in <main>`).toBe(false);
         if (t.stickyEnd) {
@@ -567,7 +567,7 @@ test.describe("compact 960: the details drawer and the sidebar key", () => {
     await page.keyboard.press("[");
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.waitForTimeout(300);
-    expect(await sidebarWidth(page), "the preference was not flipped at 960: expanded at 1280").toBe(248);
+    expect(await sidebarWidth(page), "the preference was not flipped at 960: expanded at 1280").toBe(236);
     // Control: the key still works from 1200 px.
     await page.keyboard.press("[");
     await expect.poll(() => sidebarWidth(page)).toBe(68);

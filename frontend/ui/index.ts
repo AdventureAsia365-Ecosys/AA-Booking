@@ -94,9 +94,6 @@ export { DataTable, COMPACT_QUERY, useIsCompact, csvMoney, type BookingDataTable
 
 // ── Booking staff shell ────────────────────────────────────────────────────────────────────────────────────────
 export { AdminShell } from "./local/AdminShell";
-export { Sidebar } from "./local/Sidebar";
-export { Topbar } from "./local/Topbar";
-export { BottomNav } from "./local/BottomNav";
 export * from "./local/nav";
 export * from "./local/StaffContext";
 export { signOut } from "./local/signOut";

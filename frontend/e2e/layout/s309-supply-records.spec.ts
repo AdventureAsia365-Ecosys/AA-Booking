@@ -156,7 +156,7 @@ test.describe("390 x 844 phone (supply records)", () => {
     const record = page.getByTestId("supplier-record");
     await expect(record.getByText("Street address")).toBeHidden();
     await page.screenshot({ path: path.join(OUT, "s309-supply-supplier-390.png"), fullPage: false });
-    const nav = (await page.getByText("More", { exact: true }).last().boundingBox())!;
+    const nav = (await page.getByTestId("admin-bottom-nav").boundingBox())!;
     expect((await record.getByRole("tabpanel").boundingBox())!.y, "the open tab starts above the bottom bar").toBeLessThan(nav.y);
     await record.getByRole("button", { name: "Show all facts" }).click();
     await expect(record.getByText("Street address")).toBeVisible();

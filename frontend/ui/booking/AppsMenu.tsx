@@ -110,13 +110,13 @@ export function AppsMenu() {
       <Button variant="ghost" size="sm" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-label={t("Apps")} testId="topbar-apps">
         <span className="inline-flex items-center gap-1.5">
           <LayoutGrid size={15} aria-hidden="true" />
-          <span className="aa-topbar-apps-label">{t("Apps")}</span>
+          <span className="max-lg:hidden">{t("Apps")}</span>
         </span>
       </Button>
       {open && (
         <div
           data-testid="topbar-apps-panel"
-          className="absolute left-1/2 top-full z-50 mt-2 w-[230px] -translate-x-1/2 overflow-hidden rounded-lg border border-line bg-card shadow-kit-lg md:left-auto md:right-0 md:translate-x-0"
+          className="absolute right-0 top-full z-50 mt-2 w-[230px] overflow-hidden rounded-lg border border-line bg-card shadow-kit-lg"
         >
           <AppRows />
         </div>

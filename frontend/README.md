@@ -66,7 +66,7 @@ proxy.ts                 Next 16 middleware: no session → /login; Cognito toke
 lib/                     config, session cookies, rbac (page roles), typed API client + types
 ui/index.ts              the barrel: pages import from "@/ui" only
 ui/core/                 UI kit core: byte copy of AA-CIS-App frontend/app/_kit/core (kit-sync, kit.lock.json)
-ui/local/                Booking staff shell (sidebar, topbar, bottom nav, ⌘K palette, nav, theme store)
+ui/local/                Booking staff shell (data and slots of the kit AppShell, ⌘K palette, nav, theme store)
 ui/booking/              Booking components (StatusBadge, Stepper, FormDrawer, DataTable wrapper, …) + helpers
 ```
 

@@ -22,6 +22,20 @@ import { MSG } from "./NotificationPopover.messages";
 
 export const NOTIFICATIONS_KEY = ["notifications", "popover"] as const;
 
+function useLatestNotifications() {
+  return useQuery({
+    queryKey: NOTIFICATIONS_KEY,
+    queryFn: () => api.notifications.list({ limit: 5 }),
+    refetchInterval: 60_000,
+    retry: false,
+  });
+}
+
+/** How many are unread (the same request as the bell); 0 while it is not known. */
+export function useUnreadNotifications(): number {
+  return useLatestNotifications().data?.unread_count ?? 0;
+}
+
 export function NotificationPopover() {
   const t = useT(MSG);
   const { localizeIsoDates } = useBookingFormat();
@@ -31,12 +45,7 @@ export function NotificationPopover() {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
-  const { data, isError } = useQuery({
-    queryKey: NOTIFICATIONS_KEY,
-    queryFn: () => api.notifications.list({ limit: 5 }),
-    refetchInterval: 60_000,
-    retry: false,
-  });
+  const { data, isError } = useLatestNotifications();
   const unread = data?.unread_count ?? 0;
 
   const markAll = useMutation({

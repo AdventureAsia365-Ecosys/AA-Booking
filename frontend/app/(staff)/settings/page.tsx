@@ -193,8 +193,8 @@ function GeneralTab() {
           value={theme}
           onChange={setTheme}
         />
-        {/* AA-1128 (B5): the UI language, the same choice as the top bar switch (cookie bk_lang); the only place to
-            change it on a phone, where the top bar has no room for the switch. */}
+        {/* AA-1128 (B5): the UI language, the same choice as the top bar switch (cookie bk_lang; on a phone it is in the
+            account menu). */}
         <div className="mt-4">
           <SegmentedControl
             appearance="chips"

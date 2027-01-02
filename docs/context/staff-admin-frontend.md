@@ -55,11 +55,17 @@
   The audit log's ChangeDiff reads a status with the words of the record's own page, for suppliers, departures,
   agency invoices and agency payments too (`ui/booking/auditStatusLabels.ts`, kept equal to those pages by
   `ui/booking/audit.test.mjs`).
+- **The shell is the kit `AppShell` (AA-1297).** `ui/local/AdminShell.tsx` passes the configuration and the slots (staff
+  card, Apps menu, bell, view-as banner, palette); `ui/local/useBookingShell.tsx` makes the data: the menu of `nav.tsx` for
+  this person, the phone's bottom bar, the crumb and the account menu. The sidebar, top bar and bottom bar have no code
+  or CSS in this repo. A phone's top bar never cuts the page's name at 390 px: the language and theme switches are in the account
+  menu there, and the bell is Alerts in the bottom bar with the unread number (`ui/local/shell.css`). Browser test:
+  `e2e/layout/shell.spec.ts`. Reference: AA-CIS-App `docs/context/kit-app-shell.md`.
 - **Command palette and keys (AA-1293, AA-1294).** Ctrl K opens the kit palette (`ui/core/CommandPalette.tsx`); Booking
   gives it the pages the person may open, found by their English and Vietnamese names, and the trip cases
   (`ui/local/StaffPalette.tsx`, rules in `lib/staffSearch.ts`), the latter only for a person who sees `/cases`. No "New"
   action: staff do not create cases (AA-1046). `[` folds the sidebar through the kit `useShortcuts`
-  (`ui/local/Sidebar.tsx`), not in the compact window, and stands in the `?` list, whose switch turns the single keys off.
+  (the kit sidebar), not in the compact window, and stands in the `?` list, whose switch turns the single keys off.
   A page adds keys and palette actions with `useShortcuts` / `usePaletteActions` from `@/ui`, in a component inside the
   shell; it adds no `keydown` listener for a page-wide key. Browser test: `e2e/layout/command-palette.spec.ts`.
 - **Pricing policy, typed editors (AA-1320).** The Change drawer has one editor per `ParamType`
@@ -87,7 +93,7 @@
   never edited here (the kit-sync bot opens the sync PR after a CIS core change). It carries the one `--aa-*` token set
   (`ui/core/tokens.css`, imported by `app/globals.css`), the primitives, Modal / ConfirmModal, Drawer, Toast, DataTable,
   PageFrame, Section, KpiTile, FilterBar + `useUrlFilters`, RowMenu, DateField, Money / DateText and the kit lint
-  (`ui/core/eslint-kit.mjs`). `frontend/ui/local/` is the Booking staff shell (sidebar, topbar, bottom nav, ⌘K
+  (`ui/core/eslint-kit.mjs`). `frontend/ui/local/` is the Booking staff shell (the kit AppShell's data and slots, ⌘K
   palette, staff context, nav, `shell.css`, the theme store bound to `bk_theme`; the sidebar state uses the core key
   `cis_sidebar`, carried over once from `bk_sidebar`). `frontend/ui/booking/` holds Booking components (Tailwind
   utilities on the same variables) and pure helpers; Booking-only CSS values are `--bk-*` (`ui/booking-tokens.css`).
