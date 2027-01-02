@@ -59,8 +59,8 @@ test("2 letters and 200 ms, as before the kit palette", () => {
 test("the shell has no palette or `[` listener of its own", () => {
   assert.ok(!readdirSync(new URL("../ui/local/", import.meta.url)).some((f) => f.startsWith("CommandPalette")));
   assert.match(read("../ui/local/StaffPalette.tsx"), /from "\.\.\/core\/CommandPalette"/);
-  for (const f of ["Sidebar.tsx", "AdminShell.tsx", "StaffPalette.tsx"]) {
+  for (const f of ["useBookingShell.tsx", "AdminShell.tsx", "StaffPalette.tsx"]) {
     assert.doesNotMatch(read(`../ui/local/${f}`), /addEventListener/, f);
   }
-  assert.match(read("../ui/local/Sidebar.tsx"), /useShortcuts\(compact \? \[\] : /);
+  assert.match(read("../ui/local/AdminShell.tsx"), /^ +forceRail$/m);   // the kit turns `[` off in the compact window
 });

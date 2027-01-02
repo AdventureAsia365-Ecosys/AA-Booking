@@ -149,15 +149,16 @@ The CIS `StatusBadge` map is job-runner specific. Booking adds its own maps, all
 
 ### 2.1 Shell
 
-- **Shell**: the kit `AdminShell` (Sidebar + Topbar + the kit command palette ⌘K, `ui/local/StaffPalette.tsx` + BottomNav on phones ≤ 767 px).
-- **Sidebar**:
-  - Booking logo band (`--bk-side-brand`) and the collapse chevron;
-  - footer: staff card with name, Booking role and logout.
-- **Topbar**:
-  - left: breadcrumb (`pageTitle()` from `ui/nav.tsx`);
-  - right: a pill cluster with the bell (unread dot) → notification popover, a dashed divider, the role label and the avatar → menu (Settings, Theme, Open CIS admin ↗, Log out).
+- **Shell**: the kit `AppShell` with the Booking data (`ui/local/AdminShell.tsx`, `useBookingShell.tsx`, AA-1297).
+- **Sidebar**: the brand link, the groups of 2.2, Settings last; above Collapse the staff card with name, Booking role and
+  sign-out.
+- **Top bar**:
+  - left: breadcrumb (`pageTitle()` from `ui/local/nav.tsx`);
+  - right: theme, language, the Apps menu, the bell (unread dot) → notification popover, the account (name) → menu (role and
+    e-mail, Settings, Open CIS admin ↗, Sign out).
 - **Page frame**: kit `PageHeader` with title, description and actions. On detail pages the header carries a back arrow, the entity code (mono), a status badge and the action buttons.
-- **Phone**: BottomNav shows Dashboard, Cases, Customers and Notifications, plus "More" (the full nav in a drawer).
+- **Phone** (≤ 767 px): the bottom bar shows Today, Cases, B2B desk and Alerts (with the unread number), plus "Menu" (the full
+  nav in a drawer). The language and theme switches are in the account menu, so the top bar has room for the page's name.
 
 ### 2.2 Navigation (ordered; regrouped from Figma per shell C-1/C-10)
 

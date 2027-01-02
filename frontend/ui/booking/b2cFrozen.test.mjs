@@ -131,7 +131,7 @@ test("the nav leads with B2B; no B2C records group, Operations lists the supplie
 });
 
 test("the phone bottom nav offers the B2B desk (Customers is retired)", () => {
-  const bottom = read("ui/local/BottomNav.tsx");
-  assert.match(bottom, /\{ href: "\/b2b-desk", label: "B2B desk", icon: Handshake \}/);
+  const bottom = read("ui/local/useBookingShell.tsx");
+  assert.match(bottom, /\{ href: "\/b2b-desk", label: "B2B desk", icon: <Handshake size=\{20\} \/> \}/);
   assert.doesNotMatch(bottom, /\/customers/);
 });

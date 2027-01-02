@@ -1,5 +1,5 @@
 // lib/navPageNames.test.mjs — AA-1328 (S300 UI audit J-16, M5): one name per page. The sidebar entry, the breadcrumb (the
-// Topbar reads the entry's label, ui/local/nav.tsx pageTitle) and the page's h1 (its PageFrame title) say the same
+// top bar reads the entry's label, ui/local/nav.tsx pageTitle) and the page's h1 (its PageFrame title) say the same
 // words, and no route has two entries. The test reads the nav source (it imports React, so it is parsed, not loaded)
 // and the page's own files (page.tsx and the files next to it or in its _parts folder, not the nested routes).
 // Run: node --test lib/navPageNames.test.mjs (`npm run test:unit` runs every lib/*.test.mjs).

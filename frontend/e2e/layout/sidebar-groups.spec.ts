@@ -97,7 +97,7 @@ test.describe("B2B first (1440)", () => {
       .evaluateAll((els) => els.map((e) => e.getAttribute("data-nav-group")));
     expect(ids.slice(0, 3)).toEqual(["overview", "b2b", "sales"]);
     expect(ids).not.toContain("b2c-records-read-only");
-    expect(ids.slice(-1)).toEqual(["admin"]);
+    expect(ids.slice(-2)).toEqual(["admin", "settings"]); // Settings stands at the bottom, without a title
     await toggle(page, "b2b").click();
     for (const name of ["Agency billing", "B2B desk"]) {
       await expect(items(page, "b2b").getByRole("link", { name, exact: true })).toBeVisible();
