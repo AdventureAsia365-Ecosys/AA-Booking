@@ -1,5 +1,45 @@
 # Changelog
 
+## [0.28.0](https://github.com/AdventureAsia365-Ecosys/AA-Booking/compare/v0.27.0...v0.28.0) (2027-01-02)
+
+
+### Features
+
+* a typed editor for every value type in the pricing policy change drawer ([#562](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/562)) ([b258a2e](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/b258a2eaf22b5923821011e0d2bb762631018d98))
+* agency billing queue with status counts, bulk issue and approver on the invoice ([#558](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/558)) ([e6e3dfd](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/e6e3dfd7ca1858118ff45911a82263fb695e8ce0))
+* bk-114 adds the United Arab Emirates and the Maldives to the country list ([#577](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/577)) ([4437531](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/4437531643b35be2cc52499e7dc2686d7b450501))
+* Booking asks CIS what waits for the signed-in person (relay behind GET /booking/today/peers) ([#575](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/575)) ([933ae5d](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/933ae5db4c44818576b6362aa219ce3c44dba868))
+* Booking Today and the Apps menu show what waits in CIS ([#588](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/588)) ([69a173a](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/69a173ad418e64949e92ae775b95d7ee6b3b7401))
+* copy last year's holiday events as proposals ([#570](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/570)) ([799bc0e](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/799bc0e87a9315b26889144640b6e7f0e8196e1c))
+* counts served to another app follow the tabs of the person's role ([#590](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/590)) ([f1cb9a0](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/f1cb9a073f0059578202e660814f09dad9996f91))
+* DMC list reads address and payment columns and reports every row problem in the count ([#578](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/578)) ([5e9646e](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/5e9646ec84e95c85006b446e104b85d0e077276e))
+* list the provisional prices set before a tour was replaced ([#579](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/579)) ([c4749b3](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/c4749b3895d02646eba88b73d68f09575b488a25))
+* next step, agency progress and bulk supplier requests on the B2B case ([#559](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/559)) ([5928f0f](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/5928f0f5630d9e5ced4fd4680ada4e13004005ba))
+* one read of every season calendar for a year ([#571](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/571)) ([10c2913](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/10c2913ab15784a1710ae2bddd1190b151a59ee9))
+* pricing policy shows one section at a time with a section rail ([#569](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/569)) ([861c15f](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/861c15fcf57417fb2d1b0c18172051668c96acdc))
+* publishing a supplier contract without cancellation tiers needs a reason ([#561](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/561)) ([47dc504](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/47dc504b89e89089b799f3029bd81fc8cc415f7c))
+* relay switch and limits in the workqueue settings row (bk-113) ([#563](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/563)) ([3b7e9cf](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/3b7e9cfef82845f99e2aa0169aa0480ecb499162))
+* retention jobs for notifications, trip case text and audit values ([#556](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/556)) ([df4747b](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/df4747beec9a5d8e7a5697b1a5e15aadf8f71dad))
+* retention settings and the guards' retention path (bk-112) ([#555](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/555)) ([96ed57a](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/96ed57ac342aa9b259ceaaac7e700244c26f41c4))
+* supplier code series, TEST- for test suppliers and SUP- renumbered ([#581](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/581)) ([b7de9ae](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/b7de9ae89d1439fe34c7ee0ae1269eae784634ad))
+* test suppliers leave the staff lists and imports check old supplier codes ([#580](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/580)) ([48a1329](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/48a13292ccd9333548ec5999c3ac23e0716a6145))
+* the Booking admin uses the kit AppShell ([#599](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/599)) ([e8a9c02](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/e8a9c02df0f084584aaeb5bfe7c0d688ac0b00a6))
+* the remaining Booking editors ask before typed text or a picked file is lost ([#552](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/552)) ([ec0aeb9](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/ec0aeb9005fe928b1e5628f65590789a612c808a))
+* the Seasons page shows the year of every calendar ([#574](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/574)) ([697e63d](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/697e63d42ffa960b1ac720812a275f5aa8b8371a))
+* the staff admin uses the kit command palette and shortcut registry ([#589](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/589)) ([e1b27bc](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/e1b27bc067a268ff23c7d9e00c1975228886d599))
+* the staff menu entries open in a new tab like any link ([#584](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/584)) ([5a77362](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/5a773622aa66f2ca56ce6a0cd394607008ed1451))
+
+
+### Bug Fixes
+
+* a failed screenshot upload no longer rolls back a good deploy ([#586](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/586)) ([ffa64a4](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/ffa64a43c7935e5eb134bbc3442a38c4ae6b43d0))
+* move js-yaml to 4.3.3 for a published advisory ([#583](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/583)) ([c7cad8a](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/c7cad8a2370a3140acfc1259ee0e7907f23d2bde))
+* pricing policy codes read as words and the editors name a wrong amount ([#564](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/564)) ([fbea34b](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/fbea34bfc2a0279fb8141a6dfebb52e912285bff))
+* pricing tests no longer expire on 1 January 2027 ([#598](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/598)) ([e9b544f](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/e9b544f7c2b5971c0c75877c75afe6224c3da844))
+* the partner product feed no longer ranks every tour photo per plan ([#596](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/596)) ([37d294b](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/37d294b75e3dd559cdf735b819bfaef3c8820c4d))
+* the season and holiday pages take the year from the browser ([#592](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/592)) ([98d39b5](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/98d39b55b0ca09b45ae3eeb83ce440f1c8926941))
+* the trip case header fits a phone ([#560](https://github.com/AdventureAsia365-Ecosys/AA-Booking/issues/560)) ([3a9af92](https://github.com/AdventureAsia365-Ecosys/AA-Booking/commit/3a9af929f37605e444f2fd1b01a7385847817583))
+
 ## [0.27.0](https://github.com/AdventureAsia365-Ecosys/AA-Booking/compare/v0.26.0...v0.27.0) (2026-12-27)
 
 
