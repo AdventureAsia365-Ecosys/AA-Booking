@@ -45,6 +45,8 @@ pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
 TENANT_STANDARD = "e2000000-0000-4000-8000-000000103003"
 TODAY = datetime.now(UTC).date()
+# The tariff starts a price window that is already open on the real day: 1 January 2027 until then, today after.
+WINDOW_START = max(TODAY, date(2027, 1, 1)).isoformat()
 
 
 @pytest_asyncio.fixture
@@ -145,7 +147,7 @@ async def test_the_tariff_is_what_a_quote_charges(
     for tenant, tariff in tariffs.items():
         discount, card = expected[tenant]
         for item in tariff["items"]:
-            assert item["priced_for_date"] == "2027-01-01"
+            assert item["priced_for_date"] == WINDOW_START
             assert D(item["agency_discount_pct"]) == discount and item["rate_card_id"] == card
             quote = await _quote_row(c, m2m, tenant, plan_id, item, "USD")
             if item["priced_for_pax"] % 2 == 0:
@@ -272,7 +274,7 @@ async def test_a_hand_row_over_a_rate_change_is_cut_there(
     tariff = await _ok(await c.get(f"/pricing/partner-tariffs/{partner}", headers=sales))
     got = [(i["valid_from"], i["valid_to"], i["priced_for_date"], i["season"]) for i in tariff["items"]]
     assert got == [
-        ("2027-01-01", "2027-05-31", "2027-01-01", "Invented hand season"),
+        (WINDOW_START, "2027-05-31", WINDOW_START, "Invented hand season"),
         ("2027-06-01", "2027-12-31", "2027-06-01", "Invented hand season"),
     ]
     winter, summer_item = tariff["items"]
@@ -284,7 +286,7 @@ async def test_a_hand_row_over_a_rate_change_is_cut_there(
     rows = list(csv.DictReader(io.StringIO((await c.get(f"/pricing/partner-tariffs/{partner}",
                                                         params={"format": "csv"}, headers=sales)).text)))  # fmt: skip
     assert [(r["valid_from"], r["valid_to"], r["price_for_party"]) for r in rows] == [
-        ("2027-01-01", "2027-05-31", winter["price"]["amount"]),
+        (WINDOW_START, "2027-05-31", winter["price"]["amount"]),
         ("2027-06-01", "2027-12-31", summer_item["price"]["amount"]),
     ]
 
